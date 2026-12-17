@@ -18,7 +18,7 @@ import pytest
 
 from clearfea_worker.jobs import mesh_result_json
 from clearfea_worker.meshing.volume import C3D10, C3D20, read_volume_mesh
-from clearfea_worker.prep import allow, importing, meshing, quality, sweeping
+from clearfea_worker.prep import allow, importing, meshing, quality, sweeping, volumes
 from clearfea_worker.prep.sizing import Sizing
 from clearfea_worker.prep.sweeping import BodyChoice, Methods
 from clearfea_worker.spec.geometry_schema import Topology
@@ -28,8 +28,10 @@ from .step_models import (
     chamfered_tube,
     cup,
     l_section,
+    pin,
     slanted_rib,
     thin_floor_pocket,
+    torus,
     two_blocks,
     wall,
 )
@@ -295,7 +297,7 @@ def test_a_swept_body_bonded_to_a_tetrahedral_one(
     sweep = rows[1].sweep
     assert sweep is not None and sweep.layers >= 2
     assert sorted([*sweep.source_faces, *sweep.target_faces]) != []
-    assert abs(sweep.volume_error) <= sweeping.VOLUME_TOLERANCE
+    assert abs(sweep.volume_error) <= 1e-4  # a block's sweep is exact: far inside the limit
     # The other body was never asked: no reason, nothing chosen.
     assert rows[2].element == "C3D10" and rows[2].reason is None and rows[2].sweep is None
     assert output.result.quality.gate.verdict == "pass"
@@ -488,7 +490,7 @@ def test_a_stacked_body_is_swept_with_hexahedra_the_same_each_time(tmp_path: Pat
     assert body.element == "C3D20" and body.reason is None and body.sweep is not None
     assert body.sweep.kind == "stacked" and body.sweep.turn is None
     assert body.sweep.layers >= 2 and body.sweep.source_faces and body.sweep.target_faces
-    assert abs(body.sweep.volume_error) <= sweeping.VOLUME_TOLERANCE
+    assert abs(body.sweep.volume_error) <= 1e-4  # far inside the limit
     assert read_volume_mesh(made[0].mesh_path).element_type(1) is C3D20
     assert made[0].result.quality.gate.verdict == "pass"
     assert made[0].mesh_path.read_bytes() == made[1].mesh_path.read_bytes()
@@ -508,13 +510,65 @@ def test_a_revolved_body_is_swept_a_full_turn_and_has_no_ends_to_pick(tmp_path: 
     assert body.element == "C3D20" and body.sweep is not None
     assert (body.sweep.kind, body.sweep.turn) == ("revolve", 360.0)
     assert (body.sweep.source_faces, body.sweep.target_faces) == ([], [])
-    assert abs(body.sweep.volume_error) <= sweeping.VOLUME_TOLERANCE
+    assert abs(body.sweep.volume_error) <= 1e-4  # far inside the limit
     reported = mesh_result_json(auto)["quality"]["bodies"][0]["sweep"]
     assert (reported["kind"], reported["turn"]) == ("revolve", 360.0)
     picked = Methods(bodies=(BodyChoice((1,), "swept", source=1),))
     (refused,) = rows_of(mesh(tube, tmp_path / "picked", picked, size=6)).values()
     assert refused.element == "C3D10" and refused.reason is not None
     assert refused.reason.code == "no_ends" and "face 1" in refused.reason.text
+
+
+def test_a_swept_body_is_held_to_the_volume_every_mesh_is_held_to() -> None:
+    # One limit for a swept body before it is kept and for every finished mesh (M20.52,
+    # ADR-297): a coarse pin's sweep a few hundredths of a percent off is kept; one past the limit
+    # keeps tetrahedra, before the finished mesh's check would refuse the whole mesh for it.
+    assert sweeping.VOLUME_TOLERANCE == volumes.VOLUME_LIMIT == 0.005
+    assert sweeping.volume_off(None) is None
+    assert sweeping.volume_off(-1.6e-4) is None
+    assert sweeping.volume_off(0.0049) is None
+    assert sweeping.volume_off(-0.0049) is None
+    assert sweeping.volume_off(0.0051) == {
+        "code": "volume",
+        "text": "The swept mesh's volume differs from the body's by 0.51 %, more than the 0.5 % "
+        "any mesh may.",
+    }
+    # A sweep wrong in kind is far past it: a body inside out (its volume the negative of the
+    # CAD body's), one level of a stack of three missing, a body counted twice.
+    for error in (-2.0, -1 / 3, 1.0):
+        off = sweeping.volume_off(error)
+        assert off is not None and off["code"] == "volume"
+
+
+@pytest.mark.parametrize(
+    "model",
+    [lambda path: pin(path, 2, 60), lambda path: torus(path, 50, 6)],
+    ids=["pin", "torus"],
+)
+def test_a_small_round_body_is_swept_though_its_round_faces_are_coarse(
+    model: Any, tmp_path: Path
+) -> None:
+    # A pin 4 mm across and a torus whose section is 12 mm across, at a new simulation's sizes:
+    # a quadratic sweep with a few quads round its round faces misses their volume by about 0.016
+    # percent, for which the limit of 1e-4 gave them tetrahedra that missed it by 0.047 and 0.020
+    # percent (M20.52, ADR-297). They are swept, and the finished mesh measures the same.
+    step, topology = _imported(model(tmp_path / "model.step"), tmp_path)
+    output = meshing.mesh_preparation(
+        step,
+        topology,
+        tmp_path / "out",
+        scaling=topology.scaling,
+        size=None,
+        unit="mm",
+        order=2,
+        sizing=Sizing(),
+        methods=Methods(automatic=True),
+    )
+    (body,) = rows_of(output).values()
+    assert body.element == "C3D20" and body.reason is None and body.sweep is not None
+    assert 1e-4 < abs(body.sweep.volume_error) < 1e-3
+    assert body.volume_error == pytest.approx(body.sweep.volume_error, rel=1e-6)
+    assert output.result.quality.gate.verdict == "pass"
 
 
 def test_the_tetrahedra_a_wall_gets_follow_the_sizing_set() -> None:

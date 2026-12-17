@@ -48,16 +48,19 @@ the engine and holds it to SPEC 4.10's rules where the engine does less:
 - *Thin walls that would not pay* (ADR-289): a stacked or revolved body whose section those widths
   held keeps tetrahedra when its sweep is over the part's element limit, or has four or more times
   the tetrahedra the job would make, refined across its walls where the sizing set captures
-  proximity (`thin_walls`, `tetrahedra_size`). A stacked body's thinnest interval between two
-  levels (a floor, a flange or a web across its axis) counts as a wall too, since the job's
-  tetrahedra are refined across it as across any other. A one-to-one body is swept as ADR-234
-  says.
+  proximity (`thin_walls`, `tetrahedra_size`). Elements against elements, not nodes (M20.52,
+  ADR-297): the tetrahedra are the engine's rough estimate, and four times its elements tells a
+  sweep with four times the nodes of the tetrahedra the job really makes far better than four
+  times its nodes does. A stacked body's thinnest interval between two levels (a floor, a flange
+  or a web across its axis) counts as a wall too, since the job's tetrahedra are refined across
+  it as across any other. A one-to-one body is swept as ADR-234 says.
 - *Checks before a swept body is kept* (SPEC 4.10): the engine measures every boundary node
   against its CAD entity, checks that a stacked or revolved mesh covers every face and edge of the
-  body, and refuses an inverted element; ClearFEA adds the body's volume against the CAD body's
-  (`VOLUME_TOLERANCE`) and the quality gate's Jacobian ratio (`jacobian_ratio`, SPEC 4.3's fail
-  line) on the elements as built with straight edges, which no straightening can improve. A body
-  that fails gets tetrahedra with the reason.
+  body, and refuses an inverted element; ClearFEA adds the body's volume against the CAD body's,
+  held to the limit every finished mesh is held to (`VOLUME_LIMIT`, ADR-269; M20.52, ADR-297), and
+  the quality gate's Jacobian ratio (`jacobian_ratio`, SPEC 4.3's fail line) on the elements as
+  built with straight edges, which no straightening can improve. A body that fails gets
+  tetrahedra with the reason, where the finished mesh's check would refuse the whole mesh.
 - *Determinism* (SPEC 4.10): the source ladder runs in the engine's deterministic mode, which
   never uses the one rung that is not repeatable (Gmsh's algorithm 11).
 
@@ -78,6 +81,7 @@ from typing import Any
 import numpy as np
 
 from .quality import JACOBIAN_FAIL
+from .volumes import VOLUME_LIMIT
 
 #: ClearFEA's record of each body's method, written by the engine's child for the finish child.
 RECORD = "sweep.json"
@@ -88,10 +92,16 @@ DEFAULT_THROUGH_THICKNESS = 2
 NOT_YET = ("blocks",)
 #: The engine's sweep classes in ClearFEA's words, as the mesh summary records a sweep's kind.
 KINDS = ("one_to_one", "stacked", "revolve")
-#: A swept body's volume may differ from the CAD body's by this fraction at most (SPEC 4.10's
-#: "reproduce the body's volume"). A quadratic hexahedron follows a circular arc within about
-#: (h / R)^4 / 2000 of its area, far below this for any mesh the quality gate passes.
-VOLUME_TOLERANCE = 1e-4
+#: A swept body's volume may differ from the CAD body's by the share any finished mesh may
+#: (SPEC 4.10's "reproduce the body's volume"; ADR-269's `VOLUME_LIMIT`, M20.52, ADR-297). A swept
+#: body's error is that of its quadratic edges on round faces, which grows as the fourth power of
+#: the angle an element spans: a pin, a ring or a torus a few millimetres round, meshed coarse,
+#: misses by 0.016 to 0.024 percent, and its tetrahedra by 0.003 to 0.079. Until ADR-297 the line
+#: was 1e-4, which gave such bodies tetrahedra. A sweep wrong in kind is far past either line
+#: (inside out, -200 percent; one level of three missing, about -33) and is refused by the
+#: engine's own checks before this one (nodes off their faces, a face or edge not covered, an
+#: inverted element).
+VOLUME_TOLERANCE = VOLUME_LIMIT
 #: Points of the face's own parameters, per direction, sampled for its inscribed width.
 THICKNESS_SAMPLES = 41
 #: Points per boundary edge for the same.
@@ -106,7 +116,7 @@ REASONS = {
     "no_ends": "The face picked as its {end} ({face}) cannot be an end face: the sweep the "
     "analysis found turns the body a full turn about its axis, which has no end faces",
     "volume": "The swept mesh's volume differs from the body's by {error:.2g} %, more than the "
-    "{limit:g} % a swept mesh may",
+    "{limit:g} % any mesh may",
     "gate": "{count:,} swept elements would fail the mesh quality limits even with straight edges "
     "(Jacobian ratio below {limit:g})",
     "thin_section": "Parts of it are thinner than {through} elements of the mesh size: {through} "
@@ -287,6 +297,15 @@ def thickness_size(size: float, width: float, least: int) -> float:
     if width <= 0:
         return size
     return min(size, width / least)
+
+
+def volume_off(error: float | None) -> dict[str, str] | None:
+    """The reason a swept body whose volume misses its CAD body's by ``error``, a signed share of
+    it, keeps tetrahedra, or None where it is within `VOLUME_TOLERANCE` or was not measured
+    (pure)."""
+    if error is None or abs(error) <= VOLUME_TOLERANCE:
+        return None
+    return reason("volume", error=100 * abs(error), limit=100 * VOLUME_TOLERANCE)
 
 
 def tetrahedra_size(size: float, width: float, cells_across: int | None, floor: float) -> float:
@@ -645,6 +664,13 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             return reason("thin_section_cap", through=least, hexes=hexes, nodes=nodes, limit=limit)
         asked = float((sw.report.get("tet_estimate") or {}).get("size") or size)
         tets = hex_sweep.tet_estimate(body, tetrahedra_size(asked, width, cells, floor))
+        # Elements against elements (M20.52, ADR-297). The estimate is the body's bulk at that
+        # size, with no refinement round its features: on 54 thin-walled bodies measured, the
+        # tetrahedra the job really made came to between a quarter of it and 21 times it. Four
+        # times its elements kept tetrahedra just where the sweep had four or more times their
+        # real nodes on 52 of the 54 (the other two just past that, under 9,000 nodes); four times
+        # its nodes (1.45 to a tetrahedron, as the part limit counts them) gave tetrahedra to 19
+        # bodies whose sweep had 0.4 to 3.8 times their real nodes.
         if hexes < hex_sweep.MANY_TIMES * max(1, tets):
             return None
         return reason("thin_section", through=least, hexes=hexes, many=hex_sweep.MANY_TIMES)
@@ -702,11 +728,8 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
                     continue
             if getattr(sw, "xyz", None) is None or getattr(sw, "hexes", None) is None:
                 continue  # counted only, not built (an estimate, or over the cap: the job stops)
-            error = sw.report.get("volume_error")
-            row: dict[str, str] | None = None
-            if error is not None and abs(error) > VOLUME_TOLERANCE:
-                row = reason("volume", error=100 * abs(error), limit=100 * VOLUME_TOLERANCE)
-            elif sw.order == 2:
+            row = volume_off(sw.report.get("volume_error"))
+            if row is None and sw.order == 2:
                 ratio = jacobian_ratio(sw.xyz, sw.hexes)
                 failing = int((ratio < JACOBIAN_FAIL).sum())
                 sw.report["jacobian_ratio_min"] = float(ratio.min()) if len(ratio) else 1.0
