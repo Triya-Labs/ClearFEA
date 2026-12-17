@@ -8,10 +8,11 @@
 // its solver time (M19.13a, ADR-189), and a grant of solver time to a user, each user's way of
 // signing in and storage, and the active users today (M19.13b, ADR-191), and every setting and each month's costs
 // (M13.3, ADR-128), and every table as CSV or Excel by date range (M13.4, ADR-129), and the alerts
-// on the Overview (M13.5, ADR-130). Only a user with the admin role reaches them (M19.9, ADR-186);
-// to anyone else they answer as if they did not exist. Cancel, re-queue, reclassify, a grant and allowlist
-// changes demand a reason and the settings, machine sizes and pause switch take one (ADR-186 item 5); each
-// is stored with the action's audit event. Shapes: packages/spec/schemas/admin.schema.json.
+// on the Overview (M13.5, ADR-130), and an account's deletion asked for in its user's place, or taken
+// back (M24.13, ADR-299). Only a user with the admin role reaches them (M19.9, ADR-186);
+// to anyone else they answer as if they did not exist. Cancel, re-queue, reclassify, a grant, allowlist
+// changes and an account's deletion demand a reason and the settings, machine sizes and pause switch take one
+// (ADR-186 item 5); each is stored with the action's audit event. Shapes: packages/spec/schemas/admin.schema.json.
 
 import {
   type AdminAlert,
@@ -29,6 +30,8 @@ import {
   type OverviewResponse,
   type SettingsResponse,
   validateAddAllowedRequest,
+  validateAdminAccountDeletionRequest,
+  validateAdminDeletionCancelRequest,
   validateGrantTimeRequest,
   validateJobActionRequest,
   validateRemoveAllowedRequest,
@@ -39,10 +42,12 @@ import {
 } from "@clearfea/spec";
 import { Hono, type MiddlewareHandler } from "hono";
 import { readBody } from "../body";
+import { cancelDeletion, deleteAfter, deletionTarget, deletionTime, type DeletionTarget, requestDeletion } from "../db/accounts";
 import { addAllowed, isAdminEmail, listAllowed, listUsers, normalEmail, removeAllowed } from "../db/allowlist";
 import { adminJob, laneJobs, listAdminJobs } from "../db/adminJobs";
 import { currentMonth, monthCosts } from "../db/costs";
 import { grantSeconds, jobEntries, returnSeconds } from "../billing/ledger";
+import { tellDeletionsAfter } from "../deletionNotices";
 import { adminActionEvent, eventStatement, lastPausedAt, listEvents, recordAdminAction } from "../db/events";
 import { latestHost } from "../db/hosts";
 import { jobForAdmin, readJobLogForAdmin } from "../db/jobs";
@@ -220,6 +225,137 @@ admin.post("/users/:id/grant", async (c) => {
     { action: "time_grant", user: user.id, seconds, seq: entry.seq },
     { reason },
   );
+  return c.json(await view(c.env.DB, c.env));
+});
+
+/** No such user, for the deletion's routes. */
+const NO_USER = "There is no such user. Reload the Users tab and try again.";
+
+/**
+ * How the audit events of an account's deletion name the account: by its address, which the sweep
+ * takes out of every event about the account (ADR-278 item 6), or by its id when it has none (a
+ * local test user), since the sweep takes a login out of the account's own events alone.
+ */
+function accountName(account: DeletionTarget): string {
+  return account.email ?? `local test user ${account.id}`;
+}
+
+/** The address an account signs in with, as the admin types it again; a local test user's login. */
+function signInName(account: DeletionTarget): string {
+  return account.email ?? account.login;
+}
+
+/** Why an admin may not act on this account's deletion, or null when they may (M24.13, ADR-299). */
+function deletionRefusal(account: DeletionTarget, adminId: string): { error: string; status: 403 | 409 } | null {
+  if ((SERVER_ACCOUNTS as readonly string[]).includes(account.id)) {
+    return { error: "This account is the server's own, signed in by its token, and is nobody's to delete. Nothing was changed.", status: 403 };
+  }
+  if (account.deletedAt !== null) {
+    return {
+      error: `This account's deletion began at ${deletionTime(account.deletedAt)} and cannot be asked for or taken back any more. Nothing was changed.`,
+      status: 409,
+    };
+  }
+  if (account.id === adminId) {
+    return {
+      error: "This is your own account. Ask for its deletion on your Profile page, as anyone does, by typing your address there. Nothing was changed.",
+      status: 403,
+    };
+  }
+  return null;
+}
+
+/**
+ * Sets another user's account to be deleted in the user's place (M24.13, SPEC 14.5, 16.1 item 2,
+ * ADR-299), for a person who asked the server's operator and cannot sign in to ask themselves:
+ * the same `requestDeletion` as their own Profile page, with the admin's id and the audit event in
+ * its batch. From there it is the same deletion: 30 days held to reading, which the user may cancel
+ * as their own, the same notices to a server's own records (`onAccountDeletion`, ADR-288), then the
+ * daily sweep. The admin types the account's address again, as the user would, and states a
+ * reason, which is demanded. Refused for the server's own accounts, an account whose deletion has
+ * begun, the admin's own (their Profile page asks for it) and, by the statement itself, the last
+ * admin who is not set to be deleted. Asking again for an account already set to be deleted, by
+ * whoever, changes nothing and writes nothing. Answers with the dashboard's view.
+ */
+admin.post("/users/:id/deletion", async (c) => {
+  const body = await readReasoned(c.req.raw, validateAdminAccountDeletionRequest, "AdminAccountDeletionRequest", true);
+  if ("error" in body) {
+    return c.json(
+      { error: body.ofReason ? body.error : "Type the address the account signs in with, and state a reason, then try again. Nothing was changed." },
+      400,
+    );
+  }
+  const reason = body.reason;
+  if (reason === null) return c.json({ error: REASON_WANTED }, 400);
+  const account = await deletionTarget(c.env.DB, c.req.param("id"));
+  if (account === null) return c.json({ error: NO_USER }, 404);
+  const refusal = deletionRefusal(account, c.var.userId);
+  if (refusal !== null) return c.json({ error: refusal.error }, refusal.status);
+  const name = signInName(account);
+  if (body.value.confirm.trim().toLowerCase() !== name.trim().toLowerCase()) {
+    return c.json(
+      {
+        error: `To set this account to be deleted, type ${name}, the ${account.email === null ? "login" : "address"} it signs in with, exactly as shown. Nothing was changed.`,
+      },
+      400,
+    );
+  }
+  const now = new Date().toISOString();
+  const after = deleteAfter(now);
+  const audit = adminActionEvent(
+    c.var.userId,
+    `Set the account of ${accountName(account)} to be deleted after ${deletionTime(after)}, in the user's place.`,
+    { action: "account_deletion", user: account.id, deleteAfter: after },
+    { reason },
+  );
+  const pending = await requestDeletion(c.env.DB, account.id, now, { adminId: c.var.userId, audit });
+  if (pending === null) {
+    return c.json(
+      {
+        error:
+          "Nothing was changed: the account changed while you asked, or it holds the admin role and no other admin would be left who is not set to be deleted. Reload the Users tab and try again.",
+      },
+      409,
+    );
+  }
+  await tellDeletionsAfter(c.env, seamOf(c), new Date(), account.id);
+  return c.json(await view(c.env.DB, c.env));
+});
+
+/**
+ * Takes back a deletion an admin asked for (M24.13, ADR-299), before the sweep begins it, through
+ * the same `cancelDeletion` as the user's own Profile page, with the audit event in its batch and
+ * the same notice to a server's own records. Never a deletion the user asked for themselves: only
+ * they take that back. The reason is demanded. Answers with the dashboard's view.
+ */
+admin.delete("/users/:id/deletion", async (c) => {
+  const body = await readReasoned(c.req.raw, validateAdminDeletionCancelRequest, "AdminDeletionCancelRequest", true);
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const reason = body.reason;
+  if (reason === null) return c.json({ error: REASON_WANTED }, 400);
+  const account = await deletionTarget(c.env.DB, c.req.param("id"));
+  if (account === null) return c.json({ error: NO_USER }, 404);
+  const refusal = deletionRefusal(account, c.var.userId);
+  if (refusal !== null) return c.json({ error: refusal.error }, refusal.status);
+  if (account.deletion === null) {
+    return c.json({ error: "This account is not set to be deleted, so there is nothing to cancel." }, 409);
+  }
+  if (account.deletion.requestedBy === "user") {
+    return c.json(
+      { error: "The user asked for this deletion themselves, so only they can cancel it, from their Profile page. Nothing was changed." },
+      403,
+    );
+  }
+  const audit = adminActionEvent(
+    c.var.userId,
+    `Cancelled the deletion of the account of ${accountName(account)}, which an admin had asked for.`,
+    { action: "account_deletion_cancel", user: account.id },
+    { reason },
+  );
+  if (!(await cancelDeletion(c.env.DB, account.id, new Date().toISOString(), { adminId: c.var.userId, audit }))) {
+    return c.json({ error: "Nothing was changed: the deletion changed while you cancelled it. Reload the Users tab and try again." }, 409);
+  }
+  await tellDeletionsAfter(c.env, seamOf(c), new Date(), account.id);
   return c.json(await view(c.env.DB, c.env));
 });
 

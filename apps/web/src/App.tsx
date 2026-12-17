@@ -512,7 +512,7 @@ export function App() {
   const overlays = (
     <>
       {usageOpen && <UsagePage onClose={() => setUsageOpen(false)} onSignedOut={signedOut} />}
-      {adminOpen && <AdminPage onClose={() => setAdminOpen(false)} onSignedOut={signedOut} />}
+      {adminOpen && <AdminPage onClose={() => setAdminOpen(false)} onSignedOut={signedOut} selfId={user?.id ?? null} />}
       {profileOpen && (
         <ProfilePage
           onClose={() => setProfileOpen(false)}

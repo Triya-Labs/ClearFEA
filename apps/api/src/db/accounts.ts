@@ -22,11 +22,19 @@
 // records in the same batch as the change itself (M24.12, ADR-288, db/deletionNotices.ts), which
 // src/deletionNotices.ts then hands to the seam's `onAccountDeletion`.
 //
+// An admin may ask for the deletion of someone else's account in the user's place, for a person
+// who asked the server's operator and cannot sign in to ask themselves (M24.13, ADR-299): the same
+// `requestDeletion`, with the admin's id kept in `deletion_requested_by` (migration 0062) and the
+// audit event written in the same batch. It is the same deletion from there: the 30 days, the hold,
+// the notices and the sweep. Its user may cancel it as their own; an admin may cancel it too, and
+// never a deletion its user asked for (`cancelDeletion`).
+//
 // Every statement here but the user's own requests is the server's own: no user acts, so the
 // policy is not asked, and each acts on one account's personal space, whose id is the user's
 // (db/users.ts personalSpaceId).
 
 import { noticeInsert } from "./deletionNotices";
+import { eventStatement, type NewEvent } from "./events";
 import { endAccountJobsStatements } from "./jobs";
 import { removeUnnamed } from "./storedFiles";
 import { purgeProject } from "./trash";
@@ -37,12 +45,20 @@ export const DELETION_GRACE_DAYS = 30;
 
 const DAY_MS = 86_400_000;
 
+/**
+ * Who asked for an account's deletion (M24.13, ADR-299): its user, from their Profile page, or an
+ * admin, from the dashboard's Users tab, in the user's place.
+ */
+export type DeletionAsker = "user" | "admin";
+
 /** What an account whose deletion was asked for is told, and where its deletion stands. */
 export interface PendingDeletion {
-  /** When the user asked. */
+  /** When it was asked for. */
   requestedAt: string;
   /** When the grace period ends; the first daily sweep after it deletes the account. */
   deleteAfter: string;
+  /** Who asked. */
+  requestedBy: DeletionAsker;
 }
 
 /** The end of the grace period of a deletion asked for at `requestedAt`. */
@@ -50,9 +66,14 @@ export function deleteAfter(requestedAt: string): string {
   return new Date(new Date(requestedAt).getTime() + DELETION_GRACE_DAYS * DAY_MS).toISOString();
 }
 
-/** The pending deletion of a row's `deletion_requested_at`, or null when none was asked for. */
-export function pendingDeletion(requestedAt: string | null): PendingDeletion | null {
-  return requestedAt === null ? null : { requestedAt, deleteAfter: deleteAfter(requestedAt) };
+/**
+ * The pending deletion of a row's `deletion_requested_at` and `deletion_requested_by` (the admin's
+ * id, or null when the user asked), or null when none was asked for.
+ */
+export function pendingDeletion(requestedAt: string | null, requestedBy: string | null = null): PendingDeletion | null {
+  return requestedAt === null
+    ? null
+    : { requestedAt, deleteAfter: deleteAfter(requestedAt), requestedBy: requestedBy === null ? "user" : "admin" };
 }
 
 /** A time as the account's words give it: the day and the minute, in UTC. */
@@ -62,44 +83,144 @@ export function deletionTime(at: string): string {
 
 /** What a request of an account set to be deleted is refused with, but on its own routes. */
 export function deletionHeldMessage(deletion: PendingDeletion): string {
-  return `Your account is set to be deleted after ${deletionTime(deletion.deleteAfter)}, so you can open and read your work but not change it or start anything. You can still download your data, edit your profile and sign out. To keep your account, cancel the deletion on your Profile page.`;
+  const set =
+    deletion.requestedBy === "admin"
+      ? `An admin of this server set your account to be deleted after ${deletionTime(deletion.deleteAfter)}`
+      : `Your account is set to be deleted after ${deletionTime(deletion.deleteAfter)}`;
+  return `${set}, so you can open and read your work but not change it or start anything. You can still download your data, edit your profile and sign out. To keep your account, cancel the deletion on your Profile page.`;
 }
+
+/**
+ * An admin's asking for the deletion of another user's account, or taking back a deletion an admin
+ * asked for (M24.13, ADR-299): the admin, and the audit event the change writes in its own batch,
+ * under the change's own condition.
+ */
+export interface AdminAsking {
+  adminId: string;
+  audit: NewEvent;
+}
+
+/**
+ * The condition under which an admin (?3) may set the account (?1) to be deleted: it is not theirs,
+ * it is not deleted, no deletion is asked for yet, and should it be an admin's, another admin
+ * stays who is not set to be deleted either, so that the server is never left without one (two
+ * admins asking for each other's deletion at once: the second finds none). Unqualified names are the
+ * outer `users` row's.
+ */
+const ADMIN_FIRST_ASKING = `id = ?1 AND id <> ?3 AND deleted_at IS NULL AND deletion_requested_at IS NULL
+  AND (role <> 'admin' OR EXISTS (SELECT 1 FROM users other
+        WHERE other.role = 'admin' AND other.id <> ?1 AND other.deleted_at IS NULL AND other.deletion_requested_at IS NULL))`;
 
 /**
  * Sets the user's account to be deleted once the grace period is over, from `now`; asking again
  * keeps the first time. A first asking writes its 'requested' notice in the same batch (ADR-288);
  * asking again writes none. Returns the pending deletion, or null when the account's deletion has
  * already begun (or there is no such account).
+ *
+ * The user's own asking makes the deletion theirs (`deletion_requested_by` null), one an admin asked
+ * for included, which no admin may then take back. With `admin`, an admin asks in the user's place
+ * (M24.13, ADR-299): only a first asking under `ADMIN_FIRST_ASKING` writes anything (the notice,
+ * the audit event and the row, with the admin's id), and a deletion already asked for, by whoever,
+ * is left as it is and returned; null then also when the rule refused it (the admin's own account,
+ * or the last admin's).
  */
-export async function requestDeletion(db: D1Database, userId: string, now = new Date().toISOString()): Promise<PendingDeletion | null> {
-  const [, asked] = await db.batch<{ requestedAt: string }>([
+export async function requestDeletion(
+  db: D1Database,
+  userId: string,
+  now = new Date().toISOString(),
+  admin?: AdminAsking,
+): Promise<PendingDeletion | null> {
+  if (admin !== undefined) return requestDeletionAsAdmin(db, userId, now, admin);
+  const [, asked] = await db.batch<{ requestedAt: string; requestedBy: string | null }>([
     db
       .prepare(`${noticeInsert("requested", "?2")} WHERE id = ?1 AND deleted_at IS NULL AND deletion_requested_at IS NULL`)
       .bind(userId, now),
     db
       .prepare(
-        `UPDATE users SET deletion_requested_at = COALESCE(deletion_requested_at, ?2), updated_at = ?2
+        `UPDATE users SET deletion_requested_at = COALESCE(deletion_requested_at, ?2), deletion_requested_by = NULL, updated_at = ?2
           WHERE id = ?1 AND deleted_at IS NULL
-          RETURNING deletion_requested_at AS requestedAt`,
+          RETURNING deletion_requested_at AS requestedAt, deletion_requested_by AS requestedBy`,
       )
       .bind(userId, now),
   ]);
   const row = asked?.results[0];
-  return row === undefined ? null : pendingDeletion(row.requestedAt);
+  return row === undefined ? null : pendingDeletion(row.requestedAt, row.requestedBy);
+}
+
+async function requestDeletionAsAdmin(db: D1Database, userId: string, now: string, admin: AdminAsking): Promise<PendingDeletion | null> {
+  const [, , asked] = await db.batch<{ requestedAt: string; requestedBy: string | null }>([
+    db.prepare(`${noticeInsert("requested", "?2")} WHERE ${ADMIN_FIRST_ASKING}`).bind(userId, now, admin.adminId),
+    // The audit event, written only when the notice just before it was: under the same condition.
+    eventStatement(db, admin.audit, { afterAChange: true }),
+    db
+      .prepare(
+        `UPDATE users SET deletion_requested_at = ?2, deletion_requested_by = ?3, updated_at = ?2
+          WHERE ${ADMIN_FIRST_ASKING}
+          RETURNING deletion_requested_at AS requestedAt, deletion_requested_by AS requestedBy`,
+      )
+      .bind(userId, now, admin.adminId),
+  ]);
+  const row = asked?.results[0];
+  if (row !== undefined) return pendingDeletion(row.requestedAt, row.requestedBy);
+  const standing = await db
+    .prepare("SELECT deletion_requested_at AS requestedAt, deletion_requested_by AS requestedBy FROM users WHERE id = ? AND deleted_at IS NULL")
+    .bind(userId)
+    .first<{ requestedAt: string | null; requestedBy: string | null }>();
+  return standing === null ? null : pendingDeletion(standing.requestedAt, standing.requestedBy);
 }
 
 /**
- * Takes back the deletion the user asked for, while it has not begun, at `now`, writing its
- * 'cancelled' notice in the same batch (ADR-288). Returns false when there was none to take back,
- * or the sweep has begun it; then no notice is written.
+ * Takes back the deletion asked for, while it has not begun, at `now`, writing its 'cancelled'
+ * notice in the same batch (ADR-288). Returns false when there was none to take back, or the sweep
+ * has begun it; then no notice is written. The user takes back any deletion of their account; with
+ * `admin`, an admin takes back only one an admin asked for (M24.13, ADR-299), with its audit event
+ * in the same batch, and false also when the user asked for it themselves.
  */
-export async function cancelDeletion(db: D1Database, userId: string, now = new Date().toISOString()): Promise<boolean> {
-  const pending = "id = ?1 AND deleted_at IS NULL AND deletion_requested_at IS NOT NULL";
-  const [, result] = await db.batch([
+export async function cancelDeletion(
+  db: D1Database,
+  userId: string,
+  now = new Date().toISOString(),
+  admin?: AdminAsking,
+): Promise<boolean> {
+  const pending = `id = ?1 AND deleted_at IS NULL AND deletion_requested_at IS NOT NULL${
+    admin === undefined ? "" : " AND deletion_requested_by IS NOT NULL"
+  }`;
+  const statements = [
     db.prepare(`${noticeInsert("cancelled", "?2")} WHERE ${pending}`).bind(userId, now),
-    db.prepare(`UPDATE users SET deletion_requested_at = NULL, updated_at = ?2 WHERE ${pending}`).bind(userId, now),
-  ]);
-  return result?.meta.changes === 1;
+    // The audit event, written only when the notice just before it was: under the same condition.
+    ...(admin === undefined ? [] : [eventStatement(db, admin.audit, { afterAChange: true })]),
+    db
+      .prepare(`UPDATE users SET deletion_requested_at = NULL, deletion_requested_by = NULL, updated_at = ?2 WHERE ${pending}`)
+      .bind(userId, now),
+  ];
+  const results = await db.batch(statements);
+  return results.at(-1)?.meta.changes === 1;
+}
+
+/** An account as an admin's asking for its deletion, or taking it back, reads it (M24.13, ADR-299). */
+export interface DeletionTarget {
+  id: string;
+  login: string;
+  email: string | null;
+  role: "user" | "admin";
+  /** The deletion asked for, or null. */
+  deletion: PendingDeletion | null;
+  /** When the sweep began the deletion, or null. */
+  deletedAt: string | null;
+}
+
+/** The account with this id, deleted or not, for the admin's asking; null when there is none. */
+export async function deletionTarget(db: D1Database, userId: string): Promise<DeletionTarget | null> {
+  const row = await db
+    .prepare(
+      `SELECT id, login, email, role, deletion_requested_at AS requestedAt, deletion_requested_by AS requestedBy, deleted_at AS deletedAt
+         FROM users WHERE id = ?`,
+    )
+    .bind(userId)
+    .first<Omit<DeletionTarget, "deletion"> & { requestedAt: string | null; requestedBy: string | null }>();
+  if (row === null) return null;
+  const { requestedAt, requestedBy, ...account } = row;
+  return { ...account, deletion: pendingDeletion(requestedAt, requestedBy) };
 }
 
 /** What the person's address in the event log is written as once their account is deleted. */

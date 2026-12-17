@@ -67,6 +67,28 @@
           "description": "How they sign in (M19.13b, SPEC 16.2 Users, ADR-191): the sign-in library's provider of each account linked to them (google today), password for a seeded local test user, and token for the two accounts the server's own token signs in (the verification account and the system account). Empty for a user who has none of these. Sorted.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "deletion": {
+          "$ref": "#/$defs/AdminUserDeletion",
+          "description": "Present only when the account's deletion was asked for (M24.4, ADR-278; M24.13, ADR-299), until the sweep has begun it and after."
+        }
+      }
+    },
+    "AdminUserDeletion": {
+      "description": "Where an account's deletion stands, on the Users tab (M24.13, ADR-299). Until `deleteAfter` the user may cancel it, and an admin may cancel it when an admin asked for it; the first daily sweep after it begins the deletion (`deletedAt`), which nobody can take back.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestedAt", "deleteAfter", "requestedBy", "deletedAt"],
+      "properties": {
+        "requestedAt": { "type": "string", "description": "When it was asked for." },
+        "deleteAfter": { "type": "string", "description": "When the grace period of 30 days ends: requestedAt and 30 days." },
+        "requestedBy": {
+          "enum": ["user", "admin"],
+          "description": "Who asked: the user, from their Profile page, or an admin, from this tab; the event log names which admin, with the reason."
+        },
+        "deletedAt": {
+          "type": ["string", "null"],
+          "description": "When the daily sweep began the deletion; null while it may still be cancelled."
         }
       }
     },
@@ -676,7 +698,7 @@
       }
     },
     "AdminReason": {
-      "description": "Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189), a grant of solver time (ADR-191) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.",
+      "description": "Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189), a grant of solver time (ADR-191), allowlist changes and an account's deletion asked for or taken back (ADR-299); taken and not demanded for a settings change and the pause switch. When given it holds some text.",
       "type": "string",
       "minLength": 1,
       "maxLength": 500,
@@ -725,6 +747,23 @@
         "complete": { "type": "boolean" },
         "users": { "type": "array", "items": { "$ref": "#/$defs/AdminStorageUser" } }
       }
+    },
+    "AdminAccountDeletionRequest": {
+      "description": "Body of POST /api/admin/users/{id}/deletion (M24.13, SPEC 14.5, 16.1 item 2, ADR-299): an admin sets another user's account to be deleted in the user's place, for a person who asked the server's operator and cannot sign in to ask themselves. The same deletion as the user's own request: 30 days held to reading, which the user may cancel, then the daily sweep. `confirm` is the address the account signs in with (its login for a local test user), typed again, so that no stray request deletes an account; the reason is demanded (ADR-186 item 5). Answered with the AdminResponse.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["confirm", "reason"],
+      "properties": {
+        "confirm": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "reason": { "$ref": "#/$defs/AdminReason" }
+      }
+    },
+    "AdminDeletionCancelRequest": {
+      "description": "Body of DELETE /api/admin/users/{id}/deletion (M24.13, ADR-299): an admin takes back a deletion an admin asked for, before the sweep begins it, never one the user asked for themselves; the reason is demanded (ADR-186 item 5). Answered with the AdminResponse.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason"],
+      "properties": { "reason": { "$ref": "#/$defs/AdminReason" } }
     },
     "RemoveAllowedRequest": {
       "description": "Body of DELETE /api/admin/allowed/{email}: the reason, which is demanded (ADR-186 item 5).",

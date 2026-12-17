@@ -466,6 +466,9 @@ const ROUTES: Record<string, Route> = {
   "GET /api/admin": { area: "admin" },
   "GET /api/admin/storage": { area: "admin" },
   "POST /api/admin/users/:id/grant": { area: "admin" },
+  // An account's deletion asked for in its user's place, and taken back (M24.13, adminAccountDeletion.test.ts).
+  "POST /api/admin/users/:id/deletion": { area: "admin" },
+  "DELETE /api/admin/users/:id/deletion": { area: "admin" },
   "POST /api/admin/allowed": { area: "admin" },
   "DELETE /api/admin/allowed/:email": { area: "admin" },
   "PUT /api/admin/machine-sizes/:name": { area: "admin" },
@@ -776,6 +779,13 @@ const ADMIN_CALLS: Record<string, Request> = {
   "POST /api/admin/jobs/:id/reclassify": { path: "/api/admin/jobs/:failed/reclassify", json: { reason: "isolation check" } },
   // :user is alice herself: an admin may give their own account time, with the same event (M19.13b).
   "POST /api/admin/users/:id/grant": { path: "/api/admin/users/:user/grant", json: { seconds: 60, reason: "isolation check" } },
+  // :bob is bob, whose account the admin sets to be deleted and the next call takes back, so that he
+  // is not held after it (M24.13); an admin's own account is refused here (its Profile page asks).
+  "POST /api/admin/users/:id/deletion": {
+    path: "/api/admin/users/:bob/deletion",
+    json: { confirm: "bob@clearfea.test", reason: "isolation check" },
+  },
+  "DELETE /api/admin/users/:id/deletion": { path: "/api/admin/users/:bob/deletion", json: { reason: "isolation check" } },
   "GET /api/admin/settings": { path: "/api/admin/settings" },
   "PUT /api/admin/settings/:name": { path: "/api/admin/settings/trash_retention_days", json: { value: 7 } },
   "GET /api/admin/costs": { path: "/api/admin/costs" },
@@ -994,7 +1004,7 @@ describe("alice, on her own records", () => {
       const method = key.split(" ")[0] ?? "";
       const request = ADMIN_CALLS[key];
       if (request === undefined) throw new Error(key);
-      const path = request.path.replace(":job", held.id).replace(":failed", failed.id).replace(":user", aliceId);
+      const path = request.path.replace(":job", held.id).replace(":failed", failed.id).replace(":user", aliceId).replace(":bob", bobId);
       const response = await call(method, { ...request, path }, alice);
       expect(response.status, `${key}: ${await textOf(response.clone())}`).toBe(200);
     }

@@ -55,6 +55,19 @@ export function grantTime(userId: string, seconds: number, reason: string): Prom
   return apiRequest("POST", `/api/admin/users/${encodeURIComponent(userId)}/grant`, validateAdminResponse, { seconds, reason });
 }
 
+/**
+ * Sets another user's account to be deleted in the user's place (M24.13, ADR-299): the address it
+ * signs in with typed again, and the reason, which is demanded.
+ */
+export function requestAccountDeletion(userId: string, confirm: string, reason: string): Promise<ApiResult<AdminResponse>> {
+  return apiRequest("POST", `/api/admin/users/${encodeURIComponent(userId)}/deletion`, validateAdminResponse, { confirm, reason });
+}
+
+/** Takes back a deletion an admin asked for (M24.13, ADR-299), with the reason, which is demanded. */
+export function cancelAccountDeletion(userId: string, reason: string): Promise<ApiResult<AdminResponse>> {
+  return apiRequest("DELETE", `/api/admin/users/${encodeURIComponent(userId)}/deletion`, validateAdminResponse, { reason });
+}
+
 /** Each user's storage, measured now from their files (M19.13b, ADR-191). */
 export function fetchAdminStorage(): Promise<ApiResult<AdminStorageResponse>> {
   return apiRequest("GET", "/api/admin/storage", validateAdminStorageResponse);

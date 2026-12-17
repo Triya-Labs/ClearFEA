@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The dashboard's Users (M13.3, ADR-128; the allowlist and users of M10.3, ADR-097): who may sign
 // in with Google, and who has, with each user's role (M19.9, ADR-186), way of signing in, machine
-// time, jobs and failed jobs this month and storage (M19.13b, ADR-191). Adding or removing an
-// address and giving a user solver time ask for the reason, which the event log keeps.
+// time, jobs and failed jobs this month and storage (M19.13b, ADR-191), and where each account's
+// deletion stands. Adding or removing an address, giving a user solver time and asking for an
+// account's deletion in its user's place, or taking back one an admin asked for (M24.13, ADR-299),
+// ask for the reason, which the event log keeps.
 
 import type { AdminStorageResponse, AdminUser } from "@clearfea/spec";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { addAllowed, fetchAdminStorage, grantTime, removeAllowed } from "../api/admin";
+import { addAllowed, cancelAccountDeletion, fetchAdminStorage, grantTime, removeAllowed, requestAccountDeletion } from "../api/admin";
 import { hours, storageSize, utc } from "./format";
 import { ReasonField, reasonOf } from "./Reason";
 import { useAdminView } from "./useAdminView";
@@ -42,19 +44,34 @@ export function minutesText(minutes: number): string {
 
 type StorageState = { kind: "measuring" } | { kind: "measured"; storage: AdminStorageResponse } | { kind: "problem"; problem: string };
 
-export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
+/** Where an account's deletion stands, in words, or "" when none was asked for (M24.13, ADR-299). */
+export function deletionText(user: Pick<AdminUser, "deletion">): string {
+  const deletion = user.deletion;
+  if (deletion === undefined) return "";
+  if (deletion.deletedAt !== null) return `Deleted ${utc(deletion.deletedAt)} UTC`;
+  return `To be deleted after ${utc(deletion.deleteAfter)} UTC, asked for by ${deletion.requestedBy === "admin" ? "an admin" : "the user"}`;
+}
+
+/** The row form open under a user: a grant, a deletion asked for, or a deletion taken back. */
+type RowForm = { kind: "grant" | "delete" | "cancel"; userId: string } | null;
+
+export function UsersTab({ onSignedOut, selfId = null }: { onSignedOut: (notice?: string) => void; selfId?: string | null }) {
   const { state, problem, busy, change } = useAdminView(onSignedOut);
   const [email, setEmail] = useState("");
   const [reason, setReason] = useState("");
   const [removing, setRemoving] = useState<string | null>(null);
   const [removeReason, setRemoveReason] = useState("");
-  const [granting, setGranting] = useState<string | null>(null);
+  const [form, setForm] = useState<RowForm>(null);
+  const granting = form?.kind === "grant" ? form.userId : null;
   const [grantText, setGrantText] = useState("");
   const [grantReason, setGrantReason] = useState("");
   const [granted, setGranted] = useState<string | undefined>();
+  const [typedName, setTypedName] = useState("");
+  const [deletionReason, setDeletionReason] = useState("");
   const [storage, setStorage] = useState<StorageState>({ kind: "measuring" });
   // Each grant writes an entry of its own (grantSeconds does not stop a repeat), so a second
-  // click before the first answer is dropped here, before `busy` reaches the button.
+  // click before the first answer is dropped here, before `busy` reaches the button. A deletion
+  // asked for twice changes nothing the second time, but is held back the same way.
   const sending = useRef(false);
 
   useEffect(() => {
@@ -91,10 +108,16 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
     if (await change(() => removeAllowed(address, stated))) askToRemove(null);
   }
 
-  function askToGrant(userId: string | null) {
-    setGranting(userId);
+  function open(next: RowForm) {
+    setForm(next);
     setGrantText("");
     setGrantReason("");
+    setTypedName("");
+    setDeletionReason("");
+  }
+
+  function askToGrant(userId: string | null) {
+    open(userId === null ? null : { kind: "grant", userId });
   }
 
   async function grant(user: AdminUser) {
@@ -106,6 +129,36 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
       if (await change(() => grantTime(user.id, minutes * 60, stated))) {
         askToGrant(null);
         setGranted(`Gave ${user.email ?? user.name} ${minutesText(minutes)} of solver time. The event log keeps the reason.`);
+      }
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  async function askForDeletion(user: AdminUser) {
+    const stated = reasonOf(deletionReason);
+    if (stated === undefined || sending.current) return;
+    sending.current = true;
+    try {
+      if (await change(() => requestAccountDeletion(user.id, typedName.trim(), stated))) {
+        open(null);
+        setGranted(
+          `Set the account of ${user.email ?? user.name} to be deleted in 30 days, as if its user had asked. Its user can cancel it until then from their Profile page, and an admin from here. The event log keeps your reason.`,
+        );
+      }
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  async function takeBackDeletion(user: AdminUser) {
+    const stated = reasonOf(deletionReason);
+    if (stated === undefined || sending.current) return;
+    sending.current = true;
+    try {
+      if (await change(() => cancelAccountDeletion(user.id, stated))) {
+        open(null);
+        setGranted(`Cancelled the deletion of the account of ${user.email ?? user.name}. The account stays as it was.`);
       }
     } finally {
       sending.current = false;
@@ -153,7 +206,7 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
             Add
           </button>
         </form>
-        {problem && granting === null && (
+        {problem && form === null && (
           <p className="form-problem" role="alert">
             {problem}
           </p>
@@ -213,6 +266,12 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
           Grant time writes the solver time you give, with your reason, on the user's record. This workbench sets
           no limit on solver time, so a grant changes what someone may run only where a server's own rule sets one.
         </p>
+        <p className="sheet-note">
+          Delete account is for a person who asked you to delete their account and cannot sign in to ask themselves.
+          It does what their own request on the Profile page does: for 30 days the account can only read, then the
+          daily sweep deletes it with every project and file. The user can cancel it until then, and so can an admin;
+          a deletion the user asked for themselves only they can cancel. Your own account is deleted from your Profile page.
+        </p>
         <p className="sheet-note" data-testid="storage-note">
           {storage.kind === "measuring" && "Measuring each user's storage…"}
           {storage.kind === "problem" && `Storage could not be measured: ${storage.problem}`}
@@ -248,6 +307,10 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
           <tbody>
             {admin.users.flatMap((user) => {
               const serverAccount = user.signIn.includes("token");
+              const deletion = user.deletion;
+              const deletable = !serverAccount && deletion === undefined && user.id !== selfId;
+              const deleting = form?.kind === "delete" && form.userId === user.id;
+              const cancelling = form?.kind === "cancel" && form.userId === user.id;
               const row = (
                 <tr key={user.id}>
                   <td>{user.name}</td>
@@ -261,21 +324,146 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
                   <td className="sheet-number">{user.failedJobsThisMonth}</td>
                   <td className="sheet-number">{storageOf(user.id)}</td>
                   <td>{user.allowed ? "Yes" : "No"}</td>
-                  <td>
-                    {!serverAccount && (
-                      <button
-                        type="button"
-                        className="link-button"
-                        disabled={busy}
-                        aria-label={`Grant time to ${user.name}`}
-                        onClick={() => askToGrant(granting === user.id ? null : user.id)}
-                      >
-                        Grant time
-                      </button>
-                    )}
+                  <td className="admin-actions-cell">
+                    <span className="admin-user-actions">
+                      {!serverAccount && deletion?.deletedAt == null && (
+                        <button
+                          type="button"
+                          className="link-button"
+                          disabled={busy}
+                          aria-label={`Grant time to ${user.name}`}
+                          onClick={() => askToGrant(granting === user.id ? null : user.id)}
+                        >
+                          Grant time
+                        </button>
+                      )}
+                      {deletion !== undefined && <span className="admin-tag admin-deletion">{deletionText(user)}</span>}
+                      {deletion?.requestedBy === "admin" && deletion.deletedAt === null && (
+                        <button
+                          type="button"
+                          className="link-button"
+                          disabled={busy}
+                          aria-label={`Cancel the deletion of ${user.name}'s account`}
+                          onClick={() => open(cancelling ? null : { kind: "cancel", userId: user.id })}
+                        >
+                          Cancel deletion
+                        </button>
+                      )}
+                      {deletable && (
+                        <button
+                          type="button"
+                          className="link-button danger-link"
+                          disabled={busy}
+                          aria-label={`Delete ${user.name}'s account`}
+                          onClick={() => open(deleting ? null : { kind: "delete", userId: user.id })}
+                        >
+                          Delete account
+                        </button>
+                      )}
+                    </span>
                   </td>
                 </tr>
               );
+              if (deleting) {
+                return [
+                  row,
+                  <tr key={`${user.id}-delete`} className="admin-grant-row">
+                    <td colSpan={12}>
+                      <form
+                        className="admin-confirm admin-deletion-form"
+                        aria-label={`Delete ${user.name}'s account`}
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void askForDeletion(user);
+                        }}
+                      >
+                        <div className="admin-form-note">
+                          <p className="sheet-note">
+                            The account will only read for 30 days, then the daily sweep deletes it with every project
+                            and file, as if its user had asked. Its user can cancel it until then.
+                          </p>
+                        </div>
+                        <label className="field admin-deletion-confirm">
+                          <span>
+                            To confirm, type <strong>{user.email ?? "the login it signs in with"}</strong>
+                          </span>
+                          <input
+                            name="confirm"
+                            type="text"
+                            autoComplete="off"
+                            spellCheck={false}
+                            value={typedName}
+                            onChange={(event) => setTypedName(event.target.value)}
+                            required
+                          />
+                        </label>
+                        <ReasonField
+                          value={deletionReason}
+                          onChange={setDeletionReason}
+                          required
+                          label={`Reason for deleting ${user.name}'s account`}
+                        />
+                        <button
+                          type="submit"
+                          className="danger-button"
+                          disabled={
+                            busy ||
+                            reasonOf(deletionReason) === undefined ||
+                            typedName.trim() === "" ||
+                            // The address is checked here too; a local test user's login only by the server.
+                            (user.email !== null && typedName.trim().toLowerCase() !== user.email.trim().toLowerCase())
+                          }
+                        >
+                          Yes, delete in 30 days
+                        </button>
+                        <button type="button" className="link-button" disabled={busy} onClick={() => open(null)}>
+                          Keep it
+                        </button>
+                      </form>
+                      {problem && (
+                        <p className="form-problem" role="alert">
+                          {problem}
+                        </p>
+                      )}
+                    </td>
+                  </tr>,
+                ];
+              }
+              if (cancelling) {
+                return [
+                  row,
+                  <tr key={`${user.id}-cancel`} className="admin-grant-row">
+                    <td colSpan={12}>
+                      <form
+                        className="admin-confirm"
+                        aria-label={`Cancel the deletion of ${user.name}'s account`}
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void takeBackDeletion(user);
+                        }}
+                      >
+                        <ReasonField
+                          value={deletionReason}
+                          onChange={setDeletionReason}
+                          required
+                          label={`Reason for cancelling the deletion of ${user.name}'s account`}
+                        />
+                        <button type="submit" disabled={busy || reasonOf(deletionReason) === undefined}>
+                          Yes, cancel the deletion
+                        </button>
+                        <button type="button" className="link-button" disabled={busy} onClick={() => open(null)}>
+                          Keep it
+                        </button>
+                      </form>
+                      {problem && (
+                        <p className="form-problem" role="alert">
+                          {problem}
+                        </p>
+                      )}
+                    </td>
+                  </tr>,
+                ];
+              }
               if (granting !== user.id) return [row];
               return [
                 row,
