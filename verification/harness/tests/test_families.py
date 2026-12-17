@@ -898,6 +898,20 @@ def test_a_body_of_another_class_must_keep_tetrahedra_and_say_why():
     assert silent.did == "meshed, pass; tetrahedra without a reason"
 
 
+@pytest.mark.parametrize("kind", ["stacked", "revolve"])
+def test_a_stacked_or_revolved_body_may_be_swept_or_keep_tetrahedra_with_a_reason(kind: str):
+    # M20.8b (ADR-289): swept, held to the layers and elements through its wall asked ...
+    good = families.judge(swept_record(kind), swept_row(kind=kind))
+    assert good.judged == "as expected"
+    few = families.judge(swept_record(kind), swept_row(kind=kind, layers=1))
+    assert few.did == "meshed, pass; fewer layers than asked"
+    # ... or tetrahedra with the reason, never without one.
+    kept = families.judge(swept_record(kind), swept_row("C3D10", "thin_section", kind=kind))
+    assert kept.judged == "as expected"
+    silent = families.judge(swept_record(kind), swept_row("C3D10", None, kind=kind))
+    assert silent.did == "meshed, pass; tetrahedra without a reason"
+
+
 def steps_record(expect: object = None) -> dict:
     made = record(expect, tolerance=5e-3)
     made["truth"] = dict(

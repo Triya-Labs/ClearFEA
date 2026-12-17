@@ -2,7 +2,11 @@
   "version": 1,
   "analysis": "linear_static",
   "geometryId": null,
-  "bodies": [{ "tag": 1, "material": "steel" }],
+  "bodies": [
+    { "tag": 1, "material": "steel" },
+    { "tag": 2, "material": "steel" },
+    { "tag": 3, "material": "steel" }
+  ],
   "materials": [
     {
       "id": "steel",
@@ -48,6 +52,7 @@
         "tags": ["fillet"],
         "size": { "value": 2, "unit": "mm" }
       }
-    ]
+    ],
+    "method": "automatic"
   }
 }

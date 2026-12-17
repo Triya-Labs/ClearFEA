@@ -736,7 +736,7 @@ def swept(*, fell: bool = False, full: bool = False) -> dict[str, Any]:  # M20.8
     if fell:
         hub["reason"] = {
             "code": "not_available",
-            "text": "Its sweep class is stacked, and that sweep method is not available yet.",
+            "text": "Its sweep class is blocks, and that sweep method is not available yet.",
         }
     else:
         hub["chosen"] = True
@@ -777,7 +777,7 @@ def test_the_mesh_section_names_each_body_s_method_and_why_a_body_has_tetrahedra
     assert "Shaft | Swept, 10 layers from face 1 to faces 2, 3 |" in text
     assert "| 400 hexahedra (C3D20R) |" in text
     assert (
-        "Body 2 | Tetrahedra | 900 tetrahedra (C3D10) | Its sweep class is stacked, and that sweep "
+        "Body 2 | Tetrahedra | 900 tetrahedra (C3D10) | Its sweep class is blocks, and that sweep "
         "method is not available yet." in text
     )
     chosen = texts(build(swept(full=True)))
@@ -786,6 +786,45 @@ def test_the_mesh_section_names_each_body_s_method_and_why_a_body_has_tetrahedra
     assert (
         "Body 2 | Tetrahedra | 900 tetrahedra (C3D10) | Tetrahedra chosen for this body" in chosen
     )
+
+
+@pytest.mark.parametrize(
+    ("kind", "turn", "ends", "words"),
+    [
+        ("one_to_one", None, ([1], [2, 3]), "Swept, 10 layers from face 1 to faces 2, 3"),
+        ("stacked", None, ([1], [2, 3]), "Stacked sweep, 10 layers from face 1 to faces 2, 3"),
+        ("revolve", 360.0, ([], []), "Revolved sweep, a full turn in 10 layers"),
+        (
+            "revolve",
+            90.0,
+            ([4], [5]),
+            "Revolved sweep, 90 degrees in 10 layers from face 4 to face 5",
+        ),
+    ],
+)
+def test_the_mesh_section_names_the_kind_of_each_sweep(
+    kind: str, turn: float | None, ends: tuple[list[int], list[int]], words: str
+) -> None:
+    """M20.8b (ADR-289): a stacked or revolved body says so, and a full turn names no ends."""
+    params = swept(fell=False)
+    sweep = params["meshQuality"]["bodies"][0]["sweep"]
+    sweep["kind"] = kind
+    sweep["sourceFaces"], sweep["targetFaces"] = ends
+    if turn is not None:
+        sweep["turn"] = turn
+    assert f"Shaft | {words} | 400 hexahedra (C3D20R) |" in texts(build(params))
+
+
+def test_a_sweep_with_fewer_elements_across_than_asked_says_so() -> None:
+    """M20.8b (ADR-289, second read): a section Gmsh's quad meshers made can have fewer elements
+    across its walls than asked; the swept mesh is kept and the report says how many."""
+    params = swept(fell=False)
+    sweep = params["meshQuality"]["bodies"][0]["sweep"]
+    sweep["kind"] = "stacked"
+    sweep["sourceFaces"], sweep["targetFaces"] = [1], [2]
+    sweep["across"] = {"asked": 3, "got": 2}
+    words = "Stacked sweep, 10 layers from face 1 to face 2; about 2 across its narrowest walls"
+    assert f"Shaft | {words} where 3 were asked | 400 hexahedra (C3D20R) |" in texts(build(params))
 
 
 def test_a_mesh_that_asked_for_no_hexahedra_reads_as_before() -> None:

@@ -301,16 +301,16 @@
     {
       "id": "stepped-shaft",
       "title": "Stepped shaft in torsion",
-      "summary": "A shaft twisted at its thin end: the shear stress is higher in the thinner part and peaks at the fillet of the step.",
+      "summary": "A shaft twisted at its thin end, its two lengths swept with hexahedra: the shear stress is higher in the thinner part and peaks at the fillet of the step.",
       "folder": "stepped-shaft",
       "step": "stepped-shaft.step",
       "unit": "mm",
       "faces": {
         "big-end": { "min": [0, -20, -20], "max": [0, 20, 20] },
-        "big-surface": { "min": [0, -20, -20], "max": [100, 20, 20] },
+        "big-surface": { "min": [0, -20, -20], "max": [90, 20, 20] },
         "shoulder": { "min": [100, -20, -20], "max": [100, 20, 20] },
         "fillet": { "min": [100, -16.236, -16.236], "max": [105.13, 16.236, 16.236] },
-        "small-surface": { "min": [103, -12, -12], "max": [220, 12, 12] },
+        "small-surface": { "min": [115, -12, -12], "max": [220, 12, 12] },
         "small-end": { "min": [220, -12, -12], "max": [220, 12, 12] }
       },
       "view": {

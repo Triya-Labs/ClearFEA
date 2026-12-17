@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-47: V-01's thick-walled tube under internal pressure, 400 mm long and with a chamfer round
+# the outside of its open end, meshed by a revolved sweep with 20-node hexahedra written as
+# C3D20R (SPEC 19.5, "thick cylinder under internal pressure on swept C3D20R meshes ...
+# revolved (Lamé)"; M20.8b). The chamfer keeps it from being a one-to-one sweep along z.
+# Reference values and tolerances: reference.md.
+id: V-47
+title: Thick cylinder, internal pressure, revolved sweep
+analysis: linear_static
+features: [revolved sweep, swept hexahedra, fixed support, pressure, mixed input units]
+geometry:
+  unit: mm # declared in the STEP file and confirmed after upload
+# Each face by its bounding box, in the geometry's unit (geometry.py).
+faces:
+  fixed-end: { min: [-60, -60, 0], max: [60, 60, 0] }
+  bore: { min: [-40, -40, 0], max: [40, 40, 400] }
+  outside: { min: [-60, -60, 0], max: [60, 60, 395] }
+  chamfer: { min: [-60, -60, 395], max: [60, 60, 400] }
+  open-end: { min: [-55, -55, 400], max: [55, 55, 400] }
+# The mesh's method is automatic (spec.json): the tube is a solid of revolution about z whose
+# section stays off the axis, so its section is meshed with quads once and turned a full turn
+# about z, layer by layer. The harness checks that body 1 got hexahedra.
+mesh:
+  coarse: { value: 1, unit: cm }
+  full: { value: 5, unit: mm }
+  hexahedra: [1]
+# Results are the mean over the surface vertices of a face inside a box at z = 215 to 235 mm,
+# as V-33's: 215 mm (about 9 decay lengths, reference.md) from the fixed end and 160 mm from the
+# chamfer, the one place the open end differs from V-33's.
+checks:
+  - name: Hoop-dominated von Mises stress at the bore
+    quantity: vonMises
+    face: bore
+    box: { min: [-41, -41, 215], max: [41, 41, 235] }
+    reference: { value: 32.1870, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: von Mises stress at the outside
+    quantity: vonMises
+    face: outside
+    box: { min: [-61, -61, 215], max: [61, 61, 235] }
+    reference: { value: 16.0, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Radial displacement of the bore
+    quantity: displacement.radial
+    face: bore
+    box: { min: [-41, -41, 215], max: [41, 41, 235] }
+    reference: { value: 0.0058, unit: mm }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Radial displacement of the outside
+    quantity: displacement.radial
+    face: outside
+    box: { min: [-61, -61, 215], max: [61, 61, 235] }
+    reference: { value: 0.0048, unit: mm }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Hoop stress at the bore is σ1
+    quantity: principal.1
+    face: bore
+    box: { min: [-41, -41, 215], max: [41, 41, 235] }
+    reference: { value: 26.0, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Hoop stress at the outside is σ1
+    quantity: principal.1
+    face: outside
+    box: { min: [-61, -61, 215], max: [61, 61, 235] }
+    reference: { value: 16.0, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+# V-33's shear checks, at 45 degrees on the bore where τxy = (σr − σθ) sin θ cos θ is largest,
+# in V-33's wider box (θ within 2.5 degrees of 45); z from 150 to 290 mm is 6/β or more from
+# the fixed end and 4/β or more from the chamfer (reference.md).
+  - name: Shear stress τxy at 45 degrees on the bore
+    quantity: stress.xy
+    face: bore
+    box: { min: [27.0, 27.0, 150], max: [29.5, 29.5, 290] }
+    reference: { value: -18.0, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Shear strain εxy at 45 degrees on the bore (tensor, γxy / 2)
+    quantity: strain.xy
+    face: bore
+    box: { min: [27.0, 27.0, 150], max: [29.5, 29.5, 290] }
+    reference: { value: -117.0, unit: µε }
+    tolerance: { coarse: 0.03, full: 0.01 }
