@@ -15,6 +15,7 @@ import {
   type LocalMeshSize,
   type MeshRegion,
   type MeshRegionShape,
+  type MeshBodySweep,
   type MeshSettings,
   type MeshSizing,
   type NamedMesh,
@@ -298,4 +299,23 @@ export function selectionCentre(boxes: readonly (readonly number[])[], points: r
   for (const point of points) if (point.length === 3) take(point, point);
   if (!Number.isFinite(low[0])) return null;
   return [0, 1, 2].map((k) => ((low[k] as number) + (high[k] as number)) / 2) as [number, number, number];
+}
+
+/**
+ * How a swept body was built, in a few words (M20.8b, ADR-289): the kind of sweep and its
+ * layers, and where its section has fewer elements across its narrowest walls than asked, how
+ * many. A sweep recorded before M20.8b has no kind and was one-to-one.
+ */
+export function sweptWords(sweep: Pick<MeshBodySweep, "kind" | "layers" | "turn" | "across">): string {
+  const across = sweep.across ? `; about ${sweep.across.got} across its narrowest walls where ${sweep.across.asked} were asked` : "";
+  return `${sweepKindWords(sweep)}${across}`;
+}
+
+function sweepKindWords(sweep: Pick<MeshBodySweep, "kind" | "layers" | "turn">): string {
+  if (sweep.kind === "stacked") return `Stacked sweep, ${sweep.layers} layers`;
+  if (sweep.kind === "revolve") {
+    const turn = sweep.turn ?? 360;
+    return turn >= 359.999 ? `Revolved sweep, a full turn in ${sweep.layers} layers` : `Revolved sweep, ${Number(turn.toPrecision(4))}° in ${sweep.layers} layers`;
+  }
+  return `Swept, ${sweep.layers} layers`;
 }

@@ -37,6 +37,7 @@ from ..spec.simulation_schema import (
     HydrostaticLoad,
     IsotropicMaterial,
     MeshBody,
+    MeshBodySweep,
     MeshQuality,
     MeshRepairRecord,
     NodeValue,
@@ -497,9 +498,10 @@ class _Builder:
         return blocks
 
     def mesh_methods(self, bodies: list[MeshBody], hex_name: str) -> list[Block]:
-        """How each body was meshed (SPEC 4.10, M20.8a), when any body asked for hexahedra: swept
-        from which end face to which in how many layers, or tetrahedra and why. Nothing falls
-        back silently; a mesh that asked for no hexahedra prints nothing here."""
+        """How each body was meshed (SPEC 4.10, M20.8a, M20.8b), when any body asked for
+        hexahedra: swept one-to-one, as a stack or turned about an axis, from which end face to
+        which in how many layers, or tetrahedra and why. Nothing falls back silently; a mesh that
+        asked for no hexahedra prints nothing here."""
         if not any(_value(b.element) == "C3D20" or b.reason is not None for b in bodies):
             return []
         rows = []
@@ -507,10 +509,7 @@ class _Builder:
             label = self.body_labels.get(body.tag, f"Body {body.tag}")
             if body.sweep is not None:
                 sweep = body.sweep
-                method = (
-                    f"Swept, {sweep.layers} layers from {_face_tags(sweep.source_faces)} to "
-                    f"{_face_tags(sweep.target_faces)}"
-                )
+                method = _sweep_words(sweep)
                 elements = f"{body.elements:,} hexahedra ({hex_name})"
                 note = ""
             else:
@@ -1428,6 +1427,37 @@ METRIC_NAMES = {
     "max_angle": "Largest angle (°)",
     "shape_factor": "Tet shape factor",
 }
+
+
+def _sweep_words(sweep: MeshBodySweep) -> str:
+    """A swept body's method in words (M20.8b, ADR-289): the kind of sweep, its layers and its
+    end faces, and where its section has fewer elements across its narrowest walls than asked,
+    how many. A sweep recorded before M20.8b has no kind and was one-to-one; a full turn has no
+    end faces."""
+    words = _sweep_kind_words(sweep)
+    if sweep.across is not None:
+        words += (
+            f"; about {sweep.across.got} across its narrowest walls where "
+            f"{sweep.across.asked} were asked"
+        )
+    return words
+
+
+def _sweep_kind_words(sweep: MeshBodySweep) -> str:
+    kind = _value(sweep.kind) if sweep.kind is not None else "one_to_one"
+    ends = f"from {_face_tags(sweep.source_faces)} to {_face_tags(sweep.target_faces)}"
+    if kind == "revolve":
+        turn = sweep.turn if sweep.turn is not None else 360.0
+        if turn >= FULL_TURN or not sweep.source_faces or not sweep.target_faces:
+            return f"Revolved sweep, a full turn in {sweep.layers} layers"
+        return f"Revolved sweep, {turn:.4g} degrees in {sweep.layers} layers {ends}"
+    if kind == "stacked":
+        return f"Stacked sweep, {sweep.layers} layers {ends}"
+    return f"Swept, {sweep.layers} layers {ends}"
+
+
+#: A revolved sweep through this many degrees or more is a full turn (the engine records 360).
+FULL_TURN = 359.999
 
 
 def _face_tags(tags: list[int]) -> str:

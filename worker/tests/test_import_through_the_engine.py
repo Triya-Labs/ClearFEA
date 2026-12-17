@@ -46,7 +46,7 @@ CASES = [
 SAMPLES = ROOT / "packages" / "spec" / "samples"
 EXAMPLES = sorted(SAMPLES.glob("*/*.step"))
 ALL = os.environ.get("CLEARFEA_IMPORT_ALL") == "1"
-#: The models ``make test`` compares; ``make corpus`` compares all 60.
+#: The models ``make test`` compares; ``make corpus`` compares all 62.
 FAST = {
     "V-01-thick-cylinder",
     "V-11-bonded-blocks",
@@ -179,9 +179,9 @@ def differences(a: Topology, b: Topology) -> list[str]:
 
 
 def test_every_case_and_example_is_imported(compared: list[Compared]) -> None:
-    assert len(CASES) + len(EXAMPLES) == 60
+    assert len(CASES) + len(EXAMPLES) == 62
     assert len(EXAMPLES) == 12
-    assert len(compared) == (60 if ALL else len(FAST))
+    assert len(compared) == (62 if ALL else len(FAST))
 
 
 def test_the_same_bodies_faces_and_edges_as_before(compared: list[Compared]) -> None:

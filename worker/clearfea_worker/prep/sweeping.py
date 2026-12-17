@@ -1,38 +1,63 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""One-to-one sweeps and the method per body (SPEC 4.1, 4.2, 4.10; M20.8a, ADR-234).
-Physics-critical.
+"""Swept hexahedra and the method per body (SPEC 4.1, 4.2, 4.10; M20.8a, ADR-234; M20.8b,
+ADR-289). Physics-critical.
 
-The engine sweeps: a body whose two plane end faces have the same shape, with walls along the axis
-that nothing divides, is meshed by carrying a quad mesh of its source face along the axis, layer by
-layer, as 20-node hexahedra (`mesh0_mesher.worker.hex_sweep`). This module decides what ClearFEA
-asks of it and holds it to SPEC 4.10's rules where the engine does less:
+The engine sweeps. A one-to-one body, whose two plane end faces have the same shape and whose
+walls along the axis nothing divides, is meshed by carrying a quad mesh of its source face along
+the axis, layer by layer, as 20-node hexahedra (`mesh0_mesher.worker.hex_sweep`). A stacked body,
+with plane caps at three or more levels along one axis (a stepped shaft, a flange with a hub, a
+pocketed plate), and a revolved body, a solid of revolution whose section stays off the axis (a
+ring, a tube with a chamfered end), are meshed from one quad mesh of their plane section: moved
+along the axis through every level, with a hexahedron wherever the body is solid, or turned about
+the axis (`mesh0_mesher.worker.hex_stacked`, M20.8b). This module decides what ClearFEA asks of
+the engine and holds it to SPEC 4.10's rules where the engine does less:
 
 - *The method per body* (`Methods`). Automatic sweeps every body a built method can sweep and
   gives every other body tetrahedra; a body's own method keeps it to tetrahedra or asks for a sweep.
   Linear elements are tetrahedra throughout at launch (ADR-210 reading 1): no body is asked to be
   swept, and each that asked says why (`linear_rows`).
-- *Only one-to-one sweeps* (ADR-210 reading 9). A body the analysis finds stacked, revolve or
-  blocks gets tetrahedra with the reason that its method is not available yet; the engine's
-  grouping of touching sweepable bodies into one conformal mesh is not used either (each body
-  keeps its own nodes and is joined to its neighbours by the setup's bonds, SPEC 4.10's "In
+- *One-to-one, stacked and revolved sweeps* (ADR-210 reading 9). A body the analysis cuts into
+  blocks gets tetrahedra with the reason that its method is not available yet (`NOT_YET`); the
+  engine's grouping of touching sweepable bodies into one conformal mesh is not used either (each
+  body keeps its own nodes and is joined to its neighbours by the setup's bonds, SPEC 4.10's "In
   assemblies").
 - *A body that shares faces keeps tetrahedra* (M20.6b, SPEC 3.3, 7.1): bodies of a preparation's
   share-topology group are meshed with common nodes on their shared faces, which hexahedra and
   tetrahedra cannot have. Automatic gives such a body tetrahedra with the reason (`shared_rows`);
   a setup that asks for it to be swept is refused (`swept_but_shared`).
-- *Source and target* (SPEC 4.2): a picked face must be one of the two ends the analysis found;
-  picking the other end turns the sweep round (`turned`), anything else keeps tetrahedra.
-- *Elements through the thickness* (SPEC 4.10, default 2): never fewer layers than that, and the
-  source never coarser than the width of its end face over that many, the width read as the
-  diameter of the largest circle inside the face (`at_least`, `thickness_size`, `inscribed_width`).
-  That reaches a uniform wall, ring or strip; a thin flange beside a thicker part of the same end
-  face is not refined by it (an L section's 2 mm flange beside a 20 mm block gets one element
-  across at a 10 mm size). A rule by the narrowest local width is a parked idea (ADR-234).
+- *Source and target* (SPEC 4.2): a picked face must be one of the end faces the analysis found:
+  a one-to-one body's two ends, a stacked body's caps that face against or along its axis, a
+  partial turn's two plane ends. Picking a face of the other end turns the sweep round (`turned`),
+  anything else keeps tetrahedra; a full turn has no end face to pick (`picked_ends`).
+- *Elements through the thickness* (SPEC 4.10, default 2): never fewer layers than that (in each
+  interval between two cap levels of a stacked body), and the source never coarser than the width
+  across it over that many, the width read as the diameter of the largest circle inside it: a
+  one-to-one body's end face (`at_least`, `thickness_size`, `inscribed_width`), and a stacked or
+  revolved body's section, where each face of the section is held to the width of the solid region
+  it belongs to between two levels (`section_widths`). That reaches a uniform wall, ring or strip;
+  a thin flange beside a thicker part of the same face or region is not refined by it (an L
+  section's 2 mm flange beside a 20 mm block gets one element across at a 10 mm size). A rule by
+  the narrowest local width is a parked idea (ADR-234). The engine's quad meshers built by rule
+  (grid, mapped, rings) take a section's sizes face by face; Gmsh's quad meshers, the later rungs
+  of its ladder, take the mesh size alone. So a section is held to its widths only where a rule
+  meshed it: a stacked or revolved body whose section's quads lie fewer across a held width than
+  asked is swept still, and its record says how many it has and how many were asked
+  (`elements_across`, the sweep's ``across``), as ADR-234 keeps a one-to-one body whose flange has
+  fewer; its tetrahedra, refined less across thin walls, would be no better. A smaller mesh size
+  gives it more.
+- *Thin walls that would not pay* (ADR-289): a stacked or revolved body whose section those widths
+  held keeps tetrahedra when its sweep is over the part's element limit, or has four or more times
+  the tetrahedra the job would make, refined across its walls where the sizing set captures
+  proximity (`thin_walls`, `tetrahedra_size`). A stacked body's thinnest interval between two
+  levels (a floor, a flange or a web across its axis) counts as a wall too, since the job's
+  tetrahedra are refined across it as across any other. A one-to-one body is swept as ADR-234
+  says.
 - *Checks before a swept body is kept* (SPEC 4.10): the engine measures every boundary node
-  against its CAD entity and refuses an inverted element; ClearFEA adds the body's volume against
-  the CAD body's (`VOLUME_TOLERANCE`) and the quality gate's Jacobian ratio (`jacobian_ratio`,
-  SPEC 4.3's fail line) on the elements as built with straight edges, which no straightening can
-  improve. A body that fails gets tetrahedra with the reason.
+  against its CAD entity, checks that a stacked or revolved mesh covers every face and edge of the
+  body, and refuses an inverted element; ClearFEA adds the body's volume against the CAD body's
+  (`VOLUME_TOLERANCE`) and the quality gate's Jacobian ratio (`jacobian_ratio`, SPEC 4.3's fail
+  line) on the elements as built with straight edges, which no straightening can improve. A body
+  that fails gets tetrahedra with the reason.
 - *Determinism* (SPEC 4.10): the source ladder runs in the engine's deterministic mode, which
   never uses the one rung that is not repeatable (Gmsh's algorithm 11).
 
@@ -44,6 +69,7 @@ process (`install`) touch only that process.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -57,8 +83,11 @@ from .quality import JACOBIAN_FAIL
 RECORD = "sweep.json"
 #: Elements through the thickness of a swept body, at least, when the setup gives none.
 DEFAULT_THROUGH_THICKNESS = 2
-#: The sweep classes the engine finds that no built method meshes yet (ADR-210 reading 9).
-NOT_YET = ("stacked", "revolve", "blocks")
+#: The sweep classes the engine finds that no built method meshes yet (ADR-210 reading 9): since
+#: M20.8b (ADR-289) one-to-one, stacked and revolved bodies are swept, and blocks wait for M20.8c.
+NOT_YET = ("blocks",)
+#: The engine's sweep classes in ClearFEA's words, as the mesh summary records a sweep's kind.
+KINDS = ("one_to_one", "stacked", "revolve")
 #: A swept body's volume may differ from the CAD body's by this fraction at most (SPEC 4.10's
 #: "reproduce the body's volume"). A quadratic hexahedron follows a circular arc within about
 #: (h / R)^4 / 2000 of its area, far below this for any mesh the quality gate passes.
@@ -74,10 +103,18 @@ REASONS = {
     "not_available": "Its sweep class is {cls}, and that sweep method is not available yet",
     "source_not_end": "The face picked as its {end} ({face}) is not an end face of the sweep the "
     "analysis found, whose end faces are {ends}",
+    "no_ends": "The face picked as its {end} ({face}) cannot be an end face: the sweep the "
+    "analysis found turns the body a full turn about its axis, which has no end faces",
     "volume": "The swept mesh's volume differs from the body's by {error:.2g} %, more than the "
     "{limit:g} % a swept mesh may",
     "gate": "{count:,} swept elements would fail the mesh quality limits even with straight edges "
     "(Jacobian ratio below {limit:g})",
+    "thin_section": "Parts of it are thinner than {through} elements of the mesh size: {through} "
+    "hexahedra across them would make {hexes:,} hexahedra, {many:g} or more times the tetrahedra "
+    "estimated for it at these sizes",
+    "thin_section_cap": "Parts of it are thinner than {through} elements of the mesh size: "
+    "{through} hexahedra across them would make {hexes:,} hexahedra with {nodes:,} nodes, more "
+    "than the {limit} a part may have",
     "shared": "It shares faces with {others} (share topology), and a body that shares faces is "
     "meshed with tetrahedra: hexahedra and tetrahedra cannot share nodes",
 }
@@ -252,6 +289,39 @@ def thickness_size(size: float, width: float, least: int) -> float:
     return min(size, width / least)
 
 
+def tetrahedra_size(size: float, width: float, cells_across: int | None, floor: float) -> float:
+    """The size the job's tetrahedra would have across a wall ``width`` wide (pure): the mesh
+    size, or, where the sizing set captures proximity, no larger than the width over the cells it
+    asks across a gap, and never below the smallest element anything automatic may make."""
+    if not cells_across or width <= 0:
+        return size
+    return max(floor, min(size, width / cells_across))
+
+
+def elements_across(
+    xyz: np.ndarray, quads: np.ndarray, quad_face: np.ndarray, widths: dict[int, float]
+) -> float | None:
+    """About how many quads lie across the narrowest of the widths a section was held to (pure):
+    for each face of ``widths``, its width over the median of its quads' shorter sides, each side
+    the mean of a quad's two opposite edges; the least of those. ``xyz`` (N, 3), ``quads`` (Q, 4)
+    corner nodes in order round the quad, ``quad_face`` (Q,) the face each quad is on. None where
+    no quad lies on those faces."""
+    if not len(quads) or not widths:
+        return None
+    p = np.asarray(xyz, dtype=float)[np.asarray(quads, dtype=np.int64)]
+    edges = np.linalg.norm(p - np.roll(p, -1, axis=1), axis=2)
+    short = np.minimum(0.5 * (edges[:, 0] + edges[:, 2]), 0.5 * (edges[:, 1] + edges[:, 3]))
+    on = np.asarray(quad_face, dtype=np.int64)
+    least: float | None = None
+    for face, width in widths.items():
+        sides = short[on == int(face)]
+        if not len(sides) or width <= 0:
+            continue
+        n = float(width) / max(float(np.median(sides)), 1e-300)
+        least = n if least is None else min(least, n)
+    return least
+
+
 def inscribed_width(face: int, skip_edges: set[int]) -> float:
     """The diameter of the largest circle inside a plane face, about: twice the greatest
     distance from a point of the face to its boundary, sampled on a grid of its parameters and
@@ -288,6 +358,107 @@ def inscribed_width(face: int, skip_edges: set[int]) -> float:
         d = np.linalg.norm(chunk[:, None, :] - edge_points[None, :, :], axis=2).min(axis=1)
         deepest = max(deepest, float(d.max()))
     return 2.0 * deepest
+
+
+def _faces_words(faces: Iterable[int]) -> str:
+    named = [str(f) for f in faces]
+    if len(named) == 1:
+        return f"face {named[0]}"
+    return "faces " + ", ".join(named[:-1]) + f" and {named[-1]}"
+
+
+def picked_ends(
+    picked: tuple[int | None, int | None], sources: list[int], targets: list[int]
+) -> tuple[bool, dict[str, str] | None]:
+    """Whether a picked source and target turn a sweep round, and the reason the body keeps
+    tetrahedra when a picked face is not one of its end faces, or None (pure). ``sources`` and
+    ``targets``: the end faces the analysis found, a one-to-one body's two ends, a stacked body's
+    caps that face against and along its axis, a partial turn's two plane ends; both empty for a
+    full turn, which has none."""
+    source, target = picked
+    turn = (source is not None and source in targets) or (target is not None and target in sources)
+    own = {"source": targets if turn else sources, "target": sources if turn else targets}
+    for end, face in (("source", source), ("target", target)):
+        if face is None or face in own[end]:
+            continue
+        if not sources and not targets:
+            return turn, reason("no_ends", end=end, face=f"face {face}")
+        ends = _faces_words([*sources, *targets])
+        return turn, reason("source_not_end", end=end, face=f"face {face}", ends=ends)
+    return turn, None
+
+
+def _inside(points: np.ndarray, loops: list[np.ndarray]) -> np.ndarray:
+    """Which of the points (N, 2) lie inside the closed polygons ``loops`` by the even-odd rule:
+    inside the outer loop and in no hole (pure)."""
+    inside = np.zeros(len(points), dtype=bool)
+    x, y = points[:, 0][:, None], points[:, 1][:, None]
+    for loop in loops:
+        a, b = loop, np.roll(loop, -1, axis=0)
+        ya, yb = a[:, 1][None, :], b[:, 1][None, :]
+        crosses = (ya > y) != (yb > y)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            at = a[:, 0][None, :] + (y - ya) * (b[:, 0] - a[:, 0])[None, :] / (yb - ya)
+        inside ^= (crosses & (x < at)).sum(axis=1) % 2 == 1
+    return inside
+
+
+def section_widths(geo: Any, solid: np.ndarray) -> dict[int, float]:
+    """Each face of a stacked or revolved body's plane section with the width of the solid it
+    belongs to (pure): between two levels of a stacked body (two angles of a revolved one) the body
+    fills some faces of the section, and each connected region of those has a width, the diameter
+    of the largest circle inside it; a face's width is the least of those it belongs to. The
+    regions' boundaries are the section's edges with the region on one side only. ``geo``: the
+    section (``quad_source.PlaneGeometry``: faces, edges, ``loops``, ``loop_points``,
+    ``edge_faces``); ``solid``: [face, interval], whether the body fills the face there. A face no
+    sample point falls inside adds no width of its own."""
+    samples: dict[int, np.ndarray] = {}
+    for f in geo.faces:
+        loops = [np.asarray(geo.loop_points(loop), dtype=float) for loop in geo.loops(f)]
+        if not loops or len(loops[0]) < 3:
+            samples[f] = np.zeros((0, 2))
+            continue
+        lo, hi = loops[0].min(axis=0), loops[0].max(axis=0)
+        n = THICKNESS_SAMPLES
+        u, v = np.meshgrid(np.linspace(lo[0], hi[0], n), np.linspace(lo[1], hi[1], n))
+        grid = np.stack([u.ravel(), v.ravel()], axis=1)
+        samples[f] = grid[_inside(grid, loops)]
+    along = np.linspace(0.0, 1.0, EDGE_SAMPLES)
+    edge_points = {e: np.asarray(geo.edges[e].fractions(along), dtype=float) for e in geo.edges}
+    widths: dict[int, float] = {}
+    for k in range(solid.shape[1]):
+        filled = {f for f in geo.faces if solid[f - 1, k]}
+        seen: set[int] = set()
+        for first in sorted(filled):
+            if first in seen:
+                continue
+            region, stack = set(), [first]
+            seen.add(first)
+            while stack:
+                f = stack.pop()
+                region.add(f)
+                for e in geo.face_edges[f]:
+                    for g in geo.edge_faces.get(e, []):
+                        if g in filled and g not in seen:
+                            seen.add(g)
+                            stack.append(g)
+            rim = [
+                edge_points[e]
+                for e in geo.edges
+                if sum(1 for g in geo.edge_faces.get(e, []) if g in region) == 1
+            ]
+            inner = [samples[f] for f in region if len(samples[f])]
+            if not rim or not inner:
+                continue
+            boundary = np.concatenate(rim)
+            points = np.concatenate(inner)
+            deepest = 0.0
+            for chunk in np.array_split(points, max(1, len(points) // 256)):
+                d = np.linalg.norm(chunk[:, None, :] - boundary[None, :, :], axis=2).min(axis=1)
+                deepest = max(deepest, float(d.max()))
+            for f in region:
+                widths[f] = min(widths.get(f, math.inf), 2.0 * deepest)
+    return widths
 
 
 def jacobian_ratio(xyz: np.ndarray, hexes: np.ndarray) -> np.ndarray:
@@ -349,20 +520,13 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
     def turned(body: int, entry: dict[str, Any], *args: Any, **kwargs: Any) -> Any:
         picked = ends.get(int(body))
         if picked is not None:
-            source, target = picked
             src, tgt = list(entry["source_faces"]), list(entry["target_faces"])
-            names = " and ".join(str(f) for f in src + tgt)
-            if (source is not None and source in tgt) or (target is not None and target in src):
+            turn, refusal = picked_ends(picked, src, tgt)
+            if refusal is not None:
+                refused_ends[int(body)] = refusal
+                raise hex_sweep.Refused("not_analysed")
+            if turn:
                 entry = {**entry, "source_faces": tgt, "target_faces": src}
-            for end, face, own in (
-                ("source", source, "source_faces"),
-                ("target", target, "target_faces"),
-            ):
-                if face is not None and face not in entry[own]:
-                    refused_ends[int(body)] = reason(
-                        "source_not_end", end=end, face=f"face {face}", ends=f"faces {names}"
-                    )
-                    raise hex_sweep.Refused("not_analysed")
         return topology(body, entry, *args, **kwargs)
 
     hex_sweep.topology = turned
@@ -391,6 +555,24 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
                         "reason": reason("not_available", cls=shown),
                     }
                 continue
+            picked = ends.get(int(body))
+            if cls in ("stacked", "revolve") and picked is not None:
+                # A stacked or revolved body is swept from its section, the same mesh either way
+                # round: a picked end is held to the analysis's ends and turns the record round.
+                src = [int(f) for f in cand.entry.get("source_faces") or []]
+                tgt = [int(f) for f in cand.entry.get("target_faces") or []]
+                turn, refusal = picked_ends(picked, src, tgt)
+                if refusal is not None:
+                    plan.rows[int(body)] = {
+                        "tag": int(body),
+                        "method": "tet",
+                        "hex_fraction": 0.0,
+                        "class": cls,
+                        "reason": refusal,
+                    }
+                    continue
+                if turn:
+                    cand.entry = {**cand.entry, "source_faces": tgt, "target_faces": src}
             left.append(cand)
         return plan, left
 
@@ -412,7 +594,72 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
 
     hex_sweep.body_sizes = sized
 
+    # A stacked or revolved body's section (M20.8b): each face no coarser than the width of the
+    # solid it belongs to over the elements through the thickness.
+    from mesh0_mesher.worker import hex_stacked
+
+    sizes_for = hex_stacked.sizes_for
+    #: Each body whose section the widths held: the faces held, each with the width it was held to.
+    capped: dict[int, dict[int, float]] = {}
+    #: Each stacked body's thinnest interval between two cap levels: a floor, a flange or a web
+    #: across the axis is a wall too, and the job's tetrahedra are refined across it as across
+    #: any other where the sizing set captures proximity.
+    thinnest_level: dict[int, float] = {}
+
+    def section_sized(settings: Any, cand: Any, *args: Any, **kwargs: Any) -> Any:
+        sizes, rules, notes = sizes_for(settings, cand, *args, **kwargs)
+        body = int(cand.body)
+        if cand.kind == "stacked" and len(cand.spans):
+            thinnest_level[body] = float(min(cand.spans))
+        held_faces: dict[int, float] = {}
+        for face, width in section_widths(cand.geo, cand.solid()).items():
+            asked = sizes.face_size(cand.geo, face)
+            held = thickness_size(asked, width, least)
+            if held < asked:
+                sizes.face[face] = held
+                held_faces[int(face)] = float(width)
+        if held_faces:
+            capped[body] = held_faces
+        else:
+            capped.pop(body, None)
+        return sizes, rules, notes
+
+    hex_stacked.sizes_for = section_sized
+
     mesh_sources = hex_sweep.mesh_sources
+    from mesh0_mesher.worker import part_cap
+
+    def thin_walls(
+        sw: Any, body: int, width: float, cells: int | None, sizes: tuple[float, float], cap: Any
+    ) -> dict[str, str] | None:
+        """The reason a body whose section its walls' widths held keeps tetrahedra, or None.
+        ``sizes``: the mesh size and the smallest element anything automatic may make."""
+        size, floor = sizes
+        hexes = int(sw.elements)
+        if hex_sweep.over_cap(sw, cap):
+            nodes = int(sw.nodes)
+            limit = f"{int(cap):,} elements"
+            if hexes <= int(cap):
+                held = part_cap.node_cap(int(cap), sw.order, "tetrahedral")
+                limit = f"{held:,} nodes"
+            return reason("thin_section_cap", through=least, hexes=hexes, nodes=nodes, limit=limit)
+        asked = float((sw.report.get("tet_estimate") or {}).get("size") or size)
+        tets = hex_sweep.tet_estimate(body, tetrahedra_size(asked, width, cells, floor))
+        if hexes < hex_sweep.MANY_TIMES * max(1, tets):
+            return None
+        return reason("thin_section", through=least, hexes=hexes, many=hex_sweep.MANY_TIMES)
+
+    def short_across(sw: Any, body: int) -> dict[str, int] | None:
+        """The elements asked through the thickness and about how many lie across the narrowest
+        width a section was held to, where fewer (a section Gmsh's quad meshers made, which take
+        the mesh size alone), or None."""
+        source = getattr(sw, "source", None)
+        if source is None:
+            return None
+        got = elements_across(source.xyz, source.quads, source.quad_face, capped[body])
+        if got is None or round(got) >= least:
+            return None
+        return {"asked": least, "got": max(1, round(got))}
 
     def sourced(
         plan: Any,
@@ -428,9 +675,32 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
     ) -> Any:
         # Deterministic always: no step of the source ladder that is not repeatable (SPEC 4.10).
         out = mesh_sources(plan, cands, settings, inp, diag, hmax, hmin, True, *args, **kwargs)
+        cap = kwargs.get("cap_tets", args[3] if len(args) > 3 else None)
+        gs = settings.global_settings
+        cells = int(gs.proximity_cells_across) if gs.capture_proximity else None
         for body in sorted(plan.swept):
             sw = plan.swept[body]
-            if not hasattr(sw, "hexes"):
+            # Thin walls across a stacked or revolved section are what the source above was held
+            # to. Where that makes the sweep more than a part may have, or many times the
+            # tetrahedra the job would make (refined across the walls as its sizing set asks),
+            # the body keeps tetrahedra, and the engine's own note on it goes.
+            if body in capped:
+                width = min(min(capped[body].values()), thinnest_level.get(body, math.inf))
+                why = thin_walls(sw, body, width, cells, (hmax, hmin), cap)
+                if why is None and (short := short_across(sw, body)) is not None:
+                    sw.report["across"] = short
+                if why is not None:
+                    del plan.swept[body]
+                    plan.rows[body] = {
+                        **sw.report,
+                        "method": "tet",
+                        "hex_fraction": 0.0,
+                        "reason": why,
+                    }
+                    note = f"Body {body}: the swept mesh has"
+                    plan.warnings[:] = [w for w in plan.warnings if not w.startswith(note)]
+                    continue
+            if getattr(sw, "xyz", None) is None or getattr(sw, "hexes", None) is None:
                 continue  # counted only, not built (an estimate, or over the cap: the job stops)
             error = sw.report.get("volume_error")
             row: dict[str, str] | None = None
@@ -478,6 +748,12 @@ def record(kept: Kept, job_dir: Path) -> None:
                     "volumeError": float(row.get("volume_error") or 0.0),
                     "straightened": int(row.get("straightened", 0)),
                 }
+                kind = str(row.get("class") or "one_to_one")
+                out["sweep"]["kind"] = kind if kind in KINDS else "one_to_one"
+                if kind == "revolve" and row.get("angle") is not None:
+                    out["sweep"]["turn"] = float(row["angle"])
+                if row.get("across"):
+                    out["sweep"]["across"] = {k: int(v) for k, v in row["across"].items()}
             else:
                 why = row.get("reason") or {}
                 out["reason"] = {"code": str(why.get("code", "")), "text": str(why.get("text", ""))}
@@ -490,6 +766,9 @@ def _rung_words(rung: str) -> str:
 
     return str(RUNG_WORDS.get(rung, rung))
 
+
+#: A sweep's kind in the job log's words.
+KIND_WORDS = {"one_to_one": "one-to-one", "stacked": "stacked", "revolve": "revolved"}
 
 #: Reasons that are a choice, not a fallback (the engine's own codes).
 CHOSEN = ("chosen", "not_asked")
@@ -523,6 +802,13 @@ def body_rows(mesh: Any, rows: dict[int, dict[str, Any]]) -> list[dict[str, Any]
     return out
 
 
+def _across_words(sweep: dict[str, Any]) -> str:
+    across = sweep.get("across")
+    if not across:
+        return ""
+    return f", about {across['got']} across its narrowest walls where {across['asked']} asked"
+
+
 def summary_line(entries: list[dict[str, Any]]) -> str | None:
     """The job log's line for the methods: the swept bodies and each fallback's reason, or None
     when every body is tetrahedra as asked."""
@@ -535,7 +821,9 @@ def summary_line(entries: list[dict[str, Any]]) -> str | None:
         parts.append(
             "swept with hexahedra: "
             + ", ".join(
-                f"body {e['tag']} ({e['elements']:,}, {e['sweep']['layers']} layers)" for e in swept
+                f"body {e['tag']} ({KIND_WORDS[e['sweep'].get('kind', 'one_to_one')]}, "
+                f"{e['elements']:,}, {e['sweep']['layers']} layers{_across_words(e['sweep'])})"
+                for e in swept
             )
         )
     for e in fell:
