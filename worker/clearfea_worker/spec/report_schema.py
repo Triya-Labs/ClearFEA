@@ -16,19 +16,27 @@ Report options (M7.1, ADR-074): what a simulation's report prints (its sections,
 
 type ReportSection = Literal[
     "project",
+    "revisions",
+    "scope",
+    "assumptions",
+    "codes",
     "geometry",
     "materials",
     "mesh",
+    "connections",
     "loadsSupports",
+    "analysisSettings",
     "solver",
-    "results",
+    "warnings",
     "reactions",
     "extremes",
+    "results",
     "linearisation",
-    "warnings",
+    "conclusion",
+    "appendix",
 ]
 """
-A section the report can print, from DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, the linearisation tables of the simulation's classification lines (SPEC 12.2 section 17; M21.1, ADR-286), run warnings. The standing statements (M7.5) are always printed and are not a section.
+A section the report can print. The first eleven are DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, the linearisation tables of the simulation's classification lines (SPEC 12.2 section 17; M21.1, ADR-286), run warnings. The other eight are SPEC 12.2's sections 2, 3, 4, 5, 10, 12, 19 and 20 (M21.12, ADR-305): the revision table and sign-off lines, scope and objective, assumptions, codes and standards referenced, connections, analysis settings, conclusion and the appendix. The values are listed in SPEC 12.2's order, which is the order a report prints them in until its author moves them. The standing statements (M7.5) are always printed and are not a section.
 """
 
 
@@ -36,6 +44,48 @@ type ReportText = Annotated[str, Field(max_length=200)]
 """
 One line of the title block or the company name, printed as typed; may be empty.
 """
+
+
+type ReportLongText = Annotated[str, Field(max_length=4000)]
+"""
+A passage the author writes for the report (scope, assumptions, conclusion; M21.12, ADR-305), printed as typed, each line a paragraph of its own (empty lines are left out); may be empty.
+"""
+
+
+class ReportRevision(BaseModel):
+    """
+    A row of the report's revision table (SPEC 12.2 section 2; M21.12, ADR-305), printed as typed: the revision, its date, what it changed, and who prepared, checked and approved it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    revision: ReportText
+    date: ReportText
+    description: ReportText
+    prepared_by: Annotated[ReportText, Field(alias="preparedBy")]
+    checked_by: Annotated[ReportText, Field(alias="checkedBy")]
+    approved_by: Annotated[ReportText, Field(alias="approvedBy")]
+
+
+type Code = Annotated[str, Field(max_length=200, min_length=1)]
+
+
+class ReportAuthorText(BaseModel):
+    """
+    What the report's author writes for it beyond the title block (SPEC 12.2 sections 2, 3, 4, 5 and 19; M21.12, ADR-305): the revision rows, the scope and objective, the author's own assumptions (printed after those ClearFEA lists from the model), the codes and standards referenced (each named as the author types it, listed for reference only) and the conclusion. Printed as typed; a section whose text is empty prints what the model gives it or is left out.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    revisions: Annotated[list[ReportRevision], Field(max_length=30)]
+    scope: ReportLongText
+    assumptions: ReportLongText
+    codes: Annotated[list[Code], Field(max_length=30)]
+    conclusion: ReportLongText
 
 
 class TitleBlock(BaseModel):
@@ -57,7 +107,7 @@ class TitleBlock(BaseModel):
 
 class ReportOptions(BaseModel):
     """
-    Body of PUT /api/simulations/:id/report-options. Sections are printed in the order of ReportSection whatever order they are listed in; views (ids of the simulation's saved views, ADR-055) are drawn as result plots in the order listed.
+    Body of PUT /api/simulations/:id/report-options. Sections are printed in the order they are listed in (M21.12, ADR-305; options saved before list them in the order of ReportSection then); views (ids of the simulation's saved views, ADR-055) are drawn as result plots in the order listed.
     """
 
     model_config = ConfigDict(
@@ -70,6 +120,10 @@ class ReportOptions(BaseModel):
     unit_system: Annotated[str, Field(alias="unitSystem", max_length=50, min_length=1)]
     """
     Id of the unit system in packages/spec/units.json that every value of the report prints in (M7.6, ADR-076), whatever the browser's result view shows. Starts as the project's unit system; an id the table no longer lists is answered as the project's.
+    """
+    author_text: Annotated[ReportAuthorText | None, Field(alias="authorText")] = None
+    """
+    The author's own text (M21.12, ADR-305). Absent from options saved before, which read as none.
     """
 
 
@@ -231,7 +285,7 @@ class ReportJobText(BaseModel):
 
 class ReportGeometry(BaseModel):
     """
-    The geometry a report's run uses: its uploaded file's name and the length unit confirmed for it. Its bodies and size come from topology.json.
+    The geometry a report's run uses: its uploaded file's name, the length unit confirmed for it and, since M21.12 (ADR-305), the SHA-256 of the file as uploaded, which the appendix prints (null for a geometry stored before files were hashed). Its bodies and size come from topology.json.
     """
 
     model_config = ConfigDict(
@@ -240,6 +294,7 @@ class ReportGeometry(BaseModel):
     )
     name: str
     unit: str | None
+    sha256: Annotated[str | None, Field(pattern="^[0-9a-f]{64}$")] = None
 
 
 type UnsentLine = Annotated[str, Field(max_length=200, min_length=1)]
@@ -441,7 +496,7 @@ class RunReportResponse(BaseModel):
 
 class ReportJobParams(BaseModel):
     """
-    Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the topology.json of the run's preparation (found by the API from the run, M20.3d) and the run's solver.log, and uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.
+    Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the topology.json of the run's preparation (found by the API from the run, M20.3d), the run's solver.log and, since M21.12 (ADR-305), the run's deck.inp, results.frd and results.dat while they are stored and its mesh's mesh.bin, which it reads for the analysis settings and hashes for the appendix and every page's footer; it uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.
     """
 
     model_config = ConfigDict(
@@ -503,4 +558,8 @@ class ReportJobParams(BaseModel):
     )
     """
     The names of the simulation's classification lines when the report was asked for without their tables (a client that sends none, such as the examples loader): the section names them and says how to make them. Absent when lines were sent or the section is not printed.
+    """
+    author_text: Annotated[ReportAuthorText | None, Field(alias="authorText")] = None
+    """
+    The author's own text from the report options (M21.12, ADR-305). Absent in jobs queued before M21.12 and for options that hold none.
     """

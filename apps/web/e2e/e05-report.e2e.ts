@@ -2,8 +2,10 @@
 // E-05 (docs/VERIFICATION.md): a report made and downloaded through the UI (M7.3, M7.4). A block is
 // set up and solved as in E-01, a result view is saved, the title block is filled in, and "Make the
 // report" draws the figures, has the worker make the report and offers its Word file and PDF for
-// download. The DOCX is opened as the zip of WordprocessingML it is and checked for its cover, its
-// sections in order, its tables and figures, and the absence of any verdict; the PDF, printed from
+// download. Since M21.12 the author's revision row, scope, code and conclusion are entered and a
+// section moved. The DOCX is opened as the zip of WordprocessingML it is and checked for its cover,
+// its sections in order, its tables and figures, its run files' hashes, the content hash in its
+// footer, and the absence of any verdict; the PDF, printed from
 // it by the worker's LibreOffice, is checked for its pages, its title and the same sections in its
 // bookmarks. The test signs in as the second seeded user, so other tests' geometries are not in its
 // lists.
@@ -175,23 +177,48 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     await report.getByLabel("Revision", { exact: true }).fill("B");
     await report.getByLabel("Prepared by", { exact: true }).fill("Bob");
     await report.getByRole("checkbox", { name: "Overall" }).check();
+    // The author's own text and a section moved (M21.12): a revision row, the scope, a code and
+    // the conclusion; the run warnings printed after the balance check.
+    await report.getByRole("button", { name: "Add a revision" }).click();
+    const row = report.getByRole("group", { name: "Row 1", exact: true });
+    await row.getByLabel("Revision", { exact: true }).fill("B");
+    await row.getByLabel("Date", { exact: true }).fill("2026-12-17");
+    await row.getByLabel("Description", { exact: true }).fill("Issued for review");
+    await report.getByRole("textbox", { name: "Scope and objective" }).fill("Stress in the block under a 1 MPa pressure on its top face.");
+    await report.getByRole("button", { name: "Add a code or standard" }).click();
+    await report.getByLabel("Code 1", { exact: true }).fill("EN 13445-3");
+    await report.getByRole("textbox", { name: "Conclusion" }).fill("The largest stress is at the fixed end.");
+    await report.getByRole("button", { name: "Move Run warnings down" }).click();
+    await report.getByRole("group", { name: "Sections", exact: true }).screenshot({ path: `${OUT}/e05-report-sections.png` });
+    await report.getByRole("group", { name: "Revisions", exact: true }).screenshot({ path: `${OUT}/e05-report-revisions.png` });
+    await report.getByRole("group", { name: "Report text", exact: true }).screenshot({ path: `${OUT}/e05-report-text.png` });
     await report.getByRole("button", { name: "Save report options" }).click();
     await expect(report.getByText("Report options saved.")).toBeVisible();
   });
 
+  // Every section of SPEC 12.2 a new simulation's report prints, in its order but for the run
+  // warnings moved; the linearisation tables are left out of a setup with no classification lines.
   const headings = [
     "1  About this report",
     "2  Project and revision",
-    "3  Geometry and units",
-    "4  Materials",
-    "5  Mesh statistics",
-    "6  Loads and supports",
-    "7  Solver settings and versions",
-    "8  Result plots",
-    "9  Reaction and balance check",
-    "10  Minimum and maximum tables",
-    "11  Run warnings",
-    "12  Software and verification",
+    "3  Revisions and sign-off",
+    "4  Scope and objective",
+    "5  Assumptions",
+    "6  Codes and standards referenced",
+    "7  Geometry and units",
+    "8  Materials",
+    "9  Mesh statistics",
+    "10  Connections",
+    "11  Loads and supports",
+    "12  Analysis settings",
+    "13  Solver settings and versions",
+    "14  Reaction and balance check",
+    "15  Run warnings",
+    "16  Minimum and maximum tables",
+    "17  Result plots",
+    "18  Conclusion",
+    "19  Appendix",
+    "20  Software and verification",
   ];
   const word = report.getByRole("group", { name: "Word and PDF report" });
 
@@ -223,6 +250,15 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     // The mesh's quality limits are said of the mesh, without a verdict word (M20.9a, ADR-232).
     expect(lines[lines.indexOf("Mesh quality limits") + 1]).toBe("No element outside the mesh quality limits");
     expect(text).not.toMatch(/\b(PASS|FAIL)\b|compliant/i);
+    // The author's text, the solver input's units beside the report's and the run's files, each
+    // with its SHA-256, and the content hash in every page's footer (M21.12).
+    expect(lines).toContain("Stress in the block under a 1 MPa pressure on its top face.");
+    expect(lines).toContain("EN 13445-3");
+    expect(lines).toContain("Issued for review");
+    expect(lines).toContain("In the solver input");
+    expect(text).toMatch(/deck\.inp[\s\S]*[0-9a-f]{64}/);
+    const footers = execFileSync("unzip", ["-p", path, "word/footer*.xml"], { encoding: "utf-8" });
+    expect(footers).toMatch(/Content hash [0-9a-f]{16}/);
     const media = execFileSync("unzip", ["-l", path], { encoding: "utf-8" });
     expect(media.match(/word\/media\/\S+\.png/g) ?? []).toHaveLength(3);
   });

@@ -197,7 +197,9 @@ describe("a run's report", () => {
     expect(params.sections).toContain("loadsSupports");
     expect(params.titleBlock.title).toBe("Bracket");
     expect(params.unitSystem).toBe("metric-mm"); // the project's, units.json's default
-    expect(params.geometry).toEqual({ name: "block.step", unit: "mm" });
+    expect(params.geometry).toEqual({ name: "block.step", unit: "mm", sha256: null });
+    // Nothing written for the report yet: the author's text is empty (M21.12).
+    expect(params.authorText).toEqual({ revisions: [], scope: "", assumptions: "", codes: [], conclusion: "" });
     expect(params.meshQuality).toMatchObject({ shapeMin: 0.3 });
     expect(params.logo).toBeNull();
     // A run on the model as imported names no folder: a worker from before M20.3d takes the job.
@@ -210,10 +212,74 @@ describe("a run's report", () => {
     expect(job.transfers.map((t) => `${t.direction} ${t.name}`)).toEqual([
       "download topology.json",
       "download solver.log",
+      "download deck.inp",
+      "download mesh.bin",
       "download figure-0.png",
       "download figure-1.png",
       "upload report.docx",
       "upload report.pdf",
+    ]);
+  });
+
+  it("hands its job the run's files to read and hash, raw output only while it is kept (M21.12)", async () => {
+    const sha256 = "ab".repeat(32);
+    const run = await env.DB.prepare("SELECT space_id AS s, mesh_id AS m FROM runs WHERE id = ?").bind(runId).first<{ s: string; m: string }>();
+    const space = run?.s ?? "";
+    await env.DB.batch([
+      env.DB.prepare("UPDATE runs SET files = ? WHERE id = ?").bind(
+        JSON.stringify(["deck.inp", "solver.log", "results.frd", "results.dat"]),
+        runId,
+      ),
+      env.DB.prepare("UPDATE geometries SET sha256 = ? WHERE id = ?").bind(sha256, geometryId),
+    ]);
+    const files: Record<string, string> = {
+      [`owners/${space}/runs/${runId}/deck.inp`]: "*NODE\n",
+      [`owners/${space}/runs/${runId}/results.frd`]: "frd",
+      [`owners/${space}/runs/${runId}/results.dat`]: "dat",
+      [`owners/${space}/meshes/${run?.m}/mesh.bin`]: "mesh",
+    };
+    for (const [key, body] of Object.entries(files)) await env.FILES.put(key, body);
+    const saved = {
+      ...(await (await call("GET", `/api/simulations/${simulationId}/report-options`, { cookie: alice })).json<{ options: object }>()).options,
+      authorText: {
+        revisions: [{ revision: "A", date: "2026-12-17", description: "First issue", preparedBy: "A. Engineer", checkedBy: "", approvedBy: "" }],
+        scope: "Check the bracket under its working load.",
+        assumptions: "",
+        codes: ["EN 1993-1-1"],
+        conclusion: "",
+      },
+    };
+    expect((await call("PUT", `/api/simulations/${simulationId}/report-options`, { json: saved, cookie: alice })).status).toBe(200);
+    expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
+    const job = await claimReport();
+    const checked = validateReportJobParams(job.params);
+    if (!checked.ok) throw new Error(checked.errors.join(" "));
+    expect(checked.value.geometry.sha256).toBe(sha256);
+    expect(checked.value.authorText).toEqual(saved.authorText);
+    const downloads = job.transfers.filter((t) => t.direction === "download").map((t) => t.name);
+    expect(downloads).toEqual(["topology.json", "solver.log", "deck.inp", "results.dat", "results.frd", "mesh.bin"]);
+    for (const [name, body] of [
+      ["deck.inp", "*NODE\n"],
+      ["results.frd", "frd"],
+      ["results.dat", "dat"],
+      ["mesh.bin", "mesh"],
+    ] as const) {
+      const got = await call("GET", transferPath(job, name, "download"), { token: TOKEN });
+      expect(got.status).toBe(200);
+      expect(new TextDecoder().decode(await got.arrayBuffer())).toBe(body);
+    }
+    // Once the sweep has taken the raw output, the job is given the solver input and the mesh alone.
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM jobs WHERE type = 'report'"),
+      env.DB.prepare("UPDATE runs SET raw_removed_at = '2026-11-01T02:00:00.000Z' WHERE id = ?").bind(runId),
+    ]);
+    expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
+    const later = await claimReport();
+    expect(later.transfers.filter((t) => t.direction === "download").map((t) => t.name)).toEqual([
+      "topology.json",
+      "solver.log",
+      "deck.inp",
+      "mesh.bin",
     ]);
   });
 

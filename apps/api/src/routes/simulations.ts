@@ -49,7 +49,8 @@ import {
   defaultReportOptions,
   isUnitSystem,
   unitsTable,
-  orderedReportOptions,
+  storedReportOptions,
+  authorTextOf,
   type ReportOptionsResponse,
   validateReportOptions,
   type ViewResponse,
@@ -859,7 +860,8 @@ simulations.delete("/:id/views/:viewId", refusesInTrash("simulation"), async (c)
 // Report options (M7.1, ADR-074). Views must be saved views of the simulation; a view deleted
 // later is left out of the answer, and the report draws only the views still there. The report's
 // unit system (M7.6, ADR-076) starts as that of the simulation's project (ADR-114); options saved before M7.6 have none, and a
-// system units.json no longer lists is answered as the project's too.
+// system units.json no longer lists is answered as the project's too. Sections print in the order
+// saved (M21.12, ADR-305), and options saved before M21.12 are answered with no author text.
 export async function reportOptionsView(
   db: D1Database,
   userId: string,
@@ -881,6 +883,7 @@ export async function reportOptionsView(
     ...saved.options,
     views: saved.options.views.filter((id) => known.has(id)),
     unitSystem: stored !== undefined && isUnitSystem(stored) ? stored : projectSystem,
+    authorText: authorTextOf(saved.options),
   };
   return { options, saved: true, updatedAt: saved.updatedAt };
 }
@@ -908,7 +911,7 @@ simulations.put("/:id/report-options", refusesInTrash("simulation"), async (c) =
       400,
     );
   }
-  const saved = await saveReportOptions(c.env.DB, c.var.userId, simulation.id, orderedReportOptions(body.value));
+  const saved = await saveReportOptions(c.env.DB, c.var.userId, simulation.id, storedReportOptions(body.value));
   if (saved === null) return c.json({ error: NOT_FOUND }, 404);
   return c.json(await reportOptionsView(c.env.DB, c.var.userId, simulation));
 });

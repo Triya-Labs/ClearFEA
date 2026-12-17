@@ -150,7 +150,19 @@ export {
   type StatementField,
   type StatementRun,
 } from "./report";
-export { defaultReportOptions, orderedReportOptions, reportSectionLabels } from "./reportOptions";
+export {
+  authorTextOf,
+  chosenInOrder,
+  defaultReportOptions,
+  emptyAuthorText,
+  emptyRevision,
+  moveSection,
+  REPORT_ROWS_LIMIT,
+  REPORT_TEXT_LIMIT,
+  reportSectionLabels,
+  sectionList,
+  storedReportOptions,
+} from "./reportOptions";
 export {
   type Axes,
   COORDINATE_ITEM_TYPES,
