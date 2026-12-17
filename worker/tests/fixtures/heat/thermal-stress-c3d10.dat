@@ -55,3 +55,23 @@
          6 -2.159793E+02  2.781378E+03 -3.172449E+02
          7 -2.536071E+03 -2.483580E+03 -9.855022E+02
          8  2.769197E+03 -2.021560E+02 -3.429065E+02
+
+ total volume for set B1 and time  0.2000000E+01
+
+        5.000000E-07
+
+ total mass for set B1 and time  0.2000000E+01
+
+        3.930546E-03
+
+ total mass moment of inertia (xx,yy,zz,xy,xz,yz) for set B1 and time  0.2000000E+01
+
+        9.171275E-08  9.171275E-08  9.171275E-08  7.206002E-08  7.206002E-08  7.206002E-08
+
+ center of gravity for set B1 and time  0.2000000E+01
+
+        4.166667E-03  4.166667E-03  4.166667E-03
+
+ total mass moment of inertia about the center ofgravity (xx,yy,zz,xy,xz,yz) for set B1 and time  0.2000000E+01
+
+        2.347410E-08  2.347410E-08  2.347410E-08  3.821365E-09  3.821365E-09  3.821365E-09

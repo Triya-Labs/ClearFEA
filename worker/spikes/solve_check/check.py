@@ -37,6 +37,7 @@ from clearfea_worker.results.surface import (  # noqa: E402
 )
 from clearfea_worker.solver import run_calculix  # noqa: E402
 from clearfea_worker.spec.geometry_schema import Topology  # noqa: E402
+from clearfea_worker.spec.simulation_schema import SimulationSpec  # noqa: E402
 from clearfea_worker.versions import calculix_version  # noqa: E402
 
 Row = tuple[str, str, str, bool]
@@ -207,6 +208,40 @@ def main() -> int:
             f"{-P_SI / E_SI:.6g}, others 0",
             f"{min(exx):.6g} to {max(exx):.6g}, others at most {strain_others:.3g}",
             max(rel(e, -P_SI / E_SI) for e in exx) < 1e-4 and strain_others < 1e-4 * P_SI / E_SI,
+        )
+    )
+    # Since M21.11 (ADR-307): the body's volume, and with a density its mass and centre of
+    #    gravity, as CalculiX totals them over the elements: the box's L H H, rho L H H and its
+    #    middle, exact on a mesh of straight-sided tetrahedra filling a box.
+    totals = result.bodies or []
+    rows.append(
+        (
+            "nu = 0: the body's volume (no density, so no mass)",
+            f"{length * area:.6g} m³",
+            ", ".join(f"{b.volume:.7g} m³, mass {b.mass}" for b in totals) or "none",
+            len(totals) == 1
+            and rel(totals[0].volume, length * area) < 1e-6
+            and totals[0].mass is None,
+        )
+    )
+    plain = spec(faces["x-"][0], faces["x+"][0], 10.0, 0.0)
+    dense = plain.model_dump(by_alias=True, exclude_none=True)
+    dense["materials"][0]["density"] = {"value": 7.85, "unit": "g/cm³"}
+    _, weighed = solve(SimulationSpec.model_validate(dense), mesh, root / "dense")
+    (body,) = weighed.bodies or [None]
+    middle = (length / 2, side / 2, side / 2)
+    rows.append(
+        (
+            "with a density: the body's mass and centre of gravity",
+            f"{7850 * length * area:.6g} kg at ({', '.join(f'{c:g}' for c in middle)}) m",
+            "none"
+            if body is None or body.mass is None or body.centre is None
+            else f"{body.mass:.7g} kg at ({', '.join(f'{c:.7g}' for c in body.centre)}) m",
+            body is not None
+            and body.mass is not None
+            and body.centre is not None
+            and rel(body.mass, 7850 * length * area) < 1e-6
+            and all(abs(c - m) < 1e-6 * length for c, m in zip(body.centre, middle, strict=True)),
         )
     )
     principal = principal_field(fields)

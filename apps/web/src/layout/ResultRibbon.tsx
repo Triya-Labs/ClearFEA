@@ -79,6 +79,18 @@ export function useResultCommands({
     saveBlob(video, file);
     toast.show(`Video saved as ${file}.`);
   };
+  // One cycle of the moving shape as a GIF (SPEC 11.9; M21.11, ADR-307).
+  const recordGif = async () => {
+    const now = capture.current;
+    if (now === null) return problem("Wait until the results are drawn, then save the GIF.");
+    setRecording(true);
+    const gif = await now.gif();
+    setRecording(false);
+    if (typeof gif === "string") return problem(gif);
+    const file = captureName(now.name, "gif");
+    saveBlob(gif, file);
+    toast.show(`GIF saved as ${file}.`);
+  };
   const save = (kind: ExportKind) => {
     const result = run?.result;
     if (run === null || result === null || result === undefined) return;
@@ -106,6 +118,7 @@ export function useResultCommands({
     recording,
     screenshot: () => void takeScreenshot(),
     record: () => void recordVideo(),
+    gif: () => void recordGif(),
     save,
   };
 }

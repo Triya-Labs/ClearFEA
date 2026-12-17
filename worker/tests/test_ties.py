@@ -221,7 +221,10 @@ def test_the_deck_writes_each_tie_as_equations_and_prints_the_slave_forces() -> 
     )
     assert text.splitlines().count("*EQUATION") == 1
     assert "*NSET, NSET=TIED" in text
-    assert "*NODE PRINT, NSET=TIED, GLOBAL=YES\nRF\n*END STEP" in text
+    # In the step, before each body's totals (M21.11) and the step's end.
+    printed = text.index("*NODE PRINT, NSET=TIED, GLOBAL=YES\nRF\n")
+    totals = text.index("*EL PRINT, ELSET=B1, TOTALS=ONLY")
+    assert text.index("*STATIC") < printed < totals < text.index("*END STEP")
     # Removed bonds leave the deck as it was before M4.3 (body 2 then needs its own support,
     # M4.4).
     both = [{"id": "fixed-1", "type": "fixed", "name": "Base", "faces": [2, 4]}]

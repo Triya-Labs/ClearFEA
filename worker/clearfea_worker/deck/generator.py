@@ -29,6 +29,7 @@ from ..spec.simulation_schema import (
     HeatFluxLoad,
     HeatGenerationLoad,
     HydrostaticLoad,
+    IsotropicMaterial,
     LineLoad,
     PrescribedDisplacement,
     PressureFormulaLoad,
@@ -106,7 +107,7 @@ from .loads.tie import Equation, Tie, body_groups, ties
 from .materials import Property, Table, expansion_reference, poisson, positive, rows, table
 
 #: Version of the deck layout below. Bump it when the text for the same inputs changes.
-DECK_FORMAT = 6
+DECK_FORMAT = 7
 
 #: CalculiX reads at most 16 entries on a data line.
 _PER_LINE = 16
@@ -275,6 +276,37 @@ def _materials(spec: SimulationSpec, mesh: VolumeMesh) -> list[tuple[int, int, s
             raise DeckError(f"Body {tag} uses material '{material}', which is not in the setup.")
         rows.append((tag, index[material], f"M{index[material] + 1}"))
     return rows
+
+
+def body_totals(spec: SimulationSpec, bodies: list[tuple[int, int, str]]) -> list[str]:
+    """Each body's volume, and its mass and centre of gravity where its material has a density
+    (SPEC 11.3; M21.11, ADR-307): ``*EL PRINT, ELSET=B<tag>, TOTALS=ONLY`` with EVOL, and EMAS
+    beside it where there is a density, for which CalculiX prints the set's total volume, mass,
+    mass moments of inertia and centre of gravity to the .dat file and nothing per element
+    (results/totals.py). Without a density card for the body's material EMAS gives a mass of 0
+    and a centre of NaN (checked with ccx 2.21), so it is asked for only where there is one, and
+    every deck writes that card: with the elastic cards, and in a steady-state thermal deck with
+    the conductivity (_heat_parts), where the heat transfer step does not use it otherwise."""
+    out: list[str] = []
+    for tag, index, _ in bodies:
+        density = spec.materials[index].density
+        out.append(f"*EL PRINT, ELSET=B{tag}, TOTALS=ONLY")
+        out.append("EVOL" if density is None else "EVOL, EMAS")
+    return out
+
+
+def _density(material: IsotropicMaterial, what: str) -> list[str]:
+    """The material's density card, with its value as entered, or nothing without one."""
+    if material.density is None:
+        return []
+    rho = _si(material.density, "density", f"{what}: density")
+    if rho <= 0:
+        raise DeckError(f"{what}: the density must be greater than zero.")
+    return [
+        f"** Density {_number(material.density.value)} {material.density.unit}",
+        "*DENSITY",
+        _number(rho),
+    ]
 
 
 def _table_comment(what: str, entered: PropertyTable | ExpansionTable) -> list[str]:
@@ -673,6 +705,13 @@ def _heat_parts(
             "*CONDUCTIVITY",
             _number(conductivity),
         ]
+    if spec.analysis == "steady_thermal":
+        # A steady heat transfer step does not use the density, but CalculiX weighs a body by it
+        # (EMAS, body_totals): without the card it prints a mass of 0 and a centre of NaN
+        # (M21.11). A thermal stress analysis's static step writes it with the elastic cards.
+        for material in spec.materials:
+            if material.id in parts.materials:
+                parts.materials[material.id].extend(_density(material, f"Material {material.name}"))
     out = parts.comments
     for load in spec.loads:
         if isinstance(load, HeatFluxLoad):
@@ -789,6 +828,10 @@ def _heat_parts(
         # The heat each tied node passes to the face it follows (results/heat.py, M5.6).
         out.append(f"*NODE PRINT, NSET={HEAT_TIE_SET}")
         out.append("RFL")
+    if spec.analysis == "steady_thermal":
+        # Each body's volume, mass and centre of gravity (M21.11); a thermal stress run's come
+        # from its static step.
+        out.extend(body_totals(spec, bodies))
     out.append("*END STEP")
     return parts
 
@@ -1160,13 +1203,7 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
         for kelvin, (e, nu) in rows([modulus, ratio]):
             line = f"{_number(e)}, {_number(nu)}"
             out.append(line if kelvin is None else f"{line}, {_number(kelvin)}")
-        if material.density is not None:
-            rho = _si(material.density, "density", f"{what}: density")
-            if rho <= 0:
-                raise DeckError(f"{what}: the density must be greater than zero.")
-            out.append(f"** Density {_number(material.density.value)} {material.density.unit}")
-            out.append("*DENSITY")
-            out.append(_number(rho))
+        out.extend(_density(material, what))
         coefficient = alpha.get(material.id)
         if isinstance(coefficient, Table):
             # Mean coefficients measured from the reference temperature, as CalculiX reads
@@ -1349,6 +1386,8 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     if modal:
         assert spec.modes is not None  # refused above
         _frequency_step(out, spec, support_sets, groups, spec.modes, solver)
+        # Each body's volume, mass and centre of gravity (M21.11), before the step's end.
+        out[-1:-1] = body_totals(spec, bodies)
         return parts
     out.append(f"*STATIC, SOLVER={solver}")
     if thermal_stress and not formula:
@@ -1426,6 +1465,8 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     if tied:
         out.append(f"*NODE PRINT, NSET={TIE_SET}, GLOBAL=YES")
         out.append("RF")
+    # Each body's volume, mass and centre of gravity (SPEC 11.3; M21.11, ADR-307).
+    out.extend(body_totals(spec, bodies))
     out.append("*END STEP")
     return parts
 

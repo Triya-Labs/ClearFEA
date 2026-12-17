@@ -22,6 +22,7 @@ from harness.cases import (
     CaseError,
     Check,
     Components,
+    MissingQuantity,
     _value,
     applied_heat,
     applied_load,
@@ -384,6 +385,40 @@ def test_evaluates_the_mean_over_the_mesh_nodes_inside_a_box() -> None:
     far = Check("s", "stress.zz", None, Box((5, 5, 5), (6, 6, 6)), 1.0, "Pa", {}, inside=True)
     with pytest.raises(CaseError, match="No mesh node"):
         evaluate_inside(far, positions, fields)
+
+
+def test_a_field_the_run_did_not_keep_fails_its_check_with_a_reason() -> None:
+    """A run solved by a worker older than the server's API (a deploy whose worker image comes
+    later) has no field for a quantity added since: the check fails with a plain reason in its
+    row, the case's other checks are still read, and nothing raises a KeyError."""
+    from harness.__main__ import field_row
+
+    s = surface()
+    n = len(s.positions)
+    old_run = {"displacement": [(0.0, 0.0, 0.0)] * n, "vonMises": [(10.0 * v,) for v in range(n)]}
+    tolerance = {"coarse": 0.02}
+    tresca = Check("Tresca", "tresca", "plate", None, 45.0, "Pa", tolerance)
+    with pytest.raises(MissingQuantity, match="no tresca field, so tresca cannot be read"):
+        evaluate(tresca, s, old_run, {"plate": 7})
+    row = field_row(tresca, "coarse", s, old_run, {"plate": 7}, None, None)
+    assert not row.ok and row.value is None
+    assert row.computed.startswith("The run's result has no tresca field")
+    assert row.reference == "45 Pa" and row.tolerance == "2 %"
+    # A component reads its tensor's field, and inside the body the nodes' fields.
+    positions = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)]
+    strain = Check(
+        "e", "thermalStrain.xx", None, Box((0, 0, 0), (1, 1, 1)), 1.0, "m/m", tolerance, inside=True
+    )
+    with pytest.raises(MissingQuantity, match="no thermalStrain field"):
+        evaluate_inside(strain, positions, {"displacement": [(0.0, 0.0, 0.0)] * 2})
+    inside = field_row(
+        strain, "coarse", s, old_run, {}, positions, {"displacement": [(0.0, 0.0, 0.0)] * 2}
+    )
+    assert not inside.ok and "no thermalStrain field" in inside.computed
+    # A field the run holds is read as before.
+    held = Check("x", "vonMises", "plate", Box((0.05, 0, 0), (0.1, 0.05, 0)), 45.0, "Pa", tolerance)
+    row = field_row(held, "coarse", s, old_run, {"plate": 7}, None, None)
+    assert row.ok and row.value == pytest.approx(45.0) and row.computed == "45 Pa (2 vertices)"
 
 
 def test_reads_the_node_positions_of_every_volume_mesh_version() -> None:

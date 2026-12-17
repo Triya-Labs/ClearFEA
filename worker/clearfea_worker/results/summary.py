@@ -6,7 +6,10 @@ safety factor against yield with the node and position where each occurs, the re
 and moment of every support, each load's total force and moment, and the balance check of the
 two. Since M21.7 (ADR-303) also the largest Tresca stress, equivalent strain and error estimate
 (with the estimate where the von Mises stress is largest), and the largest stresses at the
-integration points with how far the nodal von Mises maximum is from theirs. For a
+integration points with how far the nodal von Mises maximum is from theirs. Since M21.11
+(ADR-307) every run but a modal one has the result summary table (results.table: every
+quantity's smallest and largest value and where they are), and every run has each body's volume,
+and its mass and centre of gravity where its material has a density (results.totals). For a
 steady-state thermal run, the smallest and largest temperature (M5.1), the largest heat flux,
 each thermal load's heat flow and the heat balance (M5.3, results.heat); a thermal stress run
 has both (M5.4). A modal run has its natural frequencies (M6.1, results.modal);
@@ -62,6 +65,8 @@ from .integration import PointExtremes, PointValue, read_point_extremes
 from .modal import ModalFields, frequency, read_eigenvalues, read_mode_shapes
 from .safety import safety_factor_field
 from .surface import require_readable
+from .table import extremes
+from .totals import BodyTotals, read_body_totals
 
 
 @dataclass(frozen=True)
@@ -228,6 +233,31 @@ def balance(
     }
 
 
+def body_densities(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, bool]:
+    """Body tag -> whether its material has a density, for every body of the mesh: the bodies
+    whose mass and centre of gravity the deck asks for (deck.generator, body_totals)."""
+    materials = {m.id: m for m in spec.materials}
+    assigned = {b.tag: b.material for b in spec.bodies}
+    out = {}
+    for tag in mesh.bodies:
+        material = materials.get(assigned.get(tag) or "")
+        out[tag] = material is not None and material.density is not None
+    return out
+
+
+def body_rows(bodies: list[BodyTotals]) -> list[dict[str, object]]:
+    """The summary's ``bodies``: each body's volume, and mass and centre where it has them."""
+    return [
+        {
+            "body": b.body,
+            "volume": b.volume,
+            **({"mass": b.mass} if b.mass is not None else {}),
+            **({"centre": list(b.centre)} if b.centre is not None else {}),
+        }
+        for b in bodies
+    ]
+
+
 def summarize(
     spec: SimulationSpec,
     mesh: VolumeMesh,
@@ -235,10 +265,12 @@ def summarize(
     reactions: list[Reaction],
     calculix: str,
     points: PointExtremes | None = None,
+    bodies: list[BodyTotals] | None = None,
 ) -> SolveResult:
     """``reactions``: the reaction of each support, in spec order. The loads are the
     structural ones; a thermal stress run's thermal loads apply no force (M5.4). ``points``:
-    the extremes at the integration points (M21.7), which a run's deck always asks for."""
+    the extremes at the integration points (M21.7), and ``bodies`` each body's totals (M21.11),
+    which a run's deck always asks for."""
     magnitude = displacement_magnitude(fields)
     mises = von_mises_field(fields)
     peak = _argmax(mises)
@@ -254,6 +286,8 @@ def summarize(
     return SolveResult.model_validate(
         {
             "nodes": fields.node_count,
+            "extremes": extremes(mesh, fields),
+            **({"bodies": body_rows(bodies)} if bodies is not None else {}),
             "displacement": {"max": _at(mesh, magnitude, _argmax(magnitude))},
             "vonMises": {
                 "min": _at(mesh, mises, _argmin(mises)),
@@ -305,24 +339,35 @@ def summarize_thermal(
     fields: ThermalFields,
     flows: list[HeatFlow],
     calculix: str,
+    bodies: list[BodyTotals] | None = None,
 ) -> SolveResult:
     """A steady-state thermal run's summary: the smallest and largest temperature (M5.1), the
     largest heat flux, and the heat flow of each thermal load (``flows``, in spec order, from
-    results.heat) with the heat balance (M5.3)."""
+    results.heat) with the heat balance (M5.3); since M21.11 the result summary table and each
+    body's totals."""
     return SolveResult.model_validate(
         {
             "nodes": fields.node_count,
+            "extremes": extremes(mesh, fields),
+            **({"bodies": body_rows(bodies)} if bodies is not None else {}),
             **_thermal_summary(spec, mesh, fields, flows),
             "software": {"calculix": calculix},
         }
     )
 
 
-def summarize_modal(eigenvalues: list[float], mesh: VolumeMesh, calculix: str) -> SolveResult:
-    """A modal run's summary (M6.1): the frequency of each mode in hertz, lowest first."""
+def summarize_modal(
+    eigenvalues: list[float],
+    mesh: VolumeMesh,
+    calculix: str,
+    bodies: list[BodyTotals] | None = None,
+) -> SolveResult:
+    """A modal run's summary (M6.1): the frequency of each mode in hertz, lowest first; since
+    M21.11 each body's totals, its mass among them."""
     return SolveResult.model_validate(
         {
             "nodes": mesh.node_count,
+            **({"bodies": body_rows(bodies)} if bodies is not None else {}),
             "frequencies": [frequency(value) for value in eigenvalues],
             "software": {"calculix": calculix},
         }
@@ -375,19 +420,31 @@ def read_results(
     (deck.elements.Cells). Since M20.5b (ADR-217) in a thermal run too, whose heat flows on
     8-node faces are integrated with the element's own rule (results/heat.py). An 8-node
     hexahedron (none at launch, ADR-210 reading 1) raises UnsupportedElements, as the deck
-    generator does before any solve."""
+    generator does before any solve.
+
+    Since M21.11 (ADR-307) every run has each body's volume, and its mass and centre of
+    gravity where its material has a density, as CalculiX totalled them (results/totals.py),
+    and every run but a modal one the table of each quantity's extremes (results/table.py).
+    The totals are read after the blocks the run had before, so a file without those is
+    refused for them as before."""
     require_readable(mesh)
+    densities = body_densities(spec, mesh)
     if spec.analysis == "modal":
         eigenvalues = read_eigenvalues(dat)
         shapes = read_mode_shapes(frd, mesh.node_count, len(eigenvalues))
-        return ModalFields(mesh.node_count, shapes), summarize_modal(eigenvalues, mesh, calculix)
+        bodies = read_body_totals(dat, densities)
+        modal = summarize_modal(eigenvalues, mesh, calculix, bodies)
+        return ModalFields(mesh.node_count, shapes), modal
     if spec.analysis == "steady_thermal":
         thermal, flows = _read_thermal(spec, mesh, frd, dat)
-        return thermal, summarize_thermal(spec, mesh, thermal, flows, calculix)
+        bodies = read_body_totals(dat, densities)
+        return thermal, summarize_thermal(spec, mesh, thermal, flows, calculix, bodies)
     fields = read_fields(frd, mesh.node_count, temperatures=static_temperatures(spec))
     fields = replace(fields, safety_factor=safety_factor_field(spec, mesh, fields))
     points = read_point_extremes(dat, [f"B{tag}" for tag in mesh.bodies], mesh.element_count)
-    result = summarize(spec, mesh, fields, read_reactions(spec, mesh, dat), calculix, points)
+    reactions = read_reactions(spec, mesh, dat)
+    bodies = read_body_totals(dat, densities)
+    result = summarize(spec, mesh, fields, reactions, calculix, points, bodies)
     if spec.analysis != "thermal_stress":
         return fields, result
     summary = result.model_dump(by_alias=True, exclude_none=True)
@@ -397,10 +454,13 @@ def read_results(
         thermal = read_temperatures(frd, mesh.node_count)
         t = thermal.temperature
         summary["temperature"] = {"min": _at(mesh, t, _argmin(t)), "max": _at(mesh, t, _argmax(t))}
-        return replace(fields, thermal=thermal), SolveResult.model_validate(summary)
-    thermal, flows = _read_thermal(spec, mesh, frd, dat)
-    summary.update(_thermal_summary(spec, mesh, thermal, flows))
-    return replace(fields, thermal=thermal), SolveResult.model_validate(summary)
+    else:
+        thermal, flows = _read_thermal(spec, mesh, frd, dat)
+        summary.update(_thermal_summary(spec, mesh, thermal, flows))
+    both = replace(fields, thermal=thermal)
+    # The table's rows of the temperatures and heat fluxes after the structural ones (M21.11).
+    summary["extremes"] = extremes(mesh, both)
+    return both, SolveResult.model_validate(summary)
 
 
 def read_reactions(spec: SimulationSpec, mesh: VolumeMesh, dat: Path) -> list[Reaction]:

@@ -542,6 +542,28 @@ describe("result view", () => {
     );
   });
 
+  it("keeps the safety factor tool open while what it asks cannot be drawn", async () => {
+    serve({ ...results, "/api/runs/r1/fields": { status: 200, bytes: twoFacesFields({ safety: true }) } });
+    const safety = { theory: "vonMises", limit: "custom", output: "factor" } as const;
+    render(
+      <Viewer
+        geometry={geometry()}
+        result={{ run: succeeded, quantity: "safetyFactor", deformation: "undeformed", units: UNITS, mode: 1, animate: false, safety }}
+        resultPanels={new Set(["safety"])}
+        selection={new Set()}
+        onSelectionChange={() => {}}
+        onSignedOut={() => {}}
+      />,
+    );
+    // The problem (this run's setup names no material) takes the model's place, and the tool stays
+    // beside it with the field to type the limit in, so the choice can still be changed.
+    const tool = await screen.findByRole("region", { name: "Safety factor tool" });
+    expect(within(tool).getByLabelText("Typed limit")).toBeTruthy();
+    const problem = "Body 1 has no material in this run's setup.";
+    expect(within(tool).getByRole("alert").textContent).toBe(problem);
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([problem, problem]);
+  });
+
   it("marks the smallest and largest value of the quantity shown, and hides the marks on request", async () => {
     serve(results);
     const { rerender } = render(<ResultHarness quantity="vonMises" deformation="undeformed" />);
@@ -729,6 +751,56 @@ describe("legend control and statistics (M17.1)", () => {
     expect(panel.textContent).toContain("Smallest0 MPa at (0, 0, 20) mm");
     expect(panel.textContent).toContain("Mean over the area drawn");
     expect(panel.textContent).toContain("Points7");
+    expect(panel.textContent).not.toMatch(/pass|fail|complian/i);
+  });
+
+  it("gives one face's mean and integral over its area and highlights it in the model (M21.11)", async () => {
+    serve(results);
+    render(<LegendHarness legend={null} panels={["statistics"]} />);
+    const panel = await screen.findByLabelText("Statistics");
+    fireEvent.change(within(panel).getByLabelText("Statistics over"), { target: { value: "face:7" } });
+    // Face 7 is the 100 mm × 50 mm rectangle of vertices 3 to 6, which carry 45 to 90 MPa: its
+    // two triangles' means are 60 and 70 MPa over 2500 mm² each.
+    await vi.waitFor(() => expect(panel.textContent).toContain("Mean over the area65 MPa"));
+    expect(panel.textContent).toContain("Largest90 MPa at (0, 50, 0) mm");
+    expect(panel.textContent).toContain("Smallest45 MPa at (0, 0, 0) mm");
+    expect(panel.textContent).toContain("Integral over the area325000 MPa·mm²");
+    expect(panel.textContent).toContain("Area5000 mm²");
+    expect(panel.textContent).toContain("Points4");
+    const view = scene.instances[0];
+    await vi.waitFor(() => expect(view?.overlays.at(-1)?.length).toBe(1));
+    expect([...(view?.overlays.at(-1)?.[0]?.indices ?? [])]).toEqual([0, 1, 2, 0, 2, 3]);
+    fireEvent.click(within(panel).getByLabelText("Highlight in model"));
+    await vi.waitFor(() => expect(view?.overlays.at(-1)).toEqual([]));
+  });
+
+  it("integrates over one body's elements in the run's mesh (M21.11)", async () => {
+    const cube = boxMesh(2, 2, true);
+    const mesh = parseVolumeMesh(cube);
+    const x = (n: number) => mesh.positions[3 * n] ?? 0;
+    serve({
+      ...results,
+      "/api/geometries/g1/topology": { status: 200, json: twoBodies },
+      "/api/runs/r1/mesh": { status: 200, bytes: cube },
+      "/api/runs/r1/nodes?field=displacement": {
+        status: 200,
+        bytes: encodeFields(mesh.nodeCount, [{ name: "displacement", kind: "length", components: 3, values: new Array(mesh.nodeCount * 3).fill(0) }]),
+      },
+      "/api/runs/r1/nodes?field=vonMises": {
+        status: 200,
+        bytes: encodeFields(mesh.nodeCount, [
+          { name: "vonMises", kind: "pressure", components: 1, values: Array.from({ length: mesh.nodeCount }, (_, n) => 200e6 * x(n)) },
+        ]),
+      },
+    });
+    render(<LegendHarness legend={null} panels={["statistics"]} />);
+    const panel = await screen.findByLabelText("Statistics");
+    fireEvent.change(within(panel).getByLabelText("Statistics over"), { target: { value: "body:1" } });
+    // Body 1 is the unit cube's lower half: von Mises runs 0 to 200 MPa along x, 100 MPa on average.
+    await vi.waitFor(() => expect(panel.textContent).toContain("Mean over the volume100 MPa"));
+    expect(panel.textContent).toContain("Largest200 MPa");
+    expect(panel.textContent).toContain("Integral over the volume5e+10 MPa·mm³");
+    expect(panel.textContent).toContain("Volume5e+8 mm³");
     expect(panel.textContent).not.toMatch(/pass|fail|complian/i);
   });
 });

@@ -15,6 +15,7 @@
 
 import type { ColourMap } from "@clearfea/spec";
 import {
+  Blend,
   Camera,
   ChartLine,
   ChartSpline,
@@ -29,6 +30,7 @@ import {
   Eye,
   FileBox,
   FileSpreadsheet,
+  Film,
   Filter,
   Layers2,
   Pause,
@@ -36,6 +38,7 @@ import {
   Ruler,
   Scissors,
   Square,
+  Superscript,
   Video,
 } from "lucide-react";
 import type { Deformation, ResultPanel } from "../layout/Viewer";
@@ -93,9 +96,11 @@ const EXPORT_FILES: Record<ExportKind, string> = {
   reactions: "Reactions and loads (CSV)",
   heatFlows: "Heat flows (CSV)",
   vtk: "Mesh and results (VTK)",
+  bundle: "Steps and surface for ParaView (ZIP)",
 };
 
 const exportTooltip = (file: string) => `Save ${file}: CSV in the units shown, VTK in SI units for ParaView`;
+
 
 /** Whether the shape drawn can move: a thermal run has none, and neither has the undeformed shape. */
 const movable = ({ run, choice }: ResultContext) => !isThermalRun(run) && choice.deformation !== "undeformed";
@@ -110,7 +115,9 @@ const panel = (name: ResultPanel) => ({
 
 /** The run's export file of a kind, as its own export list offers it; undefined when it has none. */
 function exportOf({ run }: ResultContext, kind: ExportKind) {
-  // A modal run has no export files, and each other kind of run offers its own.
+  // The ribbon offers no export of a modal run (its Export section offers the ParaView bundle),
+  // and each other kind of run its own; the bundle is the Export section's alone (SPEC 13.3's
+  // ribbon has CSV and VTK).
   if (isModalRun(run) || run.result == null) return undefined;
   return exportsOf(run, run.result, isThermalRun(run), isThermalStressRun(run)).find((file) => file.kind === kind);
 }
@@ -254,6 +261,20 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
             </select>
           </label>
           <Command
+            icon={Superscript}
+            label="Log scale"
+            title="Place the colours by the logarithm of the value, for values that span several powers of ten"
+            pressed={legend.scale === "log"}
+            onClick={() => onChange({ legend: legendSettings({ ...legend, scale: legend.scale === "log" ? undefined : "log" }) })}
+          />
+          <Command
+            icon={Blend}
+            label="Smooth"
+            title="Colours that change smoothly with the value, in place of bands of one colour each"
+            pressed={legend.continuous === true}
+            onClick={() => onChange({ legend: legendSettings({ ...legend, continuous: legend.continuous !== true }) })}
+          />
+          <Command
             icon={Ruler}
             label={legend.range === null ? "Range" : "Fixed range"}
             title="The values the bands span: the values drawn or a fixed range"
@@ -339,20 +360,24 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
   command({
     id: "results.statistics",
     name: "Statistics",
-    tooltip: "Smallest and largest value with where they are, the mean over the area drawn, and each body's range",
+    tooltip: "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral",
     icon: ChartNoAxesColumn,
     group: "Query",
     ...panel("statistics"),
   }),
   command({
-    // The safety factor is a quantity of a structural run (SPEC 11.7); the command draws it.
+    // The safety factor is a quantity of a structural run (SPEC 11.7); the command draws it and
+    // opens the safety factor tool, its theory, limit and output (SPEC 11.5; M21.11).
     id: "results.safety",
     name: "Safety factor",
-    tooltip: "Draw the safety factor against yield",
+    tooltip: "Draw a safety factor, margin or stress ratio by the theory and limit chosen",
     icon: ShieldCheck,
     group: "Query",
-    state: ({ run }) => ({ hidden: !runQuantities(run).includes("safetyFactor") }),
-    run: ({ onChange }) => onChange({ quantity: "safetyFactor" }),
+    state: ({ run, panels }) => ({ hidden: !runQuantities(run).includes("safetyFactor"), pressed: panels.has("safety") }),
+    run: ({ onChange, panels, toggle }) => {
+      onChange({ quantity: "safetyFactor" });
+      if (!panels.has("safety")) toggle("safety");
+    },
   }),
   command({
     id: "results.view.cut",
@@ -391,7 +416,7 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     name: "Capture",
     tooltip: null,
     group: "View",
-    control: ({ recording, screenshot, record }) => (
+    control: ({ recording, screenshot, record, gif }) => (
       <Parts name="Capture">
         <Command
           icon={Camera}
@@ -405,6 +430,13 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
           title="Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model"
           disabled={recording}
           onClick={record}
+        />
+        <Command
+          icon={Film}
+          label={recording ? "Recording…" : "Save GIF"}
+          title="Save one cycle of the moving shape as an animated GIF with its legend; play the animation first"
+          disabled={recording}
+          onClick={gif}
         />
       </Parts>
     ),

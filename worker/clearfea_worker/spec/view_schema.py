@@ -144,8 +144,41 @@ class ViewLegend(BaseModel):
         populate_by_name=True,
     )
     bands: Annotated[int, Field(ge=3, le=16)]
+    """
+    How many bands; with continuous colours, how many steps the legend's values are written at.
+    """
     colour_map: Annotated[ColourMap, Field(alias="colourMap")]
+    scale: Literal["linear", "log"] | None = None
+    """
+    How values are placed between the ends (M21.11, ADR-307): linear, or logarithmic, which needs values above zero (where the values drawn reach zero or below, the scale starts at the smallest value above zero, at most six decades below the largest, and values at or below it take the lowest colour; with none above zero the view is drawn linear and says so). Left out for linear.
+    """
+    continuous: bool | None = None
+    """
+    True for colours that change smoothly with the value in place of bands of one colour each (M21.11, ADR-307). Left out for bands.
+    """
     range: Range | None
+
+
+type Tension = Annotated[float, Field(gt=0.0)]
+
+
+type Compression = Annotated[float, Field(gt=0.0)]
+
+
+class ViewSafety(BaseModel):
+    """
+    The safety factor tool's settings (SPEC 11.5; M21.11, ADR-307): a field worked out in the browser from the run's nodal stresses, by a theory (von Mises, Tresca, maximum principal stress or Mohr-Coulomb) against a limit (each material's yield strength, its ultimate tensile strength or a limit typed in), drawn as a safety factor, a safety margin (factor minus one) or a stress ratio. Display only. Limits typed in are in pascals: tension for a limit typed in, compression for Mohr-Coulomb's compressive limit (left out or null: the tensile limit).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    theory: Literal["vonMises", "tresca", "maxPrincipal", "mohrCoulomb"]
+    limit: Literal["yield", "ultimate", "custom"]
+    output: Literal["factor", "margin", "ratio"]
+    tension: Tension | None = None
+    compression: Compression | None = None
 
 
 class ViewResult(BaseModel):
@@ -175,6 +208,10 @@ class ViewResult(BaseModel):
     legend: ViewLegend | None = None
     """
     The legend's bands, colours and range (M17.1); left out or null for 9 rainbow bands over the values drawn.
+    """
+    safety: ViewSafety | None = None
+    """
+    The safety factor tool's settings when the view shows safetyFactor (M21.11); left out or null for the run's stored safety factor against yield.
     """
 
 

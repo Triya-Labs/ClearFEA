@@ -1111,6 +1111,7 @@ function Workbench({
         mode: shows.mode ?? 1,
         components: shows.components ?? null,
         legend: shows.legend ?? null,
+        safety: shows.safety ?? null,
       }));
     }
     openItem("run", spec, true);
@@ -2263,6 +2264,7 @@ function Workbench({
             if (run.status === "succeeded") setWorkspace("results");
           }}
           onSignedOut={signedOut}
+          bodyLabels={bodyLabels}
         />
       );
     }

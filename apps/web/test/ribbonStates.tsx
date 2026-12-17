@@ -183,7 +183,9 @@ function results(
     run: of,
     choice: { ...CHOICE, ...choice },
     panels,
-    capture: recording ? { name: "Von Mises stress", screenshot: () => new Promise(nothing), record: () => new Promise(nothing) } : null,
+    capture: recording
+      ? { name: "Von Mises stress", screenshot: () => new Promise(nothing), record: () => new Promise(nothing), gif: () => new Promise(nothing) }
+      : null,
   };
   return (workspace: Workspace) => <Shell workspace={workspace} shown={{ selected: "run", analysis: of.spec.analysis }} result={result} />;
 }
