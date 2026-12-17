@@ -834,6 +834,16 @@ input[type="range"] {
   font-size: var(--text-sm);
 }
 
+/* A modal run whose rigid-body modes found differ from those its supports leave (SPEC 2.2.2,
+   M21.8): the orange of SPEC 13.6. */
+.rigid-modes-warning {
+  margin: 6px 0;
+  padding: 4px 6px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  font-size: var(--text-sm);
+}
+
 /* A feature of a step's list keeps its name on one line beside the columns M20.53 added. */
 .check-table .feature-name {
   white-space: nowrap;
@@ -1999,6 +2009,19 @@ fieldset.field {
 .dock-empty {
   margin: 8px 0;
   color: var(--muted);
+}
+
+/* What Check model found (SPEC 10.5, 13.3; M21.9). */
+.dock-checked {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.dock-checked svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 .dock-messages {

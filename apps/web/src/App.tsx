@@ -2,6 +2,8 @@
 import {
   bodyLabels as labelBodies,
   bondIsTied,
+  type RunCheck,
+  runChecks,
   chosenMeshId,
   isThermal,
   namedMeshes,
@@ -100,8 +102,8 @@ import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
 import { bondRows, coarserWarning, followingTwice, lastRunBonds, pinkFace, unmatchedWarning } from "./setup/bonds";
-import { hourglassWarnings } from "./setup/hourglass";
-import { bodiesWithoutProximity, thinWallWarning } from "./setup/thinWalls";
+import { acknowledgementKey, checkModelWords, heldOf, untickedWords, useCheckDisplay, warningsOf } from "./setup/preRunChecks";
+import type { RunWarning } from "./setup/RunChecks";
 import { useRedetect } from "./setup/useRedetect";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
 import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, OutputRequestsPanel, SupportPanel, Worksheet } from "./setup/ItemPanels";
@@ -840,6 +842,9 @@ function Workbench({
   const [findAsked, setFindAsked] = useState(0);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockTab, setDockTab] = useState<DockTab>("messages");
+  // The simulation whose checks Check model was asked for (M21.9): what they find heads the
+  // Messages pane while it stays open.
+  const [checkAsked, setCheckAsked] = useState<string | null>(null);
   // The mesh's quality view in the viewer (M20.9c, ADR-245), null while it is off.
   const [qualityView, setQualityView] = useState<QualityView | null>(null);
   // The healing options the next upload takes (SPEC 3.1, M20.10a), and those a check row's action
@@ -1200,6 +1205,19 @@ function Workbench({
     () => (setup.kind === "open" ? labelBodies(setup.topology, setup.spec.bodies) : new Map<number, string>()),
     [setup],
   );
+  // The checks before a run (SPEC 1.4, 8.3, 10.5; M21.8, ADR-310), as the API makes them: what the
+  // supports hold, read on the display mesh of the preparation the setup is on, and the Warnings
+  // the run waits for until they are acknowledged with one tick, whose words it records. The tick
+  // stands while the Warnings and their words stay the same.
+  // A display mesh that could not be read is asked for again when a run is refused, so that the
+  // API's Warnings, read on the same file, show here with their box.
+  const checkDisplay = useCheckDisplay(
+    setup.kind === "open" ? setup.spec.geometryId : null,
+    setup.kind === "open" ? (setup.preparationId ?? null) : null,
+    runs.requestProblem,
+  );
+  const held = useMemo(() => (setup.kind === "open" ? heldOf(setup.spec, setup.topology, checkDisplay) : null), [setup, checkDisplay]);
+  const [acknowledgedChecks, setAcknowledgedChecks] = useState<string | null>(null);
   // The model as imported of the geometry shown, which the geometry check reads (M20.10a), and
   // what its bodies are called before a setup names them.
   const geometryTopology = setup.kind === "open" || setup.kind === "absent" ? setup.topology : null;
@@ -1312,6 +1330,9 @@ function Workbench({
       message: problem.message,
       item: problem.item,
     }));
+    // A part the supports leave free to move, or two supports asking one point for different
+    // motions (SPEC 8.3, 10.5 rows 5 and 6; M21.8): the API refuses the same run.
+    for (const m of held?.messages ?? []) if (m.severity === "error") blockers.push({ message: m.message, item: m.item });
     // Unsaved changes are stored when Run is pressed (M19.12b); changes with a problem are not.
     if (simulation.save.kind === "invalid") blockers.push({ message: NOT_STORABLE, item: null });
     // Without a mesh size the pre-run list already asks for one; fineness gives one (M20.10f).
@@ -1344,6 +1365,10 @@ function Workbench({
         if (gate !== null) blockers.push({ message: gate, item: "mesh", ...(failed === null ? {} : { evidence: failed.evidence }) });
       }
     }
+    // The Warnings before the run wait for their tick (SPEC 1.4; M21.8): the API holds the same run.
+    const warned = warningsOf(preRunChecks());
+    // Said beside the Run button and on the Solver row; Messages lists the Warnings themselves.
+    if (warned.length > 0 && !checksAcknowledged()) blockers.push({ message: untickedWords(warned.length), item: null });
     return blockers;
   }
 
@@ -2190,7 +2215,9 @@ function Workbench({
                 }
               : null
           }
-          warnings={meshRunWarnings()}
+          warnings={runLines()}
+          warningsAcknowledged={checksAcknowledged()}
+          onAcknowledgeWarnings={(yes) => setAcknowledgedChecks(yes ? acknowledgementKey(preRunChecks()) : null)}
           onOpen={select}
           estimate={estimate}
           beforeGenerate={settingsEstimate(namedMeshOf(spec, chosenMeshId(spec)))}
@@ -2459,7 +2486,9 @@ function Workbench({
     if (await commitSetup()) void meshes.generate(meshId);
   }
   async function startRun(stopMultiplier: number) {
-    if (await commitSetup()) void runs.start(undefined, stopMultiplier, warningsAcknowledged);
+    // The ids of the Warnings ticked for, which the API holds the run for (M21.8).
+    const acknowledged = checksAcknowledged() ? warningsOf(preRunChecks()).map((c) => c.id) : [];
+    if (await commitSetup()) void runs.start(undefined, stopMultiplier, warningsAcknowledged, acknowledged);
   }
 
   /** Why the mesh cannot be generated from the ribbon now, or null when it can. */
@@ -2771,23 +2800,39 @@ function Workbench({
     return out;
   }
 
+  /** A length in the unit system's length unit, to four figures, as the checks' words say one. */
+  function lengthText(metres: number): string {
+    const unit = systemUnit(unitSystem, "length");
+    return `${Number(fromSi(metres, unit, "length").toPrecision(4))} ${unit}`;
+  }
+
   /**
-   * Warnings about the mesh the next run would use, which stop nothing (M20.29, ADR-254): its
-   * bodies meshed without proximity capture (M20.25), whose thin walls may have one element across,
-   * and each line load on edges of a body of 20-node hexahedra with reduced integration (M21.3,
-   * ADR-296), whose cures are the mesh's settings. Only for the mesh a run would be made on now:
-   * ready, and made with the settings as they are.
+   * The Warnings and notes before the next run (SPEC 1.4, 10.5; M21.8, ADR-310), in the order the
+   * Solver panel lists them: the supports' (modal Warnings, a support on a tied node), the sanity
+   * ranges and unit pitfall guards of the materials and loads, and the mesh's: bodies meshed without
+   * proximity capture (M20.29), line loads on hexahedra with reduced integration (M21.3) and bodies
+   * that cross (M20.9d), only for the mesh a run would be made on now, ready and current.
    */
-  function meshRunWarnings(): { id: string; text: string; item: string }[] {
-    if (setup.kind !== "open" || mesh === null || mesh.status !== "ready" || !meshIsCurrent(setup.spec, mesh)) return [];
-    const label = (tag: number) => bodyLabels.get(tag) ?? `Body ${tag}`;
-    const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map(label));
-    const hourglass = hourglassWarnings(setup.spec, setup.topology, mesh.quality, label).map((w) => ({
-      id: `${mesh.id}:hourglass:${w.load}:${w.body}`,
-      text: w.text,
-      item: "mesh",
-    }));
-    return [...(thin === null ? [] : [{ id: `${mesh.id}:proximity`, text: thin, item: "mesh" }]), ...hourglass];
+  function preRunChecks(): RunCheck[] {
+    if (setup.kind !== "open") return [];
+    const current = mesh !== null && mesh.status === "ready" && meshIsCurrent(setup.spec, mesh);
+    return runChecks({
+      spec: setup.spec,
+      topology: setup.topology,
+      held,
+      mesh: current ? { id: mesh.id, quality: mesh.quality } : null,
+      length: lengthText,
+    });
+  }
+
+  /** True once the user ticked the box for the Warnings before the run as they are now. */
+  function checksAcknowledged(): boolean {
+    return acknowledgedChecks !== null && acknowledgedChecks === acknowledgementKey(preRunChecks());
+  }
+
+  /** The checks' lines above the Run button, each with the name of the tree item it concerns. */
+  function runLines(): RunWarning[] {
+    return preRunChecks().map((c) => ({ id: c.id, text: c.message, item: c.item, severity: c.severity, object: objectName(c.item) }));
   }
 
   /**
@@ -2800,10 +2845,7 @@ function Workbench({
     if (setup.kind !== "open" || mesh === null || mesh.status !== "ready" || !meshIsCurrent(setup.spec, mesh)) return [];
     const label = (tag: number) => bodyLabels.get(tag) ?? `Body ${tag}`;
     const notes: MeshNote[] = [];
-    const crossing = crossingWarning(setup.topology, label, (metres) => {
-      const unit = systemUnit(unitSystem, "length");
-      return `${Number(fromSi(metres, unit, "length").toPrecision(4))} ${unit}`;
-    });
+    const crossing = crossingWarning(setup.topology, label, lengthText);
     if (crossing !== null) notes.push({ id: `${mesh.id}:crossing`, severity: "warning", text: crossing.text, item: "mesh", evidence: crossing.evidence });
     const fell = sweepFallback(mesh.quality);
     if (fell !== null) {
@@ -2831,12 +2873,31 @@ function Workbench({
     statuses,
     jobs: projectJobs.jobs ?? [],
     objectOf: objectName,
-    meshWarnings: meshRunWarnings(),
+    // The crossing bodies' Warning is the mesh's note, which carries what it names (M20.9d).
+    checks: runLines().filter((line) => !line.id.endsWith(":crossing")),
     runWarnings: bondWarnings(),
     geometryNotes: geometryNotes(),
     meshNotes: meshNotes(),
   });
   const pop = usePoppedMessages(messages, projectJobs.jobs !== null);
+
+  /**
+   * What Check model found (SPEC 10.5, 13.3; M21.9, ADR-312), read from the same checks as the
+   * list and the Run button, while the simulation it was asked for is open; null otherwise.
+   */
+  function checkedWords(): string | null {
+    if (setup.kind !== "open" || checkAsked !== setup.id) return null;
+    const warned = warningsOf(preRunChecks()).length;
+    const ticked = checksAcknowledged();
+    // The line asking for the tick is said here as the Warnings to read.
+    const stops = runBlockers().filter((b) => !(warned > 0 && !ticked && b.item === null && b.message === untickedWords(warned)));
+    return checkModelWords({
+      stops: stops.filter((b) => b.item !== null).length,
+      unlisted: stops.filter((b) => b.item === null).map((b) => b.message),
+      warnings: warned,
+      acknowledged: ticked,
+    });
+  }
 
   /** "Go to object": opens the tree node a message names, or what its job worked on. */
   function goTo(message: Message) {
@@ -3251,6 +3312,14 @@ function Workbench({
     tools: viewerTools,
     onKeyboardMap: () => setKeyboardMapOpen(true),
     onModelInfo: () => setModelInfoOpen(true),
+    onCheckModel: () => {
+      if (setup.kind !== "open") return;
+      // The checks run as the setup changes; the command shows what they find (SPEC 10.5).
+      setCheckAsked(setup.id);
+      pop.dismiss();
+      setDockTab("messages");
+      setDockOpen(true);
+    },
     meshExport: { unavailable: meshExportUnavailable, open: () => setMeshExportOpen(true) },
   };
   keyContext.current = { context: commandContext, mode };
@@ -3478,6 +3547,7 @@ function Workbench({
           />
         }
         qualityBadge={qualityMesh?.quality ?? null}
+        checked={checkedWords()}
       />
       {!(dockOpen && dockTab === "messages") && (
         <MessagePop

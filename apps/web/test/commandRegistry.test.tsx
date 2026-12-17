@@ -130,7 +130,7 @@ const CATALOGUE: readonly (readonly [
   ["analysis.outputs", "model", "Analysis", "Type", "Output requests", 2, null, null, "built"],
   ["analysis.large", "model", "Analysis", "Type", "Large deflection", 1, null, "first nonlinear slice", "greyed"],
   ["analysis.buckling", "model", "Analysis", "Type", "Buckling", 1, null, "rest of nonlinear", "greyed"],
-  ["solve.check", "solve", "Solve", "Check", "Check model", 1, null, null, "greyed"],
+  ["solve.check", "solve", "Solve", "Check", "Check model", 1, null, null, "built"],
   ["solve.control", "solve", "Solve", "Run", "Estimate", 1, null, null, "built"],
   ["solve.run", "solve", "Solve", "Run", "Run", 1, null, null, "built"],
   ["solve.stop", "solve", "Solve", "Run", "Stop limit", 1, null, null, "built"],
@@ -454,6 +454,7 @@ describe("the command registry in the four workspaces", () => {
     "loads.acceleration", // M21.9
     "loads.heat_flow", // M21.9
     "analysis.outputs", // M21.9
+    "solve.check", // M21.9
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {
@@ -525,6 +526,7 @@ function spied() {
     onNewProject: vi.fn(),
     onKeyboardMap: vi.fn(),
     onModelInfo: vi.fn(),
+    onCheckModel: vi.fn(),
     units: vi.fn(),
   };
   const shown: Shown = {
@@ -545,6 +547,7 @@ function spied() {
     onNewProject: calls.onNewProject,
     onKeyboardMap: calls.onKeyboardMap,
     onModelInfo: calls.onModelInfo,
+    onCheckModel: calls.onCheckModel,
   };
   return { calls, shown };
 }
@@ -649,6 +652,27 @@ describe("the Geometry tab's Selections group (M20.10d)", () => {
     expect(calls.onSaveSelection).not.toHaveBeenCalled();
     expect(calls.onCadSelections).not.toHaveBeenCalled();
     view.unmount();
+  });
+});
+
+describe("Solve / Check's Check model (SPEC 13.3, 10.5; M21.9)", () => {
+  it("runs the checks before a run once the setup has started, and waits for it before", () => {
+    const { calls, shown } = spied();
+    const view = render(<Shell workspace="solve" shown={shown} result={null} />);
+    const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
+    fireEvent.click(within(ribbon).getByRole("tab", { name: "Solve" }));
+    fireEvent.click(drawnOf(ribbon, "solve.check") as Element);
+    expect(calls.onCheckModel).toHaveBeenCalledTimes(1);
+    expect(calls.onOpen).not.toHaveBeenCalled();
+    view.unmount();
+    const closed = render(<Shell workspace="solve" shown={{ ...shown, open: false }} result={null} />);
+    const before = within(closed.container).getByRole("toolbar", { name: "Ribbon" });
+    fireEvent.click(within(before).getByRole("tab", { name: "Solve" }));
+    const element = drawnOf(before, "solve.check") as HTMLButtonElement;
+    expect(element.title).toContain("Start the setup first");
+    fireEvent.click(element);
+    expect(calls.onCheckModel).toHaveBeenCalledTimes(1);
+    closed.unmount();
   });
 });
 

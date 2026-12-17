@@ -71,6 +71,41 @@ def frequency(eigenvalue: float) -> float:
     return math.copysign(math.sqrt(abs(eigenvalue)), eigenvalue) / (2.0 * math.pi)
 
 
+#: A mode is counted as a rigid-body mode where it, and every mode below it, is under this
+#: share of the next mode's frequency (V-22 holds its six to the same share of its first elastic
+#: mode). Rounding puts a rigid-body mode some seven orders of magnitude below the first elastic
+#: one; two elastic modes in a row are never a thousand times apart.
+RIGID_SHARE = 1e-3
+
+#: The modes the supports leave free are at zero but for rounding, which grows with a part's
+#: slenderness: a free steel strip 2.5 m long and 3 mm thick solved its six at up to 0.028 Hz
+#: below its first bending at 2.49 Hz (1.1 % of it), a 1 m one at up to 0.017 Hz below 15.6 Hz.
+#: So the count the supports leave is taken as found where its modes are all under this share
+#: of the next one; RIGID_SHARE still holds a mode more than that count, which a soft elastic
+#: support's own modes (a hundred or more times below the part's first) must not pass.
+EXPECTED_SHARE = 0.1
+
+
+def rigid_modes_found(frequencies: list[float], expected: int) -> int | None:
+    """How many of the modes solved are rigid-body modes (SPEC 2.2.2; M21.8, ADR-310): the
+    largest count k such that the k lowest are all under RIGID_SHARE of mode k + 1's frequency,
+    0 where there is none, or ``expected`` where that is more and the ``expected`` lowest are
+    all under EXPECTED_SHARE of the next. None where no more modes were solved than
+    ``expected`` rigid-body modes, with no elastic mode above them to measure them by."""
+    if len(frequencies) <= expected:
+        return None
+    sizes = [abs(f) for f in frequencies]
+    found = 0
+    lowest_so_far = 0.0
+    for k in range(1, len(sizes)):
+        lowest_so_far = max(lowest_so_far, sizes[k - 1])
+        if lowest_so_far <= RIGID_SHARE * sizes[k]:
+            found = k
+    if found < expected and max(sizes[:expected]) <= EXPECTED_SHARE * sizes[expected]:
+        found = expected
+    return found
+
+
 def read_eigenvalues(path: Path, *, in_range: bool = False) -> list[float]:
     """The eigenvalues (rad²/s²) of the last frequency step in the file, mode 1 first. With
     ``in_range`` (a frequency range, M21.9) the first row may be any mode, the rest following

@@ -98,6 +98,7 @@ describe("the help menu in Simple and Advanced modes", () => {
     onNewProject: nothing,
     onKeyboardMap: nothing,
     onModelInfo: nothing,
+    onCheckModel: nothing,
     quality: { unavailable: null, coloured: false, report: nothing, worst: nothing, colour: nothing, section: nothing },
     meshExport: { unavailable: null, open: nothing },
     units: { value: "metric-mm", systems: UNIT_SYSTEMS, onChange: nothing, disabled: false },

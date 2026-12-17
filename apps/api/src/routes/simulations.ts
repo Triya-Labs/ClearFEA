@@ -3,6 +3,13 @@
 // Shapes: packages/spec/schemas/simulation.schema.json.
 
 import {
+  type DisplayMesh,
+  type ErrorResponse,
+  DisplayMeshError,
+  heldCheck,
+  parseDisplayMesh,
+  runChecks,
+  unacknowledged,
   chosenMeshId,
   type CreateMeshRequest,
   type CreateRunRequest,
@@ -183,6 +190,26 @@ async function preparationOf(db: D1Database, userId: string, simulation: Simulat
   const preparation = await getPreparation(db, userId, simulation.preparationId);
   if (preparation?.geometryId !== simulation.geometryId) throw new Error("A simulation's preparation is not of its geometry.");
   return { folder: preparation.folder, filesAt: preparation.filesAt };
+}
+
+/**
+ * The display mesh of a preparation of the geometry (the geometry's own for its first), which the
+ * supports' check before a run reads (M21.8, ADR-310); null when it is missing or unreadable, which
+ * leaves that check to the deck generator.
+ */
+async function displayOf(env: Env, geometry: Geometry, preparation: PreparationFiles | null): Promise<DisplayMesh | null> {
+  const object = await env.FILES.get(
+    preparation === null || preparation.folder === null
+      ? geometryFileKey(geometry, "display.bin")
+      : preparationFileKey(geometry, { folder: preparation.folder, filesAt: preparation.filesAt }, "display.bin"),
+  );
+  if (object === null) return null;
+  try {
+    return parseDisplayMesh(await object.arrayBuffer());
+  } catch (error) {
+    if (error instanceof DisplayMeshError) return null;
+    throw error;
+  }
 }
 
 /** The topology of the preparation the simulation is set up on, whose tags its setup names. */
@@ -730,13 +757,21 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
   if (geometry === null) throw new Error("A simulation's geometry disappeared.");
-  const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
+  const preparation = await preparationOf(c.env.DB, c.var.userId, simulation);
+  const read = await topologyOf(c.env, geometry, preparation);
   if ("error" in read) return c.json({ error: read.error }, 500);
   // First-order elements are blocked for a structural run (SPEC 4.1, 5, 10.5 row 10; M20.13a);
   // the verification account alone still solves V-26 on them through the harness (ADR-172).
   const harness = c.var.userId === VERIFICATION_USER_ID;
   const firstOrder = harness ? firstOrderProblem(simulation.spec) : null;
   const problems = preRunProblems(simulation.spec, read.topology).filter((p) => firstOrder === null || p.message !== firstOrder);
+  // What the supports hold (SPEC 8.3, 10.5 rows 5 and 6; M21.8, ADR-310), on a setup the list
+  // finds complete: a part they leave free to move, or two of them asking one point for different
+  // motions, refuses the run here as the deck generator would refuse its job.
+  // A steady thermal analysis holds no motions: its display mesh is not read.
+  const motions = problems.length === 0 && simulation.spec.analysis !== "steady_thermal";
+  const held = motions ? heldCheck(simulation.spec, read.topology, await displayOf(c.env, geometry, preparation)) : null;
+  for (const m of held?.messages ?? []) if (m.severity === "error") problems.push({ item: m.item, message: m.message });
   if (problems.length > 0) {
     const list = problems.map((p) => p.message).join(" ");
     return c.json({ error: `The setup is not ready to run. ${list}` }, 409);
@@ -754,6 +789,20 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   const labels = bodyLabels(read.topology, simulation.spec.bodies);
   const gateProblem = meshGateProblem(mesh.quality, mesh.elementCount, acknowledged, labels);
   if (gateProblem !== null) return c.json({ error: gateProblem }, 409);
+  // Every Warning before a run is run with only once its user has acknowledged it (SPEC 1.4, 10.5;
+  // M21.8, ADR-310): the supports' modal Warnings, the sanity ranges and unit pitfall guards, and
+  // the mesh's. The refusal lists each one's id and words; the run records those it had.
+  const checks = runChecks({ spec: simulation.spec, topology: read.topology, held, mesh: { id: mesh.id, quality: mesh.quality } });
+  const open = unacknowledged(checks, request.acknowledgeWarnings);
+  if (open.length > 0) {
+    return c.json(
+      {
+        error: `Read the ${open.length === 1 ? "Warning" : `${open.length} Warnings`} before this run and acknowledge ${open.length === 1 ? "it" : "them"} to run: ${open.map((w) => w.message).join(" ")}`,
+        warnings: open.map((w) => ({ id: w.id, message: w.message })),
+      } satisfies ErrorResponse,
+      409,
+    );
+  }
   // The mesh's own order, should it differ from the setup's (a backstop to the pre-run check).
   const linear = harness ? null : firstOrderProblem({ analysis: simulation.spec.analysis, mesh: { ...simulation.spec.mesh, order: mesh.order } });
   if (linear !== null) return c.json({ error: linear }, 409);
@@ -815,6 +864,7 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
     fallbackSolver: fallbackSolver(solver, readyCounts(mesh), kind),
     // Recorded only where the gate asked for it, whatever the request sent (ADR-265 item 4).
     warningsAcknowledged: acknowledged && meshWarningsNeedAcknowledgement(mesh.quality, mesh.elementCount),
+    acknowledgedWarnings: checks.filter((w) => w.severity === "warning").map((w) => ({ id: w.id, message: w.message })),
   });
   if (created === null) {
     return c.json({ error: "The mesh or the machine sizes changed meanwhile. Check the mesh, then run again." }, 409);

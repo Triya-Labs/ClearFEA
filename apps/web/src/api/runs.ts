@@ -32,23 +32,27 @@ export async function listRuns(simulationId: string): Promise<ApiResult<RunView[
 /**
  * Solves the simulation's saved setup on its current mesh, on the machine size named or, without
  * one, on the recommended size, with the stop limit's multiplier or the default one (M8.3), and,
- * on a mesh whose quality gate warns, with its warnings acknowledged (M20.9a).
+ * on a mesh whose quality gate warns, with its warnings acknowledged (M20.9a), and with the ids of
+ * the Warnings before the run its user acknowledged (M21.8).
  */
 export async function startRun(
   simulationId: string,
   machineSize?: string,
   stopMultiplier?: number,
   acknowledgeMeshWarnings = false,
+  acknowledgeWarnings: readonly string[] = [],
 ): Promise<ApiResult<RunView>> {
   const path = `/api/simulations/${encodeURIComponent(simulationId)}/runs`;
   const body =
-    machineSize === undefined && stopMultiplier === undefined && !acknowledgeMeshWarnings
+    machineSize === undefined && stopMultiplier === undefined && !acknowledgeMeshWarnings && acknowledgeWarnings.length === 0
       ? undefined
       : {
           ...(machineSize === undefined ? {} : { machineSize }),
           ...(stopMultiplier === undefined ? {} : { stopMultiplier }),
           // The user has read the warned rows of the mesh's quality gate (M20.9a).
           ...(acknowledgeMeshWarnings ? { acknowledgeMeshWarnings: true as const } : {}),
+          // And the Warnings before the run, by their ids (M21.8, ADR-310).
+          ...(acknowledgeWarnings.length === 0 ? {} : { acknowledgeWarnings: [...acknowledgeWarnings] }),
         };
   const result = await apiRequest("POST", path, validateRunResponse, body);
   return result.kind === "ok" ? { kind: "ok", value: result.value.run } : result;

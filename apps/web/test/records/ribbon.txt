@@ -148,7 +148,7 @@ workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
     group "Check" (named "Check commands")
-      command "Check model" | tooltip "Check model (the pre-run checklist). Not available yet." | icon lucide-list-checks | greyed
+      command "Check model" | tooltip "Start the setup first." | icon lucide-list-checks | disabled
     group "Run" (named "Run commands")
       command "Estimate" | tooltip "Start the setup first." | icon lucide-cpu | disabled
       command "Run" | tooltip "Upload a STEP file first." | icon lucide-play | primary | disabled
@@ -395,7 +395,7 @@ workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
     group "Check" (named "Check commands")
-      command "Check model" | tooltip "Check model (the pre-run checklist). Not available yet." | icon lucide-list-checks | greyed
+      command "Check model" | tooltip "Run the checks before a run and list what they find in Messages; draws no solver time" | icon lucide-list-checks
     group "Run" (named "Run commands")
       command "Estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
       command "Run" | tooltip "Body 1 has no material." | icon lucide-play | primary | disabled
@@ -643,7 +643,7 @@ workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
     group "Check" (named "Check commands")
-      command "Check model" | tooltip "Check model (the pre-run checklist). Not available yet." | icon lucide-list-checks | greyed
+      command "Check model" | tooltip "Run the checks before a run and list what they find in Messages; draws no solver time" | icon lucide-list-checks
     group "Run" (named "Run commands")
       command "Estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
       command "Run" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary
@@ -874,7 +874,7 @@ workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
     group "Check" (named "Check commands")
-      command "Check model" | tooltip "Check model (the pre-run checklist). Not available yet." | icon lucide-list-checks | greyed
+      command "Check model" | tooltip "Run the checks before a run and list what they find in Messages; draws no solver time" | icon lucide-list-checks
     group "Run" (named "Run commands")
       command "Estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
       command "Run" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary
@@ -1128,7 +1128,7 @@ workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
     group "Check" (named "Check commands")
-      command "Check model" | tooltip "Check model (the pre-run checklist). Not available yet." | icon lucide-list-checks | greyed
+      command "Check model" | tooltip "Run the checks before a run and list what they find in Messages; draws no solver time" | icon lucide-list-checks
     group "Run" (named "Run commands")
       command "Estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
       command "Run" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary
@@ -1375,7 +1375,7 @@ workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
     group "Check" (named "Check commands")
-      command "Check model" | tooltip "Check model (the pre-run checklist). Not available yet." | icon lucide-list-checks | greyed
+      command "Check model" | tooltip "Run the checks before a run and list what they find in Messages; draws no solver time" | icon lucide-list-checks
     group "Run" (named "Run commands")
       command "Estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
       command "Run" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary
@@ -1607,7 +1607,7 @@ workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
     group "Check" (named "Check commands")
-      command "Check model" | tooltip "Check model (the pre-run checklist). Not available yet." | icon lucide-list-checks | greyed
+      command "Check model" | tooltip "Run the checks before a run and list what they find in Messages; draws no solver time" | icon lucide-list-checks
     group "Run" (named "Run commands")
       command "Estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu | current
       command "Run" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary

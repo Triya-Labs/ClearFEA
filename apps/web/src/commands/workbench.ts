@@ -1090,7 +1090,18 @@ const SOLVE_TAB = { workspace: "solve", tab: "Solve" } as const;
 
 /** The commands of Solve, in the order of SPEC 13.3. */
 const SOLVE: readonly WorkbenchCommand[] = [
-  notYet(at("solve", "Solve", "Check"), { id: "solve.check", name: "Check model", full: "Check model (the pre-run checklist)", icon: ListChecks }),
+  command({
+    // SPEC 10.5's checklist, which also runs when Run is pressed: what it finds is listed in the
+    // Messages pane, and nothing is queued (M21.9, ADR-312).
+    id: "solve.check",
+    name: "Check model",
+    tooltip: "Run the checks before a run and list what they find in Messages; draws no solver time",
+    icon: ListChecks,
+    level: 1,
+    ...at("solve", "Solve", "Check"),
+    state: afterSetup,
+    run: ({ onCheckModel }) => onCheckModel(),
+  }),
   estimate,
   runCommand,
   door({
