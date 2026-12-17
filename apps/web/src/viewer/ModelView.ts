@@ -89,6 +89,7 @@ import {
 } from "./boxSelect";
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
+import { keepsFraming } from "./framing";
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
@@ -466,7 +467,8 @@ export class ModelView {
 
   /**
    * Replaces the model. The camera is framed on it unless `keepView` is set, which a switch
-   * between a geometry, its mesh and its results uses so the user keeps looking where they were.
+   * between a geometry, its mesh and its results uses so the user keeps looking where they were,
+   * and the new model is about the old one's size (`keepsFraming`).
    * With `bandCoordinates` (0 for the smallest value to 1 for the largest, one per vertex) the
    * model is coloured in result bands and clicks no longer pick faces. `reference` is each
    * vertex's undeformed position when the mesh is drawn deformed; a cut plane clips by it.
@@ -478,6 +480,8 @@ export class ModelView {
     bandCoordinates?: Float32Array,
     reference: Float32Array = mesh.positions,
   ): void {
+    // A model of another size (a scaled preparation, M20.14) is framed again all the same.
+    const keep = keepView && keepsFraming(this.reference, reference);
     this.clearModel();
     this.mesh = mesh;
     this.reference = reference;
@@ -518,7 +522,7 @@ export class ModelView {
     this.drawOutlines();
     this.applyStyle();
     this.paintAll();
-    if (keepView) this.requestRender();
+    if (keep) this.requestRender();
     else this.resetView();
   }
 

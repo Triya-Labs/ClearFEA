@@ -11,6 +11,7 @@ import {
   type MappingReportView,
   type PreparationView,
   type PrepRecipe,
+  type SimulationSpec,
   type SimulationView,
   type Topology,
 } from "@clearfea/spec";
@@ -310,6 +311,35 @@ describe("the mapping report (SPEC 3.4 rule 3, 3.8 rule 6)", () => {
       />,
     );
   }
+
+  it("names what the setup gives in lengths when the new preparation scales the model, and nothing when it does not (second read of M20.14)", async () => {
+    stubReport();
+    const remote = {
+      ...spec,
+      loads: [
+        {
+          id: "remote-1",
+          type: "remote",
+          name: "Arm",
+          faces: [3],
+          point: { x: { value: 250, unit: "mm" }, y: null, z: null },
+          force: { x: null, y: null, z: null },
+          moment: { x: null, y: null, z: null },
+        },
+      ],
+    } as unknown as SimulationSpec;
+    dialog({ spec: remote, scale: 1 / 25.4 });
+    const box = await screen.findByRole("dialog", { name: "Mapping report" });
+    const note = within(box).getByRole("note", { name: "The model is scaled" });
+    expect(note.textContent).toMatch(/Preparation 2 · Split by plane scales the model by 0.0393701 against Preparation 1 · As imported\./);
+    expect(note.textContent).toMatch(/keeps the numbers you typed\. Check each before you run:/);
+    expect([...note.querySelectorAll("li")].map((li) => li.textContent)).toContain("Arm: its point");
+    cleanup();
+    stubReport();
+    dialog({ spec: remote });
+    await screen.findByRole("dialog", { name: "Mapping report" });
+    expect(screen.queryByRole("note", { name: "The model is scaled" })).toBeNull();
+  });
 
   it("shows the three groups, needs a click on the ambiguous item, then accepts with its choice", async () => {
     const requests = stubReport();
