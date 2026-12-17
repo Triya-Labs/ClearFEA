@@ -915,6 +915,81 @@ describe("pre-run validation of a thermal stress analysis (M5.4)", () => {
   });
 });
 
+describe("pre-run validation of temperatures given by a formula (M21.14, ADR-293)", () => {
+  function byFormula(expression = "20 + 0.1 * sqrt(x^2 + y^2) + 0.05 * z"): SimulationSpec {
+    const s = spec();
+    const [steel] = s.materials;
+    if (!steel) throw new Error("no material");
+    return {
+      ...s,
+      analysis: "thermal_stress",
+      stressFreeTemperature: { value: 20, unit: "°C" },
+      temperatureField: { type: "formula", formula: { expression, lengthUnit: "mm", unit: "°C" } },
+      materials: [{ ...steel, thermalConductivity: null, thermalExpansion: { value: 12, unit: "µm/(m·K)" } }],
+      loads: [],
+    };
+  }
+
+  it("needs no conductivity, no thermal load and no structural load", () => {
+    expect(preRunProblems(byFormula(), topology)).toEqual([]);
+  });
+
+  it("takes structural loads", () => {
+    expect(preRunProblems({ ...byFormula(), loads: spec().loads }, topology)).toEqual([]);
+  });
+
+  it("flags a thermal load and a uniform temperature change, in the deck generator's words", () => {
+    expect(
+      messages({
+        ...byFormula(),
+        loads: [
+          { id: "hot", type: "fixed_temperature", name: "Hot", faces: [3], temperature: { value: 100, unit: "°C" } },
+          { id: "dt", type: "temperature", name: "Warm", change: { value: 10, unit: "K" } },
+        ],
+      }),
+    ).toEqual([
+      'Fixed temperature "Hot" has no effect while the temperatures are given by a formula, which replaces the thermal step. Delete it, or let the thermal step solve the temperatures under Analysis.',
+      'Temperature change "Warm" has no effect in a thermal stress analysis, whose temperatures come from a formula. Delete it, or set the analysis type to linear static.',
+    ]);
+  });
+
+  it("asks for the formula, then for one that reads", () => {
+    expect(messages(byFormula(" \t"))).toEqual(["The temperature formula is empty. Enter it under Analysis."]);
+    expect(messages(byFormula("20 + 2x"))).toEqual([
+      'The temperature formula cannot be read. Expected an operator before "x" at character 7. Write * for a product. Correct it.',
+    ]);
+  });
+
+  it("refuses units of the wrong kind when the setup is saved", () => {
+    const s = byFormula();
+    const field = { type: "formula" as const, formula: { expression: "x", lengthUnit: "°C", unit: "mm" } };
+    expect(simulationSpecProblems({ ...s, temperatureField: field }).map((p) => p.message)).toEqual([
+      'The length unit of the temperature formula is "°C", which is not a length unit. Use one of: m, cm, mm, in, ft.',
+      'The unit of the temperature formula is "mm", which is not a temperature unit. Use one of: K, °C, °F.',
+    ]);
+  });
+
+  it("reads temperature tables, but not the conductivity's", () => {
+    const s = byFormula();
+    const [steel] = s.materials;
+    if (!steel) throw new Error("no material");
+    const table = { temperatureUnit: "°C", unit: "W/(m·K)", rows: [] };
+    expect(messages({ ...s, materials: [{ ...steel, thermalConductivityTable: table }] })).toEqual([]);
+    expect(
+      messages({
+        ...s,
+        materials: [{ ...steel, youngsModulus: null, youngsModulusTable: { temperatureUnit: "°C", unit: "GPa", rows: [] } }],
+      }),
+    ).toEqual([
+      'The Young\'s modulus table of material "Structural steel" has no rows. Give at least two, or delete the table.',
+    ]);
+  });
+
+  it("is kept, unread, by the other analyses", () => {
+    expect(messages({ ...byFormula("2x"), analysis: "linear_static", loads: spec().loads })).toEqual([]);
+  });
+});
+
 describe("pre-run validation of temperature tables (M5.5)", () => {
   const conductivity = {
     temperatureUnit: "°C",

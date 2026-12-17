@@ -8,19 +8,20 @@
 import {
   type AnalysisType,
   analysisKinds,
-  analysisLoads,
   type CentrifugalLoad,
   type CylindricalComponent,
   cylindricalDirections,
   type DisplacementComponent,
   displacementAxes,
   type ForceLoad,
+  type Formula,
   type GravityLoad,
   type HydrostaticLoad,
   type IsotropicMaterial,
   type Load,
   loadHasFaces,
   loadKinds,
+  loadsTaken,
   type PressureLoad,
   type Quantity,
   type RemoteLoad,
@@ -31,8 +32,19 @@ import {
 import { Anchor, Layers, Zap } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
-import type { QuantityKind } from "../units/system";
-import { AxesField, BodiesField, FacesField, NumberField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
+import { type QuantityKind, useSystemUnit } from "../units/system";
+import {
+  AxesField,
+  BodiesField,
+  FacesField,
+  FormulaField,
+  NumberField,
+  QuantityField,
+  scopingOf,
+  TagsField,
+  TextField,
+  UnitField,
+} from "./fields";
 import { type HelpTopic, WithHelp } from "./help";
 import { PropertyTableField } from "./PropertyTableField";
 import { EmptyState } from "../ui/EmptyState";
@@ -45,6 +57,7 @@ import {
   removeItem,
   type SupportType,
   setAnalysis,
+  setTemperatureSource,
   scopeItem,
   updateLoad,
   updateSupport,
@@ -86,7 +99,7 @@ const analysisHints: Record<AnalysisType, string> = {
   steady_thermal:
     "Steady-state heat conduction: temperatures from fixed temperatures, heat fluxes, convection and radiation on faces and heat generated in bodies; faces with none of them are insulated.",
   thermal_stress:
-    "Steady-state heat conduction, then linear static on the temperatures it solves: temperatures, and the displacements, stresses and reactions they cause with the supports and structural loads.",
+    "Linear static on temperatures solved by a steady-state heat conduction step, or given by a formula: temperatures, and the displacements, stresses and reactions they cause with the supports and structural loads.",
   modal:
     "Natural frequencies of the bodies as the supports hold them, lowest first, with no loads. A body no support holds vibrates freely: its six rigid-body modes come out at or near zero.",
 };
@@ -128,6 +141,7 @@ export function AnalysisPanel({
         ))}
       </fieldset>
       </WithHelp>
+      {spec.analysis === "thermal_stress" && <TemperatureFields spec={spec} onChange={onChange} />}
       {spec.analysis === "thermal_stress" && (
         <QuantityField
           help="thermal"
@@ -150,6 +164,88 @@ export function AnalysisPanel({
         />
       )}
     </section>
+  );
+}
+
+/**
+ * Where a thermal stress analysis takes its temperatures (SPEC 2.2.4's L2 choice; M21.14,
+ * ADR-293): solved by its thermal step from the thermal loads, or given by a formula T(x, y, z)
+ * with the unit of x, y and z and the unit of T. Simple mode shows the choice only once a formula
+ * is set, so that what the run uses is never hidden. A formula typed, then left for the thermal
+ * step, comes back while the panel stays open.
+ */
+function TemperatureFields({ spec, onChange }: { spec: SimulationSpec; onChange: (spec: SimulationSpec) => void }) {
+  const mode = useMode();
+  const lengthUnit = useSystemUnit("length");
+  const temperatureUnit = useSystemUnit("temperature");
+  const formula = spec.temperatureField?.formula ?? null;
+  const [last, setLast] = useState<Formula>(formula ?? { expression: "", lengthUnit, unit: temperatureUnit });
+  if (formula === null && !levelShown(mode, 2)) return null;
+  const set = (next: Formula) => {
+    setLast(next);
+    onChange(setTemperatureSource(spec, "formula", next));
+  };
+  return (
+    <>
+      <WithHelp topic="thermalStress" label="Temperatures">
+        <fieldset className="setup-components">
+          <legend>Temperatures</legend>
+          <div>
+            <label className="checkbox">
+              <input
+                type="radio"
+                name="temperatures"
+                value="thermal_step"
+                checked={formula === null}
+                onChange={() => onChange(setTemperatureSource(spec, "thermal_step", last))}
+              />
+              Solved by the thermal step
+            </label>
+            <p className="field-hint">From the thermal loads: fixed temperatures, heat fluxes, convection, radiation and heat generation.</p>
+          </div>
+          <div>
+            <label className="checkbox">
+              <input
+                type="radio"
+                name="temperatures"
+                value="formula"
+                checked={formula !== null}
+                onChange={() => onChange(setTemperatureSource(spec, "formula", last))}
+              />
+              Given by a formula
+            </label>
+            <p className="field-hint">
+              T(x, y, z) at every node, in the global axes, with no thermal step: thermal loads have no effect, and no conductivity is needed.
+            </p>
+          </div>
+        </fieldset>
+      </WithHelp>
+      {formula !== null && (
+        <>
+          <FormulaField
+            help="thermalStress"
+            label="Temperature formula T(x, y, z)"
+            value={formula.expression}
+            hint="Numbers, x, y, z and pi with + - * / ^ and parentheses, and sqrt, abs, exp, ln, log10, sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, min and max; angles in radians."
+            onChange={(expression) => set({ ...formula, expression })}
+          />
+          <UnitField
+            help="thermalStress"
+            label="Unit of x, y and z"
+            kind="length"
+            value={formula.lengthUnit}
+            onChange={(unit) => set({ ...formula, lengthUnit: unit })}
+          />
+          <UnitField
+            help="thermalStress"
+            label="Unit of T"
+            kind="temperature"
+            value={formula.unit}
+            onChange={(unit) => set({ ...formula, unit })}
+          />
+        </>
+      )}
+    </>
   );
 }
 
@@ -195,6 +291,7 @@ export function GroupPanel({
   group,
   status,
   analysis = "linear_static",
+  byFormula = false,
   empty = false,
   onAdd,
   children,
@@ -205,6 +302,8 @@ export function GroupPanel({
   empty?: boolean;
   /** The setup's analysis type (M5.1): it decides which supports and loads are offered. */
   analysis?: AnalysisType;
+  /** Whether a formula gives the temperatures, so no thermal load is offered (M21.14). */
+  byFormula?: boolean;
   /** Adds an item; for supports and loads, of the type chosen. */
   onAdd: (type?: SupportType | LoadType) => void;
   /** Shown below the add buttons: the material library for Materials. */
@@ -222,7 +321,7 @@ export function GroupPanel({
         ? []
         : supportAdds.filter(({ type }) => levelShown(mode, supportLevel(type)))
       : group === "loads"
-        ? loadAdds.filter(({ type }) => analysisLoads[analysis].includes(type) && levelShown(mode, loadLevel(type)))
+        ? loadAdds.filter(({ type }) => loadsTaken(analysis, byFormula).includes(type) && levelShown(mode, loadLevel(type)))
         : null;
   const emptyText = empty ? emptyGroupText(group, analysis) : null;
   // The panel takes its node's name (SPEC 2.1, M19.15): Loads are thermal conditions in a
@@ -256,6 +355,12 @@ export function GroupPanel({
           <p className="field-hint">
             Loads have no effect in a modal analysis, which finds the natural frequencies of the bodies as they are held.
             Delete them, or set the analysis type to linear static.
+          </p>
+        ) : thermalStress && byFormula ? (
+          <p className="field-hint">
+            Select faces in the viewer first to give a new load those faces. The temperatures come from the formula under
+            Analysis settings, so only structural loads apply; they act with the temperatures in the static step.{" "}
+            {mode === "simple" ? "Gravity acts on every body." : "Gravity and a centrifugal load act on every body."}
           </p>
         ) : thermalStress ? (
           <p className="field-hint">

@@ -110,6 +110,8 @@ export type WorkbenchContext = {
   /** Whether the setup has started, so its commands can work. */
   open: boolean;
   analysis: AnalysisType | null;
+  /** Whether a formula gives the thermal stress analysis's temperatures, so it takes no thermal load (M21.14, ADR-293). */
+  temperaturesByFormula?: boolean;
   multiBody: boolean;
   hasResults: boolean;
   onOpen: (item: string) => void;

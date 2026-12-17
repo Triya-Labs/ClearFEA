@@ -5,6 +5,7 @@
 
 import {
   analysisKinds,
+  type Formula,
   frozenRunSolver,
   type LocalMeshSize,
   type Quantity,
@@ -19,6 +20,11 @@ const ORDER_WORDS = { 1: "first order", 2: "second order" } as const;
 
 function quantity(q: Quantity | null): string {
   return q === null ? "none" : `${q.value} ${q.unit}`;
+}
+
+/** Where a thermal stress setup took its temperatures (M21.14): the thermal step, or its formula. */
+function temperatures(formula: Formula | null): string {
+  return formula === null ? "the thermal step" : `T = ${formula.expression} (${formula.unit}; x, y, z in ${formula.lengthUnit})`;
 }
 
 /** The sizes of the complete local sizes a frozen setup meshed with, without names or ids. */
@@ -63,6 +69,11 @@ export function runChanges(previous: RunView, run: RunView): string[] {
     lines.push(`Analysis type: ${analysisKinds[before.analysis]}, now ${analysisKinds[after.analysis]}`);
   }
   if (before.modes !== after.modes && after.modes !== undefined) lines.push(`Modes: ${before.modes ?? "none"}, now ${after.modes}`);
+  // Where a thermal stress run took its temperatures (M21.14, ADR-293), between two such runs.
+  const [formulaBefore, formulaAfter] = [before.temperatureField?.formula ?? null, after.temperatureField?.formula ?? null];
+  if (before.analysis === "thermal_stress" && after.analysis === "thermal_stress" && !sameValue(formulaBefore, formulaAfter)) {
+    lines.push(`Temperatures: ${temperatures(formulaBefore)}, now ${temperatures(formulaAfter)}`);
+  }
   if (!sameValue(before.stressFreeTemperature ?? null, after.stressFreeTemperature ?? null)) {
     lines.push(`Stress-free temperature: ${quantity(before.stressFreeTemperature ?? null)}, now ${quantity(after.stressFreeTemperature ?? null)}`);
   }

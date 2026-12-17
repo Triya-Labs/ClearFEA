@@ -215,6 +215,17 @@ describe("quantities of a run (M5.1)", () => {
     });
   });
 
+  it("offers a run whose temperatures a formula gave the temperature but no heat flux (M21.14)", () => {
+    const field = { type: "formula" as const, formula: { expression: "20 + x", lengthUnit: "mm", unit: "°C" } };
+    const run = { spec: { ...spec, analysis: "thermal_stress" as const, temperatureField: field }, result: null };
+    expect(isThermalStressRun(run)).toBe(true);
+    expect(runQuantities(run)).toEqual(
+      Object.keys(QUANTITIES).filter((q) => q !== "modeShape" && !q.startsWith("heatFlux")),
+    );
+    expect(runQuantities(run)).toContain("temperature");
+    expect(runChoice(run, { quantity: "heatFluxX", deformation: "auto", mode: 1 }).quantity).toBe("vonMises");
+  });
+
   it("shows a thermal run's temperature undeformed, and keeps a static run's choice", () => {
     const choice = { quantity: "vonMises" as const, deformation: "auto" as const, mode: 1 };
     expect(runChoice(thermalRun, choice)).toEqual({ quantity: "temperature", deformation: "undeformed", mode: 1 });

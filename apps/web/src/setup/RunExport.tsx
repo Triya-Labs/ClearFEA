@@ -4,7 +4,7 @@
 // file in SI for ParaView and similar tools. Built in the browser from the run's stored files
 // (src/viewer/resultExport.ts), so every run solved since M3.4 can be exported without a rerun.
 
-import type { RunView, SolveResult } from "@clearfea/spec";
+import { type RunView, type SolveResult, temperaturesByFormula } from "@clearfea/spec";
 import { useState } from "react";
 import { fetchRunMesh, fetchRunNodes } from "../api/runs";
 import { type ExportUnits, heatFlowsCsv, nodeCsvChunks, reactionsCsv, vtuParts } from "../viewer/resultExport";
@@ -28,20 +28,20 @@ async function meshAndNodes(runId: string) {
   return { mesh: parseVolumeMesh(mesh.value), nodes: parseResultFields(nodes.value) };
 }
 
-/** The files a run offers, with their labels, and whether each can be made. */
+/** The files a run offers, with their labels, and whether each can be made. A thermal stress run
+ * whose temperatures a formula gave solved no heat, so it offers no heat flows (M21.14). */
 export function exportsOf(
-  run: Pick<RunView, "files">,
+  run: Pick<RunView, "files" | "spec">,
   result: SolveResult,
   thermal: boolean,
   thermalStress: boolean,
 ): { kind: ExportKind; label: string; disabled: boolean }[] {
   const hasNodes = run.files.includes("nodes.bin");
+  const heat = thermal || (thermalStress && !temperaturesByFormula(run.spec));
   return [
     { kind: "nodes" as const, label: "Results at every node (CSV)", disabled: !hasNodes },
     ...(thermal ? [] : [{ kind: "reactions" as const, label: "Reactions and loads (CSV)", disabled: false }]),
-    ...(thermal || thermalStress
-      ? [{ kind: "heatFlows" as const, label: "Heat flows (CSV)", disabled: result.heatFlows === undefined }]
-      : []),
+    ...(heat ? [{ kind: "heatFlows" as const, label: "Heat flows (CSV)", disabled: result.heatFlows === undefined }] : []),
     { kind: "vtk" as const, label: "Mesh and results (VTK)", disabled: !hasNodes },
   ];
 }
@@ -114,7 +114,9 @@ export function RunExport({
       <p className="field-hint">
         {thermal
           ? "CSV files are in the units shown above, the results one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the mesh and the temperature and heat flux at its nodes in SI units (m, K, W/m²)."
-          : thermalStress && hasNodes
+          : thermalStress && hasNodes && temperaturesByFormula(run.spec)
+            ? "CSV files are in the units shown above, one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the undeformed mesh and every result at its nodes, the temperatures the formula gave too, in SI units (m, Pa, m/m, K); warp by displacement to see the deformed shape."
+            : thermalStress && hasNodes
             ? "CSV files are in the units shown above, one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the undeformed mesh and every result at its nodes, temperatures and heat fluxes too, in SI units (m, Pa, m/m, K, W/m²); warp by displacement to see the deformed shape."
             : hasNodes
             ? "CSV files are in the units shown above, one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the undeformed mesh and every result at its nodes in SI units (m, Pa, m/m); warp by displacement to see the deformed shape."

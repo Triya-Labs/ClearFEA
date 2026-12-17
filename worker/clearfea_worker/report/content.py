@@ -14,6 +14,7 @@ from datetime import datetime
 
 from ..deck.common import DeckError
 from ..deck.coordinates import system_axes
+from ..deck.loads.thermal import by_formula
 from ..spec.geometry_schema import Topology
 from ..spec.report_schema import (
     ReportJobFigure,
@@ -47,6 +48,7 @@ from ..spec.simulation_schema import (
     RadiationLoad,
     RemoteLoad,
     RunView,
+    SimulationSpec,
     SolveResult,
     TemperatureLoad,
 )
@@ -878,6 +880,7 @@ class _Builder:
             rows.append(
                 ["Stress-free temperature", self.q(spec.stress_free_temperature, "temperature")]
             )
+            rows.append(["Temperatures", _temperature_source(spec)])
         # Where it ran and the solver time it used (M18.4, ADR-169); sizes and rates are internal.
         lane = f"{run.slot.slot_class} lane"
         rows.append(["Slot", lane if run.slot.host is None else f"{lane} on {run.slot.host}"])
@@ -926,7 +929,9 @@ class _Builder:
             ]
         blocks: list[Block] = []
         r = self.result
-        if self.spec.analysis in ("steady_thermal", "thermal_stress"):
+        if self.spec.analysis == "steady_thermal" or (
+            self.spec.analysis == "thermal_stress" and not by_formula(self.spec)
+        ):
             blocks += self.heat_balance(r)
         if self.spec.analysis != "steady_thermal":
             blocks += self.force_balance(r)
@@ -1584,6 +1589,18 @@ _THERMAL = [
     "heatGeneration",
     "heatFlow",
 ]
+
+
+def _temperature_source(spec: SimulationSpec) -> str:
+    """Where a thermal stress run's static step took its temperatures (M21.14, ADR-293)."""
+    field = spec.temperature_field
+    if field is None:
+        return "Solved by the thermal step from the thermal loads"
+    f = field.formula
+    return (
+        f"Given by the formula T(x, y, z) = {' '.join(f.expression.split())} ({f.unit}; x, y and "
+        f"z in {f.length_unit}, global axes), at every node; no thermal step"
+    )
 
 
 def _kinds_used(analysis: str) -> list[str]:

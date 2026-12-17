@@ -30,6 +30,7 @@ export const HELP_TOPICS = {
   estimate: "the-estimate-card",
   report: "13-report",
   thermal: "steady-state-thermal",
+  thermalStress: "thermal-stress",
   modal: "modal",
   bonds: "10-model-connections",
   units: "15-units",
