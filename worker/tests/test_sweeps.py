@@ -16,8 +16,15 @@ from typing import Any
 import numpy as np
 import pytest
 
+from clearfea_worker.geometry.display import FacePatch, read_display
 from clearfea_worker.jobs import mesh_result_json
-from clearfea_worker.meshing.volume import C3D10, C3D20, read_volume_mesh
+from clearfea_worker.meshing.volume import (
+    C3D10,
+    C3D20,
+    VolumeMesh,
+    _element_start,
+    read_volume_mesh,
+)
 from clearfea_worker.prep import allow, importing, meshing, quality, sweeping, volumes
 from clearfea_worker.prep.sizing import Sizing
 from clearfea_worker.prep.sweeping import BodyChoice, Methods
@@ -459,6 +466,48 @@ def test_a_swept_body_bonded_to_a_tetrahedral_one(
     # The other body was never asked: no reason, nothing chosen.
     assert rows[2].element == "C3D10" and rows[2].reason is None and rows[2].sweep is None
     assert output.result.quality.gate.verdict == "pass"
+    # The mesh's display file draws every element edge on the surface and no other line: a
+    # quadrilateral's four sides, not the diagonal between its two triangles (M20.56, ADR-314).
+    assert output.display_path.read_bytes()[4] == 2
+    patches = read_display(output.display_path)
+    swept = set(topology_faces(blocks[1], 1))
+    for patch in patches:
+        assert drawn_sides(patch) == element_edges(volume, patch.tag)
+        if patch.tag in swept:
+            assert patch.sides == [0b011, 0b110] * (len(patch.triangles) // 6)
+        else:
+            assert patch.sides == [0b111] * (len(patch.triangles) // 3)
+
+
+def topology_faces(topology: Topology, body: int) -> list[int]:
+    return next(b.faces for b in topology.bodies if b.tag == body)
+
+
+def drawn_sides(patch: FacePatch) -> set[frozenset[tuple[float, ...]]]:
+    """The sides a viewer draws as element edges: each triangle side whose bit is set."""
+    at = [tuple(patch.positions[3 * v : 3 * v + 3]) for v in range(len(patch.positions) // 3)]
+    sides = patch.sides or [0b111] * (len(patch.triangles) // 3)
+    drawn = set()
+    for t, bits in enumerate(sides):
+        corners = patch.triangles[3 * t : 3 * t + 3]
+        for k in range(3):
+            if bits & (1 << k):
+                drawn.add(frozenset((at[corners[k]], at[corners[(k + 1) % 3]])))
+    return drawn
+
+
+def element_edges(volume: VolumeMesh, face: int) -> set[frozenset[tuple[float, ...]]]:
+    """The edges of the element faces on a face, by their corners' float32 positions."""
+    start = _element_start(volume)
+    points = np.asarray(volume.positions, dtype=np.float32).astype(float).reshape(-1, 3)
+    edges = set()
+    for element, local in volume.faces[face]:
+        at, kind = start(element)
+        ring = [volume.elements[at + c] for c in kind.faces[local]]
+        for k, node in enumerate(ring):
+            other = ring[(k + 1) % len(ring)]
+            edges.add(frozenset((tuple(points[node]), tuple(points[other]))))
+    return edges
 
 
 def test_warned_sweeps_are_the_automatic_method_s_and_tetrahedra_kept_only_where_clean() -> None:

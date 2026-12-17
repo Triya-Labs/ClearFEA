@@ -20,7 +20,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from ..geometry.display import FacePatch
+from ..geometry.display import ALL_SIDES, FacePatch
 from ..spec.geometry_schema import Topology
 from ..spec.jobs_schema import FailureCategory
 from ..spec.simulation_schema import MeshQuality, MeshResult
@@ -67,6 +67,9 @@ _LINE = {1: 1, 2: 8}
 #: (M20.8a). Hexahedra are quadratic only at launch (ADR-210 reading 1).
 _HEXAHEDRON = {2: 17}
 _QUADRANGLE = {2: 16}
+#: The sides of a quadrilateral's two display triangles (a, b, c) and (a, c, d) that are its own:
+#: a-b and b-c (bits 0 and 1), then c-d and d-a (bits 1 and 2); the diagonal a-c is neither's.
+QUAD_HALVES = (0b011, 0b110)
 #: Gmsh's hexahedra of either order, for the shape measure of `quality`.
 _HEXAHEDRA = frozenset({5, 17})
 
@@ -326,9 +329,11 @@ def _volume_mesh(gmsh: ModuleType, order: int) -> tuple[VolumeMesh, list[FacePat
     for a swept body 20-node hexahedra (M20.8a; quadratic only, ADR-210 reading 1), with each
     surface element of a face matched to the element face with the same corners (a triangle to a
     tetrahedron's face, a quadrilateral to a hexahedron's), the segments along each edge, and the
-    display patches (a quadrilateral drawn as two triangles through its corners). A face two
-    bodies share (share topology, M20.6b) is matched on both sides: its surface elements must
-    each be the face of an element of every body the face bounds."""
+    display patches (a quadrilateral drawn as two triangles through its corners, whose shared
+    diagonal is marked as no element edge, so the viewer draws the quadrilateral's four sides
+    alone: M20.56, ADR-314). A face two bodies share (share topology, M20.6b) is matched on both
+    sides: its surface elements must each be the face of an element of every body the face
+    bounds."""
     model = gmsh.model
     tags, coords, _ = model.mesh.getNodes()
     index = {int(t): i for i, t in enumerate(tags)}
@@ -368,6 +373,9 @@ def _volume_mesh(gmsh: ModuleType, order: int) -> tuple[VolumeMesh, list[FacePat
         local: dict[int, int] = {}
         patch_positions: list[float] = []
         triangles: list[int] = []
+        # Which sides of each triangle are element edges (display.py): all three of a triangle's,
+        # two of each half of a quadrilateral's, the diagonal between them in neither.
+        sides: list[int] = []
         count = 0
         for kind, flat_tags in zip(found, nodes, strict=True):
             if int(kind) == _TRIANGLE[order]:
@@ -398,10 +406,13 @@ def _volume_mesh(gmsh: ModuleType, order: int) -> tuple[VolumeMesh, list[FacePat
                         patch_positions.extend(positions[3 * n : 3 * n + 3])
                 if corners_of == 3:
                     triangles.extend(local[n] for n in corners)
+                    sides.append(ALL_SIDES)
                 else:
                     a, b, c, d = (local[n] for n in corners)
                     triangles.extend((a, b, c, a, c, d))
-        patches.append(FacePatch(face, patch_positions, triangles))
+                    sides.extend(QUAD_HALVES)
+        quads = any(s != ALL_SIDES for s in sides)
+        patches.append(FacePatch(face, patch_positions, triangles, sides if quads else None))
 
     faces: dict[int, list[tuple[int, int]]] = {face: [] for _, face in model.getEntities(2)}
     # A face lies on the elements of every body it bounds: one body's, or, where bodies share a

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Reader for the display mesh file (display.bin), format in packages/spec/display-mesh.md.
 // The worker writes it (worker/clearfea_worker/geometry/display.py); both sides are tested
-// against packages/spec/fixtures/display-two-faces.bin.
+// against packages/spec/fixtures/display-two-faces.bin (version 1) and display-quad-sides.bin
+// (version 2, which says which triangle sides are element edges: M20.56, ADR-314).
 
 const MAGIC = "CFDM";
-const VERSION = 1;
+/** The versions this reader takes: 2 adds each triangle's sides after the face table. */
+const VERSIONS = [1, 2];
+const SIDES_VERSION = 2;
+/** A triangle all three of whose sides are element edges. */
+const ALL_SIDES = 0b111;
 const HEADER_BYTES = 20;
 const FACE_BYTES = 20;
 
@@ -24,6 +29,12 @@ export type DisplayMesh = {
   indices: Uint32Array;
   /** In ascending tag order; triangle runs follow each other without gaps. */
   faces: DisplayFace[];
+  /**
+   * Per triangle, which of its sides are element edges: bit k for the side from its vertex k to
+   * vertex k + 1. Absent when every side is one (a version 1 file); a quadrilateral drawn as two
+   * triangles leaves its diagonal out of both (version 2).
+   */
+  sides?: Uint8Array;
 };
 
 export class DisplayMeshError extends Error {}
@@ -40,9 +51,9 @@ export function parseDisplayMesh(buffer: ArrayBuffer): DisplayMesh {
   const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
   if (magic !== MAGIC) throw broken("it does not start with CFDM");
   const version = view.getUint32(4, true);
-  if (version !== VERSION) {
+  if (!VERSIONS.includes(version)) {
     throw new DisplayMeshError(
-      `The display mesh is format version ${version}, but this viewer reads only version ${VERSION}. Reload the page to get the current viewer.`,
+      `The display mesh is format version ${version}, but this viewer reads only versions ${VERSIONS.join(" and ")}. Reload the page to get the current viewer.`,
     );
   }
   const vertexCount = view.getUint32(8, true);
@@ -51,7 +62,9 @@ export function parseDisplayMesh(buffer: ArrayBuffer): DisplayMesh {
   const positionsStart = HEADER_BYTES;
   const indicesStart = positionsStart + vertexCount * 12;
   const facesStart = indicesStart + triangleCount * 12;
-  if (facesStart + faceCount * FACE_BYTES !== buffer.byteLength) {
+  const sidesStart = facesStart + faceCount * FACE_BYTES;
+  const sidesBytes = version === SIDES_VERSION ? triangleCount : 0;
+  if (sidesStart + sidesBytes !== buffer.byteLength) {
     throw broken(`its ${buffer.byteLength} bytes do not match its header`);
   }
 
@@ -95,7 +108,10 @@ export function parseDisplayMesh(buffer: ArrayBuffer): DisplayMesh {
     faces.push(face);
   }
   if (nextTriangle !== triangleCount) throw broken("some triangles belong to no face");
-  return { positions, indices, faces };
+  if (version !== SIDES_VERSION) return { positions, indices, faces };
+  const sides = new Uint8Array(buffer.slice(sidesStart, sidesStart + sidesBytes));
+  if (sides.some((bits) => bits > ALL_SIDES)) throw broken("it marks a triangle side that does not exist");
+  return { positions, indices, faces, sides };
 }
 
 /** The face that owns a triangle, found by its triangle range; null if out of range. */
@@ -144,17 +160,21 @@ export function faceOutlines(mesh: DisplayMesh): Float32Array {
 }
 
 /**
- * Every triangle edge of every face, once per face: the element edges of an analysis mesh's
- * surface. Returned as line segments, like faceOutlines.
+ * Every triangle side that is an element edge, once per face: the element edges of an analysis
+ * mesh's surface. A side the file marks as inside an element face (a quadrilateral's diagonal,
+ * M20.56) is left out unless another triangle of the face has it as an edge. Returned as line
+ * segments, like faceOutlines.
  */
 export function triangleEdges(mesh: DisplayMesh): Float32Array {
-  const { positions, indices } = mesh;
+  const { positions, indices, sides } = mesh;
   const segments: number[] = [];
   for (const face of mesh.faces) {
     const seen = new Set<number>();
     const span = face.vertexCount;
     for (let t = face.firstTriangle; t < face.firstTriangle + face.triangleCount; t++) {
+      const own = sides?.[t] ?? ALL_SIDES;
       for (let e = 0; e < 3; e++) {
+        if ((own & (1 << e)) === 0) continue;
         const a = indices[t * 3 + e] ?? 0;
         const b = indices[t * 3 + ((e + 1) % 3)] ?? 0;
         const la = a - face.firstVertex;
