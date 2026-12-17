@@ -398,6 +398,15 @@ describe("copy to my projects", () => {
       expect(response.status, path).toBe(200);
       expect(await response.text(), path).toBe(`${MARKER} ${stored}`);
     }
+    // The solver files in one ZIP (M21.11): the example's own, which the copy names. Its entries
+    // are stored, not compressed, so each file's text stands in the archive as it is.
+    const bundle = await call("GET", `/api/runs/${mine.runId}/bundle`, { cookie: alice });
+    expect(bundle.status).toBe(200);
+    const archive = new TextDecoder("latin1").decode(await bundle.arrayBuffer());
+    for (const name of ["deck.inp", "solver.log", "results.frd", "results.dat"]) {
+      expect(archive, name).toContain(`clearfea-run-${mine.runId.slice(0, 8)}/${name}`);
+      expect(archive, name).toContain(`${MARKER} ${name}`);
+    }
     expect(await (await call("GET", `/api/runs/${mine.runId}/mesh`, { cookie: alice })).text()).toBe(`${MARKER} mesh`);
     const { simulation } = await json<{ simulation: { geometryId: string } }>(await call("GET", `/api/simulations/${mine.simulationId}`, { cookie: alice }));
     expect(await (await call("GET", `/api/geometries/${simulation.geometryId}/display`, { cookie: alice })).text()).toBe(`${MARKER} display`);

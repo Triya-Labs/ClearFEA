@@ -101,7 +101,11 @@ def test_the_mechanical_strain_is_asked_for_where_the_step_has_temperatures() ->
 
 def test_a_modal_deck_asks_for_none_of_it() -> None:
     text = deck(modal_spec(), two_tets(order=2))
-    assert "ERR" not in text and "*EL PRINT" not in text and "*EL FILE" not in text
+    assert "ERR" not in text and "*EL FILE" not in text
+    # The one element output: the body's totals (M21.11, ADR-307).
+    assert [x for x in text.splitlines() if x.startswith("*EL PRINT")] == [
+        "*EL PRINT, ELSET=B1, TOTALS=ONLY"
+    ]
 
 
 # --- Quantities worked from a tensor ---

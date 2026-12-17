@@ -19,6 +19,7 @@ const SI: ExportUnits = {
   heatFlux: "W/m²",
   heatFlow: "W",
   ratio: "1",
+  fraction: "1",
 };
 const MM: ExportUnits = {
   length: "mm",
@@ -30,6 +31,7 @@ const MM: ExportUnits = {
   heatFlux: "kW/m²",
   heatFlow: "BTU/h",
   ratio: "1",
+  fraction: "%",
 };
 
 /** Fields with values made from the node number, so each cell can be checked. */
@@ -90,6 +92,42 @@ describe("node CSV", () => {
   it("leaves out a field the run does not have", () => {
     const header = rows(nodeCsv(mesh, fieldsFor(mesh, false), SI))[0] ?? "";
     expect(header).not.toContain("safety factor");
+  });
+
+  it("writes the fields M21.7 keeps, the error estimate in the unit asked for (M21.11)", () => {
+    const n = mesh.nodeCount;
+    const scalar = (kind: string, value: number): ResultField => ({
+      kind,
+      components: 1,
+      values: Float32Array.from({ length: n }, () => value),
+    });
+    const tensor = (value: number): ResultField => ({
+      kind: "strain",
+      components: 6,
+      values: Float32Array.from({ length: 6 * n }, (_, k) => value * (1 + (k % 6))),
+    });
+    const fields = new Map(nodes.fields);
+    fields.set("tresca", scalar("pressure", 2e6));
+    fields.set("maxShear", scalar("pressure", 1e6));
+    fields.set("equivalentStrain", scalar("strain", 1e-4));
+    fields.set("stressError", scalar("fraction", 0.25));
+    fields.set("mechanicalStrain", tensor(1e-6));
+    fields.set("thermalStrain", tensor(2e-6));
+    const lines = rows(nodeCsv(mesh, { ...nodes, fields }, MM));
+    const header = (lines[0] ?? "").slice(1).split(",");
+    const at = (name: string) => header.indexOf(name);
+    expect(header.slice(at("safety factor") + 1, at("safety factor") + 5)).toEqual([
+      "Tresca stress (MPa)",
+      "maximum shear stress (MPa)",
+      "equivalent strain (µε)",
+      "error estimate (%)",
+    ]);
+    expect(header).toContain("mechanical strain xy (tensor) (µε)");
+    expect(header.at(-1)).toBe("thermal strain zx (tensor) (µε)");
+    const cells = (lines[1] ?? "").split(",").map(Number);
+    expect(cells[at("Tresca stress (MPa)")]).toBe(2);
+    expect(cells[at("error estimate (%)")]).toBe(25);
+    expect(cells[at("thermal strain zz (µε)")]).toBeCloseTo(6, 4);
   });
 
   it("refuses node values that do not match the mesh", () => {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The signed-in user's runs, their solver logs (M1.8, ADR-030), the viewer's result files
-// (M1.9, ADR-031), the solver input and log to view or download (M1.10, ADR-032), and the raw
-// solver output with its pin and a rerun that regenerates it (M8.6, ADR-086). Runs are started
+// (M1.9, ADR-031), the solver input and log to view or download (M1.10, ADR-032), the raw
+// solver output with its pin and a rerun that regenerates it (M8.6, ADR-086), and all of a run's
+// solver files in one ZIP (M21.11, ADR-307). Runs are started
 // through POST /api/simulations/:id/runs; a solving run's progress is in its view and
 // POST /api/runs/:id/cancel cancels it (M8.2, ADR-085). Shapes: simulation.schema.json.
 
@@ -23,6 +24,8 @@ import {
   specSolver,
   stopLimitSeconds,
   validatePinRunRequest,
+  type ZipEntry,
+  zipStream,
 } from "@clearfea/spec";
 import { type Context, Hono } from "hono";
 import { VERIFICATION_USER_ID } from "../session/verification";
@@ -332,6 +335,57 @@ runs.get("/:id/files/:name", async (c) => {
     "Content-Security-Policy": "sandbox",
     "Content-Disposition": `${disposition}; filename="${filename}"`,
     "Content-Length": String(object.size),
+  });
+});
+
+/** The files a run's bundle gathers (M21.11), in this order: its solver input and log, and its
+ * raw solver output. CalculiX's status and convergence files (.sta, .cvg) are not stored. */
+export const BUNDLE_FILES: readonly RunFile[] = ["deck.inp", "solver.log", "results.frd", "results.dat"];
+
+/**
+ * A finished run's solver files in one ZIP (SPEC 11.9; M21.11, ADR-307), in a folder named for
+ * the run: deck.inp, solver.log, results.frd and results.dat, those of them the run has, read
+ * from storage as the archive is written (packages/spec/src/zip.ts). The owner's alone, as each
+ * file is. A run whose raw output the daily sweep removed answers 410, as its raw files do (its
+ * deck and log are still downloaded one by one), and a run the solver never started has none.
+ */
+runs.get("/:id/bundle", async (c) => {
+  const run = await getRun(c.env.DB, c.var.userId, c.req.param("id"));
+  if (run === null) return c.json({ error: NOT_FOUND }, 404);
+  if (run.status === "solving") {
+    return c.json({ error: "The run is still solving. Its solver files are stored when it has finished." }, 409);
+  }
+  if (run.rawRemovedAt !== null) return c.json({ error: RAW_REMOVED(run) }, 410);
+  const names = BUNDLE_FILES.filter((name) => run.files.includes(name));
+  if (names.length === 0) {
+    return c.json({ error: "This run has no solver files: it stopped before the solver started. Its message says what to fix." }, 404);
+  }
+  // Every file's size first, so that a missing one fails before the archive starts.
+  const sized: { name: RunFile; size: number }[] = [];
+  for (const name of names) {
+    const head = await c.env.FILES.head(runFileKey(run, name));
+    if (head === null) {
+      return c.json({ error: `The file ${name} of this run is missing from storage. Run the simulation again.` }, 500);
+    }
+    sized.push({ name, size: head.size });
+  }
+  const folder = `clearfea-run-${run.id.slice(0, 8)}`;
+  const modified = new Date(run.finishedAt ?? run.createdAt);
+  const files = c.env.FILES;
+  async function* entries(): AsyncGenerator<ZipEntry> {
+    for (const { name, size } of sized) {
+      const object = await files.get(runFileKey(run as Run, name));
+      if (object === null) throw new Error(`The file ${name} of this run went missing from storage while it was sent.`);
+      yield { path: `${folder}/${name}`, modified, content: { stream: object.body, size } };
+    }
+  }
+  return new Response(zipStream(entries()), {
+    headers: {
+      "Content-Type": "application/zip",
+      "Content-Disposition": `attachment; filename="${folder}-solver-files.zip"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
   });
 });
 

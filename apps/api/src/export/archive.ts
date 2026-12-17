@@ -8,11 +8,10 @@
 // record that names it, as the storage figure counts it (db/storedFiles.ts `namedFiles`).
 //
 // The layout is worked out here from the records alone (`archiveLayout`, pure); the route reads the
-// files and streams the archive (`archiveEntries`, export/zip.ts).
+// files and streams the archive (`archiveEntries`, packages/spec/src/zip.ts).
 
-import type { DataExport } from "@clearfea/spec";
+import type { DataExport, ZipEntry } from "@clearfea/spec";
 import type { StoredNamedFile } from "../db/storedFiles";
-import type { ZipEntry } from "./zip";
 
 type Row = Record<string, unknown>;
 

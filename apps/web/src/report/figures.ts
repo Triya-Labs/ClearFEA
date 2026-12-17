@@ -56,6 +56,7 @@ import {
   runChoice,
 } from "../viewer/resultFields";
 import { cutMesh, parseVolumeMesh, sectionPositions, type VolumeMesh } from "../viewer/section";
+import { bodyLimits, isStoredSafety, nodeSafety, safetySettings, surfaceSafety } from "../viewer/safety";
 
 /** A figure the report needs, before it is drawn. */
 export type PlannedFigure =
@@ -508,7 +509,18 @@ async function drawView(
   const local = localOf(run.spec, choice.components);
   if (typeof local === "string" && isDirected(choice.quantity)) return local;
   const frame = typeof local === "string" ? null : local;
-  const drawn = modal ? modeResults(solved.values, choice.mode) : solved.values;
+  // A view kept with the safety factor tool's settings (M21.11) draws the tool's field, as the
+  // viewer does: each surface vertex's and node's limit the weakest of its bodies'.
+  const asked = choice.quantity === "safetyFactor" && !modal ? safetySettings(shows.safety) : null;
+  const safety = asked === null || isStoredSafety(asked) ? null : asked;
+  const limits = safety === null ? null : bodyLimits(run.spec, safety);
+  if (typeof limits === "string") return limits;
+  const faceBodies = new Map(model.topology.faces.map((f) => [f.tag, f.bodies]));
+  const drawn = modal
+    ? modeResults(solved.values, choice.mode)
+    : safety === null || limits === null
+      ? solved.values
+      : surfaceSafety(solved.values, solved.mesh.faces, (tag) => faceBodies.get(tag) ?? [], limits, safety);
   if (typeof drawn === "string") return drawn;
   const shape = shapeOf(solved.mesh, drawn, choice.deformation, modal);
   if (typeof shape === "string") return shape;
@@ -517,7 +529,16 @@ async function drawView(
   if (shows.cut !== null) {
     const mesh = await data.volume();
     if (typeof mesh === "string") return mesh;
-    const field = await data.nodeField(modal ? modeField(choice.mode) : QUANTITIES[choice.quantity].field);
+    let field: ResultField | string;
+    if (safety !== null && limits !== null) {
+      const vonMises = await data.nodeField("vonMises");
+      if (typeof vonMises === "string") return vonMises;
+      const principal = await data.nodeField("principalStress");
+      if (typeof principal === "string") return principal;
+      field = nodeSafety(mesh, new Map([["vonMises", vonMises], ["principalStress", principal]]), limits, safety);
+    } else {
+      field = await data.nodeField(modal ? modeField(choice.mode) : QUANTITIES[choice.quantity].field);
+    }
     if (typeof field === "string") return field;
     const plane = planeOf(shows.cut, boxOf(mesh));
     cut = { mesh, plane, section: cutMesh(mesh, plane, hidden), field };
@@ -539,7 +560,7 @@ async function drawView(
   const contour = contourOf(
     shape,
     drawn,
-    { quantity: choice.quantity, units, legend: shows.legend, local: frame, result: run.result },
+    { quantity: choice.quantity, units, legend: shows.legend, local: frame, result: run.result, safety },
     cutValues,
   );
   if (typeof contour === "string") return contour;

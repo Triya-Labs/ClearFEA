@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export * from "./generated";
+export { crc32, type ZipEntry, zipStream } from "./zip";
 export {
   BODIES_NOT_COUNTED_WORDS,
   firstOrderProblem,

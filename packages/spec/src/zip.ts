@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A ZIP archive written as it is sent (M24.4, SPEC 14.5, ADR-278): the data download's archive,
 // whose files are streamed from the file store one after another, so that the Worker never holds
-// more than a piece of one file. Every entry is stored, not compressed (STEP files, meshes and
-// results gain little, and compressing would cost the Worker's processor time); its CRC-32 is
+// more than a piece of one file. Kept here since M21.11 (ADR-307), where the API's run bundle and
+// the browser's VTU bundle (apps/web/src/viewer/vtu.ts) write the same archives. Every entry is
+// stored, not compressed (STEP files, meshes and results gain little, and compressing would cost
+// the Worker's processor time); its CRC-32 is
 // worked out as its bytes pass and written after them, in a data descriptor (APPNOTE 6.3.10,
 // section 4.3.9), since a header is sent before its file's bytes are read. Sizes and offsets past
 // 4 GiB, and more than 65,534 entries, take the ZIP64 records (section 4.3.14 to 4.3.16, 4.5.3),
 // and only then, so that an archive of the usual size is a plain ZIP for every reader. Names are
-// UTF-8 (general purpose flag bit 11).
+// UTF-8 (general purpose flag bit 11). It needs the web's streams and text encoder, which the
+// Worker's runtime and the browser both have (this package's own check reads the DOM's types).
 
 /** One file of the archive. */
 export interface ZipEntry {
@@ -216,14 +219,15 @@ async function* zipPieces(entries: AsyncIterable<ZipEntry>): AsyncGenerator<Uint
   let offset = 0;
   for await (const entry of entries) {
     const name = encoder.encode(entry.path);
-    const size = entry.content instanceof Uint8Array ? entry.content.length : entry.content.size;
+    // ArrayBuffer.isView, not instanceof: a page's bytes may come from another realm's Uint8Array.
+    const size = ArrayBuffer.isView(entry.content) ? entry.content.length : entry.content.size;
     const zip64 = size >= MAX_32 || offset >= MAX_32;
     const { time, date } = dosTime(entry.modified);
     const header = localHeader(name, time, date, zip64);
     yield header;
     let crc = 0;
     let sent = 0;
-    if (entry.content instanceof Uint8Array) {
+    if (ArrayBuffer.isView(entry.content)) {
       crc = crc32(0, entry.content);
       sent = entry.content.length;
       if (sent > 0) yield entry.content;

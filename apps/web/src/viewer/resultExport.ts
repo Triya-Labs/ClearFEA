@@ -10,13 +10,17 @@
 import type { SimulationSpec, SolveResult } from "@clearfea/spec";
 import { fromSi } from "../units/convert";
 import { LINE_COLUMN_LABELS, LINE_COLUMNS, LINE_ROW_LABELS, LINE_ROWS, type Linearisation, METHOD_NAMES, SAMPLING_NOTE, columnOf } from "./linearisation";
+import type { DisplayMesh } from "./displayMesh";
 import type { PathSamples } from "./path";
 import type { ResultFields } from "./resultFields";
 import type { VolumeMesh } from "./section";
 
-/** The units an export writes, one per kind (the Run panel's result units, ADR-056). */
+/** The units an export writes, one per kind (the Run panel's result units, ADR-056); the error
+ * estimate's `fraction` is written as a plain fraction when left out (M21.11). */
 export type ExportUnits = Readonly<
-  Record<"length" | "pressure" | "force" | "moment" | "strain" | "temperature" | "heatFlux" | "heatFlow" | "ratio", string>
+  Record<"length" | "pressure" | "force" | "moment" | "strain" | "temperature" | "heatFlux" | "heatFlow" | "ratio", string> & {
+    fraction?: string;
+  }
 >;
 
 /** A column group of the node CSV: one fields.bin field, its components' column names. */
@@ -33,6 +37,22 @@ const CSV_FIELDS: readonly CsvField[] = [
   // Tensor shear components (half the engineering shear strain), as stored (ADR-050).
   { name: "strain", kind: "strain", columns: TENSOR.map((c) => (c[0] === c[1] ? `strain ${c}` : `strain ${c} (tensor)`)) },
   { name: "safetyFactor", kind: "ratio", columns: ["safety factor"] },
+  // The fields M21.7 keeps (ADR-303), written since M21.11 (ADR-307): a run solved before has
+  // none of them, so it has none of these columns.
+  { name: "tresca", kind: "pressure", columns: ["Tresca stress"] },
+  { name: "maxShear", kind: "pressure", columns: ["maximum shear stress"] },
+  { name: "equivalentStrain", kind: "strain", columns: ["equivalent strain"] },
+  { name: "stressError", kind: "fraction", columns: ["error estimate"] },
+  {
+    name: "mechanicalStrain",
+    kind: "strain",
+    columns: TENSOR.map((c) => (c[0] === c[1] ? `mechanical strain ${c}` : `mechanical strain ${c} (tensor)`)),
+  },
+  {
+    name: "thermalStrain",
+    kind: "strain",
+    columns: TENSOR.map((c) => (c[0] === c[1] ? `thermal strain ${c}` : `thermal strain ${c} (tensor)`)),
+  },
   // The fields of a steady-state thermal run (M5.1, M5.3); the temperature is absolute,
   // converted with its offset.
   { name: "temperature", kind: "temperature", columns: ["temperature"] },
@@ -84,7 +104,7 @@ export function* nodeCsvChunks(mesh: VolumeMesh, nodes: ResultFields, units: Exp
   const columns = [
     "node",
     ...["x", "y", "z"].map((c) => header(c, units.length)),
-    ...present.flatMap((f) => f.columns.map((c) => header(c, units[f.kind]))),
+    ...present.flatMap((f) => f.columns.map((c) => header(c, units[f.kind] ?? "1"))),
   ];
   yield `${BOM}${columns.map(cell).join(",")}\r\n`;
   const { positions } = mesh;
@@ -93,7 +113,7 @@ export function* nodeCsvChunks(mesh: VolumeMesh, nodes: ResultFields, units: Exp
     const row = [String(n + 1)];
     for (let c = 0; c < 3; c++) row.push(position(fromSi(positions[3 * n + c] ?? 0, units.length, "length")));
     for (const { kind, field } of present) {
-      const unit = units[kind];
+      const unit = units[kind] ?? "1";
       for (let c = 0; c < field.components; c++) {
         row.push(value(fromSi(field.values[n * field.components + c] ?? 0, unit, kind)));
       }
@@ -274,13 +294,50 @@ type Block = { bytes: ArrayBufferView; xml: (offset: number) => string };
 const xmlText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+/** A field's VTK array name: its name, with its SI unit where its kind has one. */
+function arrayName(name: string, kind: string): string {
+  const unit = VTK_UNITS[kind];
+  return unit === undefined ? name : `${name} (${unit})`;
+}
+
+/** The point data arrays of `fields`, each named with its SI unit and its components named. */
+function pointBlocksOf(fields: ResultFields, array: ArrayXml): Block[] {
+  return [...fields.fields].map(([name, field]) => {
+    const names = COMPONENT_NAMES[name];
+    const extra =
+      names !== undefined && names.length === field.components ? names.map((n, k) => ` ComponentName${k}="${n}"`).join("") : "";
+    return { bytes: field.values, xml: array("Float32", arrayName(name, field.kind), field.components, extra) };
+  });
+}
+
+type ArrayXml = (type: string, name: string | null, components: number, extra?: string) => (offset: number) => string;
+
+const appendedArray: ArrayXml = (type, name, components, extra = "") => (offset) =>
+  `<DataArray type="${type}"${name === null ? "" : ` Name="${xmlText(name)}"`}${
+    components > 1 ? ` NumberOfComponents="${components}"` : ""
+  }${extra} format="appended" offset="${offset}"/>`;
+
+/** The appended data's blocks in order, each preceded by its byte count as a little-endian
+ * UInt64, after the file's head and before its end. */
+function appendedParts(head: string, blocks: readonly Block[]): BlobPart[] {
+  const parts: BlobPart[] = [head];
+  for (const b of blocks) {
+    const size = new DataView(new ArrayBuffer(8));
+    size.setBigUint64(0, BigInt(b.bytes.byteLength), true);
+    parts.push(size.buffer, b.bytes as ArrayBufferView<ArrayBuffer>);
+  }
+  parts.push("\n</AppendedData>\n</VTKFile>\n");
+  return parts;
+}
+
 /**
  * The mesh and every field at its nodes as a VTK XML unstructured grid (.vtu) with raw appended
  * data, in SI as stored: undeformed node positions in metres, the fields as point data named
  * with their SI unit (warp by `displacement` to see the deformed shape), and each element's body
- * tag as cell data. Blob parts, so a large model is never copied into one string.
+ * tag as cell data. Blob parts, so a large model is never copied into one string. `vectors`
+ * names the field ParaView offers to warp by (M21.11: a modal run's step its mode's shape).
  */
-export function vtuParts(mesh: VolumeMesh, nodes: ResultFields): BlobPart[] {
+export function vtuParts(mesh: VolumeMesh, nodes: ResultFields, vectors = "displacement"): BlobPart[] {
   if (nodes.vertexCount !== mesh.nodeCount) {
     throw new Error(
       `The run's node values cover ${nodes.vertexCount} nodes but its mesh has ${mesh.nodeCount}. Run the simulation again; if it happens again, report it as a bug.`,
@@ -301,24 +358,8 @@ export function vtuParts(mesh: VolumeMesh, nodes: ResultFields): BlobPart[] {
   const body = new Int32Array(elementCount);
   for (const b of mesh.bodies) body.fill(b.tag, b.firstElement, b.firstElement + b.elementCount);
 
-  const array = (type: string, name: string | null, components: number, extra = "") => (offset: number) =>
-    `<DataArray type="${type}"${name === null ? "" : ` Name="${xmlText(name)}"`}${
-      components > 1 ? ` NumberOfComponents="${components}"` : ""
-    }${extra} format="appended" offset="${offset}"/>`;
-
-  const pointBlocks: Block[] = [];
-  for (const [name, field] of nodes.fields) {
-    const unit = VTK_UNITS[field.kind];
-    const names = COMPONENT_NAMES[name];
-    const extra =
-      names !== undefined && names.length === field.components
-        ? names.map((n, k) => ` ComponentName${k}="${n}"`).join("")
-        : "";
-    pointBlocks.push({
-      bytes: field.values,
-      xml: array("Float32", unit === undefined ? name : `${name} (${unit})`, field.components, extra),
-    });
-  }
+  const array = appendedArray;
+  const pointBlocks = pointBlocksOf(nodes, array);
   const cellBlocks: Block[] = [{ bytes: body, xml: array("Int32", "body", 1) }];
   const pointsBlock: Block = { bytes: mesh.positions, xml: array("Float64", "Points", 3) };
   const cellsBlocks: Block[] = [
@@ -339,13 +380,14 @@ export function vtuParts(mesh: VolumeMesh, nodes: ResultFields): BlobPart[] {
   const cellXml = placed(cellBlocks);
   const [pointsXml] = placed([pointsBlock]);
   const cellsXml = placed(cellsBlocks);
-  const vectors = nodes.fields.has("displacement") ? ` Vectors="${xmlText(`displacement (${VTK_UNITS.length})`)}"` : "";
+  const warp = nodes.fields.get(vectors);
+  const vectorsXml = warp?.components === 3 ? ` Vectors="${xmlText(arrayName(vectors, warp.kind))}"` : "";
   const head = [
     '<?xml version="1.0"?>',
     '<VTKFile type="UnstructuredGrid" version="1.0" byte_order="LittleEndian" header_type="UInt64">',
     "<UnstructuredGrid>",
     `<Piece NumberOfPoints="${mesh.nodeCount}" NumberOfCells="${elementCount}">`,
-    `<PointData${vectors}>`,
+    `<PointData${vectorsXml}>`,
     ...pointXml,
     "</PointData>",
     '<CellData Scalars="body">',
@@ -362,12 +404,68 @@ export function vtuParts(mesh: VolumeMesh, nodes: ResultFields): BlobPart[] {
     '<AppendedData encoding="raw">',
     "_",
   ].join("\n");
-  const parts: BlobPart[] = [head];
-  for (const b of [...pointBlocks, ...cellBlocks, pointsBlock, ...cellsBlocks]) {
-    const size = new DataView(new ArrayBuffer(8));
-    size.setBigUint64(0, BigInt(b.bytes.byteLength), true);
-    parts.push(size.buffer, b.bytes as ArrayBufferView<ArrayBuffer>);
+  return appendedParts(head, [...pointBlocks, ...cellBlocks, pointsBlock, ...cellsBlocks]);
+}
+
+/**
+ * The run's outer surface as the viewer draws it (surface.bin) with every field at its vertices
+ * (fields.bin) as a VTK XML polygonal data file (.vtp; SPEC 11.9, M21.11, ADR-307), in SI as
+ * stored: undeformed positions in metres, the fields as point data named with their SI unit, and
+ * each triangle's face tag as cell data.
+ */
+export function vtpParts(surface: DisplayMesh, fields: ResultFields, vectors = "displacement"): BlobPart[] {
+  const pointCount = surface.positions.length / 3;
+  if (fields.vertexCount !== pointCount) {
+    throw new Error(
+      `The run's surface values cover ${fields.vertexCount} points but its surface has ${pointCount}. Run the simulation again; if it happens again, report it as a bug.`,
+    );
   }
-  parts.push("\n</AppendedData>\n</VTKFile>\n");
-  return parts;
+  const triangles = surface.indices.length / 3;
+  const connectivity = Int32Array.from(surface.indices);
+  const offsets = Int32Array.from({ length: triangles }, (_, t) => 3 * (t + 1));
+  const face = new Int32Array(triangles);
+  for (const f of surface.faces) face.fill(f.tag, f.firstTriangle, f.firstTriangle + f.triangleCount);
+  const pointBlocks = pointBlocksOf(fields, appendedArray);
+  const cellBlocks: Block[] = [{ bytes: face, xml: appendedArray("Int32", "face", 1) }];
+  const pointsBlock: Block = { bytes: surface.positions, xml: appendedArray("Float32", "Points", 3) };
+  const polysBlocks: Block[] = [
+    { bytes: connectivity, xml: appendedArray("Int32", "connectivity", 1) },
+    { bytes: offsets, xml: appendedArray("Int32", "offsets", 1) },
+  ];
+  let offset = 0;
+  const placed = (blocks: Block[]) =>
+    blocks.map((b) => {
+      const xml = b.xml(offset);
+      offset += 8 + b.bytes.byteLength;
+      return xml;
+    });
+  const pointXml = placed(pointBlocks);
+  const cellXml = placed(cellBlocks);
+  const [pointsXml] = placed([pointsBlock]);
+  const polysXml = placed(polysBlocks);
+  const warp = fields.fields.get(vectors);
+  const vectorsXml = warp?.components === 3 ? ` Vectors="${xmlText(arrayName(vectors, warp.kind))}"` : "";
+  const head = [
+    '<?xml version="1.0"?>',
+    '<VTKFile type="PolyData" version="1.0" byte_order="LittleEndian" header_type="UInt64">',
+    "<PolyData>",
+    `<Piece NumberOfPoints="${pointCount}" NumberOfVerts="0" NumberOfLines="0" NumberOfStrips="0" NumberOfPolys="${triangles}">`,
+    `<PointData${vectorsXml}>`,
+    ...pointXml,
+    "</PointData>",
+    '<CellData Scalars="face">',
+    ...cellXml,
+    "</CellData>",
+    "<Points>",
+    pointsXml,
+    "</Points>",
+    "<Polys>",
+    ...polysXml,
+    "</Polys>",
+    "</Piece>",
+    "</PolyData>",
+    '<AppendedData encoding="raw">',
+    "_",
+  ].join("\n");
+  return appendedParts(head, [...pointBlocks, ...cellBlocks, pointsBlock, ...polysBlocks]);
 }
