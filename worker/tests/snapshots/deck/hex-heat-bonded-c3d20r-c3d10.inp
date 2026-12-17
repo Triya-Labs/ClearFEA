@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 6. Generated from the simulation's
+** ClearFEA solver input, deck format 7. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa, K, W).
 ** Geometry 00000000-0000-4000-8000-000000000020
 *HEADING
@@ -234,4 +234,8 @@ RFL
 NT
 *NODE PRINT, NSET=TTIED
 RFL
+*EL PRINT, ELSET=B1, TOTALS=ONLY
+EVOL
+*EL PRINT, ELSET=B2, TOTALS=ONLY
+EVOL
 *END STEP

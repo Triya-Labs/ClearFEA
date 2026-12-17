@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A finished run's raw solver output in the Run panel (M8.6, ADR-086): results.frd and
 // results.dat to download, how long they are kept, a pin that keeps them, and, once the daily
-// sweep has removed them, a rerun of the run's own setup that makes them again.
+// sweep has removed them, a rerun of the run's own setup that makes them again. Since M21.11
+// (ADR-307) all of the run's solver files, input and log too, download as one ZIP.
 
 import type { RunView } from "@clearfea/spec";
 import { useState } from "react";
-import { pinRun, runFileUrl } from "../api/runs";
+import { pinRun, runBundleUrl, runFileUrl } from "../api/runs";
 
 const RAW_FILES = ["results.frd", "results.dat"] as const;
 
@@ -82,6 +83,14 @@ export function RawOutput({
                 </a>
               </span>
             ))}
+            {stored.length > 0 && (
+              <>
+                {" · "}
+                <a href={runBundleUrl(run.id)} download title="The solver input, its log and the raw output in one ZIP">
+                  Download all solver files (ZIP)
+                </a>
+              </>
+            )}
           </p>
           <button type="button" onClick={() => void pin(!raw.pinned)} disabled={busy}>
             {raw.pinned ? "Unpin" : "Pin to keep"}

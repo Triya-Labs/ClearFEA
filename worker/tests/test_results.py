@@ -457,8 +457,17 @@ def test_thermal_run_summary_has_temperatures_and_no_structural_results(tmp_path
         "heatFlux",
         "heatFlows",
         "heatBalance",
+        "extremes",
+        "bodies",
         "software",
     }
+    # Each body's volume, as CalculiX totalled it; no density, so no mass (M21.11). Body 1 is
+    # the 10 mm corner tetrahedron, 10³/6 mm³; body 2 stands 10 mm over a right triangle of
+    # 4 mm sides, 8 · 10 / 3 mm³.
+    assert dumped["bodies"] == [
+        {"body": 1, "volume": pytest.approx(1e-6 / 6, rel=1e-6)},
+        {"body": 2, "volume": pytest.approx(8e-6 * 0.01 / 3, rel=1e-6)},
+    ]
     assert [f["loadId"] for f in dumped["heatFlows"]] == [x.id for x in spec.loads]
     # No heat flows, only CalculiX's rounding (1e-13 W): the balance is measured against at
     # least a millionth of a millionth of k T L, not against the rounding itself.
@@ -686,9 +695,10 @@ def test_modal_summary_gives_each_mode_in_hertz_and_rigid_body_modes_signed() ->
     assert isinstance(fields, ModalFields) and fields.node_count == mesh.node_count
     frequencies = result.frequencies
     assert frequencies is not None and len(frequencies) == 8
-    # CalculiX's own frequency column, cycles per second, to its seven digits.
-    assert frequencies[6] == pytest.approx(0.5880702e05, rel=1e-6)
-    assert frequencies[7] == pytest.approx(0.9114661e05, rel=1e-6)
+    # CalculiX's own frequency column, cycles per second, to its seven digits (the worker
+    # image's ccx since M21.11; the host's build gave 0.5880702e05 and 0.9114661e05).
+    assert frequencies[6] == pytest.approx(0.5880744e05, rel=1e-6)
+    assert frequencies[7] == pytest.approx(0.9114670e05, rel=1e-6)
     # Rigid-body modes: a negative eigenvalue gives minus the square root of its size over 2π.
     assert frequencies[0] == pytest.approx(-math.sqrt(0.2255780e-02) / (2 * math.pi))
     assert frequencies[3] == pytest.approx(0.1058319e-02, rel=1e-6)

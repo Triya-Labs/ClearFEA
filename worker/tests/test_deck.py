@@ -508,6 +508,18 @@ def heat_two_bodies_spec() -> dict:
     return spec
 
 
+def heat_density_spec() -> dict:
+    """heat_two_bodies_spec with a density on each material, the second in g/cm³ (M21.11, ADR-307):
+    a steady-state thermal deck writes each density, which its heat transfer step does not use
+    but CalculiX weighs each body by (EMAS)."""
+    spec = heat_two_bodies_spec()
+    by = {m["id"]: m for m in spec["materials"]}
+    by["unused"]["density"] = {"value": 1000, "unit": "kg/m³"}
+    by["steel"]["density"] = {"value": 7850, "unit": "kg/m³"}
+    by["copper"]["density"] = {"value": 8.96, "unit": "g/cm³"}
+    return spec
+
+
 def heat_bonded_spec() -> dict:
     """heat_two_bodies_spec with its bond accepted, so it carries heat (M5.6, ADR-069), and
     body 2 cooled by convection on its top instead of held at a temperature of its own."""
@@ -882,6 +894,7 @@ SNAPSHOT_CASES = {
     "bonded-slide-c3d4": (bonded_slide_spec, lambda: bonded_tets(1)),
     "heat-c3d10": (heat_spec, lambda: two_tets(order=2)),
     "heat-two-bodies-c3d4": (heat_two_bodies_spec, lambda: bonded_tets(1)),
+    "heat-density-c3d4": (heat_density_spec, lambda: bonded_tets(1)),
     "heat-bonded-c3d10": (heat_bonded_spec, lambda: bonded_tets(2)),
     "thermal-stress-bonded-c3d4": (thermal_stress_bonded_spec, lambda: bonded_tets(1)),
     "heat-loads-c3d10": (heat_loads_spec, lambda: two_tets(order=2)),
@@ -1325,10 +1338,15 @@ def test_nodes_per_element_matches_element_types() -> None:
 # --- Prescribed displacement and frictionless support (M2.2, ADR-039) ---
 
 
+# Reactions are printed per node (M3.2), never as a set's total; the only totals a deck asks
+# for are each body's volume and mass (M21.11, ADR-307).
+REACTION_TOTALS = re.compile(r"^\*NODE PRINT[^\n]*TOTALS", re.MULTILINE)
+
+
 def test_fixed_only_setups_keep_the_m1_holds_and_print_reactions_per_node() -> None:
     text = deck(fixture_spec(), two_tets(order=2))
     assert "*BOUNDARY\nS1, 1, 3\n" in text
-    assert "*TRANSFORM," not in text and "TOTALS=ONLY" not in text
+    assert "*TRANSFORM," not in text and not REACTION_TOTALS.search(text)
     # Per node, for reaction moments and nodes shared between supports (M3.2).
     assert "*NODE PRINT, NSET=RALL, GLOBAL=YES\nRF\n" in text
 
@@ -1337,7 +1355,7 @@ def test_axis_aligned_planes_and_components_need_no_transform() -> None:
     text = deck(supports_spec(), two_tets(order=2))
     assert "*TRANSFORM," not in text
     assert "*NODE PRINT, NSET=RALL, GLOBAL=YES\nRF\n" in text
-    assert "TOTALS=ONLY" not in text
+    assert not REACTION_TOTALS.search(text)
     # 0.1 mm along y, in metres, on the moved face's nodes.
     assert ", 2, 2, 0.0001\n" in text
 
@@ -1419,7 +1437,7 @@ def test_elastic_support_beside_a_fixed_one_prints_the_fixed_nodes_reactions() -
     text = deck(elastic_spec(), two_tets(order=2))
     assert "*NODE PRINT, NSET=RALL, GLOBAL=YES\nRF\n" in text
     assert "*NODE PRINT, NSET=S2, GLOBAL=YES\nU\n" in text
-    assert "TOTALS=ONLY" not in text
+    assert not REACTION_TOTALS.search(text)
 
 
 def elastic_support_spec(change) -> dict:  # type: ignore[no-untyped-def]
@@ -1602,6 +1620,9 @@ def test_heat_transfer_deck_holds_fixed_temperatures_in_kelvin() -> None:
         "HFL",
         "*NODE PRINT, NSET=TALL",
         "RFL",
+        # Each body's volume, and its mass where its material has a density (M21.11).
+        "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+        "EVOL",
         "*END STEP",
     ]
     assert not any(x.startswith(("*STATIC", "*ELASTIC")) for x in lines)
@@ -1782,6 +1803,8 @@ def test_thermal_loads_are_written_in_si_on_their_element_faces() -> None:
         "RFL",
         "*NODE PRINT, NSET=XALL",
         "NT",
+        "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+        "EVOL",
         "*END STEP",
     ]
 
@@ -2243,7 +2266,9 @@ def test_modal_step_asks_for_the_modes_and_the_mode_shapes_only() -> None:
     text = deck(modal_spec(), two_tets(order=2))
     step = text[text.index("*STEP") :]
     assert step == (
-        "*STEP\n*FREQUENCY, SOLVER=SPOOLES\n4\n*BOUNDARY\nS1, 1, 3\n*NODE FILE\nU\n*END STEP\n"
+        "*STEP\n*FREQUENCY, SOLVER=SPOOLES\n4\n*BOUNDARY\nS1, 1, 3\n*NODE FILE\nU\n"
+        # The body's volume, mass and centre of gravity (M21.11, ADR-307).
+        "*EL PRINT, ELSET=B1, TOTALS=ONLY\nEVOL, EMAS\n*END STEP\n"
     )
     # The mass: 7.85 g/cm³ in kg/m³.
     assert "*DENSITY\n7850.0\n" in text

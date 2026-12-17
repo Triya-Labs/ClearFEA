@@ -485,7 +485,7 @@ export interface IsotropicMaterial {
    */
   yieldStrength?: Quantity | null;
   /**
-   * Ultimate tensile strength, a pressure quantity greater than zero (M21.10, ADR-275). Not written to the deck and read by no result yet: it is shown with the material and in the report. Absent or null until entered.
+   * Ultimate tensile strength, a pressure quantity greater than zero (M21.10, ADR-275). Not written to the deck: it is shown with the material and in the report, and the safety factor tool reads it as its ultimate limit (M21.11, ADR-307). Absent or null until entered.
    */
   tensileStrength?: Quantity | null;
   /**
@@ -2408,6 +2408,35 @@ export interface PointValue4 {
   position: XYZ1;
 }
 /**
+ * One row of the result summary table (SPEC 11.7; M21.11, ADR-307): a quantity's smallest and largest value over every node of the mesh, each at the first node holding it. SI units; position in metres.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "QuantityExtremes".
+ */
+export interface QuantityExtremes {
+  /**
+   * The quantity, named as the result view names it (view.schema.json's ResultQuantity): displacement and its components displacementX to Z, vonMises, tresca, maxShear, principal1 to 3, stressXX to stressZX, strainXX to strainZX, equivalentStrain, mechanicalStrainXX to ZX and thermalStrainXX to ZX (a static step with temperatures), safetyFactor, temperature, heatFlux and heatFluxX to Z. Components are in the global axes. The error estimate (stressError) is left out: its largest is where the stress is small or changes sign (ADR-303); the summary's stressError gives it at the largest von Mises stress.
+   */
+  quantity: string;
+  min: NodeValue;
+  max: NodeValue;
+}
+/**
+ * One body's volume (m³), and its mass (kg) and centre of gravity (m) when its material has a density, as CalculiX integrates them over the body's elements on the undeformed mesh (*EL PRINT, TOTALS=ONLY with EVOL and EMAS; SPEC 11.3; M21.11, ADR-307), to seven significant figures.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "BodyTotals".
+ */
+export interface BodyTotals {
+  /**
+   * The body's tag (topology.json).
+   */
+  body: number;
+  volume: number;
+  mass?: number;
+  centre?: XYZ;
+}
+/**
  * Total reaction of one support: the sum over its nodes of the force along the directions it holds, shared with other supports at nodes they also hold (ADR-039), with the loads applied at those nodes taken out (ADR-040, ADR-051); an elastic support's is its springs' force (ADR-043). Forces in newtons, moment in newton metres, point in metres. Runs solved before M3.2 have no moment or point.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -2479,6 +2508,14 @@ export interface SolveResult {
    * Nodes with results; every node of the mesh.
    */
   nodes: number;
+  /**
+   * The result summary table (SPEC 11.7; M21.11, ADR-307): every quantity the run keeps a field of, in the result view's menu order, with its smallest and largest value and where they are. A modal run has none (its table is the frequencies). Absent for runs solved before M21.11.
+   */
+  extremes?: QuantityExtremes[];
+  /**
+   * Each body's volume, and mass and centre of gravity where its material has a density, by ascending tag (M21.11, ADR-307). Absent for runs solved before M21.11.
+   */
+  bodies?: BodyTotals[];
   /**
    * The equation solver that solved the run (M12.2, ADR-108). It differs from the frozen spec's when PaStiX crashed and the run was solved again with SPOOLES. Absent for runs solved before M12.2, which used the spec's.
    */
@@ -3324,6 +3361,8 @@ export const validateXYZ = validator<XYZ>(schema, "XYZ");
 export const validateNodeValue = validator<NodeValue>(schema, "NodeValue");
 export const validatePointValue = validator<PointValue>(schema, "PointValue");
 export const validateIntegrationPoints = validator<IntegrationPoints>(schema, "IntegrationPoints");
+export const validateQuantityExtremes = validator<QuantityExtremes>(schema, "QuantityExtremes");
+export const validateBodyTotals = validator<BodyTotals>(schema, "BodyTotals");
 export const validateSupportReaction = validator<SupportReaction>(schema, "SupportReaction");
 export const validateLoadTotal = validator<LoadTotal>(schema, "LoadTotal");
 export const validateBalanceCheck = validator<BalanceCheck>(schema, "BalanceCheck");

@@ -10,7 +10,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { StoredNamedFile } from "../src/db/storedFiles";
 import { archiveLayout, folderName } from "../src/export/archive";
-import { crc32, type ZipEntry, zipStream } from "../src/export/zip";
+import { crc32, type ZipEntry, zipStream } from "@clearfea/spec";
 
 function call(method: string, path: string, cookie: string, body?: unknown, raw?: string | Uint8Array): Promise<Response> {
   const headers: Record<string, string> = { Cookie: cookie };

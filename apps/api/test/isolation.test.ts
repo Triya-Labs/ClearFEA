@@ -632,6 +632,7 @@ const ROUTES: Record<string, Route> = {
   "GET /api/runs/:id/mesh": { area: "owned", owned: (i) => ({ path: `${r(i)}/mesh` }) },
   "GET /api/runs/:id/nodes": { area: "owned", owned: (i) => ({ path: `${r(i)}/nodes` }) },
   "GET /api/runs/:id/files/:name": { area: "owned", owned: (i) => ({ path: `${r(i)}/files/deck.inp` }) },
+  "GET /api/runs/:id/bundle": { area: "owned", owned: (i) => ({ path: `${r(i)}/bundle` }) },
   "PUT /api/runs/:id/pin": { area: "owned", owned: (i) => ({ path: `${r(i)}/pin`, json: { pinned: true } }) },
   "POST /api/runs/:id/rerun": { area: "owned", owned: (i) => ({ path: `${r(i)}/rerun` }) },
   // In an order alice's own calls at the end can all succeed in: each reads before it removes.

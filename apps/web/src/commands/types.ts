@@ -174,10 +174,12 @@ export type ResultContext = {
   tools: MutableRefObject<ViewerTools | null>;
   /** The export file being prepared, if one is. */
   exporting: ExportKind | null;
-  /** Whether a video of the view is being recorded. */
+  /** Whether a video or GIF of the view is being recorded. */
   recording: boolean;
   screenshot: () => void;
   record: () => void;
+  /** Saves one cycle of the moving shape as a GIF (M21.11). */
+  gif: () => void;
   save: (kind: ExportKind) => void;
 };
 

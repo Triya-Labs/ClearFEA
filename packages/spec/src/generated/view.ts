@@ -132,12 +132,36 @@ export interface ViewCut {
  * via the `definition` "ViewLegend".
  */
 export interface ViewLegend {
+  /**
+   * How many bands; with continuous colours, how many steps the legend's values are written at.
+   */
   bands: number;
   colourMap: ColourMap;
+  /**
+   * How values are placed between the ends (M21.11, ADR-307): linear, or logarithmic, which needs values above zero (where the values drawn reach zero or below, the scale starts at the smallest value above zero, at most six decades below the largest, and values at or below it take the lowest colour; with none above zero the view is drawn linear and says so). Left out for linear.
+   */
+  scale?: "linear" | "log";
+  /**
+   * True for colours that change smoothly with the value in place of bands of one colour each (M21.11, ADR-307). Left out for bands.
+   */
+  continuous?: boolean;
   range: {
     min: number;
     max: number;
   } | null;
+}
+/**
+ * The safety factor tool's settings (SPEC 11.5; M21.11, ADR-307): a field worked out in the browser from the run's nodal stresses, by a theory (von Mises, Tresca, maximum principal stress or Mohr-Coulomb) against a limit (each material's yield strength, its ultimate tensile strength or a limit typed in), drawn as a safety factor, a safety margin (factor minus one) or a stress ratio. Display only. Limits typed in are in pascals: tension for a limit typed in, compression for Mohr-Coulomb's compressive limit (left out or null: the tensile limit).
+ *
+ * This interface was referenced by `View`'s JSON-Schema
+ * via the `definition` "ViewSafety".
+ */
+export interface ViewSafety {
+  theory: "vonMises" | "tresca" | "maxPrincipal" | "mohrCoulomb";
+  limit: "yield" | "ultimate" | "custom";
+  output: "factor" | "margin" | "ratio";
+  tension?: number | null;
+  compression?: number | null;
 }
 /**
  * What a view saved on results shows. Probes are not kept: they belong to one run's mesh.
@@ -165,6 +189,10 @@ export interface ViewResult {
    * The legend's bands, colours and range (M17.1); left out or null for 9 rainbow bands over the values drawn.
    */
   legend?: ViewLegend | null;
+  /**
+   * The safety factor tool's settings when the view shows safetyFactor (M21.11); left out or null for the run's stored safety factor against yield.
+   */
+  safety?: ViewSafety | null;
 }
 /**
  * This interface was referenced by `View`'s JSON-Schema
@@ -231,6 +259,7 @@ export const validateViewCut = validator<ViewCut>(schema, "ViewCut");
 export const ColourMapValues = ["rainbow", "coolWarm", "viridis", "greyscale"] as const satisfies readonly ColourMap[];
 export const validateColourMap = validator<ColourMap>(schema, "ColourMap");
 export const validateViewLegend = validator<ViewLegend>(schema, "ViewLegend");
+export const validateViewSafety = validator<ViewSafety>(schema, "ViewSafety");
 export const validateViewResult = validator<ViewResult>(schema, "ViewResult");
 export const validateViewSettings = validator<ViewSettings>(schema, "ViewSettings");
 export const validateViewName = validator<ViewName>(schema, "ViewName");
