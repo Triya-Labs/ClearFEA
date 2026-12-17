@@ -777,13 +777,32 @@ export function lengthText(value: TypedLength): string {
   return `(${parts.map((q) => (q === null ? "not entered" : `${reportNumber(q.value)} ${q.unit}`)).join(", ")})`;
 }
 
+/**
+ * A value kept across a scale in words, so the user can check it without opening it: a
+ * displacement's components ("x 0.1 mm, y free"; one not entered is left out) or a formula with the
+ * unit its x, y and z are in.
+ */
+export function keptText(value: Record<string, unknown>): string {
+  if (typeof value.expression === "string") return `${value.expression}, with x, y and z in ${String(value.lengthUnit)}`;
+  const parts: string[] = [];
+  for (const axis of ["x", "y", "z"] as const) {
+    const c = value[axis];
+    if (c === "free") parts.push(`${axis} free`);
+    else if (c !== null && typeof c === "object" && "value" in c) {
+      const q = c as { value: number; unit: string };
+      parts.push(`${axis} ${reportNumber(q.value)} ${q.unit}`);
+    }
+  }
+  return parts.join(", ");
+}
+
 /** What accepting a report across a scale does to the setup's values, each a line of the report. */
 export interface CarriedSetup {
   /** Places on the model, scaled with it: "Arm: its point, (254, 0, 0) mm becomes (6451.6, 0, 0) mm". */
   places: string[];
   /** Element sizes, scaled so the mesh follows the model. */
   sizes: string[];
-  /** Values kept as typed, which a run asks to be checked while they are unchanged: "Pulled end: its displacement". */
+  /** Values kept as typed, which a run asks to be checked while they are unchanged: "Pulled end: its displacement, x 0.1 mm". */
   kept: string[];
 }
 
@@ -797,7 +816,7 @@ export function carriedAcrossScale(spec: SimulationSpec, factor: number): Carrie
   return {
     places: scaled.filter((v) => v.kind === "place").map(line),
     sizes: scaled.filter((v) => v.kind === "size").map(line),
-    kept: kept.map((k) => `${k.name}: ${k.what}`),
+    kept: kept.map((k) => `${k.name}: ${k.what}, ${keptText(k.value)}`),
   };
 }
 

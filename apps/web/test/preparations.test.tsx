@@ -338,7 +338,7 @@ describe("the mapping report (SPEC 3.4 rule 3, 3.8 rule 6)", () => {
     const lines = (name: string) => [...within(note).getByRole("region", { name }).querySelectorAll("li")].map((li) => li.textContent);
     expect(lines("Places scaled")).toEqual(["Arm: its point, (254, 0, 0) mm becomes (10, 0, 0) mm"]);
     expect(lines("Sizes scaled")).toEqual(["Mesh 1: its element size, 25.4 mm becomes 1 mm"]);
-    expect(lines("Kept as typed")).toEqual(["Pulled end: its displacement"]);
+    expect(lines("Kept as typed")).toEqual(["Pulled end: its displacement, x 0.1 mm, y free, z free"]);
     expect(note.textContent).toMatch(/Pressures, forces, moments, loads per length, accelerations, temperatures and materials keep their values/);
     cleanup();
     stubReport();

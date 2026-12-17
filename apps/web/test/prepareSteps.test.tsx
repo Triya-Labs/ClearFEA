@@ -293,7 +293,7 @@ describe("Scale (SPEC 3.3 Transform: scale; 3.1's Scale from the units line; M20
         "Fillet: its element size, 1 mm becomes 0.0393701 mm",
         "Hot spot: its element size, 1 mm becomes 0.0393701 mm",
       ],
-      kept: ["Pulled end: its displacement", "Depth: its formula in x, y and z"],
+      kept: ["Pulled end: its displacement, x 0.1 mm", "Depth: its formula in x, y and z, 1000*9.81*(0.4-z), with x, y and z in m"],
     });
     expect(carriedAcrossScale(spec, 1)).toEqual({ places: [], sizes: [], kept: [] });
   });
