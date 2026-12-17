@@ -14,6 +14,7 @@ import {
   shortNumber,
   unacknowledged,
   validateSimulationSpec,
+  wordsFingerprint,
 } from "../src";
 
 // A 100 × 40 × 20 mm block: face 1 at x = 0, faces 2 and 3 its top and an end, 0.002 m² and 0.0008 m².
@@ -180,6 +181,52 @@ describe("load magnitudes and unit pitfalls (SPEC 9.3, 6.5)", () => {
     expect(fast[0]).toMatch(/^Load "Spin" turns the model at 3,000 rad\/s, which 108 mm from its axis gives material "Structural steel" a stress of the order of /);
     expect(fast[0]).toContain("If you meant 3,000 rpm, change its unit.");
     expect(ids(spin(3000, "rpm"))).toEqual([]);
+    // Too fast typed in rpm: no slower unit (°/s) is offered, which would always pass.
+    const rpm = words(spin(60000, "rpm"));
+    expect(rpm).toHaveLength(1);
+    expect(rpm[0]).not.toContain("If you meant");
+  });
+
+  it("takes a turned part's radius from its edges, not its faces' boxes, and holds each material to its own limit", () => {
+    // A disc of radius 150 mm about z: its boxes' corners stand 212 mm out, its rim 150 mm.
+    const rim = Array.from({ length: 65 }, (_, k) => [0.15 * Math.cos((k * Math.PI) / 32), 0.15 * Math.sin((k * Math.PI) / 32), 0]).flat();
+    const disc: CheckTopology = {
+      bodies: [{ tag: 1 }, { tag: 2 }],
+      faces: [
+        { tag: 1, bodies: [1], area: 0.0707, bbox: [-0.15, -0.15, 0, 0.15, 0.15, 0] },
+        { tag: 2, bodies: [2], area: 0.0707, bbox: [-0.15, -0.15, 0.01, 0.15, 0.15, 0.01] },
+      ],
+      edges: [{ tag: 1, faces: [1], points: rim }],
+      size: 0.43,
+    };
+    const steel = { ...(spec().materials[0] as Material), id: "steel", name: "Steel", density: { value: 7850, unit: "kg/m³" }, yieldStrength: { value: 250, unit: "MPa" } };
+    const plastic = { ...steel, id: "plastic", name: "Plastic", density: { value: 1200, unit: "kg/m³" }, yieldStrength: { value: 30, unit: "MPa" } };
+    const turned = (rpm: number, materials: Material[]): SimulationSpec => ({
+      ...spec(),
+      materials,
+      bodies: [
+        { ...(spec().bodies[0] as SimulationSpec["bodies"][0]), tag: 1, material: materials[0]?.id ?? "" },
+        { ...(spec().bodies[0] as SimulationSpec["bodies"][0]), tag: 2, material: materials.at(-1)?.id ?? "" },
+      ],
+      loads: [
+        {
+          id: "w",
+          type: "centrifugal",
+          name: "Spin",
+          angularVelocity: { value: rpm, unit: "rpm" },
+          axisPoint: { x: { value: 0, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } },
+          axisDirection: { x: 0, y: 0, z: 1 },
+        },
+      ],
+    });
+    const spinWords = (s: SimulationSpec) => sanityChecks(s, disc).filter((c) => c.id.endsWith(":speed")).map((c) => c.message);
+    // 9,000 rpm: ρω²r² of steel at 150 mm is 157 MPa, under 250 MPa (at 212 mm it would be 314 MPa).
+    expect(spinWords(turned(9000, [steel]))).toEqual([]);
+    expect(spinWords(turned(12000, [steel]))[0]).toMatch(/at 12,000 rpm, which 150 mm from its axis gives material "Steel" a stress of the order of 2\d\d MPa/);
+    // Steel and a plastic: 157 MPa in the steel is not held to the plastic's 30 MPa; the plastic's 24 MPa is under it.
+    expect(spinWords(turned(9000, [steel, plastic]))).toEqual([]);
+    // At 11,000 rpm the steel's 234 MPa is under its 250 MPa, the plastic's 35.8 MPa over its 30 MPa.
+    expect(spinWords(turned(11000, [steel, plastic]))[0]).toContain('gives material "Plastic" a stress of the order of 35.8 MPa');
   });
 
   it("guards the film coefficient and says radiation in °C is converted to kelvin", () => {
@@ -240,24 +287,39 @@ describe("the Warnings a run is held to (SPEC 1.4, M21.8)", () => {
   };
   const s = withMaterial(spec(), { youngsModulus: { value: 200, unit: "MPa" } });
 
+  // A Warning of the setup carries its words' fingerprint; the mesh's carry the mesh's id.
+  const ids = (checks: readonly { id: string }[]) => checks.map((c) => c.id.replace(/@[0-9a-f]{8}$/, "@…"));
+
   it("lists the supports' Warnings and notes, the sanity ranges, then the mesh's, leaving the errors to the pre-run list", () => {
     const checks = runChecks({ spec: s, topology, held, mesh: { id: "m1", quality } });
-    expect(checks.map((c) => [c.severity, c.id])).toEqual([
-      ["warning", "modal:free:1"],
-      ["info", "supports:tied:s"],
-      ["warning", "sanity:steel:youngsModulus"],
+    expect(checks.map((c) => [c.severity, ids([c])[0]])).toEqual([
+      ["warning", "modal:free:1@…"],
+      ["info", "supports:tied:s@…"],
+      ["warning", "sanity:steel:youngsModulus@…"],
       ["warning", "m1:proximity"],
     ]);
-    expect(runChecks({ spec: s, topology, held: null, mesh: null }).map((c) => c.id)).toEqual(["sanity:steel:youngsModulus"]);
+    expect(ids(runChecks({ spec: s, topology, held: null, mesh: null }))).toEqual(["sanity:steel:youngsModulus@…"]);
   });
 
   it("holds the run until every Warning is acknowledged by its id, and records their words", () => {
     const checks = runChecks({ spec: s, topology, held, mesh: { id: "m1", quality } });
-    expect(unacknowledged(checks, undefined).map((c) => c.id)).toEqual(["modal:free:1", "sanity:steel:youngsModulus", "m1:proximity"]);
-    expect(unacknowledged(checks, ["modal:free:1", "m1:proximity"]).map((c) => c.id)).toEqual(["sanity:steel:youngsModulus"]);
+    const [free, modulus] = [checks[0]?.id ?? "", checks[2]?.id ?? ""];
+    expect(ids(unacknowledged(checks, undefined))).toEqual(["modal:free:1@…", "sanity:steel:youngsModulus@…", "m1:proximity"]);
+    expect(unacknowledged(checks, [free, "m1:proximity"]).map((c) => c.id)).toEqual([modulus]);
     // An acknowledgement of another mesh's Warning is not this mesh's.
-    expect(unacknowledged(checks, ["modal:free:1", "sanity:steel:youngsModulus", "m0:proximity"]).map((c) => c.id)).toEqual(["m1:proximity"]);
+    expect(unacknowledged(checks, [free, modulus, "m0:proximity"]).map((c) => c.id)).toEqual(["m1:proximity"]);
     expect(acknowledgedWords(checks)).toHaveLength(3);
+  });
+
+  it("asks again for a Warning whose words changed: an acknowledgement names the words it was given for", () => {
+    const before = runChecks({ spec: s, topology, held: null, mesh: null });
+    const after = runChecks({ spec: withMaterial(spec(), { youngsModulus: { value: 200, unit: "Pa" } }), topology, held: null, mesh: null });
+    expect(before[0]?.id).toBe(`sanity:steel:youngsModulus@${wordsFingerprint(before[0]?.message ?? "")}`);
+    expect(after[0]?.id).not.toBe(before[0]?.id);
+    expect(unacknowledged(after, [before[0]?.id ?? ""]).map((c) => c.id)).toContain(after[0]?.id);
+    // The same in the browser and the server: FNV-1a of the words' code units.
+    expect(wordsFingerprint("")).toBe("811c9dc5");
+    expect(wordsFingerprint("a")).toBe("e40c292c");
   });
 
   it("says no verdict", () => {

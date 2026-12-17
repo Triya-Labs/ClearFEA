@@ -53,9 +53,10 @@ function loadDisplay(geometryId: string, preparationId: string | null): Promise<
  * it loads, without a geometry, and when it cannot be read (the API and the deck generator then
  * check alone).
  */
-export function useCheckDisplay(geometryId: string | null, preparationId: string | null): DisplayMesh | null {
+export function useCheckDisplay(geometryId: string | null, preparationId: string | null, retry?: unknown): DisplayMesh | null {
   const [read, setRead] = useState<{ key: string; display: DisplayMesh | null } | null>(null);
   const key = geometryId === null ? null : keyOf(geometryId, preparationId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` reads a file that failed again (a file once read stays in `displays`)
   useEffect(() => {
     if (geometryId === null) return;
     let current = true;
@@ -66,7 +67,7 @@ export function useCheckDisplay(geometryId: string | null, preparationId: string
     return () => {
       current = false;
     };
-  }, [geometryId, preparationId]);
+  }, [geometryId, preparationId, retry]);
   return read !== null && read.key === key ? read.display : null;
 }
 

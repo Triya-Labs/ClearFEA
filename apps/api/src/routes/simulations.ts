@@ -768,7 +768,9 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   // What the supports hold (SPEC 8.3, 10.5 rows 5 and 6; M21.8, ADR-310), on a setup the list
   // finds complete: a part they leave free to move, or two of them asking one point for different
   // motions, refuses the run here as the deck generator would refuse its job.
-  const held = problems.length > 0 ? null : heldCheck(simulation.spec, read.topology, await displayOf(c.env, geometry, preparation));
+  // A steady thermal analysis holds no motions: its display mesh is not read.
+  const motions = problems.length === 0 && simulation.spec.analysis !== "steady_thermal";
+  const held = motions ? heldCheck(simulation.spec, read.topology, await displayOf(c.env, geometry, preparation)) : null;
   for (const m of held?.messages ?? []) if (m.severity === "error") problems.push({ item: m.item, message: m.message });
   if (problems.length > 0) {
     const list = problems.map((p) => p.message).join(" ");

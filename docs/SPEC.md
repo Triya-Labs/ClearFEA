@@ -803,7 +803,7 @@ Ansys's per-component "Free / 0 / value" pattern is adopted (SimScale's checkbox
 |---|---|---|
 | Node both `*TIE` slave (or MPC dependent) and SPC in the same DOF | Info: resolved SPC-first, the node held in the directions the support holds and tied in the others (ADR-310) | CalculiX dependency rule ([CalculiX *TIE](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node251.html)) |
 | Two supports asking one node for motions that do not agree | Error naming the two supports and the point (ADR-310) | the deck could hold only one of them |
-| Two `*TRANSFORM` systems on the same node (cylindrical support meeting a symmetry face on a shared edge) | Error with the conflicting nodes highlighted | "last transform wins" silently in CalculiX |
+| Two `*TRANSFORM` systems on the same node (cylindrical support meeting a symmetry face on a shared edge) | The deck holds every support's directions at the node in one frame of its own (`hold_frame`), so no two transforms reach it; an Error only where the values they ask disagree, as in the row above (ADR-310) | "last transform wins" silently in CalculiX |
 | Radiation with °C inputs | Info (auto-converted) | absolute temperatures required |
 | Structural model with no support | Error (unless modal free-free) | – |
 | Fewer than 6 rigid-body DOFs removed per connected component | Error before the run in a static or thermal stress analysis, naming the motions left free; in a modal analysis a Warning (Info for a model with no support), and the rigid-mode count compared after the solve (2.2.2; ADR-310) | under-constraint is the most common solve failure |

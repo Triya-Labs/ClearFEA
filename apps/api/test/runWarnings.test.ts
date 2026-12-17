@@ -14,6 +14,7 @@ import {
   validateClaimResponse,
   validateRunResponse,
   validateSimulationResponse,
+  wordsFingerprint,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { applyD1Migrations } from "cloudflare:test";
@@ -240,6 +241,8 @@ const soft = (spec: SimulationSpec) => {
 const MODULUS =
   `Young's modulus of material "Structural steel" is 100 MPa, outside 1,000 to 1,000,000 MPa, where metals, ceramics and ` +
   "most plastics lie. If you meant 100 GPa, change its unit. If the material is this flexible, run with it as it is.";
+// A Warning of the setup is named by its rule and the fingerprint of its words (ADR-310).
+const MODULUS_ID = `sanity:steel:youngsModulus@${wordsFingerprint(MODULUS)}`;
 
 describe("a Warning before a run (M21.8, ADR-310)", () => {
   it("holds the run until its id is acknowledged, lists each one, and the run records its words", async () => {
@@ -247,21 +250,23 @@ describe("a Warning before a run (M21.8, ADR-310)", () => {
     const held = await startRun(id);
     expect(held.status).toBe(409);
     const body = (await held.json()) as { error: string; warnings: { id: string; message: string }[] };
-    expect(body.warnings).toEqual([{ id: "sanity:steel:youngsModulus", message: MODULUS }]);
+    expect(body.warnings).toEqual([{ id: MODULUS_ID, message: MODULUS }]);
     expect(body.error).toBe(`Read the Warning before this run and acknowledge it to run: ${MODULUS}`);
     expect(await solveJobs()).toBe(0);
-    // An id it does not have acknowledges nothing; the mesh's own acknowledgement is not this one.
-    for (const json of [{ acknowledgeWarnings: ["sanity:steel:density"] }, { acknowledgeMeshWarnings: true }]) {
+    // An id it does not have acknowledges nothing, nor the rule's id for other words (a value
+    // acknowledged before it changed); the mesh's own acknowledgement is not this one.
+    const otherWords = `sanity:steel:youngsModulus@${wordsFingerprint(MODULUS.replace("100 MPa", "90 MPa"))}`;
+    for (const json of [{ acknowledgeWarnings: ["sanity:steel:density"] }, { acknowledgeWarnings: ["sanity:steel:youngsModulus", otherWords] }, { acknowledgeMeshWarnings: true }]) {
       expect((await startRun(id, json)).status).toBe(409);
     }
     expect(await solveJobs()).toBe(0);
-    const started = await startRun(id, { acknowledgeWarnings: ["sanity:steel:youngsModulus", "not-one-of-them"] });
+    const started = await startRun(id, { acknowledgeWarnings: [MODULUS_ID, "not-one-of-them"] });
     expect(started.status, await started.clone().text()).toBe(201);
     const run = await runOf(started);
     expect(run.acknowledgedWarnings).toEqual([MODULUS]);
     expect((await readRun(run.id)).acknowledgedWarnings).toEqual([MODULUS]);
     const row = await env.DB.prepare("SELECT warnings_acknowledged AS w FROM runs WHERE id = ?").bind(run.id).first<{ w: string }>();
-    expect(JSON.parse(row?.w ?? "null")).toEqual([{ id: "sanity:steel:youngsModulus", message: MODULUS }]);
+    expect(JSON.parse(row?.w ?? "null")).toEqual([{ id: MODULUS_ID, message: MODULUS }]);
     // A re-run runs as its run ran: it carries the acknowledgement and is not asked again.
     await env.DB.prepare("UPDATE runs SET status = 'succeeded'").run();
     const again = await call("POST", `/api/runs/${run.id}/rerun`, { cookie: alice });

@@ -215,7 +215,9 @@ export function fitCylinder(surface: Pick<FaceSurface, "points" | "triangles">):
     const d = sub(p, fit.point);
     off = Math.max(off, Math.abs(Math.sqrt(Math.max(dot(d, d) - h * h, 0)) - fit.radius));
   }
-  const size = Math.max(...scaledPoints.map((p) => norm(p)));
+  // A loop, not Math.max(...points): a face of more than about 65,000 points (Safari's limit on
+  // a call's arguments, V8's is not much more) would throw.
+  const size = scaledPoints.reduce((most, p) => Math.max(most, norm(p)), 0);
   if (off > FIT_OFF * size) return null;
   const big = [0, 1, 2].reduce((b, i) => (Math.abs(fit.axis[i as 0 | 1 | 2]) > Math.abs(fit.axis[b as 0 | 1 | 2]) ? i : b), 0);
   const axis = fit.axis[big as 0 | 1 | 2] < 0 ? scaled(fit.axis, -1) : fit.axis;
@@ -615,6 +617,31 @@ function pointKey(p: Vector3): string {
   return `${Math.fround(p[0])},${Math.fround(p[1])},${Math.fround(p[2])}`;
 }
 
+/**
+ * Which bodies' points can be one node of the mesh, as a function of a point's bodies to a key:
+ * bodies are meshed apart and share no nodes (ADR-058) unless they share a face (share topology,
+ * M20.6b), so two bodies that only touch meet at points of the same coordinates that are two nodes
+ * (deck/loads/tie.py body_groups joins bodies by the nodes they share in the same way). A point
+ * whose bodies are not known is keyed by its coordinates alone.
+ */
+function meshedTogether(topology: HeldTopology): (bodies: readonly number[]) => string {
+  const parent = new Map<number, number>(topology.bodies.map((b) => [b.tag, b.tag]));
+  const root = (tag: number): number => {
+    let r = tag;
+    while ((parent.get(r) ?? r) !== r) r = parent.get(r) ?? r;
+    return r;
+  };
+  for (const face of topology.faces) {
+    const [owner, ...others] = face.bodies ?? [];
+    if (owner === undefined) continue;
+    for (const other of others) {
+      const [a, b] = [root(owner), root(other)];
+      if (a !== b && parent.has(a) && parent.has(b)) parent.set(Math.max(a, b), Math.min(a, b));
+    }
+  }
+  return (bodies) => (bodies[0] === undefined ? "?" : `${root(bodies[0])}`);
+}
+
 /** An orthonormal basis of the span of ``directions``, by Gram-Schmidt in their order. */
 function basisOf(directions: readonly Vector3[]): Vector3[] {
   const basis: Vector3[] = [];
@@ -702,11 +729,15 @@ export function heldCheck(spec: SimulationSpec, topology: HeldTopology, display:
   // Conflicts: two supports holding one point that ask it to move in different ways. An elastic
   // support's springs are elements of their own, not constraints (constraints.py node_constraints):
   // they hold a point nothing else holds and give way to one that does, so they meet no other.
+  // A point is one node only within bodies meshed together: two bodies that touch along an edge
+  // or a face meet at points of the same coordinates that are two nodes, which the generator never
+  // finds in conflict.
+  const together = meshedTogether(topology);
   const byPoint = new Map<string, { point: Vector3; constraints: Constraint[]; supports: Set<number> }>();
   for (const support of rows) {
     if (spec.supports[support.support]?.type === "elastic") continue;
-    for (const { point, constraints } of support.points) {
-      const key = pointKey(point);
+    for (const { point, bodies, constraints } of support.points) {
+      const key = `${together(bodies)}|${pointKey(point)}`;
       const entry = byPoint.get(key) ?? { point, constraints: [], supports: new Set<number>() };
       entry.constraints.push(...constraints);
       entry.supports.add(support.support);

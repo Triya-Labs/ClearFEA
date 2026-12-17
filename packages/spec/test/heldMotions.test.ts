@@ -239,6 +239,12 @@ describe("cylindrical supports (M21.8 on M21.2's support)", () => {
     expect(errors(setup("linear_static", [ring("bearing", [1], "fixed", "fixed", "fixed")], topology), topology, tilted)).toEqual([]);
   });
 
+  it("fits a face of more points than a call takes arguments", () => {
+    // 1,000 × 201 points: Math.max(...points) throws past about 65,000 in Safari and 120,000 in V8.
+    const dense = displayOf(shaft(0.01, 0.08, [0, 0, 0], 1000, 200));
+    expect(errors(setup("linear_static", [ring("bearing", [1], "fixed", "fixed", "fixed")], topology), topology, dense)).toEqual([]);
+  });
+
   it("leaves a cylindrical support on a face it cannot fit to the generator", () => {
     expect(heldCheck(setup("linear_static", [ring("flat", [2], "fixed", "free", "free")], topology), topology, mesh)).toEqual({ messages: [], rigidModes: null });
   });
@@ -274,6 +280,24 @@ describe("bodies bonded together, and apart (M21.8)", () => {
       "The supports do not hold body 2 in place: it can still slide along y, slide along z and turn about the x axis. Bodies are joined only by the bonds listed under Bonds. " +
         "CalculiX would solve this without a warning and give meaningless displacements. Add supports on each free body, or keep a bond that joins it to a held body.",
     );
+  });
+
+  it("finds no conflict where two bodies meshed apart only touch, and one where they share a face", () => {
+    // Faces 3 and 9 (each block's y low) meet along x = 0.1 at points of the same coordinates; the
+    // two bodies are meshed apart (ADR-058), so those are two nodes, and the generator holds each
+    // as its own support asks.
+    const twoSupports = [fixed("fix", [3]), pull("pull", [9], 1)];
+    expect(errors(bonded(twoSupports), two, mesh)).toEqual([]);
+    expect(errors(apart([fixed("fix", [3]), { ...pull("pull", [9], 1), y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } } as SimulationSpec["supports"][0]]), two, mesh)).toEqual([]);
+    // Shared topology (M20.6b): face 2 is a face of both bodies and the mesh shares its nodes, so
+    // the points where faces 3 and 9 meet are one node each, held two ways.
+    const shared: HeldTopology = {
+      bodies: [{ tag: 1 }, { tag: 2 }],
+      faces: [...blockFaces(1, 1).map((f) => (f.tag === 2 ? { ...f, bodies: [1, 2] } : f)), ...blockFaces(7, 2).filter((f) => f.tag !== 7)],
+    };
+    const sharedMesh = displayOf([...block(1, [0, 0, 0], BOX), ...block(7, [0.1, 0, 0], BOX).filter((f) => f.tag !== 7)]);
+    const found = errors(setup("linear_static", twoSupports, shared), shared, sharedMesh);
+    expect(found.map((m) => m.id)).toEqual(["supports:conflict:fix:pull"]);
   });
 
   it("counts six rigid-body modes for each free piece of a modal analysis", () => {

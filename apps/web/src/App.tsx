@@ -1204,9 +1204,12 @@ function Workbench({
   // supports hold, read on the display mesh of the preparation the setup is on, and the Warnings
   // the run waits for until they are acknowledged with one tick, whose words it records. The tick
   // stands while the Warnings and their words stay the same.
+  // A display mesh that could not be read is asked for again when a run is refused, so that the
+  // API's Warnings, read on the same file, show here with their box.
   const checkDisplay = useCheckDisplay(
     setup.kind === "open" ? setup.spec.geometryId : null,
     setup.kind === "open" ? (setup.preparationId ?? null) : null,
+    runs.requestProblem,
   );
   const held = useMemo(() => (setup.kind === "open" ? heldOf(setup.spec, setup.topology, checkDisplay) : null), [setup, checkDisplay]);
   const [acknowledgedChecks, setAcknowledgedChecks] = useState<string | null>(null);

@@ -26,7 +26,7 @@ export type RunCheck = { item: string; id: string; severity: "warning" | "info";
 export interface CheckTopology {
   bodies: readonly { tag: number; name?: string }[];
   faces: readonly { tag: number; type?: string; bodies?: readonly number[]; area?: number; bbox?: readonly number[] }[];
-  edges?: readonly { tag: number; faces?: readonly number[] }[];
+  edges?: readonly { tag: number; faces?: readonly number[]; points?: readonly number[] }[];
   bonds?: readonly { faces: readonly [number, number]; bodies: readonly [number, number]; overlap?: number }[];
   /** The diagonal of the model's box, metres. */
   size?: number;
@@ -72,18 +72,18 @@ function rangeIn(lo: number, hi: number, kind: Kind, unit: string): string {
   return `${shortNumber(inUnit(lo, kind, unit))} to ${shortNumber(inUnit(hi, kind, unit))} ${unit}`;
 }
 
-/** The first other unit of the kind in which the number entered falls inside the range, or null. */
-function meantUnit(q: Quantity, kind: Kind, inside: (value: number) => boolean): string | null {
+/** The first other unit of the kind (of ``among``, when given) in which the number entered falls inside the range, or null. */
+function meantUnit(q: Quantity, kind: Kind, inside: (value: number) => boolean, among?: readonly string[]): string | null {
   for (const [name, u] of Object.entries(unitsTable.kinds[kind]?.units ?? {})) {
-    if (name === q.unit) continue;
+    if (name === q.unit || (among !== undefined && !among.includes(name))) continue;
     if (inside(q.value * u.factor + (u.offset ?? 0))) return name;
   }
   return null;
 }
 
 /** " If you meant 210 GPa, change its unit." where a unit would bring it inside, else "". */
-function meantWords(q: Quantity, kind: Kind, inside: (value: number) => boolean, its = "its"): string {
-  const unit = meantUnit(q, kind, inside);
+function meantWords(q: Quantity, kind: Kind, inside: (value: number) => boolean, its = "its", among?: readonly string[]): string {
+  const unit = meantUnit(q, kind, inside, among);
   return unit === null ? "" : ` If you meant ${shortNumber(q.value)} ${unit}, change ${its} unit.`;
 }
 
@@ -307,22 +307,23 @@ function loadWarnings(spec: SimulationSpec, topology: CheckTopology): RunCheck[]
       const omega = si(load.angularVelocity, "angularVelocity");
       const radius = farthest(load, topology);
       if (omega === null || radius === null) continue;
-      const bodies = new Set(spec.bodies.map((b) => b.material));
-      const materials = spec.materials.filter((m) => bodies.has(m.id));
-      const densest = materials.reduce<{ v: number; m: IsotropicMaterial } | null>((best, m) => {
-        const v = si(m.density, "density");
-        return v !== null && (best === null || v > best.v) ? { v, m } : best;
-      }, null);
-      const limit = stressLimit(materials);
-      if (densest === null || limit === null) continue;
-      const stress = densest.v * omega * omega * radius * radius;
-      if (stress > limit.value) {
-        const ok = (w: number) => densest.v * w * w * radius * radius <= limit.value;
+      // Each material against its own limit: a steel body's ρω²r² is not held to a plastic body's
+      // yield strength. The radius is the model's farthest point from the axis.
+      const over = usedMaterials(spec).flatMap((m) => {
+        const density = si(m.density, "density");
+        const limit = stressLimit([m]);
+        return density === null || limit === null ? [] : [{ m, density, limit, stress: density * omega * omega * radius * radius }];
+      });
+      const worst = over.reduce<(typeof over)[number] | null>((w, o) => (o.stress > o.limit.value && (w === null || o.stress / o.limit.value > w.stress / w.limit.value) ? o : w), null);
+      if (worst !== null) {
+        const ok = (w: number) => over.every((o) => o.density * w * w * radius * radius <= o.limit.value);
         add(
           load,
           "speed",
-          `${name} turns the model at ${written(load.angularVelocity)}, which ${shortNumber(radius * 1000)} mm from its axis gives material "${densest.m.name}" a stress of the order of ${megapascals(stress)} (density × speed² × radius², a thin ring's), above ${limit.words}.` +
-            meantWords(load.angularVelocity, "angularVelocity", ok),
+          `${name} turns the model at ${written(load.angularVelocity)}, which ${shortNumber(radius * 1000)} mm from its axis gives material "${worst.m.name}" a stress of the order of ${megapascals(worst.stress)} (density × speed² × radius², a thin ring's), above ${worst.limit.words}.` +
+            // A speed is too high for the part or was typed in rad/s for rpm; a slower unit of
+            // the table (°/s) would always pass and says nothing.
+            meantWords(load.angularVelocity, "angularVelocity", ok, "its", ["rpm"]),
         );
       }
     } else if (load.type === "convection" && load.coefficient !== null) {
@@ -350,7 +351,11 @@ function loadWarnings(spec: SimulationSpec, topology: CheckTopology): RunCheck[]
   return out;
 }
 
-/** The largest distance from a centrifugal load's axis of any corner of the faces' boxes, or null when not known. */
+/**
+ * The largest distance from a centrifugal load's axis of the model, or null when not known: of the
+ * points along its edges (topology.json), where a part turned about the axis has its rim, else of
+ * the corners of its faces' boxes, which stand up to √2 farther out than a round part's rim.
+ */
 function farthest(load: Extract<Load, { type: "centrifugal" }>, topology: CheckTopology): number | null {
   const point = (["x", "y", "z"] as const).map((a) => si(load.axisPoint[a], "length"));
   const direction = (["x", "y", "z"] as const).map((a) => load.axisDirection[a]);
@@ -359,17 +364,23 @@ function farthest(load: Extract<Load, { type: "centrifugal" }>, topology: CheckT
   const [dx, dy, dz] = direction as [number, number, number];
   const length = Math.hypot(dx, dy, dz);
   if (!(length > 0)) return null;
+  const from = (x: number, y: number, z: number) => {
+    const [vx, vy, vz] = [x - px, y - py, z - pz];
+    const along = (vx * dx + vy * dy + vz * dz) / length;
+    return Math.sqrt(Math.max(0, vx ** 2 + vy ** 2 + vz ** 2 - along * along));
+  };
   let far = 0;
+  for (const edge of topology.edges ?? []) {
+    const p = edge.points ?? [];
+    for (let k = 0; k + 2 < p.length; k += 3) far = Math.max(far, from(p[k] ?? 0, p[k + 1] ?? 0, p[k + 2] ?? 0));
+  }
+  if (far > 0) return far;
   for (const face of topology.faces) {
     const b = face.bbox;
     if (b === undefined || b.length < 6) return null;
     for (const x of [b[0], b[3]]) {
       for (const y of [b[1], b[4]]) {
-        for (const z of [b[2], b[5]]) {
-          const [vx, vy, vz] = [(x ?? 0) - px, (y ?? 0) - py, (z ?? 0) - pz];
-          const along = (vx * dx + vy * dy + vz * dz) / length;
-          far = Math.max(far, Math.sqrt(Math.max(0, vx ** 2 + vy ** 2 + vz ** 2 - along * along)));
-        }
+        for (const z of [b[2], b[5]]) far = Math.max(far, from(x ?? 0, y ?? 0, z ?? 0));
       }
     }
   }
@@ -596,10 +607,15 @@ export function runChecks({
   const labels = bodyLabels(topology, spec.bodies);
   const label = (tag: number) => labels.get(tag) ?? `Body ${tag}`;
   const out: RunCheck[] = [];
+  // A Warning of the setup carries its words' fingerprint in its id, so that an acknowledgement
+  // sent for one value does not pass the Warning of another (a sanity id names a rule, not the
+  // value typed). The mesh's carry the mesh's id, and a mesh never changes; their words give
+  // lengths in the browser's unit, which the server does not know, so no fingerprint.
+  const setupCheck = (c: RunCheck): RunCheck => ({ ...c, id: `${c.id}@${wordsFingerprint(c.message)}` });
   for (const m of held?.messages ?? []) {
-    if (m.severity !== "error") out.push({ item: m.item, id: m.id, severity: m.severity, message: m.message });
+    if (m.severity !== "error") out.push(setupCheck({ item: m.item, id: m.id, severity: m.severity, message: m.message }));
   }
-  out.push(...sanityChecks(spec, topology));
+  out.push(...sanityChecks(spec, topology).map(setupCheck));
   if (mesh !== null) {
     const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map(label));
     if (thin !== null) out.push({ item: "mesh", id: `${mesh.id}:proximity`, severity: "warning", message: thin });
@@ -610,6 +626,16 @@ export function runChecks({
     if (crossing !== null) out.push({ item: "mesh", id: `${mesh.id}:crossing`, severity: "warning", message: crossing });
   }
   return out;
+}
+
+/** Eight hexadecimal digits of the FNV-1a hash of a text's UTF-16 code units: the same in the browser and the API. */
+export function wordsFingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
 }
 
 /** The Warnings of a list of checks that the acknowledged ids leave out: what still stops the run. */

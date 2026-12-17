@@ -277,4 +277,5 @@ export {
   shortNumber,
   thinWallWarning,
   unacknowledged,
+  wordsFingerprint,
 } from "./runWarnings";
