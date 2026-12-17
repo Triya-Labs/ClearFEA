@@ -110,9 +110,9 @@ const CATALOGUE: readonly (readonly [
   ["loads.pressure", "model", "Loads", "Structural", "Pressure", 1, null, null, "built"],
   ["loads.remote", "model", "Loads", "Structural", "Remote force and moment", 2, null, null, "built"],
   ["loads.hydrostatic", "model", "Loads", "Structural", "Hydrostatic pressure", 2, null, null, "built"],
-  ["loads.bearing", "model", "Loads", "Structural", "Bearing load", 2, 3, null, "greyed"],
-  ["loads.line", "model", "Loads", "Structural", "Line load", 2, 3, null, "greyed"],
-  ["loads.formula", "model", "Loads", "Structural", "Pressure by formula", 2, 3, null, "greyed"],
+  ["loads.bearing", "model", "Loads", "Structural", "Bearing load", 2, null, null, "built"],
+  ["loads.line", "model", "Loads", "Structural", "Line load", 2, null, null, "built"],
+  ["loads.pressure_formula", "model", "Loads", "Structural", "Pressure by formula", 2, null, null, "built"],
   ["loads.gravity", "model", "Loads", "Body", "Gravity", 1, null, null, "built"],
   ["loads.acceleration", "model", "Loads", "Body", "Acceleration", 2, null, null, "greyed"],
   ["loads.centrifugal", "model", "Loads", "Body", "Rotational velocity", 2, null, null, "built"],
@@ -443,6 +443,9 @@ describe("the command registry in the four workspaces", () => {
     "results.path", // M21.5
     "results.linearize", // M21.1
     "supports.cylindrical", // M21.2
+    "loads.bearing", // M21.3
+    "loads.line", // M21.3
+    "loads.pressure_formula", // M21.3
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

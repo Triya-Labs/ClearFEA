@@ -1294,6 +1294,12 @@ function Workbench({
         setFilter(edges.length > 0 && support.faces.length === 0 ? "edges" : "faces");
       }
     }
+    // A line load shows its edges and picks edges (M21.3, ADR-296).
+    const lineLoad = spec.loads.find((l) => l.id === id);
+    if (lineLoad?.type === "line") {
+      setEdgeSelection(new Set(lineLoad.edges));
+      setFilter("edges");
+    }
     else if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
     const faces = facesOf(spec, id);
     if (faces !== null) setSelection(new Set(faces));
@@ -1458,19 +1464,25 @@ function Workbench({
     openItem(added.id, added.spec);
   }
 
-  /** Adds an item to a group; a new support, pressure or force takes the faces selected in the viewer. */
+  /**
+   * Adds an item to a group; a new support, pressure or force takes the faces selected in the
+   * viewer, a line load the edges (M21.3), a pressure by formula the project's units.
+   */
   function add(group: Group, type?: SupportType | LoadType) {
     if (readOnly) return setPrompt("edit");
     if (spec === null) return;
     const faces = [...selection].sort((a, b) => a - b);
+    const edges = [...edgeSelection].sort((a, b) => a - b);
+    const units = { length: systemUnit(unitSystem, "length"), pressure: systemUnit(unitSystem, "pressure") };
     const added =
       group === "materials"
         ? addMaterial(spec)
         : group === "supports"
           ? addSupport(spec, (type ?? "fixed") as SupportType, faces)
-          : addLoad(spec, (type ?? "pressure") as LoadType, faces);
+          : addLoad(spec, (type ?? "pressure") as LoadType, faces, edges, units);
     edit(added.spec);
     openItem(added.id, added.spec);
+    if (group === "loads" && type === "line") setFilter("edges");
   }
 
   async function start() {
@@ -2274,7 +2286,16 @@ function Workbench({
     const load = spec.loads.find((l) => l.id === selected);
     if (load) {
       return (
-        <LoadPanel key={selected} spec={spec} load={load} status={status} selection={selection} onChange={change} />
+        <LoadPanel
+          key={selected}
+          spec={spec}
+          load={load}
+          status={status}
+          selection={selection}
+          edgeSelection={edgeSelection}
+          edgesAvailable={setup.kind === "open" && setup.topology.edges !== undefined}
+          onChange={change}
+        />
       );
     }
     return null;

@@ -17,9 +17,11 @@ import math
 
 from ..spec.simulation_schema import (
     AxisDirection,
+    BearingLoad,
     CoordinateSystem,
     ForceLoad,
     GravityLoad,
+    LineLoad,
     PrescribedDisplacement,
     RemoteLoad,
     SimulationSpec,
@@ -68,7 +70,8 @@ def system_axes(system: CoordinateSystem) -> Axes:
 
 
 def item_axes(
-    spec: SimulationSpec, item: ForceLoad | GravityLoad | RemoteLoad | PrescribedDisplacement
+    spec: SimulationSpec,
+    item: ForceLoad | GravityLoad | RemoteLoad | PrescribedDisplacement | BearingLoad | LineLoad,
 ) -> Axes:
     """The axes ``item``'s components are given in: its coordinate system's, or GLOBAL."""
     ref = item.coordinate_system

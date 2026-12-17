@@ -28,7 +28,12 @@ from ..meshing.volume import (
     UnsupportedElements,
     VolumeMesh,
 )
-from ..spec.simulation_schema import FixedSupport, PrescribedDisplacement, SimulationSpec
+from ..spec.simulation_schema import (
+    FixedSupport,
+    LineLoad,
+    PrescribedDisplacement,
+    SimulationSpec,
+)
 
 #: CalculiX element type for each element order.
 ELEMENT_TYPE = {1: "C3D4", 2: "C3D10"}
@@ -307,11 +312,11 @@ def element_name(mesh: VolumeMesh, body: int, full: Collection[int] = frozenset(
 def hourglass_warnings(
     spec: SimulationSpec, mesh: VolumeMesh, full: Collection[int] = frozenset()
 ) -> list[str]:
-    """A Warning for each support that holds edges of a body written as C3D20R (SPEC 4.10 item
-    5, ADR-214): reduced integration can let such elements deform in hourglass patterns, which
-    carry no stress, under a load or a hold concentrated on an edge or a point. A support on
-    edges (ADR-105) is the only thing the setup concentrates on an edge today; a line load or a
-    point load, when one is built, belongs here too."""
+    """A Warning for each support that holds edges, and each line load on edges (M21.3,
+    ADR-296), of a body written as C3D20R (SPEC 4.10 item 5, ADR-214): reduced integration can
+    let such elements deform in hourglass patterns, which carry no stress, under a load or a
+    hold concentrated on an edge or a point. A point load, when one is built, belongs here
+    too."""
     cells = Cells(mesh)
     reduced = [
         b
@@ -333,5 +338,17 @@ def hourglass_warnings(
                     "C3D20R elements (20-node hexahedra with reduced integration). Held on a "
                     "line, they can deform in hourglass patterns that carry no stress: check the "
                     "deformed shape near the edges, or hold faces instead."
+                )
+    for load in spec.loads:
+        if not isinstance(load, LineLoad):
+            continue
+        loaded = {n for tag in load.edges for n in mesh.edges.get(tag, [])}
+        for body in reduced:
+            if loaded & nodes[body]:
+                out.append(
+                    f'Line load "{load.name}" acts on edges of body {body}, which is meshed with '
+                    "C3D20R elements (20-node hexahedra with reduced integration). Loaded on a "
+                    "line, they can deform in hourglass patterns that carry no stress: check the "
+                    "deformed shape near the edges, or spread the load over a face instead."
                 )
     return out

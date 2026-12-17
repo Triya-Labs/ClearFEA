@@ -178,16 +178,19 @@ export function FormulaField({
   onChange,
   hint,
   help,
+  example = "20 + 0.5 * z",
 }: {
   help?: HelpTopic;
   label: string;
   value: string;
   onChange: (value: string) => void;
   hint?: string;
+  /** A formula of the kind asked for, which the note gives while the field is empty. */
+  example?: string;
 }) {
   const [text, setText] = useState(value);
   const empty = /^[ \t\n\r]*$/.test(text);
-  const problem = empty ? "Enter the formula, for example 20 + 0.5 * z." : formulaProblem(text);
+  const problem = empty ? `Enter the formula, for example ${example}.` : formulaProblem(text);
   const id = useId();
   return helped(
     help,

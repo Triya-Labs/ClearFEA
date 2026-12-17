@@ -579,6 +579,52 @@ def test_a_cylindrical_support_prints_each_direction() -> None:  # M21.2, ADR-29
     ]
 
 
+def test_the_loads_of_m21_3_print_their_values() -> None:  # M21.3, ADR-296
+    params = static_params()
+    spec = params["run"]["spec"]
+    spec["loads"] += [
+        {
+            "id": "pf",
+            "type": "pressure_formula",
+            "name": "Water",
+            "faces": [2],
+            "formula": {"expression": "max(0,  9.81*(2 - z))", "lengthUnit": "m", "unit": "kPa"},
+        },
+        {
+            "id": "b",
+            "type": "bearing",
+            "name": "Pin",
+            "faces": [2],
+            "x": {"value": 0, "unit": "kN"},
+            "y": {"value": -2, "unit": "kN"},
+            "z": {"value": 0, "unit": "kN"},
+        },
+        {
+            "id": "q",
+            "type": "line",
+            "name": "Edge",
+            "edges": [3, 4],
+            "x": {"value": 0, "unit": "N/m"},
+            "y": {"value": 0, "unit": "N/m"},
+            "z": {"value": -1500, "unit": "N/m"},
+        },
+    ]
+    lines = texts(build(params)).splitlines()
+    assert "Water (pressure by formula)" in lines
+    assert (
+        "Pressure | p(x, y, z) = max(0, 9.81*(2 - z)) (kPa; x, y and z in m, global axes), "
+        "positive towards the body"
+    ) in lines
+    assert "Pin (bearing load)" in lines
+    assert "Total force | (0, -2000, 0) N (entered as 0 kN, -2 kN, 0 kN)" in lines
+    assert "Edge (line load)" in lines
+    assert "Edges | 2 edges (tags 3, 4)" in lines
+    assert "Force per length | (0, 0, -1.5) N/mm (entered as 0 N/m, 0 N/m, -1500 N/m)" in lines
+    # The units table lists a force per length only where a line load is set up.
+    assert "Force per length | N/mm" in lines
+    assert "Force per length | N/mm" not in texts(build(static_params())).splitlines()
+
+
 def gated(verdict: str, acknowledged: bool = False) -> dict[str, Any]:  # M20.9a, ADR-232
     params = static_params()
     warned = 3 if verdict == "warn" else 0

@@ -110,6 +110,9 @@ export type Load =
   | ForceLoad
   | RemoteLoad
   | HydrostaticLoad
+  | PressureFormulaLoad
+  | BearingLoad
+  | LineLoad
   | GravityLoad
   | CentrifugalLoad
   | TemperatureLoad
@@ -1058,6 +1061,54 @@ export interface AxisPoint6 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
+}
+/**
+ * A force on cylindrical faces carried as a bearing's pressure (SPEC 9.1; M21.3, ADR-296): a pressure p0 cos θ normal to the faces on the half of them the force pushes on and none on the other half, where θ is the angle round the faces' axis from the force's direction and p0 makes the pressure add up to the force. The axis is found from the mesh as a cylindrical support's is (ADR-291), so the faces must lie on one cylinder; on a bore the pressure pushes away from the axis, on a shaft towards it. The force must be at right angles to the axis: a bearing load carries no axial force. Each component is a force quantity in the x, y and z directions of the global axes, or of its coordinateSystem, null until entered.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "BearingLoad".
+ */
+export interface BearingLoad {
+  id: ItemId;
+  type: "bearing";
+  name: ItemName;
+  selection?: SelectionRef;
+  faces: FaceTags;
+  x: OptionalQuantity;
+  y: OptionalQuantity;
+  z: OptionalQuantity;
+  coordinateSystem?: CoordinateSystemRef;
+}
+/**
+ * A force per unit length along edges (SPEC 9.1's line pressure; M21.3, ADR-296), the same at every point of them, in the x, y and z directions of the global axes or of its coordinateSystem; each component a forcePerLength quantity, null until entered. Consistent nodal loads along the edges' mesh segments, which add up to the force per length times the edges' length. edges are edge tags of the geometry, empty until picked.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "LineLoad".
+ */
+export interface LineLoad {
+  id: ItemId;
+  type: "line";
+  name: ItemName;
+  selection?: SelectionRef;
+  edges: number[];
+  x: OptionalQuantity;
+  y: OptionalQuantity;
+  z: OptionalQuantity;
+  coordinateSystem?: CoordinateSystemRef;
+}
+/**
+ * A pressure normal to each face that varies with the position (SPEC 9.1's spatially varying pressure; M21.3, ADR-296): a formula p(x, y, z) whose unit is a pressure unit, evaluated on the undeformed faces in global axes. A positive value pushes on the face towards the body, a negative one pulls, as a uniform pressure does. Consistent nodal loads in the deck; where the formula changes sign inside an element face, the face is split so that the change is followed closely, as a hydrostatic pressure's free surface is.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "PressureFormulaLoad".
+ */
+export interface PressureFormulaLoad {
+  id: ItemId;
+  type: "pressure_formula";
+  name: ItemName;
+  selection?: SelectionRef;
+  faces: FaceTags;
+  formula: Formula;
 }
 /**
  * A smaller element size on some faces, edges, bodies or vertices (M2.8, ADR-045; vertices M20.4c). The mesh grows from it to the global size away from them.
@@ -3003,6 +3054,9 @@ export const validateCentrifugalLoad = validator<CentrifugalLoad>(schema, "Centr
 export const validateComponents = validator<Components>(schema, "Components");
 export const validateRemoteLoad = validator<RemoteLoad>(schema, "RemoteLoad");
 export const validateHydrostaticLoad = validator<HydrostaticLoad>(schema, "HydrostaticLoad");
+export const validateBearingLoad = validator<BearingLoad>(schema, "BearingLoad");
+export const validateLineLoad = validator<LineLoad>(schema, "LineLoad");
+export const validatePressureFormulaLoad = validator<PressureFormulaLoad>(schema, "PressureFormulaLoad");
 export const validateLoad = validator<Load>(schema, "Load");
 export const LocalMeshScopeValues = ["faces", "edges", "bodies", "vertices"] as const satisfies readonly LocalMeshScope[];
 export const validateLocalMeshScope = validator<LocalMeshScope>(schema, "LocalMeshScope");

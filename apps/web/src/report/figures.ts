@@ -16,6 +16,7 @@ import {
   type SavedView,
   type Support,
   supportEdges,
+  loadEdges,
   supportKinds,
   type Topology,
 } from "@clearfea/spec";
@@ -204,14 +205,16 @@ export function itemFaces(item: Support | Load, topology: Pick<Topology, "bodies
 const MAX_FACE_ARROWS = 12;
 
 /**
- * Arrows showing which way a load acts: a force or remote force pointing at where it acts, gravity
- * through the middle of the model, the axis of a centrifugal load, and a pressure, hydrostatic
- * pressure or heat flux pushing into (or, negative, out of) each flat face it is on. Other loads
- * and supports have none. `size` is the model's size, which sets the arrows' length.
+ * Arrows showing which way a load acts: a force, bearing load or remote force pointing at where it
+ * acts, a line load at the middle of its longest edge (M21.3), gravity through the middle of the
+ * model, the axis of a centrifugal load, and a pressure, hydrostatic pressure or heat flux pushing
+ * into (or, negative, out of) each flat face it is on. Other loads, a pressure by formula among
+ * them since its sign may change over the faces, and supports have none. `size` is the model's
+ * size, which sets the arrows' length.
  */
 export function loadArrows(
   load: Load,
-  topology: Pick<Topology, "faces" | "bbox">,
+  topology: Pick<Topology, "faces" | "bbox"> & { edges?: Topology["edges"] },
   normals: ReadonlyMap<number, Vector>,
   size: number,
 ): Arrow[] {
@@ -249,10 +252,19 @@ export function loadArrows(
           : { origin: [centroid[0] ?? 0, centroid[1] ?? 0, centroid[2] ?? 0], direction: outward, length: long };
       });
   switch (load.type) {
-    case "force": {
+    case "force":
+    case "bearing": {
       const force = vectorOf([load.x, load.y, load.z], "force");
       const at = centroidOf(load.faces);
       return force === null || at === null || length(force) === 0 ? [] : [pointingAt(at, force)];
+    }
+    case "line": {
+      const q = vectorOf([load.x, load.y, load.z], "forcePerLength");
+      const edges = (topology.edges ?? []).filter((e) => load.edges.includes(e.tag));
+      const longest = edges.reduce<(typeof edges)[number] | null>((a, e) => (a === null || e.length > a.length ? e : a), null);
+      if (q === null || longest === null || length(q) === 0) return [];
+      const k = 3 * Math.floor(longest.points.length / 6);
+      return [pointingAt([longest.points[k] ?? 0, longest.points[k + 1] ?? 0, longest.points[k + 2] ?? 0], q)];
     }
     case "remote": {
       const force = vectorOf([load.force.x, load.force.y, load.force.z], "force");
@@ -440,8 +452,9 @@ async function drawItem(
   view.setHiddenFaces(new Set());
   view.setSelection(new Set(faces));
   view.setMesh(model.mesh, "outlines", false);
-  // A support's edges (ADR-105) are drawn wide in the selection colour; setMesh clears them again.
-  const edges = new Set(figure.kind === "support" ? supportEdges(figure.support) : []);
+  // A support's edges (ADR-105) and a line load's (M21.3) are drawn wide in the selection colour;
+  // setMesh clears them again.
+  const edges = new Set(figure.kind === "support" ? supportEdges(figure.support) : loadEdges(figure.load));
   if (edges.size > 0) {
     view.setEdges((model.topology.edges ?? []).filter((e) => edges.has(e.tag)));
     view.setEdgeSelection(edges);

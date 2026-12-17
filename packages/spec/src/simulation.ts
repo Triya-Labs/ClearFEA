@@ -178,9 +178,17 @@ export function supportEdges(support: Support): readonly number[] {
   return (support.type === "fixed" || support.type === "displacement" ? support.edges : undefined) ?? [];
 }
 
-/** True when a support of the setup holds an edge, which needs a mesh that keeps its edges (ADR-105). */
-export function holdsEdges(spec: Pick<SimulationSpec, "supports">): boolean {
-  return spec.supports.some((s) => supportEdges(s).length > 0);
+/** The edges a load acts on: a line load's (M21.3, ADR-296), else none. */
+export function loadEdges(load: Load): readonly number[] {
+  return load.type === "line" ? load.edges : [];
+}
+
+/**
+ * True when a support of the setup holds an edge (ADR-105) or a line load acts on one (M21.3,
+ * ADR-296), which needs a mesh that keeps its edges.
+ */
+export function holdsEdges(spec: Pick<SimulationSpec, "supports" | "loads">): boolean {
+  return spec.supports.some((s) => supportEdges(s).length > 0) || spec.loads.some((l) => loadEdges(l).length > 0);
 }
 
 /**
@@ -269,6 +277,9 @@ export const loadKinds = {
   force: "Force",
   remote: "Remote load",
   hydrostatic: "Hydrostatic pressure",
+  pressure_formula: "Pressure by formula",
+  bearing: "Bearing load",
+  line: "Line load",
   gravity: "Gravity",
   centrifugal: "Centrifugal load",
   temperature: "Temperature change",
@@ -287,7 +298,17 @@ export const analysisKinds = {
   modal: "Modal",
 } as const;
 
-const structuralLoads = ["pressure", "force", "remote", "hydrostatic", "gravity", "centrifugal"] as const;
+const structuralLoads = [
+  "pressure",
+  "force",
+  "remote",
+  "hydrostatic",
+  "pressure_formula",
+  "bearing",
+  "line",
+  "gravity",
+  "centrifugal",
+] as const;
 const thermalLoads = ["fixed_temperature", "heat_flux", "convection", "radiation", "heat_generation"] as const;
 
 /**
@@ -624,6 +645,8 @@ export function loadHasFaces(load: Load): load is Extract<Load, { faces: number[
     load.type === "force" ||
     load.type === "remote" ||
     load.type === "hydrostatic" ||
+    load.type === "pressure_formula" ||
+    load.type === "bearing" ||
     load.type === "fixed_temperature" ||
     load.type === "heat_flux" ||
     load.type === "convection" ||
@@ -690,6 +713,7 @@ const kindNames = {
   pressure: "a pressure",
   force: "a force",
   moment: "a moment",
+  forcePerLength: "a force per length",
   density: "a density",
   acceleration: "an acceleration",
   angularVelocity: "an angular velocity",
@@ -974,6 +998,15 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
       if (displacementAxes.every((axis) => load.gravity[axis]?.value === 0)) {
         add(load.id, `The gravity of load "${load.name}" is zero, so the fluid has no depth. Enter it, for example z = -1 g.`);
       }
+    } else if (load.type === "pressure_formula") {
+      // Its text is checked before a run (preRunProblems), as the temperature formula's is.
+      add(load.id, unitNameProblem(load.formula.lengthUnit, "length", `The length unit of the formula of load "${load.name}"`));
+      add(load.id, unitNameProblem(load.formula.unit, "pressure", `The unit of the formula of load "${load.name}"`));
+    } else if (load.type === "bearing" || load.type === "line") {
+      const kind = load.type === "bearing" ? "force" : "forcePerLength";
+      for (const axis of displacementAxes) {
+        add(load.id, unitProblem(load[axis], kind, `The ${axis} component of load "${load.name}"`, false));
+      }
     } else if (load.type === "temperature") {
       add(load.id, unitProblem(load.change, "temperatureDifference", `The temperature change of load "${load.name}"`, false));
       // One uniform temperature field per setup (ADR-044).
@@ -1127,14 +1160,19 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     }
     if (holdsEdges(spec)) {
       const edges = new Set((topology.edges ?? []).map((e) => e.tag));
-      for (const support of spec.supports) {
-        const unknown = supportEdges(support).filter((tag) => !edges.has(tag));
+      const edgeItems = [
+        ...spec.supports.map((s) => ({ id: s.id, edges: supportEdges(s), label: `Support "${s.name}"`, verb: "hold" })),
+        // A line load's edges (M21.3, ADR-296).
+        ...spec.loads.map((l) => ({ id: l.id, edges: loadEdges(l), label: `Load "${l.name}"`, verb: "load" })),
+      ];
+      for (const item of edgeItems) {
+        const unknown = item.edges.filter((tag) => !edges.has(tag));
         if (unknown.length === 0) continue;
         add(
-          support.id,
+          item.id,
           topology.edges === undefined
-            ? `Support "${support.name}" uses edges, but this geometry was imported before edges could be picked. Upload the STEP file again to hold its edges.`
-            : `Support "${support.name}" uses edge ${listTags(unknown)}, which the geometry does not have.`,
+            ? `${item.label} uses edges, but this geometry was imported before edges could be picked. Upload the STEP file again to ${item.verb} its edges.`
+            : `${item.label} uses edge ${listTags(unknown)}, which the geometry does not have.`,
         );
       }
     }

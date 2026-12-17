@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case value)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 29000, "unit": "ksi" },
+      "poissonsRatio": 0.3
+    }
+  ],
+  "coordinateSystems": [
+    {
+      "id": "down",
+      "type": "cartesian",
+      "name": "x down, y along the bar",
+      "origin": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 0, "unit": "in" }, "z": { "value": 0, "unit": "mm" } },
+      "xDirection": { "x": 0, "y": -2, "z": 0 },
+      "xyDirection": { "x": 3, "y": 1, "z": 0 }
+    }
+  ],
+  "supports": [{ "id": "clamp", "type": "fixed", "name": "Clamped end", "faces": ["clamped-end"] }],
+  "loads": [
+    {
+      "id": "edge-load",
+      "type": "line",
+      "name": "Load along the end's top edge",
+      "edges": ["end-top"],
+      "x": { "value": 500, "unit": "lbf/in" },
+      "y": { "value": 0, "unit": "N/mm" },
+      "z": { "value": 0, "unit": "kN/m" },
+      "coordinateSystem": "down"
+    }
+  ],
+  "mesh": { "size": { "value": 5, "unit": "mm" } }
+}

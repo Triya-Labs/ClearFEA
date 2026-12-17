@@ -25,6 +25,7 @@ from ..spec.report_schema import (
 )
 from ..spec.simulation_schema import (
     BalanceCheck,
+    BearingLoad,
     CentrifugalLoad,
     ConvectionLoad,
     CylindricalSupport,
@@ -36,11 +37,13 @@ from ..spec.simulation_schema import (
     HeatGenerationLoad,
     HydrostaticLoad,
     IsotropicMaterial,
+    LineLoad,
     MeshBody,
     MeshQuality,
     MeshRepairRecord,
     NodeValue,
     PrescribedDisplacement,
+    PressureFormulaLoad,
     PressureLoad,
     PropertyTable,
     Quantity,
@@ -292,6 +295,9 @@ class _Builder:
                 Table("Bodies", ["Body", "Tag", "Material", "Faces"], body_rows, [2, 1, 2, 1])
             )
         kinds = _kinds_used(self.spec.analysis)
+        if any(isinstance(load, LineLoad) for load in self.spec.loads):
+            # A line load's force per length (M21.3, ADR-296), listed only where one is set up.
+            kinds.insert(kinds.index("moment") + 1, "forcePerLength")
         blocks.append(Paragraph(f"Every value in this report is in the {self.units.name} system:"))
         blocks.append(
             Table(
@@ -725,9 +731,7 @@ class _Builder:
                 rows.append(["Faces", self.faces(support.faces)])
             if edges:
                 # A support on edges (ADR-105).
-                count = "1 edge" if len(edges) == 1 else f"{len(edges)} edges"
-                tags = ", ".join(map(str, edges))
-                rows.append(["Edges", f"{count} (tag{'s' if len(edges) != 1 else ''} {tags})"])
+                rows.append(["Edges", _edges(edges)])
             rows += self.axes_rows(support)
             rows += self.support_rows(support)
             blocks.append(Table(support.name, ["Item", "Value"], rows, [1, 2]))
@@ -738,6 +742,8 @@ class _Builder:
             faces = getattr(load, "faces", None)
             if faces is not None:
                 rows.append(["Faces", self.faces(faces)])
+            if isinstance(load, LineLoad):
+                rows.append(["Edges", _edges(load.edges)])
             rows += self.axes_rows(load)
             rows += self.load_rows(load)
             blocks.append(Table(load.name, ["Item", "Value"], rows, [1, 2]))
@@ -833,6 +839,29 @@ class _Builder:
                 ["Reference point", self.components([p.x, p.y, p.z], "length")],
                 ["Force", self.components([f.x, f.y, f.z], "force")],
                 ["Moment about the point", self.components([m.x, m.y, m.z], "moment")],
+            ]
+        if isinstance(load, PressureFormulaLoad):
+            # Pressure by formula, bearing and line loads (M21.3, ADR-296).
+            f = load.formula
+            return [
+                [
+                    "Pressure",
+                    f"p(x, y, z) = {' '.join(f.expression.split())} ({f.unit}; x, y and z in "
+                    f"{f.length_unit}, global axes), positive towards the body",
+                ]
+            ]
+        if isinstance(load, BearingLoad):
+            return [
+                ["Total force", self.components([load.x, load.y, load.z], "force")],
+                [
+                    "Spread",
+                    "p0 cos θ normal to the faces on the half the force pushes on, none on the "
+                    "other half; axis found from the mesh",
+                ],
+            ]
+        if isinstance(load, LineLoad):
+            return [
+                ["Force per length", self.components([load.x, load.y, load.z], "forcePerLength")]
             ]
         if isinstance(load, HydrostaticLoad):
             g, s = load.gravity, load.free_surface
@@ -1534,6 +1563,7 @@ _KIND_NAMES: dict[str, str] = {
     "length": "Length",
     "force": "Force",
     "moment": "Moment",
+    "forcePerLength": "Force per length",
     "pressure": "Pressure and stress",
     "density": "Density",
     "acceleration": "Acceleration",
@@ -1559,6 +1589,12 @@ _THERMAL = [
     "heatGeneration",
     "heatFlow",
 ]
+
+
+def _edges(edges: list[int]) -> str:
+    """Edges by tag, as a support on edges and a line load name them: "2 edges (tags 3, 4)"."""
+    count = "1 edge" if len(edges) == 1 else f"{len(edges)} edges"
+    return f"{count} (tag{'s' if len(edges) != 1 else ''} {', '.join(map(str, edges))})"
 
 
 def _temperature_source(spec: SimulationSpec) -> str:

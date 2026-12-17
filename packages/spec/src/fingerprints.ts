@@ -7,7 +7,7 @@
 // saved, so both hold the same table.
 
 import type { EntityFingerprint, SimulationSpec, SpecFingerprints } from "./generated";
-import { namedMeshes, supportEdges } from "./simulation";
+import { loadEdges, namedMeshes, supportEdges } from "./simulation";
 
 type Point = readonly number[];
 interface Printed {
@@ -42,6 +42,7 @@ export function specReferences(spec: SimulationSpec): SpecReferences {
   for (const load of spec.loads) {
     if ("faces" in load) for (const tag of load.faces) faces.add(tag);
     if ("bodies" in load) for (const tag of load.bodies) bodies.add(tag);
+    for (const tag of loadEdges(load)) edges.add(tag);
   }
   for (const bond of spec.bonds ?? []) for (const tag of bond.faces) faces.add(tag);
   // Saved selections (M20.10d, ADR-231) are re-mapped as assignments are.

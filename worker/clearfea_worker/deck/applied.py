@@ -3,10 +3,11 @@
 
 Physics-critical. CalculiX's RF at a held node is the reaction plus the load applied at that
 node (manual section 6.11.5), so the result reader subtracts the loads this module computes:
-forces on faces, remote loads and hydrostatic pressures exactly as the deck writes them
-(*CLOAD), and uniform pressures (loads/pressure.py) and gravity and centrifugal loads
-(loads/body.py) the way CalculiX integrates them. The same nodal loads, added up over the
-whole mesh, give each load's total force and moment for the balance check (M3.2, ADR-051).
+forces on faces, remote loads, hydrostatic pressures, pressures by formula, bearing loads and
+line loads (M21.3) exactly as the deck writes them (*CLOAD), and uniform pressures
+(loads/pressure.py) and gravity and centrifugal loads (loads/body.py) the way CalculiX
+integrates them. The same nodal loads, added up over the whole mesh, give each load's total
+force and moment for the balance check (M3.2, ADR-051).
 """
 
 from collections.abc import Iterable
@@ -14,10 +15,13 @@ from dataclasses import dataclass
 
 from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
+    BearingLoad,
     CentrifugalLoad,
     ForceLoad,
     GravityLoad,
     HydrostaticLoad,
+    LineLoad,
+    PressureFormulaLoad,
     PressureLoad,
     RemoteLoad,
     SimulationSpec,
@@ -28,6 +32,7 @@ from .elements import full_integration
 from .linalg import Vector, cross, norm
 from .loads import (
     BodyLoad,
+    bearing_nodal_loads,
     body_load,
     body_load_resultant,
     body_nodal_forces,
@@ -35,7 +40,9 @@ from .loads import (
     element_face_pressures,
     force_nodal_loads,
     hydrostatic_nodal_loads,
+    line_nodal_loads,
     pressure_faces,
+    pressure_formula_nodal_loads,
     pressure_nodal_loads,
     remote_nodal_loads,
 )
@@ -45,18 +52,31 @@ from .loads.body import gravity_vector, rotation
 ROUNDING = 1e-12
 
 
+def nodal_loads(spec: SimulationSpec, mesh: VolumeMesh, load: object) -> dict[int, Vector] | None:
+    """The nodal forces (N) the deck writes for ``load`` as *CLOAD, or None for a load it writes
+    otherwise (a uniform pressure, a body load) or that applies no force."""
+    if isinstance(load, ForceLoad):
+        return force_nodal_loads(mesh, load, item_axes(spec, load))
+    if isinstance(load, RemoteLoad):
+        return remote_nodal_loads(mesh, load, item_axes(spec, load))
+    if isinstance(load, HydrostaticLoad):
+        return hydrostatic_nodal_loads(mesh, load)
+    if isinstance(load, PressureFormulaLoad):
+        return pressure_formula_nodal_loads(mesh, load)
+    if isinstance(load, BearingLoad):
+        return bearing_nodal_loads(mesh, load, item_axes(spec, load)).loads
+    if isinstance(load, LineLoad):
+        return line_nodal_loads(mesh, load, item_axes(spec, load))
+    return None
+
+
 def force_loads(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, Vector]:
-    """The *CLOAD of every node with a force on it, all force, remote and hydrostatic loads
-    added up, in node order."""
+    """The *CLOAD of every node with a force on it, all force, remote, hydrostatic, pressure by
+    formula, bearing and line loads added up, in node order."""
     total: dict[int, list[float]] = {}
     for load in spec.loads:
-        if isinstance(load, ForceLoad):
-            nodal = force_nodal_loads(mesh, load, item_axes(spec, load))
-        elif isinstance(load, RemoteLoad):
-            nodal = remote_nodal_loads(mesh, load, item_axes(spec, load))
-        elif isinstance(load, HydrostaticLoad):
-            nodal = hydrostatic_nodal_loads(mesh, load)
-        else:
+        nodal = nodal_loads(spec, mesh, load)
+        if nodal is None:
             continue
         for node, f in nodal.items():
             t = total.setdefault(node, [0.0, 0.0, 0.0])
@@ -138,14 +158,8 @@ def load_resultants(spec: SimulationSpec, mesh: VolumeMesh) -> list[Resultant]:
             for key in pressure_faces(mesh, load.faces):
                 pressures[key] = pressures.get(key, 0.0) + value
             out.append(_nodal_resultant(mesh, pressure_nodal_loads(mesh, pressures, full)))
-        elif isinstance(load, ForceLoad):
-            nodal = force_nodal_loads(mesh, load, item_axes(spec, load))
+        elif (nodal := nodal_loads(spec, mesh, load)) is not None:
             out.append(_nodal_resultant(mesh, nodal))
-        elif isinstance(load, RemoteLoad):
-            nodal = remote_nodal_loads(mesh, load, item_axes(spec, load))
-            out.append(_nodal_resultant(mesh, nodal))
-        elif isinstance(load, HydrostaticLoad):
-            out.append(_nodal_resultant(mesh, hydrostatic_nodal_loads(mesh, load)))
         elif isinstance(load, (GravityLoad, CentrifugalLoad)):
             if isinstance(load, GravityLoad):
                 field = BodyLoad(gravity_vector(load, item_axes(spec, load)))

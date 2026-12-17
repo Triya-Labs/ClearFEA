@@ -525,6 +525,66 @@ def test_applied_load_adds_a_hydrostatic_pressure_on_the_wet_part_only() -> None
     assert gross == pytest.approx(across + up, rel=1e-12)
 
 
+def test_applied_load_integrates_a_pressure_by_formula_over_its_faces() -> None:
+    # The hydrostatic case above as a formula (M21.3, ADR-296): rho g = 9.80665 kPa per metre.
+    # The bottom's pressure is linear, so the rule is exact there; the side's kink at z = 0.06
+    # m cuts its two triangles and is followed down to 1/512 of their sides (7e-8 off).
+    surface = box_surface((0, 0, 0), (0.1, 0.1, 0.1))
+    formula = {"expression": "max(0, 9.80665 * (0.06 - z))", "lengthUnit": "m", "unit": "kPa"}
+    spec = body_spec([{"type": "pressure_formula", "faces": [1, 5], "formula": formula}])
+    total, gross = applied_load(spec, surface)
+    g = 9.80665
+    across, up = 1000 * g * 0.06**2 / 2 * 0.1, 1000 * g * 0.06 * 0.1 * 0.1
+    assert total[2] == pytest.approx(up, rel=1e-12)
+    assert total[0] == pytest.approx(across, rel=1e-6)
+    assert total[1] == pytest.approx(0, abs=1e-12)
+    assert gross == pytest.approx(across + up, rel=1e-6)
+
+
+def test_a_smooth_pressure_by_formula_is_integrated_closely() -> None:
+    # On the x = 0.1 m face, facing +x: exp(10 z) + y^3 kPa over y and z from 0 to 0.1 m.
+    surface = box_surface((0, 0, 0), (0.1, 0.1, 0.1))
+    formula = {"expression": "exp(10 * z) + y^3", "lengthUnit": "m", "unit": "kPa"}
+    spec = body_spec([{"type": "pressure_formula", "faces": [2], "formula": formula}])
+    total, _ = applied_load(spec, surface)
+    exact = 1000 * (0.1 * (math.e - 1) / 10 + 0.1 * 0.1**4 / 4)
+    assert total == pytest.approx([-exact, 0, 0], rel=1e-8, abs=1e-12)
+
+
+def test_applied_load_adds_a_bearing_loads_force_in_its_axes() -> None:
+    surface = box_surface((0, 0, 0), (0.1, 0.1, 0.1))
+    spec = body_spec(
+        [
+            {
+                "type": "bearing",
+                "faces": [1],
+                "x": {"value": 3, "unit": "kN"},
+                "y": {"value": 0, "unit": "N"},
+                "z": {"value": -4, "unit": "kN"},
+            }
+        ]
+    )
+    total, gross = applied_load(spec, surface)
+    assert total == pytest.approx([3000, 0, -4000], rel=1e-12)
+    assert gross == pytest.approx(5000, rel=1e-12)
+
+
+def test_applied_load_adds_a_line_load_times_its_edges_length() -> None:
+    surface = box_surface((0, 0, 0), (0.1, 0.1, 0.1))
+    load = {
+        "type": "line",
+        "edges": [2, 5],
+        "x": {"value": 0, "unit": "N/mm"},
+        "y": {"value": -3, "unit": "N/mm"},
+        "z": {"value": 4, "unit": "N/mm"},
+    }
+    total, gross = applied_load(body_spec([load]), surface, {2: 0.1, 5: 0.05, 9: 1.0})
+    assert total == pytest.approx([0, -3000 * 0.15, 4000 * 0.15], rel=1e-12)
+    assert gross == pytest.approx(5000 * 0.15, rel=1e-12)
+    with pytest.raises(CaseError, match="edge lengths"):
+        applied_load(body_spec([load]), surface)
+
+
 def test_distance_integral_about_an_axis_through_a_square_section() -> None:
     # A 2 x 2 square about its own axis, height 1: (4/3)(sqrt 2 + ln(1 + sqrt 2)) for a = 1.
     # The coarse box surface only gets near it with finer triangles, so check the far case
@@ -618,6 +678,84 @@ def test_v02_references_are_timoshenko_beam_values() -> None:
     for name in ("Bending stress on top at mid-length", "Bending stress underneath at mid-length"):
         assert checks[name].reference == pytest.approx(stress, rel=1e-6)
     assert checks["Clamp carries the end load"].reference == pytest.approx(load, rel=1e-12)
+
+
+def test_v49_is_v05_with_the_water_as_a_formula() -> None:
+    # M21.3, ADR-296: the same strip, support, mesh and checks as V-05; only the load differs.
+    v05, v49 = load_case(CASES / "V-05-tank-wall"), load_case(CASES / "V-49-wall-by-formula")
+    assert v49.faces == v05.faces and v49.mesh == v05.mesh
+    assert [(c.name, c.quantity, c.reference, c.tolerance) for c in v49.checks] == [
+        (c.name, c.quantity, c.reference, c.tolerance) for c in v05.checks
+    ]
+    assert v49.spec["supports"] == v05.spec["supports"]
+    assert v49.spec["materials"] == v05.spec["materials"]
+    [load] = v49.spec["loads"]
+    assert load["type"] == "pressure_formula" and load["faces"] == ["wet"]
+    # rho g (H - z) in kPa with z in cm: 1000 kg/m3 x 9.80665 m/s2 = 0.0980665 kPa per cm.
+    formula = load["formula"]
+    assert (formula["lengthUnit"], formula["unit"]) == ("cm", "kPa")
+    rho_g = 1000 * 9.80665 * to_si(1, "cm", "length") / to_si(1, "kPa", "pressure")
+    assert formula["expression"] == f"max(0, {rho_g:.7f} * (40 - z))"
+
+
+def test_v50_references_are_a_quarter_of_p0_cos_theta_each() -> None:
+    case = load_case(CASES / "V-50-bearing-load-lugs")
+    [load] = case.spec["loads"]
+    assert load["type"] == "bearing" and load["x"] == {"value": -1, "unit": "kN"}
+    p, a, t = 1000.0, 0.010, 0.010
+    p0 = 2 * p / (math.pi * a * t)
+    # One quarter of the loaded half: along -x and away from the axis, by quadrature here.
+    n = 20000
+    along = sum(math.cos((k + 0.5) * math.pi / 2 / n) ** 2 for k in range(n)) * math.pi / 2 / n
+    across = sum(
+        math.cos((k + 0.5) * math.pi / 2 / n) * math.sin((k + 0.5) * math.pi / 2 / n)
+        for k in range(n)
+    ) * (math.pi / 2 / n)
+    along, across = p0 * a * t * along, p0 * a * t * across
+    assert along == pytest.approx(p / 2, rel=1e-8) and across == pytest.approx(
+        p / math.pi, rel=1e-8
+    )
+    checks = by_name(case)
+    for lug, side in (("Upper", 1), ("Lower", -1)):
+        held = f"{lug.lower()}-held"
+        rows = {(c.quantity, c.support): c.reference for c in checks.values() if c.support}
+        assert rows[("reaction.x", held)] == pytest.approx(along, rel=1e-6)
+        assert rows[("reaction.y", held)] == pytest.approx(-side * across, rel=1e-6)
+        # The quarter's force acts through the axis (30, 20) mm; the held end's centroid is at
+        # (200, 20 + 10 side) mm. Reaction moment = -(r x F).z.
+        rx, ry = 0.030 - 0.200, 0.020 - (0.020 + 0.010 * side)
+        fx, fy = -along, side * across
+        assert rows[("moment.z", held)] == pytest.approx(-(rx * fy - ry * fx), rel=1e-6)
+    # Bending at x = 120 mm, statics of the part holding the hole: N = P/2, M about (120, 30).
+    depth, thick = 0.020, 0.010
+    moment = 0.090 * across + 0.010 * along
+    stress = along / (depth * thick) - moment * (depth / 2) / (thick * depth**3 / 12)
+    for name in (
+        "Bending stress on the upper lug's outside at x = 120 mm",
+        "Bending stress on the lower lug's outside at x = 120 mm",
+    ):
+        assert checks[name].reference == pytest.approx(stress, rel=1e-5)
+
+
+def test_v51_references_are_the_line_loads_total_at_the_end() -> None:
+    case = load_case(CASES / "V-51-line-load-cantilever")
+    inch, lbf = 0.0254, 4.4482216152605
+    [load] = case.spec["loads"]
+    assert load["type"] == "line" and load["x"] == {"value": 500, "unit": "lbf/in"}
+    # Boxes are read into metres.
+    assert case.edges["end-top"].lo == pytest.approx([10 * inch, inch, 0])
+    assert case.edges["end-top"].hi == pytest.approx([10 * inch, inch, inch])
+    # The coordinate system's x is global -y.
+    total = to_si(500, "lbf/in", "forcePerLength") * 1 * inch
+    assert total == pytest.approx(500 * lbf, rel=1e-12)
+    side, length = 1 * inch, 10 * inch
+    stress = total * (length / 2) * (side / 2) / (side**4 / 12)
+    checks = by_name(case)
+    for name in ("Bending stress on top at mid-length", "Bending stress underneath at mid-length"):
+        assert checks[name].reference == pytest.approx(stress, rel=1e-6)
+    assert checks["Clamp carries the line load's 500 lbf"].reference == pytest.approx(
+        total, rel=1e-12
+    )
 
 
 def test_v10_references_are_a_column_under_its_weight() -> None:

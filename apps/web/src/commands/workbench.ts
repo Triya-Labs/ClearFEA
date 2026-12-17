@@ -163,6 +163,9 @@ export const LOAD_ICONS: Record<LoadType, LucideIcon> = {
   force: ArrowDown,
   remote: Move3d,
   hydrostatic: Droplets,
+  pressure_formula: Sigma,
+  bearing: CircleDot,
+  line: MoveHorizontal,
   gravity: Weight,
   centrifugal: RotateCw,
   temperature: Thermometer,
@@ -190,6 +193,9 @@ const LOAD_NAMES: Record<LoadType, string> = {
   pressure: "Pressure",
   remote: "Remote force and moment",
   hydrostatic: "Hydrostatic pressure",
+  pressure_formula: "Pressure by formula",
+  bearing: "Bearing load",
+  line: "Line load",
   gravity: "Gravity",
   centrifugal: "Rotational velocity",
   temperature: "Thermal condition",
@@ -209,6 +215,9 @@ const LOAD_GROUPS: Record<LoadType, "Structural" | "Body" | "Thermal"> = {
   force: "Structural",
   remote: "Structural",
   hydrostatic: "Structural",
+  pressure_formula: "Structural",
+  bearing: "Structural",
+  line: "Structural",
   gravity: "Body",
   centrifugal: "Body",
   temperature: "Body",
@@ -219,11 +228,21 @@ const LOAD_GROUPS: Record<LoadType, "Structural" | "Body" | "Thermal"> = {
   heat_generation: "Thermal",
 };
 
-const LOAD_LEVELS: Partial<Record<LoadType, Level>> = { remote: 2, hydrostatic: 2, centrifugal: 2, radiation: 2, heat_generation: 2 };
+const LOAD_LEVELS: Partial<Record<LoadType, Level>> = {
+  remote: 2,
+  hydrostatic: 2,
+  pressure_formula: 2,
+  bearing: 2,
+  line: 2,
+  centrifugal: 2,
+  radiation: 2,
+  heat_generation: 2,
+};
 
 /** What a load is put on, as its tooltip ends. */
 function loadTarget(type: LoadType): string {
   if (type === "gravity" || type === "centrifugal" || type === "temperature") return " on every body";
+  if (type === "line") return " along the edges selected in the viewer";
   return type === "heat_generation" ? " in the bodies you tick" : " on the faces selected in the viewer";
 }
 
@@ -907,7 +926,6 @@ const PREPARE: readonly WorkbenchCommand[] = [
 const MATERIALS = at("model", "Materials", "Materials");
 const CONTACT = at("model", "Connections", "Contact");
 const SUPPORTS = at("model", "Supports", "Structural");
-const LOADS_STRUCTURAL = at("model", "Loads", "Structural");
 const LOADS_BODY = at("model", "Loads", "Body");
 const LOADS_THERMAL = at("model", "Loads", "Thermal");
 const LOADS_CASES = at("model", "Loads", "Cases");
@@ -948,9 +966,10 @@ const MODEL: readonly WorkbenchCommand[] = [
   load("pressure"),
   load("remote"),
   load("hydrostatic"),
-  notYet(LOADS_STRUCTURAL, { id: "loads.bearing", name: "Bearing load", icon: CircleDot, level: 2, cut: 3, state: withLoad("force") }),
-  notYet(LOADS_STRUCTURAL, { id: "loads.line", name: "Line load", icon: MoveHorizontal, level: 2, cut: 3, state: withLoad("force") }),
-  notYet(LOADS_STRUCTURAL, { id: "loads.formula", name: "Pressure by formula", icon: Sigma, level: 2, cut: 3, state: withLoad("pressure") }),
+  // M21.3 (ADR-296).
+  load("bearing"),
+  load("line"),
+  load("pressure_formula"),
   load("gravity"),
   notYet(LOADS_BODY, { id: "loads.acceleration", name: "Acceleration", icon: Gauge, level: 2, state: withLoad("gravity") }),
   load("centrifugal"),
