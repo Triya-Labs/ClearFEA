@@ -46,7 +46,9 @@ less) and under PaStiX's element limit as hexahedra count against it (M20.50). C
 hexahedra, 290 quads on its end ring (two through the wall, the circle's divisions held to the
 wall's element size) in 13 layers along its 400 mm. Every check is met on all four runs: 49 of
 49 at the coarse tier (the run also held V-39, whose shared faces go through the same code that
-applies the split steps), 35 of 35 at the full.
+applies the split steps), 35 of 35 at the full. The coarse tier was run again on the branch with
+`main` c41a7c5 merged in (the checks before a run of M21.8 among it): 49 of 49, every value the
+same.
 
 ## Compared with tet10 and the hand values
 
@@ -84,7 +86,7 @@ swept) at 20 mm, where the element size alone would put one hexahedron through t
 
 Two through the wall holds: one is too few where the stress varies through a thick wall (V-33's
 Lamé stresses, the hoop stress falling from 26 MPa at the bore to 16 MPa at the outside, come
-out 3.5 to 8.7 % short and fail its 3 % tolerances), while on the nozzle's thin shell, a membrane state, one and two read the
-same. Three halves V-33's error again but triples the nozzle's hexahedra (the circle's divisions
+out 3.5 to 8.7 % short and fail its 3 % tolerances), while on the nozzle's thin shell, a
+membrane state, one and two read the same. Three halves V-33's error again but triples the nozzle's hexahedra (the circle's divisions
 follow the wall's element size) and takes the mesh past PaStiX's limit. The default stays 2, now
 measured, and SPEC 21.1 item 14 is answered by this table.
