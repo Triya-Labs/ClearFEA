@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-52: an L-bracket with a hole through each leg, held at the top of its upright and loaded down
+# on the end of its base, meshed through block decomposition with 20-node hexahedra written as
+# C3D20R (SPEC 19.5's Blocks case; M20.8c, ADR-309). Its references are the same model's, meshed
+# with 10-node tetrahedra and refined until it settles (reference.md).
+id: V-52
+title: L-bracket in blocks against tetrahedra
+analysis: linear_static
+features: [blocks, swept hexahedra, fixed support, force]
+geometry:
+  unit: mm # declared in the STEP file and confirmed after upload
+# Each face by its bounding box, in the geometry's unit (geometry.py): the base runs along x to
+# 100 mm, the upright up z to 150 mm, both 50 mm wide in y and 10 mm thick.
+faces:
+  upright-top: { min: [0, 0, 150], max: [10, 50, 150] }
+  upright-outer: { min: [0, 0, 0], max: [0, 50, 150] }
+  upright-inner: { min: [10, 0, 10], max: [10, 50, 150] }
+  base-end: { min: [100, 0, 0], max: [100, 50, 10] }
+# The mesh's method is automatic (spec.json): no direction sweeps the body whole, and one plane
+# cut at the inner corner leaves the base and the upright, each swept along its own axis on the
+# lattice they share. The harness checks that body 1 got hexahedra, and that every face of every
+# element is used by two elements or lies on a face of the model (conformal).
+mesh:
+  coarse: { value: 5, unit: mm }
+  full: { value: 2.5, unit: mm }
+  hexahedra: [1]
+  conformal: true
+# References: the same model meshed with 10-node tetrahedra at 1.5 mm, the finest of the five meshes
+# of its convergence study (reference.md). Tolerances: the tetrahedral model's own band, how far it
+# is from that reference at the tier's size, 0.49 % at 5 mm and 0.14 % at 2.5 mm for the
+# deflection; its stresses move by under 0.02 % over the study, and their tolerance is 0.1 %.
+checks:
+  - name: The held top carries the load
+    quantity: reaction.z
+    support: held
+    reference: { value: 1000, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Deflection of the end of the base (mean over the end face)
+    quantity: displacement.z
+    face: base-end
+    reference: { value: -1.8922, unit: mm }
+    tolerance: { coarse: 0.005, full: 0.0015 }
+  - name: Bending stress σzz on the outside of the upright, 30 to 70 mm up
+    quantity: stress.zz
+    face: upright-outer
+    box: { min: [0, 0, 30], max: [0, 50, 70] }
+    reference: { value: -112.03, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Bending stress σzz on the inside of the upright, 30 to 70 mm up
+    quantity: stress.zz
+    face: upright-inner
+    box: { min: [10, 0, 30], max: [10, 50, 70] }
+    reference: { value: 116.01, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }

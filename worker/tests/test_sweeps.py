@@ -854,11 +854,14 @@ def test_a_section_with_fewer_quads_across_than_asked_is_swept_and_says_so(tmp_p
     assert body.sweep.kind == "stacked"
 
 
-def test_the_elements_beside_the_holes_of_a_bracket_in_blocks_are_not_thin(tmp_path: Path) -> None:
-    # Corpus H03 at a new simulation's defaults: the holes' cells take the lattice's lines, and
-    # with the engine's single ring their elements were ten times as deep as long round the hole
-    # (aspect ratio 10.2, warned on 4 hexahedra) where tetrahedra came out clean.
-    step, topology = _imported(CORPUS / "H" / "H03_l_bracket_holes_both_legs.step", tmp_path)
+@pytest.mark.parametrize("part", ["H03_l_bracket_holes_both_legs", "H04_t_bracket"])
+def test_the_elements_beside_the_holes_of_a_bracket_in_blocks_are_not_thin(
+    part: str, tmp_path: Path
+) -> None:
+    # Corpus H03 and H04 at a new simulation's defaults: the holes' cells take the lattice's
+    # lines, and with the engine's single ring their elements were ten times as deep as long round
+    # the hole (aspect ratio 10.2, warned on 4 and 8 hexahedra) where tetrahedra came out clean.
+    step, topology = _imported(CORPUS / "H" / f"{part}.step", tmp_path)
     made = meshing.mesh_preparation(
         step,
         topology,
@@ -874,6 +877,7 @@ def test_the_elements_beside_the_holes_of_a_bracket_in_blocks_are_not_thin(tmp_p
     assert body.element == "C3D20" and body.sweep is not None and body.sweep.kind == "blocks"
     quality = made.result.quality
     assert quality.gate.verdict == "pass", [r for r in quality.gate.rules if r.count]
+    assert body.warned_elements == 0
 
 
 @pytest.fixture(scope="module")
