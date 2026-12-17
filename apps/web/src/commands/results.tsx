@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import type { Deformation, ResultPanel } from "../layout/Viewer";
 import { type ExportKind, exportsOf } from "../setup/RunExport";
-import { ComponentsField, DEFORMATIONS, MODE_DEFORMATIONS, offersComponents, QUANTITY_GROUPS } from "../setup/RunPanel";
+import { ComponentsField, DEFORMATIONS, MODE_DEFORMATIONS, offersComponents, QUANTITY_GROUPS, ResultSetField } from "../setup/RunPanel";
 import {
   COLOUR_MAPS,
   componentName,
@@ -180,22 +180,26 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
           </select>
         </label>
       ) : (
-        <label className="ribbon-field">
-          <span>Quantity</span>
-          <select value={choice.quantity} onChange={(event) => onChange({ quantity: event.target.value as Quantity })}>
-            {QUANTITY_GROUPS.filter((group) => runQuantities(run).some((q) => QUANTITIES[q].group === group)).map((group) => (
-              <optgroup key={group} label={group}>
-                {runQuantities(run)
-                  .filter((q) => QUANTITIES[q].group === group)
-                  .map((q) => (
-                    <option key={q} value={q}>
-                      {componentName(q, choice.components?.kind ?? null)}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+        <>
+          {/* A run of load cases (M21.4, ADR-317) chooses the load case or combination first. */}
+          {run.result != null && <ResultSetField ribbon result={run.result} set={choice.set} onChange={(set) => onChange({ set })} />}
+          <label className="ribbon-field">
+            <span>Quantity</span>
+            <select value={choice.quantity} onChange={(event) => onChange({ quantity: event.target.value as Quantity })}>
+              {QUANTITY_GROUPS.filter((group) => runQuantities(run).some((q) => QUANTITIES[q].group === group)).map((group) => (
+                <optgroup key={group} label={group}>
+                  {runQuantities(run)
+                    .filter((q) => QUANTITIES[q].group === group)
+                    .map((q) => (
+                      <option key={q} value={q}>
+                        {componentName(q, choice.components?.kind ?? null)}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        </>
       ),
   }),
   list({

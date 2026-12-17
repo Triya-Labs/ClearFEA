@@ -53,6 +53,7 @@ import {
   History,
   Layers,
   Link2,
+  ListOrdered,
   type LucideIcon,
   Palette,
   Play,
@@ -75,10 +76,12 @@ import { controlsOf, type MeshControl } from "../setup/meshControls";
 import {
   bodyItem,
   type ItemStatus,
+  LOAD_CASES_NAME,
   type Mark,
   runStatus,
   SUPPRESSED_STATUS,
   showsCoordinateSystems,
+  showsLoadCases,
   type TreeNodeId,
   treeNodes,
   worst,
@@ -680,12 +683,15 @@ function OpenSimulation({
       case "supports":
       case "loads": {
         const items = id === "supports" ? spec.supports : spec.loads;
+        // Load cases and combinations (M21.4) follow the loads they group.
+        const cases = id === "loads" && showsLoadCases(spec);
         return (
-          items.length > 0 && (
+          (items.length > 0 || cases) && (
             <ul className="tree">
               {items.map((item) => (
                 <li key={item.id}>{row(item.id, item.name, icon(id, item.type), 1)}</li>
               ))}
+              {cases && <li>{row("loadCases", LOAD_CASES_NAME, ListOrdered, 1)}</li>}
             </ul>
           )
         );

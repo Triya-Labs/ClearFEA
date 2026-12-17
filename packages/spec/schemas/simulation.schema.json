@@ -1119,6 +1119,38 @@
         "upper": { "$ref": "#/$defs/OptionalQuantity" }
       }
     },
+    "LoadCase": {
+      "description": "A load case of a linear static analysis (SPEC 9.1; M21.4, ADR-317): the loads it applies, by id. The run solves one static step for each load case, on the same supports, bonds and mesh, with only its loads. A load may be in more than one load case; a suppressed load named here is left out of it, as of the setup.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "loads"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "loads": { "type": "array", "maxItems": 1000, "uniqueItems": true, "items": { "$ref": "#/$defs/ItemId" } }
+      }
+    },
+    "LoadCombinationTerm": {
+      "description": "One load case of a combination and the factor its results are multiplied by: any finite number, negative for a load case acting the other way, 0 leaving it out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["loadCase", "factor"],
+      "properties": {
+        "loadCase": { "$ref": "#/$defs/ItemId" },
+        "factor": { "type": "number", "minimum": -1000, "maximum": 1000 }
+      }
+    },
+    "LoadCombination": {
+      "description": "A load-case combination (SPEC 9.1; M21.4, ADR-317): the sum of the results of its load cases, each times its factor, which the run works out from the load cases' results by superposition, never by another solve. Exact for a linear static analysis, whose results are linear in its loads. Each term names a load case of the setup, each at most once.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "terms"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "terms": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/LoadCombinationTerm" } }
+      }
+    },
     "SimulationSpec": {
       "description": "Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.",
       "type": "object",
@@ -1149,6 +1181,16 @@
         "outputRequests": {
           "description": "What a static step writes for the results (M21.9, ADR-312); absent means everything, as before.",
           "$ref": "#/$defs/OutputRequests"
+        },
+        "loadCases": {
+          "description": "The load cases of a linear static analysis, in the order they are solved and shown (SPEC 9.1; M21.4, ADR-317), at most 10 (the checks before a run). Absent or empty, as in every setup saved before M21.4, the run solves every load together in one step, as before. Read only by a linear static analysis.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/LoadCase" }
+        },
+        "combinations": {
+          "description": "The load-case combinations of a linear static analysis, in the order they are shown (SPEC 9.1; M21.4, ADR-317), worked out after the load cases are solved, at most 10 (the checks before a run). Absent or empty for none. Read only with load cases.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/LoadCombination" }
         },
         "temperatureField": {
           "description": "Where the static step of a thermal stress analysis takes its temperatures (M21.14, ADR-293): absent or null, from its thermal step, which solves them from the thermal loads, as before; a TemperatureField, from a formula, with no thermal step and no thermal load. Read only by a thermal stress analysis.",
@@ -2164,6 +2206,12 @@
           "required": ["min"],
           "properties": { "min": { "$ref": "#/$defs/NodeValue" } }
         },
+        "resultSets": {
+          "description": "A run of a setup with load cases (M21.4, ADR-317): the result of each load case, in the setup's order, then of each combination, each a summary of its own. The summary's own values above are those of the first load case, the first set. Absent for a run without load cases.",
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/ResultSet" }
+        },
         "software": {
           "title": "SolveSoftware",
           "description": "Versions that solved the run.",
@@ -2172,6 +2220,19 @@
           "required": ["calculix"],
           "properties": { "calculix": { "type": "string" } }
         }
+      }
+    },
+    "ResultSet": {
+      "description": "The results of one load case or combination of a run (M21.4, ADR-317). id and name are the load case's or the combination's in the run's setup; set is its number among the run's sets, from 1, which names its viewer files (fields.bin and nodes.bin for set 1, fields-<set>.bin and nodes-<set>.bin after it). result is its summary, in the same units as the run's: a combination's displacement, stress and strain at each node and at each integration point, and its reactions and loads, are the sum of its load cases', each times its factor, and every other value is derived from those; it has no error estimate, which is not linear in the loads, and the same nodes, bodies and software as the run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["set", "kind", "id", "name", "result"],
+      "properties": {
+        "set": { "type": "integer", "minimum": 1 },
+        "kind": { "enum": ["loadCase", "combination"] },
+        "id": { "$ref": "#/$defs/ItemId" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "result": { "$ref": "#/$defs/SolveResult" }
       }
     },
     "RunStatus": {
@@ -2239,7 +2300,14 @@
     },
     "RunFileName": {
       "description": "A file a solve job stores for its run. deck.inp and solver.log can be viewed and downloaded through GET /api/runs/{id}/files/{name}; results.frd and results.dat, the raw solver output, can be downloaded there while they are kept (M8.6, ADR-086).",
-      "enum": ["deck.inp", "solver.log", "results.frd", "results.dat", "surface.bin", "fields.bin", "nodes.bin"]
+      "anyOf": [
+        { "enum": ["deck.inp", "solver.log", "results.frd", "results.dat", "surface.bin", "fields.bin", "nodes.bin"] },
+        {
+          "description": "The viewer files of a run's result set after its first (M21.4, ADR-317): fields-<set>.bin and nodes-<set>.bin, as fields.bin and nodes.bin are set 1's.",
+          "type": "string",
+          "pattern": "^(fields|nodes)-([2-9]|1[0-9]|20)\\.bin$"
+        }
+      ]
     },
     "RunSlot": {
       "description": "Where a run was solved (SPEC 15.4, ADR-169): its slot class (as built, the lane: a run is solved in the solve lane, ADR-165 item 2) and the host whose worker took it, null while it waits and for runs from before workers reported one.",
@@ -2330,6 +2398,11 @@
           "description": "The modes a modal estimate is for (M6.3); absent for other analyses.",
           "type": "integer",
           "minimum": 1
+        },
+        "loadCases": {
+          "description": "The load cases a linear static estimate is for, each solved as a static step of its own (M21.4, ADR-317): its time is that many times one step's. Absent for one.",
+          "type": "integer",
+          "minimum": 2
         }
       }
     },

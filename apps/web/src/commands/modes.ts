@@ -136,6 +136,12 @@ export function advancedChanges(spec: SimulationSpec): ReadonlyMap<string, reado
   const left = (Object.keys(OUTPUT_WORDS) as (keyof Outputs)[]).filter((key) => !asked[key]);
   if (spec.outputRequests != null && left.length > 0) add("outputs", `Left out of the results: ${left.map((key) => OUTPUT_WORDS[key]).join(", ")}.`);
   if (spec.analysis === "modal" && spec.frequencyRange != null) add("analysis", "Frequency range: on.");
+  // Load cases and combinations are an L2 setting (SPEC 9.1, 13.3; M21.4).
+  const cases = spec.loadCases?.length ?? 0;
+  const combinations = spec.combinations?.length ?? 0;
+  if (spec.analysis === "linear_static" && cases + combinations > 0) {
+    add("loadCases", `${cases === 1 ? "1 load case" : `${cases} load cases`} and ${combinations === 1 ? "1 combination" : `${combinations} combinations`}.`);
+  }
   return changes;
 }
 

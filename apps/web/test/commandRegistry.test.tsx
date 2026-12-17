@@ -123,7 +123,7 @@ const CATALOGUE: readonly (readonly [
   ["loads.heat_flow", "model", "Loads", "Thermal", "Heat flow", 2, null, null, "built"],
   ["loads.heat_generation", "model", "Loads", "Thermal", "Heat generation", 2, null, null, "built"],
   ["loads.radiation", "model", "Loads", "Thermal", "Radiation", 2, null, null, "built"],
-  ["loads.cases", "model", "Loads", "Cases", "Load cases and combinations", 2, 3, null, "greyed"],
+  ["loads.cases", "model", "Loads", "Cases", "Load cases and combinations", 2, null, null, "built"],
   ["loads.steps", "model", "Loads", "Cases", "Load steps", 1, null, "first nonlinear slice", "greyed"],
   ["analysis.type", "model", "Analysis", "Type", "Analysis type", 1, null, null, "built"],
   ["analysis.settings", "model", "Analysis", "Type", "Analysis settings", 1, null, null, "built"],
@@ -455,6 +455,7 @@ describe("the command registry in the four workspaces", () => {
     "loads.heat_flow", // M21.9
     "analysis.outputs", // M21.9
     "solve.check", // M21.9
+    "loads.cases", // M21.4
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

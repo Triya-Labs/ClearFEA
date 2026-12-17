@@ -31,10 +31,21 @@ def solved_setup(spec: SimulationSpec) -> SimulationSpec:
     checks."""
     if not any(s.suppressed for s in spec.supports) and not any(x.suppressed for x in spec.loads):
         return spec
+    gone = {x.id for x in spec.loads if x.suppressed}
     return spec.model_copy(
         update={
             "supports": [s for s in spec.supports if not s.suppressed],
             "loads": [x for x in spec.loads if not x.suppressed],
+            # A load case names its loads by id (M21.4, ADR-317): a suppressed one is left out
+            # of it as of the setup.
+            "load_cases": (
+                None
+                if spec.load_cases is None
+                else [
+                    c.model_copy(update={"loads": [x for x in c.loads if x not in gone]})
+                    for c in spec.load_cases
+                ]
+            ),
         }
     )
 

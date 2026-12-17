@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": "00000000-0000-4000-8000-000000000001",
+  "bodies": [
+    {
+      "tag": 1,
+      "material": "steel"
+    }
+  ],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Structural steel",
+      "model": "isotropic_elastic",
+      "youngsModulus": {
+        "value": 200,
+        "unit": "GPa"
+      },
+      "poissonsRatio": 0.3,
+      "density": {
+        "value": 0.284,
+        "unit": "lb/in³"
+      }
+    }
+  ],
+  "supports": [
+    {
+      "id": "fixed-1",
+      "type": "fixed",
+      "name": "Fixed support 1",
+      "faces": [
+        1
+      ]
+    }
+  ],
+  "loads": [
+    {
+      "id": "pressure-1",
+      "type": "pressure",
+      "name": "Pressure 1",
+      "faces": [
+        2,
+        3
+      ],
+      "magnitude": {
+        "value": 10,
+        "unit": "bar"
+      }
+    },
+    {
+      "id": "force-1",
+      "type": "force",
+      "name": "Bolt load",
+      "faces": [
+        3,
+        4
+      ],
+      "x": {
+        "value": 1.5,
+        "unit": "kN"
+      },
+      "y": {
+        "value": 0,
+        "unit": "kN"
+      },
+      "z": {
+        "value": -250,
+        "unit": "lbf"
+      }
+    },
+    {
+      "id": "gravity-1",
+      "type": "gravity",
+      "name": "Weight",
+      "x": {
+        "value": 0,
+        "unit": "g"
+      },
+      "y": {
+        "value": -1,
+        "unit": "g"
+      },
+      "z": {
+        "value": 0,
+        "unit": "g"
+      }
+    },
+    {
+      "id": "gravity-2",
+      "type": "gravity",
+      "name": "Sideways",
+      "x": {
+        "value": 2,
+        "unit": "m/s²"
+      },
+      "y": {
+        "value": 0,
+        "unit": "m/s²"
+      },
+      "z": {
+        "value": 0,
+        "unit": "m/s²"
+      }
+    },
+    {
+      "id": "spin-1",
+      "type": "centrifugal",
+      "name": "Spin",
+      "angularVelocity": {
+        "value": 3000,
+        "unit": "rpm"
+      },
+      "axisPoint": {
+        "x": {
+          "value": 5,
+          "unit": "mm"
+        },
+        "y": {
+          "value": 0,
+          "unit": "mm"
+        },
+        "z": {
+          "value": 0,
+          "unit": "mm"
+        }
+      },
+      "axisDirection": {
+        "x": 0,
+        "y": 3,
+        "z": 4
+      }
+    }
+  ],
+  "mesh": {
+    "size": {
+      "value": 5,
+      "unit": "mm"
+    }
+  },
+  "loadCases": [
+    {
+      "id": "lc-1",
+      "name": "Pressure",
+      "loads": [
+        "pressure-1"
+      ]
+    },
+    {
+      "id": "lc-2",
+      "name": "Bolt and spin",
+      "loads": [
+        "spin-1",
+        "force-1"
+      ]
+    },
+    {
+      "id": "lc-3",
+      "name": "Weight",
+      "loads": [
+        "gravity-2",
+        "gravity-1"
+      ]
+    }
+  ],
+  "combinations": [
+    {
+      "id": "co-1",
+      "name": "Ultimate",
+      "terms": [
+        {
+          "loadCase": "lc-1",
+          "factor": 1.35
+        },
+        {
+          "loadCase": "lc-3",
+          "factor": 1.5
+        }
+      ]
+    },
+    {
+      "id": "co-2",
+      "name": "Lift",
+      "terms": [
+        {
+          "loadCase": "lc-2",
+          "factor": -1
+        }
+      ]
+    }
+  ]
+}

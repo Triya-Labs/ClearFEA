@@ -1047,13 +1047,17 @@ const MODEL: readonly WorkbenchCommand[] = [
   load("heat_flow"),
   load("heat_generation"),
   load("radiation"),
-  notYet(LOADS_CASES, {
+  door({
+    // SPEC 9.1 (M21.4, ADR-317): each load case a static step of its own, combinations worked out
+    // after the solve. Only a linear static analysis solves them.
     id: "loads.cases",
     name: "Load cases and combinations",
+    tooltip: "Group the loads into load cases, each solved on its own in one run, and combine their results with factors",
     icon: ListOrdered,
     level: 2,
-    cut: 3,
-    state: withLoad("force"),
+    ...LOADS_CASES,
+    item: "loadCases",
+    state: (context) => ({ ...opens("loadCases")(context), hidden: context.analysis !== "linear_static" }),
   }),
   planned(LOADS_CASES, { id: "loads.steps", name: "Load steps", icon: ListStart, block: "first nonlinear slice", state: withLoad("force") }),
   analysisType,

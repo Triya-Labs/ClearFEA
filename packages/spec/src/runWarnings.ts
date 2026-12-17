@@ -17,6 +17,7 @@
 import type { AxisPoint, IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec } from "./generated/simulation";
 import { MAX_MODES } from "./estimator";
 import type { HeldCheck } from "./heldMotions";
+import { factorSum, hasLoadCases } from "./loadCases";
 import { scaledSetupChecks } from "./scaledSetup";
 import { bodyLabels, hasBodyLoad, isModal, loadsTaken, propertyTable, solvedSetup, solvesStress, solvesTemperature, staticTemperatures, supportKinds, temperaturesByFormula, usesTable } from "./simulation";
 import { unitsTable } from "./units";
@@ -416,10 +417,44 @@ function supportWarnings(spec: SimulationSpec, topology: CheckTopology): RunChec
   return out;
 }
 
+/**
+ * A prescribed displacement acts in every load case (M21.4, ADR-317), so a combination whose
+ * factors do not add up to 1 moves its faces that many times as far: a Warning on each such
+ * combination of a setup whose displacement moves its faces. A combination is the user's to
+ * define, so it may be meant (a displacement case on its own, factored).
+ */
+function loadCaseWarnings(spec: SimulationSpec): RunCheck[] {
+  const solved = solvedSetup(spec);
+  if (!hasLoadCases(solved)) return [];
+  const moving = solved.supports.find(
+    (s) =>
+      s.type === "displacement" &&
+      (["x", "y", "z"] as const).some((axis) => {
+        const c = s[axis];
+        return c !== null && c !== "free" && c.value !== 0;
+      }),
+  );
+  if (moving === undefined) return [];
+  const out: RunCheck[] = [];
+  for (const combination of solved.combinations ?? []) {
+    const sum = factorSum(combination);
+    if (Math.abs(sum - 1) <= 1e-9) continue;
+    out.push({
+      item: combination.id,
+      id: `loadcases:${combination.id}:displacement`,
+      severity: "warning",
+      message:
+        `The factors of combination "${combination.name}" add up to ${shortNumber(sum)}, and ${supportKinds.displacement.toLowerCase()} "${moving.name}" acts in every load case, ` +
+        `so in the combination it moves its faces ${shortNumber(sum)} times as far as it says. Check that this is meant, or make the factors add up to 1.`,
+    });
+  }
+  return out;
+}
+
 /** The sanity ranges and unit pitfall guards of SPEC 6.4, 6.5 and 9.3 (10.5 rows 8 and 9). */
 export function sanityChecks(spec: SimulationSpec, topology: CheckTopology): RunCheck[] {
   if (solvesTemperature(spec) && !solvesStress(spec)) return [...materialWarnings(spec), ...loadWarnings(spec, topology)];
-  return [...materialWarnings(spec), ...supportWarnings(spec, topology), ...loadWarnings(spec, topology)];
+  return [...materialWarnings(spec), ...supportWarnings(spec, topology), ...loadCaseWarnings(spec), ...loadWarnings(spec, topology)];
 }
 
 // The Warning for bodies meshed without proximity capture (M20.29, ADR-254). A body the engine

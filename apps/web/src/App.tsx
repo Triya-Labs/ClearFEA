@@ -42,6 +42,7 @@ import {
   systemUnit,
   withCadSelections,
 } from "@clearfea/spec";
+import { resultSetOf } from "@clearfea/spec";
 import { Copy, Lock, LogIn, X } from "lucide-react";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
@@ -220,10 +221,12 @@ import { type NewOn, SimulationPanel, SimulationsPanel } from "./workbench/Simul
 import { useProjectContents } from "./workbench/useProjectContents";
 import { type PromptAction, SignInPrompt } from "./workbench/SignInPrompt";
 import { onRefusedWrite } from "./visit/reader";
+import { LoadCasesPanel } from "./setup/LoadCasesPanel";
 import { fromSi } from "./units/convert";
 import { UnitSystemField } from "./units/QuantityInput";
 import {
   runChoice,
+  runOfSet,
 } from "./viewer/resultFields";
 import { UNIT_SYSTEMS, UnitSystemProvider } from "./units/system";
 import { useProject } from "./units/useProject";
@@ -1114,6 +1117,7 @@ function Workbench({
         quantity: shows.quantity,
         deformation: shows.deformation,
         mode: shows.mode ?? 1,
+        set: resultSetOf(run.result, shows.resultSet) ?? 1,
         components: shows.components ?? null,
         legend: shows.legend ?? null,
         safety: shows.safety ?? null,
@@ -1175,7 +1179,9 @@ function Workbench({
   }
   // What the result view shows: the chosen quantity and shape, as far as the run has them (a
   // steady-state thermal run, M5.1, has the temperature alone, undeformed).
-  const shownChoice = run?.status === "succeeded" ? runChoice(run, resultChoice) : resultChoice;
+  // A run of load cases shows one result set at a time (M21.4, ADR-317): its summary stands for the run's.
+  const shownRun = run !== null && run.status === "succeeded" ? runOfSet(run, resultChoice.set) : run;
+  const shownChoice = shownRun?.status === "succeeded" ? runChoice(shownRun, resultChoice) : resultChoice;
   const project = useProject(projectId, true, signedOut, readOnly);
   // The project's thumbnail on the home page (M14.3): drawn from the geometry once it is ready,
   // when the stored picture is older than the geometry, once per geometry.
@@ -2311,6 +2317,9 @@ function Workbench({
     if (selected === "outputs") {
       return <OutputRequestsPanel spec={spec} status={status} onChange={change} />;
     }
+    if (selected === "loadCases") {
+      return <LoadCasesPanel spec={spec} statuses={statuses} onChange={change} onOpen={select} />;
+    }
     if (selected === "coordinates") {
       return (
         <CoordinateSystemsPanel
@@ -2548,7 +2557,7 @@ function Workbench({
 
   // What the ribbon's commands of the run shown read and call, while it has results.
   const resultCommands = useResultCommands({
-    run: run?.status === "succeeded" ? run : null,
+    run: shownRun?.status === "succeeded" ? shownRun : null,
     choice: shownChoice,
     onChange: showResult,
     panels: resultPanels,
@@ -3434,7 +3443,7 @@ function Workbench({
             ? (ownMeshes.get(selected) ?? null)
             : null
         }
-        result={showsResults ? { run, ...shownChoice, units: resultUnits } : null}
+        result={showsResults && shownRun !== null ? { run: shownRun, ...shownChoice, units: resultUnits } : null}
         selection={selection}
         onSelectionChange={setSelection}
         takes={takes}

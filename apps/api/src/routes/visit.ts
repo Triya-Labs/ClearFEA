@@ -176,9 +176,11 @@ async function resultFile(c: C, serve: (run: Run) => Promise<Response>): Promise
 }
 
 visit.get("/:id/run/surface", (c) => resultFile(c, (run) => resultFiles.file(c.env.FILES, run, "surface.bin")));
-visit.get("/:id/run/fields", (c) => resultFile(c, (run) => resultFiles.file(c.env.FILES, run, "fields.bin")));
+visit.get("/:id/run/fields", (c) => resultFile(c, (run) => resultFiles.fields(c.env.FILES, run, c.req.query("set"))));
 visit.get("/:id/run/mesh", (c) => resultFile(c, (run) => resultFiles.mesh(c.env.FILES, run)));
-visit.get("/:id/run/nodes", (c) => resultFile(c, (run) => resultFiles.nodes(c.env.FILES, run, c.req.query("field"))));
+visit.get("/:id/run/nodes", (c) =>
+  resultFile(c, (run) => resultFiles.nodes(c.env.FILES, run, c.req.query("field"), c.req.query("set"))),
+);
 
 /** The stored run's solver input or solver log as plain text, shown in the browser or with ?download=1 saved. */
 visit.get("/:id/run/files/:name", async (c) => {

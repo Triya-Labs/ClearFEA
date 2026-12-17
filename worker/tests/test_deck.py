@@ -829,6 +829,45 @@ def modal_free_spec() -> dict:
     return spec
 
 
+def load_cases_spec() -> dict:
+    """Load cases of M21.4 (ADR-317) on loads_spec's loads: the pressure alone, the force with
+    the centrifugal load and the two gravity loads, each case listing its loads out of the
+    setup's order, and two combinations, which the deck names and does not solve."""
+    spec = loads_spec()
+    spec["loadCases"] = [
+        {"id": "lc-1", "name": "Pressure", "loads": ["pressure-1"]},
+        {"id": "lc-2", "name": "Bolt and spin", "loads": ["spin-1", "force-1"]},
+        {"id": "lc-3", "name": "Weight", "loads": ["gravity-2", "gravity-1"]},
+    ]
+    spec["combinations"] = [
+        {
+            "id": "co-1",
+            "name": "Ultimate",
+            "terms": [{"loadCase": "lc-1", "factor": 1.35}, {"loadCase": "lc-3", "factor": 1.5}],
+        },
+        {"id": "co-2", "name": "Lift", "terms": [{"loadCase": "lc-2", "factor": -1}]},
+    ]
+    return spec
+
+
+def thermal_cases_spec() -> dict:
+    """thermal_spec's pressures and temperature change in two load cases (M21.4): the step of
+    the pressures sets every node's temperature back to 0, the step of the change to it."""
+    spec = thermal_spec()
+    spec["loadCases"] = [
+        {"id": "lc-1", "name": "Pressures", "loads": ["pressure-2", "pressure-1"]},
+        {"id": "lc-2", "name": "Cool down", "loads": ["temperature-1"]},
+    ]
+    spec["combinations"] = [
+        {
+            "id": "co-1",
+            "name": "Both",
+            "terms": [{"loadCase": "lc-1", "factor": 1}, {"loadCase": "lc-2", "factor": 1}],
+        }
+    ]
+    return spec
+
+
 def deck(spec: dict, mesh: VolumeMesh) -> str:
     return generate_deck(SimulationSpec.model_validate(spec), mesh)
 
@@ -914,6 +953,8 @@ SNAPSHOT_CASES = {
     "bearing-c3d10": (bearing_spec, lambda: tet_ring((1, 2, 2))),
     "line-c3d10": (line_spec, lambda: two_tets(order=2)),
     "line-c3d4": (line_spec, lambda: two_tets(order=1)),
+    "load-cases-c3d10": (load_cases_spec, lambda: two_tets(order=2)),
+    "load-cases-thermal-c3d4": (thermal_cases_spec, lambda: two_tets(order=1, bodies=2)),
 }
 
 
@@ -2295,3 +2336,178 @@ def test_modal_refuses_pastix_for_held_and_free_bodies() -> None:
         spec["supports"] = supports
         with pytest.raises(DeckError, match="Choose SPOOLES"):
             deck(spec, two_tets(order=2))
+
+
+# --- Load cases and combinations (M21.4, ADR-317) ---
+
+
+def steps_of(text: str) -> list[str]:
+    """Each *STEP ... *END STEP of a deck."""
+    return re.findall(r"^\*STEP\n.*?^\*END STEP\n", text, flags=re.M | re.S)
+
+
+def load_lines(step: str) -> list[str]:
+    """The data lines of a step's *DLOAD, *CLOAD and *TEMPERATURE cards, in order."""
+    out: list[str] = []
+    card = ""
+    for line in step.splitlines():
+        if line.startswith("*"):
+            card = line.split(",")[0]
+        elif card in ("*DLOAD", "*CLOAD", "*TEMPERATURE"):
+            out.append(line)
+    return out
+
+
+def alone(spec: dict, loads: list[str]) -> dict:
+    """The setup with only these loads and no load cases: a run of one load case by itself."""
+    return {
+        **{k: v for k, v in spec.items() if k not in ("loadCases", "combinations")},
+        "loads": [load for load in spec["loads"] if load["id"] in loads],
+    }
+
+
+@pytest.mark.parametrize(
+    ("make_spec", "make_mesh"),
+    [
+        (load_cases_spec, lambda: two_tets(order=2)),
+        (thermal_cases_spec, lambda: two_tets(order=1, bodies=2)),
+    ],
+)
+def test_each_load_case_is_a_step_of_its_loads_alone(make_spec, make_mesh) -> None:  # type: ignore[no-untyped-def]
+    """Each step loads exactly what the deck of a run of its case's loads alone loads, and asks
+    for the same output; the supports are written in step 1 only, and CalculiX keeps them."""
+    spec, mesh = make_spec(), make_mesh()
+    steps = steps_of(deck(spec, mesh))
+    assert len(steps) == len(spec["loadCases"])
+    for k, (step, case) in enumerate(zip(steps, spec["loadCases"], strict=True)):
+        [own] = steps_of(deck(alone(spec, case["loads"]), mesh))
+        mine, output = load_lines(step), step.split("*NODE FILE")[1]
+        if "*TEMPERATURE" in step and "*TEMPERATURE" not in own:
+            # The setup's temperature change, set back to 0 where its case is not: no thermal
+            # strain, so the mechanical strain asked for every step is the total.
+            assert "*TEMPERATURE\nNALL, 0.0\n" in step
+            mine.remove("NALL, 0.0")
+            output = output.replace(", ME\n", "\n")
+        assert mine == load_lines(own)
+        assert output == own.split("*NODE FILE")[1]
+        assert ("*BOUNDARY" in step) == (k == 0)
+        if k == 0:
+            assert (
+                step.split("*BOUNDARY")[1].split("\n*", 1)[0]
+                == (own.split("*BOUNDARY")[1].split("\n*", 1)[0])
+            )
+
+
+def test_the_model_data_of_a_deck_of_load_cases_is_that_of_one_run() -> None:
+    text = deck(load_cases_spec(), two_tets(order=2))
+    plain = deck(loads_spec(), two_tets(order=2))
+    assert text.split("** Load cases (M21.4)")[0] == plain.split("*STEP")[0]
+
+
+def test_every_step_after_the_first_clears_the_loads_of_the_steps_before() -> None:
+    """CalculiX keeps a step's loads in the next unless its first *DLOAD and *CLOAD say OP=NEW
+    (ccx 2.21; written with no lines where the step has none of a kind)."""
+    spec = load_cases_spec()
+    spec["loadCases"][2]["loads"].append("pressure-1")
+    spec["loadCases"][0]["loads"] = ["pressure-1"]
+    first, second, third = steps_of(deck(spec, two_tets(order=2)))
+    assert "OP=NEW" not in first
+    assert "*CLOAD" not in first  # the pressure only: as a run of it alone
+    for step in (second, third):
+        assert step.count("*CLOAD, OP=NEW") == 1
+        assert step.count("*DLOAD, OP=NEW") == 1
+    # Step 2's first *DLOAD is its centrifugal load's; step 3's is its pressure's, and its
+    # gravity's card after it adds to it (a plain second card adds; checked with ccx 2.21).
+    assert "*DLOAD, OP=NEW\nB1, CENTRIF" in second
+    assert re.search(r"\*DLOAD, OP=NEW\n\d+, P\d", third)
+    assert "\n*DLOAD\nB1, GRAV" in third
+
+
+def test_a_temperature_change_is_set_in_its_load_case_and_back_to_0_in_the_others() -> None:
+    first, second = steps_of(deck(thermal_cases_spec(), two_tets(order=1, bodies=2)))
+    assert "*TEMPERATURE\nNALL, 0.0\n" in first
+    # -90 °F as a change is -50 K.
+    assert "*TEMPERATURE\nNALL, -50.0\n" in second
+
+
+def test_one_load_case_of_every_load_is_the_deck_without_load_cases() -> None:
+    spec = loads_spec()
+    spec["loadCases"] = [
+        {"id": "lc-1", "name": "All", "loads": [load["id"] for load in spec["loads"]]}
+    ]
+    text = deck(spec, two_tets(order=2))
+    kept = "".join(
+        line
+        for line in text.splitlines(keepends=True)
+        if not line.startswith(("** Load case", "** loads; ClearFEA", "** Step "))
+    )
+    assert kept == deck(loads_spec(), two_tets(order=2))
+
+
+def test_the_deck_names_each_load_case_and_combination() -> None:
+    text = deck(load_cases_spec(), two_tets(order=2))
+    assert '** Load case 2 "Bolt and spin" (lc-2), step 2: loads force-1, spin-1\n' in text
+    assert '** Step 3: load case 3 "Weight" (lc-3)\n*STEP\n' in text
+    assert (
+        '** Combination "Ultimate" (co-1): 1.35 x load case 1 + 1.5 x load case 3, worked out by\n'
+        "** ClearFEA, not by CalculiX\n"
+    ) in text
+
+
+def test_load_cases_are_read_by_a_linear_static_analysis_only() -> None:
+    """Another analysis solves its setup as if it had none, as the schema says."""
+    spec = thermal_stress_spec()
+    plain = deck(spec, two_tets(order=2))
+    spec["loadCases"] = [{"id": "lc-1", "name": "Some", "loads": [spec["loads"][0]["id"]]}]
+    spec["combinations"] = [
+        {"id": "co-1", "name": "C", "terms": [{"loadCase": "lc-1", "factor": 2}]}
+    ]
+    assert deck(spec, two_tets(order=2)) == plain
+
+
+def test_a_suppressed_load_leaves_its_load_case() -> None:
+    spec = load_cases_spec()
+    spec["loads"][-1]["suppressed"] = True  # spin-1, in load case 2 beside force-1
+    second = steps_of(deck(spec, two_tets(order=2)))[1]
+    assert "CENTRIF" not in second
+    assert "*CLOAD, OP=NEW\n" in second and "*DLOAD, OP=NEW\n" in second
+    # A load case whose loads are all suppressed has none.
+    spec["loads"][1]["suppressed"] = True  # force-1
+    with pytest.raises(DeckError, match='Load case "Bolt and spin" has no load'):
+        deck(spec, two_tets(order=2))
+
+
+def test_a_load_case_without_loads_is_solved_where_a_support_moves() -> None:
+    """A prescribed displacement acts in every step, so a case of no load is the case of the
+    displacement alone."""
+    spec = supports_spec()
+    spec["loadCases"] = [
+        {"id": "lc-1", "name": "Pressure", "loads": ["pressure-1"]},
+        {"id": "lc-2", "name": "Moved", "loads": []},
+    ]
+    first, second = steps_of(deck(spec, two_tets(order=2)))
+    assert "*BOUNDARY" in first and "*BOUNDARY" not in second
+    assert load_lines(second) == []
+
+
+#: The setups of load cases the deck refuses, with its words, which the checks before a run say
+#: too (packages/spec/src/loadCases.ts reads the same file).
+LOAD_CASES = json.loads((FIXTURE / "load-cases.json").read_text())
+
+
+def test_the_refusals_setup_is_the_snapshots() -> None:
+    assert LOAD_CASES["setup"] == load_cases_spec()
+
+
+@pytest.mark.parametrize(
+    "refusal", LOAD_CASES["refusals"], ids=[r["name"] for r in LOAD_CASES["refusals"]]
+)
+def test_refuses_load_cases_it_cannot_solve(refusal: dict) -> None:
+    spec = {
+        **LOAD_CASES["setup"],
+        "loadCases": refusal["loadCases"],
+        "combinations": refusal["combinations"],
+    }
+    with pytest.raises(DeckError) as error:
+        deck(spec, two_tets(order=2))
+    assert refusal["message"] in str(error.value)

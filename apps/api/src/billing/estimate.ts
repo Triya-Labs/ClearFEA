@@ -32,7 +32,9 @@ export interface MachineSize {
  * nodes of its hexahedral bodies too, which count as what they were measured to need (M20.50,
  * ADR-292). The solver runs on one thread on every size
  * (ADR-048 item 3), so the time is the same on each. The recommended size is the smallest
- * whose memory fits, conservatively (estimator.json's margin); null when none does. Throws when `solver` cannot solve a run of `kind`.
+ * whose memory fits, conservatively (estimator.json's margin); null when none does. A run of
+ * load cases solves one static step per case, each as long as one run and in the same memory
+ * (M21.4, ADR-317). Throws when `solver` cannot solve a run of `kind`.
  */
 export function estimateRun(
   nodes: number | MeshNodes,
@@ -62,6 +64,7 @@ export function estimateRun(
     solver,
     analysis: kind.analysis,
     ...(kind.analysis === "modal" && kind.modes != null ? { modes: kind.modes } : {}),
+    ...(kind.loadCases != null && kind.loadCases > 1 ? { loadCases: kind.loadCases } : {}),
   };
 }
 

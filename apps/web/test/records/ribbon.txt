@@ -360,7 +360,7 @@ workspace Model
       command "Rotational velocity" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
       command "Thermal condition" | tooltip "Temperature change on every body" | icon lucide-thermometer
     group "Cases" (named "Cases commands")
-      command "Load cases and combinations" | tooltip "Load cases and combinations. Not available yet." | icon lucide-list-ordered | greyed
+      command "Load cases and combinations" | tooltip "Group the loads into load cases, each solved on its own in one run, and combine their results with factors" | icon lucide-list-ordered
       command "Load steps" | tooltip "Load steps. Planned: first nonlinear slice." | icon lucide-list-start | greyed | tag "planned"
   tab Analysis
     group "Type" (named "Type commands")
@@ -608,7 +608,7 @@ workspace Model
       command "Rotational velocity" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
       command "Thermal condition" | tooltip "Temperature change on every body" | icon lucide-thermometer
     group "Cases" (named "Cases commands")
-      command "Load cases and combinations" | tooltip "Load cases and combinations. Not available yet." | icon lucide-list-ordered | greyed
+      command "Load cases and combinations" | tooltip "Group the loads into load cases, each solved on its own in one run, and combine their results with factors" | icon lucide-list-ordered
       command "Load steps" | tooltip "Load steps. Planned: first nonlinear slice." | icon lucide-list-start | greyed | tag "planned"
   tab Analysis
     group "Type" (named "Type commands")
@@ -1093,7 +1093,6 @@ workspace Model
       command "Heat generation" | tooltip "Heat generation in the bodies you tick" | icon lucide-flame
       command "Radiation" | tooltip "Radiation on the faces selected in the viewer" | icon lucide-radiation
     group "Cases" (named "Cases commands")
-      command "Load cases and combinations" | tooltip "Load cases and combinations. Not available yet." | icon lucide-list-ordered | greyed
       command "Load steps" | tooltip "Load steps. Planned: first nonlinear slice." | icon lucide-list-start | greyed | tag "planned"
   tab Analysis
     group "Type" (named "Type commands")
@@ -1340,7 +1339,6 @@ workspace Model
       command "Acceleration" | tooltip "Acceleration on every body" | icon lucide-gauge
       command "Rotational velocity" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
     group "Cases" (named "Cases commands")
-      command "Load cases and combinations" | tooltip "Load cases and combinations. Not available yet." | icon lucide-list-ordered | greyed
       command "Load steps" | tooltip "Load steps. Planned: first nonlinear slice." | icon lucide-list-start | greyed | tag "planned"
   tab Analysis
     group "Type" (named "Type commands")

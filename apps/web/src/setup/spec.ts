@@ -73,6 +73,9 @@ import {
   tableProblems,
   usesTable,
   solvedSetup,
+  loadCaseProblems,
+  type LoadCase,
+  type LoadCombination,
 } from "@clearfea/spec";
 import { toSi } from "../units/convert";
 import { controlsOf, freeNumber, hasGlobalSize, withoutControl } from "./meshControls";
@@ -285,6 +288,12 @@ export function setupStatus(
   if (solvesTemperature(spec)) {
     for (const problem of faceHeatConflicts(solvedSetup(spec))) errors.set(problem.item, [...(errors.get(problem.item) ?? []), problem.message]);
   }
+  // Load cases (M21.4, ADR-317): what stops them being solved marks the load case, the
+  // combination or the load it is about, in the deck generator's words, as the checks before a
+  // run read them (a suppressed load is in no load case's way).
+  for (const problem of loadCaseProblems(solvedSetup(spec), movesByDisplacement(spec))) {
+    errors.set(problem.item, [...(errors.get(problem.item) ?? []), problem.message]);
+  }
   const errorsOf = (item: string) => errors.get(item) ?? [];
   const result = new Map<string, ItemStatus>();
   // The analysis type (M5.1) always has one of its values; a thermal stress analysis (M5.4)
@@ -426,6 +435,14 @@ export function setupStatus(
     return s;
   });
   result.set("coordinates", worst([status([], []), ...systems]));
+
+  // Load cases and combinations (M21.4): one node for them all, marked by the worst of them.
+  const caseStatuses = [...(spec.loadCases ?? []), ...(spec.combinations ?? [])].map((c) => {
+    const s = status(errorsOf(c.id), []);
+    result.set(c.id, s);
+    return s;
+  });
+  result.set("loadCases", worst([status(errorsOf("loadCases"), []), ...caseStatuses]));
 
   // Saved selections (M20.10d, ADR-231): each needs what it holds. The group is complete without any.
   const selections = savedSelections(spec).map((s) => {
@@ -1031,7 +1048,76 @@ export function removeItem(spec: SimulationSpec, id: string): SimulationSpec {
     ...(spec.classificationLines === undefined
       ? {}
       : { classificationLines: spec.classificationLines.filter((l) => l.id !== id) }),
+    // A load deleted leaves its load cases (M21.4); a load case deleted leaves its combinations.
+    ...(spec.loadCases === undefined
+      ? {}
+      : { loadCases: spec.loadCases.filter((c) => c.id !== id).map((c) => (c.loads.includes(id) ? { ...c, loads: c.loads.filter((l) => l !== id) } : c)) }),
+    ...(spec.combinations === undefined
+      ? {}
+      : {
+          combinations: spec.combinations
+            .filter((c) => c.id !== id)
+            .map((c) => (c.terms.some((t) => t.loadCase === id) ? { ...c, terms: c.terms.filter((t) => t.loadCase !== id) } : c)),
+        }),
   };
+}
+
+/** What the tree and the ribbon call the load cases' node and panel (SPEC 13.3; M21.4). */
+export const LOAD_CASES_NAME = "Load cases and combinations";
+
+/**
+ * Whether the tree shows Load cases and combinations under Loads (M21.4, ADR-317): in a linear
+ * static analysis that has any; the ribbon's command opens the panel to add the first.
+ */
+export function showsLoadCases(spec: Pick<SimulationSpec, "analysis" | "loadCases" | "combinations">): boolean {
+  return spec.analysis === "linear_static" && (spec.loadCases?.length ?? 0) + (spec.combinations?.length ?? 0) > 0;
+}
+
+/** A name "<base> n" no other item of `names` has, n from 1. */
+function freeName(names: readonly string[], base: string): string {
+  let n = 1;
+  while (names.includes(`${base} ${n}`)) n += 1;
+  return `${base} ${n}`;
+}
+
+/**
+ * Adds a load case (M21.4, ADR-317). The first holds every load of the setup, so the setup solves
+ * as before until loads are moved to others; a later one holds none until loads are ticked in it.
+ */
+export function addLoadCase(spec: SimulationSpec): { spec: SimulationSpec; id: string } {
+  const cases = spec.loadCases ?? [];
+  const added: LoadCase = {
+    id: `lc-${freeNumber(spec, "lc")}`,
+    name: freeName(
+      cases.map((c) => c.name),
+      "Load case",
+    ),
+    loads: cases.length === 0 ? spec.loads.map((l) => l.id) : [],
+  };
+  return { id: added.id, spec: { ...spec, loadCases: [...cases, added] } };
+}
+
+/** Adds a combination of every load case with the factor 1, their plain sum (M21.4). */
+export function addCombination(spec: SimulationSpec): { spec: SimulationSpec; id: string } {
+  const combinations = spec.combinations ?? [];
+  const added: LoadCombination = {
+    id: `co-${freeNumber(spec, "co")}`,
+    name: freeName(
+      combinations.map((c) => c.name),
+      "Combination",
+    ),
+    terms: (spec.loadCases ?? []).map((c) => ({ loadCase: c.id, factor: 1 })),
+  };
+  return { id: added.id, spec: { ...spec, combinations: [...combinations, added] } };
+}
+
+/**
+ * The setup without its load cases and combinations (M21.4): every load solved together in one
+ * step again, as a setup that never had any.
+ */
+export function withoutLoadCases(spec: SimulationSpec): SimulationSpec {
+  const { loadCases: _cases, combinations: _combinations, ...rest } = spec;
+  return rest;
 }
 
 /**

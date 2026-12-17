@@ -1093,6 +1093,47 @@ class FrequencyRange(BaseModel):
     upper: OptionalQuantity
 
 
+class LoadCase(BaseModel):
+    """
+    A load case of a linear static analysis (SPEC 9.1; M21.4, ADR-317): the loads it applies, by id. The run solves one static step for each load case, on the same supports, bonds and mesh, with only its loads. A load may be in more than one load case; a suppressed load named here is left out of it, as of the setup.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    name: ItemName
+    loads: Annotated[list[ItemId], Field(max_length=1000)]
+
+
+class LoadCombinationTerm(BaseModel):
+    """
+    One load case of a combination and the factor its results are multiplied by: any finite number, negative for a load case acting the other way, 0 leaving it out.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    load_case: Annotated[ItemId, Field(alias="loadCase")]
+    factor: Annotated[float, Field(ge=-1000.0, le=1000.0)]
+
+
+class LoadCombination(BaseModel):
+    """
+    A load-case combination (SPEC 9.1; M21.4, ADR-317): the sum of the results of its load cases, each times its factor, which the run works out from the load cases' results by superposition, never by another solve. Exact for a linear static analysis, whose results are linear in its loads. Each term names a load case of the setup, each at most once.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    name: ItemName
+    terms: Annotated[list[LoadCombinationTerm], Field(max_length=100)]
+
+
 type Modes = Annotated[int, Field(ge=1, le=100)]
 """
 How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR-070); absent or null until entered.
@@ -1928,109 +1969,6 @@ class Software2(BaseModel):
     calculix: str
 
 
-class SolveResult(BaseModel):
-    """
-    Result summary of a succeeded solve job (ADR-030). Displacement in metres, stress in pascals, forces in newtons, temperature in kelvin, heat flux in W/m², heat flows in watts. A linear static run has displacement, vonMises and reactions; a steady-state thermal run has temperature instead (M5.1, ADR-064), and since M5.3 heatFlux, heatFlows and heatBalance. A modal run has frequencies only (M6.1, ADR-070). Since M21.7 (ADR-303) a linear static or thermal stress run also has tresca, equivalentStrain, stressError and integrationPoints.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    nodes: Annotated[int, Field(ge=4)]
-    """
-    Nodes with results; every node of the mesh.
-    """
-    extremes: list[QuantityExtremes] | None = None
-    """
-    The result summary table (SPEC 11.7; M21.11, ADR-307): every quantity the run keeps a field of, in the result view's menu order, with its smallest and largest value and where they are. A modal run has none (its table is the frequencies). Absent for runs solved before M21.11.
-    """
-    bodies: list[BodyTotals] | None = None
-    """
-    Each body's volume, and mass and centre of gravity where its material has a density, by ascending tag (M21.11, ADR-307). Absent for runs solved before M21.11.
-    """
-    solver: Solver | None = None
-    """
-    The equation solver that solved the run (M12.2, ADR-108). It differs from the frozen spec's when PaStiX crashed and the run was solved again with SPOOLES. Absent for runs solved before M12.2, which used the spec's.
-    """
-    displacement: Displacement | None = None
-    """
-    Largest displacement magnitude.
-    """
-    von_mises: Annotated[VonMises | None, Field(alias="vonMises")] = None
-    """
-    Smallest and largest von Mises stress of CalculiX's nodal stresses.
-    """
-    tresca: Tresca | None = None
-    """
-    Largest Tresca stress (stress intensity: the largest principal stress less the smallest) of CalculiX's nodal stresses (M21.7, ADR-303). Absent for runs solved before M21.7.
-    """
-    equivalent_strain: Annotated[EquivalentStrain | None, Field(alias="equivalentStrain")] = None
-    """
-    Largest equivalent strain of CalculiX's nodal total strains, sqrt(2/3 e':e') with e' the deviatoric strain, in m/m (M21.7, ADR-303). Absent for runs solved before M21.7.
-    """
-    stress_error: Annotated[StressError | None, Field(alias="stressError")] = None
-    """
-    CalculiX's error estimate (ERR, which it writes as STR(%)) as a fraction (M21.7, ADR-303): an estimated error of the stress that CalculiX derives, by an empirical relationship of each element type's, from the spread of the principal stress largest in size between an element's integration points over its largest size there; at a corner node from the largest of its elements', at a mid-side node the mean of its two corners'. It is large wherever the stress is small or changes sign, whatever the mesh, so atPeak, the estimate at the node of the largest von Mises stress, is the figure to read; max is the largest over the mesh. Absent for runs solved before M21.7.
-    """
-    integration_points: Annotated[IntegrationPoints | None, Field(alias="integrationPoints")] = None
-    """
-    Absent for runs solved before M21.7.
-    """
-    temperature: Temperature | None = None
-    """
-    Smallest and largest nodal temperature of a steady-state thermal run, in kelvin (M5.1).
-    """
-    heat_flux: Annotated[HeatFlux | None, Field(alias="heatFlux")] = None
-    """
-    Largest heat flux magnitude of a steady-state thermal run, in W/m², from CalculiX's nodal heat flux (M5.3). Absent for thermal runs solved before M5.3.
-    """
-    heat_flows: Annotated[list[HeatFlow] | None, Field(alias="heatFlows")] = None
-    """
-    One entry per thermal load of a steady-state thermal run, in spec order (M5.3). Absent for thermal runs solved before M5.3.
-    """
-    heat_balance: Annotated[HeatBalance | None, Field(alias="heatBalance")] = None
-    """
-    Absent for thermal runs solved before M5.3.
-    """
-    frequencies: list[float] | None = None
-    """
-    The natural frequencies of a modal run in hertz, lowest first: entry k is mode k + 1 (M6.1, ADR-070), and with a frequency range the k + 1st mode found inside it (M21.9, ADR-312). Each is the square root of CalculiX's eigenvalue (rad²/s²) over 2π; an eigenvalue below zero, which only rounding gives (the rigid-body modes of a body free to move), gives minus the square root of its size over 2π.
-    """
-    frequency_range_covered: Annotated[bool | None, Field(alias="frequencyRangeCovered")] = None
-    """
-    A modal run with a frequency range (M21.9, ADR-312): true when every natural frequency inside the range was found, false when the range may hold more than the run found. The solver finds the lowest modes asked for and keeps those inside the range, so it finds none above the highest of them: the range is covered only where it has an upper bound and that highest lies above it. Absent without a range.
-    """
-    rigid_modes: Annotated[RigidModes | None, Field(alias="rigidModes")] = None
-    """
-    A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.
-    """
-    reactions: list[SupportReaction] | None = None
-    """
-    One entry per support, in spec order.
-    """
-    bonds: list[BondNodes] | None = None
-    """
-    How each tied bond's nodes were tied, in the order of the spec's bonds (M20.13a); for a thermal stress run, the static step's ties. Absent for runs solved before M20.13a and for a setup without bonds.
-    """
-    loads: list[LoadTotal] | None = None
-    """
-    One entry per load, in spec order. Absent for runs solved before M3.2.
-    """
-    balance: BalanceCheck | None = None
-    """
-    Absent for runs solved before M3.2.
-    """
-    safety_factor: Annotated[SafetyFactor | None, Field(alias="safetyFactor")] = None
-    """
-    Smallest safety factor against yield over every node of the mesh: the yield strength of the node's material over its von Mises stress, at most 15 (ADR-054). Absent when a material of the setup has no yield strength, and for runs solved before M3.5.
-    """
-    software: Annotated[Software2, Field(title="SolveSoftware")]
-    """
-    Versions that solved the run.
-    """
-
-
 type RunStatus = Literal["solving", "succeeded", "failed", "cancelled", "stopped"]
 """
 solving while the solve job is queued or running; succeeded, failed, cancelled (by its owner, M8.2) or stopped (at its stop limit, M8.3) once it ends.
@@ -2080,9 +2018,24 @@ class RunSoftware(BaseModel):
     occt: str | None
 
 
-type RunFileName = Literal[
-    "deck.inp", "solver.log", "results.frd", "results.dat", "surface.bin", "fields.bin", "nodes.bin"
-]
+type RunFileName1 = Annotated[str, Field(pattern="^(fields|nodes)-([2-9]|1[0-9]|20)\\.bin$")]
+"""
+The viewer files of a run's result set after its first (M21.4, ADR-317): fields-<set>.bin and nodes-<set>.bin, as fields.bin and nodes.bin are set 1's.
+"""
+
+
+type RunFileName = (
+    Literal[
+        "deck.inp",
+        "solver.log",
+        "results.frd",
+        "results.dat",
+        "surface.bin",
+        "fields.bin",
+        "nodes.bin",
+    ]
+    | RunFileName1
+)
 """
 A file a solve job stores for its run. deck.inp and solver.log can be viewed and downloaded through GET /api/runs/{id}/files/{name}; results.frd and results.dat, the raw solver output, can be downloaded there while they are kept (M8.6, ADR-086).
 """
@@ -2197,6 +2150,10 @@ class RunEstimate(BaseModel):
     modes: Annotated[int | None, Field(ge=1)] = None
     """
     The modes a modal estimate is for (M6.3); absent for other analyses.
+    """
+    load_cases: Annotated[int | None, Field(alias="loadCases", ge=2)] = None
+    """
+    The load cases a linear static estimate is for, each solved as a static step of its own (M21.4, ADR-317): its time is that many times one step's. Absent for one.
     """
 
 
@@ -2850,6 +2807,14 @@ class SimulationSpec(BaseModel):
     """
     What a static step writes for the results (M21.9, ADR-312); absent means everything, as before.
     """
+    load_cases: Annotated[list[LoadCase] | None, Field(alias="loadCases")] = None
+    """
+    The load cases of a linear static analysis, in the order they are solved and shown (SPEC 9.1; M21.4, ADR-317), at most 10 (the checks before a run). Absent or empty, as in every setup saved before M21.4, the run solves every load together in one step, as before. Read only by a linear static analysis.
+    """
+    combinations: list[LoadCombination] | None = None
+    """
+    The load-case combinations of a linear static analysis, in the order they are shown (SPEC 9.1; M21.4, ADR-317), worked out after the load cases are solved, at most 10 (the checks before a run). Absent or empty for none. Read only with load cases.
+    """
     temperature_field: Annotated[TemperatureField | None, Field(alias="temperatureField")] = None
     """
     Where the static step of a thermal stress analysis takes its temperatures (M21.14, ADR-293): absent or null, from its thermal step, which solves them from the thermal loads, as before; a TemperatureField, from a formula, with no thermal step and no thermal load. Read only by a thermal stress analysis.
@@ -3142,143 +3107,6 @@ class RunFailure(BaseModel):
     category: Literal["user_fault", "platform_fault"]
     cause: Annotated[str, Field(min_length=1)]
     reclassified: RunReclassified | None = None
-
-
-class RunView(BaseModel):
-    """
-    A run as its owner sees it, with the record frozen when it started (ADR-030, ADR-032, ADR-033).
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    id: str
-    simulation_id: Annotated[str, Field(alias="simulationId")]
-    mesh_id: Annotated[str, Field(alias="meshId")]
-    spec: SimulationSpec
-    """
-    The setup as it was saved when the run started.
-    """
-    mesh: RunMesh
-    software: RunSoftware
-    files: list[RunFileName]
-    """
-    The files stored for the run, known once it has finished; empty while it solves.
-    """
-    slot: RunSlot
-    estimate: RunEstimate | None
-    """
-    The estimate made when the run started (ADR-049); null for runs made before M2.12.
-    """
-    stop_limit: Annotated[StopLimit | None, Field(alias="stopLimit")]
-    """
-    When the run is stopped if it has not finished (M8.3); null for runs made before it.
-    """
-    usage: RunUsage | None
-    """
-    Known once the run has finished; null while it solves and for runs that were not metered.
-    """
-    status: RunStatus
-    stage: str | None
-    """
-    What the solve job is doing: queued, then the worker's stage.
-    """
-    progress: RunProgress | None
-    """
-    While the run solves; null once it has ended.
-    """
-    problem: str | None
-    """
-    Why the run failed, or that it was cancelled or stopped at its limit, in plain language.
-    """
-    failure: RunFailure | None = None
-    """
-    Who is at fault for a failed run and the cause (M8.4); null unless status is failed. The API always sends it; it is optional only so that run views frozen into report jobs before M8.4 stay valid.
-    """
-    result: SolveResult | None
-    number: Annotated[int | None, Field(ge=1)] = None
-    """
-    The run's number in its simulation, 1 for its first (M15.3). It counts every run of the simulation, so it stays when older runs are not listed.
-    """
-    created_at: Annotated[str, Field(alias="createdAt")]
-    finished_at: Annotated[str | None, Field(alias="finishedAt")]
-    raw_output: Annotated[RunRawOutput, Field(alias="rawOutput")]
-    copied_from: Annotated[RunCopiedFrom | None, Field(alias="copiedFrom")] = None
-    """
-    For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.
-    """
-    acknowledged_warnings: Annotated[
-        list[AcknowledgedWarning] | None,
-        Field(alias="acknowledgedWarnings", min_length=1),
-    ] = None
-    """
-    The words of the Warnings before a run that its user acknowledged when it started (SPEC 1.4; M21.8, ADR-310), in the order the Solver panel listed them; a rerun carries its run's. Absent for a run started with none, and for runs started before M21.8. The mesh quality gate's acknowledgement is mesh.warningsAcknowledged.
-    """
-
-
-class RunResponse(BaseModel):
-    """
-    Answer to POST /api/simulations/{id}/runs and POST /api/runs/{id}/rerun (HTTP 201), and to GET /api/runs/{id} and PUT /api/runs/{id}/pin.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    run: RunView
-    wait: dict[str, Any] | None = None
-    """
-    On GET while the solve job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
-    """
-
-
-class RunListResponse(BaseModel):
-    """
-    Answer to GET /api/simulations/{id}/runs: the simulation's runs, newest first.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    runs: list[RunView]
-
-
-class SharedRunView(BaseModel):
-    """
-    A succeeded run as anyone holding its share link sees it (M8.7): the frozen setup, mesh, versions and results, without the owner's slot, estimate or usage.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    id: str
-    spec: SimulationSpec
-    mesh: RunMesh
-    software: RunSoftware
-    status: Literal["succeeded"]
-    """
-    Always succeeded: only a succeeded run can be shared.
-    """
-    result: SolveResult
-    created_at: Annotated[str, Field(alias="createdAt")]
-    finished_at: Annotated[str | None, Field(alias="finishedAt")]
-
-
-class SharedRunResponse(BaseModel):
-    """
-    Answer to GET /api/shared/{token}: the shared run, the name of the simulation it was run from, and the owner's unit system, which the results are first shown in.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    run: SharedRunView
-    simulation_name: Annotated[str, Field(alias="simulationName")]
-    unit_system: Annotated[str, Field(alias="unitSystem")]
 
 
 class AcceptMappingResponse(BaseModel):
@@ -3579,3 +3407,266 @@ class SimulationMeshesResponse(BaseModel):
         populate_by_name=True,
     )
     meshes: list[Mesh]
+
+
+class SolveResult(BaseModel):
+    """
+    Result summary of a succeeded solve job (ADR-030). Displacement in metres, stress in pascals, forces in newtons, temperature in kelvin, heat flux in W/m², heat flows in watts. A linear static run has displacement, vonMises and reactions; a steady-state thermal run has temperature instead (M5.1, ADR-064), and since M5.3 heatFlux, heatFlows and heatBalance. A modal run has frequencies only (M6.1, ADR-070). Since M21.7 (ADR-303) a linear static or thermal stress run also has tresca, equivalentStrain, stressError and integrationPoints.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    nodes: Annotated[int, Field(ge=4)]
+    """
+    Nodes with results; every node of the mesh.
+    """
+    extremes: list[QuantityExtremes] | None = None
+    """
+    The result summary table (SPEC 11.7; M21.11, ADR-307): every quantity the run keeps a field of, in the result view's menu order, with its smallest and largest value and where they are. A modal run has none (its table is the frequencies). Absent for runs solved before M21.11.
+    """
+    bodies: list[BodyTotals] | None = None
+    """
+    Each body's volume, and mass and centre of gravity where its material has a density, by ascending tag (M21.11, ADR-307). Absent for runs solved before M21.11.
+    """
+    solver: Solver | None = None
+    """
+    The equation solver that solved the run (M12.2, ADR-108). It differs from the frozen spec's when PaStiX crashed and the run was solved again with SPOOLES. Absent for runs solved before M12.2, which used the spec's.
+    """
+    displacement: Displacement | None = None
+    """
+    Largest displacement magnitude.
+    """
+    von_mises: Annotated[VonMises | None, Field(alias="vonMises")] = None
+    """
+    Smallest and largest von Mises stress of CalculiX's nodal stresses.
+    """
+    tresca: Tresca | None = None
+    """
+    Largest Tresca stress (stress intensity: the largest principal stress less the smallest) of CalculiX's nodal stresses (M21.7, ADR-303). Absent for runs solved before M21.7.
+    """
+    equivalent_strain: Annotated[EquivalentStrain | None, Field(alias="equivalentStrain")] = None
+    """
+    Largest equivalent strain of CalculiX's nodal total strains, sqrt(2/3 e':e') with e' the deviatoric strain, in m/m (M21.7, ADR-303). Absent for runs solved before M21.7.
+    """
+    stress_error: Annotated[StressError | None, Field(alias="stressError")] = None
+    """
+    CalculiX's error estimate (ERR, which it writes as STR(%)) as a fraction (M21.7, ADR-303): an estimated error of the stress that CalculiX derives, by an empirical relationship of each element type's, from the spread of the principal stress largest in size between an element's integration points over its largest size there; at a corner node from the largest of its elements', at a mid-side node the mean of its two corners'. It is large wherever the stress is small or changes sign, whatever the mesh, so atPeak, the estimate at the node of the largest von Mises stress, is the figure to read; max is the largest over the mesh. Absent for runs solved before M21.7.
+    """
+    integration_points: Annotated[IntegrationPoints | None, Field(alias="integrationPoints")] = None
+    """
+    Absent for runs solved before M21.7.
+    """
+    temperature: Temperature | None = None
+    """
+    Smallest and largest nodal temperature of a steady-state thermal run, in kelvin (M5.1).
+    """
+    heat_flux: Annotated[HeatFlux | None, Field(alias="heatFlux")] = None
+    """
+    Largest heat flux magnitude of a steady-state thermal run, in W/m², from CalculiX's nodal heat flux (M5.3). Absent for thermal runs solved before M5.3.
+    """
+    heat_flows: Annotated[list[HeatFlow] | None, Field(alias="heatFlows")] = None
+    """
+    One entry per thermal load of a steady-state thermal run, in spec order (M5.3). Absent for thermal runs solved before M5.3.
+    """
+    heat_balance: Annotated[HeatBalance | None, Field(alias="heatBalance")] = None
+    """
+    Absent for thermal runs solved before M5.3.
+    """
+    frequencies: list[float] | None = None
+    """
+    The natural frequencies of a modal run in hertz, lowest first: entry k is mode k + 1 (M6.1, ADR-070), and with a frequency range the k + 1st mode found inside it (M21.9, ADR-312). Each is the square root of CalculiX's eigenvalue (rad²/s²) over 2π; an eigenvalue below zero, which only rounding gives (the rigid-body modes of a body free to move), gives minus the square root of its size over 2π.
+    """
+    frequency_range_covered: Annotated[bool | None, Field(alias="frequencyRangeCovered")] = None
+    """
+    A modal run with a frequency range (M21.9, ADR-312): true when every natural frequency inside the range was found, false when the range may hold more than the run found. The solver finds the lowest modes asked for and keeps those inside the range, so it finds none above the highest of them: the range is covered only where it has an upper bound and that highest lies above it. Absent without a range.
+    """
+    rigid_modes: Annotated[RigidModes | None, Field(alias="rigidModes")] = None
+    """
+    A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.
+    """
+    reactions: list[SupportReaction] | None = None
+    """
+    One entry per support, in spec order.
+    """
+    bonds: list[BondNodes] | None = None
+    """
+    How each tied bond's nodes were tied, in the order of the spec's bonds (M20.13a); for a thermal stress run, the static step's ties. Absent for runs solved before M20.13a and for a setup without bonds.
+    """
+    loads: list[LoadTotal] | None = None
+    """
+    One entry per load, in spec order. Absent for runs solved before M3.2.
+    """
+    balance: BalanceCheck | None = None
+    """
+    Absent for runs solved before M3.2.
+    """
+    safety_factor: Annotated[SafetyFactor | None, Field(alias="safetyFactor")] = None
+    """
+    Smallest safety factor against yield over every node of the mesh: the yield strength of the node's material over its von Mises stress, at most 15 (ADR-054). Absent when a material of the setup has no yield strength, and for runs solved before M3.5.
+    """
+    result_sets: Annotated[list[ResultSet] | None, Field(alias="resultSets", max_length=100)] = None
+    """
+    A run of a setup with load cases (M21.4, ADR-317): the result of each load case, in the setup's order, then of each combination, each a summary of its own. The summary's own values above are those of the first load case, the first set. Absent for a run without load cases.
+    """
+    software: Annotated[Software2, Field(title="SolveSoftware")]
+    """
+    Versions that solved the run.
+    """
+
+
+class ResultSet(BaseModel):
+    """
+    The results of one load case or combination of a run (M21.4, ADR-317). id and name are the load case's or the combination's in the run's setup; set is its number among the run's sets, from 1, which names its viewer files (fields.bin and nodes.bin for set 1, fields-<set>.bin and nodes-<set>.bin after it). result is its summary, in the same units as the run's: a combination's displacement, stress and strain at each node and at each integration point, and its reactions and loads, are the sum of its load cases', each times its factor, and every other value is derived from those; it has no error estimate, which is not linear in the loads, and the same nodes, bodies and software as the run.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    set: Annotated[int, Field(ge=1)]
+    kind: Literal["loadCase", "combination"]
+    id: ItemId
+    name: ItemName
+    result: SolveResult
+
+
+class RunView(BaseModel):
+    """
+    A run as its owner sees it, with the record frozen when it started (ADR-030, ADR-032, ADR-033).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    simulation_id: Annotated[str, Field(alias="simulationId")]
+    mesh_id: Annotated[str, Field(alias="meshId")]
+    spec: SimulationSpec
+    """
+    The setup as it was saved when the run started.
+    """
+    mesh: RunMesh
+    software: RunSoftware
+    files: list[RunFileName]
+    """
+    The files stored for the run, known once it has finished; empty while it solves.
+    """
+    slot: RunSlot
+    estimate: RunEstimate | None
+    """
+    The estimate made when the run started (ADR-049); null for runs made before M2.12.
+    """
+    stop_limit: Annotated[StopLimit | None, Field(alias="stopLimit")]
+    """
+    When the run is stopped if it has not finished (M8.3); null for runs made before it.
+    """
+    usage: RunUsage | None
+    """
+    Known once the run has finished; null while it solves and for runs that were not metered.
+    """
+    status: RunStatus
+    stage: str | None
+    """
+    What the solve job is doing: queued, then the worker's stage.
+    """
+    progress: RunProgress | None
+    """
+    While the run solves; null once it has ended.
+    """
+    problem: str | None
+    """
+    Why the run failed, or that it was cancelled or stopped at its limit, in plain language.
+    """
+    failure: RunFailure | None = None
+    """
+    Who is at fault for a failed run and the cause (M8.4); null unless status is failed. The API always sends it; it is optional only so that run views frozen into report jobs before M8.4 stay valid.
+    """
+    result: SolveResult | None
+    number: Annotated[int | None, Field(ge=1)] = None
+    """
+    The run's number in its simulation, 1 for its first (M15.3). It counts every run of the simulation, so it stays when older runs are not listed.
+    """
+    created_at: Annotated[str, Field(alias="createdAt")]
+    finished_at: Annotated[str | None, Field(alias="finishedAt")]
+    raw_output: Annotated[RunRawOutput, Field(alias="rawOutput")]
+    copied_from: Annotated[RunCopiedFrom | None, Field(alias="copiedFrom")] = None
+    """
+    For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.
+    """
+    acknowledged_warnings: Annotated[
+        list[AcknowledgedWarning] | None,
+        Field(alias="acknowledgedWarnings", min_length=1),
+    ] = None
+    """
+    The words of the Warnings before a run that its user acknowledged when it started (SPEC 1.4; M21.8, ADR-310), in the order the Solver panel listed them; a rerun carries its run's. Absent for a run started with none, and for runs started before M21.8. The mesh quality gate's acknowledgement is mesh.warningsAcknowledged.
+    """
+
+
+class RunResponse(BaseModel):
+    """
+    Answer to POST /api/simulations/{id}/runs and POST /api/runs/{id}/rerun (HTTP 201), and to GET /api/runs/{id} and PUT /api/runs/{id}/pin.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    run: RunView
+    wait: dict[str, Any] | None = None
+    """
+    On GET while the solve job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
+    """
+
+
+class RunListResponse(BaseModel):
+    """
+    Answer to GET /api/simulations/{id}/runs: the simulation's runs, newest first.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    runs: list[RunView]
+
+
+class SharedRunView(BaseModel):
+    """
+    A succeeded run as anyone holding its share link sees it (M8.7): the frozen setup, mesh, versions and results, without the owner's slot, estimate or usage.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    spec: SimulationSpec
+    mesh: RunMesh
+    software: RunSoftware
+    status: Literal["succeeded"]
+    """
+    Always succeeded: only a succeeded run can be shared.
+    """
+    result: SolveResult
+    created_at: Annotated[str, Field(alias="createdAt")]
+    finished_at: Annotated[str | None, Field(alias="finishedAt")]
+
+
+class SharedRunResponse(BaseModel):
+    """
+    Answer to GET /api/shared/{token}: the shared run, the name of the simulation it was run from, and the owner's unit system, which the results are first shown in.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    run: SharedRunView
+    simulation_name: Annotated[str, Field(alias="simulationName")]
+    unit_system: Annotated[str, Field(alias="unitSystem")]
+
+
+SolveResult.model_rebuild()

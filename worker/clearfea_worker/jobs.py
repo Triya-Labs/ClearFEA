@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from .prep.preparing import Imprint
     from .report.sections import DeckSummary, RunFiles
     from .spec.prep_recipe_schema import PrepareSource
-    from .spec.simulation_schema import BondNodes, SimulationSpec
+    from .spec.simulation_schema import BondNodes, SimulationSpec, SolveResult
 
 
 class JobFailure(Exception):
@@ -652,7 +652,8 @@ def hourglass_notes(spec: "SimulationSpec", mesh: "VolumeMesh") -> list[str]:
 def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     """Solves a run: deck from the frozen spec and the mesh, CalculiX, results (M1.8), and the
     viewer's surface and field files (M1.9) and the fields at every node for cut planes (M3.4)."""
-    from .deck import DeckError, generate_deck
+    from .deck import DeckError, generate_deck, solved_setup
+    from .deck.cases import has_load_cases
     from .deck.generator import DEFAULT_SOLVER, SOLVER_NAMES, frequency_range
     from .meshing.volume import UnsupportedElements, read_volume_mesh
     from .report.labels import SOLVER_LABELS
@@ -780,21 +781,30 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.set_stage("reading results")
     frd, dat = work / "job.frd", work / "job.dat"
     try:
-        fields, result = read_results(params.spec, mesh, frd, dat, calculix)
+        if has_load_cases(solved_setup(params.spec)):
+            # One step per load case (M21.4, ADR-317): each read as a run of its own, then the
+            # combinations, each set's viewer files written as it is read.
+            result, viewer_files = read_load_cases(params.spec, mesh, frd, dat, calculix, work)
+        else:
+            fields, result = read_results(params.spec, mesh, frd, dat, calculix)
+            context.set_stage("writing result files")
+            viewer = write_viewer_files(mesh, fields, work)
+            viewer_files = [
+                ("surface.bin", viewer.surface_path),
+                ("fields.bin", viewer.fields_path),
+                ("nodes.bin", viewer.nodes_path),
+            ]
     except NoModesInRange as error:
         # The setup's frequency range held none of the modes the solver found (M21.9, ADR-312):
         # the owner's choice, so the time counts.
         raise JobFailure("user_fault", "no_frequencies_in_range", str(error)) from None
     except (OSError, FrdError, DatError) as error:
         raise JobFailure("platform_fault", "results_unreadable", str(error)) from None
-    context.set_stage("writing result files")
-    viewer = write_viewer_files(mesh, fields, work)
     context.set_stage("uploading")
     files.upload("results.frd", frd)
     files.upload("results.dat", dat)
-    files.upload("surface.bin", viewer.surface_path)
-    files.upload("fields.bin", viewer.fields_path)
-    files.upload("nodes.bin", viewer.nodes_path)
+    for name, path in viewer_files:
+        files.upload(name, path)
     result.solver = solver
     if bonds:
         result.bonds = bonds
@@ -809,6 +819,35 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         )
     # Optional parts of the summary (the safety factor) are left out when absent, not null.
     return result.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def read_load_cases(
+    spec: "SimulationSpec", mesh: "VolumeMesh", frd: Path, dat: Path, calculix: str, work: Path
+) -> tuple["SolveResult", list[tuple[str, Path]]]:
+    """A run of load cases' summary and viewer files (M21.4, ADR-317): its summary is its first
+    load case's, with every set's (``resultSets``); surface.bin once, and each set's fields
+    (results.surface.write_set_files) written as the set is read, so that only one set's fields
+    are held. Raises what results.cases.read_result_sets raises."""
+    from .geometry.display import write_display
+    from .results.cases import read_result_sets
+    from .results.surface import extract_surface, write_set_files
+    from .spec.simulation_schema import ResultSet
+
+    surface = extract_surface(mesh)
+    surface_path = work / "surface.bin"
+    write_display(surface_path, surface.patches)
+    out: list[tuple[str, Path]] = [("surface.bin", surface_path)]
+    sets: list[ResultSet] = []
+    for found in read_result_sets(spec, mesh, frd, dat, calculix, work / "sets"):
+        fields_path, nodes_path = write_set_files(surface, found.fields, work, found.number)
+        out += [(fields_path.name, fields_path), (nodes_path.name, nodes_path)]
+        sets.append(
+            ResultSet(
+                set=found.number, kind=found.kind, id=found.id, name=found.name, result=found.result
+            )
+        )
+    first = sets[0].result.model_copy(update={"result_sets": sets})
+    return first, out
 
 
 #: Why the report lists a raw output file it was offered but could not download (M21.12).

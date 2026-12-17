@@ -97,9 +97,15 @@ export function fetchRunSurface(runId: string): Promise<ApiResult<ArrayBuffer>> 
   return apiBinary(`/api/runs/${encodeURIComponent(runId)}/surface`);
 }
 
-/** The run's result values per surface vertex (packages/spec/result-fields.md), unparsed. */
-export function fetchRunFields(runId: string): Promise<ApiResult<ArrayBuffer>> {
-  return apiBinary(`/api/runs/${encodeURIComponent(runId)}/fields`);
+/** ``?set=k`` for a result set after the first of a run of load cases (M21.4, ADR-317), else nothing. */
+function setQuery(set: number | undefined, joiner: "?" | "&"): string {
+  return set !== undefined && set > 1 ? `${joiner}set=${set}` : "";
+}
+
+/** The run's result values per surface vertex (packages/spec/result-fields.md), unparsed: of
+ * result set ``set`` of a run of load cases, the first when left out. */
+export function fetchRunFields(runId: string, set?: number): Promise<ApiResult<ArrayBuffer>> {
+  return apiBinary(`/api/runs/${encodeURIComponent(runId)}/fields${setQuery(set, "?")}`);
 }
 
 /** The volume mesh the run was solved on (packages/spec/volume-mesh.md), unparsed, for cut
@@ -109,15 +115,16 @@ export function fetchRunMesh(runId: string): Promise<ApiResult<ArrayBuffer>> {
 }
 
 /** One result field at every node of the run's mesh, as a result-fields file
- * (packages/spec/result-fields.md) with that field alone, unparsed, for cut planes (M3.4). */
-export function fetchRunNodeField(runId: string, field: string): Promise<ApiResult<ArrayBuffer>> {
-  return apiBinary(`/api/runs/${encodeURIComponent(runId)}/nodes?field=${encodeURIComponent(field)}`);
+ * (packages/spec/result-fields.md) with that field alone, unparsed, for cut planes (M3.4); of
+ * result set ``set`` when given (M21.4). */
+export function fetchRunNodeField(runId: string, field: string, set?: number): Promise<ApiResult<ArrayBuffer>> {
+  return apiBinary(`/api/runs/${encodeURIComponent(runId)}/nodes?field=${encodeURIComponent(field)}${setQuery(set, "&")}`);
 }
 
 /** Every result field at every node of the run's mesh (packages/spec/result-fields.md),
  * unparsed, for CSV and VTK export (M3.8). */
-export function fetchRunNodes(runId: string): Promise<ApiResult<ArrayBuffer>> {
-  return apiBinary(`/api/runs/${encodeURIComponent(runId)}/nodes`);
+export function fetchRunNodes(runId: string, set?: number): Promise<ApiResult<ArrayBuffer>> {
+  return apiBinary(`/api/runs/${encodeURIComponent(runId)}/nodes${setQuery(set, "?")}`);
 }
 
 /**

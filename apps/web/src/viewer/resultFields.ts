@@ -14,7 +14,9 @@ import {
   outputsOf,
   type ResultQuantity,
   ResultQuantityValues,
+  resultOfSet,
   type RunView,
+  shownSet,
   type SolveResult,
   staticTemperatures,
   systemAxes,
@@ -398,19 +400,23 @@ function outputKept(quantity: Quantity, asked: Outputs): boolean {
  * shear stress, the equivalent strain and the error estimate only for a run solved since M21.7,
  * whose summary has the Tresca stress, and the mechanical and thermal strain only for such a run
  * whose static step had temperatures (ADR-303). Only those whose fields the setup's output
- * requests kept (M21.9, ADR-312). */
+ * requests kept (M21.9, ADR-312). A combination of a run of load cases has no error estimate (M21.4). */
 export function runQuantities(run: Pick<RunView, "spec" | "result">): Quantity[] {
   if (isModalRun(run)) return ["modeShape"];
   // A setup with output requests is from M21.9 on, so its run keeps M21.7's fields too.
   const kept = run.result?.tresca !== undefined || run.spec.outputRequests != null;
   const strains = kept && staticTemperatures(run.spec);
   const asked = outputsOf(run.spec);
+  // A combination of a run of load cases (M21.4, ADR-317) is worked out after the solve and has
+  // no error estimate; its summary then has none.
+  const noError = (run.result?.resultSets ?? []).length > 0 && run.result?.stressError === undefined;
   const all = (Object.keys(QUANTITIES) as Quantity[]).filter(
     (q) =>
       q !== "modeShape" &&
       (kept || !SINCE_M21_7.includes(q)) &&
       (strains || !temperatureStrain(q)) &&
-      outputKept(q, asked),
+      outputKept(q, asked) &&
+      !(noError && q === "stressError"),
   );
   if (isThermalStressRun(run)) {
     return temperaturesByFormula(run.spec) ? all.filter((q) => q === "temperature" || !THERMAL_QUANTITIES.includes(q)) : all;
@@ -419,19 +425,36 @@ export function runQuantities(run: Pick<RunView, "spec" | "result">): Quantity[]
 }
 
 /**
+ * The run as its result set `set` shows it (M21.4, ADR-317): a run of load cases with the summary
+ * of that set (a load case or a combination) as its result, the first set when it has no such set;
+ * any other run as it is. What draws or lists a run's results reads this, so the viewer, the
+ * ribbon and the Run panel all read the set chosen.
+ */
+export function runOfSet<R extends Pick<RunView, "result">>(run: R, set: number | undefined): R {
+  if (run.result == null || (run.result.resultSets ?? []).length === 0) return run;
+  return { ...run, result: resultOfSet(run.result, shownSet(run.result, set)) };
+}
+
+/**
  * What the result view shows of a run: the chosen quantity when the run has it, else the run's
  * first (von Mises stress, the displacement when its output requests left the stress out, or
  * the temperature of a thermal run); a thermal run has no
  * displacement, so it is always drawn undeformed. A modal run (M6.2) shows a mode shape, of a
  * mode it found (the first when the choice names another), exaggerated or undeformed: its
- * shape has no true scale.
+ * shape has no true scale. A run of load cases (M21.4) shows a result set it has, the first when
+ * the choice names another; `run.result` is that set's summary (resultOfSet), whose quantities
+ * the choice is held to.
  */
 export function runChoice<
-  T extends { quantity: Quantity; deformation: Deformation; mode: number; components?: ResultComponents | null },
+  T extends { quantity: Quantity; deformation: Deformation; mode: number; set?: number; components?: ResultComponents | null },
 >(
   run: Pick<RunView, "spec" | "result">,
-  choice: T,
+  asked: T,
 ): T {
+  // A result set of a run of load cases the run has, the first otherwise (M21.4); none for a run without sets.
+  const set = shownSet(run.result, asked.set);
+  const { set: _asked, ...rest } = asked;
+  const choice = set === asked.set ? asked : ({ ...rest, ...(set === undefined ? {} : { set }) } as T);
   const thermal = isThermalRun(run);
   const modal = isModalRun(run);
   const quantities = runQuantities(run);

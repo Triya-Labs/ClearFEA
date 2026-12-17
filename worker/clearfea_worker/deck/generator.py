@@ -45,6 +45,7 @@ from ..spec.simulation_schema import (
     TemperatureLoad,
 )
 from .applied import force_loads
+from .cases import Case, combinations, solved_cases
 from .common import DeckError, outputs, si, solved_setup
 from .constraints import (
     Hold,
@@ -1449,9 +1450,11 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
             f"= {_number(stress_free)} K"
         )
         out.extend(f"** {line}" for line in textwrap.wrap(note, 90))
-    cloads = force_loads(spec, mesh)
-    # Pressures on the same element face add up (linear analysis), so each face gets one line.
-    pressure = element_face_pressures(spec, mesh)
+    # One static step per load case (M21.4, ADR-317); a setup without load cases is one case of
+    # every load, its one step written as before.
+    cases = solved_cases(spec)
+    if len(cases) > 1 or cases[0].id is not None:
+        out.extend(_case_comments(spec, cases))
     if thermal is not None:
         parts.prelude.append("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
         parts.prelude.append("NALL, 0.0")
@@ -1462,35 +1465,140 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
         parts.prelude.append(f"NALL, {_number(stress_free)}")
 
     out = parts.step
-    out.append("*STEP")
     if modal:
+        out.append("*STEP")
         assert spec.modes is not None  # refused above
         _frequency_step(out, spec, support_sets, groups, spec.modes, solver)
         # Each body's volume, mass and centre of gravity (M21.11), before the step's end.
         out[-1:-1] = body_totals(spec, bodies)
         return parts
-    out.append(f"*STATIC, SOLVER={solver}")
-    if thermal_stress and not formula:
-        # After a heat transfer step CalculiX treats the static step as nonlinear and warns
-        # unless its increments are given; it is linear, so one increment of the whole step.
-        out.append("1.0, 1.0, 1.0, 1.0")
-    out.append("*BOUNDARY")
-    for support, name in zip(spec.supports, support_sets, strict=True):
-        if isinstance(support, FixedSupport):
-            out.append(f"{name}, 1, 3")
-    for k, (_, _, dofs) in enumerate(groups):
+    for k, case in enumerate(cases):
+        if case.id is not None:
+            out.append(f'** Step {k + 1}: load case {k + 1} "{_label(case.name)}" ({case.id})')
+        out.append("*STEP")
+        out.append(f"*STATIC, SOLVER={solver}")
+        if thermal_stress and not formula:
+            # After a heat transfer step CalculiX treats the static step as nonlinear and warns
+            # unless its increments are given; it is linear, so one increment of the whole step.
+            out.append("1.0, 1.0, 1.0, 1.0")
+        if k == 0:
+            # The supports hold in every step that follows (CalculiX keeps a step's boundary
+            # conditions in the next unless they are changed).
+            out.append("*BOUNDARY")
+            for support, name in zip(spec.supports, support_sets, strict=True):
+                if isinstance(support, FixedSupport):
+                    out.append(f"{name}, 1, 3")
+            for j, (_, _, dofs) in enumerate(groups):
+                out.extend(
+                    f"C{j + 1}, {dof}, {dof}" + ("" if value is None else f", {value}")
+                    for dof, value in dofs
+                )
         out.extend(
-            f"C{k + 1}, {dof}, {dof}" + ("" if value is None else f", {value}")
-            for dof, value in dofs
+            _case_loads(case.spec, mesh, bodies, own_axes, field, renew=k > 0, thermal=thermal)
         )
+        out.append("*NODE FILE")
+        out.append("U" if field is None else "U, NT")
+        # Stress and total strain (elastic plus thermal), both extrapolated to the nodes
+        # (ADR-050); CalculiX's error estimate (ERR, written as STR(%): from the spread of the
+        # principal stress largest in size over each element's integration points;
+        # results.fields), and, where the step has temperatures, the mechanical strain, the total
+        # less the thermal (ME; M21.7, ADR-303). Each as the output requests ask (M21.9,
+        # ADR-312): all four unless one is set off. Every step asks again (each step's requests
+        # replace the last's; checked with ccx 2.21), so each step reads as a run of its own.
+        asked = outputs(spec)
+        written = [
+            name
+            for name, on in (
+                ("S", asked.stress),
+                ("E", asked.strain),
+                ("ERR", asked.error_estimate),
+                ("ME", asked.strain and static_temperatures(spec)),
+            )
+            if on
+        ]
+        if written:
+            out.append("*EL FILE")
+            out.append(", ".join(written))
+        # The stress at every integration point of each body, for the largest values there
+        # beside the nodal ones (SPEC 11.1; M21.7, ADR-303).
+        for tag, _, _ in bodies if asked.stress else []:
+            out.append(f"*EL PRINT, ELSET=B{tag}")
+            out.append("S")
+        # The displacement of an elastic support's nodes gives its reaction (loads/elastic.py).
+        for j, _ in springs if asked.reactions else []:
+            out.append(f"*NODE PRINT, NSET={support_sets[j]}, GLOBAL=YES")
+            out.append("U")
+        if held and asked.reactions:
+            # Node by node, in global axes (a transformed node's forces are otherwise printed in
+            # its own axes; checked with ccx 2.21), for reaction moments and so that a node two
+            # supports share is counted once (M3.2, ADR-051).
+            out.append(f"*NODE PRINT, NSET={REACTION_SET}, GLOBAL=YES")
+            out.append("RF")
+        if tied and asked.reactions:
+            out.append(f"*NODE PRINT, NSET={TIE_SET}, GLOBAL=YES")
+            out.append("RF")
+        # Each body's volume, mass and centre of gravity (SPEC 11.3; M21.11, ADR-307).
+        out.extend(body_totals(spec, bodies))
+        out.append("*END STEP")
+    return parts
+
+
+def _case_comments(spec: SimulationSpec, cases: list[Case]) -> list[str]:
+    """The comment lines that say what each step's load case holds and how each combination is
+    made of them (M21.4, ADR-317)."""
+    out = [
+        "** Load cases (M21.4): one static step each, on the supports of step 1, with only its",
+        "** loads; ClearFEA works out each combination from the steps' results by superposition",
+    ]
+    for k, case in enumerate(cases):
+        loads = ", ".join(load.id for load in case.spec.loads) or "none"
+        note = f'Load case {k + 1} "{_label(case.name)}" ({case.id}), step {k + 1}: loads {loads}'
+        out.extend(f"** {line}" for line in textwrap.wrap(note, 90))
+    for combination in combinations(spec):
+        terms = " + ".join(
+            f"{_number(factor)} x load case {k + 1}" for k, factor in combination.terms
+        )
+        note = (
+            f'Combination "{_label(combination.name)}" ({combination.id}): {terms}, worked out '
+            "by ClearFEA, not by CalculiX"
+        )
+        out.extend(f"** {line}" for line in textwrap.wrap(note, 90))
+    return out
+
+
+def _case_loads(
+    spec: SimulationSpec,
+    mesh: VolumeMesh,
+    bodies: list[tuple[int, int, str]],
+    own_axes: dict[int, tuple[Vector, Vector, Vector]],
+    field: FieldTemperatures | None,
+    *,
+    renew: bool,
+    thermal: tuple[TemperatureLoad, float] | None,
+) -> list[str]:
+    """One step's loads: the pressures and loads on faces as element face loads, the point loads,
+    gravity and the centrifugal load, and the temperatures. ``spec`` holds the step's loads
+    alone. ``renew`` (every step after the first, M21.4) clears the loads of the steps before:
+    the first *DLOAD and *CLOAD of the step take OP=NEW, written with no lines where the step has
+    none of either (checked with ccx 2.21: each such step equals a run of its own loads, and a
+    step with OP=NEW and no lines has none). ``thermal`` is the setup's temperature change, which
+    any step sets: to its value in the step of its load case, back to 0 in every other."""
+    out: list[str] = []
+    new = ", OP=NEW" if renew else ""
+    # Pressures on the same element face add up (linear analysis), so each face gets one line.
+    pressure = element_face_pressures(spec, mesh)
+    cloads = force_loads(spec, mesh)
+    gravity, spin = body_loads(spec)
+    dload = new
     if pressure:
-        out.append("*DLOAD")
+        out.append("*DLOAD" + dload)
+        dload = ""
         out.extend(
             f"{element + 1}, P{face}, {_number(value)}"
             for (element, face), value in sorted(pressure.items())
         )
-    if cloads:
-        out.append("*CLOAD")
+    if cloads or renew:
+        out.append("*CLOAD" + new)
         for node, force in cloads.items():
             # CalculiX applies a node's load in its *TRANSFORM directions when it has one.
             axes = own_axes.get(node)
@@ -1507,61 +1615,19 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     if spin is not None and spin.omega != 0.0:
         axis = f"{_vector(spin.point)}, {_vector(spin.axis)}"
         body.extend(f"B{tag}, CENTRIF, {_number(spin.omega**2)}, {axis}" for tag, _, _ in bodies)
-    if body:
-        out.append("*DLOAD")
+    if body or (renew and dload):
+        out.append("*DLOAD" + dload)
         out.extend(body)
     if thermal is not None:
+        mine = temperature_change(spec)
         out.append("*TEMPERATURE")
-        out.append(f"NALL, {_number(thermal[1])}")
+        out.append(f"NALL, {_number(0.0 if mine is None else mine[1])}")
     if field is not None:
         # Each node's temperature, in kelvin; the step's temperatures are written to the result
         # file (NT), so that the run shows the field the solver took.
         out.append("*TEMPERATURE")
         out.extend(f"{n + 1}, {_number(t)}" for n, t in enumerate(field.kelvin))
-    out.append("*NODE FILE")
-    out.append("U" if field is None else "U, NT")
-    # Stress and total strain (elastic plus thermal), both extrapolated to the nodes (ADR-050);
-    # CalculiX's error estimate (ERR, written as STR(%): from the spread of the principal stress
-    # largest in size over each element's integration points; results.fields), and, where the
-    # step has temperatures, the mechanical strain,
-    # the total less the thermal (ME; M21.7, ADR-303). Each as the output requests ask (M21.9,
-    # ADR-312): all four unless one is set off.
-    asked = outputs(spec)
-    written = [
-        name
-        for name, on in (
-            ("S", asked.stress),
-            ("E", asked.strain),
-            ("ERR", asked.error_estimate),
-            ("ME", asked.strain and static_temperatures(spec)),
-        )
-        if on
-    ]
-    if written:
-        out.append("*EL FILE")
-        out.append(", ".join(written))
-    # The stress at every integration point of each body, for the largest values there beside
-    # the nodal ones (SPEC 11.1; M21.7, ADR-303).
-    for tag, _, _ in bodies if asked.stress else []:
-        out.append(f"*EL PRINT, ELSET=B{tag}")
-        out.append("S")
-    # The displacement of an elastic support's nodes gives its reaction (loads/elastic.py).
-    for k, _ in springs if asked.reactions else []:
-        out.append(f"*NODE PRINT, NSET={support_sets[k]}, GLOBAL=YES")
-        out.append("U")
-    if held and asked.reactions:
-        # Node by node, in global axes (a transformed node's forces are otherwise printed in
-        # its own axes; checked with ccx 2.21), for reaction moments and so that a node two
-        # supports share is counted once (M3.2, ADR-051).
-        out.append(f"*NODE PRINT, NSET={REACTION_SET}, GLOBAL=YES")
-        out.append("RF")
-    if tied and asked.reactions:
-        out.append(f"*NODE PRINT, NSET={TIE_SET}, GLOBAL=YES")
-        out.append("RF")
-    # Each body's volume, mass and centre of gravity (SPEC 11.3; M21.11, ADR-307).
-    out.extend(body_totals(spec, bodies))
-    out.append("*END STEP")
-    return parts
+    return out
 
 
 def frequency_range(spec: SimulationSpec) -> tuple[float | None, float | None]:

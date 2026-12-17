@@ -606,6 +606,7 @@ def solve_job(
     spec: dict[str, Any],
     machine: dict[str, Any] | None = None,
     mesh: VolumeMesh | None = None,
+    more: tuple[str, ...] = (),
 ) -> None:
     mesh_path = tmp_path / "mesh.bin"
     write_volume_mesh(mesh_path, mesh or two_tets(order=2))
@@ -625,6 +626,7 @@ def solve_job(
             "surface.bin",
             "fields.bin",
             "nodes.bin",
+            *more,
         ),
     )
 
@@ -636,6 +638,7 @@ def fake_calculix(
     machines: list[Any] | None = None,
     cancelled_run: bool = False,
     spooles_out: str | None = None,
+    output: Path = SOLVE / "job",
 ) -> Any:
     """Stands in for run_calculix: writes the fixture's output beside the deck, and keeps the
     simulated machine it was given in ``machines``."""
@@ -656,7 +659,7 @@ def fake_calculix(
         if cancelled_run:
             return SolverRun(None, log)
         for suffix in (".frd", ".dat"):
-            shutil.copy(SOLVE / f"job{suffix}", deck.with_suffix(suffix))
+            shutil.copy(output.with_suffix(suffix), deck.with_suffix(suffix))
         return SolverRun(returncode, log)
 
     return run
@@ -699,6 +702,48 @@ def test_runs_a_solve_job_and_streams_the_solver_log(tmp_path: Path, no_calculix
         assert api.uploads[("j1", "surface.bin")] == files.surface_path.read_bytes()
         assert api.uploads[("j1", "fields.bin")] == files.fields_path.read_bytes()
         assert api.uploads[("j1", "nodes.bin")] == files.nodes_path.read_bytes()
+
+
+def test_a_run_of_load_cases_stores_each_sets_summary_and_viewer_files(
+    tmp_path: Path, no_calculix: Any
+) -> None:
+    """M21.4 (ADR-317): the summary is the first load case's with every set's beside it, and
+    each set after the first has viewer files of its own beside the one surface."""
+    cases = Path(__file__).resolve().parent / "fixtures" / "load-cases"
+    no_calculix.setattr(solver, "run_calculix", fake_calculix(output=cases / "cases"))
+    spec = json.loads((cases / "setup.json").read_text())
+    more = tuple(f"{kind}-{k}.bin" for k in range(2, 6) for kind in ("fields", "nodes"))
+    with FakeApi() as api:
+        solve_job(api, tmp_path, spec, more=more)
+        settings = settings_for(api)
+        assert run_once(client_for(settings), settings, HANDLERS) is True
+        job = api.jobs["j1"]
+        assert job["status"] == "succeeded", job.get("outcome")
+        result = SolveResult.model_validate(job["outcome"]["result"])
+        sets = result.result_sets or []
+        assert [(s.set, s.kind, s.id) for s in sets] == [
+            (1, "loadCase", "lc-1"),
+            (2, "loadCase", "lc-2"),
+            (3, "loadCase", "lc-3"),
+            (4, "combination", "co-1"),
+            (5, "combination", "co-2"),
+        ]
+        assert result.model_copy(update={"result_sets": None, "solver": None}) == sets[0].result
+        assert result.solver == "pastix"
+        assert all(s.result.result_sets is None for s in sets)
+        deck = api.uploads[("j1", "deck.inp")].decode()
+        assert deck == (SNAPSHOTS / "load-cases-c3d10.inp").read_text()
+        for name in ("fields.bin", "nodes.bin", *more):
+            assert ("j1", name) in api.uploads
+        # Set 1's files are those of a run of its loads alone.
+        expected = tmp_path / "expected"
+        expected.mkdir()
+        nodal = read_fields(cases / "lc-1.frd", 14)
+        files = write_viewer_files(two_tets(order=2), nodal, expected)
+        assert api.uploads[("j1", "surface.bin")] == files.surface_path.read_bytes()
+        assert api.uploads[("j1", "fields.bin")] == files.fields_path.read_bytes()
+        assert api.uploads[("j1", "nodes.bin")] == files.nodes_path.read_bytes()
+        assert api.uploads[("j1", "fields-5.bin")] != api.uploads[("j1", "fields-2.bin")]
 
 
 def test_a_setup_the_deck_cannot_use_is_the_users_fault(tmp_path: Path, no_calculix: Any) -> None:

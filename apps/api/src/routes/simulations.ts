@@ -725,6 +725,7 @@ simulations.get("/:id/estimate", async (c) => {
   const kind = specRunKind({
     analysis: (askedAnalysis as AnalysisType | undefined) ?? simulation.spec.analysis,
     modes: modes ?? simulation.spec.modes,
+    loadCases: simulation.spec.loadCases,
   });
   const cannot = runSolverProblem(solver, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);

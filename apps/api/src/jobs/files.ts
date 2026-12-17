@@ -6,7 +6,7 @@
 // their original's files, in another space, which is how a copy's job reads them (M20.3e,
 // db/storedFiles.ts). A job reaches no file but through a record of its own space.
 
-import type { PrepareSource, ReportJobParams, RunView, Transfer } from "@clearfea/spec";
+import { type PrepareSource, type ReportJobParams, type RunView, resultSetNames, type SimulationSpec, type Transfer } from "@clearfea/spec";
 import { type GeometryFile, geometryKey } from "../db/geometries";
 import type { Job } from "../db/jobs";
 import { mappingFile, runPreparationFiles } from "../db/mappings";
@@ -143,6 +143,13 @@ export async function jobFiles(db: D1Database, job: Job): Promise<JobFile[]> {
       { name: "surface.bin", direction: "upload", key: run("surface.bin") },
       { name: "fields.bin", direction: "upload", key: run("fields.bin") },
       { name: "nodes.bin", direction: "upload", key: run("nodes.bin") },
+      // Each result set after the first of a run of load cases (M21.4, ADR-317): its own fields
+      // on the surface and at every node, beside the one surface.bin.
+      ...resultSetNames((job.params?.spec ?? { analysis: "linear_static" }) as Pick<SimulationSpec, "analysis" | "loadCases" | "combinations">)
+        .slice(1)
+        .flatMap((s) =>
+          (["fields", "nodes"] as const).map((kind) => ({ name: `${kind}-${s.set}.bin`, direction: "upload", key: run(`${kind}-${s.set}.bin`) }) as const),
+        ),
     ];
   }
   if (job.type === "report" && target !== null && job.params !== null) {
