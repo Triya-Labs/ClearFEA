@@ -97,7 +97,8 @@ def _signed(number: float, digits: int) -> str:
 def table(case: Case, outcomes: list[Outcome]) -> str:
     """One case's convergence table in Markdown: a column per mesh, coarsest first; rows for the
     sizes, nodes and elements, each check (its result and difference), and the case's other
-    rows (the automatic checks) passed or not."""
+    rows (the automatic checks) passed or not. A bar in a cell, as in a check named for |σ|, is
+    written ``\\|``, so that it stays in its cell."""
     head = ["", *[f"Mesh {n}" for n in range(1, len(outcomes) + 1)]]
     rows = [
         ["Sizes", *[label(step) for step in meshes(case)]],
@@ -125,7 +126,7 @@ def table(case: Case, outcomes: list[Outcome]) -> str:
     lines = [f"#### {case.id} {case.title}", ""]
     lines.append("| " + " | ".join(head) + " |")
     lines.append("| " + " | ".join("---" for _ in head) + " |")
-    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    lines += ["| " + " | ".join(cell.replace("|", "\\|") for cell in row) + " |" for row in rows]
     versions = next((o.software for o in outcomes if o.software), {})
     if versions:
         lines += ["", "Versions: " + ", ".join(f"{k} {v}" for k, v in versions.items() if v)]

@@ -149,6 +149,16 @@ def test_the_table_has_a_column_per_mesh_and_the_figures_follow_it() -> None:
     assert [m["otherRowsPass"] for m in document["meshes"]] == [True, False, True, True]
 
 
+def test_a_bar_in_a_check_name_stays_in_its_cell() -> None:
+    case = load_case(CASES / "V-19-temperature-dependent-wall")
+    named = [c.name for c in case.checks if "|" in c.name]
+    assert named, "V-19 names a check for |σ|"
+    outcomes = [Outcome(case, nodes=10, elements=5)] * 2
+    row = next(line for line in table(case, outcomes).splitlines() if "σxx = 0" in line)
+    assert len(re.split(r"(?<!\\)\|", row)) == 2 + 3  # the name and two meshes, between bars
+    assert named[0].replace("|", "\\|") in row
+
+
 def test_a_mesh_that_failed_shows_why() -> None:
     case = load_case(CASES / TIER_B["V-40"])
     outcomes = [Outcome(case, problem="Meshing failed: too large")] * 4
@@ -230,8 +240,11 @@ def test_every_case_carries_its_convergence_table(folder: Path) -> None:
     )
     for row in ("Nodes", "Elements"):
         assert re.search(rf"^\| {row} \|( \d+ \|)+$", text, re.M), f"{case.id}: no {row} row"
-    for name in (c.name for c in case.checks):
+    for name in (c.name.replace("|", "\\|") for c in case.checks):
         assert f"| {name}; reference" in text, f"{case.id}'s table has no row for {name!r}"
+    for row in re.findall(r"^\|.*\|$", text[text.index(heading[0]) :], re.M):
+        cells = re.split(r"(?<!\\)\|", row)[1:-1]
+        assert len(cells) == len(meshes(case)) + 1, f"{case.id}: a row of its table is cut: {row}"
     assert re.search(r"^Versions: clearfea \S+, .*calculix \S+, gmsh \S+", text, re.M), (
         f"{case.id}'s table has no versions line"
     )
