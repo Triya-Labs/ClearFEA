@@ -24,6 +24,7 @@ from clearfea_worker.deck.loads.line import edge_node_weights
 from clearfea_worker.results import read_eigenvalues, read_fields, read_results
 from clearfea_worker.results.heat import _face_flows
 from clearfea_worker.results.modal import NoModesInRange
+from clearfea_worker.results.summary import _eigenvalues, summarize_modal
 from clearfea_worker.spec.simulation_schema import ForceLoad, SimulationSpec
 
 from .deck_meshes import hex_block, two_tets
@@ -516,6 +517,8 @@ def hz(value: float | None, unit: str = "Hz") -> dict | None:
         (20.0, 100.0, "8, 20.0, 100.0"),
         (20.0, None, "8, 20.0"),
         (None, 0.1, "8, , 100.0"),
+        (0.0, 100.0, "8, , 100.0"),
+        (0.0, None, "8"),
     ],
 )
 def test_the_frequency_step_gives_the_range_in_hertz(
@@ -525,7 +528,9 @@ def test_the_frequency_step_gives_the_range_in_hertz(
     spec = modal({"lower": hz(lower), "upper": hz(upper, unit)})
     text = generate_deck(spec, two_tets(order=2))
     assert f"*FREQUENCY, SOLVER=SPOOLES\n{line}\n" in text
-    assert ("Frequency range" in text) == (lower is not None or upper is not None)
+    # A lower bound of zero is none: CalculiX's filter would drop a rigid-body mode that
+    # round-off put a little below zero (checked with ccx 2.21 on a free plate: two of six).
+    assert ("Frequency range" in text) == (lower not in (None, 0.0) or upper is not None)
     assert generate_deck(modal(None), two_tets(order=2)).count("Frequency range") == 0
 
 
@@ -533,7 +538,13 @@ def test_the_deck_says_how_the_range_is_searched() -> None:
     text = generate_deck(modal({"lower": hz(20.0), "upper": hz(0.1, "kHz")}), two_tets(order=2))
     assert (
         "** Frequency range: lower bound 20.0 Hz = 20.0 Hz, upper bound 0.1 kHz = 100.0 Hz; the "
-        "eigenvalues nearest the lower bound are found and those inside kept\n*FREQUENCY" in text
+        "lowest eigenvalues are found and those inside kept\n*FREQUENCY" in text
+    )
+    text = generate_deck(modal({"lower": hz(0.0), "upper": hz(100.0)}), two_tets(order=2))
+    assert (
+        "** Frequency range: lower bound 0.0 Hz, none, upper bound 100.0 Hz = 100.0 Hz; the "
+        "lowest eigenvalues are found and those inside kept\n*FREQUENCY, SOLVER=SPOOLES\n"
+        "8, , 100.0\n" in text
     )
 
 
@@ -553,8 +564,8 @@ def test_refuses_a_range_it_cannot_search(
 
 
 #: What ccx 2.21 wrote for a cantilever's modal deck asked for 8 modes from 20 to 100 Hz: the
-#: two of the eight nearest 20 Hz that lie inside, numbered as it found them (the participation
-#: factors cut to five columns).
+#: two of the eight lowest that lie inside, numbered by their place among the eight (the
+#: participation factors cut to five columns).
 IN_RANGE = """
      E I G E N V A L U E   O U T P U T
 
@@ -588,6 +599,70 @@ def test_the_modes_inside_a_range_are_read_from_the_first_found(tmp_path: Path) 
         read_eigenvalues(dat)
 
 
+#: What ccx 2.21 wrote for a 200 x 20 x 2 mm steel plate held at one end, asked for 10 modes
+#: from 2 to 20 kHz, where 24 of its modes lie: the four of the ten lowest above 2 kHz, rows 7 to
+#: 10 (the participation factors left out). CalculiX found no mode above the tenth.
+REACHES_PAST = """
+     E I G E N V A L U E   O U T P U T
+
+ MODE NO    EIGENVALUE                       FREQUENCY
+                                     REAL PART            IMAGINARY PART
+                           (RAD/TIME)      (CYCLES/TIME     (RAD/TIME)
+
+      7   0.2153794E+09   0.1467581E+05   0.2335728E+04   0.0000000E+00
+      8   0.2180845E+09   0.1476769E+05   0.2350350E+04   0.0000000E+00
+      9   0.2333477E+09   0.1527572E+05   0.2431207E+04   0.0000000E+00
+     10   0.4813257E+09   0.2193914E+05   0.3491722E+04   0.0000000E+00
+"""
+
+
+@pytest.mark.parametrize(
+    ("text", "modes", "lower", "upper", "kept", "covered"),
+    [
+        # Rows 2 and 3 of 8: the fourth of the eight lies above 100 Hz, so none inside is missed.
+        (IN_RANGE, 8, 20.0, 100.0, 2, True),
+        # Rows 7 to 10 of 10: the range reaches past the tenth, so it may hold more.
+        (REACHES_PAST, 10, 2000.0, 20000.0, 4, False),
+        # No upper bound: every mode above the tenth would be inside.
+        (REACHES_PAST, 10, 2000.0, None, 4, False),
+        # Without a range nothing is said.
+        (
+            REACHES_PAST.replace("      7 ", "      1 ")
+            .replace("      8 ", "      2 ")
+            .replace("      9 ", "      3 ")
+            .replace("     10 ", "      4 "),
+            4,
+            None,
+            None,
+            4,
+            None,
+        ),
+    ],
+)
+def test_says_whether_the_range_was_searched_whole(
+    tmp_path: Path,
+    text: str,
+    modes: int,
+    lower: float | None,
+    upper: float | None,
+    kept: int,
+    covered: bool | None,
+) -> None:
+    """CalculiX finds the lowest modes whatever the range (its shift stays 1 (rad/s)²) and keeps
+    those inside: a range that reaches past the highest of them may hold modes the run did not
+    find, which the result says (frequencyRangeCovered) for the Run panel and the report."""
+    dat = tmp_path / "job.dat"
+    dat.write_text(text)
+    rows = None if lower is None and upper is None else {"lower": hz(lower), "upper": hz(upper)}
+    eigenvalues, said = _eigenvalues(modal(rows, modes=modes), dat)
+    assert (len(eigenvalues), said) == (kept, covered)
+    result = summarize_modal(eigenvalues, two_tets(order=2), "2.21", covered=said)
+    assert result.frequency_range_covered is covered
+    assert ("frequencyRangeCovered" in result.model_dump(by_alias=True, exclude_none=True)) == (
+        covered is not None
+    )
+
+
 def test_a_range_with_no_mode_inside_says_what_to_change(tmp_path: Path) -> None:
     dat = tmp_path / "job.dat"
     dat.write_text(NONE_IN_RANGE)
@@ -599,6 +674,29 @@ def test_a_range_with_no_mode_inside_says_what_to_change(tmp_path: Path) -> None
     with pytest.raises(NoModesInRange) as error:
         read_results(spec, two_tets(order=2), tmp_path / "job.frd", dat, "2.21")
     assert str(error.value) == (
-        "None of the 3 natural frequencies nearest 30 Hz lies above 30 Hz and below 40 Hz. "
-        "Widen the frequency range, or ask for more modes."
+        "The solver finds the 3 lowest natural frequencies, and none of them lies between 30 Hz "
+        "and 40 Hz: they all lie below the range, or it holds none. Ask for more modes, or widen "
+        "the frequency range."
+    )
+    for rows, words in (
+        (
+            {"lower": hz(30.0), "upper": None},
+            "The solver finds the 3 lowest natural frequencies, and all of them lie below 30 Hz. "
+            "Ask for more modes.",
+        ),
+        (
+            {"lower": None, "upper": hz(40.0)},
+            "The solver finds the 3 lowest natural frequencies, and none of them lies below "
+            "40 Hz: the range holds none. Widen the frequency range.",
+        ),
+    ):
+        with pytest.raises(NoModesInRange) as error:
+            _eigenvalues(modal(rows, modes=3), dat)
+        assert str(error.value) == words
+    with pytest.raises(NoModesInRange) as error:
+        _eigenvalues(modal({"lower": hz(30.0), "upper": hz(40.0)}, modes=1), dat)
+    assert str(error.value) == (
+        "The solver finds the lowest natural frequency, and it does not lie between 30 Hz and "
+        "40 Hz: it lies below the range, or it holds none. Ask for more modes, or widen the "
+        "frequency range."
     )

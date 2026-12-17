@@ -174,7 +174,7 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Heat flows and heat balance check | V-13, V-15, V-16, V-17 (each load's heat flow), V-18; the run's own heat balance on every thermal case (M5.3) |
 | Suppressed support or load | V-54 (a force on its end, left out of the reactions) |
 | Output requests | V-54 (the strain left out); `worker/tests/test_model_and_solve_items.py` holds the deck's requests and the reader to every choice |
-| Modal frequency range | `worker/tests/test_model_and_solve_items.py` (the `*FREQUENCY` line and the `.dat` text ccx 2.21 wrote for a range, and for one with no mode inside); `worker/spikes/modal_check` |
+| Modal frequency range | `worker/tests/test_model_and_solve_items.py` (the `*FREQUENCY` line, a lower bound of zero as none, the `.dat` text ccx 2.21 wrote for a range, for one that reaches past the lowest modes asked for (`frequencyRangeCovered`) and for one with no mode inside); `worker/spikes/modal_check` |
 | Reaction balance check | V-04, V-05, V-06, V-07, V-08, V-10, V-25, V-03, V-26; the run's own balance check, force and moment, on every case (M3.2) |
 | Reaction moments | V-04, V-46, V-50 |
 | Local coordinate system (Cartesian, for directions) | V-28 (force, prescribed displacement holding), V-29 (prescribed displacement moving, gravity), V-51 (line load); `worker/tests/test_coordinates.py` checks a force, gravity and a remote force and moment in a system against the same in global components, and a displacement in a system along the global axes against the global one |

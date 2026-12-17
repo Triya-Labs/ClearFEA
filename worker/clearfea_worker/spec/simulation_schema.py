@@ -1082,7 +1082,7 @@ class OutputRequests(BaseModel):
 
 class FrequencyRange(BaseModel):
     """
-    The range a modal analysis looks for natural frequencies in (SPEC 2.2.2's frequency range; M21.9, ADR-312): lower and upper are frequency quantities, lower at least zero and below upper, either null for no bound on that side. The solver finds the modes natural frequencies nearest the lower bound (the lowest, without one) and keeps those inside the range, the lowest first, so a range can give fewer than modes; one with none inside fails the run.
+    The range a modal analysis keeps natural frequencies in (SPEC 2.2.2's frequency range; M21.9, ADR-312): lower and upper are frequency quantities, lower at least zero and below upper, either null for no bound on that side (a lower bound of zero is none). The solver finds the lowest modes natural frequencies, rigid-body modes included, and keeps those inside the range, the lowest first: a range can give fewer than modes, and none above the highest of the lowest modes, so it is searched whole only when modes reaches past its upper bound (SolveResult.frequencyRangeCovered); a run with none inside fails.
     """
 
     model_config = ConfigDict(
@@ -1997,6 +1997,10 @@ class SolveResult(BaseModel):
     """
     The natural frequencies of a modal run in hertz, lowest first: entry k is mode k + 1 (M6.1, ADR-070), and with a frequency range the k + 1st mode found inside it (M21.9, ADR-312). Each is the square root of CalculiX's eigenvalue (rad²/s²) over 2π; an eigenvalue below zero, which only rounding gives (the rigid-body modes of a body free to move), gives minus the square root of its size over 2π.
     """
+    frequency_range_covered: Annotated[bool | None, Field(alias="frequencyRangeCovered")] = None
+    """
+    A modal run with a frequency range (M21.9, ADR-312): true when every natural frequency inside the range was found, false when the range may hold more than the run found. The solver finds the lowest modes asked for and keeps those inside the range, so it finds none above the highest of them: the range is covered only where it has an upper bound and that highest lies above it. Absent without a range.
+    """
     rigid_modes: Annotated[RigidModes | None, Field(alias="rigidModes")] = None
     """
     A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.
@@ -2860,7 +2864,7 @@ class SimulationSpec(BaseModel):
     """
     frequency_range: Annotated[FrequencyRange | None, Field(alias="frequencyRange")] = None
     """
-    The range a modal analysis looks for natural frequencies in (M21.9, ADR-312); absent or null for none: the lowest frequencies, as before. Read only by a modal analysis.
+    The range a modal analysis keeps natural frequencies in (M21.9, ADR-312): the lowest modes found, those inside kept; absent or null for none: the lowest frequencies, as before. Read only by a modal analysis.
     """
     coordinate_systems: Annotated[
         list[CoordinateSystem] | None, Field(alias="coordinateSystems")

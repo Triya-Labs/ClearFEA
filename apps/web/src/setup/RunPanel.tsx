@@ -63,6 +63,7 @@ import {
   type RunView,
   SOLVER_LABELS,
   SOLVERS,
+  FREQUENCY_RANGE_NOT_COVERED,
   outputsOf,
   rigidModesWords,
   runReportNotes,
@@ -803,6 +804,11 @@ function ModalFigures({
             </p>
           </fieldset>
         </>
+      )}
+      {result.frequencyRangeCovered === false && (
+        <p className="rigid-modes-warning" role="note" data-testid="frequency-range-not-covered">
+          {FREQUENCY_RANGE_NOT_COVERED}
+        </p>
       )}
       {result.rigidModes !== undefined ? (
         <RigidModes rigid={result.rigidModes} />

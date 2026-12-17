@@ -964,7 +964,7 @@ class _Builder:
         if spec.analysis == "modal":
             rows.append(["Modes asked for", str(spec.modes) if spec.modes else NOT_ENTERED])
             if spec.frequency_range is not None:
-                # M21.9, ADR-312: the modes nearest the lower bound, those inside kept.
+                # M21.9, ADR-312: the lowest modes found, those inside kept.
                 r = spec.frequency_range
                 rows.append(
                     [
@@ -1220,6 +1220,11 @@ class _Builder:
                         [str(i + 1), self.number(hz, "frequency")]
                         for i, hz in enumerate(frequencies)
                     ],
+                ),
+                *(
+                    [Paragraph(FREQUENCY_RANGE_NOT_COVERED)]
+                    if r.frequency_range_covered is False
+                    else []
                 ),
                 Paragraph(
                     "Bodies that no support holds have rigid-body modes at or near zero frequency."
@@ -1663,6 +1668,17 @@ REPAIR_OPERATORS = {
     "patch_remesh": "Re-mesh the patch, surface held",
     "finer_remesh": "Re-mesh with a finer local size",
 }
+
+
+# A modal run whose frequency range may hold more natural frequencies than it found (SPEC 2.2.2;
+# M21.9, ADR-312; SolveResult.frequencyRangeCovered false): the solver finds the lowest modes asked
+# for and keeps those inside the range. The Run panel shows the same words
+# (packages/spec/src/runWarnings.ts, ``FREQUENCY_RANGE_NOT_COVERED``).
+FREQUENCY_RANGE_NOT_COVERED = (
+    "The frequency range may hold more natural frequencies than these: the solver finds the "
+    "lowest modes asked for and keeps those inside the range, and the highest it found lies "
+    "below the range's upper bound. Ask for more modes to find them all."
+)
 
 
 def rigid_modes_words(expected: int, found: int | None) -> str:

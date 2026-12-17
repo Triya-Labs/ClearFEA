@@ -271,6 +271,7 @@ export {
   DISPLACEMENT_SHARE,
   EXPANSION_RANGE,
   FILM_RANGE,
+  FREQUENCY_RANGE_NOT_COVERED,
   type HourglassWarning,
   hourglassWarnings,
   lineLoadHourglass,
