@@ -31,8 +31,14 @@ from .units import format_number
 if TYPE_CHECKING:
     from .content import _Builder
 
-#: The files of a run the appendix lists and the content hash covers, in the manifest's order.
+#: The files of a run the appendix lists, in name order.
 RUN_FILES = ["deck.inp", "mesh.bin", "results.dat", "results.frd", "solver.log"]
+
+#: The files a run keeps as long as it is there, which the content hash covers: so every report of
+#: a run carries the same content hash, and it can be checked against the stored run at any time.
+#: The raw output (results.dat, results.frd) is removed after its keeping time unless the run is
+#: pinned, and may fail to download, so its SHA-256 is listed in the appendix but not hashed in.
+HASHED_FILES = ("deck.inp", "mesh.bin", "solver.log")
 
 #: How many characters of the content hash every page's footer prints; the appendix has it whole.
 FOOTER_HASH_CHARACTERS = 16
@@ -86,15 +92,18 @@ class RunFiles:
         return [f for f in self.files if f.sha256 is not None]
 
     def manifest(self) -> str:
-        """The files read as `sha256sum` writes them: "<SHA-256>  <name>", a line each, every line
-        ending in a line feed, in name order. Empty when no file was read."""
+        """The files of HASHED_FILES that were read, as `sha256sum` writes them: "<SHA-256>
+        <name>" with two spaces, a line each, every line ending in a line feed, in name order.
+        Empty when none was read."""
         return "".join(
-            f"{f.sha256}  {f.name}\n" for f in sorted(self.hashed(), key=lambda f: f.name)
+            f"{f.sha256}  {f.name}\n"
+            for f in sorted(self.hashed(), key=lambda f: f.name)
+            if f.name in HASHED_FILES
         )
 
     def content_hash(self) -> str | None:
-        """The SHA-256 of the manifest's text (UTF-8): one hash for everything the run stores
-        that a reader can check; None when no file was read."""
+        """The SHA-256 of the manifest's text (UTF-8): one hash of the files the run keeps as long
+        as it is there, the same in every report of the run; None when none was read."""
         text = self.manifest()
         return hashlib.sha256(text.encode("utf-8")).hexdigest() if text else None
 
@@ -213,6 +222,57 @@ def read_deck(lines: Iterable[str]) -> DeckSummary:
         elif current is not None:
             current.keywords.append(keyword)
     return DeckSummary(units, keywords, steps)
+
+
+#: A stretch of at least this many keyword lines that names at most two keywords (a node set and
+#: its *TRANSFORM for each node a cylindrical support holds, which grows with the mesh) is listed as
+#: one row of the appendix. Every committed deck snapshot has fewer keyword lines in all.
+STRETCH_LISTED_AS_ONE = 20
+#: The most rows the appendix's listing of the solver input has; past it, the first and the last
+#: half are listed and a row says how many keyword lines lie between.
+LISTED_ROWS = 300
+
+
+def keyword_listing(keywords: list[Keyword]) -> list[list[str]]:
+    """The appendix's rows of the solver input's keyword lines, in order: line, keyword line and
+    data lines. A long stretch of one or two keywords is one row, and a listing still longer than
+    LISTED_ROWS keeps its first and last halves, so a large deck lists in a few pages."""
+    rows: list[list[str]] = []
+    i = 0
+    while i < len(keywords):
+        names = {keywords[i].name}
+        j = i + 1
+        while j < len(keywords) and (keywords[j].name in names or len(names) < 2):
+            names.add(keywords[j].name)
+            j += 1
+        if j - i >= STRETCH_LISTED_AS_ONE:
+            stretch = keywords[i:j]
+            counted = {
+                name: sum(k.name == name for k in stretch)
+                for name in dict.fromkeys(k.name for k in stretch)
+            }
+            rows.append(
+                [
+                    f"{stretch[0].line:,} to {stretch[-1].line:,}",
+                    f"{len(stretch):,} keyword lines: "
+                    + ", ".join(f"{name} \u00d7 {n:,}" for name, n in counted.items())
+                    + f", from {stretch[0].text} to {stretch[-1].text}",
+                    f"{sum(k.count for k in stretch):,}",
+                ]
+            )
+            i = j
+        else:
+            k = keywords[i]
+            rows.append([f"{k.line:,}", k.text, f"{k.count:,}"])
+            i += 1
+    if len(rows) > LISTED_ROWS:
+        half = LISTED_ROWS // 2
+        rows = [
+            *rows[:half],
+            ["", f"{len(rows) - 2 * half:,} more rows of keyword lines, not listed here", ""],
+            *rows[-half:],
+        ]
+    return rows
 
 
 def read_deck_file(path: Path) -> DeckSummary:
@@ -619,15 +679,17 @@ def appendix(b: "_Builder") -> list[Block]:
         blocks.append(
             Paragraph(
                 "Every keyword line of the solver input, in order, with the number of data lines "
-                "under it. The data lines themselves (node coordinates, elements, sets, "
-                "equations and loads) are in deck.inp, whose SHA-256 is given below."
+                "under it; a long stretch of one or two keywords (such as a node set and a "
+                "*TRANSFORM for each node a cylindrical support holds) is one row. The data lines "
+                "themselves (node coordinates, elements, sets, equations and loads) are in "
+                "deck.inp, whose SHA-256 is given below."
             )
         )
         blocks.append(
             Table(
                 "Solver input keywords in order",
                 ["Line", "Keyword line", "Data lines"],
-                [[f"{k.line:,}", k.text, f"{k.count:,}"] for k in b.deck.keywords],
+                keyword_listing(b.deck.keywords),
                 [0.8, 5, 1],
             )
         )
@@ -693,9 +755,12 @@ def appendix(b: "_Builder") -> list[Block]:
         Paragraph(
             "The content hash, whose first "
             f"{FOOTER_HASH_CHARACTERS} characters every page's footer carries, is the SHA-256 of "
-            "the lines below saved as a text file, each line ending in a line feed. They are "
-            "written as the sha256sum program writes them, so the downloaded files can be checked "
-            "against them with sha256sum -c."
+            "the lines below saved as a text file, each line ending in a line feed: one line for "
+            "each file the run keeps as long as it is there (its solver input, mesh and solver "
+            "log), written as the sha256sum program writes them. The raw solver output is not "
+            "part of it, as it is removed after its keeping time unless the run is pinned: so "
+            "every report of this run carries the same content hash. Saved under the names "
+            "below, the downloaded files can be checked against these lines with sha256sum -c."
         )
     )
     blocks += [Paragraph(line, "note") for line in b.files.manifest().splitlines()]

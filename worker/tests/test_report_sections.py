@@ -16,16 +16,20 @@ from docx import Document
 from clearfea_worker.api import AccessBlocked, ApiError
 from clearfea_worker.jobs import UNREADABLE_RUN_FILE, report_run_files
 from clearfea_worker.report.content import Table, build_report
-from clearfea_worker.report.docx import write_docx
+from clearfea_worker.report.docx import printable, write_docx
 from clearfea_worker.report.labels import SECTION_TITLES
 from clearfea_worker.report.sections import (
     DATA_KEPT,
     FOOTER_HASH_CHARACTERS,
+    HASHED_FILES,
+    LISTED_ROWS,
     RUN_FILES,
+    STRETCH_LISTED_AS_ONE,
     RunFiles,
     StoredFile,
     footer_line,
     hash_file,
+    keyword_listing,
     model_assumptions,
     read_deck,
     read_deck_file,
@@ -409,7 +413,8 @@ def test_the_appendix_lists_the_deck_the_files_and_the_manifest() -> None:
 def test_the_content_hash_is_the_sha256_of_the_manifest_lines() -> None:
     files = stored_files()
     lines = files.manifest().splitlines()
-    assert [line.split("  ")[1] for line in lines] == sorted(RUN_FILES)
+    # The files the run keeps as long as it is there; the raw output is listed, not hashed in.
+    assert [line.split("  ")[1] for line in lines] == sorted(HASHED_FILES)
     assert all(re.fullmatch(r"[0-9a-f]{64}  \S+", line) for line in lines)
     text = "".join(f"{line}\n" for line in lines)
     assert files.content_hash() == hashlib.sha256(text.encode()).hexdigest()
@@ -545,6 +550,118 @@ def test_raw_output_the_store_no_longer_gives_is_listed_without_the_address(tmp_
         report_run_files(FailingFiles(tmp_path, offered, {"deck.inp"}, ApiError), run)  # type: ignore[arg-type]
     with pytest.raises(AccessBlocked):
         report_run_files(FailingFiles(tmp_path, offered, {"results.frd"}, AccessBlocked), run)  # type: ignore[arg-type]
+
+
+def test_every_report_of_a_run_carries_the_same_content_hash(tmp_path: Path) -> None:
+    """Whether the raw output is kept, removed after its keeping time or not given by the store,
+    the content hash is the same: it covers what the run keeps as long as it is there (second
+    read of M21.12)."""
+    kept = {
+        "deck.inp": deck_text().encode(),
+        "mesh.bin": b"mesh",
+        "solver.log": b"log",
+        "results.frd": b"frd",
+        "results.dat": b"dat",
+    }
+    run = {"files": ["deck.inp", "solver.log", "results.frd", "results.dat"], "rawOutput": {}}
+    folders = [tmp_path / name for name in ("kept", "removed", "unreadable")]
+    for folder in folders:
+        folder.mkdir()
+    while_kept, _, _ = report_run_files(FakeFiles(folders[0], dict(kept)), run)  # type: ignore[arg-type]
+    without_raw = {k: v for k, v in kept.items() if not k.startswith("results")}
+    removed = {**run, "rawOutput": {"removedAt": "2026-11-01T02:00:00.000Z"}}
+    after, _, _ = report_run_files(FakeFiles(folders[1], without_raw), removed)  # type: ignore[arg-type]
+    failing = FailingFiles(folders[2], dict(kept), {"results.frd"}, ApiError)
+    unreadable, _, _ = report_run_files(failing, run)  # type: ignore[arg-type]
+    content = while_kept.content_hash()
+    assert content is not None
+    assert after.content_hash() == unreadable.content_hash() == content
+    # The raw output's own hashes are still listed while it is kept.
+    rows = tables(build(full(), files=while_kept), "Appendix")["Run files and their SHA-256"].rows
+    by_name = {row[0]: row for row in rows}
+    assert by_name["results.frd"][2] == hashlib.sha256(b"frd").hexdigest()
+    # A change to any file the hash covers changes it.
+    for name in HASHED_FILES:
+        changed = {**kept, name: kept[name] + b" "}
+        folder = tmp_path / f"changed-{name}"
+        folder.mkdir()
+        other, _, _ = report_run_files(FakeFiles(folder, changed), run)  # type: ignore[arg-type]
+        assert other.content_hash() != content, name
+
+
+def _deck_with_a_group_per_node(groups: int) -> str:
+    """A deck whose cylindrical support holds every node in directions of its own, as on an
+    unstructured mesh: a *NSET and a *TRANSFORM for each node (deck/generator.py)."""
+    lines = deck_text().splitlines()
+    at = next(i for i, line in enumerate(lines) if line.upper().startswith("*STEP"))
+    per_node = []
+    for k in range(groups):
+        per_node += [f"*NSET, NSET=C{k + 1}", f"{k + 1}", f"*TRANSFORM, NSET=C{k + 1}, TYPE=R"]
+        per_node.append("0.6, 0.8, 0., -0.8, 0.6, 0.")
+    return "\n".join([*lines[:at], *per_node, *lines[at:]]) + "\n"
+
+
+def test_a_long_stretch_of_one_or_two_keywords_is_one_row_of_the_listing(tmp_path: Path) -> None:
+    """A cylindrical support on a fine mesh writes two keyword lines per node: 23,535 keyword
+    lines made a report whose PDF LibreOffice did not print within its 300 s (second read)."""
+    text = _deck_with_a_group_per_node(3000)
+    summary = read_deck(text.splitlines())
+    rows = keyword_listing(summary.keywords)
+    assert len(summary.keywords) > 6000
+    assert len(rows) < 60
+    stretch = next(row for row in rows if "keyword lines:" in row[1])
+    assert "*NSET \u00d7 3,000, *TRANSFORM \u00d7 3,000" in stretch[1]
+    assert stretch[2] == "6,000"
+    # The step's keyword lines after the stretch are each listed.
+    assert any(row[1].upper().startswith("*STEP") for row in rows)
+    # Every committed snapshot is listed line by line.
+    for snapshot in SNAPSHOTS.glob("*.inp"):
+        keywords = read_deck(snapshot.read_text(encoding="utf-8").splitlines()).keywords
+        assert len(keywords) < STRETCH_LISTED_AS_ONE * 3
+        assert len(keyword_listing(keywords)) == len(keywords), snapshot.name
+    # A listing still longer than LISTED_ROWS keeps its two ends.
+    many = [type(summary.keywords[0])(n, f"*K{n % 3}, X={n}") for n in range(1, 2001)]
+    capped = keyword_listing(many)
+    assert len(capped) == LISTED_ROWS + 1
+    assert capped[0][1] == "*K1, X=1" and capped[-1][1] == "*K2, X=2000"
+    assert "more rows of keyword lines" in capped[LISTED_ROWS // 2][1]
+    for name in ("figure-0.png", "figure-1.png", "figure-2.png", "logo"):
+        (tmp_path / name).write_bytes(png())
+    document = build(full(), deck=text, files=stored_files(text))
+    write_docx(document, tmp_path, tmp_path / "report.docx", "2026-10-17T04:10:00.000Z")
+
+
+@pytest.mark.parametrize(
+    ("where", "value", "printed"),
+    [
+        ("scope", "Load case 1\x01 as agreed", "Load case 1 as agreed"),
+        ("conclusion", "Fine\x00 as computed", "Fine as computed"),
+        ("codes", ["EN 1993-1-1\x0b(2005)"], "EN 1993-1-1\n(2005)"),
+        ("revision", "First issue\x0bclient's notes\ufffe", "First issue\nclient's notes"),
+    ],
+)
+def test_a_character_a_word_file_cannot_hold_is_taken_out(
+    tmp_path: Path, where: str, value: Any, printed: str
+) -> None:
+    """A control character in the author's text (a vertical tab pasted from a word processor)
+    failed every report of the simulation as ClearFEA's fault (second read)."""
+    params = full()
+    text = params["authorText"]
+    if where == "revision":
+        text["revisions"][0]["description"] = value
+    else:
+        text[where] = value
+    params["titleBlock"]["title"] = "Bracket\x07"
+    for name in ("figure-0.png", "figure-1.png", "figure-2.png", "logo"):
+        (tmp_path / name).write_bytes(png())
+    document = build(printable(params))
+    out = tmp_path / "report.docx"
+    write_docx(document, tmp_path, out, "2026-10-17T04:10:00.000Z")
+    written = Document(str(out))
+    cells = [c.text for t in written.tables for row in t.rows for c in row.cells]
+    paragraphs = [p.text for p in written.paragraphs]
+    assert printed in cells + paragraphs + ["\n".join(paragraphs)]
+    assert "Bracket" in paragraphs
 
 
 @pytest.mark.parametrize("name", ["revisions", "scope", "codes", "conclusion", "appendix"])

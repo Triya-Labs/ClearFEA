@@ -836,14 +836,16 @@ def run_report(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     solver input and stored files, which it hashes: report.docx, and its PDF printed from it
     (M7.4): report.pdf."""
     from .report.content import build_report
-    from .report.docx import write_docx
+    from .report.docx import printable, write_docx
     from .report.pdf import PdfError, write_pdf
     from .spec.geometry_schema import Topology
     from .spec.report_schema import ReportJobParams, ReportJobResult
     from .units import UnitError
 
     try:
-        params = ReportJobParams.model_validate(job.params or {})
+        # Text typed into the report options or the setup may hold a character a Word file cannot
+        # (a vertical tab pasted from a word processor): it is taken out, never a reason to fail.
+        params = ReportJobParams.model_validate(printable(job.params or {}))
     except ValidationError as error:
         raise JobFailure("platform_fault", "bad_params", f"Report parameters: {error}") from None
     files = context.require_files()
