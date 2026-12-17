@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-55: a square cantilever clamped at x = 0 with a tip load and a pull along it on its free end,
+# solved as three load cases in one run and combined three ways (M21.4, ADR-317; SPEC 19.5: "a
+# load-case combination equal to the direct run of the combined loads"). Each check reads the
+# result set it names, a load case or a combination, by its id in spec.json. Reference values and
+# their derivation: reference.md. Layout: verification/README.md.
+id: V-55
+title: Cantilever, load cases and combinations
+analysis: linear_static
+features: [load cases, load-case combinations, fixed support, force, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  clamped-end: { min: [0, 0, 0], max: [0, 20, 20] }
+  free-end: { min: [200, 0, 0], max: [200, 20, 20] }
+  top: { min: [0, 20, 0], max: [200, 20, 20] }
+  bottom: { min: [0, 0, 0], max: [200, 0, 20] }
+mesh:
+  coarse: { value: 4, unit: mm } # five elements through the depth
+  full: { value: 2, unit: mm } # ten
+# The combination of the two load cases with factors 1 and 1 holds the same results as the load
+# case of both loads, solved by CalculiX in the same run: every node's displacement, stress and
+# strain on the surface, and the clamp's reaction, to within the tolerance of the largest value of
+# each (the five significant digits each load case's result file carries, and the solver's own
+# repeat).
+sameResults:
+  - { set: sum, as: both, tolerance: 1.0e-4 }
+checks:
+  - name: Bending, stress along the bar on top at mid-length
+    set: bending
+    quantity: stress.xx
+    face: top
+    box: { min: [95, 20, 0], max: [105, 20, 20] }
+    reference: { value: 75, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Tension, stress along the bar on top at mid-length
+    set: tension
+    quantity: stress.xx
+    face: top
+    box: { min: [95, 20, 0], max: [105, 20, 20] }
+    reference: { value: 10, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Tension, clamp holds the pull
+    set: tension
+    quantity: reaction.x
+    support: clamp
+    reference: { value: -4000, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Both loads, stress along the bar on top at mid-length
+    set: both
+    quantity: stress.xx
+    face: top
+    box: { min: [95, 20, 0], max: [105, 20, 20] }
+    reference: { value: 85, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Bending + tension, stress along the bar on top at mid-length
+    set: sum
+    quantity: stress.xx
+    face: top
+    box: { min: [95, 20, 0], max: [105, 20, 20] }
+    reference: { value: 85, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Bending + tension, stress along the bar underneath at mid-length
+    set: sum
+    quantity: stress.xx
+    face: bottom
+    box: { min: [95, 0, 0], max: [105, 0, 20] }
+    reference: { value: -65, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Factored, stress along the bar on top at mid-length
+    set: factored
+    quantity: stress.xx
+    face: top
+    box: { min: [95, 20, 0], max: [105, 20, 20] }
+    reference: { value: 116.25, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Factored, stress along the bar underneath at mid-length
+    set: factored
+    quantity: stress.xx
+    face: bottom
+    box: { min: [95, 0, 0], max: [105, 0, 20] }
+    reference: { value: -86.25, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Factored, clamp holds 1.35 times the tip load
+    set: factored
+    quantity: reaction.y
+    support: clamp
+    reference: { value: 1.35, unit: kN }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Factored, clamp holds 1.5 times the pull
+    set: factored
+    quantity: reaction.x
+    support: clamp
+    reference: { value: -6000, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Bending reversed, stress along the bar on top at mid-length
+    set: reversed
+    quantity: stress.xx
+    face: top
+    box: { min: [95, 20, 0], max: [105, 20, 20] }
+    reference: { value: -70, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  # The von Mises stress of a combination is worked out from its summed stresses: summing the
+  # load cases' von Mises stresses with their factors would give -70 MPa here.
+  - name: Bending reversed, von Mises stress underneath at mid-length
+    set: reversed
+    quantity: vonMises
+    face: bottom
+    box: { min: [95, 0, 0], max: [105, 0, 20] }
+    reference: { value: 80, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Bending reversed, clamp pushes the tip load back up
+    set: reversed
+    quantity: reaction.y
+    support: clamp
+    reference: { value: -1000, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
