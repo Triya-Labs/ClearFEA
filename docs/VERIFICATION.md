@@ -23,7 +23,7 @@ Rules:
 - A red phase-end or local verification run is fixed before new feature work.
 - Before opening a pull request that touches a physics-critical module, run the affected cases locally and paste the result table into the description.
 - Tolerances are never loosened to make a case pass without a written reason in the case file.
-- Data isolation between users (M8.8) is tested in the fast tier by `apps/api/test/isolation.test.ts`. Every route the API serves must have a row in its `ROUTES` table, so a new route fails `make test` until the sweep covers it.
+- Data isolation between users (M8.8) is tested in the fast tier by `apps/api/test/isolation.test.ts`. Every route the API serves must have a row in its `ROUTES` table, so a new route fails `make test` until the sweep covers it. Since M24.2 (ADR-308) a request that names two records is also sent with one of them from another space at a time, so a new route that names two records is swept that way as soon as its row names both; an id a route reads from a body or a query string must be listed in the file's `NAMED_OUTSIDE_THE_PATH` with where it is sent (a ROUTES row or `PLACES`) or why it is not, so a new one fails `make test` until it is; and an account held to reading is swept over every route.
 
 ## Deck snapshot tests
 
