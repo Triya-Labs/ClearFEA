@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "kinds": {
     "length": {
       "description": "Lengths and coordinates.",
@@ -532,6 +532,20 @@
           "definition": "SI coherent unit, 1 (dimensionless)"
         }
       }
+    },
+    "fraction": {
+      "description": "A part of a whole, dimensionless, such as CalculiX's error estimate (M21.7). Shown in percent.",
+      "si": "1",
+      "units": {
+        "1": {
+          "factor": 1,
+          "definition": "SI coherent unit, 1 (dimensionless)"
+        },
+        "%": {
+          "factor": 0.01,
+          "definition": "1 % = 0.01 exactly"
+        }
+      }
     }
   },
   "systems": {
@@ -560,7 +574,8 @@
         "heatFlow": "W",
         "strain": "mm/mm",
         "frequency": "Hz",
-        "ratio": "1"
+        "ratio": "1",
+        "fraction": "%"
       }
     },
     "si": {
@@ -588,7 +603,8 @@
         "heatFlow": "W",
         "strain": "m/m",
         "frequency": "Hz",
-        "ratio": "1"
+        "ratio": "1",
+        "fraction": "%"
       }
     },
     "us-in": {
@@ -616,7 +632,8 @@
         "heatFlow": "BTU/h",
         "strain": "in/in",
         "frequency": "Hz",
-        "ratio": "1"
+        "ratio": "1",
+        "fraction": "%"
       }
     }
   },

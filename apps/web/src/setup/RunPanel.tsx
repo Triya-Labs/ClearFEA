@@ -98,11 +98,13 @@ import {
   isModalRun,
   isThermalRun,
   isThermalStressRun,
+  pointWarning,
   QUANTITIES,
   type Quantity,
   type QuantityGroup,
   runQuantities,
   SAFETY_FACTOR_CAP,
+  signedPercent,
 } from "../viewer/resultFields";
 import { Notes } from "./ItemPanels";
 import { WithHelp } from "./help";
@@ -178,7 +180,10 @@ export const QUANTITY_GROUPS: readonly QuantityGroup[] = [
   "Displacement",
   "Stress",
   "Strain",
+  "Mechanical strain",
+  "Thermal strain",
   "Safety factor",
+  "Error estimate",
   "Temperature",
   "Heat flux",
   "Mode shape",
@@ -583,6 +588,59 @@ function components(values: readonly number[], unit: string, kind: string): stri
 /** A fraction as a percentage to two figures. */
 function percent(ratio: number): string {
   return `${Number((100 * ratio).toPrecision(2))} %`;
+}
+
+/**
+ * What a structural run solved since M21.7 adds to its figures (SPEC 11.1, 2.2.1; ADR-303): the
+ * largest von Mises stress at the integration points, where CalculiX computes it, and how far the
+ * nodal largest is from it; the largest Tresca stress and equivalent strain; and CalculiX's error
+ * estimate, its largest and at the largest von Mises stress. Nothing for a run solved before.
+ */
+function PointFigures({ result, units }: { result: SolveResult; units: ResultUnits }) {
+  const points = result.integrationPoints;
+  return (
+    <>
+      {points && (
+        <>
+          <dt>Largest von Mises stress at the integration points</dt>
+          <dd>
+            {figure(points.vonMises.value, units.pressure, "pressure")}{" "}
+            <span className="field-hint">
+              {at(points.vonMises.position, units.length)}; the nodal largest is {signedPercent(points.difference)} from it
+            </span>
+          </dd>
+        </>
+      )}
+      {result.tresca && (
+        <>
+          <dt>Largest Tresca stress</dt>
+          <dd>
+            {figure(result.tresca.max.value, units.pressure, "pressure")}{" "}
+            <span className="field-hint">{at(result.tresca.max.position, units.length)}</span>
+          </dd>
+        </>
+      )}
+      {result.equivalentStrain && (
+        <>
+          <dt>Largest equivalent strain</dt>
+          <dd>
+            {figure(result.equivalentStrain.max.value, units.strain, "strain")}{" "}
+            <span className="field-hint">{at(result.equivalentStrain.max.position, units.length)}</span>
+          </dd>
+        </>
+      )}
+      {result.stressError && (
+        <>
+          <dt>Error estimate</dt>
+          <dd>
+            Largest {figure(result.stressError.max.value, units.fraction, "fraction")}{" "}
+            <span className="field-hint">{at(result.stressError.max.position, units.length)}</span>; at the largest von Mises
+            stress {figure(result.stressError.atPeak, units.fraction, "fraction")}
+          </dd>
+        </>
+      )}
+    </>
+  );
 }
 
 /** Reactions per support, totals per load and their balance (ADR-051). Numbers only. */
@@ -1234,6 +1292,7 @@ export function RunResults({
               <dd>{figure(result.vonMises.min.value, units.pressure, "pressure")}</dd>
             </>
           )}
+          <PointFigures result={result} units={units} />
           <dt>Smallest safety factor against yield</dt>
           <dd>
             {result.safetyFactor ? (
@@ -1247,6 +1306,11 @@ export function RunResults({
           </dd>
           <Reactions result={result} spec={run.spec} units={units} />
         </dl>
+      )}
+      {!thermal && !modal && pointWarning(result) !== null && (
+        <p className="points-warning" role="note" aria-label="Integration-point warning">
+          <strong>Warning.</strong> {pointWarning(result)}
+        </p>
       )}
       {thermalStress && (
         <ThermalFigures result={result} spec={run.spec} units={units} label="Thermal results" />

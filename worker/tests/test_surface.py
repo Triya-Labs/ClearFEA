@@ -69,7 +69,7 @@ def test_each_vertex_takes_its_nodes_displacement_stress_and_strain() -> None:
     mesh = two_tets(order=2)
     nodal = read_nodal_fields(SOLVE / "job.frd", mesh.node_count)
     surface = extract_surface(mesh)
-    displacement, mises, stress, principal, strain = surface_fields(surface, node_fields(nodal))
+    displacement, mises, stress, principal, strain, *_ = surface_fields(surface, node_fields(nodal))
     assert (displacement.name, displacement.kind, displacement.components) == (
         "displacement",
         "length",
@@ -109,6 +109,10 @@ def test_writes_the_surface_and_fields_the_viewer_reads(tmp_path: Path) -> None:
         "stress",
         "principalStress",
         "strain",
+        "tresca",
+        "maxShear",
+        "equivalentStrain",
+        "stressError",
     ]
     expected = surface_fields(extract_surface(mesh), node_fields(nodal))
     assert [f.values for f in fields] == [f.values for f in expected]
@@ -128,6 +132,10 @@ def test_nodes_file_holds_every_field_at_every_mesh_node_in_mesh_order(tmp_path:
         ("stress", "pressure", 6),
         ("principalStress", "pressure", 3),
         ("strain", "strain", 6),
+        ("tresca", "pressure", 1),
+        ("maxShear", "pressure", 1),
+        ("equivalentStrain", "strain", 1),
+        ("stressError", "fraction", 1),
     ]
     for node in range(mesh.node_count):
         tensor = nodal.stress[6 * node : 6 * node + 6]

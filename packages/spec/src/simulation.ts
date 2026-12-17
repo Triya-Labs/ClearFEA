@@ -335,6 +335,18 @@ export function temperaturesByFormula(spec: Pick<SimulationSpec, "analysis" | "t
 }
 
 /**
+ * True when a setup's static step has temperatures, so that its run keeps the mechanical and
+ * thermal strain beside the total (M21.7, ADR-303): a thermal stress analysis, from its thermal
+ * step or a formula, or a linear static one with a temperature change. The worker's deck generator
+ * and result reader ask the same (worker/clearfea_worker/deck/loads/thermal.py,
+ * static_temperatures).
+ */
+export function staticTemperatures(spec: Pick<SimulationSpec, "analysis" | "loads">): boolean {
+  if (spec.analysis === "thermal_stress") return true;
+  return spec.analysis === "linear_static" && spec.loads.some((load) => load.type === "temperature");
+}
+
+/**
  * The load types a setup takes: its analysis type's (analysisLoads), without the thermal loads
  * when a formula gives a thermal stress analysis's temperatures (`byFormula`, which
  * temperaturesByFormula reads off a spec; M21.14, ADR-293).

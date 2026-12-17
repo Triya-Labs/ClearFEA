@@ -139,6 +139,8 @@ const BY_HAND: { kind: string; unit: string; si: number; offset?: number }[] = [
   { kind: "frequency", unit: "kHz", si: 1e3 },
   { kind: "frequency", unit: "cpm", si: 1 / 60 },
   { kind: "ratio", unit: "1", si: 1 },
+  { kind: "fraction", unit: "1", si: 1 },
+  { kind: "fraction", unit: "%", si: 0.01 },
 ];
 
 /** The SI unit of a kind, as the table names it. */
@@ -164,7 +166,10 @@ describe("typed units, against values worked by hand (M19.12c)", () => {
     expectClose(readValue(`2.5 ${unit}`, kind, siOf(kind)), 2.5 * si + offset);
   });
 
-  it.each(TYPED)("the SI value of 2.5 $unit typed in a $unit field of $kind", ({ kind, unit, si, offset = 0 }) => {
+  // A kind whose SI unit is "1" (the error estimate's fraction, M21.7) has no SI value to type.
+  const BACK = TYPED.filter(({ kind }) => siOf(kind) !== "1");
+
+  it.each(BACK)("the SI value of 2.5 $unit typed in a $unit field of $kind", ({ kind, unit, si, offset = 0 }) => {
     expectClose(readValue(`${2.5 * si + offset} ${siOf(kind)}`, kind, unit), 2.5);
   });
 

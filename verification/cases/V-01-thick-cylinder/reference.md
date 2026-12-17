@@ -41,6 +41,10 @@ With σz = 0 between σr and σθ, the principal stresses are σ1 = σθ and σ3
 
 Measured with the M3.1 checks: coarse, σ1 +0.07 % (bore) and +0.03 % (outside), τxy and εxy −1.85 %; full, +0.02 %, +0.01 % and −0.47 %.
 
+## Tresca, maximum shear and equivalent strain (M21.7)
+
+With σ1 = σθ, σ2 = σz = 0 and σ3 = σr, the Tresca stress (stress intensity) is σ1 − σ3 = σθ − σr = 2B / r² = 2 p b² / (b² − a²): 36 MPa at the bore and 16 MPa at the outside, and the maximum shear stress is half of it, 18 MPa and 8 MPa. For a linear elastic material the equivalent strain √(⅔ e′:e′), e′ the deviatoric strain, is the von Mises stress over 3G, G = E / 2(1 + ν) = 76,923 MPa: 32.1870 / 230,769 = 139.477 µε at the bore. The checks read the Tresca stress and the equivalent strain at the bore and the maximum shear stress at the outside, in the same boxes as von Mises and with the stresses' tolerances. The Tresca stress at the bore holds σ3 = −p, which the nodal values reach slowly (above): 9.507 MPa coarse makes it 35.51 MPa (−1.4 %), within the 3 percent.
+
 ## Reaction balance
 
 The pressure on the bore adds up to no net force, and so must the reaction of the fixed end. CalculiX leaves out of its reaction total the part of a pressure that lands on nodes the support holds (ADR-029); here those are the bore's nodes on the fixed end's edge, whose loads also add up to nothing by symmetry, so the balance check is unaffected.
@@ -64,6 +68,9 @@ The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's st
 | Hoop stress at the outside is σ1; reference 16 MPa | 16.006 MPa (+0.04 %) | 16.001 MPa (+0.01 %) |
 | Shear stress τxy at 45 degrees on the bore; reference -18 MPa | -17.677 MPa (-1.80 %) | -17.914 MPa (-0.48 %) |
 | Shear strain εxy at 45 degrees on the bore (tensor, γxy / 2); reference -117 µε | -114.9 µε (-1.80 %) | -116.44 µε (-0.48 %) |
+| Tresca stress at the bore is σθ − σr; reference 36 MPa | 35.521 MPa (-1.33 %) | 35.838 MPa (-0.45 %) |
+| Maximum shear stress at the outside is σθ / 2; reference 8 MPa | 7.9845 MPa (-0.19 %) | 7.9947 MPa (-0.07 %) |
+| Equivalent strain at the bore is von Mises over 3G; reference 139.48 µε | 137.86 µε (-1.16 %) | 138.93 µε (-0.40 %) |
 | Other rows of the case | pass | pass |
 
-Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
+Versions: clearfea 0.0.0+8b4d692-dirty, deckFormat 6, calculix 2.21, gmsh 4.15.2, occt 7.8.1

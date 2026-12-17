@@ -16,6 +16,7 @@ from ..deck.common import DeckError
 from ..deck.coordinates import system_axes
 from ..deck.elements import line_load_hourglass
 from ..deck.loads.thermal import by_formula
+from ..results.summary import POINT_DIFFERENCE_LIMIT
 from ..spec.geometry_schema import Topology
 from ..spec.report_schema import (
     ReportJobFigure,
@@ -44,6 +45,7 @@ from ..spec.simulation_schema import (
     MeshQuality,
     MeshRepairRecord,
     NodeValue,
+    PointValue,
     PrescribedDisplacement,
     PressureFormulaLoad,
     PressureLoad,
@@ -1130,6 +1132,12 @@ class _Builder:
             add("Displacement magnitude", "length", None, r.displacement.max)
         if r.von_mises is not None:
             add("Von Mises stress", "pressure", r.von_mises.min, r.von_mises.max)
+        if r.tresca is not None:
+            add("Tresca stress (stress intensity)", "pressure", None, r.tresca.max)
+        if r.equivalent_strain is not None:
+            add("Equivalent strain", "strain", None, r.equivalent_strain.max)
+        if r.stress_error is not None:
+            add("Error estimate", "fraction", None, r.stress_error.max)
         if r.temperature is not None:
             add("Temperature", "temperature", r.temperature.min, r.temperature.max)
         if r.heat_flux is not None:
@@ -1149,12 +1157,95 @@ class _Builder:
                 "there."
             ),
         ]
+        if r.equivalent_strain is not None:
+            blocks.append(
+                Paragraph(
+                    "The Tresca stress is the largest principal stress less the smallest. The "
+                    "equivalent strain is the square root of two thirds of e':e', e' the "
+                    "deviatoric part of the total strain; for a linear elastic material it is the "
+                    "von Mises stress over three times the shear modulus."
+                )
+            )
         if r.safety_factor is not None:
             blocks.append(
                 Paragraph(
                     "The safety factor is each material's yield strength over the von Mises stress "
                     "at each node. It is a number computed from the model, not an assessment of "
                     "the part."
+                )
+            )
+        return blocks + self.integration_points()
+
+    def integration_points(self) -> list[Block]:
+        """The largest stresses where CalculiX computes them, beside the nodal ones, the warning
+        on their difference, and the error estimate (SPEC 11.1, 2.2.1; M21.7, ADR-303). Nothing
+        for a run solved before M21.7."""
+        r = self.result
+        points = r.integration_points
+        blocks: list[Block] = []
+        if points is not None:
+
+            def row(label: str, value: PointValue) -> list[str]:
+                body = self.body_labels.get(value.body, f"Body {value.body}")
+                return [
+                    label,
+                    self.si(value.value, "pressure"),
+                    f"element {value.element + 1}, point {value.point}",
+                    body,
+                    self.units.vector_text(value.position, "length"),
+                ]
+
+            difference = points.difference
+            side = "above" if difference > 0 else "below"
+            share = format_number(abs(difference) * 100)
+            nodal = ""
+            if r.von_mises is not None:
+                largest = self.si(r.von_mises.max.value, "pressure")
+                nodal = (
+                    f"The largest nodal von Mises stress, {largest}, is {share} % {side} the "
+                    "largest at the integration points. "
+                )
+            blocks += [
+                Table(
+                    "Largest stresses at the integration points",
+                    ["Quantity", "Value", "Element and point", "Body", "Element's centre"],
+                    [
+                        row("Von Mises stress, largest", points.von_mises),
+                        row("Tresca stress, largest", points.tresca),
+                        row("Maximum principal stress σ1, largest", points.principal1),
+                        row("Minimum principal stress σ3, smallest", points.principal3),
+                    ],
+                    [2.2, 1.2, 1.6, 1.4, 2.2],
+                ),
+                Paragraph(
+                    f"CalculiX computes stresses at the {_count(points.points)} integration points "
+                    "of the elements. The values at the nodes are extrapolated from them and "
+                    "averaged over the elements of each node (nodal-averaged), and are less "
+                    f"accurate. {nodal}Elements and integration points are numbered as in the "
+                    "solver's input, from 1."
+                ),
+            ]
+            if points.warned:
+                blocks.append(
+                    Paragraph(
+                        "Warning: the two differ by more than "
+                        f"{format_number(POINT_DIFFERENCE_LIMIT * 100)} %: the nodal value at the "
+                        "peak is extrapolated across a steep change. Refine the mesh there and run "
+                        "again before relying on the peak. A peak that keeps rising as the mesh is "
+                        "refined is a singularity (a sharp corner, or a load or support on an edge "
+                        "or a point), not a stress to rely on."
+                    )
+                )
+        if r.stress_error is not None:
+            blocks.append(
+                Paragraph(
+                    "The error estimate is CalculiX's (ERR): for each element, the largest "
+                    "difference of its maximum principal stress between its integration points, "
+                    "over the largest size of that stress in the element; a node shows the "
+                    "largest of its elements'. It is "
+                    f"{self.si(r.stress_error.at_peak, 'fraction')} at the node of the largest "
+                    "von Mises stress. An element with one integration point (a 4-node "
+                    "tetrahedron) always shows 0."
                 )
             )
         return blocks

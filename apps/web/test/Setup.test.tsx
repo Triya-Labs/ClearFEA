@@ -2614,6 +2614,73 @@ describe("run", () => {
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
   });
 
+  it("shows a run solved since M21.7 its stresses at the integration points, Tresca, equivalent strain and error estimate", async () => {
+    const finished = finishedRun();
+    const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+    const first = listed.runs[0] as RunView;
+    const at = (value: number) => ({ value, element: 12, point: 3, body: 1, position: [0, 0, 0.001] as [number, number, number] });
+    const result: SolveResult = {
+      ...(first.result as SolveResult),
+      tresca: { max: { value: 2.6e8, node: 40, position: [0, 0, 0] } },
+      equivalentStrain: { max: { value: 1.2e-3, node: 40, position: [0, 0, 0] } },
+      stressError: { max: { value: 0.18, node: 41, position: [0.01, 0, 0] }, atPeak: 0.12 },
+      // The nodal largest von Mises stress, 240 MPa, is 20 % above the largest at the points.
+      integrationPoints: {
+        points: 16_000,
+        vonMises: at(2e8),
+        tresca: at(2.2e8),
+        principal1: at(2.1e8),
+        principal3: at(-3e7),
+        difference: 0.2,
+        warned: true,
+      },
+    };
+    serve(
+      routes([simulation(supported)], {
+        ...finished,
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [{ ...first, result }] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    // The legend says its stresses are nodal-averaged, gives the largest at the integration points
+    // beside the nodal one, and warns on their difference (SPEC 11.1).
+    const legend = await screen.findByLabelText("Legend");
+    expect(legend.textContent).toContain("Nodal-averaged: extrapolated from the integration points");
+    expect(legend.textContent).toContain("Largest in the model: 200 MPa at the integration points, 240 MPa at the nodes (+20.0 %)");
+    expect(legend.textContent).toContain("Warning: more than 10 % apart; refine the mesh where the stress peaks");
+    const figures = within(settings().getByLabelText("Run results"));
+    expect(figures.getByText("Largest von Mises stress at the integration points").nextElementSibling?.textContent).toBe(
+      "200 MPa at (0, 0, 1) mm; the nodal largest is +20.0 % from it",
+    );
+    expect(figures.getByText("Largest Tresca stress").nextElementSibling?.textContent).toBe("260 MPa at (0, 0, 0) mm");
+    expect(figures.getByText("Largest equivalent strain").nextElementSibling?.textContent).toMatch(/^0\.0012 /);
+    expect(figures.getByText("Error estimate").nextElementSibling?.textContent).toBe(
+      "Largest 18 % at (10, 0, 0) mm; at the largest von Mises stress 12 %",
+    );
+    const warning = settings().getByRole("note", { name: "Integration-point warning" });
+    expect(warning.textContent).toBe(
+      "Warning. The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %: the nodal value at the peak is extrapolated across a steep change. Refine the mesh there and run again before relying on the peak. A peak that keeps rising as the mesh is refined is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.",
+    );
+    // The quantities it adds: Tresca and maximum shear with the stresses, the equivalent strain
+    // with the strains, the error estimate on its own; no mechanical or thermal strain, since its
+    // static step had no temperatures.
+    const quantity = settings().getByLabelText("Quantity");
+    expect([...quantity.querySelectorAll("optgroup")].map((g) => g.label)).toEqual([
+      "Displacement",
+      "Stress",
+      "Strain",
+      "Safety factor",
+      "Error estimate",
+    ]);
+    const stresses = [...quantity.querySelectorAll("optgroup[label=Stress] option")].map((o) => o.textContent);
+    expect(stresses.slice(0, 3)).toEqual(["Von Mises stress", "Tresca stress (stress intensity)", "Maximum shear stress"]);
+    expect([...quantity.querySelectorAll("optgroup[label=Strain] option")].map((o) => o.textContent).at(-1)).toBe(
+      "Equivalent strain",
+    );
+    expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
+  });
+
   it("asks to run again for reaction moments and the balance on a run solved before them", async () => {
     serve(routes([simulation(supported)], finishedRun(true)));
     render(<App />);

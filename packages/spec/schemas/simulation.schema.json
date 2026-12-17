@@ -1747,6 +1747,44 @@
         "position": { "$ref": "#/$defs/XYZ" }
       }
     },
+    "PointValue": {
+      "description": "A stress at one integration point and where it is (M21.7, ADR-303). SI units; position in metres.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "element", "point", "body", "position"],
+      "properties": {
+        "value": { "type": "number" },
+        "element": {
+          "description": "Index of the element in mesh.bin, from 0: the deck's element number less one.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "point": { "description": "CalculiX's number of the integration point in its element, from 1.", "type": "integer", "minimum": 1 },
+        "body": { "description": "The tag of the element's body.", "type": "integer" },
+        "position": { "description": "The element's centre: the mean of its nodes' positions.", "$ref": "#/$defs/XYZ" }
+      }
+    },
+    "IntegrationPoints": {
+      "description": "The largest stresses at the integration points, where CalculiX computes them, beside its nodal values, which it extrapolates from them and averages over the elements of each node (SPEC 11.1; M21.7, ADR-303). In pascals.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["points", "vonMises", "tresca", "principal1", "principal3", "difference", "warned"],
+      "properties": {
+        "points": { "description": "The integration points of the mesh.", "type": "integer", "minimum": 1 },
+        "vonMises": { "description": "Largest von Mises stress.", "$ref": "#/$defs/PointValue" },
+        "tresca": { "description": "Largest Tresca stress.", "$ref": "#/$defs/PointValue" },
+        "principal1": { "description": "Largest maximum principal stress σ1.", "$ref": "#/$defs/PointValue" },
+        "principal3": { "description": "Smallest minimum principal stress σ3.", "$ref": "#/$defs/PointValue" },
+        "difference": {
+          "description": "The largest nodal von Mises stress less the largest at the integration points, over the latter: 0.08 is 8 % higher at the nodes.",
+          "type": "number"
+        },
+        "warned": {
+          "description": "True when difference is more than 0.10 either way (SPEC 11.1), so that the run warns that the nodal maximum needs a finer mesh where it is before it is relied on.",
+          "type": "boolean"
+        }
+      }
+    },
     "SupportReaction": {
       "description": "Total reaction of one support: the sum over its nodes of the force along the directions it holds, shared with other supports at nodes they also hold (ADR-039), with the loads applied at those nodes taken out (ADR-040, ADR-051); an elastic support's is its springs' force (ADR-043). Forces in newtons, moment in newton metres, point in metres. Runs solved before M3.2 have no moment or point.",
       "type": "object",
@@ -1809,7 +1847,7 @@
       }
     },
     "SolveResult": {
-      "description": "Result summary of a succeeded solve job (ADR-030). Displacement in metres, stress in pascals, forces in newtons, temperature in kelvin, heat flux in W/m², heat flows in watts. A linear static run has displacement, vonMises and reactions; a steady-state thermal run has temperature instead (M5.1, ADR-064), and since M5.3 heatFlux, heatFlows and heatBalance. A modal run has frequencies only (M6.1, ADR-070).",
+      "description": "Result summary of a succeeded solve job (ADR-030). Displacement in metres, stress in pascals, forces in newtons, temperature in kelvin, heat flux in W/m², heat flows in watts. A linear static run has displacement, vonMises and reactions; a steady-state thermal run has temperature instead (M5.1, ADR-064), and since M5.3 heatFlux, heatFlows and heatBalance. A modal run has frequencies only (M6.1, ADR-070). Since M21.7 (ADR-303) a linear static or thermal stress run also has tresca, equivalentStrain, stressError and integrationPoints.",
       "type": "object",
       "additionalProperties": false,
       "required": ["nodes", "software"],
@@ -1832,6 +1870,31 @@
           "additionalProperties": false,
           "required": ["min", "max"],
           "properties": { "min": { "$ref": "#/$defs/NodeValue" }, "max": { "$ref": "#/$defs/NodeValue" } }
+        },
+        "tresca": {
+          "description": "Largest Tresca stress (stress intensity: the largest principal stress less the smallest) of CalculiX's nodal stresses (M21.7, ADR-303). Absent for runs solved before M21.7.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max"],
+          "properties": { "max": { "$ref": "#/$defs/NodeValue" } }
+        },
+        "equivalentStrain": {
+          "description": "Largest equivalent strain of CalculiX's nodal total strains, sqrt(2/3 e':e') with e' the deviatoric strain, in m/m (M21.7, ADR-303). Absent for runs solved before M21.7.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max"],
+          "properties": { "max": { "$ref": "#/$defs/NodeValue" } }
+        },
+        "stressError": {
+          "description": "CalculiX's error estimate (ERR) as a fraction (M21.7, ADR-303): for each element, the largest difference of its largest principal stress between its integration points over the largest size of that stress in the element; at a node, the largest of its elements'. max is the largest over the mesh, atPeak the estimate at the node of the largest von Mises stress. Absent for runs solved before M21.7.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max", "atPeak"],
+          "properties": { "max": { "$ref": "#/$defs/NodeValue" }, "atPeak": { "type": "number", "minimum": 0 } }
+        },
+        "integrationPoints": {
+          "description": "Absent for runs solved before M21.7.",
+          "$ref": "#/$defs/IntegrationPoints"
         },
         "temperature": {
           "description": "Smallest and largest nodal temperature of a steady-state thermal run, in kelvin (M5.1).",

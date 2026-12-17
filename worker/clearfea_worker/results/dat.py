@@ -79,19 +79,24 @@ def _read_node_vectors(
 def _read_node_values(
     path: Path, name: str, header: re.Pattern[str], what: str, width: int
 ) -> dict[int, tuple[float, ...]]:
-    lines = path.read_text(encoding="ascii", errors="replace").splitlines()
+    # Read line by line: since M21.7 the file also holds every integration point's stress
+    # (results.integration), tens of megabytes on a large mesh, which is never held whole.
     found: dict[int, tuple[float, ...]] | None = None
-    k = 0
-    while k < len(lines):
-        match = header.match(lines[k])
-        k += 1
-        if match is None or match.group(1).upper() != name.upper():
-            continue
-        block: dict[int, tuple[float, ...]] = {}
-        while k < len(lines) and not lines[k].strip():
-            k += 1
-        while k < len(lines) and lines[k].strip():
-            values = lines[k].split()
+    block: dict[int, tuple[float, ...]] | None = None
+    started = False
+    with path.open(encoding="ascii", errors="replace") as f:
+        for k, line in enumerate(f, start=1):
+            if block is None:
+                match = header.match(line)
+                if match is not None and match.group(1).upper() == name.upper():
+                    block, started = {}, False
+                continue
+            if not line.strip():
+                if started:
+                    found, block = block, None
+                continue
+            started = True
+            values = line.split()
             try:
                 if len(values) != width + 1:
                     raise ValueError
@@ -99,12 +104,12 @@ def _read_node_values(
                 numbers = tuple(float(v) for v in values[1:])
             except ValueError:
                 raise DatError(
-                    f"line {k + 1}: a line of the {what} of set {name} is unreadable."
+                    f"line {k}: a line of the {what} of set {name} is unreadable."
                 ) from None
             if node < 1 or node - 1 in block:
-                raise DatError(f"line {k + 1}: node {node} of set {name} is out of place.")
+                raise DatError(f"line {k}: node {node} of set {name} is out of place.")
             block[node - 1] = numbers
-            k += 1
+    if block is not None:
         found = block
     if found is None:
         raise DatError(f"The .dat file has no {what} for set {name}.")

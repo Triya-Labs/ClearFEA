@@ -782,6 +782,16 @@ input[type="range"] {
   font-size: var(--text-sm);
 }
 
+/* A run whose largest nodal von Mises stress is more than 10 % from the largest at the
+   integration points (SPEC 11.1, M21.7): the orange of SPEC 13.6. */
+.points-warning {
+  margin: 6px 0;
+  padding: 4px 6px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  font-size: var(--text-sm);
+}
+
 /* A feature of a step's list keeps its name on one line beside the columns M20.53 added. */
 .check-table .feature-name {
   white-space: nowrap;

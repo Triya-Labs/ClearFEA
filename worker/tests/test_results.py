@@ -195,11 +195,26 @@ def tensor_block(name: str, components: tuple[str, ...], step: int) -> list[str]
     ]
 
 
+def error_block(step: int) -> list[str]:
+    """An ERROR block (M21.7): CalculiX's error estimate, 5 % at nodes 1 to 3."""
+    header = "  100CL  102 1.000000000           3                     0    1           0"
+    return [
+        f"    1PSTEP                         {step}           1           1",
+        header,
+        " -4  ERROR       1    1",
+        " -5  STR(%)      1    1    0    0",
+        *(f" -1{n:5d}{5.0:12.5E}" for n in (1, 2, 3)),
+        " -3",
+    ]
+
+
 def stress_block() -> list[str]:
-    """A STRESS and a TOSTRAIN block, every component 1 at nodes 1 to 3."""
+    """A STRESS, a TOSTRAIN and an ERROR block, every component 1 at nodes 1 to 3 and the
+    estimate 5 %."""
     return [
         *tensor_block("STRESS", ("SXX", "SYY", "SZZ", "SXY", "SYZ", "SZX"), 2),
         *tensor_block("TOSTRAIN", ("EXX", "EYY", "EZZ", "EXY", "EYZ", "EZX"), 3),
+        *error_block(4),
     ]
 
 
@@ -252,7 +267,7 @@ def test_refuses_a_file_without_stresses(tmp_path: Path) -> None:
     path = tmp_path / "disp-only.frd"
     rows = [f" -1{n:5d} 0.00000E+00 0.00000E+00 0.00000E+00" for n in (1, 2, 3)]
     path.write_text(short_frd(rows))
-    with pytest.raises(FrdError, match="no STRESS, TOSTRAIN block"):
+    with pytest.raises(FrdError, match="no ERROR, STRESS, TOSTRAIN block"):
         read_fields(path, 3)
 
 
@@ -262,7 +277,7 @@ def test_refuses_a_file_without_strains(tmp_path: Path) -> None:
     rows = [f" -1{n:5d} 0.00000E+00 0.00000E+00 0.00000E+00" for n in (1, 2, 3)]
     stress = tensor_block("STRESS", ("SXX", "SYY", "SZZ", "SXY", "SYZ", "SZX"), 2)
     path.write_text(short_frd(rows).replace("9999\n", "\n".join(stress) + "\n9999\n"))
-    with pytest.raises(FrdError, match="no TOSTRAIN block"):
+    with pytest.raises(FrdError, match="no ERROR, TOSTRAIN block"):
         read_fields(path, 3)
 
 
@@ -599,6 +614,12 @@ def test_a_thermal_stress_run_has_both_steps_results() -> None:
         "stress",
         "principalStress",
         "strain",
+        "tresca",
+        "maxShear",
+        "equivalentStrain",
+        "stressError",
+        "mechanicalStrain",
+        "thermalStrain",
         "temperature",
         "heatFlux",
     ]

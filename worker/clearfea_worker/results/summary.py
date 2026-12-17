@@ -4,9 +4,12 @@
 Largest displacement magnitude, smallest and largest von Mises stress and (M3.5) the smallest
 safety factor against yield with the node and position where each occurs, the reaction force
 and moment of every support, each load's total force and moment, and the balance check of the
-two. For a steady-state thermal run, the smallest and largest temperature (M5.1), the largest
-heat flux, each thermal load's heat flow and the heat balance (M5.3, results.heat); a thermal
-stress run has both (M5.4). A modal run has its natural frequencies (M6.1, results.modal);
+two. Since M21.7 (ADR-303) also the largest Tresca stress, equivalent strain and error estimate
+(with the estimate where the von Mises stress is largest), and the largest stresses at the
+integration points with how far the nodal von Mises maximum is from theirs. For a
+steady-state thermal run, the smallest and largest temperature (M5.1), the largest heat flux,
+each thermal load's heat flow and the heat balance (M5.3, results.heat); a thermal stress run
+has both (M5.4). A modal run has its natural frequencies (M6.1, results.modal);
 its mode shapes are fields (M6.2).
 SI throughout.
 """
@@ -25,9 +28,10 @@ from ..deck.constraints import (
     node_frames,
     support_node_reactions,
 )
+from ..deck.elements import Cells
 from ..deck.linalg import Vector, cross, norm
 from ..deck.loads import edges_centroid, elastic_springs, faces_centroid, spring_forces
-from ..deck.loads.thermal import by_formula
+from ..deck.loads.thermal import by_formula, static_temperatures
 from ..deck.loads.tie import tie_forces, ties
 from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
@@ -43,13 +47,17 @@ from .fields import (
     NodalFields,
     ThermalFields,
     displacement_magnitude,
+    equivalent_strain_field,
     heat_flux_magnitude,
+    principal_field,
     read_fields,
     read_temperatures,
     read_thermal_fields,
+    tresca_field,
     von_mises_field,
 )
 from .heat import THERMAL_LOADS, HeatFlow, balance_floor, heat_balance, read_heat_flows
+from .integration import PointExtremes, PointValue, read_point_extremes
 from .modal import ModalFields, frequency, read_eigenvalues, read_mode_shapes
 from .safety import safety_factor_field
 from .surface import require_readable
@@ -74,6 +82,61 @@ def _at(mesh: VolumeMesh, field: array, node: int) -> dict[str, object]:
         "value": field[node],
         "node": node,
         "position": list(mesh.positions[3 * node : 3 * node + 3]),
+    }
+
+
+#: How far, either way, the largest nodal von Mises stress may be from the largest at the
+#: integration points before the result warns: SPEC 11.1's 10 % (M21.7, ADR-303).
+POINT_DIFFERENCE_LIMIT = 0.10
+
+
+def _element_body(mesh: VolumeMesh, element: int) -> int:
+    for tag, (first, count) in mesh.bodies.items():
+        if first <= element < first + count:
+            return tag
+    raise IndexError(f"Element {element + 1} is in no body of the mesh.")
+
+
+def _at_point(mesh: VolumeMesh, cells: Cells, at: PointValue) -> dict[str, object]:
+    """An integration point's value, its element (0-based) and point, the element's body and
+    centre (the mean of its nodes, the centroid of a straight-sided element)."""
+    nodes = cells.nodes(at.element)
+    p = mesh.positions
+    centre = [sum(p[3 * n + i] for n in nodes) / len(nodes) for i in range(3)]
+    return {
+        "value": at.value,
+        "element": at.element,
+        "point": at.point,
+        "body": _element_body(mesh, at.element),
+        "position": centre,
+    }
+
+
+def point_difference(nodal: float, at_points: float) -> float:
+    """(nodal - at the points) over the value at the points: how far the largest nodal von
+    Mises stress, extrapolated and averaged, is from the largest one the solver computed. 0
+    when there is no stress at all."""
+    if at_points == 0.0:
+        return 0.0 if nodal == 0.0 else math.copysign(1.0, nodal)
+    return (nodal - at_points) / abs(at_points)
+
+
+def integration_points(
+    mesh: VolumeMesh, extremes: PointExtremes, nodal_von_mises: float
+) -> dict[str, object]:
+    """The summary's ``integrationPoints``: the four extremes where they are and how far the
+    largest nodal von Mises stress is from the largest at the points, with the warning past
+    POINT_DIFFERENCE_LIMIT."""
+    cells = Cells(mesh)
+    difference = point_difference(nodal_von_mises, extremes.von_mises.value)
+    return {
+        "points": extremes.points,
+        "vonMises": _at_point(mesh, cells, extremes.von_mises),
+        "tresca": _at_point(mesh, cells, extremes.tresca),
+        "principal1": _at_point(mesh, cells, extremes.principal1),
+        "principal3": _at_point(mesh, cells, extremes.principal3),
+        "difference": difference,
+        "warned": abs(difference) > POINT_DIFFERENCE_LIMIT,
     }
 
 
@@ -140,11 +203,17 @@ def summarize(
     fields: NodalFields,
     reactions: list[Reaction],
     calculix: str,
+    points: PointExtremes | None = None,
 ) -> SolveResult:
     """``reactions``: the reaction of each support, in spec order. The loads are the
-    structural ones; a thermal stress run's thermal loads apply no force (M5.4)."""
+    structural ones; a thermal stress run's thermal loads apply no force (M5.4). ``points``:
+    the extremes at the integration points (M21.7), which a run's deck always asks for."""
     magnitude = displacement_magnitude(fields)
     mises = von_mises_field(fields)
+    peak = _argmax(mises)
+    tresca = tresca_field(principal_field(fields))
+    equivalent = equivalent_strain_field(fields.strain)
+    error = fields.stress_error
     pairs = [
         (load, total)
         for load, total in zip(spec.loads, load_resultants(spec, mesh), strict=True)
@@ -157,8 +226,20 @@ def summarize(
             "displacement": {"max": _at(mesh, magnitude, _argmax(magnitude))},
             "vonMises": {
                 "min": _at(mesh, mises, _argmin(mises)),
-                "max": _at(mesh, mises, _argmax(mises)),
+                "max": _at(mesh, mises, peak),
             },
+            "tresca": {"max": _at(mesh, tresca, _argmax(tresca))},
+            "equivalentStrain": {"max": _at(mesh, equivalent, _argmax(equivalent))},
+            **(
+                {"stressError": {"max": _at(mesh, error, _argmax(error)), "atPeak": error[peak]}}
+                if error is not None
+                else {}
+            ),
+            **(
+                {"integrationPoints": integration_points(mesh, points, mises[peak])}
+                if points is not None
+                else {}
+            ),
             "reactions": [
                 {
                     "supportId": support.id,
@@ -268,9 +349,10 @@ def read_results(
     if spec.analysis == "steady_thermal":
         thermal, flows = _read_thermal(spec, mesh, frd, dat)
         return thermal, summarize_thermal(spec, mesh, thermal, flows, calculix)
-    fields = read_fields(frd, mesh.node_count)
+    fields = read_fields(frd, mesh.node_count, temperatures=static_temperatures(spec))
     fields = replace(fields, safety_factor=safety_factor_field(spec, mesh, fields))
-    result = summarize(spec, mesh, fields, read_reactions(spec, mesh, dat), calculix)
+    points = read_point_extremes(dat, [f"B{tag}" for tag in mesh.bodies], mesh.element_count)
+    result = summarize(spec, mesh, fields, read_reactions(spec, mesh, dat), calculix, points)
     if spec.analysis != "thermal_stress":
         return fields, result
     summary = result.model_dump(by_alias=True, exclude_none=True)

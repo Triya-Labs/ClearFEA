@@ -16,15 +16,19 @@ results pipeline step 3. Two files per run for the surface:
   surface.bin, in SI, as float32: displacement (x, y, z), von Mises stress, and since M3.1 the
   stress components, the principal stresses and the total strain components (ADR-050), and
   since M3.5 the safety factor against yield when the setup gives every material a yield
-  strength (ADR-054). A modal run has its mode shapes instead (M6.2, ADR-071).
+  strength (ADR-054), and since M21.7 the Tresca and maximum shear stresses, the equivalent
+  strain, CalculiX's error estimate and, where the static step has temperatures, the
+  mechanical and thermal strains (ADR-303). A modal run has its mode shapes instead (M6.2,
+  ADR-071).
 
 Since M3.4 a third file, ``nodes.bin``, holds the same fields at every node of the mesh in the
 same format (vertex v is mesh node v of mesh.bin), so the viewer can draw them on a cut plane
 (ADR-053).
 
 No value is computed here: each vertex takes its node's value from the result reader, so the
-viewer shows exactly the nodal values CalculiX wrote (and von Mises, the principal stresses and
-the safety factor derived from them).
+viewer shows exactly the nodal values CalculiX wrote (and von Mises, the principal stresses,
+Tresca, the maximum shear, the equivalent and thermal strains and the safety factor derived from
+them).
 """
 
 import struct
@@ -36,7 +40,16 @@ from pathlib import Path
 from ..deck.elements import GMSH_EDGES, HEX_FACE_NODES, Cells
 from ..geometry.display import FacePatch, write_display
 from ..meshing.volume import C3D20, TET_FACES, UnsupportedElements, VolumeMesh
-from .fields import NodalFields, ThermalFields, principal_field, von_mises_field
+from .fields import (
+    NodalFields,
+    ThermalFields,
+    equivalent_strain_field,
+    max_shear_field,
+    principal_field,
+    thermal_strain_field,
+    tresca_field,
+    von_mises_field,
+)
 from .modal import ModalFields
 
 MAGIC = b"CFRF"
@@ -187,19 +200,43 @@ def node_fields(fields: NodalFields | ThermalFields | ModalFields) -> list[Surfa
         ]
     if isinstance(fields, ThermalFields):
         return _thermal_fields(fields)
+    principal = principal_field(fields)
     return [
         SurfaceField("displacement", "length", 3, array("f", fields.displacement)),
         SurfaceField("vonMises", "pressure", 1, array("f", von_mises_field(fields))),
         SurfaceField("stress", "pressure", 6, array("f", fields.stress)),
-        SurfaceField("principalStress", "pressure", 3, array("f", principal_field(fields))),
+        SurfaceField("principalStress", "pressure", 3, array("f", principal)),
         SurfaceField("strain", "strain", 6, array("f", fields.strain)),
         *(
             [SurfaceField("safetyFactor", "ratio", 1, array("f", fields.safety_factor))]
             if fields.safety_factor is not None
             else []
         ),
+        *_tresca_strains_and_error(fields, principal),
         *([] if fields.thermal is None else _thermal_fields(fields.thermal)),
     ]
+
+
+def _tresca_strains_and_error(fields: NodalFields, principal: array) -> list[SurfaceField]:
+    """The fields M21.7 adds (ADR-303): Tresca, maximum shear, equivalent strain and the error
+    estimate, then the mechanical and thermal strains of a step with temperatures."""
+    out = [
+        SurfaceField("tresca", "pressure", 1, array("f", tresca_field(principal))),
+        SurfaceField("maxShear", "pressure", 1, array("f", max_shear_field(principal))),
+        SurfaceField(
+            "equivalentStrain", "strain", 1, array("f", equivalent_strain_field(fields.strain))
+        ),
+    ]
+    if fields.stress_error is not None:
+        out.append(SurfaceField("stressError", "fraction", 1, array("f", fields.stress_error)))
+    if fields.mechanical_strain is not None:
+        out.append(
+            SurfaceField("mechanicalStrain", "strain", 6, array("f", fields.mechanical_strain))
+        )
+        out.append(
+            SurfaceField("thermalStrain", "strain", 6, array("f", thermal_strain_field(fields)))
+        )
+    return out
 
 
 def _thermal_fields(fields: ThermalFields) -> list[SurfaceField]:

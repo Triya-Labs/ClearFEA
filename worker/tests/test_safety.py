@@ -78,7 +78,15 @@ def test_results_carry_the_safety_factor_field_and_its_smallest_value(tmp_path: 
         assert count is None or vertices == count
         (factor,) = [f for f in written if f.name == "safetyFactor"]
         assert (factor.kind, factor.components, len(factor.values)) == ("ratio", 1, vertices)
-        assert [f.name for f in written][-1] == "safetyFactor"
+        # The safety factor follows the strain; the fields of M21.7 (ADR-303) come after it.
+        names = [f.name for f in written]
+        assert names[names.index("strain") + 1] == "safetyFactor"
+        assert names[names.index("safetyFactor") + 1 :] == [
+            "tresca",
+            "maxShear",
+            "equivalentStrain",
+            "stressError",
+        ]
     _, nodes = read_viewer_fields(viewer.nodes_path)
     (factor,) = [f for f in nodes if f.name == "safetyFactor"]
     assert list(factor.values) == pytest.approx(list(fields.safety_factor), rel=1e-6)
