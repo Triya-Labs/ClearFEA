@@ -37,6 +37,7 @@ from .cases import (
     build_spec,
     evaluate,
     evaluate_inside,
+    first_setup,
     frequency_error,
     heat_flow,
     load_case,
@@ -44,6 +45,7 @@ from .cases import (
     name_faces,
     reaction,
     share_recipe,
+    split_step,
     unexpected_warnings,
 )
 from .client import ApiError, Client
@@ -366,14 +368,28 @@ def prepare(
 ) -> dict[str, Any]:
     """Applies the case's preparation to its geometry (M20.6b, SPEC 3.8) and moves the simulation
     onto it by accepting its mapping report, as a user would; returns the preparation's topology.
-    Adds the row of the faces the preparation shares between bodies."""
+    Adds the row of the faces the preparation shares between bodies, or, for split steps
+    (M20.12), applied in turn as a user applies them, each on the preparation the last made, the
+    row of the bodies it holds."""
     assert case.preparation is not None
     base = f"/api/geometries/{geometry_id}"
-    queued = api.json("POST", f"{base}/preparations", {"recipe": share_recipe(case, imported)})
-    job = api.wait(f"{base}/prepare-jobs/{queued['job']['id']}", "job", PREPARING, timeout)
-    if job["status"] != "succeeded":
-        raise CaseError(f"The preparation failed: {job.get('failureMessage')}")
-    preparation = api.json("GET", f"{base}/prepare-jobs/{job['id']}")["preparationId"]
+
+    def applied(recipe: dict[str, Any]) -> str:
+        queued = api.json("POST", f"{base}/preparations", {"recipe": recipe})
+        job = api.wait(f"{base}/prepare-jobs/{queued['job']['id']}", "job", PREPARING, timeout)
+        if job["status"] != "succeeded":
+            raise CaseError(f"The preparation failed: {job.get('failureMessage')}")
+        return api.json("GET", f"{base}/prepare-jobs/{job['id']}")["preparationId"]
+
+    if "split" in case.preparation:
+        steps: list[dict[str, Any]] = []
+        topology = imported
+        for n in range(len(case.preparation["split"])):
+            steps.append(split_step(case, n, topology))
+            preparation = applied({"version": 1, "steps": steps})
+            topology = api.json("GET", f"{base}/preparations/{preparation}/topology")
+    else:
+        preparation = applied(share_recipe(case, imported))
     reports = api.json("GET", f"/api/simulations/{simulation_id}/mappings")["reports"]
     report = next(
         (r for r in reports if r["toPreparationId"] == preparation and r["status"] == "open"), None
@@ -389,6 +405,20 @@ def prepare(
         {"basis": basis, "choices": []},
     )
     topology = api.json("GET", f"{base}/preparations/{preparation}/topology")
+    if "split" in case.preparation:
+        bodies = len(topology["bodies"])
+        expected = case.preparation["bodies"]
+        outcome.rows.append(
+            Row(
+                "Bodies after the split",
+                str(expected),
+                str(bodies),
+                "",
+                "equal",
+                bodies == expected,
+            )
+        )
+        return topology
     shared = sum(1 for face in topology["faces"] if len(set(face["bodies"])) > 1)
     outcome.rows.append(
         Row(
@@ -446,8 +476,13 @@ def run_case(
     if geometry["status"] != "ready":
         raise CaseError(f"The geometry is {geometry['status']} after confirming {case.unit}.")
     topology = api.json("GET", f"/api/geometries/{geometry['id']}/topology")
-    tags = name_faces(case, topology)
-    spec = build_spec(case, tags, geometry["id"], tier, name_edges(case, topology))
+    if case.preparation is not None and "split" in case.preparation:
+        # Its faces and bodies are those of the split preparation (M20.12).
+        tags = {}
+        spec = first_setup(case, topology, geometry["id"], tier)
+    else:
+        tags = name_faces(case, topology)
+        spec = build_spec(case, tags, geometry["id"], tier, name_edges(case, topology))
 
     simulation = api.json(
         "POST", "/api/simulations", {"geometryId": geometry["id"], "name": case.title, "spec": spec}
@@ -484,7 +519,7 @@ def run_case(
     surface = read_surface(api.bytes(f"/api/runs/{rid}/surface"))
     fields = read_fields(api.bytes(f"/api/runs/{rid}/fields"), len(surface.positions))
     log = api.bytes(f"/api/runs/{rid}/files/solver.log").decode("utf-8", "replace")
-    if case.preparation is not None:
+    if case.preparation is not None and "shareTopology" in case.preparation:
         deck = api.bytes(f"/api/runs/{rid}/files/deck.inp").decode("utf-8", "replace")
         equations = sum(1 for line in deck.splitlines() if line.upper().startswith("*EQUATION"))
         outcome.rows.append(
@@ -642,6 +677,9 @@ def main() -> int:
     if args.cases:
         folders += sorted(p for p in ACCEPTANCE.iterdir() if (p / "case.yaml").exists())
         folders = [p for p in folders if p.name.startswith(tuple(f"{c}-" for c in args.cases))]
+        # A case's folder by its path, such as a variant kept inside an acceptance case's folder
+        # (acceptance/A-nozzle-on-shell/swept-shell, M20.12), which no id list takes.
+        folders += [Path(c) for c in args.cases if (Path(c) / "case.yaml").is_file()]
         if not folders:
             print(
                 f"No case matches {args.cases}. Cases are in {CASES} and {ACCEPTANCE}.",
