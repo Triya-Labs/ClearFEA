@@ -93,7 +93,7 @@ from typing import Any
 
 import numpy as np
 
-from .quality import JACOBIAN_FAIL
+from .quality import ASPECT_WARN, JACOBIAN_FAIL
 from .volumes import VOLUME_LIMIT
 
 #: ClearFEA's record of each body's method, written by the engine's child for the finish child.
@@ -167,6 +167,9 @@ REASONS = {
     "dense_blocks_cap": "Cut into {count} blocks that share one set of lines, each line running "
     "through every block it meets, it would have {hexes:,} hexahedra with {nodes:,} nodes, more "
     "than the {limit} a part may have",
+    "blocks_aspect": "Cut into {count} blocks that share one set of lines, each line running "
+    "through every block it meets, {long:,} of its {hexes:,} hexahedra would be more than "
+    "{limit:g} times as long as they are wide, which the quality gate warns of",
     "shared": "It shares faces with {others} (share topology), and a body that shares faces is "
     "meshed with tetrahedra: hexahedra and tetrahedra cannot share nodes",
 }
@@ -397,6 +400,35 @@ def spans_at_least(
         for k in inside:
             a, b, n = out[k]
             out[k] = (a, b, max(n, math.ceil(least * (b - a) / (hi - lo) - 1e-9)))
+    return out
+
+
+def shortest_edge(xy: np.ndarray, quads: np.ndarray) -> float:
+    """The shortest edge of a quad mesh of a plane section (pure): ``xy`` (N, 2) corner points,
+    ``quads`` (Q, 4) corners in order round each quad; 0 when there is none."""
+    if not len(quads):
+        return 0.0
+    p = np.asarray(xy, dtype=float)[np.asarray(quads, dtype=np.int64)[:, :4]]
+    return float(np.linalg.norm(p - np.roll(p, -1, axis=1), axis=-1).min())
+
+
+def spans_for_shortest(
+    spans: list[tuple[float, float, int]], shortest: float, h: float, aspect: float, growth: int
+) -> list[tuple[float, float, int]]:
+    """A block's layers along its axis held to its section's shortest edge as every other sweep's
+    are (pure; the engine's `hex_sweep.layer_count`, M20.8c): each span's layers no higher than
+    ``aspect`` times ``shortest``, as far as ``growth`` times the layers the element size ``h``
+    gives the span allows (a section refined round a small hole must not multiply the whole block
+    without bound). The bound is the span's own count at ``h``, not the count the lattice holds,
+    which this rule raised in an earlier round: rounds never compound. A span keeps its lines, so
+    the blocks that share it get the same count."""
+    if shortest <= 0:
+        return list(spans)
+    out = []
+    for a, b, n in spans:
+        want = math.ceil((b - a) / (aspect * shortest) - 1e-9)
+        bound = growth * max(1, round((b - a) / h)) if h > 0 else n
+        out.append((a, b, max(n, min(want, bound))))
     return out
 
 
@@ -763,6 +795,35 @@ def jacobian_ratio(xyz: np.ndarray, hexes: np.ndarray) -> np.ndarray:
         return np.where(high > 0, low / high, -1.0)
 
 
+#: A hexahedron's edges between its corners, in Gmsh's node order.
+HEX_EDGES = (
+    (0, 1),
+    (1, 2),
+    (2, 3),
+    (3, 0),
+    (4, 5),
+    (5, 6),
+    (6, 7),
+    (7, 4),
+    (0, 4),
+    (1, 5),
+    (2, 6),
+    (3, 7),
+)
+
+
+def long_hexahedra(xyz: np.ndarray, hexes: np.ndarray, limit: float) -> int:
+    """How many hexahedra have their longest edge between corners more than ``limit`` times their
+    shortest: the quality gate's aspect ratio (Gmsh's maxEdge over minEdge). Pure."""
+    if not len(hexes):
+        return 0
+    corners = np.asarray(xyz, dtype=float)[np.asarray(hexes, dtype=np.int64)[:, :8]]
+    first = [a for a, _ in HEX_EDGES]
+    second = [b for _, b in HEX_EDGES]
+    lengths = np.linalg.norm(corners[:, first] - corners[:, second], axis=-1)
+    return int((lengths.max(axis=1) > limit * lengths.min(axis=1)).sum())
+
+
 @dataclass
 class Kept:
     """What the wrappers saw of the engine's run: the plan of the swept bodies."""
@@ -946,11 +1007,21 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
     from mesh0_mesher.worker import hex_blocks
 
     spans_of = hex_blocks.BlockSet._layer_spans
+    #: Each block's shortest section edge, from its source of the lattice's round (`block_source`):
+    #: a block's layers are held to it as a one-to-one sweep's are (`spans_for_shortest`).
+    shortest: dict[int, float] = {}
 
     def block_layer_spans(lat: Any, blk: Any, h: float) -> list[tuple[float, float, int]]:
         base = float(blk.geo.origin @ blk.axis)
         levels = [base + float(x) for x in blk.levels]
-        return spans_at_least(spans_of(lat, blk, h), levels, float(lat.tol), least)
+        spans = spans_at_least(spans_of(lat, blk, h), levels, float(lat.tol), least)
+        return spans_for_shortest(
+            spans,
+            shortest.get(id(blk), 0.0),
+            float(h),
+            hex_sweep.MAX_ASPECT,
+            hex_sweep.MAX_LAYER_GROWTH,
+        )
 
     hex_blocks.BlockSet._layer_spans = staticmethod(block_layer_spans)
 
@@ -965,9 +1036,12 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
     def block_source(blk: Any, sizes: Any, notes: list[str]) -> Any:
         in_block[0] += 1
         try:
-            return source_of(blk, sizes, notes)
+            out = source_of(blk, sizes, notes)
         finally:
             in_block[0] -= 1
+        (xy, quads, *_), _rule = out
+        shortest[id(blk)] = shortest_edge(xy, quads)
+        return out
 
     hex_blocks.BlockSet._source = staticmethod(block_source)
     hole_block, hole_ring = quad_source._hole_block, quad_source._hole_ring
@@ -1107,6 +1181,11 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             return None
         return {"asked": least, "got": max(1, round(got))}
 
+    def forget_notes(plan: Any, body: int) -> None:
+        """Takes out the engine's notes on the swept mesh of a body that keeps tetrahedra."""
+        note = f"Body {body}: the swept mesh has"
+        plan.warnings[:] = [w for w in plan.warnings if not w.startswith(note)]
+
     def sourced(
         plan: Any,
         cands: Any,
@@ -1156,6 +1235,7 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
                         "hex_fraction": 0.0,
                         "reason": why,
                     }
+                    forget_notes(plan, body)
                     continue
             elif body in capped or from_block:
                 held = min(capped[body].values()) if body in capped else math.inf
@@ -1172,8 +1252,7 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
                         "hex_fraction": 0.0,
                         "reason": why,
                     }
-                    note = f"Body {body}: the swept mesh has"
-                    plan.warnings[:] = [w for w in plan.warnings if not w.startswith(note)]
+                    forget_notes(plan, body)
                     continue
             if getattr(sw, "xyz", None) is None or getattr(sw, "hexes", None) is None:
                 continue  # counted only, not built (an estimate, or over the cap: the job stops)
@@ -1188,9 +1267,23 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
                 sw.report["jacobian_ratio_min"] = float(ratio.min()) if len(ratio) else 1.0
                 if failing:
                     row = reason("gate", count=failing, limit=JACOBIAN_FAIL)
+            if row is None and isinstance(sw, hex_blocks.BlockSet):
+                # A body in blocks is held to the gate's aspect line (second read of M20.8c): the
+                # lines a small feature puts into one block's section run through every block it
+                # meets, as thin strips the same body's tetrahedra never have.
+                if long := long_hexahedra(sw.xyz, sw.hexes, ASPECT_WARN):
+                    row = reason(
+                        "blocks_aspect",
+                        count=len(sw.blocks),
+                        long=long,
+                        hexes=int(len(sw.hexes)),
+                        limit=ASPECT_WARN,
+                    )
             if row is not None:
                 del plan.swept[body]
                 plan.rows[body] = {**sw.report, "method": "tet", "hex_fraction": 0.0, "reason": row}
+                if isinstance(sw, hex_blocks.BlockSet):
+                    forget_notes(plan, body)
         return out
 
     hex_sweep.mesh_sources = sourced

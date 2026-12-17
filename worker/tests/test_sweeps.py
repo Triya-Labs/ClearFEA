@@ -149,6 +149,105 @@ def test_a_hole_in_a_block_gets_rings_as_deep_as_its_elements_round_it_allow() -
     assert sweeping.hole_rings(2, 5.0, (0.0, 0.0), []) == 2
 
 
+def test_a_block_s_layers_are_held_to_its_section_s_shortest_edge() -> None:
+    # A section whose shortest edge is 0.4 (beside a hole): a block 9 thick in two layers would
+    # have layers 4.5 high, over 11 times that edge; a one-to-one sweep holds its layers to 8.
+    square = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 0.4], [0.0, 0.4]])
+    assert sweeping.shortest_edge(square, np.array([[0, 1, 2, 3]])) == pytest.approx(0.4)
+    assert sweeping.shortest_edge(square, np.zeros((0, 4), dtype=np.int64)) == 0.0
+    spans = [(0.0, 9.0, 2)]
+    assert sweeping.spans_for_shortest(spans, 0.4, 4.5, 8.0, 4) == [(0.0, 9.0, 3)]
+    # As far as four times the layers, as for a one-to-one sweep (hex_sweep.layer_count).
+    assert sweeping.spans_for_shortest(spans, 0.01, 4.5, 8.0, 4) == [(0.0, 9.0, 8)]
+    # Four times the span's own count at the element size, not the lattice's: a count this rule
+    # raised in an earlier round of the lattice is not raised four times again.
+    assert sweeping.spans_for_shortest([(0.0, 9.0, 8)], 0.01, 4.5, 8.0, 4) == [(0.0, 9.0, 8)]
+    # Never fewer than the lattice gave, and nothing without a section.
+    assert sweeping.spans_for_shortest([(0.0, 1.0, 5)], 0.4, 4.5, 8.0, 4) == [(0.0, 1.0, 5)]
+    assert sweeping.spans_for_shortest(spans, 0.0, 4.5, 8.0, 4) == spans
+
+
+def test_long_hexahedra_are_counted_by_the_gate_s_aspect_ratio() -> None:
+    long = CUBE * [11.0, 1.0, 1.0]
+    nodes = np.vstack([hex20(CUBE), hex20(long), hex20(CUBE * [9.9, 1.0, 1.0])])
+    hexes = np.arange(60).reshape(3, 20)
+    assert sweeping.long_hexahedra(nodes, hexes, 10.0) == 1
+    assert sweeping.long_hexahedra(nodes, hexes[:0], 10.0) == 0
+
+
+def _l_bracket(path: Path, holes: list[tuple[str, float, float, float]]) -> Path:
+    """An L of 9 mm plate 47 mm wide (a base 90 mm along x, an upright 110 mm up z), with round
+    holes through the base ("base", x, y, radius) or the upright ("upright", y, z, radius)."""
+    import gmsh
+
+    gmsh.initialize(readConfigFiles=False, interruptible=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+        gmsh.model.add(path.stem)
+        occ = gmsh.model.occ
+        body, _ = occ.fuse(
+            [(3, occ.addBox(0, 0, 0, 90, 47, 9))], [(3, occ.addBox(0, 0, 0, 9, 47, 110))]
+        )
+        tools = [
+            occ.addCylinder(a, b, -1, 0, 0, 11, r)
+            if leg == "base"
+            else occ.addCylinder(-1, a, b, 11, 0, 0, r)
+            for leg, a, b, r in holes
+        ]
+        occ.cut(body, [(3, t) for t in tools])
+        occ.synchronize()
+        gmsh.write(str(path))
+    finally:
+        gmsh.finalize()
+    return path
+
+
+def _defaults(model: tuple[Path, Topology], out: Path) -> Any:
+    step, topology = model
+    return meshing.mesh_preparation(
+        step,
+        topology,
+        out,
+        scaling=topology.scaling,
+        size=None,
+        sizing=Sizing(),
+        unit="mm",
+        order=2,
+        methods=Methods(automatic=True),
+    )
+
+
+def test_an_l_bracket_with_holes_off_its_lattice_lines_is_meshed_in_blocks_with_none_warned(
+    tmp_path: Path,
+) -> None:
+    # Second read of M20.8c: holes off the middle of their legs put lines into the lattice that
+    # make the elements round them 0.3 mm across under layers 4.5 mm high (aspect ratio 14, 6
+    # elements warned where the body's tetrahedra have none), until a block's layers are held to
+    # its section's shortest edge as every other sweep's are.
+    step = _l_bracket(
+        tmp_path / "offset.step", [("base", 61.3, 17.9, 4.2), ("upright", 31.7, 77.1, 3.3)]
+    )
+    (body,) = rows_of(_defaults(_imported(step, tmp_path), tmp_path / "mesh")).values()
+    assert body.element == "C3D20" and body.sweep is not None and body.sweep.kind == "blocks"
+    assert body.warned_elements == 0
+
+
+def test_a_pin_hole_s_lines_through_the_other_block_keep_the_body_on_tetrahedra(
+    tmp_path: Path,
+) -> None:
+    # A 0.5 mm pin hole: its lines run through the upright's block as a strip 0.5 mm wide with
+    # elements 4.7 mm long (aspect ratio 19; at the head of PR 349, 536 of 1,668 hexahedra
+    # warned, 104 over 30, where the tetrahedra have one).
+    step = _l_bracket(
+        tmp_path / "pin.step", [("base", 55.0, 23.5, 0.25), ("upright", 23.5, 70.0, 4.0)]
+    )
+    made = _defaults(_imported(step, tmp_path), tmp_path / "mesh")
+    (body,) = rows_of(made).values()
+    assert body.element == "C3D10" and body.reason is not None
+    assert body.reason.code == "blocks_aspect" and "more than 10 times" in body.reason.text
+
+
 def hex20(corners: np.ndarray) -> np.ndarray:
     """A 20-node hexahedron in Gmsh's order with straight edges."""
     edges = (
