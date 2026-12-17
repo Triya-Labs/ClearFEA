@@ -2894,7 +2894,14 @@ function Workbench({
         openItem(made.id, made.spec);
         setSettingsShown(true);
       }
-      showStopped(evidence);
+      // The saved selection is shown with the filter that picks it (bodies, when it holds bodies, so
+      // that the viewer draws them selected), with the edges named beside its faces.
+      const saved = made === null ? undefined : savedSelections(made.spec).find((s) => s.id === made.id);
+      if (saved === undefined) showStopped(evidence);
+      else {
+        showSaved(saved);
+        if (saved.entity === "faces" && evidence.edges.length > 0) setEdgeSelection(new Set(evidence.edges));
+      }
       return;
     }
     if (readOnly) return setPrompt("edit");

@@ -5795,4 +5795,40 @@ describe("what stopped a mesh (SPEC 4.5, M20.9d)", () => {
     });
     expect(header().queryByText(/Unsaved/)).toBeNull();
   }, 20_000);
+
+  it("shows a stopped mesh that names a body as that body selected, with the body filter", async () => {
+    const stopped: ProjectJob = {
+      id: "j1",
+      type: "mesh",
+      status: "failed",
+      stage: null,
+      label: "bracket.step",
+      geometryId: "g1",
+      simulationId: null,
+      runId: null,
+      meshId: "m1",
+      failureMessage: "Body 1 would get about 1,200,000 elements.",
+      createdAt: "2026-10-27T06:00:00.000Z",
+      finishedAt: "2026-10-27T06:01:00.000Z",
+      failureEvidence: { situation: "size", bodies: [1], faces: [], edges: [], actions: ["mesh_size"] },
+    };
+    serve(
+      routes([simulation(meshed)], {
+        "GET /api/simulations/s1/meshes": () => ({
+          status: 200,
+          json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ status: "failed", problem: stopped.failureMessage, nodeCount: null, elementCount: null }) }] },
+        }),
+        "GET /api/projects/p1/jobs": () => ({ status: 200, json: { jobs: [stopped] } }),
+      }),
+    );
+    render(<App />);
+    expect(await screen.findByRole("button", { name: /^Mesh 1/ })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("tab", { name: /^Messages, / }));
+    const row = (await screen.findByText(/^Cannot be meshed at the size asked: Body 1/)).closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Show" }));
+    await waitFor(() => expect(scene.bodySelections.at(-1)).toEqual([1]));
+    const filters = within(screen.getByRole("group", { name: "Selection filter" }));
+    expect(filters.getByRole("button", { name: "Body" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(screen.getByRole("contentinfo", { name: "Status" })).getByTestId("status-selection").textContent).toBe("Selected: 1 body");
+  }, 20_000);
 });
