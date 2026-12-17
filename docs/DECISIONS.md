@@ -5299,6 +5299,14 @@ The coordinator chose B on 2026-12-16: a real shaft has the fillet, and its peak
 
 | Check | Result |
 | --- | --- |
+| `make test` | TypeScript: spec 379 passed, API 919 passed, web 1,585 passed and 2 skipped; Python: worker 2,060 passed, verification 348 passed; lint clean |
+| `worker/tests/test_imprinted_sweeps.py` (new) | fails on `main` (the block on a plate and the bar on a saddle keep tetrahedra, `ends_differ` and `wall_imprint`; the Imprint and Share steps refuse case A), passes on the branch |
+| `worker/tests/test_share_topology.py`, `test_prepare.py` | 16 and the imprint tests passed; a 0.15 micrometre gap refused, 0.05 shared |
+| `make verify`, coarse, the swept cases and the cases whose file splits a load face (V-02, V-11, V-31 to V-39, V-42, V-46, V-47) | 171 of 171 checks passed, 14 cases; every swept case's body swept, its count as on `main` (V-31 160, V-32 256, V-33 2,280, V-34 and V-35 1,600, V-36 222, V-37 144, V-38 912, V-46 6,880, V-47 3,306 hexahedra) |
+| 200 models with Automatic, `main` against the branch | 182 identical in elements and nodes, 6 refused alike, 11 changed (each a divided body, tetrahedra to hexahedra); J07 five bodies more swept |
+| Families, standard, `sweeps` and `steps` (72 parts) | no row worse or better than its baseline; no row written |
+| Examples against the solvers' limits (ADR-292) | only the stepped shaft meshes with Automatic, and it has no divided face: unchanged |
+| Leak check | clean |
 | `worker/tests/test_cylindrical_support.py` (36 tests) | The fit on hand-built rings turned off every axis (axis and radius to 1e-12), its one form, the refusals in order (too few corners, flat in the mesh: a flat face, a face one element across, a sliver; not cylindrical: a cone; the guard; corners at two levels and three or four places round, which lie on two cylinders, while five places fix one), each node's directions and the groups and transforms written, a node on the support's edge on a symmetry plane held both ways with one transform, the free motions named about a turned axis, reactions shared, the modal deck's groups equal to the static one's |
 | Deck snapshots | Three new, `cylindrical-c3d10` (radial fixed, axis along z: no transform where a direction is a global one), `cylindrical-turned-c3d10` (the ring turned and moved: every group its own transform) and `hex-cylindrical-c3d20r` (20-node hexahedra, mid-side nodes held at their own positions), each on a half ring two elements along its axis, since one element along with two round lies on two cylinders and is refused; no snapshot of before changed |
 | `worker/spikes/support_check` (CalculiX 2.21) | 56 of 56. The cylindrical rows: a half tube built by hand, straight-sided, whose element faces run along the axis, held tangentially only and pulled: exact (von Mises 1.3e-6 and 1.2e-5 of the pull for 4- and 10-node elements; the support carries 4e-10 N). Meshed half rod held radially: von Mises within 6.95e-3 then 3.29e-3 (4-node; 7.02e-3 then 2.34e-3 10-node) on a mesh half the size; the support's pull σr·2R·L within 3.4e-3 then 8.7e-4 (1.4e-5 then 9.7e-7). Meshed whole tube held tangentially: 8.72e-3 and 2.91e-3 off, against 1.14e-2 and 2.96e-3 for a quarter of it on flat supports alone; the support carries under 3.2e-5 N of a 32 kN pull. Three refusals |
@@ -5449,6 +5457,14 @@ The coordinator chose B on 2026-12-16: a real shaft has the fillet, and its peak
 
 | Check | Result |
 | --- | --- |
+| `make test` | TypeScript: spec 379 passed, API 919 passed, web 1,585 passed and 2 skipped; Python: worker 2,060 passed, verification 348 passed; lint clean |
+| `worker/tests/test_imprinted_sweeps.py` (new) | fails on `main` (the block on a plate and the bar on a saddle keep tetrahedra, `ends_differ` and `wall_imprint`; the Imprint and Share steps refuse case A), passes on the branch |
+| `worker/tests/test_share_topology.py`, `test_prepare.py` | 16 and the imprint tests passed; a 0.15 micrometre gap refused, 0.05 shared |
+| `make verify`, coarse, the swept cases and the cases whose file splits a load face (V-02, V-11, V-31 to V-39, V-42, V-46, V-47) | 171 of 171 checks passed, 14 cases; every swept case's body swept, its count as on `main` (V-31 160, V-32 256, V-33 2,280, V-34 and V-35 1,600, V-36 222, V-37 144, V-38 912, V-46 6,880, V-47 3,306 hexahedra) |
+| 200 models with Automatic, `main` against the branch | 182 identical in elements and nodes, 6 refused alike, 11 changed (each a divided body, tetrahedra to hexahedra); J07 five bodies more swept |
+| Families, standard, `sweeps` and `steps` (72 parts) | no row worse or better than its baseline; no row written |
+| Examples against the solvers' limits (ADR-292) | only the stepped shaft meshes with Automatic, and it has no divided face: unchanged |
+| Leak check | clean |
 | V-45, NAFEMS LE11 (`verification/cases/V-45-cylinder-taper-sphere/`) | Seen to fail on `main` first: the API refused the setup ("/spec/temperatureField is not an allowed field"). On the branch, coarse tier (100 mm, 5,976 elements): 11 of 11, σzz at A -103.23 MPa against -105 (-1.68 percent, tolerance 3 percent, SPEC 19.1's for LE11), the temperatures at A and at the top's inner corner the formula's to the result file's six digits. The formula entered in °F with x, y and z in millimetres, so both conversions count |
 | V-45's convergence table (four meshes, `python -m harness.convergence V-45`) | -4.68, -1.68, -0.48 and -0.11 percent from -105 MPa at 200, 100, 50 and 35 mm (942 to 118,892 elements), at about first order toward the model's own -105.66 MPa (-5.3, -2.3, -1.1 and -0.7 percent from it: an axisymmetric CalculiX model, quadrilaterals and triangles, and a 3D one refined at A, none through the deck generator, found by the second read; ESRD's p-version -105.4 MPa); a 25 mm mesh was refused by PaStiX's element limit |
 | `worker/tests/test_formula.py`, `packages/spec/test/formula.test.ts` | 91 and 92 tests: precedence, every function, case, spaces, the refusals with their words and characters, astral characters counted once, values that are not finite on the way; both held to the fixture |
@@ -5523,6 +5539,14 @@ The coordinator chose B on 2026-12-16: a real shaft has the fillet, and its peak
 
 | Check | Result |
 | --- | --- |
+| `make test` | TypeScript: spec 379 passed, API 919 passed, web 1,585 passed and 2 skipped; Python: worker 2,060 passed, verification 348 passed; lint clean |
+| `worker/tests/test_imprinted_sweeps.py` (new) | fails on `main` (the block on a plate and the bar on a saddle keep tetrahedra, `ends_differ` and `wall_imprint`; the Imprint and Share steps refuse case A), passes on the branch |
+| `worker/tests/test_share_topology.py`, `test_prepare.py` | 16 and the imprint tests passed; a 0.15 micrometre gap refused, 0.05 shared |
+| `make verify`, coarse, the swept cases and the cases whose file splits a load face (V-02, V-11, V-31 to V-39, V-42, V-46, V-47) | 171 of 171 checks passed, 14 cases; every swept case's body swept, its count as on `main` (V-31 160, V-32 256, V-33 2,280, V-34 and V-35 1,600, V-36 222, V-37 144, V-38 912, V-46 6,880, V-47 3,306 hexahedra) |
+| 200 models with Automatic, `main` against the branch | 182 identical in elements and nodes, 6 refused alike, 11 changed (each a divided body, tetrahedra to hexahedra); J07 five bodies more swept |
+| Families, standard, `sweeps` and `steps` (72 parts) | no row worse or better than its baseline; no row written |
+| Examples against the solvers' limits (ADR-292) | only the stepped shaft meshes with Automatic, and it has no divided face: unchanged |
+| Leak check | clean |
 | `worker/tests/test_defeature.py` | 22 passed, two new: a 40 x 40 x 10 mm flange with a 20 mm bore and a 4 mm bolt hole, beside the 40 x 20 x 10 mm block with its 4 mm hole, holes up to 25 mm: each body's volume before and after its closed form within 1e-9, the bodies' volumes the model's, each hole's change its own closed form within 1e-6 with its body, a body's features adding up to its change, the bore a quarter of the flange; merge faces writing no volumes, a feature kept changing nothing. Seen to fail on `main` (no `bodyVolumes`) |
 | `apps/web/test/defeatureSteps.test.tsx` | 23 passed, eight new: the percentages' words, shares body by body and feature by feature, the note's words for one body, several, picked faces and an applied step; the panel's preview of the flange marked (note, row, line) with Apply unchanged, a model of two bodies with a line each, a small change stated and unmarked, an outcome from before M20.53 as before, the mapping report's applied step marked |
 | E-16 | The defeature of the half's 4 mm hole states "3874 mm³ before, 4000 mm³ after, +3.2 %" in the preview and in the mapping report, "+3.2 %" in the hole's row, and no note |
@@ -5558,3 +5582,11 @@ The coordinator chose B on 2026-12-16: a real shaft has the fillet, and its peak
 
 | Check | Result |
 | --- | --- |
+| `make test` | TypeScript: spec 379 passed, API 919 passed, web 1,585 passed and 2 skipped; Python: worker 2,060 passed, verification 348 passed; lint clean |
+| `worker/tests/test_imprinted_sweeps.py` (new) | fails on `main` (the block on a plate and the bar on a saddle keep tetrahedra, `ends_differ` and `wall_imprint`; the Imprint and Share steps refuse case A), passes on the branch |
+| `worker/tests/test_share_topology.py`, `test_prepare.py` | 16 and the imprint tests passed; a 0.15 micrometre gap refused, 0.05 shared |
+| `make verify`, coarse, the swept cases and the cases whose file splits a load face (V-02, V-11, V-31 to V-39, V-42, V-46, V-47) | 171 of 171 checks passed, 14 cases; every swept case's body swept, its count as on `main` (V-31 160, V-32 256, V-33 2,280, V-34 and V-35 1,600, V-36 222, V-37 144, V-38 912, V-46 6,880, V-47 3,306 hexahedra) |
+| 200 models with Automatic, `main` against the branch | 182 identical in elements and nodes, 6 refused alike, 11 changed (each a divided body, tetrahedra to hexahedra); J07 five bodies more swept |
+| Families, standard, `sweeps` and `steps` (72 parts) | no row worse or better than its baseline; no row written |
+| Examples against the solvers' limits (ADR-292) | only the stepped shaft meshes with Automatic, and it has no divided face: unchanged |
+| Leak check | clean |
