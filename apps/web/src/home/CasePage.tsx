@@ -72,6 +72,7 @@ export function CasePage({
   userMenu,
   statusBar,
   overlays,
+  notice,
 }: {
   caseId: string;
   theme: Theme;
@@ -88,6 +89,8 @@ export function CasePage({
   userMenu: ReactNode;
   statusBar: ReactNode;
   overlays?: ReactNode;
+  /** The line under the title bar of an account set to be deleted (M24.14, ADR-302). */
+  notice?: ReactNode;
 }) {
   const library = useLibrary(onSignedOut);
   const held = library.kind === "ok" ? library.examples.find((e) => e.id === caseId && e.kind === "verification") : undefined;
@@ -148,6 +151,7 @@ export function CasePage({
           {userMenu}
         </div>
       </header>
+      {notice}
       <main className="project-main case-main" aria-label="Verification case">
         <nav className="case-back" aria-label="Back">
           <button type="button" className="link-button" onClick={onBack}>

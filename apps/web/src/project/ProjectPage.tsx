@@ -122,6 +122,7 @@ export function ProjectPage({
   onHome,
   onSignedOut,
   userMenu,
+  notice,
   statusBar,
   overlays,
 }: {
@@ -136,6 +137,8 @@ export function ProjectPage({
   onHome: () => void;
   onSignedOut: (problem: string) => void;
   userMenu?: ReactNode;
+  /** The line under the title bar, while the account is set to be deleted (M24.14). */
+  notice?: ReactNode;
   statusBar: ReactNode;
   overlays: ReactNode;
 }) {
@@ -182,6 +185,7 @@ export function ProjectPage({
           {userMenu}
         </div>
       </header>
+      {notice}
       <main className="project-main" aria-label="Project page">
         {loaded.kind === "loading" && <Loading label="Loading the project…" />}
         {loaded.kind === "error" && (

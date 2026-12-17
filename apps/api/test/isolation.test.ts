@@ -154,8 +154,11 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
   const runSpec = JSON.stringify(spec);
   const prefix = `owners/${spaceId}`;
   let projectId = crypto.randomUUID();
-  if (spaceId === ownerId) projectId = (await userProject(env.DB, ownerId)).id;
-  else {
+  if (spaceId === ownerId) {
+    const made = await userProject(env.DB, ownerId);
+    if (made === null) throw new Error("The owner's project was not made.");
+    projectId = made.id;
+  } else {
     await env.DB.prepare("INSERT INTO projects (id, owner_id, space_id, name) VALUES (?, ?, ?, ?)")
       .bind(projectId, ownerId, spaceId, `${marker} project`)
       .run();

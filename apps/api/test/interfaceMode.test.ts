@@ -66,7 +66,9 @@ beforeEach(async () => {
  * at a time of change in the past so that a later change of it would show.
  */
 async function oldSimulation(): Promise<string> {
-  const { id: projectId } = await userProject(env.DB, aliceId);
+  const made = await userProject(env.DB, aliceId);
+  if (made === null) throw new Error("The user's project was not made.");
+  const projectId = made.id;
   const [geometryId, simulationId] = [crypto.randomUUID(), crypto.randomUUID()];
   await env.DB.batch([
     env.DB.prepare(
@@ -149,7 +151,9 @@ describe("a simulation's interface mode (M19.2d)", () => {
     const id = await oldSimulation();
     expect((await call("PUT", `/api/simulations/${id}/mode`, alice, { mode: "expert" })).status).toBe(400);
     expect((await call("PUT", `/api/simulations/${id}/mode`, alice, {})).status).toBe(400);
-    const { id: projectId } = await userProject(env.DB, aliceId);
+    const made = await userProject(env.DB, aliceId);
+    if (made === null) throw new Error("The user's project was not made.");
+    const projectId = made.id;
     await env.DB.prepare("UPDATE projects SET deleted_at = '2026-12-01T00:00:00.000Z' WHERE id = ?").bind(projectId).run();
     try {
       expect((await call("PUT", `/api/simulations/${id}/mode`, alice, { mode: "simple" })).status).toBe(409);

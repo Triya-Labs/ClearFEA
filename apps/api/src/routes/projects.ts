@@ -165,10 +165,18 @@ async function duplicateBody(c: AnyContext): Promise<{ value: DuplicateRequest }
   return readBody(c.req.raw, validateDuplicateRequest, "DuplicateRequest", "project.schema.json");
 }
 
+/**
+ * What the user's oldest project's routes answer when there is none and none is made: the account
+ * is set to be deleted (M24.14, ADR-302).
+ */
+export const NO_PROJECT_WHILE_DELETING =
+  "You have no project outside the trash, and none is made while your account is set to be deleted. To keep your account, cancel the deletion on your Profile page.";
+
 // The user's oldest project outside the trash (ADR-038), as the workbench has used it since M2.1.
 
 projects.get("/", async (c) => {
   const project = await userProject(c.env.DB, c.var.userId);
+  if (project === null) return c.json({ error: NO_PROJECT_WHILE_DELETING }, 404);
   return c.json({ project: projectView(project) } satisfies ProjectResponse);
 });
 
@@ -178,13 +186,15 @@ projects.patch("/", async (c) => {
   const { unitSystem } = body.value;
   if (!isUnitSystem(unitSystem)) return c.json({ error: unknownUnitSystem(unitSystem) }, 400);
   const project = await setProjectUnitSystem(c.env.DB, c.var.userId, unitSystem);
+  if (project === null) return c.json({ error: NO_PROJECT_WHILE_DELETING }, 404);
   return c.json({ project: projectView(project) } satisfies ProjectResponse);
 });
 
 // The home: every folder and project, and the routes that act on one project.
 
 home.get("/", async (c) => {
-  // Made here too, so a new user's home is never empty and their first upload has a project.
+  // Made here too, so a new user's home is never empty and their first upload has a project; not
+  // for an account set to be deleted, whose home may be empty (M24.14, ADR-302).
   await userProject(c.env.DB, c.var.userId);
   const [{ folders: folderList, projects: projectList }, retention] = await Promise.all([
     listHome(c.env.DB, c.var.userId),
