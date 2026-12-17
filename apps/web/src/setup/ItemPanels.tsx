@@ -181,7 +181,7 @@ export function AnalysisPanel({
           hint={
             spec.frequencyRange == null
               ? "How many natural frequencies to find, the lowest first: 1 to 100."
-              : "How many natural frequencies to look for, those nearest the lower bound: 1 to 100. The ones inside the range are kept."
+              : "How many natural frequencies to find, the lowest first: 1 to 100. The ones inside the range are kept, so ask for at least as many as lie below its upper bound."
           }
           onChange={(modes) => onChange({ ...spec, modes })}
         />
@@ -205,8 +205,9 @@ export function AnalysisPanel({
 
 /**
  * A modal analysis's frequency range (SPEC 2.2.2, L2; M21.9, ADR-312): off by default, as Ansys's
- * "Limit Search Range = No". On, the solver looks for the number of modes nearest the lower bound
- * and keeps those inside the range, the lowest first; a bound may be left empty.
+ * "Limit Search Range = No". On, the solver still finds the lowest number of modes asked for
+ * (CalculiX's search does not move to the range) and keeps those inside it, the lowest first; a
+ * bound may be left empty.
  */
 function FrequencyRangeFields({ spec, onChange }: { spec: SimulationSpec; onChange: (spec: SimulationSpec) => void }) {
   const mode = useMode();
@@ -230,7 +231,7 @@ function FrequencyRangeFields({ spec, onChange }: { spec: SimulationSpec; onChan
           <span className="field-hint">
             {range === null
               ? "Off: the run finds the lowest natural frequencies."
-              : "The run looks for the number of modes nearest the lower bound and keeps those inside the range, so it can find fewer. Leave a bound empty for none on that side."}
+              : "The run finds the lowest modes, as many as asked, and keeps those inside the range, so it can find fewer, and none in a range above them. Leave a bound empty for none on that side."}
           </span>
         </div>
       </WithHelp>

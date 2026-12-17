@@ -65,7 +65,14 @@ from .fields import (
 )
 from .heat import THERMAL_LOADS, HeatFlow, balance_floor, heat_balance, read_heat_flows
 from .integration import PointExtremes, PointValue, read_point_extremes
-from .modal import ModalFields, NoModesInRange, frequency, read_eigenvalues, read_mode_shapes
+from .modal import (
+    ModalFields,
+    NoModesInRange,
+    frequency,
+    read_eigenvalues,
+    read_mode_shapes,
+    read_range_eigenvalues,
+)
 from .safety import safety_factor_field
 from .surface import require_readable
 from .table import extremes
@@ -390,14 +397,17 @@ def summarize_modal(
     mesh: VolumeMesh,
     calculix: str,
     bodies: list[BodyTotals] | None = None,
+    covered: bool | None = None,
 ) -> SolveResult:
     """A modal run's summary (M6.1): the frequency of each mode in hertz, lowest first; since
-    M21.11 each body's totals, its mass among them."""
+    M21.11 each body's totals, its mass among them; with a frequency range (M21.9) whether
+    every natural frequency inside it was found, ``covered``."""
     return SolveResult.model_validate(
         {
             "nodes": mesh.node_count,
             **({"bodies": body_rows(bodies)} if bodies is not None else {}),
             "frequencies": [frequency(value) for value in eigenvalues],
+            **({"frequencyRangeCovered": covered} if covered is not None else {}),
             "software": {"calculix": calculix},
         }
     )
@@ -465,10 +475,10 @@ def read_results(
     require_readable(mesh)
     densities = body_densities(spec, mesh)
     if spec.analysis == "modal":
-        eigenvalues = _eigenvalues(spec, dat)
+        eigenvalues, covered = _eigenvalues(spec, dat)
         shapes = read_mode_shapes(frd, mesh.node_count, len(eigenvalues))
         bodies = read_body_totals(dat, densities)
-        modal = summarize_modal(eigenvalues, mesh, calculix, bodies)
+        modal = summarize_modal(eigenvalues, mesh, calculix, bodies, covered)
         return ModalFields(mesh.node_count, shapes), modal
     if spec.analysis == "steady_thermal":
         thermal, flows = _read_thermal(spec, mesh, frd, dat)
@@ -503,27 +513,47 @@ def read_results(
     return both, SolveResult.model_validate(summary)
 
 
-def _eigenvalues(spec: SimulationSpec, dat: Path) -> list[float]:
-    """A modal run's eigenvalues; with a frequency range (M21.9) those inside it, and
-    NoModesInRange, saying what to change, where there is none."""
+def _eigenvalues(spec: SimulationSpec, dat: Path) -> tuple[list[float], bool | None]:
+    """A modal run's eigenvalues; with a frequency range (M21.9) those inside it and whether
+    they are every one inside it (None without a range), and NoModesInRange, saying what to
+    change, where there is none. CalculiX finds the lowest ``modes`` and keeps those inside
+    (results.modal): the range is covered where it has an upper bound and the last mode kept
+    is not the last of those it found, so the next lies above the range."""
     lower, upper = frequency_range(spec)
     if lower is None and upper is None:
-        return read_eigenvalues(dat)
+        return read_eigenvalues(dat), None
+    modes = spec.modes or 0
     try:
-        return read_eigenvalues(dat, in_range=True)
+        kept = read_range_eigenvalues(dat)
     except NoModesInRange:
         given = spec.frequency_range
         assert given is not None
-        bounds = []
-        if given.lower is not None:
-            bounds.append(f"above {_quantity(given.lower)}")
-        if given.upper is not None:
-            bounds.append(f"below {_quantity(given.upper)}")
-        nearest = f"nearest {_quantity(given.lower)}" if given.lower is not None else "lowest"
-        raise NoModesInRange(
-            f"None of the {spec.modes} natural frequencies {nearest} lies "
-            f"{' and '.join(bounds)}. Widen the frequency range, or ask for more modes."
-        ) from None
+        one = modes == 1
+        found = (
+            "The solver finds the lowest natural frequency"
+            if one
+            else f"The solver finds the {modes} lowest natural frequencies"
+        )
+        if upper is None and given.lower is not None:
+            words = (
+                f"{found}, and {'it lies' if one else 'all of them lie'} below "
+                f"{_quantity(given.lower)}. Ask for more modes."
+            )
+        elif lower is None and given.upper is not None:
+            words = (
+                f"{found}, and {'it does not lie' if one else 'none of them lies'} below "
+                f"{_quantity(given.upper)}: the range holds none. Widen the frequency range."
+            )
+        else:
+            assert given.lower is not None and given.upper is not None
+            words = (
+                f"{found}, and {'it does not lie' if one else 'none of them lies'} between "
+                f"{_quantity(given.lower)} and {_quantity(given.upper)}: "
+                f"{'it lies' if one else 'they all lie'} below the range, or it holds none. Ask "
+                "for more modes, or widen the frequency range."
+            )
+        raise NoModesInRange(words) from None
+    return kept.eigenvalues, upper is not None and kept.last < modes
 
 
 def _quantity(q: Quantity) -> str:

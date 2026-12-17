@@ -10,6 +10,7 @@ import {
   type MeshView,
   type ProjectJob,
   elementLimitProblem,
+  FREQUENCY_RANGE_NOT_COVERED,
   ITERATIVE_ACCURACY_NOTE,
   materialLibrary,
   maxElements,
@@ -4063,6 +4064,47 @@ describe("modal analysis (M6.1)", () => {
     expect(settings().getByText(/in a modal analysis of up to 100 modes/)).toBeTruthy();
     expect(await settings().findByText(/and 4 modes from the/)).toBeTruthy();
     expect(fetchMock.mock.calls.some(([path]) => path === "/api/simulations/s1/estimate?solver=spooles&analysis=modal&modes=4")).toBe(true);
+  });
+
+  it("says where a modal run's frequency range may hold more modes than it found (M21.9)", async () => {
+    window.localStorage.clear();
+    const shown = async (frequencyRangeCovered: boolean | undefined) => {
+      const result: SolveResult = { nodes: 7108, frequencies: [64.8335, 129.526], frequencyRangeCovered, software: { calculix: "2.21" } };
+      const spec = { ...modalSpec, solver: "spooles" as const, frequencyRange: { lower: { value: 50, unit: "Hz" }, upper: null } };
+      serve(
+        routes([simulation(modalSpec)], {
+          "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+          "GET /api/simulations/s1/runs": {
+            status: 200,
+            json: {
+              runs: [
+                run({
+                  spec,
+                  status: "succeeded",
+                  stage: null,
+                  result,
+                  files: ["deck.inp", "solver.log"],
+                  usage: { seconds: 3, counted: true },
+                  finishedAt: "2026-10-16T12:01:00.000Z",
+                }),
+              ],
+            },
+          },
+          "GET /api/runs/r1/log?after=0": { status: 200, json: { text: " Job finished\n", next: 1, more: false } },
+          "GET /api/runs/r1/log?after=1": { status: 200, json: { text: "", next: 1, more: false } },
+        }),
+      );
+      const view = render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+      await screen.findByRole("table", { name: "Natural frequencies" });
+      const note = screen.queryByTestId("frequency-range-not-covered");
+      const out = note === null ? null : { text: note.textContent, warning: note.className === "rigid-modes-warning" };
+      view.unmount();
+      return out;
+    };
+    expect(await shown(false)).toEqual({ text: FREQUENCY_RANGE_NOT_COVERED, warning: true });
+    expect(await shown(true)).toBeNull();
+    expect(await shown(undefined)).toBeNull();
   });
 
   it("compares a modal run's rigid-body modes with those its supports leave, as a Warning where they differ (M21.8)", async () => {

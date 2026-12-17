@@ -694,6 +694,16 @@ export function acknowledgedWords(checks: readonly RunCheck[]): string[] {
 
 
 /**
+ * What a modal run says when its frequency range may hold more natural frequencies than it found
+ * (SPEC 2.2.2; M21.9, ADR-312; SolveResult.frequencyRangeCovered false): the solver finds the
+ * lowest modes asked for and keeps those inside the range, so a range above them is searched only
+ * as far as the highest of them. The report prints the same words
+ * (worker/clearfea_worker/report/content.py, `FREQUENCY_RANGE_NOT_COVERED`).
+ */
+export const FREQUENCY_RANGE_NOT_COVERED =
+  "The frequency range may hold more natural frequencies than these: the solver finds the lowest modes asked for and keeps those inside the range, and the highest it found lies below the range's upper bound. Ask for more modes to find them all.";
+
+/**
  * What a modal run's rigid-body modes say (SPEC 2.2.2, 11.1; M21.8, ADR-310): the count the
  * supports leave free against the modes found at or near zero, and whether they differ (shown as
  * a Warning on the run). The report prints the same words (worker/clearfea_worker/report/content.py,

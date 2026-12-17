@@ -205,7 +205,7 @@ def main() -> int:
             f"{'xyz'[axis]}: {value:.6g} against {reference:.6g} "
             f"({100 * error:+.3f} %, tolerance {100 * TOLERANCE:g} %)"
         )
-    # A frequency range (M21.9, ADR-312): the 5 modes nearest 15 Hz are the 5 lowest, and the
+    # A frequency range (M21.9, ADR-312): CalculiX finds the 5 lowest modes, and the
     # three of them between 15 and 150 Hz are kept, numbered from 1, with the frequencies and
     # shapes the run without a range found for its modes 2 to 4.
     full, full_shapes = f, shapes
@@ -224,7 +224,7 @@ def main() -> int:
             f"cantilever in range, mode {k + 1}'s shape is mode {k + 2}'s",
             min(shape, flipped) <= 1e-4,
         )
-    # None inside: the one mode nearest 30 Hz (the second, about 20 Hz) is outside 30 to 40 Hz,
+    # None inside: the one mode found, the lowest, lies below 30 to 40 Hz,
     # and CalculiX warns that it may not have found every frequency there.
     try:
         solve(
@@ -236,7 +236,7 @@ def main() -> int:
         same("no mode in 30 to 40 Hz fails the run", False)
     except NoModesInRange as error:
         print(f"  ({error})")
-        same("no mode in 30 to 40 Hz fails the run", "Widen the frequency range" in str(error))
+        same("no mode in 30 to 40 Hz fails the run", "Ask for more modes" in str(error))
     both = [*fixed, {"id": "tip", "type": "fixed", "name": "Tip", "faces": [tip_face]}]
     f, _ = solve(spec(both, 3), mesh, root / "clamped")
     print(f"clamped-clamped: {', '.join(f'{x:.5g}' for x in f)}")

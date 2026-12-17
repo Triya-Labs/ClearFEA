@@ -1566,8 +1566,10 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
 
 def frequency_range(spec: SimulationSpec) -> tuple[float | None, float | None]:
     """A modal setup's frequency range in hertz (M21.9, ADR-312), each bound None where it has
-    none; (None, None) without a range. DeckError for a lower bound below zero, an upper bound
-    not above zero, or a lower bound not below the upper bound."""
+    none; (None, None) without a range. A lower bound of zero is none: every frequency is zero
+    or more, and CalculiX would drop a rigid-body mode whose eigenvalue round-off left below
+    zero (checked with ccx 2.21 on a free plate: two of its six). DeckError for a lower bound
+    below zero, an upper bound not above zero, or a lower bound not below the upper bound."""
     given = spec.frequency_range
     if given is None:
         return None, None
@@ -1589,25 +1591,27 @@ def frequency_range(spec: SimulationSpec) -> tuple[float | None, float | None]:
         raise DeckError(
             "Frequency range: the lower bound is not below the upper bound. Enter a range."
         )
-    return lower, upper
+    return (None if lower == 0.0 else lower), upper
 
 
 def frequency_note(spec: SimulationSpec) -> str:
     """The deck's comment on a modal setup's frequency range: each bound as entered and in
-    hertz, or none."""
+    hertz, or none (a lower bound of zero is none, frequency_range)."""
     given = spec.frequency_range
     assert given is not None
     words = []
     for side, entered, hertz in zip(
         ("lower", "upper"), (given.lower, given.upper), frequency_range(spec), strict=True
     ):
-        if entered is None or hertz is None:
+        if entered is None:
             words.append(f"no {side} bound")
+        elif hertz is None:
+            words.append(f"{side} bound {_entered(entered)}, none")
         else:
             words.append(f"{side} bound {_entered(entered)} = {_number(hertz)} Hz")
     return (
-        f"** Frequency range: {', '.join(words)}; the eigenvalues nearest the lower bound are"
-        " found and those inside kept"
+        f"** Frequency range: {', '.join(words)}; the lowest eigenvalues are found and those"
+        " inside kept"
     )
 
 
@@ -1625,12 +1629,12 @@ def _frequency_step(
     frequencies to the .dat file and each mode shape, mass-normalised, to the .frd file.
 
     With a frequency range (M21.9, ADR-312) the data line gives its bounds in hertz after the
-    number of eigenvalues. CalculiX then finds the ``modes`` eigenvalues nearest the lower
-    bound's, (2 pi f_lower)², and keeps those inside the range: so a run finds at most
-    ``modes`` frequencies there, fewer where some of the ones it found lie outside it (checked
-    with ccx 2.21 on a cantilever: 8 asked from 20 Hz gave the 7 of the 8 lowest above 20 Hz;
-    results.modal). Without a lower bound the field is left empty, so the shift stays 1
-    (rad/s)², as without a range (checked on a free bar: its rigid-body modes kept)."""
+    number of eigenvalues, the lower field empty without a lower bound. CalculiX still finds
+    the lowest ``modes`` eigenvalues, its Lanczos shift staying 1 (rad/s)² whatever the bounds
+    (arpack.c, sigma), and writes only those inside the range: a run finds at most ``modes``
+    frequencies there and none above the highest of the lowest ``modes`` (checked with ccx
+    2.21 on a cantilever plate: 10 asked from 6.5 kHz, with 25 modes inside, gave none, the 10
+    lowest all lying below; results.modal records whether the range may hold more)."""
     # Without a range the data line gives the number of eigenvalues only, so the lowest ones
     # come out, and the Lanczos shift stays CalculiX's 1 (rad/s)², which a free body's singular
     # stiffness needs (arpack.c; checked with ccx 2.21 on a free bar).
