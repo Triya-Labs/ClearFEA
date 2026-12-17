@@ -402,6 +402,27 @@ class Software(BaseModel):
     """
 
 
+class ChangedEntity(BaseModel):
+    """
+    An entity as the kernel measured it, in metres: the fingerprint the matcher compares with a topology's.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    type: Annotated[str, Field(min_length=1)]
+    """
+    solid for a body; for a face its surface type and for an edge its curve type, in Gmsh's names.
+    """
+    centre: Vector3
+    size: Annotated[float, Field(ge=0.0)]
+    """
+    Volume, area or length.
+    """
+    bbox: BoundingBox
+
+
 class ImportImprint(BaseModel):
     """
     What the reading of the file did about bodies that touch (SPEC 3.3, 7.1; M20.26, ADR-253). The bodies are cut by each other where they meet exactly, with no tolerance, so the part two bodies share is a face of its own on each and no body is moved; the detection tolerance only says what lies near. imprinted: the model's faces are the cut ones. none: there was nothing to cut (one body, bodies apart, bodies that meet along an edge or a line only, or bodies that meet over whole faces of both), and the model is as the file has it. left: the bodies could not be cut without changing them (leftFor: they overlap, cutting would close a gap between them, the cut failed, or the cut model did not pass the validity check), and the model is as the file has it. A prepare job and the mesh job of a first preparation read the file the same way again.
@@ -579,6 +600,19 @@ class BodySweep(BaseModel):
     """
 
 
+class EntityChange(BaseModel):
+    """
+    An entity of the model before the step and what it became after it: none where the step removed it, one where it changed (a face a hole was cut from, filled in), more where the step cut it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    was: ChangedEntity
+    became: list[ChangedEntity]
+
+
 class TopologyBody(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -602,6 +636,24 @@ class TopologyBody(BaseModel):
     """
     Absent for geometries imported before M20.2b.
     """
+
+
+class StepChanges(BaseModel):
+    """
+    One defeature step's record of the model before it and after it: every body, face and edge it removed or changed, as the engine's kernel tracked it. An entity not listed was left exactly as it was.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    step: Annotated[str, Field(min_length=1)]
+    """
+    The step's id in the recipe.
+    """
+    bodies: list[EntityChange]
+    faces: list[EntityChange]
+    edges: list[EntityChange]
 
 
 class Topology(BaseModel):
@@ -663,4 +715,8 @@ class Topology(BaseModel):
     imprint: ImportImprint | None = None
     """
     Absent for geometries imported before M20.26, whose bodies are as the file has them and are read so again by every later job.
+    """
+    changes: list[StepChanges] | None = None
+    """
+    What the defeature steps of a preparation's recipe changed (SPEC 3.3, 3.8 rule 6; M20.10i, ADR-294), one entry per such step in the recipe's order. The matcher between preparations follows it, back through the steps of the preparation mapped from and forward through the new one's, so that a face a removed hole was cut from, and its body, keep what was assigned to them. Absent for an import's preparation and for a recipe without a defeature step.
     """

@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { type AppliedStep, countsText, MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
+import { featureActions, type StepPreset } from "./prepSteps";
 import { SeverityIcon } from "../layout/Dock";
 import { short, type SizeUnits, useSizeUnits } from "../units/sizes";
 import {
@@ -271,9 +272,25 @@ function BodyLine({ body, label, onShow }: { body: BodyRowView; label: string; o
   );
 }
 
-export function SmallFeaturesPanel({ topology, onShow }: { topology: Topology; onShow: (target: Target) => void }) {
+/**
+ * The small-feature list of SPEC 4.5, each with its hint and, in Advanced mode, the steps that deal
+ * with it in one click (M20.10i): Merge faces or Defeature for a small or sliver face, Collapse edges
+ * for a short edge, each opened with its width, length or face filled in.
+ */
+export function SmallFeaturesPanel({
+  topology,
+  onShow,
+  onAction,
+}: {
+  topology: Topology;
+  onShow: (target: Target) => void;
+  /** Opens the step a row's action names, filled in. */
+  onAction?: (preset: StepPreset) => void;
+}) {
   const units = useSizeUnits();
+  const advanced = useMode() === "advanced";
   const list = smallFeatures(topology);
+  const acts = advanced && onAction !== undefined;
   return (
     <section className="setup-panel" aria-label="Small features">
       <h2 className="pane-title">Small features</h2>
@@ -288,6 +305,9 @@ export function SmallFeaturesPanel({ topology, onShow }: { topology: Topology; o
           <p className="field-hint">
             Each forces small elements around it. Merge or remove what does not matter to the result, or accept it: a small
             feature does not stop a simulation. Press a row to see it in the viewer.
+            {acts
+              ? " Merge, Collapse and Remove open the step with its width, length or face filled in, to preview before it is applied."
+              : " In Advanced mode each row offers Merge faces, Collapse edges or Defeature."}
           </p>
           <table className="check-table" aria-label="Small features">
             <thead>
@@ -308,7 +328,21 @@ export function SmallFeaturesPanel({ topology, onShow }: { topology: Topology; o
                   </th>
                   <td>{quantityText(feature.value, FEATURE_QUANTITY[feature.kind], units)}</td>
                   <td>{quantityText(feature.threshold, FEATURE_QUANTITY[feature.kind], units)}</td>
-                  <td>{feature.hint}</td>
+                  <td>
+                    {feature.hint}
+                    {acts &&
+                      featureActions(feature, topology).map((action) => (
+                        <button
+                          key={action.name}
+                          type="button"
+                          className="link-button"
+                          onClick={() => onAction(action.preset)}
+                          aria-label={`${action.name} ${feature.name.toLowerCase()} ${feature.tag}`}
+                        >
+                          {action.name}
+                        </button>
+                      ))}
+                  </td>
                 </tr>
               ))}
             </tbody>
