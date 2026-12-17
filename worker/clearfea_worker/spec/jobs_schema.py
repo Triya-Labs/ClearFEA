@@ -29,10 +29,18 @@ type FailureCategory = Literal["user_fault", "platform_fault"]
 
 
 type FailureSituation = Literal[
-    "size", "sweep", "small_features", "crossing", "crash", "quality", "volume", "settings"
+    "size",
+    "sweep",
+    "small_features",
+    "crossing",
+    "crash",
+    "quality",
+    "volume",
+    "settings",
+    "folded",
 ]
 """
-Which situation of SPEC 4.5's table stopped a mesh job (M20.9d, ADR-304): size, a body cannot be meshed at the size asked, or its mesh would be too large; sweep, a body asked for hexahedra cannot be swept; small_features, small faces, short edges or slivers of the geometry check in the way; crossing, bodies that cross each other; crash, the mesher or ClearFEA's own step stopped without an answer; quality, elements that fail the quality gate; volume, a body's mesh that does not hold its volume; settings, a control of the mesh that does not fit the model.
+Which situation of SPEC 4.5's table stopped a mesh job (M20.9d, ADR-304): size, a body cannot be meshed at the size asked, or its mesh would be too large; sweep, a body asked for hexahedra cannot be swept; small_features, small faces, short edges or slivers of the geometry check in the way; crossing, bodies that cross each other (a mesh that was made warns of them; no job stops for them); crash, the mesher or ClearFEA's own step stopped without an answer; quality, elements that fail the quality gate; volume, a body's mesh that does not hold its volume; settings, a control of the mesh that does not fit the model; folded, a body two of whose faces lie on each other, which no mesh size meshes (M20.51).
 """
 
 

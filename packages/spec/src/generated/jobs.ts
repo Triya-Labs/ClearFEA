@@ -23,13 +23,13 @@ export type JobStatus = "queued" | "claimed" | "running" | "succeeded" | "failed
  */
 export type FailureCategory = "user_fault" | "platform_fault";
 /**
- * Which situation of SPEC 4.5's table stopped a mesh job (M20.9d, ADR-304): size, a body cannot be meshed at the size asked, or its mesh would be too large; sweep, a body asked for hexahedra cannot be swept; small_features, small faces, short edges or slivers of the geometry check in the way; crossing, bodies that cross each other; crash, the mesher or ClearFEA's own step stopped without an answer; quality, elements that fail the quality gate; volume, a body's mesh that does not hold its volume; settings, a control of the mesh that does not fit the model.
+ * Which situation of SPEC 4.5's table stopped a mesh job (M20.9d, ADR-304): size, a body cannot be meshed at the size asked, or its mesh would be too large; sweep, a body asked for hexahedra cannot be swept; small_features, small faces, short edges or slivers of the geometry check in the way; crossing, bodies that cross each other (a mesh that was made warns of them; no job stops for them); crash, the mesher or ClearFEA's own step stopped without an answer; quality, elements that fail the quality gate; volume, a body's mesh that does not hold its volume; settings, a control of the mesh that does not fit the model; folded, a body two of whose faces lie on each other, which no mesh size meshes (M20.51).
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
  * via the `definition` "FailureSituation".
  */
 export type FailureSituation =
-  "size" | "sweep" | "small_features" | "crossing" | "crash" | "quality" | "volume" | "settings";
+  "size" | "sweep" | "small_features" | "crossing" | "crash" | "quality" | "volume" | "settings" | "folded";
 /**
  * What a failed mesh job offers to try (SPEC 4.5's last column; M20.9d, ADR-304), each opening what it names: mesh_size, the mesh's Settings at its global size or fineness; curvature, the same at its curvature angle; order, the same at its element order; algorithm, the same at its volume algorithm; local_size, a new local size on the faces, or else the bodies, named; region, a new sphere of influence round the point named; merge_faces, collapse_edges, defeature, split and suppress, that Prepare step on what is named; tetrahedra, a method of tetrahedra on the bodies named; source, a sweep of the body with its source and target to pick; fix_interferences, the geometry check's Fix interferences, which is not built yet; retry, Generate again; report, the fault in words to copy and send to the server's administrator.
  *
@@ -618,7 +618,7 @@ export const JobStatusValues = ["queued", "claimed", "running", "succeeded", "fa
 export const validateJobStatus = validator<JobStatus>(schema, "JobStatus");
 export const FailureCategoryValues = ["user_fault", "platform_fault"] as const satisfies readonly FailureCategory[];
 export const validateFailureCategory = validator<FailureCategory>(schema, "FailureCategory");
-export const FailureSituationValues = ["size", "sweep", "small_features", "crossing", "crash", "quality", "volume", "settings"] as const satisfies readonly FailureSituation[];
+export const FailureSituationValues = ["size", "sweep", "small_features", "crossing", "crash", "quality", "volume", "settings", "folded"] as const satisfies readonly FailureSituation[];
 export const validateFailureSituation = validator<FailureSituation>(schema, "FailureSituation");
 export const FailureActionValues = ["mesh_size", "curvature", "order", "algorithm", "local_size", "region", "merge_faces", "collapse_edges", "defeature", "split", "suppress", "tetrahedra", "source", "fix_interferences", "retry", "report"] as const satisfies readonly FailureAction[];
 export const validateFailureAction = validator<FailureAction>(schema, "FailureAction");

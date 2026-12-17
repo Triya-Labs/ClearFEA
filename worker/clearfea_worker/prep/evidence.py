@@ -36,7 +36,8 @@ THIN_WALLS = "thin_walls.json"
 PROXIMITY = "proximity.json"
 CROSSINGS = "crossings.json"
 
-#: SPEC 4.5's situations (jobs.schema.json `FailureSituation`).
+#: SPEC 4.5's situations (jobs.schema.json `FailureSituation`), and a body whose faces lie on each
+#: other, which no mesh size meshes (M20.51).
 SIZE = "size"
 SWEEP = "sweep"
 SMALL_FEATURES = "small_features"
@@ -44,6 +45,7 @@ CROSSING = "crossing"
 CRASH = "crash"
 VOLUME = "volume"
 SETTINGS = "settings"
+FOLDED = "folded"
 
 #: What a failed mesh job offers (jobs.schema.json `FailureAction`).
 MESH_SIZE = "mesh_size"
@@ -63,12 +65,11 @@ FIX_INTERFERENCES = "fix_interferences"
 RETRY = "retry"
 REPORT = "report"
 
-#: The engine's words when the volume mesher cannot recover the surface triangles of faces, and
-#: when elements came out flat (the same as `meshing.failed_place` reads).
-BOUNDARY_FACES = re.compile(r"Invalid boundary mesh \(overlapping facets\) on((?: surface \d+)+)")
-FLAT_ELEMENTS = re.compile(
-    r"(\d+) tetrahedr(?:on has|a have) zero volume \(degenerate flat element \d+ in volume (\d+) "
-    r"at \(([^()]+)\)\)"
+#: Where a fold's refusal names its body, faces and edges (`sharp_edges.refusal`, M20.51): "in
+#: body 2, faces 7 and 9 lie on each other along edges 12 and 13".
+FOLD_PLACE = re.compile(
+    r"in body (\d+), faces (\d+) and (\d+) lie on each other"
+    r"(?: along edges? (\d+(?:(?:, | and )\d+)*))?"
 )
 
 #: The engine's crash-guarded steps (its `announce`), and ClearFEA's children's phases, in words.
@@ -112,6 +113,9 @@ CRASHES = frozenset(
 )
 #: Causes that name a control of the mesh that does not fit the model.
 SETTINGS_CAUSES = frozenset({"sizing_refused", "local_size_too_large", "unknown_tags"})
+#: The cause of a body whose faces lie on each other (`meshing.FOLDED_CAUSE`, which a test holds
+#: this to).
+FOLDED_CAUSE = "folded_faces"
 
 
 @dataclass(frozen=True)
@@ -350,14 +354,30 @@ def crossed_wall(reference: Topology, job_dir: Path | None) -> Evidence | None:
     return Evidence(SIZE, tuple(bodies_of(reference, wall)), wall, actions=(LOCAL_SIZE, MESH_SIZE))
 
 
-def place(text: str, reference: Topology, near: Iterable[int] = ()) -> Evidence | None:
+def place(
+    text: str,
+    reference: Topology,
+    near: Iterable[int] = (),
+    sharp: Iterable[dict[str, Any]] = (),
+) -> Evidence | None:
     """Where the mesher stopped, when its words say (`meshing.failed_place`): the faces whose
-    surface meshes overlap, or the body and the point where elements came out flat, with the
-    faces nearest it when the engine's child read them (``near``)."""
+    surface meshes overlap, with the edge they meet at where it is a knife edge or a notch
+    (``sharp``, the edges the engine's child read, M20.51), or the body and the point where
+    elements came out flat, with the faces nearest it when the engine's child read them
+    (``near``)."""
+    from .meshing import BOUNDARY_FACES, FLAT_ELEMENTS, _sharp_between
+
     known = {f.tag for f in reference.faces}
     if found := BOUNDARY_FACES.search(text):
         faces = sorted({int(n) for n in re.findall(r"\d+", found.group(1))})
         if faces and set(faces) <= known:
+            edge = _sharp_between(faces, list(sharp)) if len(faces) == 2 else None
+            if edge is not None:
+                # A knife edge or a notch: no size or algorithm meshes it, the CAD system's
+                # change does (`meshing.place_advice`); the faces and the edge are shown.
+                return Evidence(
+                    SIZE, tuple(bodies_of(reference, faces)), tuple(faces), (int(edge["edge"]),)
+                )
             return faces_in_the_way(reference, faces, base=(LOCAL_SIZE, MESH_SIZE, ALGORITHM))
     if found := FLAT_ELEMENTS.search(text):
         body = int(found.group(2))
@@ -375,6 +395,26 @@ def place(text: str, reference: Topology, near: Iterable[int] = ()) -> Evidence 
                 point=(point[0], point[1], point[2]),
             )
     return None
+
+
+def folded(text: str, reference: Topology) -> Evidence:
+    """The bodies, faces and edges a fold's refusal names (M20.51, ADR-295): no mesh size fills
+    them; with other bodies in the model, Suppress body leaves the folded ones out."""
+    bodies: set[int] = set()
+    faces: set[int] = set()
+    edges: set[int] = set()
+    for found in FOLD_PLACE.finditer(text):
+        bodies.add(int(found.group(1)))
+        faces.update((int(found.group(2)), int(found.group(3))))
+        edges.update(int(n) for n in re.findall(r"\d+", found.group(4) or ""))
+    others = len({b.tag for b in reference.bodies} - bodies) > 0
+    return Evidence(
+        FOLDED,
+        tuple(sorted(bodies)),
+        tuple(sorted(faces)),
+        tuple(sorted(edges)),
+        actions=(SUPPRESS,) if bodies and others else (),
+    )
 
 
 def sharp_tip(face: int, reference: Topology) -> Evidence:
@@ -399,9 +439,16 @@ def of_engine(
     if cause == "sharp_tip":
         faces = [f for f in re.findall(r"face (\d+)", str(failure)) if f.isdigit()]
         return sharp_tip(int(faces[0]), reference) if faces else Evidence(SIZE)
+    if cause == FOLDED_CAUSE:
+        return folded(str(failure), reference)
     if cause == "mesher_failed":
+        from .meshing import _sharp_edges
+
         found = crossed_wall(reference, job_dir) or place(
-            text, reference, [int(f) for f in error.get("nearFaces") or []]
+            text,
+            reference,
+            [int(f) for f in error.get("nearFaces") or []],
+            _sharp_edges(job_dir),
         )
         return found or Evidence(SIZE, actions=(MESH_SIZE, ALGORITHM))
     return None

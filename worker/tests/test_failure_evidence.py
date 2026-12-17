@@ -25,7 +25,15 @@ from clearfea_worker.api import ApiClient, ApiError
 from clearfea_worker.geometry.importer import gmsh_session
 from clearfea_worker.jobs import JobFailure
 from clearfea_worker.meshing.mesher import MeshFailure
-from clearfea_worker.prep import child, evidence, importing, mesh_engine, meshing, quality
+from clearfea_worker.prep import (
+    child,
+    evidence,
+    importing,
+    mesh_engine,
+    meshing,
+    quality,
+    sharp_edges,
+)
 from clearfea_worker.prep.evidence import Evidence
 from clearfea_worker.prep.sizing import Divisions, Sizing
 from clearfea_worker.spec.geometry_schema import Topology
@@ -106,6 +114,7 @@ def test_the_file_names_and_the_fail_line_are_the_mesh_job_s() -> None:
     assert evidence.THIN_WALLS == mesh_engine.THIN_WALLS
     assert evidence.PROXIMITY == mesh_engine.PROXIMITY
     assert evidence.CROSSINGS == mesh_engine.CROSSINGS
+    assert evidence.FOLDED_CAUSE == meshing.FOLDED_CAUSE
     failures = (ROOT / "apps/web/src/layout/failures.ts").read_text(encoding="utf-8")
     line = re.search(r"export const JACOBIAN_FAIL = ([0-9.e-]+);", failures)
     assert line is not None and float(line.group(1)) == quality.JACOBIAN_FAIL
@@ -124,6 +133,7 @@ def test_the_situations_and_actions_are_the_schema_s() -> None:
         evidence.CRASH,
         evidence.VOLUME,
         evidence.SETTINGS,
+        evidence.FOLDED,
     } <= situations
     assert "quality" in situations  # the web app's own, from the mesh's quality
     listed = {v for k, v in named.items() if v in actions}
@@ -198,6 +208,57 @@ def test_faces_whose_surface_meshes_overlap_and_flat_elements_say_where(
     assert evidence.of_engine(failure, error, topology, None) == Evidence(
         "size", actions=("mesh_size", "algorithm")
     )
+
+
+def test_faces_that_overlap_at_a_knife_edge_name_the_edge_and_offer_no_size(
+    two_bodies: tuple[Path, Topology], tmp_path: Path
+) -> None:
+    """Where the two faces whose surface meshes overlap meet at a knife edge the engine's child
+    read (M20.51), no mesh size or algorithm gets past it (`meshing.place_advice`): the faces and
+    the edge are named and shown, and nothing else is offered."""
+    _, topology = two_bodies
+    body = topology.bodies[0].tag
+    faces = sorted(f.tag for f in topology.faces if body in f.bodies)[:2]
+    edge = next(e.tag for e in topology.edges or [] if set(faces) <= set(e.faces))
+    (tmp_path / mesh_engine.SHARP_EDGES).write_text(
+        json.dumps([{"edge": edge, "faces": faces, "angle": 4.0, "body": body, "folded": False}])
+    )
+    overlap = (
+        "Volume meshing failed: Invalid boundary mesh (overlapping facets) on "
+        f"surface {faces[0]} surface {faces[1]}"
+    )
+    error = {"event": "error", "error": overlap}
+    failure = meshing._engine_failure(
+        child.Outcome(returncode=2, error=error), topology, "5 mm", tmp_path
+    )
+    assert "round the knife edge" in str(failure)
+    assert evidence.of_engine(failure, error, topology, tmp_path) == Evidence(
+        "size", (body,), tuple(faces), (edge,)
+    )
+
+
+def test_a_body_whose_faces_lie_on_each_other_names_them(two_bodies: tuple[Path, Topology]) -> None:
+    """The fold check's refusal (M20.51, ADR-295) names the body, the faces and the edges, read
+    back from its own words (`sharp_edges.refusal`); with another body in the model, Suppress body
+    leaves the folded one out, as its words say; with none, nothing is offered."""
+    _, topology = two_bodies
+    folds = [
+        sharp_edges.Fold(body=1, faces=(3, 4), edges=(5, 6)),
+        sharp_edges.Fold(body=1, faces=(7, 8), edges=()),
+    ]
+    text = f"{mesh_engine.FOLDED}: {sharp_edges.refusal(folds, len(topology.bodies))}"
+    error = {"event": "error", "error": text}
+    failure = meshing._engine_failure(child.Outcome(returncode=2, error=error), topology, "5 mm")
+    assert (failure.category, failure.cause) == ("user_fault", "folded_faces")
+    assert "Suppress body" in str(failure)
+    assert evidence.of_engine(failure, error, topology, None) == Evidence(
+        "folded", (1,), (3, 4, 7, 8), (5, 6), actions=("suppress",)
+    )
+    alone = topology.model_copy(update={"bodies": topology.bodies[:1]})
+    one = Evidence("folded", (1,), (3, 4, 7, 8), (5, 6))
+    assert evidence.folded(sharp_edges.refusal(folds, 1), alone) == one
+    single = sharp_edges.refusal([sharp_edges.Fold(body=1, faces=(3, 4), edges=(9,))], 1)
+    assert evidence.folded(single, alone) == Evidence("folded", (1,), (3, 4), (9,))
 
 
 def test_a_cone_s_sharp_tip_names_its_face(two_bodies: tuple[Path, Topology]) -> None:

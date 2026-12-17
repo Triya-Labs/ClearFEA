@@ -113,6 +113,7 @@ const SITUATIONS: Record<FailureEvidence["situation"], string> = {
   quality: "Elements fail the quality gate",
   volume: "The mesh does not hold the body",
   settings: "A mesh control does not fit the model",
+  folded: "Faces lie on each other",
 };
 
 /**

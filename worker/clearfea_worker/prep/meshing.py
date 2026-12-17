@@ -72,7 +72,16 @@ from ..units import from_si
 from . import allow, child, counting, evidence, importing, repairing, volumes
 from .counting import WHOLE_MODEL
 from .finish import document
-from .mesh_engine import CROSSINGS, MESH_INPUT, MISMATCH, PROXIMITY, REFUSED, THIN_WALLS
+from .mesh_engine import (
+    CROSSINGS,
+    FOLDED,
+    MESH_INPUT,
+    MISMATCH,
+    PROXIMITY,
+    REFUSED,
+    SHARP_EDGES,
+    THIN_WALLS,
+)
 from .preparing import PrepareFailure, imported_model, prepared_healing
 from .repairing import OFF, Repair
 from .report import NO_HEALING, options_on
@@ -131,8 +140,8 @@ IMPORTED_BEFORE = (
 _BOUNDARY_FAILED = re.compile(r"Invalid boundary mesh \(overlapping facets\) on surface (\d+)")
 #: The engine's words for the same failure with every surface it names, and for elements that came
 #: out flat (`failed_place`).
-_BOUNDARY_FACES = re.compile(r"Invalid boundary mesh \(overlapping facets\) on((?: surface \d+)+)")
-_FLAT_ELEMENTS = re.compile(
+BOUNDARY_FACES = re.compile(r"Invalid boundary mesh \(overlapping facets\) on((?: surface \d+)+)")
+FLAT_ELEMENTS = re.compile(
     r"(\d+) tetrahedr(?:on has|a have) zero volume \(degenerate flat element \d+ in volume (\d+) "
     r"at \(([^()]+)\)\)"
 )
@@ -297,6 +306,9 @@ def _engine_failure(
     if text.startswith(REFUSED):
         # A control of the sizing set that does not fit the model (M20.4c).
         return MeshFailure("user_fault", "sizing_refused", text.split(": ", 1)[-1])
+    if text.startswith(FOLDED):
+        # A body whose faces lie on each other, refused before it is meshed (M20.51, ADR-295).
+        return MeshFailure("user_fault", FOLDED_CAUSE, text.split(": ", 1)[-1])
     if text.startswith(MISMATCH):
         if reference.software.kernel is None:
             return MeshFailure("platform_fault", "imported_before_engine", IMPORTED_BEFORE)
@@ -348,15 +360,16 @@ def _engine_failure(
             "mesher_failed",
             f"The part could not be meshed with a mesh size of {size_text}: {wall}",
         )
-    if place := failed_place(text, reference, _job_unit(job_dir)):
-        # The same refusal, with where the mesher stopped (M20.32, ADR-259).
+    sharp = _sharp_edges(job_dir)
+    near = [int(f) for f in error.get("nearFaces") or []]
+    if place := failed_place(text, reference, _job_unit(job_dir), sharp=sharp, near=near):
+        # The same refusal, with where the mesher stopped (M20.32, ADR-259) and what to do there
+        # (M20.51, ADR-295).
         return MeshFailure(
             "user_fault",
             "mesher_failed",
-            f"The part could not be meshed with a mesh size of {size_text}: {place}. Try a "
-            "smaller mesh size; if that fails too, the geometry there may be broken or very "
-            "small (a sliver face, a knife edge or a fold), which you can repair in your CAD "
-            "system.",
+            f"The part could not be meshed with a mesh size of {size_text}: {place}. "
+            + place_advice(text, reference, sharp),
         )
     return MeshFailure(
         "user_fault",
@@ -917,11 +930,93 @@ def _job_unit(job_dir: Path | None) -> str:
     return str(ours.get("unit") or "m")
 
 
-def failed_place(text: str, reference: Topology, unit: str) -> str | None:
+#: The cause of a mesh refused for a body whose faces lie on each other (M20.51, ADR-295).
+FOLDED_CAUSE = "folded_faces"
+#: What to do where the mesher stopped at no place it can say more of (M20.32).
+SMALLER_SIZE = (
+    "Try a smaller mesh size; if that fails too, the geometry there may be broken or very small "
+    "(a sliver face, a knife edge or a fold), which you can repair in your CAD system."
+)
+#: What to do where elements came out flat (M20.51, ADR-295): on the pilot parts that fail so, a
+#: smaller size over the whole part failed too, and a sphere of finer size round the point meshed
+#: one of the two.
+FLAT_ADVICE = (
+    "A smaller mesh size over the whole part seldom gets past this. A sphere of influence with a "
+    "finer size round that point sometimes does; if it does not, simplify the geometry there in "
+    "your CAD system (small faces, or faces that meet at a shallow angle), then upload the file "
+    "again."
+)
+
+
+def _sharp_edges(job_dir: Path | None) -> list[dict[str, Any]]:
+    """The sharp edges the engine's child read on the job's model (`SHARP_EDGES`, M20.51)."""
+    if job_dir is None:
+        return []
+    try:
+        rows = json.loads((job_dir / SHARP_EDGES).read_text())
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+def _sharp_between(faces: list[int], sharp: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The sharpest edge read between the two ``faces``, None where they meet at none."""
+    found = [
+        row
+        for row in sharp
+        if sorted(int(f) for f in row.get("faces") or []) == sorted(faces)
+        and isinstance(row.get("angle"), int | float)
+    ]
+    return min(found, key=lambda r: min(r["angle"], 360.0 - r["angle"]), default=None)
+
+
+def _meeting(edge: dict[str, Any]) -> str:
+    """How two faces meet at a sharp ``edge``, as a clause: 'along edge 36, a notch 5 degrees
+    wide in body 1'."""
+    angle = float(edge["angle"])
+    if angle > 180.0:
+        what = f"a notch {360.0 - angle:.2g} degrees wide"
+    else:
+        what = f"a knife edge of {angle:.2g} degrees"
+    return f"along edge {edge['edge']}, {what} in body {edge['body']}"
+
+
+def place_advice(text: str, reference: Topology, sharp: list[dict[str, Any]]) -> str:
+    """What to do where the mesher stopped (`failed_place`, M20.51, ADR-295): where two faces
+    overlap at a knife edge or a notch, change it; where elements came out flat, a local size
+    round the point or a simpler geometry there; elsewhere a smaller size first. Pure."""
+    if found := BOUNDARY_FACES.search(text):
+        faces = sorted({int(n) for n in re.findall(r"\d+", found.group(1))})
+        edge = _sharp_between(faces, sharp) if len(faces) == 2 else None
+        if edge is not None:
+            if float(edge["angle"]) > 180.0:
+                change = "widen the notch or fill it"
+            else:
+                change = "round the knife edge or blunt it"
+            return (
+                "Faces that meet this sharply are hard to mesh at any mesh size: "
+                f"{change} in your CAD system, then upload the file again."
+            )
+    if FLAT_ELEMENTS.search(text):
+        return FLAT_ADVICE
+    return SMALLER_SIZE
+
+
+def failed_place(
+    text: str,
+    reference: Topology,
+    unit: str,
+    *,
+    sharp: list[dict[str, Any]] | None = None,
+    near: list[int] | None = None,
+) -> str | None:
     """Where the mesher stopped, in words for the refusal, when the engine's error names the place
     (M20.32, ADR-259): the faces whose surface meshes overlap, or the body and the point where
-    elements came out flat. None when it names no place of this model. Pure."""
-    if found := _BOUNDARY_FACES.search(text):
+    elements came out flat. ``sharp``: the sharp edges the job's child read (M20.51), by which two
+    faces that meet at a knife edge or a notch are said to; ``near``: the faces nearest the point
+    where elements came out flat, nearest first, as the child read them (M20.51). None when it
+    names no place of this model. Pure."""
+    if found := BOUNDARY_FACES.search(text):
         known = {f.tag for f in reference.faces}
         faces = sorted({int(n) for n in re.findall(r"\d+", found.group(1))})
         if not faces or not set(faces) <= known:
@@ -933,9 +1028,11 @@ def failed_place(text: str, reference: Topology, unit: str) -> str | None:
         # share none are the two sides of a thin wall, whose surface meshes cross each other.
         meet = len(faces) == 2 and any(set(faces) <= set(e.faces) for e in reference.edges or [])
         if meet:
-            return f"the surface meshes of faces {names} overlap where they meet"
+            edge = _sharp_between(faces, sharp or [])
+            how = f", {_meeting(edge)}" if edge is not None else ""
+            return f"the surface meshes of faces {names} overlap where they meet{how}"
         return f"the surface meshes of faces {names} cross each other"
-    if found := _FLAT_ELEMENTS.search(text):
+    if found := FLAT_ELEMENTS.search(text):
         count, body = int(found.group(1)), int(found.group(2))
         try:
             point = [float(v) for v in found.group(3).split(",")]
@@ -945,7 +1042,19 @@ def failed_place(text: str, reference: Topology, unit: str) -> str | None:
             return None
         x, y, z = (f"{from_si(v, unit, 'length'):.4g}" for v in point)
         what = "1 element comes" if count == 1 else f"{count} elements come"
-        return f"{what} out flat, with no volume, in body {body} near ({x}, {y}, {z}) {unit}"
+        known = {f.tag for f in reference.faces}
+        beside = [f for f in near or [] if f in known][:3]
+        faces = (
+            f", beside face{'s' if len(beside) > 1 else ''} "
+            + (
+                str(beside[0])
+                if len(beside) == 1
+                else f"{', '.join(str(f) for f in beside[:-1])} and {beside[-1]}"
+            )
+            if beside
+            else ""
+        )
+        return f"{what} out flat, with no volume, in body {body} near ({x}, {y}, {z}) {unit}{faces}"
     return None
 
 

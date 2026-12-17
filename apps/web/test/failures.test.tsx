@@ -79,6 +79,9 @@ describe("the words under a stopped mesh's message (SPEC 4.5)", () => {
     expect(whereWords({ situation: "volume", bodies: [1, 2, 3, 4, 5], faces: [], edges: [3], actions: [] }, (t) => `Body ${t}`)).toBe(
       "The mesh does not hold the body: Body 1, Body 2, Body 3, Body 4 and 1 more, edge 3",
     );
+    expect(whereWords({ situation: "folded", bodies: [1], faces: [3, 4], edges: [5], actions: ["suppress"] }, label)).toBe(
+      "Faces lie on each other: Body 1 (Bracket), faces 3 and 4, edge 5",
+    );
     // Nothing named and no step: nothing to say under the words.
     expect(whereWords({ situation: "settings", bodies: [], faces: [], edges: [], actions: ["mesh_size"] }, label)).toBeNull();
     expect(listed([1, 2, 3, 4, 5, 6])).toBe("1, 2, 3, 4 and 2 more");

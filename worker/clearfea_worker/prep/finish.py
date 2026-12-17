@@ -33,6 +33,7 @@ an ``error`` event with ``category``, ``cause`` and ``message``.
 import json
 import math
 import sys
+import time
 import traceback
 from pathlib import Path
 from types import ModuleType
@@ -53,7 +54,7 @@ from ..spec.geometry_schema import (
     UnitReading,
 )
 from ..units import from_si
-from . import handover, kernel_facts, references
+from . import handover, kernel_facts, references, sharp_edges
 from . import report as checks
 from .child import emit
 from .fingerprint import body_names, fingerprints
@@ -208,6 +209,31 @@ def document(topo: Topology) -> dict[str, Any]:
     return _dropped_nones(topo.model_dump(mode="json", by_alias=True))
 
 
+def folds_of(gmsh: ModuleType, edges: set[int]) -> tuple[list[sharp_edges.Fold], bool]:
+    """The faces of a body of the model loaded in Gmsh that lie on each other (M20.51, ADR-295),
+    by the model's own tags, and whether every body was read. The reading never fails the job:
+    where it cannot be made, the log says so and none is named."""
+    try:
+        started = time.monotonic()
+        reading = sharp_edges.sharp_edges(
+            gmsh,
+            sharp_edges.model_size(gmsh),
+            limit=sharp_edges.FOLDS_ONLY,
+            seconds=sharp_edges.SECONDS,
+        )
+    except Exception as error:  # noqa: BLE001 - see above
+        emit("log", level="warning", text=f"The folds could not be read ({error!r})")
+        return [], False
+    found = sharp_edges.folds(reading.edges, edges)
+    emit(
+        "log",
+        level="info",
+        text=f"Folds: {len(found)}, read in {time.monotonic() - started:.1f} s"
+        + ("" if reading.complete else " (not every body: the reading's time ran out)"),
+    )
+    return found, reading.complete
+
+
 def finish(job_dir: Path) -> dict[str, Any]:
     import gmsh
 
@@ -356,12 +382,15 @@ def finish(job_dir: Path) -> dict[str, Any]:
         # the topology leaves out (a gap's edge, M20.45) is named neither on the check's row nor
         # in the small-feature list: neither can show it.
         edge_tags = {edge.tag for edge in topo.edges or []}
+        folds, folds_read = folds_of(gmsh, edge_tags)
         topo.check = checks.check_report(
             report,
             facts,
             topo.healing,
             own_tags=bool(prepared),
             edges=edge_tags,
+            folds=folds,
+            folds_read=folds_read,
         )
         topo.small_features = checks.small_features(report, edge_tags)
         # A recipe's model file (BREP) holds no names, so the engine reads none there and its

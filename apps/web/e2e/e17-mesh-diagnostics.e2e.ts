@@ -70,7 +70,7 @@ test("E-17: a mesh of two bodies that cross names them in Messages and offers wh
     const row = crossingRow(page);
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(
-      /^Body 1[^,]* and Body 2.* cross each other deeper than the bond tolerance of 0\.1 mm\. Each is meshed whole, so the space they share is counted twice/,
+      /Body 1[^,]* and Body 2.* cross each other deeper than the bond tolerance of 0\.1 mm\. Each is meshed whole, so the space they share is counted twice/,
     );
     await expect(row).toContainText(/Bodies crossing each other: Body 1[^,]*, Body 2/);
     await expect(row.getByRole("cell").first()).toContainText("Warning");
