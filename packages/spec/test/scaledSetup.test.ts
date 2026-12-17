@@ -3,6 +3,7 @@
 // the model scaled with it, displacements and formulas in x, y and z kept and recorded, and every
 // other value left as typed.
 import { describe, expect, it } from "vitest";
+import simulationSchema from "../schemas/simulation.schema.json";
 import {
   checkSimulationSpec,
   keptAcrossScale,
@@ -280,5 +281,129 @@ describe("a setup carried across a scale", () => {
     expect(valid.ok ? [] : valid.errors).toEqual([]);
     expect(checkSimulationSpec(spec).filter((p) => /scaledSetup/.test(p))).toEqual([]);
     expect(runSpec(spec).scaledSetup).toBeUndefined();
+  });
+});
+
+/**
+ * Every value of the setup that carries a unit, or a plain number that could hold a length, read
+ * from the schema and sorted as ADR-311's table sorts it, so that a field added later cannot pass a
+ * scale unsorted: a new one fails here until scaleSetup and the table say what a scale does to it.
+ */
+describe("every typed value of the setup is sorted for a scale", () => {
+  type Sorting = "place" | "size" | "kept" | "not carried" | "physical" | "no length";
+  const SORTED: Record<string, Sorting> = {
+    // (a) places on the model, scaled (scaleSetup)
+    "RemoteLoad.point": "place",
+    "HydrostaticLoad.freeSurface": "place",
+    "CentrifugalLoad.axisPoint": "place",
+    "CoordinateSystem.origin": "place",
+    "ClassificationLine.start": "place",
+    "ClassificationLine.end": "place",
+    "LocalMeshSize.points": "place",
+    "MeshRegion.centre": "place",
+    "MeshRegion.radius": "place",
+    "MeshRegion.extents": "place",
+    // (b) sizes that follow the model, scaled
+    "MeshSettings.size": "size",
+    "MeshSizing.minSize": "size",
+    "LocalMeshSize.size": "size",
+    "MeshRegion.size": "size",
+    // (c) kept as typed, recorded, asked about before a run
+    "PrescribedDisplacement.x": "kept",
+    "PrescribedDisplacement.y": "kept",
+    "PrescribedDisplacement.z": "kept",
+    "PressureFormulaLoad.formula": "kept",
+    "TemperatureField.formula": "kept",
+    // not carried: the new preparation's own (remap.ts: bonds from its candidates, fingerprints from its topology)
+    "BondDetection.tolerance": "not carried",
+    "Bond.area": "not carried",
+    "Bond.gap": "not carried",
+    "Bond.overlap": "not carried",
+    "EntityFingerprint.size": "not carried",
+    // physical quantities: their number does not depend on the model's size
+    "IsotropicMaterial.youngsModulus": "physical",
+    "IsotropicMaterial.density": "physical",
+    "IsotropicMaterial.thermalExpansion": "physical",
+    "IsotropicMaterial.thermalConductivity": "physical",
+    "IsotropicMaterial.youngsModulusTable": "physical",
+    "IsotropicMaterial.poissonsRatioTable": "physical",
+    "IsotropicMaterial.thermalExpansionTable": "physical",
+    "IsotropicMaterial.thermalConductivityTable": "physical",
+    "IsotropicMaterial.yieldStrength": "physical",
+    "IsotropicMaterial.tensileStrength": "physical",
+    "ElasticSupport.stiffness": "physical",
+    "PressureLoad.magnitude": "physical",
+    "ForceLoad.x": "physical",
+    "ForceLoad.y": "physical",
+    "ForceLoad.z": "physical",
+    "RemoteLoad.force": "physical",
+    "RemoteLoad.moment": "physical",
+    "HydrostaticLoad.fluidDensity": "physical",
+    "HydrostaticLoad.gravity": "physical",
+    "BearingLoad.x": "physical",
+    "BearingLoad.y": "physical",
+    "BearingLoad.z": "physical",
+    "LineLoad.x": "physical",
+    "LineLoad.y": "physical",
+    "LineLoad.z": "physical",
+    "GravityLoad.x": "physical",
+    "GravityLoad.y": "physical",
+    "GravityLoad.z": "physical",
+    "CentrifugalLoad.angularVelocity": "physical",
+    "TemperatureLoad.change": "physical",
+    "FixedTemperatureLoad.temperature": "physical",
+    "HeatFluxLoad.flux": "physical",
+    "ConvectionLoad.coefficient": "physical",
+    "ConvectionLoad.ambientTemperature": "physical",
+    "RadiationLoad.ambientTemperature": "physical",
+    "HeatGenerationLoad.power": "physical",
+    "SimulationSpec.stressFreeTemperature": "physical",
+    "ClassificationLine.allowable": "physical",
+    "ClassificationLine.yieldStrength": "physical",
+    // plain numbers without a length: directions, angles, ratios
+    "AxisDirection.x": "no length",
+    "AxisDirection.y": "no length",
+    "AxisDirection.z": "no length",
+    "MeshSizing.curvatureAngle": "no length",
+    "MeshSizing.growth": "no length",
+    "MeshRepair.targetSicn": "no length",
+    "MeshRepair.targetEdgeRatio": "no length",
+  };
+  const TYPED = new Set(["Quantity", "OptionalQuantity", "AxisPoint", "Components", "Formula", "DisplacementComponent", "PropertyTable", "ExpansionTable"]);
+  const defs = (simulationSchema as unknown as { $defs: Record<string, Record<string, unknown>> }).$defs;
+  const refsOf = (node: unknown): string[] => {
+    if (node === null || typeof node !== "object") return [];
+    const n = node as Record<string, unknown>;
+    const own = typeof n.$ref === "string" ? [n.$ref.split("/").at(-1) as string] : [];
+    const variants = ["oneOf", "anyOf", "allOf"].flatMap((k) => (Array.isArray(n[k]) ? (n[k] as unknown[]).flatMap(refsOf) : []));
+    return [...own, ...variants, ...refsOf(n.items)];
+  };
+  /** Def.property of every value with a unit or a plain number, reachable from SimulationSpec. */
+  const typedValues = (): string[] => {
+    const found: string[] = [];
+    const seen = new Set<string>();
+    const walk = (name: string) => {
+      if (seen.has(name) || TYPED.has(name)) return;
+      seen.add(name);
+      const def = defs[name] ?? {};
+      for (const variant of [...((def.oneOf as unknown[]) ?? []), ...((def.anyOf as unknown[]) ?? [])]) for (const r of refsOf(variant)) walk(r);
+      for (const [key, sub] of Object.entries((def.properties ?? {}) as Record<string, unknown>)) {
+        const refs = refsOf(sub);
+        const type = (sub as { type?: unknown }).type;
+        const number = type === "number" || (Array.isArray(type) && type.includes("number"));
+        if (refs.some((r) => TYPED.has(r)) || (number && refs.length === 0)) found.push(`${name}.${key}`);
+        for (const r of refs) walk(r);
+      }
+    };
+    walk("SimulationSpec");
+    return found.sort();
+  };
+
+  it("names each one, so a new field is sorted before it can meet a scale", () => {
+    const unsorted = typedValues().filter((path) => !(path in SORTED));
+    // A new value with a unit: sort it in scaledSetup.ts (place, size or kept) or here as physical,
+    // and in ADR-311's table.
+    expect(unsorted).toEqual([]);
+    expect(Object.keys(SORTED).sort()).toEqual(typedValues());
   });
 });

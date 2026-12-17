@@ -306,7 +306,7 @@ export function remap(
               by: "position",
               tags: [],
               candidates: [],
-              note: "A vertex is a point in space and stays where it is; meshing says if the model has no vertex there.",
+              note: "A vertex is a point in space, not a reference: it keeps its place on the model, scaled with it where the new preparation scales the model; meshing says if the model has no vertex there.",
             });
           });
         }
