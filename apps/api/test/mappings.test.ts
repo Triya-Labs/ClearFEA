@@ -29,6 +29,7 @@ import {
 } from "@clearfea/spec";
 import blocksCase from "@clearfea/spec/fixtures/remapping-blocks.json";
 import defeatureCase from "@clearfea/spec/fixtures/remapping-defeature.json";
+import faceSplitCase from "@clearfea/spec/fixtures/remapping-face-split.json";
 import mergeFacesCase from "@clearfea/spec/fixtures/remapping-merge-faces.json";
 import plateCase from "@clearfea/spec/fixtures/remapping-plate.json";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
@@ -58,6 +59,7 @@ interface ChangedCase {
 }
 const DEFEATURE = defeatureCase as unknown as ChangedCase;
 const MERGE_FACES = mergeFacesCase as unknown as ChangedCase;
+const FACE_SPLIT = faceSplitCase as unknown as ChangedCase;
 
 const SCRIPTS = import.meta.glob("../scripts/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -533,6 +535,46 @@ describe("mapping reports, through the API", () => {
     const returned = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, again.id, { basis: again.basis, choices: [] })));
     expect(returned.simulation.preparationId).toBe(third);
     expect(returned.simulation.spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([[3]]);
+  });
+
+  it("puts a load on a face split by a plane on both its pieces, as the report says, and joins them again (face split, M20.14)", async () => {
+    const geometryId = await imported(FACE_SPLIT.import);
+    // The 200 x 100 x 10 mm plate: fixed at x = 0 (face 1), a pressure and a force on the top
+    // (face 6), which the step splits at x = 50 mm into a 50 mm and a 150 mm patch.
+    const spec = {
+      ...(fixture as unknown as SimulationSpec),
+      geometryId,
+      bodies: [{ tag: 1, material: "steel" }],
+      supports: [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [1] }],
+      loads: [
+        { id: "pressure-1", type: "pressure", name: "Pressure 1", faces: [6], magnitude: { value: 10, unit: "bar" } },
+        { id: "force-1", type: "force", name: "Force 1", faces: [6], x: null, y: null, z: { value: -1000, unit: "N" } },
+      ],
+      mesh: { size: { value: 10, unit: "mm" }, order: 2 },
+    } as SimulationSpec;
+    const sim = await simulation(geometryId, spec);
+    const { preparationId: second } = await prepared(geometryId, FACE_SPLIT.prepared, changedOf(FACE_SPLIT));
+    const [open] = await reports(sim.id);
+    const read = await report(sim.id, open?.id ?? "");
+    expect(read.counts).toEqual({ matched: 4, ambiguous: 0, unmatched: 0 });
+    expect(item(read.items, "support:fixed-1:face:1")).toMatchObject({ status: "matched", by: "tag", tags: [1] });
+    expect(item(read.items, "load:pressure-1:face:6")).toMatchObject({ status: "matched", by: "pieces", tags: [6, 7] });
+    expect(item(read.items, "load:force-1:face:6")).toMatchObject({ status: "matched", by: "pieces", tags: [6, 7] });
+    const moved = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, read.id, { basis: read.basis, choices: [] })));
+    expect(moved.simulation.preparationId).toBe(second);
+    // A pressure is an amount per area and the force a total spread by area: each piece carries its share.
+    expect(moved.simulation.spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([
+      [6, 7],
+      [6, 7],
+    ]);
+
+    // The split taken out again: the two pieces are the top again.
+    await prepared(geometryId, FACE_SPLIT.import, changedOf(FACE_SPLIT));
+    const back = (await reports(sim.id)).filter((r) => r.status === "open");
+    const again = await report(sim.id, back[0]?.id ?? "");
+    expect(again.counts).toEqual({ matched: 6, ambiguous: 0, unmatched: 0 });
+    const returned = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, again.id, { basis: again.basis, choices: [] })));
+    expect(returned.simulation.spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([[6], [6]]);
   });
 
   it("keeps a load on the faces beside merged strips, asks about one on a merged sliver and leaves one on a removed strip unmatched (merge faces, M20.10i)", async () => {

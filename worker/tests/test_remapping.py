@@ -597,18 +597,34 @@ def holed_block(o: Any) -> None:
     o.cut([(3, block)], [(3, hole)])
 
 
-CHANGED_CASES = ("defeature", "merge-faces")
+CHANGED_CASES = ("defeature", "merge-faces", "face-split")
+
+
+def _top_split(imported: dict[str, Any]) -> dict[str, Any]:
+    """The plate's top (z = 10 mm) split along x = 50 mm, a patch for a load (M20.14)."""
+    [top] = [f for f in imported["faces"] if abs(f["centroid"][2] - 0.01) < 1e-9]
+    fp = top["fingerprint"]
+    return {
+        "id": "face-split-1",
+        "kind": "face_split",
+        "faces": [
+            {"tag": top["tag"], "fingerprint": {k: fp[k] for k in ("centre", "size", "type")}}
+        ],
+        "point": [0.05, 0.0, 0.0],
+        "normal": [1.0, 0.0, 0.0],
+    }
 
 
 @pytest.fixture(scope="module")
 def changed_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, Any]]:
-    """The holed block with its hole defeatured, and the corpus's block with three strip faces
-    merged: name -> the import's topology, the preparation's, and the mapping each way."""
-    from tests.test_prepare import _write
+    """The holed block with its hole defeatured, the corpus's block with three strip faces
+    merged, and the plate with its top split for a load (M20.14): name -> the import's topology,
+    the preparation's, and the mapping each way."""
+    from tests.test_prepare import _write, plate
 
     folder = tmp_path_factory.mktemp("changed")
     corpus = Path(__file__).resolve().parents[2] / "verification" / "corpus"
-    models = {
+    models: dict[str, tuple[Path, Any]] = {
         "defeature": (
             _write(folder / "holed.step", holed_block),
             {
@@ -624,13 +640,15 @@ def changed_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[st
             corpus / "G" / "G03_block_strip_faces.step",
             {"id": "merge-faces-1", "kind": "merge_faces", "maxWidth": 5e-6},
         ),
+        "face-split": (_write(folder / "plate.step", plate), _top_split),
     }
     found: dict[str, dict[str, Any]] = {}
     for name, (step, data) in models.items():
         importing.import_geometry(step, folder / name / "import", None)
         imported = json.loads((folder / name / "import" / "topology.json").read_text())
+        made = data(imported) if callable(data) else data
         preparing.prepare_geometry(
-            step, folder / name / "prepared", None, {"version": 1, "steps": [data]}, preview=False
+            step, folder / name / "prepared", None, {"version": 1, "steps": [made]}, preview=False
         )
         prepared = json.loads((folder / name / "prepared" / "topology.json").read_text())
         found[name] = {
@@ -703,6 +721,32 @@ def test_merged_strips_go_and_the_faces_beside_them_stay(
     # Virtual topology records no changes: the faces beside the strips moved by microns.
     assert "changes" not in case["prepared"]
     assert all(r["status"] == "matched" for k in ("bodies", "faces", "edges") for r in back[k])
+
+
+def test_a_split_face_is_matched_by_its_two_pieces_and_joined_again_when_taken_back(
+    changed_cases: dict[str, dict[str, Any]],
+) -> None:
+    case = changed_cases["face-split"]
+    forward, back = case["forward"], case["back"]
+    [top] = [f for f in case["import"]["faces"] if abs(f["centroid"][2] - 0.01) < 1e-9]
+    pieces = sorted(
+        f["tag"] for f in case["prepared"]["faces"] if abs(f["centroid"][2] - 0.01) < 1e-9
+    )
+    # The top is matched by its two pieces; every other face, and the body, as it was.
+    assert rows(forward, "faces")[top["tag"]] == {
+        "tag": top["tag"],
+        "status": "matched",
+        "by": "pieces",
+        "tags": pieces,
+        "candidates": [],
+    }
+    assert all(r["status"] == "matched" for k in ("bodies", "faces", "edges") for r in forward[k])
+    assert [r["by"] for r in forward["bodies"]] == ["tag"]
+    # Taken back, both pieces are the top again.
+    for piece in pieces:
+        assert rows(back, "faces")[piece]["by"] == "merged"
+        assert rows(back, "faces")[piece]["tags"] == [top["tag"]]
+    assert "changes" not in case["prepared"]
 
 
 # ---- second read of M20.3d: a look-alike is never taken for an entity --------------------------

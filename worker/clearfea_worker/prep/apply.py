@@ -18,6 +18,10 @@ step's options), and then each step is applied in order:
   that overlap, that lie on each other within the bond tolerance where they do not meet exactly,
   that touch no other body of the group, and a body in two groups;
 - suppress body: the bodies leave the model;
+- face split (M20.14, ADR-306): the faces listed cut along a plane on the engine's kernel, each
+  body alone, so each face becomes its pieces on either side and the bodies stay whole;
+- scale (M20.14, ADR-306): the model scaled about the origin by the kernel's similarity transform,
+  every entity keeping its tag;
 - leave loose faces (M20.22, ADR-243): the faces of the file in no solid, which the model as read
   already lacks, are left out by the user's choice; the model is unchanged, and the step fails
   when the file has no such face. The check of the preparation then blocks on them no more.
@@ -58,12 +62,14 @@ from ..spec.geometry_schema import UnitReading
 from ..spec.prep_recipe_schema import (
     CollapseEdgesStep,
     DefeatureStep,
+    FaceSplitStep,
     HealStep,
     ImprintStep,
     LeaveLooseFacesStep,
     MergeFacesStep,
     PrepRecipe,
     RecipeTarget,
+    ScaleStep,
     ShareTopologyStep,
     SplitStep,
     SuppressBodyStep,
@@ -956,6 +962,173 @@ def collapse_edges(
     return _virtual(gmsh, "collapse_edges", step.max_length, rows, diagonal)
 
 
+# ---- face split and scale (M20.14, ADR-306) ------------------------------------------------------
+
+
+def _solid_of(shape: Any) -> Any:
+    """The one solid a body's split gives (the kernel returns it alone or in a compound)."""
+    from mesh0_mesher.geometry_kernel import shapes
+
+    found = shapes.subshapes(shape, "body")
+    if len(found) != 1:
+        raise RuntimeError(f"The face split of one body gave {len(found)} bodies.")
+    return found[0]
+
+
+def face_split(
+    gmsh: Any,
+    step: FaceSplitStep,
+    rows: dict[str, list[dict[str, Any]]],
+    diagonal: float,
+    engine: Any = None,
+) -> tuple[dict[int, int], dict[str, Any]]:
+    """Each face listed split along the plane through the step's point with its normal (SPEC 3.3's
+    plane face split, for load patches): the plane's section of the face is cut into it, so the
+    face becomes its pieces on either side, while its body stays whole and every other face stays
+    as it was (an edge the section ends on is divided where it meets it).
+
+    The section is the kernel's own of the face and the plane, and it is cut into each body alone,
+    so the faces of bodies that touch stay each body's own. A face the plane does not cut in two
+    (it misses it, touches it, or runs along its edge or in its plane) fails the step, by its tag;
+    so does a face an earlier share-topology step made a face of two bodies, which a cut into one
+    of them would part."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepTools import BRepTools_ReShape
+    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+
+    from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import shapes
+
+    faces = list(dict.fromkeys(_resolve(t, rows["faces"], diagonal, "face") for t in step.faces))
+    face_rows = {int(r["tag"]): r for r in rows["faces"]}
+    by_body: dict[int, list[int]] = {}
+    for face in faces:
+        owners = [int(b) for b in face_rows[face]["bodies"]]
+        if len(owners) != 1:
+            raise StepFailed(
+                f"Face {face} is a face of bodies {owners[0]} and {owners[1]} (share topology, an "
+                "earlier step), so it cannot be split for one of them. Split it before the "
+                "share-topology step."
+            )
+        by_body.setdefault(owners[0], []).append(face)
+    for body, listed in by_body.items():
+        for other in rows["faces"]:
+            if body in other["bodies"] and len(other["bodies"]) > 1:
+                partner = next(int(b) for b in other["bodies"] if int(b) != body)
+                raise StepFailed(
+                    f"Body {body} shares a face with body {partner} (share topology, an earlier "
+                    f"step), and splitting face {listed[0]} of it would divide the edges of what "
+                    "they share. Split its faces before the share-topology step."
+                )
+    shape = _kernel_model(gmsh)
+    kernel_faces = _kernel_entities(shape, "face", rows["faces"])
+    kernel_bodies = _kernel_entities(shape, "body", rows["bodies"])
+    for face in faces:
+        _kernel_fingerprint("face", kernel_faces[face - 1], face_rows[face])
+    plane = gp_Pln(gp_Pnt(*step.point), gp_Dir(*step.normal))
+    missed = (
+        "The plane does not cut face {face} in two: it misses the face, only touches it, or runs "
+        "along its edge or in its plane. Move the plane, or leave the face out of the step."
+    )
+    reshape = BRepTools_ReShape()
+    for body, listed in sorted(by_body.items()):
+        solid = kernel_bodies[body - 1]
+        tools = K.List_TopoDS_Shape()
+        for face in listed:
+            section = BRepAlgoAPI_Section(kernel_faces[face - 1], plane, False)
+            section.ComputePCurveOn1(True)
+            section.Build()
+            if not section.IsDone():
+                raise RuntimeError(f"The kernel could not cut face {face} with the plane.")
+            edges = shapes.subshapes(section.Shape(), "edge")
+            if not edges:
+                raise StepFailed(missed.format(face=face))
+            for edge in edges:
+                tools.Append(edge)
+        arguments = K.List_TopoDS_Shape()
+        arguments.Append(solid)
+        splitter = K.BRepAlgoAPI_Splitter()
+        splitter.SetArguments(arguments)
+        splitter.SetTools(tools)
+        splitter.SetRunParallel(False)
+        splitter.Build()
+        if not splitter.IsDone():
+            raise RuntimeError(f"The kernel could not split the faces of body {body}.")
+        for face in listed:
+            if splitter.Modified(kernel_faces[face - 1]).Size() < 2:
+                raise StepFailed(missed.format(face=face))
+        cut = _solid_of(splitter.Shape())
+        if not BRepCheck_Analyzer(cut).IsValid():
+            raise RuntimeError(f"Body {body} is not a valid solid after its faces were split.")
+        was = float(shapes.mass_properties(solid, 3)["mass"])
+        now = float(shapes.mass_properties(cut, 3)["mass"])
+        if abs(now - was) > IMPORT_VOLUME_RTOL * abs(was):
+            raise RuntimeError(f"Splitting faces of body {body} changed its volume.")
+        reshape.Replace(solid, cut)
+    shape = reshape.Apply(shape)
+    _untrimmed(shape)
+    _from_kernel(gmsh, shape)
+    return {}, {}
+
+
+#: A scale is refused beyond this factor either way. The scale is SPEC 3.1's way out of a unit the
+#: file was read in wrongly, and the largest ratio of two length units of the units table is a
+#: thousand (a metre and a millimetre); a model made a million times smaller would be smaller than
+#: the kernel's own precision.
+SCALE_LIMIT = 1000.0
+
+#: The key of a scale step's extra outcome that is its factor, not a field of the step's outcome.
+SCALED = "scaled"
+
+
+def scale(
+    gmsh: Any,
+    step: ScaleStep,
+    rows: dict[str, list[dict[str, Any]]],
+    diagonal: float,
+    engine: Any = None,
+) -> tuple[dict[int, int], dict[str, Any]]:
+    """The model scaled by the step's factor about the origin (SPEC 3.3's Transform: scale, and
+    3.1's Scale on the units line): the kernel's similarity transform, so planes, cylinders, cones,
+    spheres and tori stay what they are and every entity keeps its tag; every length is the factor
+    times what it was, every area its square and every volume its cube. What the setup gives in
+    lengths (sizes, positions, displacements) is not scaled with it."""
+    from mesh0_mesher.geometry_kernel import shapes
+
+    factor = float(step.factor)
+    if factor == 1.0:
+        raise StepFailed(
+            "A scale of 1 changes nothing; give the factor the model is to be scaled by."
+        )
+    if not 1.0 / SCALE_LIMIT <= factor <= SCALE_LIMIT:
+        raise StepFailed(
+            f"A scale of {factor:g} is out of range: the factor is between 1/{SCALE_LIMIT:g} and "
+            f"{SCALE_LIMIT:g}, as far apart as a metre and a millimetre. Check the factor, or "
+            "upload the file again in the right unit."
+        )
+    shape = shapes.scaled(_kernel_model(gmsh), factor)
+    _from_kernel(gmsh, shape)
+    return {}, {SCALED: factor}
+
+
+def scaled_rows(rows: Mapping[str, Sequence[Mapping[str, Any]]], factor: float) -> dict[str, Any]:
+    """``found_rows`` of a model as they are after a scale by ``factor`` about the origin: what a
+    scale leaves as it was, every entity, is told apart from what it removes, none."""
+    power = {"bodies": 3, "faces": 2, "edges": 1}
+    return {
+        kind: [
+            {
+                **row,
+                "size": float(row["size"]) * factor ** power[kind],
+                "centre": [float(c) * factor for c in row["centre"]],
+            }
+            for row in rows[kind]
+        ]
+        for kind in power
+    }
+
+
 APPLY = {
     "split": split,
     "imprint": imprint,
@@ -964,6 +1137,8 @@ APPLY = {
     "defeature": defeature,
     "merge_faces": merge_faces,
     "collapse_edges": collapse_edges,
+    "face_split": face_split,
+    "scale": scale,
 }
 
 
@@ -1556,6 +1731,10 @@ def apply(job_dir: Path) -> dict[str, Any]:
                 origin, extra = APPLY[step.kind](gmsh, step, before, diagonal, engine.get(step.id))
                 if CHANGES in extra:
                     changes.append(extra.pop(CHANGES))
+                factor = float(extra.pop(SCALED, 1.0))
+                if factor != 1.0:
+                    # Every entity is where the scale put it: none of them is removed.
+                    before = scaled_rows(before, factor)
             except StepFailed as error:
                 failed = error
                 outcomes.append(_outcome(step, "failed", message=error.message, **start))
@@ -1569,7 +1748,9 @@ def apply(job_dir: Path) -> dict[str, Any]:
                     step,
                     "applied",
                     after=counts(rows),
-                    removed=removed(before, found_rows(rows), diagonal, came_from),
+                    removed=removed(
+                        before, found_rows(rows), max(diagonal, _diagonal(gmsh)), came_from
+                    ),
                     volumeAfter=volume(rows),
                     **start,
                     **extra,
