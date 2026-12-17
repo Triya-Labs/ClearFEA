@@ -13,7 +13,8 @@
 //
 // The start page's Examples and Verification tabs (M19.6b, SPEC 1.6 item 4, 19.6) give numbers and
 // never a verdict: their sources' strings, and the tabs drawn with checks that were and were not
-// within their tolerance, hold no pass, fail, compliant or the like.
+// within their tolerance, hold no pass, fail, compliant or the like. Nor does a verification case's
+// own page (M21.6, SPEC 19.6): its source's strings and every case's write-up as the page shows it.
 //
 // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, ADR-232) grades the mesh, never the design: the
 // web app writes no verdict word in capitals (the report says what the limits found in words about
@@ -27,6 +28,7 @@ import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
+import { pageText } from "../src/home/caseTexts";
 import { ExamplesTab, type Library, LibraryDetails, VerificationTab } from "../src/home/Library";
 import { SimulationControlPanel } from "../src/setup/RunPanel";
 
@@ -145,8 +147,14 @@ const e = <p className="wallet">Your wallet</p>;`;
 /** Verdict words (SPEC 1.6 item 4): whole words, any case. */
 const VERDICTS = /\b(pass|passes|passed|passing|fail|fails|failed|failing|compliant|compliance|non-compliant|acceptable|unacceptable|approved|rejected|ok|okay|good|bad)\b/gi;
 
-/** The sources of the Examples and Verification tabs and a visitor's start page. */
-const TAB_SOURCES = ["apps/web/src/home/Library.tsx", "apps/web/src/home/VisitorHome.tsx"];
+/** The sources of the Examples and Verification tabs, a visitor's start page and a case's page. */
+const TAB_SOURCES = [
+  "apps/web/src/home/Library.tsx",
+  "apps/web/src/home/VisitorHome.tsx",
+  "apps/web/src/home/CasePage.tsx",
+  "apps/web/src/home/caseTexts.ts",
+  "apps/web/src/home/markdown.tsx",
+];
 
 function caseWith(id: string, kind: Example["kind"], ok: boolean): Example {
   return {
@@ -180,6 +188,18 @@ describe("no verdict in the Examples and Verification tabs (M19.6b)", () => {
       userText(readFileSync(join(ROOT, file), "utf8"), file).flatMap(({ line, text }) =>
         (text.match(VERDICTS) ?? []).map((word) => `${file}:${line}: "${word}" in ${JSON.stringify(text.trim())}`),
       ),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("finds none in any case's write-up as its page shows it", () => {
+    const hits = ["cases", "acceptance"].flatMap((root) =>
+      readdirSync(join(ROOT, "verification", root)).flatMap((folder) => {
+        const file = join(ROOT, "verification", root, folder, "reference.md");
+        return pageText(readFileSync(file, "utf8"))
+          .split("\n")
+          .flatMap((text) => (text.match(VERDICTS) ?? []).map((word) => `${relative(ROOT, file)}: "${word}" in ${JSON.stringify(text.slice(0, 160))}`));
+      }),
     );
     expect(hits).toEqual([]);
   });

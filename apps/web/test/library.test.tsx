@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The start page's Examples and Verification tabs (M19.6b, SPEC 13.4, 19.6; ADR-195): a card per
 // example, a row per check of each verification case, the empty and unreadable states, opening
-// one read-only at /app/s/<id>, a visitor's start page where the server serves visitors (ADR-173
-// reading 9), and Start from an example in the new-project dialog.
+// one read-only at /app/s/<id> and a case at its page (M21.6), a visitor's start page where the
+// server serves visitors (ADR-173 reading 9), and Start from an example in the new-project dialog.
 import type { Example, ExampleCheckResult, HomeResponse, ProjectView } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -325,8 +325,23 @@ describe("the Verification tab", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^V-02/ }));
     const panel = within(screen.getByRole("region", { name: "Details of Cantilever with an end load" }));
     expect(panel.getByText("2 compared with a reference, in the table")).toBeTruthy();
-    fireEvent.click(panel.getByRole("button", { name: "Open" }));
+    // Its page comes first (M21.6); the workbench is beside it.
+    expect(panel.getAllByRole("button").map((b) => b.textContent)).toEqual(["Case page", "Open in the workbench"]);
+    fireEvent.click(panel.getByRole("button", { name: "Open in the workbench" }));
     await waitFor(() => expect(window.location.pathname).toBe("/app/s/V-02"));
+  });
+
+  it("opens the chosen case's page from its details and from a double-click (M21.6)", async () => {
+    serve({});
+    await onTab("Verification");
+    fireEvent.click(await screen.findByRole("button", { name: /^V-02/ }));
+    fireEvent.click(details().getByRole("button", { name: "Case page" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/app/verification/V-02"));
+    cleanup();
+    window.history.replaceState(null, "", "/app");
+    await onTab("Verification");
+    fireEvent.doubleClick(await screen.findByRole("button", { name: /^V-01/ }));
+    await waitFor(() => expect(window.location.pathname).toBe("/app/verification/V-01"));
   });
 
   it("says when the server holds no verification cases", async () => {
@@ -354,7 +369,7 @@ describe("a visitor at /app", () => {
     fireEvent.click(tab("Verification"));
     expect(await screen.findByRole("table", { name: "Verification cases" })).toBeTruthy();
     fireEvent.doubleClick(screen.getByRole("button", { name: /^V-01/ }));
-    await waitFor(() => expect(window.location.pathname).toBe("/app/s/V-01"));
+    await waitFor(() => expect(window.location.pathname).toBe("/app/verification/V-01"));
   });
 
   it("signs in from the title bar and can go back to the examples", async () => {
