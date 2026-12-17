@@ -569,7 +569,10 @@ HEX_SNAPSHOTS = {
         lambda: hex_block((1, 2, 2), (1.0, 1.0, 1.0), ring_place()),
         {},
     ),
-    "hex-line-c3d20r": (line_spec, lambda: hex_block(), {}),
+    # Two elements through each way: on the fixture's block, one element through, the line load
+    # pushes the reduced elements' zero-energy modes and CalculiX finds no solution (hex_check),
+    # the case the hourglass warning names.
+    "hex-line-c3d20r": (line_spec, lambda: hex_block((2, 2, 2)), {}),
 }
 
 
