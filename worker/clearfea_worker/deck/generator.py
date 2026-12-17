@@ -98,6 +98,7 @@ from .loads.thermal import (
     by_formula,
     expansions,
     field_temperatures,
+    static_temperatures,
     stress_free_temperature,
     temperature_change,
 )
@@ -105,7 +106,7 @@ from .loads.tie import Equation, Tie, body_groups, ties
 from .materials import Property, Table, expansion_reference, poisson, positive, rows, table
 
 #: Version of the deck layout below. Bump it when the text for the same inputs changes.
-DECK_FORMAT = 5
+DECK_FORMAT = 6
 
 #: CalculiX reads at most 16 entries on a data line.
 _PER_LINE = 16
@@ -1400,9 +1401,18 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
         out.extend(f"{n + 1}, {_number(t)}" for n, t in enumerate(field.kelvin))
     out.append("*NODE FILE")
     out.append("U" if field is None else "U, NT")
-    # Stress and total strain (elastic plus thermal), both extrapolated to the nodes (ADR-050).
+    # Stress and total strain (elastic plus thermal), both extrapolated to the nodes (ADR-050);
+    # CalculiX's error estimate (ERR, written as STR(%): from the spread of the principal stress
+    # largest in size over each element's integration points; results.fields), and, where the
+    # step has temperatures, the mechanical strain,
+    # the total less the thermal (ME; M21.7, ADR-303).
     out.append("*EL FILE")
-    out.append("S, E")
+    out.append("S, E, ERR, ME" if static_temperatures(spec) else "S, E, ERR")
+    # The stress at every integration point of each body, for the largest values there beside
+    # the nodal ones (SPEC 11.1; M21.7, ADR-303).
+    for tag, _, _ in bodies:
+        out.append(f"*EL PRINT, ELSET=B{tag}")
+        out.append("S")
     # The displacement of an elastic support's nodes gives its reaction (loads/elastic.py).
     for k, _ in springs:
         out.append(f"*NODE PRINT, NSET={support_sets[k]}, GLOBAL=YES")

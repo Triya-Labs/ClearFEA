@@ -16,7 +16,7 @@ import { validator } from "../validate";
  */
 export type ViewPoint = [number, number, number];
 /**
- * A quantity the result view can colour the model by (apps/web/src/viewer/resultFields.ts); temperature for a steady-state thermal run (M5.1), and its heat flux magnitude and components (M5.3); a modal run's mode shape (M6.2), whose mode a view keeps in mode; the displacement's components (M16.2).
+ * A quantity the result view can colour the model by (apps/web/src/viewer/resultFields.ts); temperature for a steady-state thermal run (M5.1), and its heat flux magnitude and components (M5.3); a modal run's mode shape (M6.2), whose mode a view keeps in mode; the displacement's components (M16.2); the Tresca and maximum shear stress, the equivalent strain, the mechanical and thermal strain of a static step with temperatures, and CalculiX's error estimate (M21.7, ADR-303).
  *
  * This interface was referenced by `View`'s JSON-Schema
  * via the `definition` "ResultQuantity".
@@ -43,6 +43,22 @@ export type ResultQuantity =
   | "strainYZ"
   | "strainZX"
   | "safetyFactor"
+  | "tresca"
+  | "maxShear"
+  | "equivalentStrain"
+  | "mechanicalStrainXX"
+  | "mechanicalStrainYY"
+  | "mechanicalStrainZZ"
+  | "mechanicalStrainXY"
+  | "mechanicalStrainYZ"
+  | "mechanicalStrainZX"
+  | "thermalStrainXX"
+  | "thermalStrainYY"
+  | "thermalStrainZZ"
+  | "thermalStrainXY"
+  | "thermalStrainYZ"
+  | "thermalStrainZX"
+  | "stressError"
   | "temperature"
   | "heatFlux"
   | "heatFluxX"
@@ -206,7 +222,7 @@ export interface ViewListResponse {
 
 export const validateViewPoint = validator<ViewPoint>(schema, "ViewPoint");
 export const validateViewCamera = validator<ViewCamera>(schema, "ViewCamera");
-export const ResultQuantityValues = ["displacement", "displacementX", "displacementY", "displacementZ", "vonMises", "principal1", "principal2", "principal3", "stressXX", "stressYY", "stressZZ", "stressXY", "stressYZ", "stressZX", "strainXX", "strainYY", "strainZZ", "strainXY", "strainYZ", "strainZX", "safetyFactor", "temperature", "heatFlux", "heatFluxX", "heatFluxY", "heatFluxZ", "modeShape"] as const satisfies readonly ResultQuantity[];
+export const ResultQuantityValues = ["displacement", "displacementX", "displacementY", "displacementZ", "vonMises", "principal1", "principal2", "principal3", "stressXX", "stressYY", "stressZZ", "stressXY", "stressYZ", "stressZX", "strainXX", "strainYY", "strainZZ", "strainXY", "strainYZ", "strainZX", "safetyFactor", "tresca", "maxShear", "equivalentStrain", "mechanicalStrainXX", "mechanicalStrainYY", "mechanicalStrainZZ", "mechanicalStrainXY", "mechanicalStrainYZ", "mechanicalStrainZX", "thermalStrainXX", "thermalStrainYY", "thermalStrainZZ", "thermalStrainXY", "thermalStrainYZ", "thermalStrainZX", "stressError", "temperature", "heatFlux", "heatFluxX", "heatFluxY", "heatFluxZ", "modeShape"] as const satisfies readonly ResultQuantity[];
 export const validateResultQuantity = validator<ResultQuantity>(schema, "ResultQuantity");
 export const validateResultComponents = validator<ResultComponents>(schema, "ResultComponents");
 export const DeformationValues = ["undeformed", "true", "auto"] as const satisfies readonly Deformation[];

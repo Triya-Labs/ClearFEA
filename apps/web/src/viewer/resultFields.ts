@@ -13,6 +13,8 @@ import {
   type ResultQuantity,
   ResultQuantityValues,
   type RunView,
+  type SolveResult,
+  staticTemperatures,
   systemAxes,
   temperaturesByFormula,
   type ViewLegend,
@@ -85,15 +87,19 @@ export function parseResultFields(buffer: ArrayBuffer): ResultFields {
 
 /** The quantities the result view can colour the model by (M1.9; components and principal
  * stresses since M3.1, ADR-050; the temperature of a steady-state thermal run since M5.1, and
- * its heat flux since M5.3). Listed in packages/spec/schemas/view.schema.json, since a saved
- * view keeps one (M3.6). */
+ * its heat flux since M5.3; the Tresca and maximum shear stress, the equivalent, mechanical and
+ * thermal strain and the error estimate since M21.7, ADR-303). Listed in
+ * packages/spec/schemas/view.schema.json, since a saved view keeps one (M3.6). */
 export type Quantity = ResultQuantity;
 
 export type QuantityGroup =
   | "Displacement"
   | "Stress"
   | "Strain"
+  | "Mechanical strain"
+  | "Thermal strain"
   | "Safety factor"
+  | "Error estimate"
   | "Temperature"
   | "Heat flux"
   | "Mode shape";
@@ -115,13 +121,48 @@ export type QuantityInfo = {
   component: number | null;
   /** True when the smallest values matter most, so they are drawn red (the safety factor). */
   smallestRed?: boolean;
+  /** True for values CalculiX works out at the integration points and extrapolates to the nodes,
+   * averaging there over the elements of each node (SPEC 11.1): the legend says "nodal-averaged". */
+  averaged?: boolean;
 };
 
-const tensor = (field: string, kind: string, c: number): Pick<QuantityInfo, "field" | "kind" | "components" | "component"> => ({
+const tensor = (
+  field: string,
+  kind: string,
+  c: number,
+): Pick<QuantityInfo, "field" | "kind" | "components" | "component" | "averaged"> => ({
   field,
   kind,
   components: 6,
   component: c,
+  averaged: true,
+});
+
+/** A stress or strain worked out from one at the nodes, so averaged as it is. */
+const scalar = (field: string, kind: string): Pick<QuantityInfo, "field" | "kind" | "components" | "component" | "averaged"> => ({
+  field,
+  kind,
+  components: 1,
+  component: null,
+  averaged: true,
+});
+
+/** A principal stress, from the nodal stress tensor. */
+const principal = (c: number): Pick<QuantityInfo, "field" | "kind" | "components" | "component" | "averaged"> => ({
+  field: "principalStress",
+  kind: "pressure",
+  components: 3,
+  component: c,
+  averaged: true,
+});
+
+/** The heat flux, which CalculiX extrapolates to the nodes as it does the stress. */
+const flux = (c: number | null): Pick<QuantityInfo, "field" | "kind" | "components" | "component" | "averaged"> => ({
+  field: "heatFlux",
+  kind: "heatFlux",
+  components: 3,
+  component: c,
+  averaged: true,
 });
 
 /** In menu order. Tensor components are in CalculiX's order xx, yy, zz, xy, yz, zx; shear
@@ -131,10 +172,13 @@ export const QUANTITIES: Record<Quantity, QuantityInfo> = {
   displacementX: { label: "Displacement ux", kind: "length", group: "Displacement", field: "displacement", components: 3, component: 0 },
   displacementY: { label: "Displacement uy", kind: "length", group: "Displacement", field: "displacement", components: 3, component: 1 },
   displacementZ: { label: "Displacement uz", kind: "length", group: "Displacement", field: "displacement", components: 3, component: 2 },
-  vonMises: { label: "Von Mises stress", kind: "pressure", group: "Stress", field: "vonMises", components: 1, component: null },
-  principal1: { label: "Maximum principal stress σ1", kind: "pressure", group: "Stress", field: "principalStress", components: 3, component: 0 },
-  principal2: { label: "Middle principal stress σ2", kind: "pressure", group: "Stress", field: "principalStress", components: 3, component: 1 },
-  principal3: { label: "Minimum principal stress σ3", kind: "pressure", group: "Stress", field: "principalStress", components: 3, component: 2 },
+  vonMises: { label: "Von Mises stress", group: "Stress", ...scalar("vonMises", "pressure") },
+  // Tresca, the stress intensity σ1 − σ3, and the maximum shear stress, half of it (M21.7).
+  tresca: { label: "Tresca stress (stress intensity)", group: "Stress", ...scalar("tresca", "pressure") },
+  maxShear: { label: "Maximum shear stress", group: "Stress", ...scalar("maxShear", "pressure") },
+  principal1: { label: "Maximum principal stress σ1", group: "Stress", ...principal(0) },
+  principal2: { label: "Middle principal stress σ2", group: "Stress", ...principal(1) },
+  principal3: { label: "Minimum principal stress σ3", group: "Stress", ...principal(2) },
   stressXX: { label: "Normal stress σxx", group: "Stress", ...tensor("stress", "pressure", 0) },
   stressYY: { label: "Normal stress σyy", group: "Stress", ...tensor("stress", "pressure", 1) },
   stressZZ: { label: "Normal stress σzz", group: "Stress", ...tensor("stress", "pressure", 2) },
@@ -147,21 +191,59 @@ export const QUANTITIES: Record<Quantity, QuantityInfo> = {
   strainXY: { label: "Shear strain εxy (γxy / 2)", group: "Strain", ...tensor("strain", "strain", 3) },
   strainYZ: { label: "Shear strain εyz (γyz / 2)", group: "Strain", ...tensor("strain", "strain", 4) },
   strainZX: { label: "Shear strain εzx (γzx / 2)", group: "Strain", ...tensor("strain", "strain", 5) },
+  // The equivalent strain sqrt(2/3 e':e') of the total strain (M21.7, ADR-303).
+  equivalentStrain: { label: "Equivalent strain (von Mises, ν′ = 0.5)", group: "Strain", ...scalar("equivalentStrain", "strain") },
+  // A static step with temperatures (M21.7): the total strain less the thermal, which the
+  // stress comes from, and the thermal strain, the total less the mechanical.
+  mechanicalStrainXX: { label: "Mechanical normal strain εxx", group: "Mechanical strain", ...tensor("mechanicalStrain", "strain", 0) },
+  mechanicalStrainYY: { label: "Mechanical normal strain εyy", group: "Mechanical strain", ...tensor("mechanicalStrain", "strain", 1) },
+  mechanicalStrainZZ: { label: "Mechanical normal strain εzz", group: "Mechanical strain", ...tensor("mechanicalStrain", "strain", 2) },
+  mechanicalStrainXY: {
+    label: "Mechanical shear strain εxy (γxy / 2)",
+    group: "Mechanical strain",
+    ...tensor("mechanicalStrain", "strain", 3),
+  },
+  mechanicalStrainYZ: {
+    label: "Mechanical shear strain εyz (γyz / 2)",
+    group: "Mechanical strain",
+    ...tensor("mechanicalStrain", "strain", 4),
+  },
+  mechanicalStrainZX: {
+    label: "Mechanical shear strain εzx (γzx / 2)",
+    group: "Mechanical strain",
+    ...tensor("mechanicalStrain", "strain", 5),
+  },
+  thermalStrainXX: { label: "Thermal normal strain εxx", group: "Thermal strain", ...tensor("thermalStrain", "strain", 0) },
+  thermalStrainYY: { label: "Thermal normal strain εyy", group: "Thermal strain", ...tensor("thermalStrain", "strain", 1) },
+  thermalStrainZZ: { label: "Thermal normal strain εzz", group: "Thermal strain", ...tensor("thermalStrain", "strain", 2) },
+  thermalStrainXY: { label: "Thermal shear strain εxy (γxy / 2)", group: "Thermal strain", ...tensor("thermalStrain", "strain", 3) },
+  thermalStrainYZ: { label: "Thermal shear strain εyz (γyz / 2)", group: "Thermal strain", ...tensor("thermalStrain", "strain", 4) },
+  thermalStrainZX: { label: "Thermal shear strain εzx (γzx / 2)", group: "Thermal strain", ...tensor("thermalStrain", "strain", 5) },
   safetyFactor: {
     label: "Safety factor against yield",
-    kind: "ratio",
     group: "Safety factor",
-    field: "safetyFactor",
+    ...scalar("safetyFactor", "ratio"),
+    smallestRed: true,
+  },
+  // CalculiX's error estimate ERR, written as STR(%) (M21.7, ADR-303): an estimated stress error
+  // that CalculiX derives, by an empirical relationship of each element type's, from the spread of
+  // the principal stress largest in size between an element's integration points over its size;
+  // at a corner node the largest of its elements', at a mid-side node the mean of its corners', so
+  // not averaged (worker/clearfea_worker/results/fields.py).
+  stressError: {
+    label: "Error estimate",
+    kind: "fraction",
+    group: "Error estimate",
+    field: "stressError",
     components: 1,
     component: null,
-    smallestRed: true,
   },
   temperature: { label: "Temperature", kind: "temperature", group: "Temperature", field: "temperature", components: 1, component: null },
   // The heat flux q = -k grad T (M5.3): heat flows along it, from hot to cold.
-  heatFlux: { label: "Heat flux magnitude", kind: "heatFlux", group: "Heat flux", field: "heatFlux", components: 3, component: null },
-  heatFluxX: { label: "Heat flux qx", kind: "heatFlux", group: "Heat flux", field: "heatFlux", components: 3, component: 0 },
-  heatFluxY: { label: "Heat flux qy", kind: "heatFlux", group: "Heat flux", field: "heatFlux", components: 3, component: 1 },
-  heatFluxZ: { label: "Heat flux qz", kind: "heatFlux", group: "Heat flux", field: "heatFlux", components: 3, component: 2 },
+  heatFlux: { label: "Heat flux magnitude", group: "Heat flux", ...flux(null) },
+  heatFluxX: { label: "Heat flux qx", group: "Heat flux", ...flux(0) },
+  heatFluxY: { label: "Heat flux qy", group: "Heat flux", ...flux(1) },
+  heatFluxZ: { label: "Heat flux qz", group: "Heat flux", ...flux(2) },
   // A modal run's shape of one mode (M6.2, ADR-071), scaled to a largest displacement of 1; its
   // field is mode<N> for the mode shown (modeField), read through modeResults.
   modeShape: {
@@ -175,7 +257,7 @@ export const QUANTITIES: Record<Quantity, QuantityInfo> = {
 };
 
 /** Fields whose components depend on the axes they are taken in (M16.2): vectors and tensors. */
-const DIRECTED_FIELDS: readonly string[] = ["displacement", "stress", "strain", "heatFlux"];
+const DIRECTED_FIELDS: readonly string[] = ["displacement", "stress", "strain", "mechanicalStrain", "thermalStrain", "heatFlux"];
 
 /** True for a component of a vector or tensor (ux, σxy, qz), which another system's axes
  * change; magnitudes, von Mises and principal stresses are the same in every system. */
@@ -268,13 +350,40 @@ export function isModalRun(run: Pick<RunView, "spec">): boolean {
   return run.spec.analysis === "modal";
 }
 
+/** The quantities whose fields a structural run keeps since M21.7 (ADR-303). */
+const SINCE_M21_7: readonly Quantity[] = ["tresca", "maxShear", "equivalentStrain", "stressError"];
+
+/** The fields of the quantities of SINCE_M21_7 and of the strains of a static step with
+ * temperatures, which runs solved before M21.7 do not have. */
+export const FIELDS_SINCE_M21_7: readonly string[] = [
+  "tresca",
+  "maxShear",
+  "equivalentStrain",
+  "stressError",
+  "mechanicalStrain",
+  "thermalStrain",
+];
+
+/** True for the mechanical and thermal strain, which only a static step with temperatures has. */
+function temperatureStrain(quantity: Quantity): boolean {
+  const { group } = QUANTITIES[quantity];
+  return group === "Mechanical strain" || group === "Thermal strain";
+}
+
 /** The quantities a run has fields for, in menu order: the temperature and heat flux for a
  * thermal run (a thermal run solved before M5.3 has no heat flux; the view says so), and both
  * the structural and those for a thermal stress run (M5.4), without the heat flux when a formula
- * gave its temperatures (M21.14); the mode shape for a modal run (M6.2). */
+ * gave its temperatures (M21.14); the mode shape for a modal run (M6.2). The Tresca and maximum
+ * shear stress, the equivalent strain and the error estimate only for a run solved since M21.7,
+ * whose summary has the Tresca stress, and the mechanical and thermal strain only for such a run
+ * whose static step had temperatures (ADR-303). */
 export function runQuantities(run: Pick<RunView, "spec" | "result">): Quantity[] {
   if (isModalRun(run)) return ["modeShape"];
-  const all = (Object.keys(QUANTITIES) as Quantity[]).filter((q) => q !== "modeShape");
+  const kept = run.result?.tresca !== undefined;
+  const strains = kept && staticTemperatures(run.spec);
+  const all = (Object.keys(QUANTITIES) as Quantity[]).filter(
+    (q) => q !== "modeShape" && (kept || !SINCE_M21_7.includes(q)) && (strains || !temperatureStrain(q)),
+  );
   if (isThermalStressRun(run)) {
     return temperaturesByFormula(run.spec) ? all.filter((q) => q === "temperature" || !THERMAL_QUANTITIES.includes(q)) : all;
   }
@@ -313,6 +422,68 @@ export function runChoice<
   return quantity === choice.quantity && deformation === choice.deformation && mode === choice.mode
     ? choice
     : { ...choice, quantity, deformation, mode };
+}
+
+/** How far the largest nodal von Mises stress may be from the largest at the integration points
+ * before a run warns (SPEC 11.1), as a share of the latter. The worker decides it
+ * (worker/clearfea_worker/results/summary.py, POINT_DIFFERENCE_LIMIT) and the run keeps the
+ * verdict as `integrationPoints.warned`; this copy only words the warning. */
+export const POINT_DIFFERENCE_LIMIT = 0.1;
+
+/** A share as a signed percentage to one decimal: +5.4 %. */
+export function signedPercent(share: number): string {
+  const text = (100 * share).toFixed(1);
+  return `${share > 0 ? "+" : ""}${text === "-0.0" ? "0.0" : text} %`;
+}
+
+/**
+ * The warning of a run whose largest nodal von Mises stress differs from the largest at the
+ * integration points by more than POINT_DIFFERENCE_LIMIT (SPEC 11.1; M21.7, ADR-303), as the
+ * Run panel words it; null for a run that does not warn or was solved before M21.7.
+ */
+export function pointWarning(result: Pick<SolveResult, "integrationPoints"> | null | undefined): string | null {
+  const points = result?.integrationPoints;
+  if (points === undefined || !points.warned) return null;
+  const share = Math.abs(100 * points.difference).toFixed(1);
+  const side = points.difference > 0 ? "above" : "below";
+  return `The largest nodal von Mises stress is ${share} % ${side} the largest at the integration points, more than ${100 * POINT_DIFFERENCE_LIMIT} %. The nodal value is extrapolated from points inside the elements, so the two differ where the stress changes steeply: at a concentration, but also where it changes evenly through a few elements, as in bending through a thin wall, where the nodal value is the better one. Refine the mesh where the stress peaks (for a swept body, more elements through the thickness) and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.`;
+}
+
+/**
+ * What a contour of `quantity` says about the stresses at the integration points of the run
+ * (SPEC 11.1; M21.7, ADR-303): the largest over the model there beside the largest at the nodes,
+ * and, for von Mises, a warning when the two differ by more than POINT_DIFFERENCE_LIMIT. `shown`
+ * writes a value in SI in the contour's unit. Nothing for another quantity, or for a run solved
+ * before M21.7. The legend and the report's figures show these lines.
+ */
+export function pointNotes(
+  quantity: Quantity,
+  result: Pick<SolveResult, "integrationPoints" | "vonMises" | "tresca"> | null | undefined,
+  shown: (value: number) => string,
+): string[] {
+  const points = result?.integrationPoints;
+  if (points === undefined) return [];
+  const both = (atPoints: number, atNodes: number | undefined, share = 1) =>
+    atNodes === undefined
+      ? `Largest in the model: ${shown(share * atPoints)} at the integration points`
+      : `Largest in the model: ${shown(share * atPoints)} at the integration points, ${shown(share * atNodes)} at the nodes`;
+  switch (quantity) {
+    case "vonMises": {
+      const note = `${both(points.vonMises.value, result?.vonMises?.max.value)} (${signedPercent(points.difference)})`;
+      const limit = 100 * POINT_DIFFERENCE_LIMIT;
+      return points.warned ? [note, `Warning: more than ${limit} % apart; refine the mesh where the stress peaks`] : [note];
+    }
+    case "tresca":
+      return [both(points.tresca.value, result?.tresca?.max.value)];
+    case "maxShear":
+      return [both(points.tresca.value, result?.tresca?.max.value, 0.5)];
+    case "principal1":
+      return [`Largest in the model: ${shown(points.principal1.value)} at the integration points`];
+    case "principal3":
+      return [`Smallest in the model: ${shown(points.principal3.value)} at the integration points`];
+    default:
+      return [];
+  }
 }
 
 /** The fields.bin field of a modal run holding the shape of a mode, counted from 1 (M6.2). */

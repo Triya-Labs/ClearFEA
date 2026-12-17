@@ -30,6 +30,14 @@
                                 INCREMENT     1
 
 
+ stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set B1 and time  0.2000000E+01
+
+         1   1 -4.455983E+08 -4.455983E+08 -4.455983E+08  0.000000E+00  0.000000E+00  0.000000E+00
+
+ stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set B2 and time  0.2000000E+01
+
+         2   1 -2.409344E+08 -2.409344E+08  0.000000E+00  0.000000E+00  0.000000E+00  0.000000E+00
+
  forces (fx,fy,fz) for set RALL and time  0.2000000E+01
 
          1  7.426639E+03  7.426639E+03 -7.426639E+03

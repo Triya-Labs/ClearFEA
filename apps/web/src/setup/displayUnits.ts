@@ -38,8 +38,9 @@ export const MODAL_KINDS: readonly DisplayKind[] = ["frequency"];
 /** The unit picked for a kind; a kind left out follows the unit system. */
 export type DisplayUnitChoice = Partial<Record<DisplayKind, string>>;
 
-/** The units result figures are shown in, one per kind, plus `ratio` for the safety factor. */
-export type ResultUnits = Readonly<Record<DisplayKind | "ratio", string>>;
+/** The units result figures are shown in, one per kind, plus `ratio` for the safety factor and
+ * `fraction` for the error estimate (M21.7), which follow the unit system. */
+export type ResultUnits = Readonly<Record<DisplayKind | "ratio" | "fraction", string>>;
 
 /** The units of a kind in units.json, in table order. */
 export function unitsOf(kind: DisplayKind): string[] {
@@ -60,6 +61,7 @@ export function resultUnits(system: string, choice: DisplayUnitChoice): ResultUn
     heatFlow: unit("heatFlow"),
     frequency: unit("frequency"),
     ratio: systemUnit(system, "ratio"),
+    fraction: systemUnit(system, "fraction"),
   };
 }
 
