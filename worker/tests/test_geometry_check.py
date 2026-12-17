@@ -293,13 +293,21 @@ def test_a_clean_model_finds_nothing_and_blocks_nothing(
 def test_a_self_intersecting_body_is_an_invalid_shape_and_blocks(
     imported: dict[str, dict[str, Any]],
 ) -> None:
+    """The kernel's self-intersection check names the three faces in the plane z = 10; the
+    reading of folds (M20.51, ADR-295) names, besides, the two pairs of them that lie on each
+    other and the edges along which they do."""
     topology = imported["self-intersecting"]
     invalid = row(topology, "invalid_shape")
-    assert (invalid["severity"], invalid["count"], invalid["blocks"]) == ("error", 1, True)
-    (item,) = invalid["items"]
+    assert (invalid["severity"], invalid["count"], invalid["blocks"]) == ("error", 3, True)
+    item, *folds = invalid["items"]
     assert item["bodies"] == [1]
     assert item["faces"] == [6, 7, 8]
     assert "intersects itself" in item["text"]
+    assert [(f["bodies"], f["faces"], f["edges"]) for f in folds] == [
+        ([1], [6, 7], [13, 14, 15, 16]),
+        ([1], [7, 8], [17, 18, 19, 20]),
+    ]
+    assert all(f["text"].startswith("Body 1 folds back on itself: faces ") for f in folds)
     assert topology["check"]["blocked"] is True
 
 
