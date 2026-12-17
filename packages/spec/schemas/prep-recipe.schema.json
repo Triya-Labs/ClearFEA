@@ -314,7 +314,7 @@
       }
     },
     "PrepStepOutcome": {
-      "description": "What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres.",
+      "description": "What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres. bodyVolumes: for defeature, each body the step changed and its volume before and after (M20.53, ADR-298).",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "status", "message", "before", "after", "removed", "volumeBefore", "volumeAfter"],
@@ -338,11 +338,26 @@
         },
         "removedFeatures": { "type": "integer", "minimum": 0 },
         "keptFeatures": { "type": "integer", "minimum": 0 },
-        "deviation": { "type": "number", "minimum": 0 }
+        "deviation": { "type": "number", "minimum": 0 },
+        "bodyVolumes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PrepBodyVolume" }
+        }
+      }
+    },
+    "PrepBodyVolume": {
+      "description": "A body a defeature step changed (M20.53, ADR-298): its tag in the model before the step, which a defeature keeps, and its volume before and after the step in cubic metres, as the engine's kernel measures it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["body", "volumeBefore", "volumeAfter"],
+      "properties": {
+        "body": { "type": "integer", "minimum": 1 },
+        "volumeBefore": { "type": "number", "minimum": 0 },
+        "volumeAfter": { "type": "number", "minimum": 0 }
       }
     },
     "PrepFeature": {
-      "description": "A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason.",
+      "description": "A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason. body and volumeChange: for a feature of a defeature step, the body it is on, by its tag in the model before the step, and how much removing it changed that body's volume, in cubic metres (more than 0 where the body grew, as when a hole is filled; 0 for a feature kept); the changes of a body's features add up to its own (M20.53, ADR-298).",
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "size", "faces", "edges", "status", "reason"],
@@ -352,7 +367,9 @@
         "faces": { "type": "array", "items": { "type": "integer" } },
         "edges": { "type": "array", "items": { "type": "integer" } },
         "status": { "enum": ["removed", "kept"] },
-        "reason": { "type": "string" }
+        "reason": { "type": "string" },
+        "body": { "type": "integer", "minimum": 1 },
+        "volumeChange": { "type": "number" }
       }
     },
     "PrepareResult": {
