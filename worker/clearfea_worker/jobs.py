@@ -17,9 +17,10 @@ from .spec.jobs_schema import FailureCategory
 if TYPE_CHECKING:
     from .api import ApiClient
     from .deck.loads.tie import Tie
+    from .meshing.volume import VolumeMesh
     from .prep.preparing import Imprint
     from .spec.prep_recipe_schema import PrepareSource
-    from .spec.simulation_schema import BondNodes
+    from .spec.simulation_schema import BondNodes, SimulationSpec
 
 
 class JobFailure(Exception):
@@ -613,6 +614,19 @@ def chosen_side_notes(tied: list["Tie"]) -> list[str]:
     ]
 
 
+def hourglass_notes(spec: "SimulationSpec", mesh: "VolumeMesh") -> list[str]:
+    """A line of the run's log for each Warning the deck writes about 20-node hexahedra with
+    reduced integration held or loaded on edges (ADR-214, M21.3, ADR-296): the deck's comment
+    alone reaches no one, and a line load on a body one element across in two directions can
+    solve to displacements of no meaning. The report lists them (its Warnings section)."""
+    from .deck.elements import full_integration, hourglass_warnings
+
+    return [
+        f"[ClearFEA] Warning: {warning}\n"
+        for warning in hourglass_warnings(spec, mesh, full_integration(spec))
+    ]
+
+
 def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     """Solves a run: deck from the frozen spec and the mesh, CalculiX, results (M1.8), and the
     viewer's surface and field files (M1.9) and the fields at every node for cut planes (M3.4)."""
@@ -652,6 +666,8 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         # M20.8a).
         raise JobFailure("platform_fault", "unsupported_elements", str(error)) from None
     bonds = bond_nodes(tied)
+    for note in hourglass_notes(params.spec, mesh):
+        context.log(note)
     for note in chosen_side_notes(tied):
         context.log(note)
     for bond in bonds:

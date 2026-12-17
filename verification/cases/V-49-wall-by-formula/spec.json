@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "aluminium" }],
+  "materials": [
+    {
+      "id": "aluminium",
+      "name": "Aluminium (case value)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 70, "unit": "GPa" },
+      "poissonsRatio": 0
+    }
+  ],
+  "supports": [{ "id": "base", "type": "fixed", "name": "Base", "faces": ["base"] }],
+  "loads": [
+    {
+      "id": "water",
+      "type": "pressure_formula",
+      "name": "Water",
+      "faces": ["wet"],
+      "formula": {
+        "expression": "max(0, 0.0980665 * (40 - z))",
+        "lengthUnit": "cm",
+        "unit": "kPa"
+      }
+    }
+  ],
+  "mesh": { "size": { "value": 10, "unit": "mm" } }
+}

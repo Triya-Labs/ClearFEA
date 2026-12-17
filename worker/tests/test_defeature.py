@@ -137,6 +137,19 @@ def pinned(o: Any) -> None:
     o.addCylinder(30, 20, -10, 0, 0, 30, 4)
 
 
+def flanged(o: Any) -> None:
+    # A 40 x 40 x 10 mm flange with a 20 mm bore at its centre and a 4 mm bolt hole beside it, and
+    # apart from it the 40 x 20 x 10 mm block with its 4 mm hole (M20.53): holes up to 25 mm take
+    # the bore with the bolt holes, the flange's volume up by a quarter, the block's by 1.6 %.
+    flange = o.addBox(0, 0, 0, 40, 40, 10)
+    bore = o.addCylinder(20, 20, -1, 0, 0, 12, 10)
+    bolt = o.addCylinder(5, 5, -1, 0, 0, 12, 2)
+    o.cut([(3, flange)], [(3, bore), (3, bolt)])
+    block = o.addBox(60, 0, 0, 40, 20, 10)
+    hole = o.addCylinder(90, 10, -1, 0, 0, 12, 2)
+    o.cut([(3, block)], [(3, hole)])
+
+
 def stepped(o: Any) -> None:
     # A 100 x 50 x 50 mm block and a 100 x 10 x 49.88 mm one beside it: a strip face 0.12 mm wide
     # and 100 mm long between their tops, 0.095 % of the model's size.
@@ -171,6 +184,7 @@ def imported(folder: Path) -> dict[str, Any]:
         "two-blocks": _write(folder / "two-blocks.step", two_blocks),
         "pinned": _write(folder / "pinned.step", pinned),
         "stepped": _write(folder / "stepped.step", stepped),
+        "flanged": _write(folder / "flanged.step", flanged),
     }
     found: dict[str, Any] = {}
     for name, step in files.items():
@@ -211,6 +225,7 @@ def cases(imported: dict[str, Any]) -> dict[str, tuple[str, list[dict[str, Any]]
         "defeature-split": ("holed", [hole, split_at(filled)], False),
         "pinned": ("pinned", [feature("holes", 10 * MM)], True),
         "under-limit": ("stepped", [merge(0.125 * MM)], False),
+        "flanged": ("flanged", [feature("holes", 25 * MM)], True),
     }
 
 
@@ -501,3 +516,63 @@ def test_a_trimmed_surface_given_its_basis_keeps_its_edges_curves() -> None:
             assert BRep_Tool.CurveOnSurface_s(K.as_edge(edge), face, 0.0, 0.0) is not None
         assert BRepCheck_Analyzer(face).IsValid()
         assert area(face) == pytest.approx(before, rel=1e-12)
+
+
+def test_a_defeature_states_each_body_s_volume_and_each_feature_s_part_of_it(
+    prepared: dict[str, dict[str, Any]], imported: dict[str, Any]
+) -> None:
+    # M20.53 (ADR-298): the preview says by how much each body changes, so that a flange's bore
+    # taken with its bolt holes is marked before it is applied. Closed form: the flange is
+    # 40 x 40 x 10 mm less a 20 mm and a 4 mm hole, the block 40 x 20 x 10 mm less a 4 mm hole.
+    step = outcome(prepared, "flanged")
+    assert step["status"] == "applied" and step["removedFeatures"] == 3
+
+    def hole(diameter: float) -> float:
+        return math.pi * (diameter / 2) ** 2 * 10 * MM3
+
+    flange, block = 40 * 40 * 10 * MM3, 40 * 20 * 10 * MM3
+    flange_before, block_before = flange - hole(20) - hole(4), block - hole(4)
+    tags = {round(b["volume"] / MM3): b["tag"] for b in imported["flanged"][1]["bodies"]}
+    flange_tag, block_tag = tags[round(flange_before / MM3)], tags[round(block_before / MM3)]
+    volumes = {b["body"]: b for b in step["bodyVolumes"]}
+    assert set(volumes) == {flange_tag, block_tag}
+    assert volumes[flange_tag]["volumeBefore"] == pytest.approx(flange_before, rel=1e-9)
+    assert volumes[flange_tag]["volumeAfter"] == pytest.approx(flange, rel=1e-9)
+    assert volumes[block_tag]["volumeBefore"] == pytest.approx(block_before, rel=1e-9)
+    assert volumes[block_tag]["volumeAfter"] == pytest.approx(block, rel=1e-9)
+    # The bodies' volumes are the model's.
+    assert sum(b["volumeBefore"] for b in volumes.values()) == pytest.approx(
+        step["volumeBefore"], rel=1e-9
+    )
+    assert sum(b["volumeAfter"] for b in volumes.values()) == pytest.approx(
+        step["volumeAfter"], rel=1e-9
+    )
+    # Each feature names its body and what removing it changed that body by, and a body's
+    # features add up to its change.
+    by_size = {(f["body"], round(f["size"] / MM)): f["volumeChange"] for f in step["features"]}
+    assert by_size == {
+        (flange_tag, 20): pytest.approx(hole(20), rel=1e-6),
+        (flange_tag, 4): pytest.approx(hole(4), rel=1e-6),
+        (block_tag, 4): pytest.approx(hole(4), rel=1e-6),
+    }
+    for tag, body in volumes.items():
+        changes = [f["volumeChange"] for f in step["features"] if f["body"] == tag]
+        assert sum(changes) == pytest.approx(body["volumeAfter"] - body["volumeBefore"], rel=1e-9)
+    # The bore alone changes the flange by about a quarter: the web marks it (over 5 %); the bolt
+    # hole and the block's hole stay well under.
+    assert hole(20) / volumes[flange_tag]["volumeBefore"] == pytest.approx(0.2467, abs=1e-4)
+    assert hole(4) / volumes[block_tag]["volumeBefore"] < 0.02
+
+
+def test_only_a_defeature_measures_its_bodies(prepared: dict[str, dict[str, Any]]) -> None:
+    # Merge faces changes no volume; it names no body and no change, and neither does a step of a
+    # feature kept: a kept feature changed nothing.
+    merged = outcome(prepared, "merge")
+    assert "bodyVolumes" not in merged
+    assert all("body" not in f and "volumeChange" not in f for f in merged["features"])
+    kept = outcome(prepared, "kept")
+    [first, second] = kept["features"]
+    assert first["status"] == "kept" and first["volumeChange"] == 0.0
+    assert second["volumeChange"] == pytest.approx(
+        kept["volumeAfter"] - kept["volumeBefore"], rel=1e-9
+    )

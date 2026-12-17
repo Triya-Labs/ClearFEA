@@ -112,11 +112,17 @@ def ledger_outcome(api: Client, outcomes: list[Outcome]) -> Outcome:
 
 
 def balance_rows(
-    outcome: Outcome, spec: dict[str, Any], surface: Surface, run: dict[str, Any]
+    outcome: Outcome,
+    spec: dict[str, Any],
+    surface: Surface,
+    run: dict[str, Any],
+    topology: dict[str, Any] | None = None,
 ) -> None:
     """The force balance rows of a structural run: reactions against the applied load from
-    the case's own integration, and the run's own balance check."""
-    load, gross = applied_load(spec, surface)
+    the case's own integration, and the run's own balance check. ``topology`` gives a line
+    load's edge lengths (M21.3)."""
+    lengths = {e["tag"]: e["length"] for e in (topology or {}).get("edges") or []}
+    load, gross = applied_load(spec, surface, lengths)
     forces = [r["force"] for r in run["result"]["reactions"]]
     total = [sum(f[i] for f in forces) for i in range(3)]
     check = run["result"].get("balance")
@@ -443,7 +449,7 @@ def run_case(
     if spec["analysis"] in ("steady_thermal", "thermal_stress") and not by_formula:
         heat_balance_rows(outcome, spec, surface, run)
     if spec["analysis"] in ("linear_static", "thermal_stress"):
-        balance_rows(outcome, spec, surface, run)
+        balance_rows(outcome, spec, surface, run, topology)
     if spec["analysis"] == "modal":
         found = len(run["result"].get("frequencies", []))
         outcome.rows.append(

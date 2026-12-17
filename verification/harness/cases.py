@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from clearfea_worker.deck.formula import read as formula_reader
 from clearfea_worker.units import to_si
 
 from .binfiles import Surface
@@ -760,6 +761,20 @@ def _wet_integral(a: Any, b: Any, c: Any, head: Any) -> tuple[float, float]:
     return integral, area
 
 
+def _pressure_of(formula: dict[str, Any]) -> Any:
+    """A pressure by formula's pressure (Pa) at a position (m): its formula read by the worker's
+    reader (the deck generator's, held to packages/spec/fixtures/formulas.json), evaluated in its
+    own length unit and converted from its pressure unit here."""
+    read = formula_reader(formula["expression"])
+    length, unit = formula["lengthUnit"], formula["unit"]
+    per = to_si(1.0, length, "length")
+
+    def pressure(x: Any) -> float:
+        return to_si(read(x[0] / per, x[1] / per, x[2] / per), unit, "pressure")
+
+    return pressure
+
+
 def local_to_global(spec: dict[str, Any], item: dict[str, Any], v: list[float]) -> list[float]:
     """Components ``v`` of a force, remote load or gravity in global axes: unchanged without a
     coordinate system, else along the system's axes (M16.1, ADR-138): x along its xDirection,
@@ -791,20 +806,109 @@ def _system_axes(
     return (x[0], x[1], x[2]), (y[0], y[1], y[2]), (z[0], z[1], z[2])
 
 
-def applied_load(spec: dict[str, Any], surface: Surface) -> tuple[list[float], float]:
+#: A pressure by formula is integrated over each surface triangle with each of its sides first
+#: cut into FORMULA_PARTS, then each part cut in four again, at most FORMULA_DEPTH times, while
+#: the pressure at its quarters' side midpoints is more than FORMULA_AGREE of the largest
+#: pressure off the quadratic through its corners and side midpoints.
+FORMULA_PARTS = 8
+FORMULA_DEPTH = 6
+FORMULA_AGREE = 1e-6
+
+#: A part's six points as barycentric coordinates: its corners p, q, r, then the midpoints of
+#: p q, q r and r p; and its four quarters as indices into them.
+_POINTS = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)] + [
+    (0.5, 0.5, 0.0),
+    (0.0, 0.5, 0.5),
+    (0.5, 0.0, 0.5),
+]
+_QUARTERS = [(0, 3, 5), (3, 1, 4), (5, 4, 2), (4, 5, 3)]
+
+
+def _quadratic(values: list[float], at: tuple[float, ...]) -> float:
+    """The quadratic through a part's six values (corners, then side midpoints), at a point
+    given by its barycentric coordinates."""
+    f0, f1, f2, f01, f12, f20 = values
+    a, b, c = at
+    corners = f0 * a * (2 * a - 1) + f1 * b * (2 * b - 1) + f2 * c * (2 * c - 1)
+    return corners + 4 * (f01 * a * b + f12 * b * c + f20 * c * a)
+
+
+def _formula_integral(a: Any, b: Any, c: Any, pressure: Any) -> float:
+    """Integral of ``pressure`` (Pa, of a position in m) over the flat triangle a b c by the rule
+    of the sides' midpoints (exact for a quadratic pressure) on parts of it. Equal parts first;
+    then a part whose pressure is not the quadratic through its corners and side midpoints is
+    cut in four, so a kink such as max(0, ...) is followed to 1/512 of the triangle's sides.
+    The corners are among the points looked at, so a straight kink cannot pass between them
+    unseen. Its own rule, not the deck generator's."""
+    normal = _cross([b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)])
+    area = math.sqrt(sum(x * x for x in normal)) / 2
+
+    def value(u: float, v: float) -> float:
+        return pressure([a[i] + u * (b[i] - a[i]) + v * (c[i] - a[i]) for i in range(3)])
+
+    def mid(p: tuple[float, ...], q: tuple[float, ...]) -> tuple[float, ...]:
+        return tuple((x + y) / 2 for x, y in zip(p, q, strict=True))
+
+    n = FORMULA_PARTS
+    work: list[tuple[list[tuple[float, ...]], list[float], int]] = []
+    for i in range(n):
+        for j in range(n - i):
+            corners = [(i / n, j / n), ((i + 1) / n, j / n), (i / n, (j + 1) / n)]
+            pieces = [corners]
+            if i + j < n - 1:
+                pieces.append([corners[1], ((i + 1) / n, (j + 1) / n), corners[2]])
+            for p, q, r in pieces:
+                points = [p, q, r, mid(p, q), mid(q, r), mid(r, p)]
+                work.append((points, [value(*x) for x in points], 0))
+    largest = max(abs(f) for _, values, _ in work for f in values)
+    total = 0.0
+    while work:
+        points, values, depth = work.pop()
+        quarters: list[tuple[list[tuple[float, ...]], list[float]]] = []
+        off = 0.0
+        found: dict[tuple[int, int], float] = {}
+        for corners in _QUARTERS:
+            sides = []
+            for k in range(3):
+                ends = (corners[k], corners[(k + 1) % 3])
+                key = (min(ends), max(ends))
+                if key not in found:
+                    found[key] = value(*mid(points[ends[0]], points[ends[1]]))
+                    expected = _quadratic(values, mid(_POINTS[ends[0]], _POINTS[ends[1]]))
+                    off = max(off, abs(found[key] - expected))
+                sides.append(key)
+            quarter = [points[k] for k in corners]
+            quarter += [mid(quarter[k], quarter[(k + 1) % 3]) for k in range(3)]
+            quarters.append((quarter, [values[k] for k in corners] + [found[s] for s in sides]))
+        if depth == FORMULA_DEPTH or off <= FORMULA_AGREE * largest:
+            total += sum(sum(v[3:]) / 3 for _, v in quarters) / 4 * 4.0**-depth
+        else:
+            work.extend((q, v, depth + 1) for q, v in quarters)
+    return total * area / (n * n)
+
+
+def applied_load(
+    spec: dict[str, Any], surface: Surface, edge_lengths: dict[int, float] | None = None
+) -> tuple[list[float], float]:
     """Total applied force of the spec on the run's surface, and the sum of the loads' sizes.
 
     A positive pressure pushes into the body (ADR-026), against the outward normal, which
     surface.bin's triangles follow. A force adds its components, and so does a remote load's
-    force (its moment adds no force). A hydrostatic pressure, rho g . (x - s) below the free
-    surface through s and nothing above it, also pushes into the body; it is integrated
-    exactly over each triangle's wet part. Gravity and a centrifugal load act on the volume the
-    surface encloses, with the density of the (single) material. A temperature change adds
-    nothing.
+    force (its moment adds no force) and a bearing load's (M21.3, ADR-296: the force the deck
+    spreads as p0 cos θ over its faces, at right angles to their axis). A hydrostatic pressure,
+    rho g . (x - s) below the free surface through s and nothing above it, also pushes into the
+    body; it is integrated exactly over each triangle's wet part. A pressure by formula (M21.3)
+    pushes into the body too, integrated over each triangle (_formula_integral) with the
+    formula read by the worker's reader, whose grammar packages/spec/fixtures/formulas.json
+    holds. A line load (M21.3) adds its force per length times the length of its edges as
+    topology.json gives it (``edge_lengths``, tag -> m), the CAD edges' own length, not the
+    mesh's. Gravity and a centrifugal load act on the volume the surface encloses, with the
+    density of the (single) material. A temperature change adds nothing.
     Values in newtons.
     """
     magnitude: dict[int, float] = {}
     fluids: list[tuple[set[int], float, list[float], list[float]]] = []
+    formulas: list[tuple[set[int], Any]] = []
     total, gross = [0.0, 0.0, 0.0], 0.0
     gravity = [0.0, 0.0, 0.0]
     spins = []
@@ -813,8 +917,8 @@ def applied_load(spec: dict[str, Any], surface: Surface) -> tuple[list[float], f
             value = to_si(load["magnitude"]["value"], load["magnitude"]["unit"], "pressure")
             for tag in load["faces"]:
                 magnitude[tag] = magnitude.get(tag, 0.0) + value
-        elif load["type"] in ("force", "remote"):
-            given = load if load["type"] == "force" else load["force"]
+        elif load["type"] in ("force", "remote", "bearing"):
+            given = load if load["type"] in ("force", "bearing") else load["force"]
             f = local_to_global(
                 spec, load, [to_si(given[a]["value"], given[a]["unit"], "force") for a in "xyz"]
             )
@@ -832,6 +936,17 @@ def applied_load(spec: dict[str, Any], surface: Surface) -> tuple[list[float], f
                 for a in "xyz"
             ]
             fluids.append((set(load["faces"]), rho, g, s))
+        elif load["type"] == "pressure_formula":
+            formulas.append((set(load["faces"]), _pressure_of(load["formula"])))
+        elif load["type"] == "line":
+            if edge_lengths is None:
+                raise CaseError("A line load's balance needs the geometry's edge lengths.")
+            entered = [to_si(load[a]["value"], load[a]["unit"], "forcePerLength") for a in "xyz"]
+            q = local_to_global(spec, load, entered)
+            length = sum(edge_lengths[tag] for tag in load["edges"])
+            for i in range(3):
+                total[i] += q[i] * length
+            gross += math.sqrt(sum(x * x for x in q)) * length
         elif load["type"] == "gravity":
             entered = [to_si(load[a]["value"], load[a]["unit"], "acceleration") for a in "xyz"]
             g = local_to_global(spec, load, entered)
@@ -862,6 +977,16 @@ def applied_load(spec: dict[str, Any], surface: Surface) -> tuple[list[float], f
             for i in range(3):
                 total[i] -= rho * integral * n2[i] / size
             gross += rho * integral
+    for faces, pressure in formulas:
+        for tag, a, b, c in _triangles(surface):
+            if tag not in faces:
+                continue
+            n2 = _cross([b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)])
+            size = math.sqrt(sum(x * x for x in n2))
+            integral = _formula_integral(a, b, c, pressure)
+            for i in range(3):
+                total[i] -= integral * n2[i] / size
+            gross += abs(_formula_integral(a, b, c, lambda x, p=pressure: abs(p(x))))
     if any(gravity) or spins:
         densities = {
             json.dumps(m.get("density"), sort_keys=True)

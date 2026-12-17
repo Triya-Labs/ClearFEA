@@ -371,6 +371,8 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
       result: expect.objectContaining({ bodies: 3, faces: 18, edges: 36 }),
       imported: { bodies: 2, faces: 12, edges: 0 },
       before: expect.objectContaining({ id: "p1", number: 1 }),
+      // What each body is called, for the volume each changed (M20.53).
+      labels: props.labels,
     });
     expect(within(made).getByRole("button", { name: "Go back to Preparation 1 · As imported" })).toBeTruthy();
   });

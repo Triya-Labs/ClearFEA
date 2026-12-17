@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [
+    { "tag": 1, "material": "aluminium" },
+    { "tag": 2, "material": "aluminium" }
+  ],
+  "materials": [
+    {
+      "id": "aluminium",
+      "name": "Aluminium (case value)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 70, "unit": "GPa" },
+      "poissonsRatio": 0
+    }
+  ],
+  "supports": [
+    { "id": "upper-held", "type": "fixed", "name": "Upper lug's end", "faces": ["upper-end"] },
+    { "id": "lower-held", "type": "fixed", "name": "Lower lug's end", "faces": ["lower-end"] }
+  ],
+  "loads": [
+    {
+      "id": "pin",
+      "type": "bearing",
+      "name": "Pin",
+      "faces": ["upper-hole", "lower-hole"],
+      "x": { "value": -1, "unit": "kN" },
+      "y": { "value": 0, "unit": "lbf" },
+      "z": { "value": 0, "unit": "N" }
+    }
+  ],
+  "mesh": { "size": { "value": 4, "unit": "mm" } }
+}

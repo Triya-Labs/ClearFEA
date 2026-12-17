@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "kinds": {
     "length": {
       "description": "Lengths and coordinates.",
@@ -106,6 +106,32 @@
         "kip·in": {
           "factor": 112.9848290276167,
           "definition": "1000 lbf·in = 112.9848290276167 N·m exactly"
+        }
+      }
+    },
+    "forcePerLength": {
+      "description": "Force per unit length of a line load along edges (M21.3, ADR-296).",
+      "si": "N/m",
+      "units": {
+        "N/m": {
+          "factor": 1,
+          "definition": "SI derived unit, kg s^-2"
+        },
+        "N/mm": {
+          "factor": 1000,
+          "definition": "1 N/mm = 1e3 N/m exactly"
+        },
+        "kN/m": {
+          "factor": 1000,
+          "definition": "1 kN/m = 1e3 N/m exactly"
+        },
+        "lbf/in": {
+          "factor": 175.1268352464764,
+          "definition": "4.4482216152605 N / 0.0254 m = 175.12683524647638... N/m (nearest double)"
+        },
+        "lbf/ft": {
+          "factor": 14.593902937206364,
+          "definition": "4.4482216152605 N / 0.3048 m = 14.593902937206364... N/m (nearest double)"
         }
       }
     },
@@ -516,6 +542,7 @@
         "area": "mm²",
         "force": "N",
         "moment": "N·mm",
+        "forcePerLength": "N/mm",
         "pressure": "MPa",
         "density": "kg/m³",
         "mass": "kg",
@@ -543,6 +570,7 @@
         "area": "m²",
         "force": "N",
         "moment": "N·m",
+        "forcePerLength": "N/m",
         "pressure": "Pa",
         "density": "kg/m³",
         "mass": "kg",
@@ -570,6 +598,7 @@
         "area": "in²",
         "force": "lbf",
         "moment": "lbf·in",
+        "forcePerLength": "lbf/in",
         "pressure": "psi",
         "density": "lb/in³",
         "mass": "lb",

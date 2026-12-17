@@ -1,0 +1,59 @@
+** ClearFEA solver input, deck format 5. Generated from the simulation's
+** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).
+** Geometry 00000000-0000-4000-8000-000000000001
+*HEADING
+ClearFEA linear static analysis
+** 5 nodes, 2 C3D4 elements
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 0.01, 0.0, 0.0
+3, 0.0, 0.01, 0.0
+4, 0.0, 0.0, 0.01
+5, 0.01, 0.01, 0.01
+** Body 1
+*ELEMENT, TYPE=C3D4, ELSET=B1
+1, 1, 2, 3, 4
+2, 2, 3, 4, 5
+** Fixed support fixed-1 "Fixed support 1", faces 1
+*NSET, NSET=S1
+1, 3, 4
+*NSET, NSET=RALL
+1, 3, 4
+** Material steel "Structural steel"
+*MATERIAL, NAME=M1
+*ELASTIC
+200000000000.0, 0.3
+*SOLID SECTION, ELSET=B1, MATERIAL=M1
+** Pressure pressure-1 "Pressure 1", faces 2, 3: 10.0 bar = 1000000.0 Pa
+** Pressure by formula formula-1 "Water by formula", faces 2, 3: p(x, y, z) = max(0,
+** 9.80665*(6 - y)) + 0.5*x (kPa, x, y and z in mm, global axes), on the undeformed faces,
+** positive towards the body, written as nodal loads
+*STEP
+*STATIC, SOLVER=PASTIX
+*BOUNDARY
+S1, 1, 3
+*DLOAD
+1, P1, 1000000.0
+2, P2, 1000000.0
+2, P4, 1000000.0
+*CLOAD
+1, 3, 0.6033383169546556
+2, 1, -0.9555232199973704
+2, 2, 0.3345096183034759
+2, 3, 0.2896000976466794
+3, 1, -0.09584761000088217
+3, 2, -0.09584761000088217
+3, 3, 0.3636655097831098
+4, 1, -0.6241830858170897
+4, 2, 0.6241830858170897
+4, 3, -0.6241830858170897
+5, 1, -0.4253603262870538
+5, 2, 0.193903365502992
+5, 3, -0.193903365502992
+*NODE FILE
+U
+*EL FILE
+S, E
+*NODE PRINT, NSET=RALL, GLOBAL=YES
+RF
+*END STEP

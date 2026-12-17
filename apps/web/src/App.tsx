@@ -87,6 +87,7 @@ import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
 import { bondRows, coarserWarning, followingTwice, lastRunBonds, pinkFace, unmatchedWarning } from "./setup/bonds";
+import { hourglassWarnings } from "./setup/hourglass";
 import { bodiesWithoutProximity, thinWallWarning } from "./setup/thinWalls";
 import { useRedetect } from "./setup/useRedetect";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
@@ -1319,6 +1320,12 @@ function Workbench({
         setFilter(edges.length > 0 && support.faces.length === 0 ? "edges" : "faces");
       }
     }
+    // A line load shows its edges and picks edges (M21.3, ADR-296).
+    const lineLoad = spec.loads.find((l) => l.id === id);
+    if (lineLoad?.type === "line") {
+      setEdgeSelection(new Set(lineLoad.edges));
+      setFilter("edges");
+    }
     else if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
     const faces = facesOf(spec, id);
     if (faces !== null) setSelection(new Set(faces));
@@ -1483,19 +1490,25 @@ function Workbench({
     openItem(added.id, added.spec);
   }
 
-  /** Adds an item to a group; a new support, pressure or force takes the faces selected in the viewer. */
+  /**
+   * Adds an item to a group; a new support, pressure or force takes the faces selected in the
+   * viewer, a line load the edges (M21.3), a pressure by formula the project's units.
+   */
   function add(group: Group, type?: SupportType | LoadType) {
     if (readOnly) return setPrompt("edit");
     if (spec === null) return;
     const faces = [...selection].sort((a, b) => a - b);
+    const edges = [...edgeSelection].sort((a, b) => a - b);
+    const units = { length: systemUnit(unitSystem, "length"), pressure: systemUnit(unitSystem, "pressure") };
     const added =
       group === "materials"
         ? addMaterial(spec)
         : group === "supports"
           ? addSupport(spec, (type ?? "fixed") as SupportType, faces)
-          : addLoad(spec, (type ?? "pressure") as LoadType, faces);
+          : addLoad(spec, (type ?? "pressure") as LoadType, faces, edges, units);
     edit(added.spec);
     openItem(added.id, added.spec);
+    if (group === "loads" && type === "line") setFilter("edges");
   }
 
   async function start() {
@@ -1674,6 +1687,7 @@ function Workbench({
             : {
                 result: step.result,
                 imported: step.imported,
+                labels: step.labels,
                 before: before === null ? null : preparationName(preparations.find((p) => p.id === before.id) ?? before),
                 onGoBack: async () => {
                   const answer = before === null ? null : await makeCurrent(geometryId, before.id);
@@ -2319,7 +2333,16 @@ function Workbench({
     const load = spec.loads.find((l) => l.id === selected);
     if (load) {
       return (
-        <LoadPanel key={selected} spec={spec} load={load} status={status} selection={selection} onChange={change} />
+        <LoadPanel
+          key={selected}
+          spec={spec}
+          load={load}
+          status={status}
+          selection={selection}
+          edgeSelection={edgeSelection}
+          edgesAvailable={setup.kind === "open" && setup.topology.edges !== undefined}
+          onChange={change}
+        />
       );
     }
     return null;
@@ -2647,13 +2670,21 @@ function Workbench({
 
   /**
    * Warnings about the mesh the next run would use, which stop nothing (M20.29, ADR-254): its
-   * bodies meshed without proximity capture (M20.25), whose thin walls may have one element across.
-   * Only for the mesh a run would be made on now: ready, and made with the settings as they are.
+   * bodies meshed without proximity capture (M20.25), whose thin walls may have one element across,
+   * and each line load on edges of a body of 20-node hexahedra with reduced integration (M21.3,
+   * ADR-296), whose cures are the mesh's settings. Only for the mesh a run would be made on now:
+   * ready, and made with the settings as they are.
    */
   function meshRunWarnings(): { id: string; text: string; item: string }[] {
     if (setup.kind !== "open" || mesh === null || mesh.status !== "ready" || !meshIsCurrent(setup.spec, mesh)) return [];
-    const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map((tag) => bodyLabels.get(tag) ?? `Body ${tag}`));
-    return thin === null ? [] : [{ id: `${mesh.id}:proximity`, text: thin, item: "mesh" }];
+    const label = (tag: number) => bodyLabels.get(tag) ?? `Body ${tag}`;
+    const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map(label));
+    const hourglass = hourglassWarnings(setup.spec, setup.topology, mesh.quality, label).map((w) => ({
+      id: `${mesh.id}:hourglass:${w.load}:${w.body}`,
+      text: w.text,
+      item: "mesh",
+    }));
+    return [...(thin === null ? [] : [{ id: `${mesh.id}:proximity`, text: thin, item: "mesh" }]), ...hourglass];
   }
 
   /** The geometry check's note on faces of the file the model leaves out (M20.38, ADR-268). */

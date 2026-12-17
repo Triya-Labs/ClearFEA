@@ -124,7 +124,7 @@ test("E-09: a fixed support on edges picked in the viewer", async ({ page }) => 
 
   await test.step("pressure on the top face", async () => {
     await treeRow(page, "Loads").click();
-    await page.getByRole("button", { name: "Add a pressure" }).click();
+    await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     await clickItem(page, "Face", top);
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
     await pressure.getByRole("button", { name: "Use the selected face" }).click();

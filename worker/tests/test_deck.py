@@ -576,6 +576,84 @@ def cylindrical_axial_spec() -> dict:
     return spec
 
 
+def pressure_formula_spec() -> dict:
+    """A pressure by formula (M21.3, ADR-296) beside the fixture's pressure: water up to y = 6 mm
+    written as max(0, ...) with a part growing along x, in kPa with x, y and z in mm, crossing
+    faces 2 and 3."""
+    spec = fixture_spec()
+    spec["loads"].append(
+        {
+            "id": "formula-1",
+            "type": "pressure_formula",
+            "name": "Water by formula",
+            "faces": [2, 3],
+            "formula": {
+                "expression": "max(0, 9.80665*(6 - y)) + 0.5*x",
+                "lengthUnit": "mm",
+                "unit": "kPa",
+            },
+        }
+    )
+    return spec
+
+
+def bearing_spec() -> dict:
+    """A bearing load (M21.3, ADR-296) on the bore of cylindrical_spec's half ring, 2 kN along
+    +y, the way the half ring opens: its pressure covers the whole half bore."""
+    spec = cylindrical_spec()
+    spec["loads"] = [
+        {
+            "id": "bearing-1",
+            "type": "bearing",
+            "name": "Pin",
+            "faces": [1],
+            "x": {"value": 0, "unit": "kN"},
+            "y": {"value": 2, "unit": "kN"},
+            "z": {"value": 0, "unit": "kN"},
+        }
+    ]
+    return spec
+
+
+def line_spec() -> dict:
+    """Two line loads (M21.3, ADR-296) beside the fixture's pressure: one along -z in N/mm on
+    edges 1 and 3, one in lbf/in along a tilted coordinate system's x on edge 2."""
+    spec = fixture_spec()
+    zero = {"value": 0, "unit": "mm"}
+    spec["coordinateSystems"] = [
+        {
+            "id": "cs-1",
+            "type": "cartesian",
+            "name": "Tilted",
+            "origin": {"x": zero, "y": zero, "z": zero},
+            "xDirection": {"x": 3, "y": 0, "z": 4},
+            "xyDirection": {"x": 0, "y": 1, "z": 0},
+        }
+    ]
+    spec["loads"] += [
+        {
+            "id": "line-1",
+            "type": "line",
+            "name": "Top edges",
+            "edges": [1, 3],
+            "x": {"value": 0, "unit": "N/mm"},
+            "y": {"value": 0, "unit": "N/mm"},
+            "z": {"value": -2.5, "unit": "N/mm"},
+        },
+        {
+            "id": "line-2",
+            "type": "line",
+            "name": "Side edge",
+            "edges": [2],
+            "x": {"value": 3, "unit": "lbf/in"},
+            "y": {"value": 0, "unit": "lbf/in"},
+            "z": {"value": 0, "unit": "lbf/in"},
+            "coordinateSystem": "cs-1",
+        },
+    ]
+    return spec
+
+
 def turned(mesh: VolumeMesh, degrees: float = 30.0) -> VolumeMesh:
     """``mesh`` turned about the z axis, so faces 1 (x = 0) and 4 lean."""
     c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
@@ -818,6 +896,11 @@ SNAPSHOT_CASES = {
         cylindrical_axial_spec,
         lambda: tet_ring((1, 2, 2), ring_place(turn=lambda p: (p[0], p[2], -p[1]))),
     ),
+    "pressure-formula-c3d10": (pressure_formula_spec, lambda: two_tets(order=2)),
+    "pressure-formula-c3d4": (pressure_formula_spec, lambda: two_tets(order=1)),
+    "bearing-c3d10": (bearing_spec, lambda: tet_ring((1, 2, 2))),
+    "line-c3d10": (line_spec, lambda: two_tets(order=2)),
+    "line-c3d4": (line_spec, lambda: two_tets(order=1)),
 }
 
 

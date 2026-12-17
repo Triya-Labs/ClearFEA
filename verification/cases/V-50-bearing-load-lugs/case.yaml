@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-50: a bearing load on a hole made of two half holes, one in each of two half lugs, each held
+# at its far end (M21.3, SPEC 19.5: "bearing integral equals force with no axial part"). Each
+# support's reaction is what the p0 cos θ spread puts on one quarter of the hole, which only that
+# spread gives. Reference values and their derivation: reference.md.
+id: V-50
+title: Bearing load on two half lugs
+analysis: linear_static
+features: [bearing load, fixed support, two bodies, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  upper-hole: { min: [20, 20, 0], max: [40, 30, 10] }
+  lower-hole: { min: [20, 10, 20], max: [40, 20, 30] }
+  upper-end: { min: [200, 20, 0], max: [200, 40, 10] }
+  lower-end: { min: [200, 0, 20], max: [200, 20, 30] }
+  upper-outside: { min: [0, 40, 0], max: [200, 40, 10] }
+  lower-outside: { min: [0, 0, 20], max: [200, 0, 30] }
+mesh:
+  coarse: { value: 4, unit: mm }
+  full: { value: 2, unit: mm }
+checks:
+  - name: Upper lug's support takes half the bearing force along it
+    quantity: reaction.x
+    support: upper-held
+    reference: { value: 500, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Upper lug's support takes the quarter's sideways push P/π
+    quantity: reaction.y
+    support: upper-held
+    reference: { value: -318.310, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Lower lug's support takes half the bearing force along it
+    quantity: reaction.x
+    support: lower-held
+    reference: { value: 500, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Lower lug's support takes the quarter's sideways push P/π
+    quantity: reaction.y
+    support: lower-held
+    reference: { value: 318.310, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Upper lug's support moment (the bearing load acts through the axis)
+    quantity: moment.z
+    support: upper-held
+    reference: { value: 59.1127, unit: N·m }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Lower lug's support moment (the bearing load acts through the axis)
+    quantity: moment.z
+    support: lower-held
+    reference: { value: -59.1127, unit: N·m }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Bending stress on the upper lug's outside at x = 120 mm
+    quantity: stress.xx
+    face: upper-outside
+    box: { min: [115, 40, 0], max: [125, 40, 10] }
+    reference: { value: -47.9718, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Bending stress on the lower lug's outside at x = 120 mm
+    quantity: stress.xx
+    face: lower-outside
+    box: { min: [115, 0, 20], max: [125, 0, 30] }
+    reference: { value: -47.9718, unit: MPa }
+    tolerance: { coarse: 0.01, full: 0.005 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E-16 (docs/VERIFICATION.md): Prepare's split, defeature, hex mesh and run, through the UI (SPEC
-// 19.5's browser row "split and defeature, hex mesh, run"; M20.15, M20.10i). The model is E-01's
-// 40 × 20 × 10 mm plate with a hole of 4 mm through it at x = 30, y = 10 mm (e2e/block.py writes
-// it beside E-01's). With a simulation open, the plate is split by the plane x = 20 mm, keeping
+// 19.5's browser row "split and defeature, hex mesh, run"; M20.15, M20.10i, M20.53). The model is
+// E-01's 40 × 20 × 10 mm plate with a hole of 4 mm through it at x = 30, y = 10 mm (e2e/block.py
+// writes it beside E-01's). With a simulation open, the plate is split by the plane x = 20 mm, keeping
 // both sides; the simulation's mapping report opens and is accepted, which moves it onto the new
 // preparation. The half at x < 20 mm is picked in the viewer and suppressed, and the report is
 // accepted again. On the half that is left, a fixed support holds the x = 40 mm end and 1 MPa
@@ -241,7 +241,7 @@ test("E-16: split a plate, suppress a half, defeature its hole, sweep it with he
     await saveWithEnter(page);
 
     await treeRow(page, "Loads").click();
-    await page.getByRole("button", { name: "Add a pressure" }).click();
+    await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     await page.getByRole("region", { name: "Selected faces", exact: true }).getByRole("button", { name: "Clear" }).click();
     await clickFace(page, top);
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
@@ -262,6 +262,11 @@ test("E-16: split a plate, suppress a half, defeature its hole, sweep it with he
     await expect(preview).toContainText(/Would remove\s*1 hole/, { timeout: 120_000 });
     await expect(preview).toContainText(/Before\s*1 body, 7 faces, 15 edges\s*After\s*1 body, 6 faces, 12 edges/);
     await expect(preview.getByRole("table", { name: "Features found" })).toContainText("diameter 4 mm");
+    // The 4 mm hole changes the 20 x 20 x 10 mm half by 125.7 of its 3874.3 mm³ (M20.53): stated
+    // as a percentage, under the 5 % a step is marked above.
+    await expect(preview).toContainText(/Volume\s*3874 mm³ before, 4000 mm³ after, \+3\.2\s%/);
+    await expect(preview.getByRole("table", { name: "Features found" })).toContainText(/\+3\.2\s%/);
+    await expect(preview.getByRole("note", { name: "Large change of volume" })).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/e16-defeature-preview.png` });
 
     await defeature.getByRole("button", { name: "Apply", exact: true }).click();
@@ -271,7 +276,10 @@ test("E-16: split a plate, suppress a half, defeature its hole, sweep it with he
       page,
       "0 ambiguous, 0 unmatched, 3 matched",
       ["Pressure 1", "Fixed support 1"],
-      { counts: /Before\s*1 body, 7 faces, 15 edges\s*After\s*1 body, 6 faces, 12 edges/, back: "Preparation 3 · Suppress body" },
+      {
+        counts: /Before\s*1 body, 7 faces, 15 edges\s*After\s*1 body, 6 faces, 12 edges[\s\S]*Volume\s*3874 mm³ before, 4000 mm³ after, \+3\.2\s%/,
+        back: "Preparation 3 · Suppress body",
+      },
       "e16-defeature-report.png",
     );
     await expect(preparationRow(page, "Preparation 4 · Defeature")).toContainText("current");
