@@ -1540,6 +1540,73 @@ class NodeValue(BaseModel):
     position: XYZ
 
 
+class PointValue(BaseModel):
+    """
+    A stress at one integration point and where it is (M21.7, ADR-303). SI units; position in metres.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    value: float
+    element: Annotated[int, Field(ge=0)]
+    """
+    Index of the element in mesh.bin, from 0: the deck's element number less one.
+    """
+    point: Annotated[int, Field(ge=1)]
+    """
+    CalculiX's number of the integration point in its element, from 1.
+    """
+    body: int
+    """
+    The tag of the element's body.
+    """
+    position: XYZ
+    """
+    The element's centre: the mean of its nodes' positions.
+    """
+
+
+class IntegrationPoints(BaseModel):
+    """
+    The largest stresses at the integration points, where CalculiX computes them, beside its nodal values, which it extrapolates from them and averages over the elements of each node (SPEC 11.1; M21.7, ADR-303). In pascals.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    points: Annotated[int, Field(ge=1)]
+    """
+    The integration points of the mesh.
+    """
+    von_mises: Annotated[PointValue, Field(alias="vonMises")]
+    """
+    Largest von Mises stress.
+    """
+    tresca: PointValue
+    """
+    Largest Tresca stress.
+    """
+    principal1: PointValue
+    """
+    Largest maximum principal stress σ1.
+    """
+    principal3: PointValue
+    """
+    Smallest minimum principal stress σ3.
+    """
+    difference: float
+    """
+    The largest nodal von Mises stress less the largest at the integration points, over the latter: 0.08 is 8 % higher at the nodes.
+    """
+    warned: bool
+    """
+    True when difference is more than 0.10 either way (SPEC 11.1) and the largest von Mises stress at the points is more than round-off (1e-9 of the stiffest material's Young's modulus times the largest strain component), so that the run warns that the peak needs a finer mesh where it is before it is relied on.
+    """
+
+
 class SupportReaction(BaseModel):
     """
     Total reaction of one support: the sum over its nodes of the force along the directions it holds, shared with other supports at nodes they also hold (ADR-039), with the loads applied at those nodes taken out (ADR-040, ADR-051); an elastic support's is its springs' force (ADR-043). Forces in newtons, moment in newton metres, point in metres. Runs solved before M3.2 have no moment or point.
@@ -1647,6 +1714,43 @@ class VonMises(BaseModel):
     max: NodeValue
 
 
+class Tresca(BaseModel):
+    """
+    Largest Tresca stress (stress intensity: the largest principal stress less the smallest) of CalculiX's nodal stresses (M21.7, ADR-303). Absent for runs solved before M21.7.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    max: NodeValue
+
+
+class EquivalentStrain(BaseModel):
+    """
+    Largest equivalent strain of CalculiX's nodal total strains, sqrt(2/3 e':e') with e' the deviatoric strain, in m/m (M21.7, ADR-303). Absent for runs solved before M21.7.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    max: NodeValue
+
+
+class StressError(BaseModel):
+    """
+    CalculiX's error estimate (ERR, which it writes as STR(%)) as a fraction (M21.7, ADR-303): an estimated error of the stress that CalculiX derives, by an empirical relationship of each element type's, from the spread of the principal stress largest in size between an element's integration points over its largest size there; at a corner node from the largest of its elements', at a mid-side node the mean of its two corners'. It is large wherever the stress is small or changes sign, whatever the mesh, so atPeak, the estimate at the node of the largest von Mises stress, is the figure to read; max is the largest over the mesh. Absent for runs solved before M21.7.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    max: NodeValue
+    at_peak: Annotated[float, Field(alias="atPeak", ge=0.0)]
+
+
 class Temperature(BaseModel):
     """
     Smallest and largest nodal temperature of a steady-state thermal run, in kelvin (M5.1).
@@ -1698,7 +1802,7 @@ class Software2(BaseModel):
 
 class SolveResult(BaseModel):
     """
-    Result summary of a succeeded solve job (ADR-030). Displacement in metres, stress in pascals, forces in newtons, temperature in kelvin, heat flux in W/m², heat flows in watts. A linear static run has displacement, vonMises and reactions; a steady-state thermal run has temperature instead (M5.1, ADR-064), and since M5.3 heatFlux, heatFlows and heatBalance. A modal run has frequencies only (M6.1, ADR-070).
+    Result summary of a succeeded solve job (ADR-030). Displacement in metres, stress in pascals, forces in newtons, temperature in kelvin, heat flux in W/m², heat flows in watts. A linear static run has displacement, vonMises and reactions; a steady-state thermal run has temperature instead (M5.1, ADR-064), and since M5.3 heatFlux, heatFlows and heatBalance. A modal run has frequencies only (M6.1, ADR-070). Since M21.7 (ADR-303) a linear static or thermal stress run also has tresca, equivalentStrain, stressError and integrationPoints.
     """
 
     model_config = ConfigDict(
@@ -1720,6 +1824,22 @@ class SolveResult(BaseModel):
     von_mises: Annotated[VonMises | None, Field(alias="vonMises")] = None
     """
     Smallest and largest von Mises stress of CalculiX's nodal stresses.
+    """
+    tresca: Tresca | None = None
+    """
+    Largest Tresca stress (stress intensity: the largest principal stress less the smallest) of CalculiX's nodal stresses (M21.7, ADR-303). Absent for runs solved before M21.7.
+    """
+    equivalent_strain: Annotated[EquivalentStrain | None, Field(alias="equivalentStrain")] = None
+    """
+    Largest equivalent strain of CalculiX's nodal total strains, sqrt(2/3 e':e') with e' the deviatoric strain, in m/m (M21.7, ADR-303). Absent for runs solved before M21.7.
+    """
+    stress_error: Annotated[StressError | None, Field(alias="stressError")] = None
+    """
+    CalculiX's error estimate (ERR, which it writes as STR(%)) as a fraction (M21.7, ADR-303): an estimated error of the stress that CalculiX derives, by an empirical relationship of each element type's, from the spread of the principal stress largest in size between an element's integration points over its largest size there; at a corner node from the largest of its elements', at a mid-side node the mean of its two corners'. It is large wherever the stress is small or changes sign, whatever the mesh, so atPeak, the estimate at the node of the largest von Mises stress, is the figure to read; max is the largest over the mesh. Absent for runs solved before M21.7.
+    """
+    integration_points: Annotated[IntegrationPoints | None, Field(alias="integrationPoints")] = None
+    """
+    Absent for runs solved before M21.7.
     """
     temperature: Temperature | None = None
     """

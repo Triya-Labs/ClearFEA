@@ -99,6 +99,18 @@ def by_formula(spec: SimulationSpec) -> bool:
     return spec.analysis == "thermal_stress" and spec.temperature_field is not None
 
 
+def static_temperatures(spec: SimulationSpec) -> bool:
+    """True when the static step has temperatures, so that CalculiX writes the mechanical
+    strain beside the total (M21.7, ADR-303): a thermal stress analysis, from its thermal step
+    or a formula, or a linear static one with a temperature change. The deck generator asks
+    for it and the result reader reads it by this one rule."""
+    if spec.analysis == "thermal_stress":
+        return True
+    return spec.analysis == "linear_static" and any(
+        isinstance(load, TemperatureLoad) for load in spec.loads
+    )
+
+
 @dataclass(frozen=True)
 class FieldTemperatures:
     """Each node's temperature from the formula (``kelvin[n]`` for node index n), with the

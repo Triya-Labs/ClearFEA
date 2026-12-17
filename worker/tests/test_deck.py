@@ -1411,7 +1411,7 @@ def test_elastic_springs_are_spring1_elements_along_the_normals() -> None:
     assert ", ORIENTATION=O1\n1\n" in text
     assert "*NODE PRINT, NSET=S2, GLOBAL=YES\nU\n" in text
     # No extra nodes: the result file holds the mesh's nodes only.
-    assert "*NODE FILE\nU\n*EL FILE\nS, E\n" in text
+    assert "*NODE FILE\nU\n*EL FILE\nS, E, ERR\n" in text
     assert text.count("*NODE,") == 1
 
 
@@ -1980,7 +1980,8 @@ def test_thermal_stress_is_a_heat_step_then_a_static_step_from_the_stress_free_t
 
 def test_the_thermal_stress_static_step_is_the_linear_static_one() -> None:
     """The static step and the supports' sets are written as for a linear static analysis of
-    the structural loads alone; only the increment line is added."""
+    the structural loads alone; only the increment line is added, and the mechanical strain
+    asked for beside the total, since the step has temperatures (M21.7)."""
     spec = thermal_stress_spec()
     static = copy.deepcopy(spec)
     static["analysis"] = "linear_static"
@@ -1989,6 +1990,8 @@ def test_the_thermal_stress_static_step_is_the_linear_static_one() -> None:
     linear = deck(static, two_tets(order=2)).splitlines()
     both = deck(spec, two_tets(order=2)).splitlines()
     second = both[[k for k, x in enumerate(both) if x == "*STEP"][1] :]
+    assert linear.count("S, E, ERR") == 1
+    linear[linear.index("S, E, ERR")] = "S, E, ERR, ME"
     assert (
         second
         == linear[linear.index("*STEP") :][:2]

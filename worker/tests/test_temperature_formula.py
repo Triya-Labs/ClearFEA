@@ -253,5 +253,11 @@ def test_the_run_has_the_static_steps_results_and_the_temperatures_it_took() -> 
         "stress",
         "principalStress",
         "strain",
+        "tresca",
+        "maxShear",
+        "equivalentStrain",
+        "stressError",
+        "mechanicalStrain",
+        "thermalStrain",
         "temperature",
     ]
