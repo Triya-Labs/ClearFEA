@@ -11,7 +11,8 @@
 //   README.txt    what each file is, the units, and a modal run's frequencies
 //
 // In SI as stored: positions in metres, fields named with their SI unit. Nothing is computed
-// again; a mode's shape is the solver's, with no unit (CalculiX scales it to unit modal mass).
+// again; a mode's shape is as the run keeps it: CalculiX's, scaled so its largest displacement is
+// 1 and signed (results/modal.py, ADR-070), so it has no unit.
 
 import { zipStream } from "@clearfea/spec";
 import type { DisplayMesh } from "./displayMesh";
@@ -75,7 +76,7 @@ export function readmeText(runName: string, steps: readonly BundleStep[], freque
     "The body of each element and the face of each triangle are the numbers ClearFEA shows.",
   ];
   if (frequencies !== null) {
-    lines.push("", "A mode's shape has no unit (the solver scales it to unit modal mass). Frequencies:");
+    lines.push("", "A mode's shape has no unit: it is scaled so that its largest displacement is 1. Frequencies:");
     for (const step of steps) lines.push(`  mode ${step.time}: ${Number((frequencies[step.time - 1] ?? 0).toPrecision(8))} Hz`);
   }
   return `${lines.join("\n")}\n`;

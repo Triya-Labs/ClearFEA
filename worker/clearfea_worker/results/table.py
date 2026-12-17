@@ -8,9 +8,12 @@ as the summary's other extremes (results.summary). The values are those of the r
 fields in float64, before they are written as float32 for the viewer, so a row agrees with the
 summary's von Mises, Tresca and safety factor extremes exactly. A vector's magnitude and each of
 its components, each tensor component in the global axes (as the fields are kept), and the
-derived scalars (von Mises, Tresca, maximum shear, principal stresses, equivalent strain). A
-modal run has none: its mode shapes are scaled to 1 (its table is the frequency table). A run
-has one load case today, so the table has one set of rows.
+derived scalars (von Mises, Tresca, maximum shear, principal stresses, equivalent strain). The
+error estimate is left out, as the report's table of extremes leaves it out (ADR-303): its
+largest is where the stress is small or changes sign, whatever the mesh, so a smallest and a
+largest of it say nothing; the summary keeps its value at the largest von Mises stress
+(``stressError.atPeak``). A modal run has none: its mode shapes are scaled to 1 (its table is
+the frequency table). A run has one load case today, so the table has one set of rows.
 """
 
 from array import array
@@ -77,8 +80,7 @@ def quantities(fields: NodalFields | ThermalFields) -> Iterator[tuple[str, np.nd
         yield from _tensor("thermalStrain", thermal_strain_field(fields))
     if fields.safety_factor is not None:
         yield "safetyFactor", np.frombuffer(fields.safety_factor, dtype=np.float64)
-    if fields.stress_error is not None:
-        yield "stressError", np.frombuffer(fields.stress_error, dtype=np.float64)
+    # Not the error estimate (stress_error): see the module's docstring.
     if fields.thermal is not None:
         yield from _thermal(fields.thermal)
 

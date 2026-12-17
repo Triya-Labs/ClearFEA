@@ -2415,7 +2415,7 @@ export interface PointValue4 {
  */
 export interface QuantityExtremes {
   /**
-   * The quantity, named as the result view names it (view.schema.json's ResultQuantity): displacement and its components displacementX to Z, vonMises, tresca, maxShear, principal1 to 3, stressXX to stressZX, strainXX to strainZX, equivalentStrain, mechanicalStrainXX to ZX and thermalStrainXX to ZX (a static step with temperatures), safetyFactor, stressError, temperature, heatFlux and heatFluxX to Z. Components are in the global axes.
+   * The quantity, named as the result view names it (view.schema.json's ResultQuantity): displacement and its components displacementX to Z, vonMises, tresca, maxShear, principal1 to 3, stressXX to stressZX, strainXX to strainZX, equivalentStrain, mechanicalStrainXX to ZX and thermalStrainXX to ZX (a static step with temperatures), safetyFactor, temperature, heatFlux and heatFluxX to Z. Components are in the global axes. The error estimate (stressError) is left out: its largest is where the stress is small or changes sign (ADR-303); the summary's stressError gives it at the largest von Mises stress.
    */
   quantity: string;
   min: NodeValue;

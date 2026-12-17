@@ -65,9 +65,10 @@ def rows_of(result) -> dict[str, dict]:  # type: ignore[no-untyped-def]
 def test_the_hex_mixed_runs_table_is_its_hand_worked_tension() -> None:
     mesh, _, result = hexes.read()
     rows = rows_of(result)
-    # Every structural quantity, then the safety factor (both materials have a yield strength)
-    # and the error estimate, in the menu's order.
-    assert list(rows) == [*STRUCTURAL, "safetyFactor", "stressError"]
+    # Every structural quantity, then the safety factor (both materials have a yield strength),
+    # in the menu's order; the error estimate, whose field the run keeps, is left out (ADR-303).
+    assert list(rows) == [*STRUCTURAL, "safetyFactor"]
+    assert result.stress_error is not None
     block, cube = hexes.BLOCK, hexes.CUBE
     # The block pulls by 50 MPa, the cube by 20 MPa.
     assert rows["vonMises"]["max"]["value"] == pytest.approx(block[0], rel=NOISE)
@@ -113,7 +114,7 @@ def test_a_static_run_on_a_varying_stress_matches_its_summary() -> None:
     summary = result.model_dump(by_alias=True)
     assert rows["vonMises"]["max"] == summary["vonMises"]["max"]
     assert rows["displacement"]["max"] == summary["displacement"]["max"]
-    assert list(rows) == STRUCTURAL + ["stressError"]
+    assert list(rows) == STRUCTURAL
 
 
 def test_a_thermal_run_has_its_temperatures_and_heat_fluxes() -> None:

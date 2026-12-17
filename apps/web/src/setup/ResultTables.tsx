@@ -86,7 +86,8 @@ export function SummaryTable({ result, units, fileName }: { result: SolveResult;
           </table>
           <p className="field-hint">
             Values at the mesh's nodes, each at the first node that holds it, the node numbered as in the solver input;
-            tensor components in the global axes.
+            tensor components in the global axes. Stresses and strains are nodal-averaged, extrapolated from the
+            integration points: the largest von Mises stress at the points is given with the largest above.
           </p>
           <button type="button" onClick={() => saveCsv(summaryCsv(rows, units), `${fileName}-summary.csv`)}>
             Result summary (CSV)
