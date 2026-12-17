@@ -11,6 +11,42 @@
       "enum": ["queued", "claimed", "running", "succeeded", "failed", "cancelled", "stopped_at_limit"]
     },
     "FailureCategory": { "enum": ["user_fault", "platform_fault"] },
+    "FailureSituation": {
+      "description": "Which situation of SPEC 4.5's table stopped a mesh job (M20.9d, ADR-304): size, a body cannot be meshed at the size asked, or its mesh would be too large; sweep, a body asked for hexahedra cannot be swept; small_features, small faces, short edges or slivers of the geometry check in the way; crossing, bodies that cross each other; crash, the mesher or ClearFEA's own step stopped without an answer; quality, elements that fail the quality gate; volume, a body's mesh that does not hold its volume; settings, a control of the mesh that does not fit the model.",
+      "enum": ["size", "sweep", "small_features", "crossing", "crash", "quality", "volume", "settings"]
+    },
+    "FailureAction": {
+      "description": "What a failed mesh job offers to try (SPEC 4.5's last column; M20.9d, ADR-304), each opening what it names: mesh_size, the mesh's Settings at its global size or fineness; curvature, the same at its curvature angle; order, the same at its element order; algorithm, the same at its volume algorithm; local_size, a new local size on the faces, or else the bodies, named; region, a new sphere of influence round the point named; merge_faces, collapse_edges, defeature, split and suppress, that Prepare step on what is named; tetrahedra, a method of tetrahedra on the bodies named; source, a sweep of the body with its source and target to pick; fix_interferences, the geometry check's Fix interferences, which is not built yet; retry, Generate again; report, the fault in words to copy and send to the server's administrator.",
+      "enum": [
+        "mesh_size", "curvature", "order", "algorithm", "local_size", "region", "merge_faces", "collapse_edges",
+        "defeature", "split", "suppress", "tetrahedra", "source", "fix_interferences", "retry", "report"
+      ]
+    },
+    "FailureEvidence": {
+      "description": "What stopped a mesh job, beside its words (SPEC 4.5, M20.9d, ADR-304): the situation, the entities in the way by their tags in the mesh's preparation, the point where the mesher stopped when it says, and what to try, best first. The workbench turns it into a Messages entry that names and highlights the entities, saves them as a selection and opens each action's panel.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["situation", "bodies", "faces", "edges", "actions"],
+      "properties": {
+        "situation": { "$ref": "#/$defs/FailureSituation" },
+        "bodies": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "uniqueItems": true },
+        "faces": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "uniqueItems": true },
+        "edges": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "uniqueItems": true },
+        "point": {
+          "description": "Where the mesher stopped, x, y and z in metres, when it says (elements that came out flat).",
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "step": {
+          "description": "For a crash: the step the job was in when it stopped, in words.",
+          "type": "string",
+          "minLength": 1
+        },
+        "actions": { "type": "array", "items": { "$ref": "#/$defs/FailureAction" }, "uniqueItems": true }
+      }
+    },
     "HeartbeatAction": {
       "description": "What the worker should do next: carry on, or end the job because the user cancelled it or it reached its stop limit.",
       "enum": ["continue", "cancel", "stop"]
@@ -284,6 +320,10 @@
           "description": "What went wrong and what to do about it, in plain language for the job's owner.",
           "type": "string",
           "minLength": 1
+        },
+        "failureEvidence": {
+          "description": "For a mesh job (M20.9d, ADR-304): what stopped it, by entity, with what to try. An API from before refuses the field; the worker then reports the failure again without it.",
+          "$ref": "#/$defs/FailureEvidence"
         }
       }
     },
@@ -347,6 +387,10 @@
         "failureCategory": { "oneOf": [{ "$ref": "#/$defs/FailureCategory" }, { "type": "null" }] },
         "failureCause": { "type": ["string", "null"] },
         "failureMessage": { "type": ["string", "null"] },
+        "failureEvidence": {
+          "description": "What stopped a failed mesh job, by entity (M20.9d, ADR-304); absent for any other job, and for one that failed without it.",
+          "$ref": "#/$defs/FailureEvidence"
+        },
         "createdAt": { "type": "string" },
         "claimedAt": { "type": ["string", "null"] },
         "finishedAt": { "type": ["string", "null"] }
@@ -444,7 +488,12 @@
         "geometryId": { "description": "The geometry an import or a mesh works on, or the simulation's geometry for a run or a report.", "type": ["string", "null"] },
         "simulationId": { "description": "The simulation of a run or a report; null for an import or a mesh.", "type": ["string", "null"] },
         "runId": { "description": "The run a solve or report job works on; null otherwise.", "type": ["string", "null"] },
+        "meshId": { "description": "The mesh a mesh job makes (M20.9d); absent for any other job.", "type": "string" },
         "failureMessage": { "type": ["string", "null"] },
+        "failureEvidence": {
+          "description": "What stopped a failed mesh job, by entity (M20.9d, ADR-304); absent for any other job, and for one that failed without it.",
+          "$ref": "#/$defs/FailureEvidence"
+        },
         "createdAt": { "type": "string" },
         "finishedAt": { "type": ["string", "null"] },
         "wait": { "$ref": "#/$defs/JobWait" }

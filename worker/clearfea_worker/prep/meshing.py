@@ -69,7 +69,7 @@ from ..meshing.mesher import (
 from ..spec.geometry_schema import Topology
 from ..spec.simulation_schema import MeshResult
 from ..units import from_si
-from . import allow, child, counting, importing, repairing, volumes
+from . import allow, child, counting, evidence, importing, repairing, volumes
 from .counting import WHOLE_MODEL
 from .finish import document
 from .mesh_engine import CROSSINGS, MESH_INPUT, MISMATCH, PROXIMITY, REFUSED, THIN_WALLS
@@ -1016,7 +1016,17 @@ def write_job(
     asked = methods
     if methods is not None and shared:
         if order == 2 and (refusal := swept_but_shared(methods, bodies, shared)) is not None:
-            raise MeshFailure("user_fault", "swept_body_shares_faces", refusal)
+            asked_swept = [t for t, m in methods.asked(bodies).items() if m == "swept"]
+            raise MeshFailure(
+                "user_fault",
+                "swept_body_shares_faces",
+                refusal,
+                evidence.Evidence(
+                    evidence.SWEEP,
+                    tuple(sorted(t for t in asked_swept if t in shared)),
+                    actions=(evidence.TETRAHEDRA,),
+                ),
+            )
         methods = methods.with_tetrahedra(shared)
     job_dir.mkdir(parents=True, exist_ok=True)
     name = allow.PREPARED_MODEL if prepared else "model.step"
@@ -1174,6 +1184,28 @@ def mesh_preparation(
     reference: Topology,
     out_dir: Path,
     *,
+    on_event: Events = _quiet,
+    **options: Any,
+) -> MeshOutput:
+    """Meshes the preparation (`_mesh_preparation`, whose arguments ``options`` are), and gives a
+    failure its evidence (SPEC 4.5, M20.9d, ADR-304): what stopped it, by entity, where it says
+    nothing of its own, and for a crash the step the job was in."""
+    steps = evidence.Steps(on_event)
+    try:
+        return _mesh_preparation(model, reference, out_dir, on_event=steps, **options)
+    except (MeshFailure, importing.PlatformFault) as failure:
+        found = getattr(failure, "evidence", None)
+        if found is None:
+            found = evidence.of_cause(failure, steps, reference)
+        failure.evidence = None if found is None else evidence.with_step(found, steps)
+        raise
+
+
+def _mesh_preparation(
+    model: Path,
+    reference: Topology,
+    out_dir: Path,
+    *,
     prepared: bool = False,
     scaling: float,
     size: float | None,
@@ -1273,6 +1305,7 @@ def mesh_preparation(
                 first.cause,
                 f"{first.message} Meshed again at a curvature angle of {again_at:.3g} degrees, "
                 f"the mesh was refused: {failure.message}",
+                first.evidence,
             ) from failure
     # Each body's mesh against its geometry (M20.39, ADR-269): a mesh that does not hold its
     # bodies is refused, however good its elements, after the never-worse choice above.
@@ -1286,6 +1319,7 @@ def mesh_preparation(
             "degrees and still does not hold it, as where the minimum size is larger than that "
             "angle asks for: a finer fineness, a smaller minimum size (the Custom preset) or "
             "quadratic elements.",
+            refused.evidence,
         )
     return MeshOutput(
         result, out_dir / "mesh.bin", out_dir / "display.bin", out_dir / "quality.bin"
@@ -1502,7 +1536,10 @@ def _mesh(
         )
         outcome = _engine(job_dir, repair, on_event, stopped)
     if not outcome.succeeded:
-        raise _engine_failure(outcome, reference, size_text, job_dir)
+        failure = _engine_failure(outcome, reference, size_text, job_dir)
+        raise evidence.attach(
+            failure, evidence.of_engine(failure, outcome.error, reference, job_dir)
+        )
     # The engine's own solver deck is written by its worker and never read (SPEC 4.9): the deck
     # is the deck generator's alone.
     (job_dir / "out" / "mesh.inp").unlink(missing_ok=True)

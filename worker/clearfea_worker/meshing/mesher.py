@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 from ..geometry.display import FacePatch
 from ..spec.geometry_schema import Topology
@@ -71,13 +72,17 @@ _HEXAHEDRA = frozenset({5, 17})
 
 
 class MeshFailure(Exception):
-    """The mesh cannot be made. ``category`` says who is at fault; ``message`` what to do."""
+    """The mesh cannot be made. ``category`` says who is at fault; ``message`` what to do;
+    ``evidence`` (a `prep.evidence.Evidence`) what stopped it, by entity (SPEC 4.5, M20.9d)."""
 
-    def __init__(self, category: FailureCategory, cause: str, message: str) -> None:
+    def __init__(
+        self, category: FailureCategory, cause: str, message: str, evidence: Any = None
+    ) -> None:
         super().__init__(message)
         self.category = category
         self.cause = cause
         self.message = message
+        self.evidence = evidence
 
 
 @dataclass(frozen=True)

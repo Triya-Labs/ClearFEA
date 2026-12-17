@@ -53,6 +53,7 @@ import {
   userProject,
 } from "../db/projects";
 import { type ProjectJobRow, projectJobs } from "../db/jobs";
+import { withEvidence } from "./jobs";
 import { trashRetentionDays } from "../db/settings";
 import { ownFolder, removeUnnamed, thumbnailFileKey } from "../db/storedFiles";
 import { jobWait } from "../jobs/wait";
@@ -344,7 +345,9 @@ home.get("/:id/jobs", async (c) => {
         geometryId: row.geometryId,
         simulationId: row.simulationId,
         runId: row.runId,
+        ...(row.job.type === "mesh" && row.job.targetId !== null && { meshId: row.job.targetId }),
         failureMessage: row.job.failureMessage,
+        ...withEvidence(row.job),
         createdAt: row.job.createdAt,
         finishedAt: row.job.finishedAt,
         ...(wait && { wait }),
