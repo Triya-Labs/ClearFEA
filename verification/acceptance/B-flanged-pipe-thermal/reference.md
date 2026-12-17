@@ -22,3 +22,26 @@ The hoop stress is read as σxx in a 3 mm band beside the cut x = 0, where the h
 
 - Temperatures: 0.2 percent of the absolute temperature, about 1 K.
 - Stresses: 3 percent at both meshes, room for the bore's surface values, extrapolated from the integration points through the steepest gradient.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence B --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### B Thermal stress in a thick-walled flanged pipe
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 10 mm | 6 mm |
+| Nodes | 41957 | 176694 |
+| Elements | 26481 | 119287 |
+| Bore temperature away from the flange; reference 233.86 °C | 233.86 °C (-0.004 °C) | 233.86 °C (-0.005 °C) |
+| Outside temperature away from the flange; reference 153.03 °C | 153.02 °C (-0.008 °C) | 153.02 °C (-0.008 °C) |
+| Bore hoop stress away from the flange; reference -164.51 MPa | -163.35 MPa (-0.70 %) | -163.26 MPa (-0.76 %) |
+| Bore axial stress away from the flange; reference -164.36 MPa | -163.11 MPa (-0.76 %) | -163.08 MPa (-0.78 %) |
+| Bore von Mises stress away from the flange; reference 164.43 MPa | 161.65 MPa (-1.69 %) | 162.57 MPa (-1.13 %) |
+| Outside hoop stress away from the flange; reference 123.87 MPa | 124.08 MPa (+0.17 %) | 124 MPa (+0.10 %) |
+| Outside axial stress away from the flange; reference 123.76 MPa | 122.75 MPa (-0.82 %) | 122.68 MPa (-0.88 %) |
+| Outside von Mises stress away from the flange; reference 123.82 MPa | 123.87 MPa (+0.04 %) | 123.52 MPa (-0.24 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

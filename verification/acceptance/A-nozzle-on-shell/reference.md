@@ -26,3 +26,28 @@ The local stresses at the nozzle and the pad's edge are compared with a WRC-styl
 
 - Membrane stresses: 3 percent at both meshes. Both put one quadratic element through the shell's 10 mm wall, which reads the outside hoop stress about 1.5 percent low.
 - Reactions and moments: 0.1 percent; the run sums its nodal reactions exactly.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence A --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### A Nozzle with reinforcing pad on a cylindrical shell
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 15 mm | 12 mm |
+| Nodes | 160834 | 249166 |
+| Elements | 79882 | 123892 |
+| Membrane von Mises at the shell outside, under the shell, 450 mm past the nozzle; reference 51.109 MPa | 50.226 MPa (-1.73 %) | 50.184 MPa (-1.81 %) |
+| Membrane hoop stress at the shell outside, under the shell, 450 mm past the nozzle; reference 59.016 MPa | 58.167 MPa (-1.44 %) | 58.132 MPa (-1.50 %) |
+| Membrane axial stress at the shell outside, under the shell, 450 mm past the nozzle; reference 29.508 MPa | 29.396 MPa (-0.38 %) | 29.378 MPa (-0.44 %) |
+| Membrane hoop stress at the shell inside, under the shell, 450 mm past the nozzle; reference 61.016 MPa | 61.413 MPa (+0.65 %) | 61.4 MPa (+0.63 %) |
+| Reaction at the held end, x; reference -569.49 kN | -569.49 kN (0.00 %) | -569.49 kN (0.00 %) |
+| Reaction at the held end, y; reference 3 kN | 3 kN (0.00 %) | 3 kN (0.00 %) |
+| Reaction at the held end, z; reference 6 kN | 5.9998 kN (0.00 %) | 5.9999 kN (0.00 %) |
+| Reaction moment at the held end about its centre, x; reference -3.68 kN·m | -3.68 kN·m (0.00 %) | -3.68 kN·m (0.00 %) |
+| Reaction moment at the held end about its centre, y; reference -8.84 kN·m | -8.8399 kN·m (0.00 %) | -8.8399 kN·m (0.00 %) |
+| Reaction moment at the held end about its centre, z; reference 0.3 kN·m | 0.3 kN·m (0.00 %) | 0.3 kN·m (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

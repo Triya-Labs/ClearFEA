@@ -25,3 +25,26 @@ Since a frictionless support pushes only along its normal, the two magnitudes fo
 
 - Stress and displacement: as V-01 (3 and 1 percent coarse and full for stress, 1 and 0.5 percent for displacement), for the same two quadratic elements through the wall.
 - Reactions: 0.5 percent coarse, 0.2 percent full; they depend only on the meshed bore's area.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-09 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-09 Symmetry model against full model (quarter tube)
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 1 cm | 5 mm |
+| Nodes | 1980 | 10803 |
+| Elements | 1005 | 6377 |
+| von Mises stress at the bore (full tube 32.1870 MPa); reference 32.187 MPa | 31.921 MPa (-0.83 %) | 32.078 MPa (-0.34 %) |
+| von Mises stress at the outside (full tube 16.0 MPa); reference 16 MPa | 15.936 MPa (-0.40 %) | 15.977 MPa (-0.14 %) |
+| Radial displacement of the bore (full tube 0.0058 mm); reference 0.0058 mm | 0.0057986 mm (-0.02 %) | 0.0057998 mm (0.00 %) |
+| Radial displacement of the outside (full tube 0.0048 mm); reference 0.0048 mm | 0.0047989 mm (-0.02 %) | 0.0047999 mm (0.00 %) |
+| Hoop force on the 30° plane, x; reference 20 kN | 20 kN (0.00 %) | 20 kN (0.00 %) |
+| Hoop force on the 30° plane, y; reference -34.641 kN | -34.641 kN (0.00 %) | -34.641 kN (0.00 %) |
+| Hoop force on the 120° plane, x; reference -34.641 kN | -34.641 kN (0.00 %) | -34.641 kN (0.00 %) |
+| Hoop force on the 120° plane, y; reference -20 kN | -20 kN (0.00 %) | -20 kN (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

@@ -25,3 +25,24 @@ and the temperature is linear through the wall between them, so halfway through 
 ## Tolerances
 
 0.01 percent of the absolute temperature (about 0.04 K) for every check at both tiers. The exact temperature is linear in x, which linear and quadratic tetrahedra represent exactly, and a film's heat loss is linear in the surface temperature, so the solver's answer is exact up to the result files' five significant digits (0.01 K at 450 K) and float32 positions. A wrong coefficient unit would move the surface temperatures by degrees.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-15 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-15 Wall with convection on both sides
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 10 mm | 2.5 mm |
+| Nodes | 1564 | 63020 |
+| Elements | 823 | 42818 |
+| Hot surface, T∞1 − q/h1; reference 181.76 °C | 181.76 °C (0.000 °C) | 181.76 °C (0.000 °C) |
+| Cold surface, T∞2 + q/h2; reference 140.28 °F | 140.28 °F (+0.001 °F) | 140.28 °F (+0.001 °F) |
+| Halfway through, the mean of the surface temperatures; reference 120.96 °C | 120.96 °C (0.000 °C) | 120.96 °C (0.000 °C) |
+| Heat flux along x, ΔT / (1/h1 + L/k + 1/h2); reference 4.5602 kW/m² | 4.5601 kW/m² (0.00 %) | 4.5601 kW/m² (0.00 %) |
+| Heat in from the hot gas, q A; reference 16.417 W | 16.417 W (0.00 %) | 16.417 W (0.00 %) |
+| Heat out to the room air, − q A; reference -56.016 BTU/h | -56.016 BTU/h (0.00 %) | -56.016 BTU/h (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

@@ -26,3 +26,22 @@ The column is in uniaxial compression that grows linearly from the top (Timoshen
 - Base reaction: 0.1 percent at both tiers, as the automatic balance check: it follows from equilibrium and is exact for this straight-sided mesh.
 - Stress: 1 percent coarse, 0.5 percent full. Inside, the mean is the stress at the nodes' mean height in the slab, which lies within a few hundredths of an inch of 10 in on these meshes; each 0.03 in is 0.1 percent of 30 in.
 - Shortening: 1 percent coarse, 0.5 percent full. The displacement is quadratic in z, which ten-node tetrahedra reproduce.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-10 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-10 Column under self-weight
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 1 in | 12.7 mm |
+| Nodes | 6716 | 41153 |
+| Elements | 3673 | 25896 |
+| Base carries the weight (ρ g A h); reference 181.76 lbf | 181.76 lbf (0.00 %) | 181.76 lbf (0.00 %) |
+| Axial stress at mid-height (ρ g h/2); reference 5.68 psi | 5.6759 psi (-0.07 %) | 5.6782 psi (-0.03 %) |
+| Axial stress inside at quarter height (ρ g 3h/4); reference -8.52 psi | -8.5101 psi (-0.12 %) | -8.5179 psi (-0.02 %) |
+| Top shortens by ρ g h²/(2E); reference -7.8324e-06 in | -7.8324e-06 in (0.00 %) | -7.8324e-06 in (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

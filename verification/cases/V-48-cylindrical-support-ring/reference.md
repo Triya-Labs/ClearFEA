@@ -52,3 +52,26 @@ The solution is the same at every point of a face, so every check reads the whol
 ## Tolerances
 
 V-09's and V-30's: stresses 3 % coarse and 1 % full, displacements 1 % coarse and 0.5 % full, reactions 0.5 % coarse and 0.2 % full. The same mesh sizes give the same two (coarse) and four (full) quadratic elements through the wall. The hoop stress at the bore (0.957 MPa) is not checked: a mean over the face that is right to a hundredth of the pressure is still several percent of so small a value.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-48 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-48 Cylindrical support on a pressurised ring
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 1 cm | 5 mm |
+| Nodes | 3677 | 21015 |
+| Elements | 1946 | 12664 |
+| Radial displacement ur of the bore; reference 0.0007913 mm | 0.00079112 mm (-0.02 %) | 0.00079128 mm (0.00 %) |
+| Axial displacement uz of the free top (the support leaves the axial direction free); reference 0.0013565 mm | 0.0013562 mm (-0.02 %) | 0.0013565 mm (0.00 %) |
+| Radial stress σrr at the outside, the pressure the support holds it with; reference -6.9565 MPa | -6.9167 MPa (-0.57 %) | -6.9444 MPa (-0.17 %) |
+| Hoop stress σθθ at the outside; reference -2.087 MPa | -2.0821 MPa (-0.23 %) | -2.086 MPa (-0.05 %) |
+| von Mises stress at the bore; reference 10.511 MPa | 10.405 MPa (-1.01 %) | 10.472 MPa (-0.37 %) |
+| Reaction of the cylindrical support, x; reference 41.739 kN | 41.737 kN (-0.01 %) | 41.739 kN (0.00 %) |
+| Reaction of the cylindrical support, y; reference -65.521 kN | -65.517 kN (-0.01 %) | -65.52 kN (0.00 %) |
+| Reaction of the cylindrical support, z; reference -30.553 kN | -30.551 kN (-0.01 %) | -30.553 kN (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
