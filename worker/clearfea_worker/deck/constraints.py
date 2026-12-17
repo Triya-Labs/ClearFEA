@@ -25,6 +25,7 @@ from ..spec.simulation_schema import (
     FrictionlessSupport,
     PrescribedDisplacement,
     SimulationSpec,
+    SymmetrySupport,
 )
 from .common import DeckError
 from .coordinates import item_axes
@@ -120,6 +121,7 @@ def support_kind(
     support: FixedSupport
     | PrescribedDisplacement
     | FrictionlessSupport
+    | SymmetrySupport
     | ElasticSupport
     | CylindricalSupport,
 ) -> str:
@@ -130,6 +132,7 @@ def support_kind(
         "frictionless": "Frictionless support",
         "elastic": "Elastic support",
         "cylindrical": "Cylindrical support",
+        "symmetry": "Symmetry",
     }[support.type]
 
 
@@ -158,8 +161,9 @@ def node_constraints(
             axes = item_axes(spec, support)
             for axis, value in prescribed_components(support):
                 add(nodes, Constraint(k, axes[axis], value))
-        elif isinstance(support, FrictionlessSupport):
-            what = f'Frictionless support "{support.name}"'
+        elif isinstance(support, (FrictionlessSupport, SymmetrySupport)):
+            # A plane of symmetry is held exactly as a frictionless support (M21.9, ADR-312).
+            what = f'{support_kind(support)} "{support.name}"'
             for tag in support.faces:
                 normal = face_normal(mesh, tag, what)
                 add(fixed_support_nodes(mesh, [tag]), Constraint(k, normal, 0.0))
@@ -176,11 +180,12 @@ def node_constraints(
 
 
 def frictionless_normals(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, Vector]:
-    """Face tag -> unit normal of every face of a frictionless support, for the deck comments."""
+    """Face tag -> unit normal of every face of a frictionless support or a plane of symmetry
+    (M21.9, ADR-312), for the deck comments."""
     normals = {}
     for support in spec.supports:
-        if isinstance(support, FrictionlessSupport):
-            what = f'Frictionless support "{support.name}"'
+        if isinstance(support, (FrictionlessSupport, SymmetrySupport)):
+            what = f'{support_kind(support)} "{support.name}"'
             for tag in support.faces:
                 normals[tag] = face_normal(mesh, tag, what)
     return normals

@@ -14,8 +14,12 @@ import {
   cylindricalDirections,
   type DisplacementComponent,
   displacementAxes,
+  type AccelerationLoad,
+  type AxisPoint,
   type ForceLoad,
+  forceScope,
   type Formula,
+  frequencyRangeProblem,
   type GravityLoad,
   type HydrostaticLoad,
   type IsotropicMaterial,
@@ -24,6 +28,9 @@ import {
   loadHasFaces,
   loadKinds,
   loadsTaken,
+  type OutputRequests,
+  type Outputs,
+  outputsOf,
   type PressureFormulaLoad,
   type PressureLoad,
   type Quantity,
@@ -49,6 +56,7 @@ import {
   UnitField,
 } from "./fields";
 import { type HelpTopic, WithHelp } from "./help";
+import { VerticesField } from "./MeshPanel";
 import { PropertyTableField } from "./PropertyTableField";
 import { EmptyState } from "../ui/EmptyState";
 import {
@@ -66,6 +74,7 @@ import {
   updateSupport,
 } from "./spec";
 import type { MaterialAction } from "./useMaterials";
+import type { WorksheetRow } from "./worksheet";
 
 const groupTitles: Record<Group, string> = {
   materials: "Materials",
@@ -77,6 +86,7 @@ const supportAdds: { type: SupportType; label: string }[] = [
   { type: "fixed", label: "Add a fixed support" },
   { type: "displacement", label: "Add a prescribed displacement" },
   { type: "frictionless", label: "Add a frictionless support" },
+  { type: "symmetry", label: "Add a symmetry plane" },
   { type: "elastic", label: "Add an elastic support" },
   { type: "cylindrical", label: "Add a cylindrical support" },
 ];
@@ -90,13 +100,16 @@ const loadAdds: { type: LoadType; label: string }[] = [
   { type: "bearing", label: "Add a bearing load" },
   { type: "line", label: "Add a line load" },
   { type: "gravity", label: "Add gravity" },
+  { type: "acceleration", label: "Add an acceleration" },
   { type: "centrifugal", label: "Add a centrifugal load" },
   { type: "temperature", label: "Add a temperature change" },
   { type: "fixed_temperature", label: "Add a fixed temperature" },
   { type: "heat_flux", label: "Add a heat flux" },
+  { type: "heat_flow", label: "Add a heat flow" },
   { type: "convection", label: "Add convection" },
   { type: "radiation", label: "Add radiation" },
   { type: "heat_generation", label: "Add heat generation" },
+  { type: "insulated", label: "Add perfectly insulated faces" },
 ];
 
 /** What each analysis type does, in one line (M5.1). */
@@ -165,10 +178,149 @@ export function AnalysisPanel({
           value={spec.modes ?? null}
           whole
           range={{ above: 0, below: 100, orEqual: true }}
-          hint="How many natural frequencies to find, the lowest first: 1 to 100."
+          hint={
+            spec.frequencyRange == null
+              ? "How many natural frequencies to find, the lowest first: 1 to 100."
+              : "How many natural frequencies to look for, those nearest the lower bound: 1 to 100. The ones inside the range are kept."
+          }
           onChange={(modes) => onChange({ ...spec, modes })}
         />
       )}
+      {spec.analysis === "modal" && <FrequencyRangeFields spec={spec} onChange={onChange} />}
+      {(spec.analysis === "linear_static" || spec.analysis === "thermal_stress") && (
+        <WithHelp topic="analysis" label="Large deflection">
+          <div className="field">
+            <span>Large deflection</span>
+            <span className="field-value">Off</span>
+            <span className="field-hint">
+              The analysis is linear: displacements are taken as small, and the bodies keep their undeformed stiffness and
+              shape. Large deflection comes with the nonlinear analyses.
+            </span>
+          </div>
+        </WithHelp>
+      )}
+    </section>
+  );
+}
+
+/**
+ * A modal analysis's frequency range (SPEC 2.2.2, L2; M21.9, ADR-312): off by default, as Ansys's
+ * "Limit Search Range = No". On, the solver looks for the number of modes nearest the lower bound
+ * and keeps those inside the range, the lowest first; a bound may be left empty.
+ */
+function FrequencyRangeFields({ spec, onChange }: { spec: SimulationSpec; onChange: (spec: SimulationSpec) => void }) {
+  const mode = useMode();
+  const range = spec.frequencyRange ?? null;
+  if (range === null && !levelShown(mode, 2)) return null;
+  const problem = frequencyRangeProblem(spec);
+  return (
+    <>
+      <WithHelp topic="modal" label="Frequency range">
+        <div className="field">
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={range !== null}
+              onChange={(event) =>
+                onChange({ ...spec, frequencyRange: event.target.checked ? { lower: null, upper: null } : undefined })
+              }
+            />
+            Limit the search to a frequency range
+          </label>
+          <span className="field-hint">
+            {range === null
+              ? "Off: the run finds the lowest natural frequencies."
+              : "The run looks for the number of modes nearest the lower bound and keeps those inside the range, so it can find fewer. Leave a bound empty for none on that side."}
+          </span>
+        </div>
+      </WithHelp>
+      {range !== null && (
+        <>
+          <QuantityField
+            help="modal"
+            label="Lower bound"
+            kind="frequency"
+            value={range.lower}
+            hint="The lowest frequency to keep, 0 or more; empty for none."
+            onChange={(lower) => onChange({ ...spec, frequencyRange: { ...range, lower } })}
+          />
+          <QuantityField
+            help="modal"
+            label="Upper bound"
+            kind="frequency"
+            value={range.upper}
+            hint="The highest frequency to keep, above the lower bound; empty for none."
+            onChange={(upper) => onChange({ ...spec, frequencyRange: { ...range, upper } })}
+          />
+          {problem !== null && <p className="field-problem">{problem}</p>}
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * Output requests (SPEC 2.2.1, L2; SPEC 2.1's node after Solver; M21.9, ADR-312): which results a
+ * static step writes and its run keeps. Every one by default; the displacement always. The error
+ * estimate is read beside the stress, so it goes with it. Simple mode shows them read only.
+ */
+export function OutputRequestsPanel({
+  spec,
+  status,
+  onChange,
+}: {
+  spec: SimulationSpec;
+  status: ItemStatus | undefined;
+  onChange: (spec: SimulationSpec) => void;
+}) {
+  const editable = levelShown(useMode(), 2);
+  const asked = outputsOf(spec);
+  const set = (key: keyof Outputs, on: boolean) => {
+    const next: OutputRequests = { ...asked, [key]: on };
+    // Every request on is the default: the setup keeps none.
+    const all = next.stress && next.strain && next.reactions && next.errorEstimate;
+    onChange({ ...spec, outputRequests: all ? undefined : next });
+  };
+  const rows: { key: keyof Outputs; label: string; hint: string }[] = [
+    { key: "stress", label: "Stress", hint: "Von Mises, Tresca, principal and component stresses, and the safety factor." },
+    { key: "strain", label: "Strain", hint: "Total strain components and the equivalent strain; with temperatures, the mechanical and thermal strain." },
+    { key: "reactions", label: "Reactions", hint: "Each support's reaction force and moment, and the balance of loads and reactions." },
+    {
+      key: "errorEstimate",
+      label: "Error estimate",
+      hint: asked.stress
+        ? "CalculiX's stress error estimate at each node, for judging the mesh."
+        : "Read beside the stress: tick Stress to keep it.",
+    },
+  ];
+  return (
+    <section className="setup-panel" aria-label="Output requests">
+      <h2 className="pane-title">Output requests</h2>
+      <Notes status={status} />
+      <p className="field-hint">
+        What the static step writes and the run keeps. The displacement is always kept. Leaving a result out makes the run's
+        files smaller; the result view, the summary and the report then leave it out too.
+      </p>
+      <WithHelp topic="outputs" label="Output requests">
+        <fieldset className="setup-components">
+          <legend>Results kept</legend>
+          {rows.map(({ key, label, hint }) => (
+            <div key={key}>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={asked[key]}
+                  disabled={!editable || (key === "errorEstimate" && !asked.stress)}
+                  onChange={(event) => set(key, event.target.checked)}
+                />
+                {label}
+              </label>
+              <p className="field-hint">{hint}</p>
+            </div>
+          ))}
+        </fieldset>
+      </WithHelp>
+      {!editable && <p className="field-hint">Output requests are an Advanced setting: switch to Advanced mode to change them.</p>}
     </section>
   );
 }
@@ -417,12 +569,91 @@ export function GroupPanel({
   );
 }
 
+/**
+ * The Supports or Loads worksheet (SPEC 8.2, 9.2; M21.9, ADR-312): every item of the group in a
+ * table, with its kind, what it acts on, its values and whether it is suppressed; a row's name
+ * opens its item.
+ */
+export function Worksheet({
+  title,
+  rows,
+  onOpen,
+}: {
+  title: string;
+  rows: readonly WorksheetRow[];
+  onOpen: (id: string) => void;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <section className="setup-panel" aria-label={title}>
+      <WithHelp topic="suppressed" label={title}>
+      <div className="field">
+        <h3 className="pane-subtitle">{title}</h3>
+        <table className="setup-bodies-table setup-worksheet" aria-label={title}>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Acts on</th>
+              <th scope="col">Values</th>
+              <th scope="col">Solved</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} className={row.suppressed ? "setup-worksheet-suppressed" : undefined}>
+                <th scope="row">
+                  <button type="button" className="link-button" onClick={() => onOpen(row.id)}>
+                    {row.name}
+                  </button>
+                </th>
+                <td>{row.kind}</td>
+                <td>{row.scope}</td>
+                <td>{row.values}</td>
+                <td>{row.suppressed ? "Suppressed" : "Yes"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      </WithHelp>
+    </section>
+  );
+}
+
 function Remove({ onRemove, what }: { onRemove: () => void; what: string }) {
   return (
     <button type="button" className="setup-remove" onClick={onRemove}>
       Delete {what}
     </button>
   );
+}
+
+/**
+ * The Suppressed toggle of a support or load (SPEC 8.2, 9.2; M21.9, ADR-312): a suppressed item
+ * stays in the setup with its values and is left out of the solve, its checks and its run.
+ */
+function SuppressedField({ value, what, onChange }: { value: boolean; what: string; onChange: (suppressed: boolean) => void }) {
+  return (
+    <WithHelp topic="suppressed" label="Suppressed">
+      <div className="field">
+        <label className="checkbox">
+          <input type="checkbox" checked={value} onChange={(event) => onChange(event.target.checked)} />
+          Suppressed
+        </label>
+        <p className="field-hint">
+          {value
+            ? `Left out of the solve. The ${what} keeps its values; untick to solve it again.`
+            : `Leaves the ${what} out of the solve, as if it were deleted, keeping its values.`}
+        </p>
+      </div>
+    </WithHelp>
+  );
+}
+
+/** Drops a key whose value is false, so that a setup never stores `suppressed: false`. */
+function suppressedChange(suppressed: boolean): { suppressed?: true } {
+  return suppressed ? { suppressed: true } : { suppressed: undefined };
 }
 
 export function MaterialPanel({
@@ -599,6 +830,8 @@ const supportHints: Record<SupportType, string> = {
     "Moves the faces and edges by the given amounts along the x, y and z axes, global or of a coordinate system. 0 holds a direction; a free one is left to the solution. On an edge it holds or moves the line of nodes along it; stresses right next to it are not meaningful.",
   frictionless:
     "Holds each flat face against moving along its normal and lets it slide in its plane, both ways (it does not lift off). Use it on symmetry planes.",
+  symmetry:
+    "A plane of symmetry of the model: each flat face is held against moving along its normal and slides freely in its plane, as the other half of a symmetric part would hold it. The solver gets the same as a frictionless support. Loads and supports must be symmetric about the plane too.",
   elastic:
     "The faces rest on an elastic foundation that pushes back along their normals with a pressure of stiffness × normal displacement, both ways (it does not lift off). It does not stop the faces sliding, so the part may need other supports too.",
   cylindrical:
@@ -776,6 +1009,11 @@ export function SupportPanel({
       {support.type === "displacement" && (
         <AxesField spec={spec} value={support.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Support>)} />
       )}
+      <SuppressedField
+        what="support"
+        value={support.suppressed === true}
+        onChange={(suppressed) => set(suppressedChange(suppressed) as Partial<Support>)}
+      />
       <Remove what="support" onRemove={() => onChange(removeItem(spec, support.id))} />
     </section>
   );
@@ -809,7 +1047,7 @@ function ComponentsField({
 const loadHints: Record<LoadType, string> = {
   pressure: "Uniform and normal to each face. Positive pushes on the face towards the body; negative pulls (suction).",
   force:
-    "A total force along the axes, global or of a coordinate system, spread over the faces in proportion to their area (a uniform traction). Enter 0 for a component it does not have.",
+    "A total force along the axes, global or of a coordinate system. On faces it is spread in proportion to their area (a uniform traction), on edges in proportion to their length, and on vertices shared equally between them. On an edge or a vertex the force is on a line or a point, so the stresses right there are not meaningful; read them a little away. Enter 0 for a component it does not have.",
   remote:
     "A force and a moment acting at a reference point, carried to the faces they are attached to. The faces stay free to deform, and the force also turns them about the point when it is off their centre. Enter 0 for a component it does not have.",
   hydrostatic:
@@ -822,6 +1060,8 @@ const loadHints: Record<LoadType, string> = {
     "A force per unit length along edges, the same at every point, along the axes, global or of a coordinate system: the total is the force per length × the edges' length. The stresses right at the edges are not meaningful, since the force is on a line; read them a little away. Enter 0 for a component it does not have.",
   gravity:
     "The acceleration of gravity along the axes, global or of a coordinate system, acting on every body through its density; the weight points along it. For gravity downwards along z, enter z = -1 g.",
+  acceleration:
+    "The acceleration of the frame the bodies are in, along the axes, global or of a coordinate system. Each body is loaded by its inertia, density × acceleration, in the opposite direction: an acceleration of +1 g along y loads it as gravity of 1 g along -y. Needs every material's density.",
   centrifugal:
     "Every body spinning steadily about an axis, pushed outwards by density × angular velocity² × distance from the axis. The sense of rotation does not matter. A setup can have one.",
   temperature:
@@ -830,12 +1070,16 @@ const loadHints: Record<LoadType, string> = {
     "Holds every node of the faces at this temperature. Faces with no thermal load are insulated: no heat crosses them.",
   heat_flux:
     "Heat crossing the faces, the same per unit area everywhere: positive into the body, negative out of it. Heat fluxes on the same face add up.",
+  heat_flow:
+    "A total heat crossing the faces, in W: spread over them as the same heat flux everywhere, the heat flow over their area. Positive into the body, negative out of it. Heat flows and heat fluxes on the same face add up.",
   convection:
     "Heat leaving the faces to a surrounding fluid: coefficient × (surface temperature − ambient temperature) per unit area. One convection per face.",
   radiation:
     "Heat leaving the faces to surroundings at the ambient temperature: emissivity × Stefan–Boltzmann constant × (surface temperature⁴ − ambient temperature⁴) per unit area. Each face sees only the surroundings, not other faces. One radiation per face.",
   heat_generation:
     "Heat produced inside the bodies, the same per unit volume everywhere (for example from an electric current): negative for heat absorbed.",
+  insulated:
+    "No heat crosses the faces. A face with no thermal condition is insulated already, so the solver gets nothing for it; listing faces here records that they are meant to be, and another thermal condition on one of them is refused.",
 };
 
 function PressureFields({ load, set }: { load: PressureLoad; set: (changes: Partial<PressureLoad>) => void }) {
@@ -848,6 +1092,7 @@ function PressureFields({ load, set }: { load: PressureLoad; set: (changes: Part
 const COMPONENT_LEGENDS = {
   force: "Force",
   gravity: "Acceleration of gravity",
+  acceleration: "Acceleration of the frame",
   bearing: "Force carried by the faces",
   line: "Force per length",
 } as const;
@@ -977,6 +1222,53 @@ function CentrifugalFields({
   );
 }
 
+/**
+ * What a force acts on (SPEC 9.1; M21.9, ADR-312): faces, edges or vertices. Choosing one empties
+ * the others and sets what a click in the viewer picks.
+ */
+function ForceScopeField({
+  spec,
+  load,
+  edgesAvailable,
+  onChange,
+  onPickChange,
+}: {
+  spec: SimulationSpec;
+  load: ForceLoad;
+  edgesAvailable: boolean;
+  onChange: (spec: SimulationSpec) => void;
+  onPickChange?: (picking: "faces" | "edges" | "vertices") => void;
+}) {
+  const scope = forceScope(load);
+  const choose = (next: "faces" | "edges" | "vertices") => {
+    const { edges: _edges, points: _points, selection: _selection, ...rest } = load;
+    const moved: ForceLoad = { ...rest, faces: next === "faces" ? load.faces : [] };
+    if (next === "edges") moved.edges = [];
+    if (next === "vertices") moved.points = [];
+    onChange(updateLoad(spec, moved));
+    onPickChange?.(next);
+  };
+  return (
+    <WithHelp topic="load" label="Acts on">
+      <fieldset className="setup-components">
+        <legend>Acts on</legend>
+        {(["faces", "edges", "vertices"] as const).map((kind) => (
+          <label key={kind} className="checkbox">
+            <input
+              type="radio"
+              name="force-scope"
+              checked={scope === kind}
+              disabled={kind !== "faces" && !edgesAvailable}
+              onChange={() => choose(kind)}
+            />
+            {kind === "faces" ? "Faces" : kind === "edges" ? "Edges" : "Vertices"}
+          </label>
+        ))}
+      </fieldset>
+    </WithHelp>
+  );
+}
+
 export function LoadPanel({
   spec,
   load,
@@ -984,16 +1276,22 @@ export function LoadPanel({
   selection,
   edgeSelection = new Set(),
   edgesAvailable = true,
+  pickedPoints = [],
+  onPickChange,
   onChange,
 }: {
   spec: SimulationSpec;
   load: Load;
   status: ItemStatus | undefined;
   selection: ReadonlySet<number>;
-  /** Edges selected in the viewer, for a line load (M21.3, ADR-296). */
+  /** Edges selected in the viewer, for a line load (M21.3, ADR-296) or a force on edges (M21.9). */
   edgeSelection?: ReadonlySet<number>;
   /** False for a geometry imported before edges could be picked. */
   edgesAvailable?: boolean;
+  /** The vertices selected in the viewer, where they are, in the project's length unit (a force on vertices, M21.9). */
+  pickedPoints?: readonly AxisPoint[];
+  /** Sets what a click in the viewer picks, as a force's choice of faces, edges or vertices does (M21.9). */
+  onPickChange?: (picking: "faces" | "edges" | "vertices") => void;
   onChange: (spec: SimulationSpec) => void;
 }) {
   const set = (changes: Partial<Load>) => onChange(updateLoad(spec, { ...load, ...changes } as Load));
@@ -1007,8 +1305,21 @@ export function LoadPanel({
       <Notes status={status} />
       <TextField help="load" label="Name" rename value={load.name} onChange={(name) => set({ name })} />
       <p className="field-hint">{loadHints[load.type]}</p>
-      {loadHasFaces(load) && (
+      {load.type === "force" && <ForceScopeField load={load} edgesAvailable={edgesAvailable} onChange={onChange} spec={spec} onPickChange={onPickChange} />}
+      {loadHasFaces(load) && (load.type !== "force" || forceScope(load) === "faces") && (
         <FacesField faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />
+      )}
+      {load.type === "force" && forceScope(load) === "edges" && (
+        <TagsField
+          tags={load.edges ?? []}
+          selection={edgeSelection}
+          onChange={(edges) => set({ edges } as Partial<Load>)}
+          noun={{ label: "Edges", one: "edge", many: "edges" }}
+          scoping={scoping("edges")}
+        />
+      )}
+      {load.type === "force" && forceScope(load) === "vertices" && (
+        <VerticesField help="load" points={load.points ?? []} picked={pickedPoints} onChange={(points) => set({ points } as Partial<Load>)} />
       )}
       {load.type === "line" &&
         (edgesAvailable ? (
@@ -1027,11 +1338,15 @@ export function LoadPanel({
       )}
       {load.type === "pressure" && <PressureFields load={load} set={set} />}
       {load.type === "pressure_formula" && <PressureFormulaFields load={load} set={set} />}
-      {(load.type === "force" || load.type === "gravity" || load.type === "bearing" || load.type === "line") && (
+      {(load.type === "force" ||
+        load.type === "gravity" ||
+        load.type === "acceleration" ||
+        load.type === "bearing" ||
+        load.type === "line") && (
         <ComponentsField
           legend={`${COMPONENT_LEGENDS[load.type]} (${load.coordinateSystem ? "the system's axes" : "global axes"})`}
-          kind={load.type === "gravity" ? "acceleration" : load.type === "line" ? "forcePerLength" : "force"}
-          values={load as ForceLoad | GravityLoad | BearingLoad | LineLoad}
+          kind={load.type === "gravity" || load.type === "acceleration" ? "acceleration" : load.type === "line" ? "forcePerLength" : "force"}
+          values={load as ForceLoad | GravityLoad | AccelerationLoad | BearingLoad | LineLoad}
           onChange={(axis, value) => set({ [axis]: value } as Partial<Load>)}
         />
       )}
@@ -1058,6 +1373,9 @@ export function LoadPanel({
       )}
       {load.type === "heat_flux" && (
         <QuantityField help="thermal" label="Heat flux" kind="heatFlux" value={load.flux} onChange={(flux) => set({ flux })} />
+      )}
+      {load.type === "heat_flow" && (
+        <QuantityField help="thermal" label="Heat flow" kind="heatFlow" value={load.flow} onChange={(flow) => set({ flow })} />
       )}
       {load.type === "convection" && (
         <QuantityField
@@ -1094,11 +1412,17 @@ export function LoadPanel({
       )}
       {(load.type === "force" ||
         load.type === "gravity" ||
+        load.type === "acceleration" ||
         load.type === "remote" ||
         load.type === "bearing" ||
         load.type === "line") && (
         <AxesField spec={spec} value={load.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Load>)} />
       )}
+      <SuppressedField
+        what={title.toLowerCase()}
+        value={load.suppressed === true}
+        onChange={(suppressed) => set(suppressedChange(suppressed) as Partial<Load>)}
+      />
       <Remove what={title.toLowerCase()} onRemove={() => onChange(removeItem(spec, load.id))} />
     </section>
   );

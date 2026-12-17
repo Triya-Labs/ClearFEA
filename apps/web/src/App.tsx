@@ -104,7 +104,8 @@ import { hourglassWarnings } from "./setup/hourglass";
 import { bodiesWithoutProximity, thinWallWarning } from "./setup/thinWalls";
 import { useRedetect } from "./setup/useRedetect";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
-import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, SupportPanel } from "./setup/ItemPanels";
+import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, OutputRequestsPanel, SupportPanel, Worksheet } from "./setup/ItemPanels";
+import { worksheetRows } from "./setup/worksheet";
 import { MaterialChooser } from "./setup/MaterialLibrary";
 import { BodyMethodPanel, DivisionsPanel, GapPanel, RegionPanel, SweepableBodiesPanel } from "./setup/MeshControlPanels";
 import { LocalSizePanel, MeshesPanel, MeshPanel } from "./setup/MeshPanel";
@@ -1581,7 +1582,10 @@ function Workbench({
         ? addMaterial(spec)
         : group === "supports"
           ? addSupport(spec, (type ?? "fixed") as SupportType, faces)
-          : addLoad(spec, (type ?? "pressure") as LoadType, faces, edges, units);
+          : addLoad(spec, (type ?? "pressure") as LoadType, faces, edges, units, {
+              picking: filter === "edges" || filter === "vertices" ? filter : "faces",
+              points: pickedPoints(),
+            });
     edit(added.spec);
     openItem(added.id, added.spec);
     if (group === "loads" && type === "line") setFilter("edges");
@@ -2275,6 +2279,9 @@ function Workbench({
     if (selected === "analysis") {
       return <AnalysisPanel spec={spec} status={status} onChange={change} />;
     }
+    if (selected === "outputs") {
+      return <OutputRequestsPanel spec={spec} status={status} onChange={change} />;
+    }
     if (selected === "coordinates") {
       return (
         <CoordinateSystemsPanel
@@ -2370,6 +2377,7 @@ function Workbench({
     if (GROUPS.includes(selected)) {
       const group = selected as Group;
       return (
+        <>
         <GroupPanel
           group={group}
           status={status}
@@ -2382,6 +2390,14 @@ function Workbench({
             <MaterialChooser list={materials.list} onAdd={addFrom} onDelete={materials.remove} />
           )}
         </GroupPanel>
+        {group !== "materials" && (
+          <Worksheet
+            title={group === "supports" ? "Supports worksheet" : spec.analysis === "steady_thermal" ? "Thermal conditions worksheet" : "Loads worksheet"}
+            rows={worksheetRows(spec, group)}
+            onOpen={select}
+          />
+        )}
+        </>
       );
     }
     const material = spec.materials.find((m) => m.id === selected);
@@ -2426,6 +2442,8 @@ function Workbench({
           selection={selection}
           edgeSelection={edgeSelection}
           edgesAvailable={setup.kind === "open" && setup.topology.edges !== undefined}
+          pickedPoints={pickedPoints()}
+          onPickChange={setFilter}
           onChange={change}
         />
       );

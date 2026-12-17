@@ -178,9 +178,47 @@ export function supportEdges(support: Support): readonly number[] {
   return (support.type === "fixed" || support.type === "displacement" ? support.edges : undefined) ?? [];
 }
 
-/** The edges a load acts on: a line load's (M21.3, ADR-296), else none. */
+/** The edges a load acts on: a line load's (M21.3, ADR-296) or a force's on edges (M21.9, ADR-312), else none. */
 export function loadEdges(load: Load): readonly number[] {
+  if (load.type === "force") return load.edges ?? [];
   return load.type === "line" ? load.edges : [];
+}
+
+/**
+ * The setup as the solver gets it (SPEC 8.2, 9.2; M21.9, ADR-312): without its suppressed supports
+ * and loads. The worker's deck generator leaves out the same items (deck.common.solved_setup).
+ */
+export function solvedSetup<T extends Pick<SimulationSpec, "supports" | "loads">>(spec: T): T {
+  if (!spec.supports.some((s) => s.suppressed === true) && !spec.loads.some((l) => l.suppressed === true)) return spec;
+  return {
+    ...spec,
+    supports: spec.supports.filter((s) => s.suppressed !== true),
+    loads: spec.loads.filter((l) => l.suppressed !== true),
+  };
+}
+
+/** What a static step writes and a run of it keeps (SPEC 9.1; M21.9, ADR-312). */
+export interface Outputs {
+  stress: boolean;
+  strain: boolean;
+  reactions: boolean;
+  errorEstimate: boolean;
+}
+
+/**
+ * The setup's output requests as the run keeps them (M21.9, ADR-312): each on unless the setup
+ * turns it off, every one without requests, and the error estimate only with the stress, whose
+ * peak the run's summary places it at. The worker's twin is deck.common.outputs.
+ */
+export function outputsOf(spec: Pick<SimulationSpec, "outputRequests">): Outputs {
+  const asked = spec.outputRequests ?? {};
+  const stress = asked.stress !== false;
+  return {
+    stress,
+    strain: asked.strain !== false,
+    reactions: asked.reactions !== false,
+    errorEstimate: stress && asked.errorEstimate !== false,
+  };
 }
 
 /**
@@ -261,6 +299,7 @@ export const supportKinds = {
   fixed: "Fixed support",
   displacement: "Prescribed displacement",
   frictionless: "Frictionless support",
+  symmetry: "Symmetry",
   elastic: "Elastic support",
   cylindrical: "Cylindrical support",
 } as const;
@@ -281,13 +320,16 @@ export const loadKinds = {
   bearing: "Bearing load",
   line: "Line load",
   gravity: "Gravity",
+  acceleration: "Acceleration",
   centrifugal: "Centrifugal load",
   temperature: "Temperature change",
   fixed_temperature: "Fixed temperature",
   heat_flux: "Heat flux",
+  heat_flow: "Heat flow",
   convection: "Convection",
   radiation: "Radiation",
   heat_generation: "Heat generation",
+  insulated: "Perfectly insulated",
 } as const;
 
 /** The analysis types as the setup names them (M5.1, ADR-064). */
@@ -307,9 +349,18 @@ const structuralLoads = [
   "bearing",
   "line",
   "gravity",
+  "acceleration",
   "centrifugal",
 ] as const;
-const thermalLoads = ["fixed_temperature", "heat_flux", "convection", "radiation", "heat_generation"] as const;
+const thermalLoads = [
+  "fixed_temperature",
+  "heat_flux",
+  "heat_flow",
+  "convection",
+  "radiation",
+  "heat_generation",
+  "insulated",
+] as const;
 
 /**
  * The load types each analysis type takes (M5.1, ADR-064; M5.2, ADR-065). A thermal stress
@@ -661,8 +712,10 @@ export function loadHasFaces(load: Load): load is Extract<Load, { faces: number[
     load.type === "bearing" ||
     load.type === "fixed_temperature" ||
     load.type === "heat_flux" ||
+    load.type === "heat_flow" ||
     load.type === "convection" ||
-    load.type === "radiation"
+    load.type === "radiation" ||
+    load.type === "insulated"
   );
 }
 
@@ -677,9 +730,9 @@ export function setsTemperature(
   return load.type === "fixed_temperature" || load.type === "convection" || load.type === "radiation";
 }
 
-/** True when the setup has a gravity or centrifugal load, which need every material's density. */
+/** True when the setup has a gravity, acceleration or centrifugal load, which need every material's density. */
 export function hasBodyLoad(spec: SimulationSpec): boolean {
-  return spec.loads.some((l) => l.type === "gravity" || l.type === "centrifugal");
+  return spec.loads.some((l) => l.type === "gravity" || l.type === "acceleration" || l.type === "centrifugal");
 }
 
 /** True when the setup has a temperature change, which needs every material's thermal expansion. */
@@ -737,6 +790,8 @@ const kindNames = {
   heatFlux: "a heat flux",
   heatTransferCoefficient: "a heat transfer coefficient",
   heatGeneration: "a heat generation",
+  heatFlow: "a heat flow",
+  frequency: "a frequency",
 } as const;
 
 function unitProblem(
@@ -825,6 +880,31 @@ function toSi(quantity: Quantity, kind: keyof typeof kindNames): number {
   const unit = unitsTable.kinds[kind]?.units[quantity.unit];
   if (unit === undefined) throw new Error(`No unit ${quantity.unit}`);
   return quantity.value * unit.factor + (unit.offset ?? 0);
+}
+
+/**
+ * What is wrong with a modal analysis's frequency range (M21.9, ADR-312), or null: a bound below
+ * zero, a lower bound at or above the upper one, a range with neither bound.
+ */
+export function frequencyRangeProblem(spec: Pick<SimulationSpec, "frequencyRange">): string | null {
+  const range = spec.frequencyRange ?? null;
+  if (range === null) return null;
+  const hz = (q: Quantity | null) => (q === null || !Object.hasOwn(unitsTable.kinds.frequency?.units ?? {}, q.unit) ? null : toSi(q, "frequency"));
+  const lower = hz(range.lower);
+  const upper = hz(range.upper);
+  if (lower === null && upper === null) {
+    return "The frequency range has no bounds. Enter a lower or an upper frequency under Analysis, or turn the range off.";
+  }
+  if (lower !== null && !(lower >= 0)) {
+    return "The frequency range's lower bound is below zero. Frequencies are zero or more; enter a lower bound of 0 or more under Analysis.";
+  }
+  if (upper !== null && !(upper > 0)) {
+    return "The frequency range's upper bound is not above zero. Enter an upper bound above 0 under Analysis.";
+  }
+  if (lower !== null && upper !== null && !(lower < upper)) {
+    return "The frequency range's lower bound is not below its upper bound. Enter a lower bound below the upper one under Analysis.";
+  }
+  return null;
 }
 
 function listTags(tags: readonly number[]): string {
@@ -990,10 +1070,17 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
   for (const load of spec.loads) {
     if (load.type === "pressure") {
       add(load.id, unitProblem(load.magnitude, "pressure", `The magnitude of load "${load.name}"`, false));
-    } else if (load.type === "force" || load.type === "gravity") {
+    } else if (load.type === "force" || load.type === "gravity" || load.type === "acceleration") {
       const kind = load.type === "force" ? "force" : "acceleration";
       for (const axis of displacementAxes) {
         add(load.id, unitProblem(load[axis], kind, `The ${axis} component of load "${load.name}"`, false));
+      }
+      if (load.type === "force") {
+        (load.points ?? []).forEach((point, index) => {
+          for (const axis of displacementAxes) {
+            add(load.id, unitProblem(point[axis], "length", `The ${axis} coordinate of vertex ${index + 1} of load "${load.name}"`, false));
+          }
+        });
       }
     } else if (load.type === "remote") {
       for (const axis of displacementAxes) {
@@ -1030,6 +1117,10 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
       add(load.id, unitProblem(load.temperature, "temperature", `The temperature of load "${load.name}"`, false));
     } else if (load.type === "heat_flux") {
       add(load.id, unitProblem(load.flux, "heatFlux", `The heat flux of load "${load.name}"`, false));
+    } else if (load.type === "heat_flow") {
+      add(load.id, unitProblem(load.flow, "heatFlow", `The heat flow of load "${load.name}"`, false));
+    } else if (load.type === "insulated") {
+      // Faces only (M21.9, ADR-312).
     } else if (load.type === "convection") {
       add(load.id, unitProblem(load.coefficient, "heatTransferCoefficient", `The coefficient of load "${load.name}"`, true));
       add(load.id, unitProblem(load.ambientTemperature, "temperature", `The ambient temperature of load "${load.name}"`, false));
@@ -1057,6 +1148,10 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     "analysis",
     unitProblem(spec.stressFreeTemperature ?? null, "temperature", "The stress-free temperature", false),
   );
+  // The frequency range of a modal analysis (M21.9, ADR-312).
+  for (const bound of ["lower", "upper"] as const) {
+    add("analysis", unitProblem(spec.frequencyRange?.[bound] ?? null, "frequency", `The ${bound} bound of the frequency range`, false));
+  }
   // The temperature formula's units (M21.14, ADR-293). Its text is checked before a run
   // (preRunProblems): a formula being typed is not yet whole.
   const formula = spec.temperatureField?.formula;
@@ -1268,13 +1363,14 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
         }
         continue;
       }
-      if (support.type !== "frictionless") continue;
+      if (support.type !== "frictionless" && support.type !== "symmetry") continue;
       const curved = support.faces.filter((tag) => type.get(tag) !== undefined && type.get(tag) !== "plane");
       if (curved.length > 0) {
         const which = curved.length === 1 ? `face ${curved[0]}, which is` : `faces ${listTags(curved)}, which are`;
+        const kind = supportKinds[support.type];
         add(
           support.id,
-          `Frictionless support "${support.name}" uses ${which} not flat. It holds flat faces only; use a fixed support or a prescribed displacement on curved faces.`,
+          `${kind} "${support.name}" uses ${which} not flat. It holds flat faces only; use a fixed support or a prescribed displacement on curved faces.`,
         );
       }
     }
@@ -1283,11 +1379,13 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
 }
 
 /**
- * Faces where two thermal loads cannot both act (M5.2, ADR-065): a heat flux, convection or
- * radiation on a face a fixed temperature holds (the fixed temperature sets the temperature there,
- * so the load would have no effect), and two convections or two radiations on one face (the solver
- * would keep one without saying which). Heat fluxes on one face add up. Each message belongs to the
- * later of the two loads.
+ * Faces where two thermal loads cannot both act (M5.2, ADR-065): a heat flux, heat flow,
+ * convection or radiation on a face a fixed temperature holds (the fixed temperature sets the
+ * temperature there, so the load would have no effect), two convections or two radiations on one
+ * face (the solver would keep one without saying which), and any thermal condition on a face a
+ * perfectly insulated item names (M21.9, ADR-312: no heat crosses it). Heat fluxes and heat flows
+ * on one face add up. Each message belongs to the later of the two loads, an insulated item's to
+ * the item.
  */
 export function faceHeatConflicts(spec: SimulationSpec): SpecProblem[] {
   const held = new Map<number, string>();
@@ -1297,7 +1395,7 @@ export function faceHeatConflicts(spec: SimulationSpec): SpecProblem[] {
   const seen = new Map<string, string>();
   const out: SpecProblem[] = [];
   for (const load of spec.loads) {
-    if (load.type !== "heat_flux" && load.type !== "convection" && load.type !== "radiation") continue;
+    if (load.type !== "heat_flux" && load.type !== "heat_flow" && load.type !== "convection" && load.type !== "radiation") continue;
     const kind = loadKinds[load.type];
     for (const face of load.faces) {
       const fixed = held.get(face);
@@ -1308,7 +1406,7 @@ export function faceHeatConflicts(spec: SimulationSpec): SpecProblem[] {
         });
         continue;
       }
-      if (load.type === "heat_flux") continue;
+      if (load.type === "heat_flux" || load.type === "heat_flow") continue;
       const key = `${load.type}:${face}`;
       const other = seen.get(key);
       if (other === undefined) {
@@ -1319,6 +1417,23 @@ export function faceHeatConflicts(spec: SimulationSpec): SpecProblem[] {
           message: `${kind} "${other}" and "${load.name}" both act on face ${face}. Give each face one ${kind.toLowerCase()}; combine them into one if both are meant.`,
         });
       }
+    }
+  }
+  for (const load of spec.loads) {
+    if (load.type !== "insulated") continue;
+    for (const face of load.faces) {
+      // Heat crosses a face only by a thermal condition on it; a structural load there is no conflict.
+      const other = spec.loads.find(
+        (x) =>
+          (x.type === "fixed_temperature" || x.type === "heat_flux" || x.type === "heat_flow" || x.type === "convection" || x.type === "radiation") &&
+          x.faces.includes(face),
+      );
+      if (other === undefined) continue;
+      const verb = other.type === "fixed_temperature" ? "holds" : "acts on";
+      out.push({
+        item: load.id,
+        message: `Perfectly insulated "${load.name}" names face ${face}, which ${loadKinds[other.type].toLowerCase()} "${other.name}" ${verb}, so heat crosses it. Remove the face from one of them.`,
+      });
     }
   }
   return out;

@@ -27,7 +27,7 @@ import { MachineStartNote } from "../jobs/MachineStartNote";
 import { GenerateEstimate } from "./EstimateCard";
 import { Notes } from "./ItemPanels";
 import { BodiesField, FacesField, NumberField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
-import { WithHelp } from "./help";
+import { type HelpTopic, WithHelp } from "./help";
 import { AdvancedMethod, AdvancedSizing, MethodField, SizingFields } from "./MeshSettingsFields";
 import { hasGlobalSize, withSizing } from "./meshControls";
 import { type ItemStatus, meshIsCurrent, removeItem, scopeItem, updateLocalSize } from "./spec";
@@ -559,18 +559,24 @@ export function LocalSizePanel({
 const pointText = (p: AxisPoint) =>
   (["x", "y", "z"] as const).map((k) => (p[k] === null ? "?" : `${p[k]?.value}`)).join(", ") + (p.x === null ? "" : ` ${p.x.unit}`);
 
-/** The vertices of a vertex size (M20.4c), by where they are, and a button that takes the viewer's. */
-function VerticesField({
+/**
+ * The vertices of a vertex size (M20.4c), or of a force on vertices (M21.9), by where they are,
+ * and a button that takes the viewer's.
+ */
+export function VerticesField({
   points,
   picked,
   onChange,
+  help = "meshSize",
 }: {
   points: readonly AxisPoint[];
   picked: readonly AxisPoint[];
   onChange: (points: AxisPoint[]) => void;
+  /** The user guide's topic of its help link. */
+  help?: HelpTopic;
 }) {
   return (
-    <WithHelp topic="meshSize" label="Vertices">
+    <WithHelp topic={help} label="Vertices">
       <div className="field">
         <span>Vertices</span>
         {points.length === 0 ? (

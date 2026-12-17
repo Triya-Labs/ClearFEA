@@ -20,6 +20,11 @@ nothing holds, and CalculiX writes its frequency as zero with an imaginary part;
 −√|λ| / 2π so the size of the rounding stays visible. Participation factors and effective
 masses follow in the file and are not read yet.
 
+With a frequency range (M21.9, ADR-312) CalculiX writes only the modes it found that lie inside
+it, numbered as it found them: "2" and "3" of the eight nearest a lower bound of 20 Hz, or no
+row at all (checked with ccx 2.21). They are read in order and numbered from 1 again, the
+lowest inside the range being mode 1, and the .frd file holds the same modes' shapes.
+
 The ``.frd`` file holds one ``DISP`` block per mode, mode 1 first, each the eigenvector
 CalculiX normalised to unit modal mass (φᵀ M φ = 1, so in 1/√kg). Its size says nothing about
 how far the body moves, which a free vibration leaves open, so each shape is kept scaled to a
@@ -39,6 +44,12 @@ from .frd import FrdError, iter_nodal_blocks
 
 _HEADING = re.compile(r"^\s*E I G E N V A L U E\s+O U T P U T\s*$")
 _ROW = re.compile(r"^\s*(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$")
+#: The heading of the section after the eigenvalues, spaced out as CalculiX writes headings.
+_NEXT = re.compile(r"^\s*[A-Z](?: [A-Z])+(?:\s{2,}[A-Z](?: [A-Z])+)*\s*$")
+
+
+class NoModesInRange(ValueError):
+    """A modal run with a frequency range found no natural frequency inside it (M21.9)."""
 
 
 #: The components of a mode shape, as CalculiX names them in a DISP block.
@@ -60,8 +71,10 @@ def frequency(eigenvalue: float) -> float:
     return math.copysign(math.sqrt(abs(eigenvalue)), eigenvalue) / (2.0 * math.pi)
 
 
-def read_eigenvalues(path: Path) -> list[float]:
-    """The eigenvalues (rad²/s²) of the last frequency step in the file, mode 1 first."""
+def read_eigenvalues(path: Path, *, in_range: bool = False) -> list[float]:
+    """The eigenvalues (rad²/s²) of the last frequency step in the file, mode 1 first. With
+    ``in_range`` (a frequency range, M21.9) the first row may be any mode, the rest following
+    it in turn, and NoModesInRange is raised where there is none."""
     lines = path.read_text(encoding="ascii", errors="replace").splitlines()
     found: list[float] | None = None
     k = 0
@@ -71,12 +84,18 @@ def read_eigenvalues(path: Path) -> list[float]:
             continue
         k += 1
         values: list[float] = []
-        # The column headings, then the rows; the first blank line after a row ends them.
+        # The column headings, then the rows; the first blank line after a row ends them, or
+        # the next section's heading where there is no row (a range with no mode inside).
+        first: int | None = None
         while k < len(lines) and not (values and not lines[k].strip()):
+            if _NEXT.match(lines[k]):
+                break
             match = _ROW.match(lines[k])
             if match is not None:
                 mode = int(match.group(1))
-                if mode != len(values) + 1:
+                if first is None:
+                    first = mode if in_range else 1
+                if mode != first + len(values):
                     raise DatError(f"line {k + 1}: mode {mode} of the eigenvalues is out of place.")
                 try:
                     values.append(float(match.group(2)))
@@ -84,6 +103,8 @@ def read_eigenvalues(path: Path) -> list[float]:
                     raise DatError(f"line {k + 1}: an eigenvalue is unreadable.") from None
             k += 1
         found = values
+    if found is not None and not found and in_range:
+        raise NoModesInRange("No natural frequency the solver found lies inside the range.")
     if not found:
         raise DatError("The .dat file has no eigenvalues.")
     return found

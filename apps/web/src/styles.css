@@ -753,6 +753,17 @@ input[type="range"] {
   width: 100%;
 }
 
+/* The Supports and Loads worksheets (M21.9): a suppressed item's row is greyed. */
+.setup-worksheet td {
+  font-size: 0.9em;
+  vertical-align: top;
+}
+
+.setup-worksheet-suppressed th,
+.setup-worksheet-suppressed td {
+  color: var(--muted);
+}
+
 .bond-list {
   list-style: none;
   margin: 0 0 8px;

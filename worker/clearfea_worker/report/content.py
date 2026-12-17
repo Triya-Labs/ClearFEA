@@ -8,12 +8,13 @@ unit system through ReportUnits (M7.6); setup values typed in another unit also 
 Numbers only: nothing here judges a result against a limit (CLAUDE.md hard rules). Pure: no I/O.
 """
 
+import math
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from ..deck.common import DeckError
+from ..deck.common import DeckError, outputs, solved_setup
 from ..deck.coordinates import system_axes
 from ..deck.elements import line_load_hourglass
 from ..deck.loads.thermal import by_formula
@@ -27,6 +28,7 @@ from ..spec.report_schema import (
     ReportPreparation,
 )
 from ..spec.simulation_schema import (
+    AccelerationLoad,
     BalanceCheck,
     BearingLoad,
     CentrifugalLoad,
@@ -36,6 +38,7 @@ from ..spec.simulation_schema import (
     FixedTemperatureLoad,
     ForceLoad,
     GravityLoad,
+    HeatFlowLoad,
     HeatFluxLoad,
     HeatGenerationLoad,
     HydrostaticLoad,
@@ -59,6 +62,7 @@ from ..spec.simulation_schema import (
     SolveResult,
     TemperatureLoad,
 )
+from ..units import to_si
 from .labels import ANALYSIS_KINDS, LOAD_KINDS, SECTION_TITLES, SOLVER_LABELS, SUPPORT_KINDS
 from .units import ReportUnits, format_number
 
@@ -191,7 +195,8 @@ class _Builder:
 
         self.params = params
         self.run = run
-        self.spec = run.spec
+        # The setup as solved: suppressed supports and loads are left out (M21.9, ADR-312).
+        self.spec = solved_setup(run.spec)
         #: The run's solver input as read for its keywords, and its files as hashed (M21.12).
         self.deck = deck
         self.files = files if files is not None else RunFiles()
@@ -768,7 +773,17 @@ class _Builder:
             blocks.append(Heading(f"{load.name} ({LOAD_KINDS[load.type].lower()})"))
             rows = [["Kind", LOAD_KINDS[load.type]]]
             faces = getattr(load, "faces", None)
-            if faces is not None:
+            if isinstance(load, ForceLoad) and load.points is not None:
+                # A force on vertices or edges (M21.9, ADR-312).
+                rows.append(
+                    [
+                        "Vertices",
+                        "; ".join(self.components([p.x, p.y, p.z], "length") for p in load.points),
+                    ]
+                )
+            elif isinstance(load, ForceLoad) and load.edges is not None:
+                rows.append(["Edges", _edges(load.edges)])
+            elif faces is not None:
                 rows.append(["Faces", self.faces(faces)])
             if isinstance(load, LineLoad):
                 rows.append(["Edges", _edges(load.edges)])
@@ -846,6 +861,14 @@ class _Builder:
             return [["Total force", self.components([load.x, load.y, load.z], "force")]]
         if isinstance(load, GravityLoad):
             return [["Acceleration", self.components([load.x, load.y, load.z], "acceleration")]]
+        if isinstance(load, AccelerationLoad):
+            return [
+                [
+                    "Acceleration of the frame",
+                    self.components([load.x, load.y, load.z], "acceleration"),
+                ],
+                ["Load on the bodies", "their inertia: density times the opposite acceleration"],
+            ]
         if isinstance(load, TemperatureLoad):
             return [["Temperature change", self.q(load.change, "temperatureDifference")]]
         if isinstance(load, CentrifugalLoad):
@@ -902,6 +925,8 @@ class _Builder:
             return [["Temperature", self.q(load.temperature, "temperature")]]
         if isinstance(load, HeatFluxLoad):
             return [["Heat flux into the faces", self.q(load.flux, "heatFlux")]]
+        if isinstance(load, HeatFlowLoad):
+            return [["Heat flow into the faces", self.q(load.flow, "heatFlow")]]
         if isinstance(load, ConvectionLoad):
             return [
                 ["Film coefficient", self.q(load.coefficient, "heatTransferCoefficient")],
@@ -934,6 +959,31 @@ class _Builder:
         ]
         if spec.analysis == "modal":
             rows.append(["Modes asked for", str(spec.modes) if spec.modes else NOT_ENTERED])
+            if spec.frequency_range is not None:
+                # M21.9, ADR-312: the modes nearest the lower bound, those inside kept.
+                r = spec.frequency_range
+                rows.append(
+                    [
+                        "Frequency range",
+                        f"{'none' if r.lower is None else self.q(r.lower, 'frequency')} to "
+                        f"{'none' if r.upper is None else self.q(r.upper, 'frequency')}",
+                    ]
+                )
+        if spec.analysis in ("linear_static", "thermal_stress") and spec.output_requests:
+            # The static step's output requests (M21.9, ADR-312): what it wrote, where the setup
+            # set them (a run from before M21.7 wrote no error estimate, so none is claimed).
+            asked = outputs(spec)
+            written = ["displacement"] + [
+                name
+                for name, on in (
+                    ("stress", asked.stress),
+                    ("strain", asked.strain),
+                    ("reactions", asked.reactions),
+                    ("error estimate", asked.error_estimate),
+                )
+                if on
+            ]
+            rows.append(["Output requests", ", ".join(written)])
         if spec.analysis == "thermal_stress":
             rows.append(
                 ["Stress-free temperature", self.q(spec.stress_free_temperature, "temperature")]
@@ -1118,6 +1168,14 @@ class _Builder:
         if r.balance is not None:
             blocks.append(Heading("Balance check"))
             blocks += self.balance(r.balance)
+        elif not outputs(self.spec).reactions:
+            # The output requests left the reactions out (M21.9, ADR-312).
+            blocks.append(
+                Paragraph(
+                    "The setup's output requests left the reactions out, so this run has no "
+                    "reactions or balance check."
+                )
+            )
         else:
             blocks.append(Paragraph("This run was solved before balance checks were recorded."))
         return blocks
@@ -1435,8 +1493,10 @@ class _Builder:
 
     def hourglass(self) -> list[str]:
         """The Warning the deck writes for each line load on edges of a body of 20-node
-        hexahedra with reduced integration (M21.3, ADR-296; `deck/elements.py`), found from the
-        run's setup, its mesh's bodies and the topology: the edges' faces' bodies."""
+        hexahedra with reduced integration (M21.3, ADR-296; `deck/elements.py`), and each force on
+        its edges or vertices (M21.9, ADR-312), found from the run's setup, its mesh's bodies and
+        the topology: the edges' faces' bodies, a vertex's being those of the edges ending at
+        it."""
         if self.topology is None or self.params.mesh_quality is None:
             return []
         if _value(self.spec.mesh.integration) == "full":
@@ -1446,18 +1506,43 @@ class _Builder:
         edge_faces = {edge.tag: edge.faces or [] for edge in self.topology.edges or []}
         out = []
         for load in self.spec.loads:
-            if not isinstance(load, LineLoad):
+            if isinstance(load, LineLoad):
+                kind, where, edges = "Line load", "edges", load.edges
+            elif isinstance(load, ForceLoad) and load.points:
+                kind, where, edges = "Force", "vertices", self.vertex_edges(load)
+            elif isinstance(load, ForceLoad) and load.edges:
+                kind, where, edges = "Force", "edges", load.edges
+            else:
                 continue
             bodies = {
                 body
-                for edge in load.edges
+                for edge in edges
                 for face in edge_faces.get(edge, [])
                 for body in self.face_bodies.get(face, [])
             }
             for body in sorted(bodies & hexahedral):
                 out.append(
-                    line_load_hourglass(load.name, self.body_labels.get(body, f"body {body}"))
+                    line_load_hourglass(
+                        load.name, self.body_labels.get(body, f"body {body}"), kind, where
+                    )
                 )
+        return out
+
+    def vertex_edges(self, load: ForceLoad) -> list[int]:
+        """The edges of the topology that end at a vertex of a force on vertices (M21.9): their
+        first or last point within 1e-6 of the model's size of it."""
+        assert self.topology is not None
+        tolerance = 1e-6 * (self.topology.size or 1.0)
+        points = []
+        for p in load.points or []:
+            if p.x is None or p.y is None or p.z is None:
+                continue
+            points.append(tuple(to_si(c.value, c.unit, "length") for c in (p.x, p.y, p.z)))
+        out = []
+        for edge in self.topology.edges or []:
+            ends = [edge.points[:3], edge.points[-3:]] if edge.points else []
+            if any(math.dist(end, point) <= tolerance for end in ends for point in points):
+                out.append(edge.tag)
         return out
 
     def warnings(self) -> list[Block]:

@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case value)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 29000, "unit": "ksi" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 0.2836, "unit": "lb/in³" }
+    }
+  ],
+  "supports": [{ "id": "clamp", "type": "fixed", "name": "Clamped end", "faces": ["clamped-end"] }],
+  "loads": [
+    {
+      "id": "edge-force",
+      "type": "force",
+      "name": "Force on the end's top edge",
+      "faces": [],
+      "edges": ["end-top"],
+      "x": { "value": 0, "unit": "N" },
+      "y": { "value": -300, "unit": "lbf" },
+      "z": { "value": 0, "unit": "kN" }
+    },
+    {
+      "id": "corner-force",
+      "type": "force",
+      "name": "Force on the end's corners",
+      "faces": [],
+      "points": [
+        { "x": { "value": 10, "unit": "in" }, "y": { "value": 0, "unit": "in" }, "z": { "value": 0, "unit": "in" } },
+        { "x": { "value": 254, "unit": "mm" }, "y": { "value": 25.4, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+        { "x": { "value": 10, "unit": "in" }, "y": { "value": 1, "unit": "in" }, "z": { "value": 1, "unit": "in" } },
+        { "x": { "value": 0.254, "unit": "m" }, "y": { "value": 0, "unit": "m" }, "z": { "value": 0.0254, "unit": "m" } }
+      ],
+      "x": { "value": 1, "unit": "kip" },
+      "y": { "value": 0, "unit": "lbf" },
+      "z": { "value": 0, "unit": "lbf" }
+    },
+    {
+      "id": "frame",
+      "type": "acceleration",
+      "name": "Frame accelerating along the bar",
+      "x": { "value": 150, "unit": "g" },
+      "y": { "value": 0, "unit": "m/s²" },
+      "z": { "value": 0, "unit": "in/s²" }
+    },
+    {
+      "id": "not-solved",
+      "type": "force",
+      "name": "Suppressed end load",
+      "suppressed": true,
+      "faces": ["free-end"],
+      "x": { "value": 5, "unit": "kip" },
+      "y": { "value": -2000, "unit": "lbf" },
+      "z": { "value": 0, "unit": "lbf" }
+    }
+  ],
+  "outputRequests": { "strain": false },
+  "mesh": { "size": { "value": 5, "unit": "mm" } }
+}

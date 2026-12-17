@@ -3432,9 +3432,11 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(within(settings().getByRole("region", { name: "Thermal conditions" })).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Add a fixed temperature",
       "Add a heat flux",
+      "Add a heat flow",
       "Add convection",
       "Add radiation",
       "Add heat generation",
+      "Add perfectly insulated faces",
     ]);
     fireEvent.click(settings().getByRole("button", { name: "Add a fixed temperature" }));
     expect(tree().getByRole("button", { name: "Fixed temperature 1, incomplete" })).toBeTruthy();
@@ -5262,7 +5264,8 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     tab("Supports");
     expect(ribbon().getByRole("button", { name: "Fixed" })).toBeTruthy();
     expect(ribbon().queryByRole("button", { name: "Elastic support" })).toBeNull();
-    expect(ribbon().queryByRole("button", { name: "Symmetry" })).toBeNull();
+    // Symmetry is an L1 support (SPEC 8.1; M21.9).
+    expect(ribbon().getByRole("button", { name: "Symmetry" })).toBeTruthy();
     tab("Loads");
     expect(ribbon().getByRole("button", { name: "Force" })).toBeTruthy();
     expect(ribbon().queryByRole("button", { name: "Remote force and moment" })).toBeNull();

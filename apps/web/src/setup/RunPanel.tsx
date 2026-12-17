@@ -63,6 +63,7 @@ import {
   type RunView,
   SOLVER_LABELS,
   SOLVERS,
+  outputsOf,
   runReportNotes,
   runSolverProblem,
   specRunKind,
@@ -681,7 +682,14 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
           <dd>{components(load.force, units.force, "force")}</dd>
         </Fragment>
       ))}
-      {balance === undefined ? (
+      {!outputsOf(spec).reactions ? (
+        <>
+          <dt>Load balance</dt>
+          <dd className="field-hint">
+            The setup's output requests left the reactions out, so this run has no reactions or balance check.
+          </dd>
+        </>
+      ) : balance === undefined ? (
         <>
           <dt>Load balance</dt>
           <dd className="field-hint">Run again to see reaction moments and the balance of loads and reactions.</dd>

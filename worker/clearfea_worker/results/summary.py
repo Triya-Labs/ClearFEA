@@ -22,8 +22,9 @@ from array import array
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from ..deck import REACTION_SET, TIE_SET, support_set_names
+from ..deck import REACTION_SET, TIE_SET, solved_setup, support_set_names
 from ..deck.applied import Resultant, applied_nodal_loads, load_resultants
+from ..deck.common import outputs
 from ..deck.constraints import (
     cylinders,
     holds,
@@ -32,6 +33,7 @@ from ..deck.constraints import (
     support_node_reactions,
 )
 from ..deck.elements import Cells
+from ..deck.generator import frequency_range
 from ..deck.linalg import Vector, cross, norm
 from ..deck.loads import edges_centroid, elastic_springs, faces_centroid, spring_forces
 from ..deck.loads.thermal import by_formula, static_temperatures
@@ -41,6 +43,7 @@ from ..spec.simulation_schema import (
     ElasticSupport,
     FixedSupport,
     PrescribedDisplacement,
+    Quantity,
     SimulationSpec,
     SolveResult,
     Support,
@@ -62,7 +65,7 @@ from .fields import (
 )
 from .heat import THERMAL_LOADS, HeatFlow, balance_floor, heat_balance, read_heat_flows
 from .integration import PointExtremes, PointValue, read_point_extremes
-from .modal import ModalFields, frequency, read_eigenvalues, read_mode_shapes
+from .modal import ModalFields, NoModesInRange, frequency, read_eigenvalues, read_mode_shapes
 from .safety import safety_factor_field
 from .surface import require_readable
 from .table import extremes
@@ -133,7 +136,7 @@ def point_difference(nodal: float, at_points: float) -> float:
     return (nodal - at_points) / abs(at_points)
 
 
-def stress_floor(spec: SimulationSpec, strain: array) -> float:
+def stress_floor(spec: SimulationSpec, strain: array | None) -> float:
     """ROUND_OFF times the largest Young's modulus of the bodies' materials (their single
     values and the rows of their tables, in pascals) times the largest size of a component of
     the total strain: a stress below it is round-off. 0 when neither is known."""
@@ -152,7 +155,8 @@ def stress_floor(spec: SimulationSpec, strain: array) -> float:
             moduli.extend(
                 to_si(row.value, unit, "pressure") for row in table.rows if row.value is not None
             )
-    largest_strain = max((abs(e) for e in strain), default=0.0)
+    # Without the strain (the output requests, M21.9) there is no floor: every difference counts.
+    largest_strain = max((abs(e) for e in strain or ()), default=0.0)
     return ROUND_OFF * max(moduli) * largest_strain
 
 
@@ -262,20 +266,24 @@ def summarize(
     spec: SimulationSpec,
     mesh: VolumeMesh,
     fields: NodalFields,
-    reactions: list[Reaction],
+    reactions: list[Reaction] | None,
     calculix: str,
     points: PointExtremes | None = None,
     bodies: list[BodyTotals] | None = None,
 ) -> SolveResult:
-    """``reactions``: the reaction of each support, in spec order. The loads are the
-    structural ones; a thermal stress run's thermal loads apply no force (M5.4). ``points``:
+    """``reactions``: the reaction of each support, in spec order, or None where the output
+    requests asked for none (M21.9, ADR-312), and then no balance check either. The loads are
+    the structural ones; a thermal stress run's thermal loads apply no force (M5.4). ``points``:
     the extremes at the integration points (M21.7), and ``bodies`` each body's totals (M21.11),
-    which a run's deck always asks for."""
+    which a run's deck always asks for. The stress, Tresca, safety factor and the extremes at the
+    integration points are there where the stress is, the equivalent strain where the strain
+    is, and the error estimate where it was asked for."""
     magnitude = displacement_magnitude(fields)
-    mises = von_mises_field(fields)
-    peak = _argmax(mises)
-    tresca = tresca_field(principal_field(fields))
-    equivalent = equivalent_strain_field(fields.strain)
+    has_stress = fields.stress is not None
+    mises = von_mises_field(fields) if has_stress else None
+    peak = _argmax(mises) if mises is not None else 0
+    tresca = tresca_field(principal_field(fields)) if has_stress else None
+    equivalent = None if fields.strain is None else equivalent_strain_field(fields.strain)
     error = fields.stress_error
     pairs = [
         (load, total)
@@ -289,15 +297,30 @@ def summarize(
             "extremes": extremes(mesh, fields),
             **({"bodies": body_rows(bodies)} if bodies is not None else {}),
             "displacement": {"max": _at(mesh, magnitude, _argmax(magnitude))},
-            "vonMises": {
-                "min": _at(mesh, mises, _argmin(mises)),
-                "max": _at(mesh, mises, peak),
-            },
-            "tresca": {"max": _at(mesh, tresca, _argmax(tresca))},
-            "equivalentStrain": {"max": _at(mesh, equivalent, _argmax(equivalent))},
             **(
-                {"stressError": {"max": _at(mesh, error, _argmax(error)), "atPeak": error[peak]}}
-                if error is not None
+                {
+                    "vonMises": {
+                        "min": _at(mesh, mises, _argmin(mises)),
+                        "max": _at(mesh, mises, peak),
+                    },
+                    "tresca": {"max": _at(mesh, tresca, _argmax(tresca))},
+                }
+                if mises is not None and tresca is not None
+                else {}
+            ),
+            **(
+                {"equivalentStrain": {"max": _at(mesh, equivalent, _argmax(equivalent))}}
+                if equivalent is not None
+                else {}
+            ),
+            **(
+                {
+                    "stressError": {
+                        "max": _at(mesh, error, _argmax(error)),
+                        "atPeak": error[peak],
+                    }
+                }
+                if error is not None and mises is not None
                 else {}
             ),
             **(
@@ -306,23 +329,29 @@ def summarize(
                         mesh, points, mises[peak], stress_floor(spec, fields.strain)
                     )
                 }
-                if points is not None
+                if points is not None and mises is not None
                 else {}
             ),
-            "reactions": [
+            **(
                 {
-                    "supportId": support.id,
-                    "force": list(r.force),
-                    "moment": list(r.moment),
-                    "point": list(r.point),
+                    "reactions": [
+                        {
+                            "supportId": support.id,
+                            "force": list(r.force),
+                            "moment": list(r.moment),
+                            "point": list(r.point),
+                        }
+                        for support, r in zip(spec.supports, reactions, strict=True)
+                    ]
                 }
-                for support, r in zip(spec.supports, reactions, strict=True)
-            ],
+                if reactions is not None
+                else {}
+            ),
             "loads": [
                 {"loadId": load.id, "force": list(total.force), "moment": list(total.moment)}
                 for load, total in pairs
             ],
-            "balance": balance(mesh, loads, reactions),
+            **({"balance": balance(mesh, loads, reactions)} if reactions is not None else {}),
             **(
                 {"safetyFactor": {"min": _at(mesh, factor, _argmin(factor))}}
                 if (factor := fields.safety_factor) is not None
@@ -426,11 +455,17 @@ def read_results(
     gravity where its material has a density, as CalculiX totalled them (results/totals.py),
     and every run but a modal one the table of each quantity's extremes (results/table.py).
     The totals are read after the blocks the run had before, so a file without those is
-    refused for them as before."""
+    refused for them as before.
+
+    Since M21.9 (ADR-312) the setup is read as it was solved, without its suppressed supports and
+    loads (deck.solved_setup); a static step's stress, strain, error estimate and reactions only
+    where the output requests asked for them; and a modal run with a frequency range has the
+    modes found inside it, numbered from 1, or raises NoModesInRange (results.modal)."""
+    spec = solved_setup(spec)
     require_readable(mesh)
     densities = body_densities(spec, mesh)
     if spec.analysis == "modal":
-        eigenvalues = read_eigenvalues(dat)
+        eigenvalues = _eigenvalues(spec, dat)
         shapes = read_mode_shapes(frd, mesh.node_count, len(eigenvalues))
         bodies = read_body_totals(dat, densities)
         modal = summarize_modal(eigenvalues, mesh, calculix, bodies)
@@ -439,10 +474,15 @@ def read_results(
         thermal, flows = _read_thermal(spec, mesh, frd, dat)
         bodies = read_body_totals(dat, densities)
         return thermal, summarize_thermal(spec, mesh, thermal, flows, calculix, bodies)
-    fields = read_fields(frd, mesh.node_count, temperatures=static_temperatures(spec))
+    asked = outputs(spec)
+    fields = read_fields(frd, mesh.node_count, temperatures=static_temperatures(spec), asked=asked)
     fields = replace(fields, safety_factor=safety_factor_field(spec, mesh, fields))
-    points = read_point_extremes(dat, [f"B{tag}" for tag in mesh.bodies], mesh.element_count)
-    reactions = read_reactions(spec, mesh, dat)
+    points = (
+        read_point_extremes(dat, [f"B{tag}" for tag in mesh.bodies], mesh.element_count)
+        if asked.stress
+        else None
+    )
+    reactions = read_reactions(spec, mesh, dat) if asked.reactions else None
     bodies = read_body_totals(dat, densities)
     result = summarize(spec, mesh, fields, reactions, calculix, points, bodies)
     if spec.analysis != "thermal_stress":
@@ -461,6 +501,33 @@ def read_results(
     # The table's rows of the temperatures and heat fluxes after the structural ones (M21.11).
     summary["extremes"] = extremes(mesh, both)
     return both, SolveResult.model_validate(summary)
+
+
+def _eigenvalues(spec: SimulationSpec, dat: Path) -> list[float]:
+    """A modal run's eigenvalues; with a frequency range (M21.9) those inside it, and
+    NoModesInRange, saying what to change, where there is none."""
+    lower, upper = frequency_range(spec)
+    if lower is None and upper is None:
+        return read_eigenvalues(dat)
+    try:
+        return read_eigenvalues(dat, in_range=True)
+    except NoModesInRange:
+        given = spec.frequency_range
+        assert given is not None
+        bounds = []
+        if given.lower is not None:
+            bounds.append(f"above {_quantity(given.lower)}")
+        if given.upper is not None:
+            bounds.append(f"below {_quantity(given.upper)}")
+        nearest = f"nearest {_quantity(given.lower)}" if given.lower is not None else "lowest"
+        raise NoModesInRange(
+            f"None of the {spec.modes} natural frequencies {nearest} lies "
+            f"{' and '.join(bounds)}. Widen the frequency range, or ask for more modes."
+        ) from None
+
+
+def _quantity(q: Quantity) -> str:
+    return f"{q.value:g} {q.unit}"
 
 
 def read_reactions(spec: SimulationSpec, mesh: VolumeMesh, dat: Path) -> list[Reaction]:

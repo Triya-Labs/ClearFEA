@@ -637,11 +637,13 @@ def hourglass_notes(spec: "SimulationSpec", mesh: "VolumeMesh") -> list[str]:
     reduced integration held or loaded on edges (ADR-214, M21.3, ADR-296): the deck's comment
     alone reaches no one, and a line load on a body one element across in two directions can
     solve to displacements of no meaning. The report lists them (its Warnings section)."""
+    from .deck import solved_setup
     from .deck.elements import full_integration, hourglass_warnings
 
+    solved = solved_setup(spec)  # suppressed items are not solved (M21.9)
     return [
         f"[ClearFEA] Warning: {warning}\n"
-        for warning in hourglass_warnings(spec, mesh, full_integration(spec))
+        for warning in hourglass_warnings(solved, mesh, full_integration(solved))
     ]
 
 
@@ -653,6 +655,7 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     from .meshing.volume import UnsupportedElements, read_volume_mesh
     from .report.labels import SOLVER_LABELS
     from .results import DatError, FrdError, read_results, write_viewer_files
+    from .results.modal import NoModesInRange
     from .solver import run_calculix
     from .spec.simulation_schema import SolveParams
     from .versions import calculix_version
@@ -775,6 +778,10 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     frd, dat = work / "job.frd", work / "job.dat"
     try:
         fields, result = read_results(params.spec, mesh, frd, dat, calculix)
+    except NoModesInRange as error:
+        # The setup's frequency range held none of the modes the solver found (M21.9, ADR-312):
+        # the owner's choice, so the time counts.
+        raise JobFailure("user_fault", "no_frequencies_in_range", str(error)) from None
     except (OSError, FrdError, DatError) as error:
         raise JobFailure("platform_fault", "results_unreadable", str(error)) from None
     context.set_stage("writing result files")

@@ -102,7 +102,7 @@ const CATALOGUE: readonly (readonly [
   ["supports.fixed", "model", "Supports", "Structural", "Fixed", 1, null, null, "built"],
   ["supports.displacement", "model", "Supports", "Structural", "Displacement", 1, null, null, "built"],
   ["supports.frictionless", "model", "Supports", "Structural", "Frictionless", 1, null, null, "built"],
-  ["supports.symmetry", "model", "Supports", "Structural", "Symmetry", 1, null, null, "greyed"],
+  ["supports.symmetry", "model", "Supports", "Structural", "Symmetry", 1, null, null, "built"],
   ["supports.elastic", "model", "Supports", "Structural", "Elastic support", 2, null, null, "built"],
   ["supports.cylindrical", "model", "Supports", "Structural", "Cylindrical", 2, null, null, "built"],
   ["supports.remote", "model", "Supports", "Structural", "Remote displacement", 1, null, "rest of nonlinear", "greyed"],
@@ -114,20 +114,20 @@ const CATALOGUE: readonly (readonly [
   ["loads.line", "model", "Loads", "Structural", "Line load", 2, null, null, "built"],
   ["loads.pressure_formula", "model", "Loads", "Structural", "Pressure by formula", 2, null, null, "built"],
   ["loads.gravity", "model", "Loads", "Body", "Gravity", 1, null, null, "built"],
-  ["loads.acceleration", "model", "Loads", "Body", "Acceleration", 2, null, null, "greyed"],
+  ["loads.acceleration", "model", "Loads", "Body", "Acceleration", 2, null, null, "built"],
   ["loads.centrifugal", "model", "Loads", "Body", "Rotational velocity", 2, null, null, "built"],
   ["loads.temperature", "model", "Loads", "Body", "Thermal condition", 1, null, null, "built"],
   ["loads.fixed_temperature", "model", "Loads", "Thermal", "Temperature", 1, null, null, "built"],
   ["loads.convection", "model", "Loads", "Thermal", "Convection", 1, null, null, "built"],
   ["loads.heat_flux", "model", "Loads", "Thermal", "Heat flux", 1, null, null, "built"],
-  ["loads.heat_flow", "model", "Loads", "Thermal", "Heat flow", 2, null, null, "greyed"],
+  ["loads.heat_flow", "model", "Loads", "Thermal", "Heat flow", 2, null, null, "built"],
   ["loads.heat_generation", "model", "Loads", "Thermal", "Heat generation", 2, null, null, "built"],
   ["loads.radiation", "model", "Loads", "Thermal", "Radiation", 2, null, null, "built"],
   ["loads.cases", "model", "Loads", "Cases", "Load cases and combinations", 2, 3, null, "greyed"],
   ["loads.steps", "model", "Loads", "Cases", "Load steps", 1, null, "first nonlinear slice", "greyed"],
   ["analysis.type", "model", "Analysis", "Type", "Analysis type", 1, null, null, "built"],
   ["analysis.settings", "model", "Analysis", "Type", "Analysis settings", 1, null, null, "built"],
-  ["analysis.outputs", "model", "Analysis", "Type", "Output requests", 2, null, null, "greyed"],
+  ["analysis.outputs", "model", "Analysis", "Type", "Output requests", 2, null, null, "built"],
   ["analysis.large", "model", "Analysis", "Type", "Large deflection", 1, null, "first nonlinear slice", "greyed"],
   ["analysis.buckling", "model", "Analysis", "Type", "Buckling", 1, null, "rest of nonlinear", "greyed"],
   ["solve.check", "solve", "Solve", "Check", "Check model", 1, null, null, "greyed"],
@@ -449,6 +449,10 @@ describe("the command registry in the four workspaces", () => {
     "loads.bearing", // M21.3
     "loads.line", // M21.3
     "loads.pressure_formula", // M21.3
+    "supports.symmetry", // M21.9
+    "loads.acceleration", // M21.9
+    "loads.heat_flow", // M21.9
+    "analysis.outputs", // M21.9
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

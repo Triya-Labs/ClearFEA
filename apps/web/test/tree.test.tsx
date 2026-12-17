@@ -84,6 +84,7 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
       "Supports",
       "Loads",
       "Solver",
+      "Output requests",
       "Runs",
       "Report",
     ]);
@@ -100,6 +101,7 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
       "Supports",
       "Loads",
       "Solver",
+      "Output requests",
       "Runs",
       "Report",
     ]);
@@ -144,6 +146,7 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
       "Supports",
       "Loads",
       "Solver",
+      "Output requests",
       "Runs",
       "Report",
     ]);
@@ -200,15 +203,15 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
   it("opens each node's panel by the id it opened with before", () => {
     const opened: string[] = [];
     drawn(setup("linear_static", twoBodies), (id) => opened.push(id));
-    for (const name of ["Analysis settings", "Geometry", "Saved selections", "Connections", "Mesh", "Materials", "Supports", "Loads", "Solver", "Runs", "Report"]) {
+    for (const name of ["Analysis settings", "Geometry", "Saved selections", "Connections", "Mesh", "Materials", "Supports", "Loads", "Solver", "Output requests", "Runs", "Report"]) {
       fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name},`) }));
     }
-    expect(opened).toEqual(["analysis", "bodies", "selections", "bonds", "meshes", "materials", "supports", "loads", "control", "runs", "report"]);
+    expect(opened).toEqual(["analysis", "bodies", "selections", "bonds", "meshes", "materials", "supports", "loads", "control", "outputs", "runs", "report"]);
   });
 
   it("gives every fixed node a mark, as before", () => {
     drawn(setup("linear_static", twoBodies));
-    for (const name of ["Analysis settings", "Geometry", "Saved selections", "Connections", "Mesh", "Materials", "Supports", "Loads", "Solver", "Runs", "Report"]) {
+    for (const name of ["Analysis settings", "Geometry", "Saved selections", "Connections", "Mesh", "Materials", "Supports", "Loads", "Solver", "Output requests", "Runs", "Report"]) {
       expect(screen.getByRole("button", { name: new RegExp(`^${name},`) }).getAttribute("aria-label")).toMatch(
         /, (complete|incomplete|has a problem)$/,
       );
@@ -228,6 +231,7 @@ describe("treeNodes and treeName (M19.15)", () => {
       "Supports",
       "Loads",
       "Solver",
+      "Output requests",
       "Runs",
       "Report",
     ]);

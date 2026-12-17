@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
+    AccelerationLoad,
     BearingLoad,
     CentrifugalLoad,
     ConvectionLoad,
@@ -26,9 +27,11 @@ from ..spec.simulation_schema import (
     FixedTemperatureLoad,
     ForceLoad,
     GravityLoad,
+    HeatFlowLoad,
     HeatFluxLoad,
     HeatGenerationLoad,
     HydrostaticLoad,
+    InsulatedLoad,
     IsotropicMaterial,
     LineLoad,
     PrescribedDisplacement,
@@ -42,7 +45,7 @@ from ..spec.simulation_schema import (
     TemperatureLoad,
 )
 from .applied import force_loads
-from .common import DeckError, si
+from .common import DeckError, outputs, si, solved_setup
 from .constraints import (
     Hold,
     body_nodes,
@@ -82,6 +85,7 @@ from .loads import (
 )
 from .loads.body import gravity_vector, rotation
 from .loads.cylindrical import DIRECTIONS, held_directions
+from .loads.force import force_scope, vertex_nodes
 from .loads.heat import (
     FACE_LOAD_KINDS,
     check_face_heat_loads,
@@ -90,7 +94,9 @@ from .loads.heat import (
     element_face_fluxes,
     face_heat_loads,
     fixed_temperatures,
+    heat_flow_flux,
     heat_generation,
+    insulated,
     radiations,
 )
 from .loads.line import edge_node_weights
@@ -584,12 +590,15 @@ def _heat_parts(
     solver: str,
     *,
     initial: float | None = None,
+    full: Collection[int] = frozenset(),
 ) -> _Parts:
     """The heat transfer step (M5.1, ADR-064; M5.2, ADR-065): conduction, with fixed
     temperatures, heat fluxes, convection and radiation on faces and heat generation in bodies;
     every other face insulated. Temperatures in kelvin. ``initial``, when given, is every
     node's starting temperature (a thermal stress analysis's stress-free temperature, M5.4);
-    otherwise radiation starts every node at the mean of the known temperatures."""
+    otherwise radiation starts every node at the mean of the known temperatures. ``full`` names
+    the bodies written as C3D20, whose faces a heat flow's area is integrated on as CalculiX
+    integrates them (M21.9, loads/heat.py)."""
     if spec.analysis == "steady_thermal":
         wrong = [*spec.supports, *(x for x in spec.loads if not isinstance(x, _THERMAL_LOADS))]
         if wrong:
@@ -600,20 +609,21 @@ def _heat_parts(
     fixed = [x for x in spec.loads if isinstance(x, FixedTemperatureLoad)]
     face_loads = face_heat_loads(spec)
     # Convection and radiation tie the temperature to their ambient, as a fixed temperature does.
-    anchors = [*fixed, *(x for x in face_loads if not isinstance(x, HeatFluxLoad))]
+    anchors = [*fixed, *(x for x in face_loads if not isinstance(x, (HeatFluxLoad, HeatFlowLoad)))]
     if not anchors:
         raise DeckError(
             "The setup has no fixed temperature, convection or radiation, so the temperatures "
             "are not set anywhere. Add a fixed temperature, or convection or radiation to the "
             "surroundings."
         )
-    for load in [*fixed, *face_loads]:
+    sealed = insulated(spec)
+    for load in [*fixed, *face_loads, *sealed]:
         _check_faces(mesh, load.faces, f"{load.name}")
     check_face_heat_loads(spec)
     k = conductivities(spec, mesh)
     _check_nodes(mesh)
     held = fixed_temperatures(spec, mesh)
-    flux = element_face_fluxes(spec, mesh)
+    flux = element_face_fluxes(spec, mesh, full)
     films = convections(spec, mesh)
     radiates = radiations(spec, mesh)
     generated = heat_generation(spec, mesh)
@@ -722,6 +732,25 @@ def _heat_parts(
                 + ", ".join(str(f) for f in load.faces)
                 + f": {_number(entered.value)} {entered.unit} = "
                 + f"{_number(si(entered, 'heatFlux', load.name))} W/m² into the body"
+            )
+        elif isinstance(load, HeatFlowLoad):
+            entered = load.flow
+            assert entered is not None  # element_face_fluxes refuses a missing heat flow
+            heat, q, area = heat_flow_flux(mesh, load, full)
+            out.append(
+                f'** Heat flow {load.id} "{_label(load.name)}", faces '
+                + ", ".join(str(f) for f in load.faces)
+                + f": {_number(entered.value)} {entered.unit} = {_number(heat)} W into the body,"
+            )
+            out.append(
+                f"** a heat flux of {_number(q)} W/m² over the {_number(area)} m² of the faces"
+                + " as the solver integrates them"
+            )
+        elif isinstance(load, InsulatedLoad):
+            out.append(
+                f'** Perfectly insulated {load.id} "{_label(load.name)}", faces '
+                + ", ".join(str(f) for f in load.faces)
+                + ": no heat crosses them, every face's default (nothing written)"
             )
         elif isinstance(load, HeatGenerationLoad):
             entered = load.power
@@ -866,7 +895,8 @@ def generate_deck(
     ties, or the heat transfer step's in a steady-state thermal analysis, whose unmatched nodes
     the run reports.
     """
-    parts = _step_parts(spec, mesh, solver, full_integration_bodies)
+    # Suppressed supports and loads are left out as if deleted (M21.9, ADR-312).
+    parts = _step_parts(solved_setup(spec), mesh, solver, full_integration_bodies)
     if ties_out is not None:
         ties_out.extend(parts[3][-1].ties)
     return _deck(*parts)
@@ -891,7 +921,7 @@ def _step_parts(
         raise DeckError(f"Unknown equation solver '{solver}'.")
     if spec.analysis == "steady_thermal":
         bodies = _materials(spec, mesh)
-        return spec, mesh, bodies, [_heat_parts(spec, mesh, bodies, solver)], full
+        return spec, mesh, bodies, [_heat_parts(spec, mesh, bodies, solver, full=full)], full
     if spec.analysis == "thermal_stress":
         # The static step's thermal strain is the expansion times the solved temperature minus
         # every node's initial temperature, so the nodes start at the stress-free temperature
@@ -904,7 +934,7 @@ def _step_parts(
             # Temperatures given by a formula (M21.14, ADR-293): the static step alone, its
             # nodes starting at the stress-free temperature and ending at the formula's.
             return spec, mesh, bodies, [static], full
-        heat = _heat_parts(spec, mesh, bodies, solver, initial=reference)
+        heat = _heat_parts(spec, mesh, bodies, solver, initial=reference, full=full)
         return spec, mesh, bodies, [heat, static], full
     if spec.analysis == "modal":
         # CalculiX refuses its iterative solvers on a frequency step (ADR-070), and its PaStiX
@@ -994,7 +1024,13 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
             _check_support_edges(mesh, item, f"{item.name}")
         elif isinstance(item, LineLoad):
             _check_edges(mesh, item.edges, f"{item.name}")
-        elif not isinstance(item, (GravityLoad, CentrifugalLoad, TemperatureLoad)):
+        elif isinstance(item, ForceLoad) and force_scope(item) == "edges":
+            _check_edges(mesh, item.edges or [], f"{item.name}")
+        elif isinstance(item, ForceLoad) and force_scope(item) == "vertices":
+            vertex_nodes(mesh, item)  # DeckError for a vertex the mesh has no node at
+        elif not isinstance(
+            item, (GravityLoad, AccelerationLoad, CentrifugalLoad, TemperatureLoad)
+        ):
             _check_faces(mesh, item.faces, f"{item.name}")
     bodies = _materials(spec, mesh)
     gravity, spin = body_loads(spec)
@@ -1247,13 +1283,32 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
             )
         elif isinstance(load, ForceLoad):
             force = force_vector(load, item_axes(spec, load))
-            out.append(
-                f'** Force {load.id} "{_label(load.name)}", faces '
-                + ", ".join(str(f) for f in load.faces)
+            scope = force_scope(load)
+            if scope == "vertices":
+                nodes = vertex_nodes(mesh, load)
+                where = "vertices at " + ", ".join(
+                    f"({_entered(p.x, p.y, p.z)})" for p in load.points or []
+                )
+                spread = f" shared equally, 1/{len(nodes)} at the node of each"
+                if len(nodes) == 1:
+                    spread = " at the node of the vertex"
+            elif scope == "edges":
+                where = "edges " + ", ".join(str(e) for e in load.edges or [])
+                spread = " spread along the edges by length"
+            else:
+                where = "faces " + ", ".join(str(f) for f in load.faces)
+                spread = " spread over the faces by area"
+            note = (
+                f'** Force {load.id} "{_label(load.name)}", {where}'
                 + _axes_note(spec, load)
                 + f": ({_entered(load.x, load.y, load.z)}) = ({_vector(force)}) N,"
-                + " spread over the faces by area"
+                + spread
             )
+            if scope == "faces":
+                out.append(note)
+            else:
+                # A line or point force may name many vertices: wrapped as a Warning is.
+                out.extend(f"** {line}" for line in textwrap.wrap(note[3:], 90))
         elif isinstance(load, RemoteLoad):
             point, force, moment = remote_vectors(load, item_axes(spec, load))
             out.append(
@@ -1338,6 +1393,17 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
                 f'** Gravity {load.id} "{_label(load.name)}"'
                 + _axes_note(spec, load)
                 + f": ({_entered(load.x, load.y, load.z)}) = ({_vector(g)}) m/s^2"
+            )
+        elif isinstance(load, AccelerationLoad):
+            a = gravity_vector(load, item_axes(spec, load))
+            out.append(
+                f'** Acceleration {load.id} "{_label(load.name)}"'
+                + _axes_note(spec, load)
+                + f": ({_entered(load.x, load.y, load.z)}) = ({_vector(a)}) m/s^2, the bodies'"
+            )
+            out.append(
+                f"** inertia written as gravity of ({_vector(-c for c in a)}) m/s^2, added to"
+                + " the gravity loads"
             )
         elif isinstance(load, TemperatureLoad):
             assert thermal is not None and load.change is not None
@@ -1444,31 +1510,91 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     # CalculiX's error estimate (ERR, written as STR(%): from the spread of the principal stress
     # largest in size over each element's integration points; results.fields), and, where the
     # step has temperatures, the mechanical strain,
-    # the total less the thermal (ME; M21.7, ADR-303).
-    out.append("*EL FILE")
-    out.append("S, E, ERR, ME" if static_temperatures(spec) else "S, E, ERR")
+    # the total less the thermal (ME; M21.7, ADR-303). Each as the output requests ask (M21.9,
+    # ADR-312): all four unless one is set off.
+    asked = outputs(spec)
+    written = [
+        name
+        for name, on in (
+            ("S", asked.stress),
+            ("E", asked.strain),
+            ("ERR", asked.error_estimate),
+            ("ME", asked.strain and static_temperatures(spec)),
+        )
+        if on
+    ]
+    if written:
+        out.append("*EL FILE")
+        out.append(", ".join(written))
     # The stress at every integration point of each body, for the largest values there beside
     # the nodal ones (SPEC 11.1; M21.7, ADR-303).
-    for tag, _, _ in bodies:
+    for tag, _, _ in bodies if asked.stress else []:
         out.append(f"*EL PRINT, ELSET=B{tag}")
         out.append("S")
     # The displacement of an elastic support's nodes gives its reaction (loads/elastic.py).
-    for k, _ in springs:
+    for k, _ in springs if asked.reactions else []:
         out.append(f"*NODE PRINT, NSET={support_sets[k]}, GLOBAL=YES")
         out.append("U")
-    if held:
+    if held and asked.reactions:
         # Node by node, in global axes (a transformed node's forces are otherwise printed in
         # its own axes; checked with ccx 2.21), for reaction moments and so that a node two
         # supports share is counted once (M3.2, ADR-051).
         out.append(f"*NODE PRINT, NSET={REACTION_SET}, GLOBAL=YES")
         out.append("RF")
-    if tied:
+    if tied and asked.reactions:
         out.append(f"*NODE PRINT, NSET={TIE_SET}, GLOBAL=YES")
         out.append("RF")
     # Each body's volume, mass and centre of gravity (SPEC 11.3; M21.11, ADR-307).
     out.extend(body_totals(spec, bodies))
     out.append("*END STEP")
     return parts
+
+
+def frequency_range(spec: SimulationSpec) -> tuple[float | None, float | None]:
+    """A modal setup's frequency range in hertz (M21.9, ADR-312), each bound None where it has
+    none; (None, None) without a range. DeckError for a lower bound below zero, an upper bound
+    not above zero, or a lower bound not below the upper bound."""
+    given = spec.frequency_range
+    if given is None:
+        return None, None
+    lower = (
+        None
+        if given.lower is None
+        else _si(given.lower, "frequency", "Frequency range: lower bound")
+    )
+    upper = (
+        None
+        if given.upper is None
+        else _si(given.upper, "frequency", "Frequency range: upper bound")
+    )
+    if lower is not None and lower < 0.0:
+        raise DeckError("Frequency range: the lower bound is below zero. Enter 0 or more.")
+    if upper is not None and not upper > 0.0:
+        raise DeckError("Frequency range: the upper bound is not above zero. Enter more than 0.")
+    if lower is not None and upper is not None and not lower < upper:
+        raise DeckError(
+            "Frequency range: the lower bound is not below the upper bound. Enter a range."
+        )
+    return lower, upper
+
+
+def frequency_note(spec: SimulationSpec) -> str:
+    """The deck's comment on a modal setup's frequency range: each bound as entered and in
+    hertz, or none."""
+    given = spec.frequency_range
+    assert given is not None
+    words = []
+    for side, entered, hertz in zip(
+        ("lower", "upper"), (given.lower, given.upper), frequency_range(spec), strict=True
+    ):
+        if entered is None or hertz is None:
+            words.append(f"no {side} bound")
+        else:
+            words.append(f"{side} bound {_entered(entered)} = {_number(hertz)} Hz")
+    return (
+        f"** Frequency range: {', '.join(words)}; the eigenvalues nearest the lower bound are"
+        " found and those inside kept"
+    )
 
 
 def _frequency_step(
@@ -1482,12 +1608,28 @@ def _frequency_step(
     """The frequency step of a modal analysis (M6.1, ADR-070), after its *STEP line: the
     lowest ``modes`` eigenvalues and mode shapes of the held bodies by CalculiX's Lanczos
     method, the supports' held directions at zero. CalculiX writes the eigenvalues and
-    frequencies to the .dat file and each mode shape, mass-normalised, to the .frd file."""
-    # The data line gives the number of eigenvalues only: no frequency range, so the lowest
-    # ones come out, and the Lanczos shift stays CalculiX's 1 (rad/s)², which a free body's
-    # singular stiffness needs (arpack.c; checked with ccx 2.21 on a free bar).
+    frequencies to the .dat file and each mode shape, mass-normalised, to the .frd file.
+
+    With a frequency range (M21.9, ADR-312) the data line gives its bounds in hertz after the
+    number of eigenvalues. CalculiX then finds the ``modes`` eigenvalues nearest the lower
+    bound's, (2 pi f_lower)², and keeps those inside the range: so a run finds at most
+    ``modes`` frequencies there, fewer where some of the ones it found lie outside it (checked
+    with ccx 2.21 on a cantilever: 8 asked from 20 Hz gave the 7 of the 8 lowest above 20 Hz;
+    results.modal). Without a lower bound the field is left empty, so the shift stays 1
+    (rad/s)², as without a range (checked on a free bar: its rigid-body modes kept)."""
+    # Without a range the data line gives the number of eigenvalues only, so the lowest ones
+    # come out, and the Lanczos shift stays CalculiX's 1 (rad/s)², which a free body's singular
+    # stiffness needs (arpack.c; checked with ccx 2.21 on a free bar).
     out.append(f"*FREQUENCY, SOLVER={solver}")
-    out.append(str(modes))
+    lower, upper = frequency_range(spec)
+    if lower is None and upper is None:
+        out.append(str(modes))
+    else:
+        bounds = ["" if lower is None else _number(lower)]
+        if upper is not None:
+            bounds.append(_number(upper))
+        out.insert(-1, frequency_note(spec))
+        out.append(", ".join([str(modes), *bounds]))
     holds_any = any(isinstance(s, FixedSupport) for s in spec.supports) or groups
     if holds_any:
         out.append("*BOUNDARY")
