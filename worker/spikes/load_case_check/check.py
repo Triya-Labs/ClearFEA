@@ -246,16 +246,25 @@ def fields_gap(a, b) -> tuple[str, float]:  # type: ignore[no-untyped-def]
 
 
 def reactions_gap(a, b) -> float:  # type: ignore[no-untyped-def]
-    """Reactions and loads of two summaries, the largest difference over the largest force."""
-    pairs = []
+    """Reactions and loads of two summaries: the largest difference of a force over the second's
+    force scale, and of a moment over its moment scale (its balance check's: the gross size of
+    its loads' and reactions' nodal forces and moments), or over the largest force or moment where
+    that is larger. A total that statics makes zero (a free temperature change's reaction) is
+    round-off, so it is measured against what the nodes carry, not against itself."""
+    forces, moments = [], []
     for x, y in zip(a.reactions or [], b.reactions or [], strict=True):
-        pairs += list(zip(x.force, y.force, strict=True))
-        pairs += list(zip(x.moment, y.moment, strict=True))
+        forces += list(zip(x.force, y.force, strict=True))
+        moments += list(zip(x.moment, y.moment, strict=True))
     for x, y in zip(a.loads or [], b.loads or [], strict=True):
         assert x.load_id == y.load_id
-        pairs += list(zip(x.force, y.force, strict=True))
-    scale = max(abs(v) for _, v in pairs)
-    return max(abs(x - y) for x, y in pairs) / scale
+        forces += list(zip(x.force, y.force, strict=True))
+    check = b.balance
+    gaps = []
+    for pairs, floor in ((forces, check.force_scale), (moments, check.moment_scale)):
+        if pairs:
+            scale = max(floor, *(abs(v) for _, v in pairs))
+            gaps.append(max(abs(x - y) for x, y in pairs) / scale)
+    return max(gaps)
 
 
 def factor_gap(a, b) -> float:  # type: ignore[no-untyped-def]
