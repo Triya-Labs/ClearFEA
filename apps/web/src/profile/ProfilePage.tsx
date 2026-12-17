@@ -240,9 +240,11 @@ export function ProfilePage({
       {header}
       {profile.deletion !== undefined && (
         <p className="admin-alert admin-alert-warning profile-deletion-notice" role="status">
-          Your account is set to be deleted after {utc(profile.deletion.deleteAfter)} UTC. Until then you can open and read your
-          work and download your data, but not change it or start anything. To keep your account, cancel the deletion at the
-          bottom of this page.
+          {profile.deletion.requestedBy === "admin"
+            ? `An admin of this server set your account to be deleted after ${utc(profile.deletion.deleteAfter)} UTC.`
+            : `Your account is set to be deleted after ${utc(profile.deletion.deleteAfter)} UTC.`}{" "}
+          Until then you can open and read your work and download your data, but not change it or start anything. To keep your
+          account, cancel the deletion at the bottom of this page.
         </p>
       )}
       <div className="profile-grid">
@@ -537,7 +539,8 @@ function signInName(profile: UserProfile): string {
 
 /**
  * The deletion of the account (SPEC 14.5, M24.4, ADR-278): asked for by typing the address the
- * account signs in with, carried out 30 days later by the server, and cancelled at any time before.
+ * account signs in with, carried out 30 days later by the server, and cancelled at any time before,
+ * one an admin asked for in the user's place included (M24.13, ADR-299).
  */
 function AccountDeletionSection({
   profile,
@@ -575,7 +578,8 @@ function AccountDeletionSection({
       {deletion !== undefined ? (
         <div className="profile-deletion">
           <p>
-            <strong>Your account will be deleted after {utc(deletion.deleteAfter)} UTC</strong> (you asked on{" "}
+            <strong>Your account will be deleted after {utc(deletion.deleteAfter)} UTC</strong> (
+            {deletion.requestedBy === "admin" ? "an admin of this server asked, in your place, on" : "you asked on"}{" "}
             {utc(deletion.requestedAt)} UTC). Until then you can open and read your work and download your data, but not change it
             or start anything, and your share links do not open. Cancel the deletion and everything is as it was.
           </p>

@@ -134,7 +134,7 @@ function userGate(ownAccount: boolean): MiddlewareHandler<SessionEnv> {
     if (standing === "banned" || (held && !ownAccount && !READING.has(c.req.method))) {
       return c.json({ error: message ?? STANDING_MESSAGE.banned }, 403);
     }
-    const deletion = pendingDeletion(user.deletionRequestedAt);
+    const deletion = pendingDeletion(user.deletionRequestedAt, user.deletionRequestedBy);
     if (deletion !== null && !ownAccount && !READING.has(c.req.method)) {
       return c.json({ error: deletionHeldMessage(deletion) }, 403);
     }
