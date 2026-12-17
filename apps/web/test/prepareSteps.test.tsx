@@ -518,7 +518,9 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     expect(screen.getByText(/Scaled, the model is 3556 × 1270 × 254 mm\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const preview = await screen.findByRole("region", { name: "Preview" });
-    expect(preview.textContent).toMatch(/Volume/);
+    // The volume's change as the factor cubed, not a percentage of millions.
+    expect(preview.textContent).toMatch(/after, 16387 times as much, the factor cubed/);
+    expect(preview.textContent).not.toMatch(/%/);
     const sent = requests.find((r) => r.key.endsWith("/preview"))?.body as { recipe: PrepRecipe };
     expect(sent.recipe.steps).toHaveLength(1);
     expect(sent.recipe.steps[0]).toMatchObject({ id: "scale-1", kind: "scale" });

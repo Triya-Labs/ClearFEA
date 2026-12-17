@@ -38,10 +38,10 @@ function extents(bbox: readonly number[]): number[] {
 }
 
 /** The bounding box in a unit, for example "100 × 50 × 20 mm". */
-function sizeIn(geometry: GeometryView, unit: string): string | null {
+function sizeIn(geometry: GeometryView, unit: string, factor = 1): string | null {
   if (geometry.bbox === null) return null;
   return `${extents(geometry.bbox)
-    .map((e) => format(fromSi(e, unit, "length")))
+    .map((e) => format(fromSi(e * factor, unit, "length")))
     .join(" × ")} ${unit}`;
 }
 
@@ -66,6 +66,7 @@ export function GeometryPanel({
   healing = NO_HEALING,
   onHealingOptions,
   onScale,
+  scaled,
 }: {
   /** The open project, whose geometries are listed and which uploads go into. */
   projectId?: string;
@@ -97,8 +98,15 @@ export function GeometryPanel({
    * new preparation, which works also once a simulation has locked the unit.
    */
   onScale?: () => void;
+  /**
+   * The scale of the preparation the open simulation is on (M20.14), where its recipe scales the
+   * model: the units line and the size say so beside what the file was read as.
+   */
+  scaled?: { factor: number; preparation: string };
 }) {
   const advanced = useMode() === "advanced";
+  // A scale of 1 (none, or steps that cancel out) is not said.
+  const shownScale = scaled !== undefined && scaled.factor !== 1 ? scaled : undefined;
   const [geometry, setGeometry] = useState<GeometryView | null>(null);
   const [unit, setUnit] = useState("");
   const [problem, setProblem] = useState<string>();
@@ -258,6 +266,7 @@ export function GeometryPanel({
               <dt>Model units</dt>
               <dd>
                 {geometry.confirmedUnit} ({geometry.confirmedUnit === geometry.detectedUnit ? "from file" : "chosen"})
+                {shownScale !== undefined && `, scaled by ${format(shownScale.factor)} in ${shownScale.preparation}`}
                 {onScale !== undefined && (
                   <>
                     {" "}
@@ -268,7 +277,10 @@ export function GeometryPanel({
                 )}
               </dd>
               <dt>Size</dt>
-              <dd>{sizeIn(geometry, geometry.confirmedUnit)}</dd>
+              <dd>
+                {sizeIn(geometry, geometry.confirmedUnit)}
+                {shownScale !== undefined && `; ${sizeIn(geometry, geometry.confirmedUnit, shownScale.factor)} scaled`}
+              </dd>
             </>
           )}
         </dl>

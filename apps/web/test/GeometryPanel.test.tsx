@@ -198,6 +198,24 @@ describe("geometry panel", () => {
     expect(onScale).toHaveBeenCalledOnce();
   });
 
+  it("says the scale of the open simulation's preparation beside the file's unit and size (M20.14)", async () => {
+    const used = geometry({ status: "ready", confirmedUnit: "mm", unitLocked: true, bbox: [0, 0, 0, 0.04, 0.02, 0.01] });
+    serve({ "GET /api/geometries": { status: 200, body: { geometries: [used] } } });
+    render(<GeometryPanel onSignedOut={() => {}} onScale={() => {}} scaled={{ factor: 25.4, preparation: "Preparation 3 · Scale" }} />);
+    const label = await screen.findByText("Model units");
+    expect((label.nextElementSibling as HTMLElement).textContent).toBe("mm (from file), scaled by 25.4 in Preparation 3 · Scale Scale");
+    expect((screen.getByText("Size").nextElementSibling as HTMLElement).textContent).toBe("40 × 20 × 10 mm; 1016 × 508 × 254 mm scaled");
+  });
+
+  it("says nothing of a scale of 1", async () => {
+    const used = geometry({ status: "ready", confirmedUnit: "mm", bbox: [0, 0, 0, 0.04, 0.02, 0.01] });
+    serve({ "GET /api/geometries": { status: 200, body: { geometries: [used] } } });
+    render(<GeometryPanel onSignedOut={() => {}} scaled={{ factor: 1, preparation: "Preparation 1 · As imported" }} />);
+    const label = await screen.findByText("Model units");
+    expect((label.nextElementSibling as HTMLElement).textContent).toBe("mm (from file)");
+    expect((screen.getByText("Size").nextElementSibling as HTMLElement).textContent).toBe("40 × 20 × 10 mm");
+  });
+
   it("says a unit chosen in place of the file's own is chosen, and offers no Scale without the workbench's", async () => {
     const chosen = geometry({ status: "ready", confirmedUnit: "in" });
     serve({ "GET /api/geometries": { status: 200, body: { geometries: [chosen] } } });

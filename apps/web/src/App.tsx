@@ -190,7 +190,7 @@ import {
   SuppressPanel,
 } from "./geometry/StepPanels";
 import type { AppliedStep } from "./geometry/PrepareJob";
-import { leavesLooseFaces, type StepPreset, suppressedBodies, suppressedOf, sweptBodies } from "./geometry/prepSteps";
+import { leavesLooseFaces, scaledBy, type StepPreset, suppressedBodies, suppressedOf, sweptBodies } from "./geometry/prepSteps";
 import type { Plane } from "./viewer/section";
 import { listMappingReports } from "./api/mappings";
 import { fetchPreparationTopology, listPreparations, makeCurrent, namePreparation } from "./api/preparations";
@@ -3420,6 +3420,7 @@ function Workbench({
             healing={uploadHealing}
             onHealingOptions={() => openItem("healing")}
             onScale={() => (readOnly ? setPrompt("edit") : openItem("scale"))}
+            scaled={stepBase === null ? undefined : { factor: scaledBy(stepBase), preparation: preparationName(stepBase) }}
             onReadOnly={readOnly ? () => setPrompt("edit") : undefined}
           />
           {showGeometry && !readOnly && <TestJobs onSignedOut={signedOut} />}
