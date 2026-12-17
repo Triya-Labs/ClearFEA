@@ -426,6 +426,64 @@ function supportWarnings(spec: SimulationSpec, topology: CheckTopology): RunChec
 function loadCaseWarnings(spec: SimulationSpec): RunCheck[] {
   const solved = solvedSetup(spec);
   if (!hasLoadCases(solved)) return [];
+  return [...bearingCombinationWarnings(solved), ...displacementCombinationWarnings(solved)];
+}
+
+/**
+ * A bearing load is not linear in its sign (M21.4, ADR-317): it pushes only on the half of its
+ * faces its force points to (p0 cos θ there, nothing on the other half; deck/loads/bearing.py),
+ * so a load case of it times a negative factor pulls on that half, which no pin does, where a
+ * bearing load of the reversed force pushes on the other half; and two bearing loads on faces
+ * they share add up to two half-loads, not to the bearing load of their combined force. Measured
+ * on a lug fixed at one end: −1 × a bearing load case against a run of the force reversed, the
+ * largest von Mises stress 8 % low and the largest first principal stress twice as high. A
+ * Warning on each combination that takes a load case holding a bearing load with a negative
+ * factor, and on each that adds different bearing loads on a face they share.
+ */
+function bearingCombinationWarnings(solved: SimulationSpec): RunCheck[] {
+  const bearings = new Map(solved.loads.filter((l) => l.type === "bearing").map((l) => [l.id, l]));
+  if (bearings.size === 0) return [];
+  const cases = new Map((solved.loadCases ?? []).map((c) => [c.id, c]));
+  const out: RunCheck[] = [];
+  for (const combination of solved.combinations ?? []) {
+    const taken = combination.terms
+      .filter((term) => term.factor !== 0)
+      .flatMap((term) => {
+        const own = cases.get(term.loadCase);
+        return (own?.loads ?? []).flatMap((id) => {
+          const load = bearings.get(id);
+          return load === undefined || own === undefined ? [] : [{ factor: term.factor, loadCase: own, load }];
+        });
+      });
+    const reversed = taken.find((entry) => entry.factor < 0);
+    if (reversed !== undefined) {
+      out.push({
+        item: combination.id,
+        id: `loadcases:${combination.id}:bearing-reversed`,
+        severity: "warning",
+        message:
+          `Combination "${combination.name}" takes load case "${reversed.loadCase.name}" with the factor ${shortNumber(reversed.factor)}, and its bearing load "${reversed.load.name}" pushes only on the half of its faces its force points to: ` +
+          "times a negative factor it pulls on that half, which a pin cannot do, so the combination is not a run of the force reversed. To reverse a bearing load, add one whose force points the other way to a load case, with a positive factor.",
+      });
+    }
+    const distinct = [...new Map(taken.map((entry) => [entry.load.id, entry.load])).values()];
+    const pair = distinct.flatMap((a, k) => distinct.slice(k + 1).filter((b) => b.faces.some((face) => a.faces.includes(face))).map((b) => [a, b] as const))[0];
+    if (pair !== undefined) {
+      out.push({
+        item: combination.id,
+        id: `loadcases:${combination.id}:bearing-sum`,
+        severity: "warning",
+        message:
+          `Combination "${combination.name}" adds bearing loads "${pair[0].name}" and "${pair[1].name}" on the same faces: each pushes only on the half of the faces its own force points to, ` +
+          "so their sum is not the bearing load of the combined force a pin would carry. Where one pin carries both, give a load case a bearing load of the combined force.",
+      });
+    }
+  }
+  return out;
+}
+
+/** The Warning for a prescribed displacement in a combination whose factors do not add up to 1 (above). */
+function displacementCombinationWarnings(solved: SimulationSpec): RunCheck[] {
   const moving = solved.supports.find(
     (s) =>
       s.type === "displacement" &&

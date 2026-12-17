@@ -145,6 +145,58 @@ describe("a prescribed displacement in a combination", () => {
   });
 });
 
+describe("a bearing load in a combination", () => {
+  // A bearing load pushes only on the half of its faces its force points to, so it is not linear in
+  // its force's sign, and two of them on the same faces do not add up to the bearing of their sum.
+  const bearing = (id: string, name: string, x: number, y: number) => ({
+    id,
+    type: "bearing" as const,
+    name,
+    faces: [2],
+    x: { value: x, unit: "kN" },
+    y: { value: y, unit: "kN" },
+    z: { value: 0, unit: "kN" },
+  });
+  const pinned = (factors: number[], second = bearing("pin-y", "Pin sideways", 0, 3)): SimulationSpec => {
+    const base = setup();
+    return {
+      ...base,
+      loads: [...base.loads, bearing("pin-x", "Pin load", 3, 0), second],
+      loadCases: [
+        ...(base.loadCases ?? []),
+        { id: "lc-4", name: "Pin", loads: ["pin-x"] },
+        { id: "lc-5", name: "Pin sideways", loads: ["pin-y"] },
+      ],
+      combinations: [{ id: "co-1", name: "Reversed", terms: factors.map((factor, k) => ({ loadCase: `lc-${k + 4}`, factor })) }],
+    };
+  };
+  const warned = (s: SimulationSpec) => runChecks({ spec: s, topology, held: null, mesh: null }).filter((c) => c.id.startsWith("loadcases:"));
+
+  it("is a Warning when a negative factor takes it, since it would pull on the pin's side", () => {
+    const [check] = warned(pinned([-1]));
+    expect(check).toMatchObject({ item: "co-1", severity: "warning" });
+    expect(check?.id).toMatch(/^loadcases:co-1:bearing-reversed@/);
+    expect(check?.message).toContain('takes load case "Pin" with the factor -1, and its bearing load "Pin load" pushes only on the half of its faces');
+  });
+
+  it("is a Warning when a combination adds two on the same faces", () => {
+    expect(warned(pinned([1, 1])).map((c) => c.id.split("@")[0])).toEqual(["loadcases:co-1:bearing-sum"]);
+    expect(warned(pinned([1, 1]))[0]?.message).toContain('adds bearing loads "Pin load" and "Pin sideways" on the same faces');
+  });
+
+  it("says nothing for positive factors on one bearing, a zero factor, or bearings on other faces", () => {
+    expect(warned(pinned([1.5]))).toEqual([]);
+    expect(warned(pinned([2, 0]))).toEqual([]);
+    expect(warned(pinned([1, 1], { ...bearing("pin-y", "Other pin", 0, 3), faces: [3] }))).toEqual([]);
+    expect(warned({ ...pinned([-1]), loads: setup().loads.concat(bearing("pin-x", "Pin load", 3, 0)), combinations: [] })).toEqual([]);
+  });
+
+  it("says nothing for a suppressed bearing load", () => {
+    const s = pinned([-1]);
+    expect(warned({ ...s, loads: s.loads.map((l) => (l.id === "pin-x" ? { ...l, suppressed: true } : l)) })).toEqual([]);
+  });
+});
+
 describe("a run's result sets", () => {
   const one = (value: number): SolveResult => ({ nodes: 4, displacement: { max: { value, node: 1, position: [0, 0, 0] } }, software: { calculix: "2.21" } });
   const sets: NonNullable<SolveResult["resultSets"]> = [

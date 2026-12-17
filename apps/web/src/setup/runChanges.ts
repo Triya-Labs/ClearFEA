@@ -11,6 +11,7 @@ import {
   type Quantity,
   type RunView,
   SOLVER_LABELS,
+  type SolveResult,
 } from "@clearfea/spec";
 import { fromSi } from "../units/convert";
 import type { ResultUnits } from "./displayUnits";
@@ -115,12 +116,22 @@ export function runMaxima(run: RunView, units: ResultUnits): { label: string; va
     rows.push({ label: "First frequency", value: `${Number(result.frequencies[0]?.toPrecision(4))} Hz` });
     return rows;
   }
-  if (result.displacement !== undefined) {
-    rows.push({ label: "Largest displacement", value: figure(result.displacement.max.value, units.length, "length") });
-  }
-  if (result.vonMises !== undefined) {
-    rows.push({ label: "Largest von Mises stress", value: figure(result.vonMises.max.value, units.pressure, "pressure") });
-  }
+  // A run of load cases (M21.4, ADR-317) keeps its first load case's summary as its own: its
+  // largest values are the largest over every result set, with the set that holds each named.
+  const sets: { name: string | null; result: SolveResult }[] =
+    result.resultSets !== undefined && result.resultSets.length > 1
+      ? result.resultSets.map((s) => ({ name: `${s.kind === "combination" ? "combination" : "load case"} "${s.name}"`, result: s.result }))
+      : [{ name: null, result }];
+  const largest = (label: string, read: (r: SolveResult) => number | undefined, unit: string, kind: string) => {
+    let best: { value: number; name: string | null } | null = null;
+    for (const s of sets) {
+      const value = read(s.result);
+      if (value !== undefined && (best === null || value > best.value)) best = { value, name: s.name };
+    }
+    if (best !== null) rows.push({ label: best.name === null ? label : `${label}, ${best.name}`, value: figure(best.value, unit, kind) });
+  };
+  largest("Largest displacement", (r) => r.displacement?.max.value, units.length, "length");
+  largest("Largest von Mises stress", (r) => r.vonMises?.max.value, units.pressure, "pressure");
   if (result.temperature !== undefined) {
     rows.push({ label: "Highest temperature", value: figure(result.temperature.max.value, units.temperature, "temperature") });
   }

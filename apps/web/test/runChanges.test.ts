@@ -104,4 +104,30 @@ describe("what a run changed (M15.3)", () => {
     expect(runMaxima(modal, units)).toEqual([{ label: "First frequency", value: "64.83 Hz" }]);
     expect(runMaxima(run({ status: "failed" }), units)).toEqual([]);
   });
+
+  it("gives a run of load cases its largest values over every result set, naming the set", () => {
+    const units = resultUnits("metric-mm", {});
+    const at = { node: 1, position: [0, 0, 0] as [number, number, number] };
+    const summary = (displacement: number, stress: number) => ({
+      nodes: 7108,
+      displacement: { max: { value: displacement, ...at } },
+      vonMises: { min: { value: 0, ...at }, max: { value: stress, ...at } },
+      software: { calculix: "2.21" },
+    });
+    const first = summary(1.2e-4, 2.4e8);
+    const solved = run({
+      result: {
+        ...first,
+        resultSets: [
+          { set: 1, kind: "loadCase", id: "lc-1", name: "Dead", result: first },
+          { set: 2, kind: "loadCase", id: "lc-2", name: "Wind", result: summary(3e-4, 1e8) },
+          { set: 3, kind: "combination", id: "co-1", name: "Ultimate", result: summary(2e-4, 3.1e8) },
+        ],
+      },
+    });
+    expect(runMaxima(solved, units)).toEqual([
+      { label: 'Largest displacement, load case "Wind"', value: "0.3 mm" },
+      { label: 'Largest von Mises stress, combination "Ultimate"', value: "310 MPa" },
+    ]);
+  });
 });
