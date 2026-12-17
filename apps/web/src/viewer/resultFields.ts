@@ -643,7 +643,11 @@ export function bandColours(map: ColourMap, bands: number): string[] {
   });
 }
 
-/** The legend settings with every value in its allowed range; a fixed range must have max > min. */
+/**
+ * The legend settings with every value in its allowed range; a fixed range must have max > min.
+ * A log scale and continuous colours (M21.11) are kept only when chosen, so settings saved before
+ * them read back unchanged.
+ */
 export function legendSettings(legend: ViewLegend | null | undefined): ViewLegend {
   if (legend == null) return DEFAULT_LEGEND;
   const bands = Math.min(Math.max(Math.round(legend.bands), MIN_BANDS), MAX_BANDS);
@@ -652,13 +656,54 @@ export function legendSettings(legend: ViewLegend | null | undefined): ViewLegen
     legend.range !== null && Number.isFinite(legend.range.min) && Number.isFinite(legend.range.max) && legend.range.max > legend.range.min
       ? legend.range
       : null;
-  return { bands, colourMap, range };
+  return {
+    bands,
+    colourMap,
+    ...(legend.scale === "log" ? { scale: "log" as const } : {}),
+    ...(legend.continuous === true ? { continuous: true } : {}),
+    range,
+  };
 }
 
 /** Where a value falls between min and max, 0 to 1, for the band texture. */
 export function bandCoordinate(value: number, min: number, max: number): number {
   if (!(max > min)) return 0.5;
   return Math.min(Math.max((value - min) / (max - min), 0), 1);
+}
+
+/** How many colours continuous colours (M21.11) are drawn from: the colour map sampled finely
+ * enough that the texture's steps do not show. */
+export const CONTINUOUS_COLOURS = 256;
+
+/** How far below the largest value a log scale reaches at most where the values drawn reach
+ * zero or below (M21.11): six decades. */
+export const LOG_DECADES = 6;
+
+/** Where a value falls between min and max on a log scale, 0 to 1 (both ends above zero): a
+ * value at or below min takes 0, at or above max 1. */
+export function logCoordinate(value: number, min: number, max: number): number {
+  if (!(max > min) || !(min > 0)) return 0.5;
+  if (!(value > min)) return 0;
+  return Math.min(Math.log(value / min) / Math.log(max / min), 1);
+}
+
+/**
+ * The ends of a log scale over the span `min` to `max` (M21.11): the span itself when both ends
+ * are above zero; where the span reaches zero or below, from the smallest value above zero drawn
+ * (`smallestAbove`), at most LOG_DECADES below max; null when nothing is above zero, or the ends
+ * would meet, and the scale stays linear.
+ */
+export function logEnds(min: number, max: number, smallestAbove: number | null): { min: number; max: number } | null {
+  if (!(max > 0)) return null;
+  const floor = max / 10 ** LOG_DECADES;
+  const low = min > 0 ? min : Math.max(smallestAbove ?? floor, floor);
+  return low < max ? { min: low, max } : null;
+}
+
+/** The edges of `bands` bands on a log scale from min to max, both above zero: each band's top
+ * the same multiple of its bottom. */
+export function logEdges(min: number, max: number, bands = BANDS): number[] {
+  return Array.from({ length: bands + 1 }, (_, k) => (k === bands ? max : min * (max / min) ** (k / bands)));
 }
 
 /**

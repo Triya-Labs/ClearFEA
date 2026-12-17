@@ -108,7 +108,11 @@ import {
 } from "../viewer/resultFields";
 import { Notes } from "./ItemPanels";
 import { WithHelp } from "./help";
+import { saveBlob } from "../saveBlob";
+import { frequenciesCsv } from "../viewer/resultTables";
+import type { SafetySettings } from "../viewer/safety";
 import { RawOutput } from "./RawOutput";
+import { BodiesTable, SummaryTable } from "./ResultTables";
 import { RunExport } from "./RunExport";
 import { ShareLink } from "./ShareLink";
 import { type ItemStatus, sameSpec } from "./spec";
@@ -514,6 +518,9 @@ export type ResultChoice = {
   /** The legend's bands, colours and range (M17.1); null or left out: nine rainbow bands over
    * the values drawn. */
   legend?: ViewLegend | null;
+  /** The safety factor tool's theory, limit and output (M21.11); null or left out: the stored
+   * safety factor against yield. */
+  safety?: SafetySettings | null;
 };
 
 /** The choice of components (M16.2): global axes, or along or about one of the run's systems.
@@ -720,11 +727,14 @@ function ModalFigures({
   units,
   choice,
   onChoiceChange,
+  fileName,
 }: {
   result: SolveResult;
   units: ResultUnits;
   choice: ResultChoice;
   onChoiceChange: (next: ResultChoice) => void;
+  /** The start of the CSV's file name (M21.11). */
+  fileName: string;
 }) {
   const frequencies = result.frequencies ?? [];
   const largest = Math.max(0, ...frequencies.map((f) => Math.abs(f)));
@@ -769,6 +779,17 @@ function ModalFigures({
               })}
             </tbody>
           </table>
+          <button
+            type="button"
+            onClick={() =>
+              saveBlob(
+                new Blob([frequenciesCsv(frequencies, units.frequency)], { type: "text/csv;charset=utf-8" }),
+                `${fileName}-frequencies.csv`,
+              )
+            }
+          >
+            Natural frequencies (CSV)
+          </button>
           <fieldset className="result-choice">
             <legend>Mode shape on the model</legend>
             <label>
@@ -1189,8 +1210,9 @@ export function RunResults({
   onUnitReset,
   choice,
   onChoiceChange,
+  bodyLabels,
 }: {
-  run: Pick<RunView, "spec" | "result">;
+  run: Pick<RunView, "id" | "spec" | "result">;
   result: SolveResult;
   units: ResultUnits;
   unitChoice: DisplayUnitChoice;
@@ -1198,7 +1220,11 @@ export function RunResults({
   onUnitReset: () => void;
   choice: ResultChoice;
   onChoiceChange: (next: ResultChoice) => void;
+  /** The bodies' names (bodyLabels) for the bodies' table; "Body n" where none is given. */
+  bodyLabels?: ReadonlyMap<number, string>;
 }) {
+  const fileName = `clearfea-run-${run.id.slice(0, 8)}`;
+  const nameOf = (body: number) => bodyLabels?.get(body) ?? `Body ${body}`;
   const thermal = isThermalRun(run);
   const thermalStress = isThermalStressRun(run);
   const modal = isModalRun(run);
@@ -1264,7 +1290,9 @@ export function RunResults({
         </p>
       )}
       {thermal && <ThermalFigures result={result} spec={run.spec} units={units} />}
-      {modal && <ModalFigures result={result} units={units} choice={choice} onChoiceChange={onChoiceChange} />}
+      {modal && (
+        <ModalFigures result={result} units={units} choice={choice} onChoiceChange={onChoiceChange} fileName={fileName} />
+      )}
       {!thermal && !modal && (
         <dl className="geometry-facts" aria-label="Run results">
           {result.displacement && (
@@ -1320,6 +1348,8 @@ export function RunResults({
       {thermalStress && (
         <ThermalFigures result={result} spec={run.spec} units={units} label="Thermal results" />
       )}
+      {!modal && <SummaryTable result={result} units={units} fileName={fileName} />}
+      <BodiesTable result={result} length={units.length} nameOf={nameOf} fileName={fileName} />
       {runReportNotes(run.spec, result).map((note) => (
           <p key={note.id} className="field-hint" role="note" aria-label={note.title}>
             <strong>{note.title}.</strong> {note.text}
@@ -1452,6 +1482,7 @@ export function RunPanel({
   choice,
   onChoiceChange,
   onSignedOut = ignoreSignedOut,
+  bodyLabels,
 }: {
   status: ItemStatus | undefined;
   run: RunView;
@@ -1478,6 +1509,8 @@ export function RunPanel({
   onChoiceChange: (next: ResultChoice) => void;
   /** Called when the API says the user is signed out, from the share link's calls. */
   onSignedOut?: (problem: string) => void;
+  /** The bodies' names, for the bodies' table (M21.11). */
+  bodyLabels?: ReadonlyMap<number, string>;
 }) {
   const solving = run.status === "solving";
   const result = run.status === "succeeded" ? run.result : null;
@@ -1486,8 +1519,6 @@ export function RunPanel({
   // temperatures a formula gave (M21.14).
   const thermal = isThermalRun(run);
   const thermalStress = isThermalStressRun(run);
-  // A modal run (M6.1) has its natural frequencies and, since M6.2, its mode shapes.
-  const modal = isModalRun(run);
   return (
     <section className="setup-panel" aria-label="Run">
       <h2 className="pane-title">{run.number === undefined ? "Run" : `Run ${run.number}`}</h2>
@@ -1513,9 +1544,10 @@ export function RunPanel({
           onUnitReset={onUnitReset}
           choice={choice}
           onChoiceChange={onChoiceChange}
+          bodyLabels={bodyLabels}
         />
       )}
-      {result && !modal && <RunExport run={run} result={result} units={units} thermal={thermal} thermalStress={thermalStress} />}
+      {result && <RunExport run={run} result={result} units={units} thermal={thermal} thermalStress={thermalStress} />}
       {/* Sibling keys must differ: two children with the run's id as key left stale copies behind. */}
       {result && <ShareLink key={`share-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
       <RawOutput

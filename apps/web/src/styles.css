@@ -4040,6 +4040,20 @@ details > summary {
   font-weight: 600;
 }
 
+/* A choice in a results panel (M21.11): the safety factor tool's and what the statistics are
+ * over, the label above its field. */
+.viewer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.viewer-field select,
+.viewer-field input {
+  color: var(--text);
+}
+
 .viewer-statistics dl {
   display: grid;
   grid-template-columns: auto 1fr;

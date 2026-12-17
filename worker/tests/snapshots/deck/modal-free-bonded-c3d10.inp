@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 6. Generated from the simulation's
+** ClearFEA solver input, deck format 7. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).
 ** Geometry 00000000-0000-4000-8000-000000000003
 *HEADING
@@ -112,4 +112,8 @@ ClearFEA modal analysis
 8
 *NODE FILE
 U
+*EL PRINT, ELSET=B1, TOTALS=ONLY
+EVOL, EMAS
+*EL PRINT, ELSET=B2, TOTALS=ONLY
+EVOL, EMAS
 *END STEP

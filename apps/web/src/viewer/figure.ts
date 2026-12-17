@@ -119,9 +119,17 @@ function drawLegend(context: CanvasRenderingContext2D, legend: LegendContent, k 
   context.fillText(legend.title, left + 16 * k, top + (16 + 17) * k);
   let y = top + (16 + 38) * k;
   context.font = `${24 * k}px ${FONT}`;
-  for (const { colour, text } of legend.rows) {
-    context.fillStyle = colour;
-    context.fillRect(left + 16 * k, y + 3 * k, swatch, row - 6 * k);
+  for (const { colour, text, gradient } of legend.rows) {
+    // Continuous colours (M21.11): the swatches touch, each running through its row's colours.
+    if (gradient !== undefined && gradient.length > 1) {
+      const fill = context.createLinearGradient(0, y + row, 0, y);
+      for (const [n, stop] of gradient.entries()) fill.addColorStop(n / (gradient.length - 1), stop);
+      context.fillStyle = fill;
+      context.fillRect(left + 16 * k, y, swatch, row);
+    } else {
+      context.fillStyle = colour;
+      context.fillRect(left + 16 * k, y + 3 * k, swatch, row - 6 * k);
+    }
     context.fillStyle = TEXT;
     context.fillText(text, left + 16 * k + swatch + 12 * k, y + row / 2);
     y += row;

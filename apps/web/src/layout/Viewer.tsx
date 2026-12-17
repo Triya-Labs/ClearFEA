@@ -73,6 +73,7 @@ import {
   Expand,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   Info,
   Layers3,
   Maximize,
@@ -163,6 +164,7 @@ import {
   autoScale,
   bandColours,
   bandCoordinate,
+  CONTINUOUS_COLOURS,
   bandEdges,
   deformedPositions,
   componentLabel,
@@ -170,6 +172,9 @@ import {
   FIELDS_SINCE_M21_7,
   frameValues,
   legendSettings,
+  logCoordinate,
+  logEdges,
+  logEnds,
   isDirected,
   isModalRun,
   isViewQuantity,
@@ -184,14 +189,29 @@ import {
   pointNotes,
   quantityValues,
   range,
+  runQuantities,
   resultFrame,
   SAFETY_FACTOR_CAP,
   SWING_PERIOD_MS,
   scalarValues,
   withUnit,
 } from "../viewer/resultFields";
-import { recordVideo, STILL_VIDEO_MS, screenshot } from "../viewer/capture";
+import { NOT_MOVING, recordGif, recordVideo, STILL_VIDEO_MS, screenshot } from "../viewer/capture";
 import { type Extreme, type Statistics, statisticsOf } from "../viewer/statistics";
+import { bodyStatistics, type RegionStatistics, surfaceStatistics } from "../viewer/integrals";
+import { type StatisticsLine, statisticsCsv } from "../viewer/resultTables";
+import {
+  BRITTLE_WARNING,
+  bodyLimits,
+  isStoredSafety,
+  nodeSafety,
+  type SafetySettings,
+  safetyCap,
+  safetyLabel,
+  safetySettings,
+  surfaceSafety,
+} from "../viewer/safety";
+import { SafetyPanel } from "./SafetyPanel";
 import {
   cutMesh,
   isoSurface,
@@ -252,6 +272,9 @@ export type ResultDisplay = {
   components?: ResultComponents | null;
   /** The legend's bands, colours and range (M17.1); null or left out for the default. */
   legend?: ViewLegend | null;
+  /** The safety factor tool's theory, limit and output (M21.11, ADR-307), read while the safety
+   * factor is drawn; null or left out for the stored safety factor against yield. */
+  safety?: SafetySettings | null;
 };
 
 /** Components shown in one of the run's coordinate systems (M16.2): its frame, and the name
@@ -348,6 +371,13 @@ function shownVertices(mesh: DisplayMesh, hiddenFaces: ReadonlySet<number>): Uin
 const count = (n: number | null) => (n ?? 0).toLocaleString("en-US");
 
 const shortNumber = (value: number) => String(Number(value.toPrecision(4)));
+
+/** shortNumber(), with an exponent for a size or integral of a million or more, or below a
+ * thousandth (M21.11): a body's volume in mm³ runs to many digits. */
+const figureText = (value: number) => {
+  const a = Math.abs(value);
+  return a >= 1e6 || (a > 0 && a < 1e-3) ? Number(value.toPrecision(4)).toExponential() : shortNumber(value);
+};
 
 /** Length of the diagonal of the box around the positions. */
 export function diagonal(positions: Float32Array): number {
@@ -484,6 +514,9 @@ export type Contour = {
   smallestRed: boolean;
   /** The safety factor's cap when the largest value drawn reaches it, so the legend says so. */
   cap: number | null;
+  /** What the cap holds back, for the legend: "Factors", or "Margins" for the safety factor
+   * tool's margin (M21.11). */
+  capWhat?: string;
   /** With a cut plane: band coordinates and values (SI) of the section's vertices, and the
    * surface vertices left standing. */
   cut: { coordinates: Float32Array; values: Float32Array; kept: Uint8Array } | null;
@@ -494,8 +527,14 @@ export type Contour = {
   fixed: { min: number; max: number } | null;
   /** The smallest and largest value drawn, in SI, whatever range the bands span. */
   drawn: { min: number; max: number };
-  /** The values the bands span, in SI: the fixed range, or the values drawn (M17.3). */
+  /** The values the bands span, in SI: the fixed range, or the values drawn (M17.3); on a log
+   * scale, its ends above zero (M21.11). */
   span: { min: number; max: number };
+  /** True when values are placed by their logarithm between the span's ends (M21.11). */
+  logScale: boolean;
+  /** True when the colours change smoothly with the value, `colours` then the colour map
+   * sampled finely, and `edges` the values the legend is written at (M21.11). */
+  continuous: boolean;
   /** What the contour says about its values (SPEC 11.1; M21.7, ADR-303): that they are
    * nodal-averaged, and the largest over the model at the integration points beside the largest
    * at the nodes, with the warning on their difference. */
@@ -516,12 +555,18 @@ export function contourOf(
     /** The run's summary, whose integration-point maxima the legend shows beside the nodal ones
      * (M21.7); null or left out for none. */
     result?: SolveResult | null;
+    /** The safety factor tool's settings when `results` holds its field in place of the stored
+     * safety factor (M21.11); null or left out for the stored one. */
+    safety?: SafetySettings | null;
   },
   cut: CutValues | null = null,
 ): Contour | string {
-  const { kind, field: name, components, component, smallestRed = false, averaged = false } = QUANTITIES[display.quantity];
+  const info = QUANTITIES[display.quantity];
+  const { kind, field: name, components, component, averaged = false } = info;
+  const safety = name === "safetyFactor" && display.safety != null ? display.safety : null;
+  const smallestRed = safety === null ? (info.smallestRed ?? false) : safety.output !== "ratio";
   const local = display.local != null && isDirected(display.quantity) ? display.local : null;
-  const label = componentLabel(display.quantity, local?.components ?? null, local?.name ?? null);
+  const label = safety !== null ? safetyLabel(safety) : componentLabel(display.quantity, local?.components ?? null, local?.name ?? null);
   const field = results.fields.get(name);
   if (!field && name === "safetyFactor") {
     return "This run has no safety factor against yield. It needs a yield strength for every material, and runs solved before ClearFEA worked it out have none. Enter the yield strength under Materials and run the simulation again.";
@@ -563,19 +608,49 @@ export function contourOf(
   // A fixed range (M17.1) spans the bands instead; values beyond it take the end colours.
   const legend = legendSettings(display.legend);
   if (legend.range !== null) ({ min, max } = legend.range);
-  const band = (v: number) => (smallestRed ? 1 - bandCoordinate(v, min, max) : bandCoordinate(v, min, max));
-  const coordinates = values.map(band);
   const unit = display.units[kind] ?? "";
+  // A log scale (M21.11) places values by their logarithm, between ends above zero: from the
+  // smallest value above zero drawn where the span reaches zero or below (logEnds).
+  const scaleNotes: string[] = [];
+  let logScale = false;
+  if (legend.scale === "log") {
+    let smallestAbove: number | null = null;
+    for (let v = 0; v < values.length; v++) {
+      const value = values[v] ?? 0;
+      if ((cut === null || cut.kept[v] === 1) && value > 0 && (smallestAbove === null || value < smallestAbove)) smallestAbove = value;
+    }
+    for (const value of cut?.values ?? []) if (value > 0 && (smallestAbove === null || value < smallestAbove)) smallestAbove = value;
+    const ends = logEnds(min, max, smallestAbove);
+    if (ends === null) {
+      scaleNotes.push("A log scale needs values above zero: drawn on a linear scale");
+    } else {
+      logScale = true;
+      scaleNotes.push(
+        ends.min > min
+          ? `Log scale from ${withUnit(shortNumber(fromSi(ends.min, unit, kind)), unit)}; values at or below it take the lowest colour`
+          : "Log scale",
+      );
+      ({ min, max } = ends);
+    }
+  }
+  const place = (v: number) => (logScale ? logCoordinate(v, min, max) : bandCoordinate(v, min, max));
+  const band = (v: number) => (smallestRed ? 1 - place(v) : place(v));
+  const coordinates = values.map(band);
   const about = [
     ...(averaged ? ["Nodal-averaged: extrapolated from the integration points"] : []),
-    ...pointNotes(display.quantity, display.result, (v) => withUnit(shortNumber(fromSi(v, unit, kind)), unit)),
+    ...(safety === null ? pointNotes(display.quantity, display.result, (v) => withUnit(shortNumber(fromSi(v, unit, kind)), unit)) : []),
+    // The tool's field is worked out here from the nodal stresses: reference only (SPEC 11.5).
+    ...(safety === null ? [] : ["Reference only: worked out in the browser from the nodal stresses"]),
+    ...(safety !== null && (safety.theory === "maxPrincipal" || safety.theory === "mohrCoulomb") ? [BRITTLE_WARNING] : []),
+    ...scaleNotes,
   ];
+  const cap = safety === null ? (name === "safetyFactor" ? SAFETY_FACTOR_CAP : null) : safetyCap(safety);
   return {
     mesh: shape.mesh,
     coordinates,
     values,
     kind,
-    edges: bandEdges(min, max, legend.bands).map((edge) => fromSi(edge, unit, kind)),
+    edges: (logScale ? logEdges(min, max, legend.bands) : bandEdges(min, max, legend.bands)).map((edge) => fromSi(edge, unit, kind)),
     unit,
     label,
     scale: shape.scale,
@@ -583,14 +658,25 @@ export function contourOf(
     modeShape: shape.modeShape,
     exaggeration: shape.exaggeration,
     smallestRed,
-    cap: name === "safetyFactor" && max >= SAFETY_FACTOR_CAP ? SAFETY_FACTOR_CAP : null,
+    cap: cap !== null && max >= cap ? cap : null,
+    capWhat: safety?.output === "margin" ? "Margins" : "Factors",
     cut: cut === null ? null : { coordinates: cut.values.map(band), values: cut.values, kept: cut.kept },
-    colours: bandColours(legend.colourMap, legend.bands),
+    colours: bandColours(legend.colourMap, legend.continuous === true ? CONTINUOUS_COLOURS : legend.bands),
     fixed: legend.range,
     drawn,
     span: { min, max },
+    logScale,
+    continuous: legend.continuous === true,
     about,
   };
+}
+
+/** Where a value in SI falls on the contour's colours, 0 to 1, as its vertices' are placed: on its
+ * scale between the span's ends, turned round where the smallest values are drawn red. */
+export function coordinateOf(contour: Contour, value: number): number {
+  const { min, max } = contour.span;
+  const c = contour.logScale ? logCoordinate(value, min, max) : bandCoordinate(value, min, max);
+  return contour.smallestRed ? 1 - c : c;
 }
 
 /** A value in SI of the contour's quantity in its display unit, to four significant figures. */
@@ -695,17 +781,25 @@ function Probes({
 
 /** What a contour's legend says: its title, one row per band from the largest value down, and
  * notes on the safety factor's cap and the shape drawn. The viewer and report figures (M7.2)
- * both draw it. */
-export type LegendContent = { title: string; rows: { colour: string; text: string }[]; notes: string[] };
+ * both draw it. With continuous colours (M21.11) a row's swatch runs through `gradient`, its
+ * colours from the row's bottom to its top. */
+export type LegendContent = { title: string; rows: { colour: string; text: string; gradient?: string[] }[]; notes: string[] };
 
 export function legendOf(contour: Contour): LegendContent {
-  const bands = contour.colours.length;
-  const rows = Array.from({ length: bands }, (_, k) => bands - 1 - k).map((k) => ({
-    colour: contour.colours[contour.smallestRed ? bands - 1 - k : k] ?? "",
-    text: `${shortNumber(contour.edges[k] ?? 0)} to ${shortNumber(contour.edges[k + 1] ?? 0)}`,
-  }));
+  const bands = contour.edges.length - 1;
+  const count = contour.colours.length;
+  const colourAt = (c: number) => contour.colours[Math.min(Math.max(Math.round(c * (count - 1)), 0), count - 1)] ?? "";
+  const rows = Array.from({ length: bands }, (_, k) => bands - 1 - k).map((k) => {
+    const text = `${shortNumber(contour.edges[k] ?? 0)} to ${shortNumber(contour.edges[k + 1] ?? 0)}`;
+    if (!contour.continuous) return { colour: contour.colours[contour.smallestRed ? bands - 1 - k : k] ?? "", text };
+    const gradient = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+      const c = (k + f) / bands;
+      return colourAt(contour.smallestRed ? 1 - c : c);
+    });
+    return { colour: gradient[2] ?? "", text, gradient };
+  });
   const notes: string[] = [...contour.about];
-  if (contour.cap !== null) notes.push(`Factors of ${contour.cap} and more are shown as ${contour.cap}`);
+  if (contour.cap !== null) notes.push(`${contour.capWhat ?? "Factors"} of ${contour.cap} and more are shown as ${contour.cap}`);
   if (contour.fixed !== null) {
     const { min, max } = contour.drawn;
     const beyond = min < contour.fixed.min || max > contour.fixed.max;
@@ -736,8 +830,11 @@ function Legend({ contour }: { contour: Contour }) {
       <div className="viewer-legend-title">{title}</div>
       <ol>
         {rows.map((row) => (
-          <li key={row.colour}>
-            <span className="viewer-legend-swatch" style={{ background: row.colour }} />
+          <li key={row.text}>
+            <span
+              className="viewer-legend-swatch"
+              style={{ background: row.gradient === undefined ? row.colour : `linear-gradient(to top, ${row.gradient.join(", ")})` }}
+            />
             {row.text}
           </li>
         ))}
@@ -752,11 +849,13 @@ function Legend({ contour }: { contour: Contour }) {
 }
 
 /** What the ribbon captures of the result view (M17.2): a PNG of it as drawn, or a WebM video
- * of a few seconds (two cycles while it moves); `name` is what is drawn, for the file name. */
+ * of a few seconds (two cycles while it moves), or since M21.11 (ADR-307) a GIF of one cycle of
+ * the moving shape; `name` is what is drawn, for the file name. */
 export type ViewerCapture = {
   name: string;
   screenshot: () => Promise<Blob>;
   record: () => Promise<Blob | string>;
+  gif: () => Promise<Blob | string>;
 };
 
 /** The viewer's own tools the ribbon's View group works (close of M17, ADR-118): the cut plane
@@ -801,9 +900,9 @@ export type ViewerBodies = {
 };
 
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
- * statistics of the quantity drawn, the iso-surface and threshold (M17.3), the path plot (M21.5)
- * and Linearize (M21.1). */
-export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path" | "linearise";
+ * statistics of the quantity drawn, the iso-surface and threshold (M17.3), the path plot (M21.5),
+ * Linearize (M21.1) and the safety factor tool (M21.11). */
+export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path" | "linearise" | "safety";
 
 /**
  * The setup's classification lines (SPEC 11.4; M21.1, ADR-286), read on the run shown by the
@@ -899,25 +998,101 @@ function LegendPanel({
   );
 }
 
-/** The statistics of the quantity drawn (M17.1), over the surface and section left drawn. */
+/** What the statistics are over (M21.11, SPEC 11.3): what is drawn, one body or one face. */
+export type StatisticsOver = { kind: "drawn" } | { kind: "body" | "face"; tag: number };
+
+const overKey = (over: StatisticsOver) => (over.kind === "drawn" ? "drawn" : `${over.kind}:${over.tag}`);
+
+function overOf(key: string): StatisticsOver {
+  const [kind, tag] = key.split(":");
+  const n = Number(tag);
+  return (kind === "body" || kind === "face") && Number.isInteger(n) ? { kind, tag: n } : { kind: "drawn" };
+}
+
+/**
+ * The statistics of the quantity drawn (M17.1), over the surface and section left drawn, or
+ * (M21.11, SPEC 11.3) over one body or one face, with the mean and the integral over its area or
+ * volume, the region shown in the model, and the figures as CSV.
+ */
 function StatisticsPanel({
   contour,
   statistics,
+  over,
+  choices,
+  region,
+  highlight,
   bodyLabels,
   lengthUnit,
+  onOver,
+  onHighlight,
   onClose,
 }: {
   contour: Contour;
   statistics: Statistics | null;
+  over: StatisticsOver;
+  choices: { bodies: readonly number[]; faces: readonly number[] };
+  /** Over a body or face: its statistics, or why there are none yet. */
+  region: RegionStatistics | string | null;
+  highlight: boolean;
   bodyLabels: ReadonlyMap<number, string>;
   lengthUnit: string;
+  onOver: (next: StatisticsOver) => void;
+  onHighlight: (on: boolean) => void;
   onClose: () => void;
 }) {
+  const bodyName = (tag: number) => bodyLabels.get(tag) ?? `Body ${tag}`;
+  const overName = over.kind === "drawn" ? "What is drawn" : over.kind === "body" ? bodyName(over.tag) : `Face ${over.tag}`;
+  const metres = (p: readonly number[]) => p.map((v) => fromSi(v, lengthUnit, "length"));
+  const at = (position: readonly number[]) => `at (${metres(position).map(shortNumber).join(", ")}) ${lengthUnit}`;
   const where = (extreme: Extreme) => {
-    const at = extreme.position.map((v) => shortNumber(fromSi(v, lengthUnit, "length"))).join(", ");
-    const on = extreme.onSection ? "on the section" : extreme.body !== null && bodyLabels.size > 1 ? `on ${bodyLabels.get(extreme.body) ?? `Body ${extreme.body}`}` : null;
-    return `at (${at}) ${lengthUnit}${on === null ? "" : `, ${on}`}`;
+    const on = extreme.onSection ? "on the section" : extreme.body !== null && bodyLabels.size > 1 ? `on ${bodyName(extreme.body)}` : null;
+    return `${at(extreme.position)}${on === null ? "" : `, ${on}`}`;
   };
+  const quantityText = contour.unit === "1" ? contour.label : `${contour.label} (${contour.unit})`;
+  const value = (si: number) => fromSi(si, contour.unit, contour.kind);
+  // A body's figures are over its volume, a face's over its area, in the length unit's cube or
+  // square (units.json has no area or volume kind). The integral is the mean times the size, so a
+  // unit with an offset (°C, °F) integrates its own values.
+  const power = over.kind === "body" ? 3 : 2;
+  const sizeUnit = `${lengthUnit}${power === 3 ? "³" : "²"}`;
+  const sizeWord = power === 3 ? "volume" : "area";
+  const figures =
+    over.kind === "drawn" || region === null || typeof region === "string"
+      ? null
+      : (() => {
+          const size = region.size * fromSi(1, lengthUnit, "length") ** power;
+          const mean = region.mean === null ? null : value(region.mean);
+          return { size, mean, integral: mean === null ? 0 : mean * size, integralUnit: contour.unit === "1" ? sizeUnit : `${contour.unit}·${sizeUnit}` };
+        })();
+  const lines = (): StatisticsLine[] => {
+    if (over.kind === "drawn") {
+      if (statistics === null) return [];
+      return [
+        { name: "largest", value: value(statistics.max.value), unit: contour.unit, at: metres(statistics.max.position) },
+        { name: "smallest", value: value(statistics.min.value), unit: contour.unit, at: metres(statistics.min.position) },
+        { name: "mean over the area drawn", value: statistics.mean === null ? null : value(statistics.mean), unit: contour.unit },
+        { name: "points", value: statistics.points, unit: "1" },
+        ...statistics.bodies.flatMap((row) => [
+          { name: `smallest on ${bodyName(row.body)}`, value: value(row.min), unit: contour.unit },
+          { name: `largest on ${bodyName(row.body)}`, value: value(row.max), unit: contour.unit },
+        ]),
+      ];
+    }
+    if (figures === null || region === null || typeof region === "string") return [];
+    return [
+      { name: "largest", value: value(region.max.value), unit: contour.unit, at: metres(region.max.position) },
+      { name: "smallest", value: value(region.min.value), unit: contour.unit, at: metres(region.min.position) },
+      { name: `mean over the ${sizeWord}`, value: figures.mean, unit: contour.unit },
+      { name: `integral over the ${sizeWord}`, value: figures.integral, unit: figures.integralUnit },
+      { name: sizeWord, value: figures.size, unit: sizeUnit },
+      { name: "points", value: region.points, unit: "1" },
+    ];
+  };
+  const save = () => {
+    const csv = statisticsCsv(overName, contour.label, lines(), lengthUnit);
+    saveBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), captureName(`statistics ${contour.label} ${overName}`, "csv"));
+  };
+  const canSave = over.kind === "drawn" ? statistics !== null : figures !== null;
   return (
     <section className="viewer-panel viewer-statistics" aria-label="Statistics">
       <div className="viewer-panel-title">
@@ -926,47 +1101,113 @@ function StatisticsPanel({
           <X size={14} aria-hidden="true" />
         </button>
       </div>
-      <div className="viewer-statistics-quantity">{contour.unit === "1" ? contour.label : `${contour.label} (${contour.unit})`}</div>
-      {statistics === null ? (
-        <span className="viewer-hint">Nothing is drawn. Show a body or move the cut plane.</span>
-      ) : (
-        <>
-          <dl>
-            <dt>Largest</dt>
-            <dd>
-              {shown(contour, statistics.max.value)} <span className="viewer-hint">{where(statistics.max)}</span>
-            </dd>
-            <dt>Smallest</dt>
-            <dd>
-              {shown(contour, statistics.min.value)} <span className="viewer-hint">{where(statistics.min)}</span>
-            </dd>
-            <dt>Mean over the area drawn</dt>
-            <dd>{statistics.mean === null ? "None: the area drawn is zero" : shown(contour, statistics.mean)}</dd>
-            <dt>Points</dt>
-            <dd>{count(statistics.points)}</dd>
-          </dl>
-          {statistics.bodies.length > 0 && (
-            <table className="viewer-statistics-bodies" aria-label="Statistics by body">
-              <thead>
-                <tr>
-                  <th scope="col">Body</th>
-                  <th scope="col">Smallest</th>
-                  <th scope="col">Largest</th>
-                </tr>
-              </thead>
-              <tbody>
-                {statistics.bodies.map((row) => (
-                  <tr key={row.body}>
-                    <th scope="row">{bodyLabels.get(row.body) ?? `Body ${row.body}`}</th>
-                    <td>{shown(contour, row.min)}</td>
-                    <td>{shown(contour, row.max)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className="viewer-statistics-quantity">{quantityText}</div>
+      <label className="viewer-field">
+        Over
+        <select aria-label="Statistics over" value={overKey(over)} onChange={(event) => onOver(overOf(event.target.value))}>
+          <option value="drawn">What is drawn</option>
+          {choices.bodies.length > 0 && (
+            <optgroup label="Bodies">
+              {choices.bodies.map((tag) => (
+                <option key={tag} value={`body:${tag}`}>
+                  {bodyName(tag)}
+                </option>
+              ))}
+            </optgroup>
           )}
-          <span className="viewer-hint">The nodes' values on the surface{contour.cut !== null ? " and section" : ""} drawn, as the legend and probes show them.</span>
-        </>
+          <optgroup label="Faces">
+            {choices.faces.map((tag) => (
+              <option key={tag} value={`face:${tag}`}>
+                Face {tag}
+              </option>
+            ))}
+          </optgroup>
+        </select>
+      </label>
+      {over.kind === "drawn" ? (
+        statistics === null ? (
+          <span className="viewer-hint">Nothing is drawn. Show a body or move the cut plane.</span>
+        ) : (
+          <>
+            <dl>
+              <dt>Largest</dt>
+              <dd>
+                {shown(contour, statistics.max.value)} <span className="viewer-hint">{where(statistics.max)}</span>
+              </dd>
+              <dt>Smallest</dt>
+              <dd>
+                {shown(contour, statistics.min.value)} <span className="viewer-hint">{where(statistics.min)}</span>
+              </dd>
+              <dt>Mean over the area drawn</dt>
+              <dd>{statistics.mean === null ? "None: the area drawn is zero" : shown(contour, statistics.mean)}</dd>
+              <dt>Points</dt>
+              <dd>{count(statistics.points)}</dd>
+            </dl>
+            {statistics.bodies.length > 0 && (
+              <table className="viewer-statistics-bodies" aria-label="Statistics by body">
+                <thead>
+                  <tr>
+                    <th scope="col">Body</th>
+                    <th scope="col">Smallest</th>
+                    <th scope="col">Largest</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {statistics.bodies.map((row) => (
+                    <tr key={row.body}>
+                      <th scope="row">{bodyName(row.body)}</th>
+                      <td>{shown(contour, row.min)}</td>
+                      <td>{shown(contour, row.max)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <span className="viewer-hint">The nodes' values on the surface{contour.cut !== null ? " and section" : ""} drawn, as the legend and probes show them.</span>
+          </>
+        )
+      ) : region === null || typeof region === "string" ? (
+        <span className="viewer-hint">{region ?? `${overName} has no elements in this run's mesh.`}</span>
+      ) : (
+        figures !== null && (
+          <>
+            <dl>
+              <dt>Largest</dt>
+              <dd>
+                {shown(contour, region.max.value)} <span className="viewer-hint">{at(region.max.position)}</span>
+              </dd>
+              <dt>Smallest</dt>
+              <dd>
+                {shown(contour, region.min.value)} <span className="viewer-hint">{at(region.min.position)}</span>
+              </dd>
+              <dt>Mean over the {sizeWord}</dt>
+              <dd>{figures.mean === null ? `None: the ${sizeWord} is zero` : withUnit(shortNumber(figures.mean), contour.unit)}</dd>
+              <dt>Integral over the {sizeWord}</dt>
+              <dd>{withUnit(figureText(figures.integral), figures.integralUnit)}</dd>
+              <dt>{power === 3 ? "Volume" : "Area"}</dt>
+              <dd>{withUnit(figureText(figures.size), sizeUnit)}</dd>
+              <dt>Points</dt>
+              <dd>{count(region.points)}</dd>
+            </dl>
+            <label className="viewer-option">
+              <input type="checkbox" checked={highlight} onChange={(event) => onHighlight(event.target.checked)} />
+              Highlight in model
+            </label>
+            <span className="viewer-hint">
+              {over.kind === "body"
+                ? "Over the body's elements, each value taken between its nodes by the element's own shape functions, on the undeformed model, hidden or not."
+                : "Over the face's triangles as drawn, each value taken straight between its nodes, on the undeformed model, hidden or not."}
+            </span>
+          </>
+        )
+      )}
+      {canSave && (
+        <div className="viewer-path-buttons">
+          <button type="button" title="Save these figures as a CSV file, in the units shown" onClick={save}>
+            <FileSpreadsheet size={14} aria-hidden="true" />
+            Save CSV
+          </button>
+        </div>
       )}
     </section>
   );
@@ -1926,7 +2167,7 @@ export function Viewer({
   /** The open simulation, whose saved views the viewer lists (M3.6); null for none. */
   simulationId?: string | null;
   /** Shows another quantity, deformation or mode, when a saved view brings them back. */
-  onResultChange?: (next: Pick<ResultDisplay, "quantity" | "deformation" | "mode" | "components" | "legend">) => void;
+  onResultChange?: (next: Pick<ResultDisplay, "quantity" | "deformation" | "mode" | "components" | "legend" | "safety">) => void;
   onSignedOut: (problem: string) => void;
   /** Where the topology and the run's files are read from: the owner's routes unless given. */
   source?: ViewerSource;
@@ -2195,10 +2436,25 @@ export function Viewer({
   const paused = result?.paused ?? false;
   const speed = result?.speed ?? 1;
   const exaggeration = result?.exaggeration ?? 1;
-  const drawn = useMemo(
-    () => (model?.results ? (modal ? modeResults(model.results, mode) : model.results) : null),
-    [model, modal, mode],
+  // The safety factor tool (M21.11): its settings while the safety factor is drawn and they are
+  // not the stored field's, keyed by their text so that a new copy of the same draws nothing new.
+  const safetyKey = useMemo(() => {
+    if (quantity !== "safetyFactor" || modal) return null;
+    const settings = safetySettings(result?.safety);
+    return isStoredSafety(settings) ? null : JSON.stringify(settings);
+  }, [quantity, modal, result?.safety]);
+  const safety = useMemo<SafetySettings | null>(() => (safetyKey === null ? null : JSON.parse(safetyKey)), [safetyKey]);
+  const safetyLimits = useMemo(
+    () => (safety === null || runSpec === undefined ? null : bodyLimits(runSpec, safety)),
+    [safety, runSpec],
   );
+  const drawn = useMemo(() => {
+    if (!model?.results) return null;
+    if (modal) return modeResults(model.results, mode);
+    if (safety === null || safetyLimits === null) return model.results;
+    if (typeof safetyLimits === "string") return safetyLimits;
+    return surfaceSafety(model.results, model.mesh.faces, (tag) => model.faces.get(tag)?.bodies ?? [], safetyLimits, safety);
+  }, [model, modal, mode, safety, safetyLimits]);
   const shape = useMemo(
     () =>
       model === null || drawn === null
@@ -2222,16 +2478,42 @@ export function Viewer({
   const quantityField = modal ? modeField(mode) : QUANTITIES[quantity].field;
   // The iso-surface and threshold (M17.3) and the path plot (M21.5) need the same as a cut plane.
   const pathOpen = resultPanels.has("path");
-  const inside = resultPanels.has("iso") || resultPanels.has("threshold") || pathOpen;
+  // The statistics over one body or one face (M21.11, SPEC 11.3): which, and whether the model
+  // shows it; a body's need the quantity at every node of the run's mesh, as the iso-surface's do.
+  const statisticsOpen = resultPanels.has("statistics");
+  const [statisticsChosen, setStatisticsOver] = useState<StatisticsOver>({ kind: "drawn" });
+  const [statisticsHighlight, setStatisticsHighlight] = useState(true);
+  const statisticsChoices = useMemo(() => {
+    if (model === null) return { bodies: [], faces: [] };
+    const bodies = [...new Set([...model.faces.values()].flatMap((face) => face.bodies))].sort((a, b) => a - b);
+    return { bodies, faces: model.mesh.faces.map((face) => face.tag).sort((a, b) => a - b) };
+  }, [model]);
+  const statisticsOverKey =
+    statisticsChosen.kind !== "drawn" &&
+    (statisticsChosen.kind === "body" ? statisticsChoices.bodies : statisticsChoices.faces).includes(statisticsChosen.tag)
+      ? overKey(statisticsChosen)
+      : "drawn";
+  const statisticsOver = useMemo(() => overOf(statisticsOverKey), [statisticsOverKey]);
+  const statisticsBody = statisticsOpen && statisticsOver.kind === "body";
+  const inside = resultPanels.has("iso") || resultPanels.has("threshold") || pathOpen || statisticsBody;
   // Linearize (M21.1) reads the stress tensor at every node of the same mesh.
   const lineOpen = resultPanels.has("linearise");
   const wanted = useMemo(() => {
     if ((cutSetting === null && !inside && !lineOpen) || !model?.results) return null;
     const displacement = model.results.fields.has("displacement") ? ["displacement"] : [];
     const stress = lineOpen && !modal && model.results.fields.has("stress") ? ["stress"] : [];
-    return [...new Set([...displacement, quantityField, ...stress])];
-  }, [cutSetting, inside, lineOpen, modal, model, quantityField]);
-  const volume = useVolume(source, runId, wanted, onSignedOut);
+    // The safety factor tool's field is worked out from the stresses it reads (M21.11).
+    const drawnField = safety === null ? [quantityField] : ["vonMises", "principalStress"];
+    return [...new Set([...displacement, ...drawnField, ...stress])];
+  }, [cutSetting, inside, lineOpen, modal, model, quantityField, safety]);
+  const loaded = useVolume(source, runId, wanted, onSignedOut);
+  // With the safety factor tool, its field at every node: each node's limit the weakest of the
+  // bodies whose elements hold it, as the stored safety factor's (results/safety.py).
+  const volume = useMemo(() => {
+    if (loaded === null || safety === null || !loaded.mesh || safetyLimits === null || typeof safetyLimits === "string") return loaded;
+    const field = nodeSafety(loaded.mesh, loaded.fields, safetyLimits, safety);
+    return typeof field === "string" ? loaded : { ...loaded, fields: new Map(loaded.fields).set("safetyFactor", field) };
+  }, [loaded, safety, safetyLimits]);
   const volumeBox = useMemo(() => (volume?.mesh ? boxOf(volume.mesh) : null), [volume?.mesh]);
   const plane = useMemo(
     () => (cutSetting === null || volumeBox === null ? null : planeOf(cutSetting, volumeBox)),
@@ -2261,10 +2543,10 @@ export function Viewer({
     return contourOf(
       shape,
       drawn,
-      { quantity, units, legend: legendChoice, local: typeof local === "string" ? null : local, result: runResult },
+      { quantity, units, legend: legendChoice, local: typeof local === "string" ? null : local, result: runResult, safety },
       cutValues,
     );
-  }, [model, shape, drawn, quantity, units, cutValues, local, legendChoice, runResult]);
+  }, [model, shape, drawn, quantity, units, cutValues, local, legendChoice, runResult, safety]);
   const nodeDisplacement = volume?.fields.get(modal ? quantityField : "displacement");
   const sectionShape = useMemo(() => {
     if (section === null || !volume?.mesh || contour === null || typeof contour === "string") return null;
@@ -2314,8 +2596,7 @@ export function Viewer({
         ? thresholdSurface(mesh, neighbours, elementMeans, range.min, range.max, hiddenBodies)
         : null;
     const coordinate = (value: number) => {
-      const c = bandCoordinate(value, contour.span.min, contour.span.max);
-      return contour.smallestRed ? 1 - c : c;
+      return coordinateOf(contour, value);
     };
     const overlays: Overlay[] = [];
     if (iso !== null && iso.triangles.length > 0) {
@@ -2534,9 +2815,8 @@ export function Viewer({
   };
   const legendShown = !!model?.results && contour !== null && typeof contour !== "string";
   // The statistics of what is drawn (M17.1), worked out only while their panel is open.
-  const statisticsOpen = resultPanels.has("statistics");
   const statistics = useMemo(() => {
-    if (!statisticsOpen || model === null || contour === null || typeof contour === "string") return null;
+    if (!statisticsOpen || statisticsOver.kind !== "drawn" || model === null || contour === null || typeof contour === "string") return null;
     const bodyOfFace = new Map([...model.faces.values()].map((face) => [face.tag, face.bodies[0] ?? -1]));
     const cut = contour.cut;
     const withSection = cut !== null && section !== null && cut.values.length === section.t.length && cut.values.length > 0;
@@ -2548,7 +2828,23 @@ export function Viewer({
       bodyOfFace,
       section: withSection ? { points: section.points, triangles: section.triangles, values: cut.values } : null,
     });
-  }, [statisticsOpen, model, contour, section]);
+  }, [statisticsOpen, statisticsOver, model, contour, section]);
+  // Over one face, its triangles as drawn with the values drawn; over one body, its elements in
+  // the run's mesh with the quantity at every node (M21.11).
+  const regionStatistics = useMemo<RegionStatistics | string | null>(() => {
+    if (!statisticsOpen || statisticsOver.kind === "drawn" || model === null || contour === null || typeof contour === "string") return null;
+    if (statisticsOver.kind === "face") {
+      const face = model.mesh.faces.find((f) => f.tag === statisticsOver.tag);
+      return face === undefined ? null : surfaceStatistics(model.mesh.positions, model.mesh.indices, face.firstTriangle, face.triangleCount, contour.values);
+    }
+    if (volume?.problem) return volume.problem;
+    if (!volume?.mesh || insideValues === null) return "Loading the mesh and the values inside it…";
+    try {
+      return bodyStatistics(volume.mesh, statisticsOver.tag, insideValues);
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }, [statisticsOpen, statisticsOver, model, contour, volume?.problem, volume?.mesh, insideValues]);
   // The model is rebuilt only when its shape changes; a new quantity or cut recolours it.
   const contourNow = useRef<Contour | null>(null);
   contourNow.current = contour !== null && typeof contour !== "string" ? contour : null;
@@ -2648,11 +2944,41 @@ export function Viewer({
         : { plane, positions: sectionShape, indices: section.triangles, coordinates: cut.coordinates, swing },
     );
   }, [model, contour, plane, section, sectionShape, animate, volume?.mesh, sectionRest]);
+  // The body or face the statistics are over, highlighted in the model (M21.11, SPEC 11.3): its
+  // faces drawn again in the result's colours over the model, which any overlay makes see-through.
+  const highlighted = useMemo<Overlay | null>(() => {
+    if (!statisticsOpen || !statisticsHighlight || statisticsOver.kind === "drawn" || model === null) return null;
+    if (shape === null || typeof shape === "string" || contour === null || typeof contour === "string") return null;
+    const over = statisticsOver;
+    const faces = model.mesh.faces.filter((face) =>
+      over.kind === "face" ? face.tag === over.tag : (model.faces.get(face.tag)?.bodies.includes(over.tag) ?? false),
+    );
+    const vertexCount = faces.reduce((sum, face) => sum + face.vertexCount, 0);
+    const triangleCount = faces.reduce((sum, face) => sum + face.triangleCount, 0);
+    if (triangleCount === 0) return null;
+    const positions = new Float32Array(3 * vertexCount);
+    const reference = new Float32Array(3 * vertexCount);
+    const coordinates = new Float32Array(vertexCount);
+    const indices = new Uint32Array(3 * triangleCount);
+    let v = 0;
+    let t = 0;
+    for (const face of faces) {
+      const [a, b] = [face.firstVertex, face.firstVertex + face.vertexCount];
+      positions.set(shape.mesh.positions.subarray(3 * a, 3 * b), 3 * v);
+      reference.set(model.mesh.positions.subarray(3 * a, 3 * b), 3 * v);
+      coordinates.set(contour.coordinates.subarray(a, b), v);
+      // A face's triangles use its own vertices alone (displayMesh.ts checks it).
+      for (let k = 0; k < 3 * face.triangleCount; k++) indices[3 * t + k] = (model.mesh.indices[3 * face.firstTriangle + k] ?? a) - a + v;
+      v += face.vertexCount;
+      t += face.triangleCount;
+    }
+    return { positions, reference, indices, coordinates, swing: animate ? positions.map((p, k) => p - (reference[k] ?? p)) : undefined };
+  }, [statisticsOpen, statisticsHighlight, statisticsOver, model, shape, contour, animate]);
   // The iso-surface and threshold surfaces (M17.3), after setMesh, which clears them.
   useEffect(() => {
     if (!model?.results || contour === null || typeof contour === "string") return;
-    view.current?.setOverlays(insideShapes?.overlays ?? []);
-  }, [model, contour, insideShapes]);
+    view.current?.setOverlays([...(insideShapes?.overlays ?? []), ...(highlighted === null ? [] : [highlighted])]);
+  }, [model, contour, insideShapes, highlighted]);
   // A modal run's mode shape swings about the undeformed shape (M6.2), and a static run's
   // deformed shape grows from the undeformed one and back (M17.2): each vertex moves by its
   // share of the deformation drawn. After setMesh, which stops it.
@@ -3104,6 +3430,7 @@ export function Viewer({
               ...(modal ? { mode } : {}),
               ...(components !== null && isDirected(quantity) ? { components } : {}),
               ...(legendChoice !== null ? { legend: legendSettings(legendChoice) } : {}),
+              ...(safety !== null ? { safety } : {}),
             }
           : null,
     };
@@ -3132,6 +3459,7 @@ export function Viewer({
         mode: shows.mode ?? 1,
         components: shows.components ?? null,
         legend: shows.legend ?? null,
+        safety: shows.safety ?? null,
       });
       setExtremes(shows.extremes);
       setCutSetting(shows.cut);
@@ -3194,6 +3522,7 @@ export function Viewer({
       name: legend.label,
       screenshot: () => screenshot(drawnNow, content, background()),
       record: () => recordVideo(drawnNow, content, background(), moving ? (2 * SWING_PERIOD_MS) / speed : STILL_VIDEO_MS),
+      gif: () => (moving ? recordGif(drawnNow, content, background(), SWING_PERIOD_MS / speed) : Promise.resolve(NOT_MOVING)),
     };
     return () => {
       capture.current = null;
@@ -3467,12 +3796,30 @@ export function Viewer({
                 onClose={() => closePanel("legend")}
               />
             )}
+            {resultPanels.has("safety") && result !== null && !modal && runQuantities(result.run).includes("safetyFactor") && (
+              <SafetyPanel
+                key={runId ?? ""}
+                settings={safetySettings(result.safety)}
+                pressureUnit={units?.pressure ?? "Pa"}
+                problem={quantity === "safetyFactor" && typeof contour === "string" ? contour : null}
+                onChange={(next) =>
+                  onResultChange?.({ quantity: "safetyFactor", deformation, mode, components, legend: legendChoice, safety: next })
+                }
+                onClose={() => closePanel("safety")}
+              />
+            )}
             {legend && resultPanels.has("statistics") && (
               <StatisticsPanel
                 contour={legend}
                 statistics={statistics}
+                over={statisticsOver}
+                choices={statisticsChoices}
+                region={regionStatistics}
+                highlight={statisticsHighlight}
                 bodyLabels={labels}
                 lengthUnit={units?.length ?? lengthUnit}
+                onOver={setStatisticsOver}
+                onHighlight={setStatisticsHighlight}
                 onClose={() => closePanel("statistics")}
               />
             )}
