@@ -6,6 +6,7 @@ generated from packages/spec/schemas/jobs.schema.json.
 """
 
 import json
+import logging
 import shutil
 import time
 import urllib.error
@@ -25,6 +26,7 @@ from .spec.jobs_schema import (
     CompleteSucceeded,
     ContainerStats,
     FailureCategory,
+    FailureEvidence,
     HeartbeatAction,
     HeartbeatRequest,
     HeartbeatResponse,
@@ -35,6 +37,8 @@ from .spec.jobs_schema import (
     Metering,
     WorkerSoftware,
 )
+
+log = logging.getLogger(__name__)
 
 __all__ = ["AccessBlocked", "ApiClient", "ApiError", "ClaimedJob", "HeartbeatAction"]
 
@@ -316,19 +320,42 @@ class ApiClient:
         *,
         billable_ms: int,
         peak_memory_bytes: int | None = None,
+        evidence: dict[str, Any] | None = None,
     ) -> None:
         """Reports failure with the job's measured time, and its peak memory where it was
-        measured (M12.2); the API decides who pays (ADR-033)."""
-        extra = {} if message is None else {"failure_message": message}
-        request = CompleteFailed(
-            worker_id=self._worker_id,
-            status="failed",
-            failure_category=category,
-            failure_cause=cause,
-            metering=_metering(billable_ms, peak_memory_bytes),
-            **extra,
-        )
-        self._post(f"/jobs/{job_id}/complete", request)
+        measured (M12.2); the API decides who pays (ADR-033). A mesh job's ``evidence`` (SPEC
+        4.5, M20.9d) goes with it; an API from before refuses the field (HTTP 400), and the
+        failure is then reported again without it."""
+        extra: dict[str, Any] = {} if message is None else {"failure_message": message}
+
+        def request(with_evidence: bool) -> CompleteFailed:
+            return CompleteFailed(
+                worker_id=self._worker_id,
+                status="failed",
+                failure_category=category,
+                failure_cause=cause,
+                metering=_metering(billable_ms, peak_memory_bytes),
+                **extra,
+                **(
+                    {"failure_evidence": FailureEvidence.model_validate(evidence)}
+                    if with_evidence and evidence is not None
+                    else {}
+                ),
+            )
+
+        try:
+            with_evidence = request(True)
+        except ValidationError as error:
+            # Evidence the worker's own schema refuses costs the evidence only, never the failure.
+            log.warning("Job %s: its failure's evidence left out (%s)", job_id, error)
+            with_evidence, evidence = request(False), None
+        try:
+            self._post(f"/jobs/{job_id}/complete", with_evidence)
+        except ApiError as error:
+            if evidence is None or error.status != 400:
+                raise
+            log.warning("Job %s: the API refused its failure's evidence (%s)", job_id, error)
+            self._post(f"/jobs/{job_id}/complete", request(False))
 
     def stopped(
         self, job_id: str, *, billable_ms: int, peak_memory_bytes: int | None = None

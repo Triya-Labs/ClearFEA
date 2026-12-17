@@ -777,7 +777,7 @@ For every task of this milestone:
   - Implements: SPEC 4.4 (per-metric table, histograms, the badge on the Mesh node, isolate failed elements, a saved selection of failed or warned elements), 4.11 (the 25 worst elements located), 13.3 (Mesh / Quality: Quality report, Worst elements, Colour by quality, Section cut, Repair).
   - Exit: unit tests for each view against a mesh summary of known values; `make e2e` green.
   - Waits for: M20.9b, M20.10d.
-- [ ] M20.9d **Failure diagnostics.** Group A and the interface lane. Physics-critical (`prep/`).
+- [x] M20.9d **Failure diagnostics.** Group A and the interface lane. Physics-critical (`prep/`).
   - Changes: `worker/clearfea_worker/prep/` (the evidence of a failed mesh job), `packages/spec/schemas/jobs.schema.json` (bottleneck: the shared schemas), `apps/web/src/layout/messages.ts`.
   - Implements: SPEC 4.5 (each situation of the table, with the entity highlighted and the actions offered; a saved selection made of what stopped the job; nothing fails silently, and a fallback from hex to tetrahedra is in the mesh report and the PDF).
   - Exit: a test per situation on a project model made to fail it; the Messages entry names the entity and its actions open what they say.

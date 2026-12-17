@@ -285,6 +285,8 @@ async function checkedCompletion(
       failureCategory: request.failureCategory,
       failureCause: request.failureCause,
       failureMessage: request.failureMessage ?? null,
+      // What stopped a mesh job, by entity (SPEC 4.5, M20.9d): kept for a mesh job only.
+      failureEvidence: job.type === "mesh" ? (request.failureEvidence ?? null) : null,
     };
   }
   const result = request.result ?? null;

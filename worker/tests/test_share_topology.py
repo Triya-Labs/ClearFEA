@@ -31,6 +31,7 @@ from clearfea_worker.deck.loads.tie import body_groups, sharing_bodies
 from clearfea_worker.meshing.mesher import MeshFailure
 from clearfea_worker.meshing.volume import TET_FACES, read_volume_mesh
 from clearfea_worker.prep import meshing, preparing
+from clearfea_worker.prep.evidence import Evidence
 from clearfea_worker.prep.sweeping import (
     BodyChoice,
     Methods,
@@ -375,6 +376,8 @@ def test_a_swept_body_that_shares_faces_is_refused_with_the_reason(
     assert "shares faces with body 1" in refused.value.message
     assert "hexahedra and tetrahedra cannot share nodes" in refused.value.message
     assert not (tmp_path / "mesh" / "engine").exists()
+    # SPEC 4.5's second row (M20.9d, ADR-304): the body, with tetrahedra to try.
+    assert refused.value.evidence == Evidence("sweep", (2,), actions=("tetrahedra",))
 
 
 def test_who_shares_with_whom_is_read_from_the_faces() -> None:

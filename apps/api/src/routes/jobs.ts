@@ -4,6 +4,7 @@
 // for the records they work on (geometries, meshes, runs).
 
 import {
+  type FailureEvidence,
   type JobListResponse,
   type JobResponse,
   type JobView,
@@ -11,7 +12,7 @@ import {
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { readBody } from "../body";
-import { createJob, getJob, type Job, listJobs } from "../db/jobs";
+import { createJob, failureEvidenceOf, getJob, type Job, listJobs } from "../db/jobs";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
 import { requestMeta, seamOf } from "../seam";
@@ -31,10 +32,17 @@ export function view(job: Job): JobView {
     failureCategory: job.failureCategory,
     failureCause: job.failureCause,
     failureMessage: job.failureMessage,
+    ...withEvidence(job),
     createdAt: job.createdAt,
     claimedAt: job.claimedAt,
     finishedAt: job.finishedAt,
   };
+}
+
+/** A failed mesh job's evidence (SPEC 4.5, M20.9d), as a field to spread, or nothing. */
+export function withEvidence(job: Job): { failureEvidence?: FailureEvidence } {
+  const evidence = failureEvidenceOf(job);
+  return evidence === undefined ? {} : { failureEvidence: evidence };
 }
 
 jobs.post("/", launchesMachines, async (c) => {

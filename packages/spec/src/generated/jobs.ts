@@ -23,6 +23,37 @@ export type JobStatus = "queued" | "claimed" | "running" | "succeeded" | "failed
  */
 export type FailureCategory = "user_fault" | "platform_fault";
 /**
+ * Which situation of SPEC 4.5's table stopped a mesh job (M20.9d, ADR-304): size, a body cannot be meshed at the size asked, or its mesh would be too large; sweep, a body asked for hexahedra cannot be swept; small_features, small faces, short edges or slivers of the geometry check in the way; crossing, bodies that cross each other (a mesh that was made warns of them; no job stops for them); crash, the mesher or ClearFEA's own step stopped without an answer; quality, elements that fail the quality gate; volume, a body's mesh that does not hold its volume; settings, a control of the mesh that does not fit the model; folded, a body two of whose faces lie on each other, which no mesh size meshes (M20.51).
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "FailureSituation".
+ */
+export type FailureSituation =
+  "size" | "sweep" | "small_features" | "crossing" | "crash" | "quality" | "volume" | "settings" | "folded";
+/**
+ * What a failed mesh job offers to try (SPEC 4.5's last column; M20.9d, ADR-304), each opening what it names: mesh_size, the mesh's Settings at its global size or fineness; curvature, the same at its curvature angle; order, the same at its element order; algorithm, the same at its volume algorithm; local_size, a new local size on the faces, or else the bodies, named; region, a new sphere of influence round the point named; merge_faces, collapse_edges, defeature, split and suppress, that Prepare step on what is named; tetrahedra, a method of tetrahedra on the bodies named; source, a sweep of the body with its source and target to pick; fix_interferences, the geometry check's Fix interferences, which is not built yet; retry, Generate again; report, the fault in words to copy and send to the server's administrator.
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "FailureAction".
+ */
+export type FailureAction =
+  | "mesh_size"
+  | "curvature"
+  | "order"
+  | "algorithm"
+  | "local_size"
+  | "region"
+  | "merge_faces"
+  | "collapse_edges"
+  | "defeature"
+  | "split"
+  | "suppress"
+  | "tetrahedra"
+  | "source"
+  | "fix_interferences"
+  | "retry"
+  | "report";
+/**
  * What the worker should do next: carry on, or end the job because the user cancelled it or it reached its stop limit.
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
@@ -47,6 +78,30 @@ export type CompleteRequest = CompleteSucceeded | CompleteFailed | CompleteStopp
  */
 export interface Jobs {
   [k: string]: unknown;
+}
+/**
+ * What stopped a mesh job, beside its words (SPEC 4.5, M20.9d, ADR-304): the situation, the entities in the way by their tags in the mesh's preparation, the point where the mesher stopped when it says, and what to try, best first. The workbench turns it into a Messages entry that names and highlights the entities, saves them as a selection and opens each action's panel.
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "FailureEvidence".
+ */
+export interface FailureEvidence {
+  situation: FailureSituation;
+  bodies: number[];
+  faces: number[];
+  edges: number[];
+  /**
+   * Where the mesher stopped, x, y and z in metres, when it says (elements that came out flat).
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  point?: [number, number, number];
+  /**
+   * For a crash: the step the job was in when it stopped, in words.
+   */
+  step?: string;
+  actions: FailureAction[];
 }
 /**
  * One file a job reads or writes (ADR-005). Locally the url points at the API's /internal/jobs/{id}/files route and needs the worker token; in the cloud it is a presigned storage URL.
@@ -303,6 +358,28 @@ export interface CompleteFailed {
    * What went wrong and what to do about it, in plain language for the job's owner.
    */
   failureMessage?: string;
+  failureEvidence?: FailureEvidence1;
+}
+/**
+ * For a mesh job (M20.9d, ADR-304): what stopped it, by entity, with what to try. An API from before refuses the field; the worker then reports the failure again without it.
+ */
+export interface FailureEvidence1 {
+  situation: FailureSituation;
+  bodies: number[];
+  faces: number[];
+  edges: number[];
+  /**
+   * Where the mesher stopped, x, y and z in metres, when it says (elements that came out flat).
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  point?: [number, number, number];
+  /**
+   * For a crash: the step the job was in when it stopped, in words.
+   */
+  step?: string;
+  actions: FailureAction[];
 }
 /**
  * The worker ended the job because a heartbeat told it to (cancel or stop, M8.2): it reports the time it used. The API records the job as cancelled or stopped at its limit, as it asked, and charges the time (DECISIONS "Failed runs").
@@ -356,9 +433,31 @@ export interface JobView {
   failureCategory: FailureCategory | null;
   failureCause: string | null;
   failureMessage: string | null;
+  failureEvidence?: FailureEvidence2;
   createdAt: string;
   claimedAt: string | null;
   finishedAt: string | null;
+}
+/**
+ * What stopped a failed mesh job, by entity (M20.9d, ADR-304); absent for any other job, and for one that failed without it.
+ */
+export interface FailureEvidence2 {
+  situation: FailureSituation;
+  bodies: number[];
+  faces: number[];
+  edges: number[];
+  /**
+   * Where the mesher stopped, x, y and z in metres, when it says (elements that came out flat).
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  point?: [number, number, number];
+  /**
+   * For a crash: the step the job was in when it stopped, in words.
+   */
+  step?: string;
+  actions: FailureAction[];
 }
 /**
  * Answer to POST /api/jobs (HTTP 201) and GET /api/jobs/{id}.
@@ -459,10 +558,36 @@ export interface ProjectJob {
    * The run a solve or report job works on; null otherwise.
    */
   runId: string | null;
+  /**
+   * The mesh a mesh job makes (M20.9d); absent for any other job.
+   */
+  meshId?: string;
   failureMessage: string | null;
+  failureEvidence?: FailureEvidence3;
   createdAt: string;
   finishedAt: string | null;
   wait?: JobWait;
+}
+/**
+ * What stopped a failed mesh job, by entity (M20.9d, ADR-304); absent for any other job, and for one that failed without it.
+ */
+export interface FailureEvidence3 {
+  situation: FailureSituation;
+  bodies: number[];
+  faces: number[];
+  edges: number[];
+  /**
+   * Where the mesher stopped, x, y and z in metres, when it says (elements that came out flat).
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  point?: [number, number, number];
+  /**
+   * For a crash: the step the job was in when it stopped, in words.
+   */
+  step?: string;
+  actions: FailureAction[];
 }
 /**
  * Answer to GET /api/projects/{id}/jobs: the project's unfinished jobs and at most 10 that finished in the last 24 hours, newest first.
@@ -493,6 +618,11 @@ export const JobStatusValues = ["queued", "claimed", "running", "succeeded", "fa
 export const validateJobStatus = validator<JobStatus>(schema, "JobStatus");
 export const FailureCategoryValues = ["user_fault", "platform_fault"] as const satisfies readonly FailureCategory[];
 export const validateFailureCategory = validator<FailureCategory>(schema, "FailureCategory");
+export const FailureSituationValues = ["size", "sweep", "small_features", "crossing", "crash", "quality", "volume", "settings", "folded"] as const satisfies readonly FailureSituation[];
+export const validateFailureSituation = validator<FailureSituation>(schema, "FailureSituation");
+export const FailureActionValues = ["mesh_size", "curvature", "order", "algorithm", "local_size", "region", "merge_faces", "collapse_edges", "defeature", "split", "suppress", "tetrahedra", "source", "fix_interferences", "retry", "report"] as const satisfies readonly FailureAction[];
+export const validateFailureAction = validator<FailureAction>(schema, "FailureAction");
+export const validateFailureEvidence = validator<FailureEvidence>(schema, "FailureEvidence");
 export const HeartbeatActionValues = ["continue", "cancel", "stop"] as const satisfies readonly HeartbeatAction[];
 export const validateHeartbeatAction = validator<HeartbeatAction>(schema, "HeartbeatAction");
 export const validateWorkerId = validator<WorkerId>(schema, "WorkerId");

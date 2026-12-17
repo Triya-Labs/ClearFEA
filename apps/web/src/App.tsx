@@ -67,7 +67,18 @@ import type { RegistryEntry, WorkbenchContext, Workspace } from "./commands/type
 import { GEOMETRY_PANELS, placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./commands/workspaces";
 import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
 import { CommandSearch, CommandSearchButton } from "./layout/CommandSearch";
-import { Dock, type DockTab, MessagePop, usePoppedMessages } from "./layout/Dock";
+import { Dock, type DockTab, type MessageFailure, MessagePop, usePoppedMessages } from "./layout/Dock";
+import {
+  crossingWarning,
+  failureActions,
+  type MessageAction,
+  qualityFailure,
+  reportText,
+  stepPresetOf,
+  sweepFallback,
+  whereWords,
+  withStoppedSelection,
+} from "./layout/failures";
 import { KeyboardMap } from "./layout/KeyboardMap";
 import { MeshExport } from "./layout/MeshExport";
 import { ModelInfo } from "./layout/ModelInfo";
@@ -75,7 +86,7 @@ import { AdvancedNote } from "./layout/AdvancedNote";
 import { DeletionNotice, sessionDeletion } from "./layout/DeletionNotice";
 import { ModeSwitch } from "./layout/ModeSwitch";
 import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
-import { countsOf, type Message, messagesOf, warnedRows } from "./layout/messages";
+import { countsOf, type MeshNote, type Message, messagesOf, warnedRows } from "./layout/messages";
 import { UsageMeter } from "./layout/UsageMeter";
 import { useResultCommands } from "./layout/ResultRibbon";
 import { type Reveal, Ribbon } from "./layout/Ribbon";
@@ -217,7 +228,7 @@ import { ProjectPage } from "./project/ProjectPage";
 import { examplePath } from "./visit/address";
 import type { RegionDrawn } from "./viewer/ModelView";
 import { verticesOf } from "./viewer/vertices";
-import { firstWorstMetric, METRICS, worstElements } from "./viewer/meshQuality";
+import { firstWorstMetric, gateElements, METRICS, worstElements } from "./viewer/meshQuality";
 import { QUALITY_VIEW, type QualityColour, type QualityView, type ShownElements } from "./viewer/qualityView";
 import { OWNER_MESH_FILES, useMeshFiles } from "./viewer/useMeshFiles";
 import { type QualityActions, QualityPane, StatisticsPane } from "./layout/MeshQualityPanels";
@@ -1326,7 +1337,9 @@ function Workbench({
         }
         // SPEC 10.5 row 11 (M20.9a): the API refuses the same run.
         const gate = meshGateProblem(mesh.quality, mesh.elementCount, warningsAcknowledged, bodyLabels);
-        if (gate !== null) blockers.push({ message: gate, item: "mesh" });
+        // Elements that fail the gate say where they are and what to try (SPEC 4.5, M20.9d).
+        const failed = qualityFailure(mesh.quality);
+        if (gate !== null) blockers.push({ message: gate, item: "mesh", ...(failed === null ? {} : { evidence: failed.evidence }) });
       }
     }
     return blockers;
@@ -2751,6 +2764,33 @@ function Workbench({
     return [...(thin === null ? [] : [{ id: `${mesh.id}:proximity`, text: thin, item: "mesh" }]), ...hourglass];
   }
 
+  /**
+   * Notes about the mesh runs use, with what they name (SPEC 4.5, M20.9d): the bodies that asked
+   * for hexahedra and kept tetrahedra (its second row), an info message with the reason, and the
+   * bodies that cross each other deeper than an interference fit (its fourth row, ADR-304), a
+   * warning that each was meshed whole. Only for the mesh a run would be made on now.
+   */
+  function meshNotes(): MeshNote[] {
+    if (setup.kind !== "open" || mesh === null || mesh.status !== "ready" || !meshIsCurrent(setup.spec, mesh)) return [];
+    const label = (tag: number) => bodyLabels.get(tag) ?? `Body ${tag}`;
+    const notes: MeshNote[] = [];
+    const crossing = crossingWarning(setup.topology, label, (metres) => {
+      const unit = systemUnit(unitSystem, "length");
+      return `${Number(fromSi(metres, unit, "length").toPrecision(4))} ${unit}`;
+    });
+    if (crossing !== null) notes.push({ id: `${mesh.id}:crossing`, severity: "warning", text: crossing.text, item: "mesh", evidence: crossing.evidence });
+    const fell = sweepFallback(mesh.quality);
+    if (fell !== null) {
+      const [first] = fell.bodies;
+      const text =
+        fell.bodies.length === 1 && first !== undefined
+          ? `${label(first.tag)} asked for hexahedra and was meshed with tetrahedra: ${first.reason}`
+          : `${fell.bodies.length} bodies asked for hexahedra and were meshed with tetrahedra. The mesh's Bodies list says why for each.`;
+      notes.push({ id: `${mesh.id}:fallback`, text, item: "mesh", evidence: fell.evidence });
+    }
+    return notes;
+  }
+
   /** The geometry check's note on faces of the file the model leaves out (M20.38, ADR-268). */
   function geometryNotes(): { id: string; text: string; item: string }[] {
     if (geometryTopology === null || geometryId === undefined) return [];
@@ -2768,6 +2808,7 @@ function Workbench({
     meshWarnings: meshRunWarnings(),
     runWarnings: bondWarnings(),
     geometryNotes: geometryNotes(),
+    meshNotes: meshNotes(),
   });
   const pop = usePoppedMessages(messages, projectJobs.jobs !== null);
 
@@ -2781,6 +2822,162 @@ function Workbench({
     select(message.target.item);
     setSettingsShown(true);
   }
+
+  /**
+   * The named mesh of the open simulation that a message about a stopped mesh is about (SPEC 4.5,
+   * M20.9d, ADR-304): for a failed mesh job, the named mesh whose latest mesh, on the preparation
+   * the setup is on, the job made, so that the tags it names are the setup's; for a mesh that
+   * fails the quality gate, the mesh runs use. Null otherwise: its actions then wait for that
+   * simulation to be opened.
+   */
+  function stoppedMeshOf(message: Message): string | null {
+    if (setup.kind !== "open") return null;
+    if (message.target.kind === "item") return message.target.item === "mesh" ? chosenId : null;
+    const made = message.target.job.meshId;
+    if (made === undefined) return null;
+    for (const [named, view] of ownMeshes) if (view.id === made) return named;
+    return null;
+  }
+
+  /** What a stopped mesh's message names, in words, and its actions (SPEC 4.5). */
+  function failureOf(message: Message): MessageFailure | null {
+    const evidence = message.evidence;
+    if (evidence === undefined) return null;
+    const named = stoppedMeshOf(message);
+    const topology = named !== null && setup.kind === "open" ? setup.topology : null;
+    const label = (tag: number) => (topology === null ? `Body ${tag}` : (bodyLabels.get(tag) ?? `Body ${tag}`));
+    return { where: whereWords(evidence, label), actions: failureActions(evidence, { topology, readOnly }) };
+  }
+
+  /** Shows a stopped mesh's bodies, faces and edges as the viewer's selection. */
+  function showStopped(evidence: NonNullable<Message["evidence"]>) {
+    if (setup.kind !== "open") return;
+    const bodies = new Set(evidence.bodies);
+    const faces = evidence.faces.length > 0 ? evidence.faces : setup.topology.bodies.filter((b) => bodies.has(b.tag)).flatMap((b) => b.faces);
+    setSelection(new Set(faces));
+    setEdgeSelection(new Set(evidence.edges));
+  }
+
+  // The mesh whose failed elements "Isolate failed elements" waits to show until its files are read.
+  const [isolateAsked, setIsolateAsked] = useState<string | null>(null);
+
+  /** Takes a stopped mesh's action (SPEC 4.5): each opens what its button says. */
+  function failureAction(message: Message, action: MessageAction["id"]) {
+    const evidence = message.evidence;
+    if (evidence === undefined) return;
+    pop.dismiss();
+    if (action === "report") {
+      const job = message.target.kind === "job" ? message.target.job : null;
+      const text = job === null ? message.text : reportText(job, evidence);
+      void navigator.clipboard.writeText(text).then(
+        () => toast.show("Copied what happened. Paste it to your server's administrator."),
+        () => toast.show("The browser did not let the report be copied.", "problem"),
+      );
+      return;
+    }
+    const named = stoppedMeshOf(message);
+    if (named === null || spec === null || setup.kind !== "open") return goTo(message);
+    if (action === "retry") {
+      if (readOnly) return setPrompt("generate");
+      void generate(named);
+      return;
+    }
+    if (action === "show" && evidence.situation === "quality") {
+      // SPEC 4.5's "isolate failed elements": the Quality view coloured by the gate, then its failed elements alone.
+      setDockTab("quality");
+      setDockOpen(true);
+      showQuality({ colour: "gate", show: null, locate: null });
+      if (mesh !== null) setIsolateAsked(mesh.id);
+      return;
+    }
+    if (action === "show") {
+      // What stopped a mesh job is saved as a selection; a note about a mesh that was made is shown only.
+      const made = readOnly || message.target.kind !== "job" ? null : withStoppedSelection(spec, evidence);
+      if (made !== null) {
+        if (made.added) edit(made.spec);
+        openItem(made.id, made.spec);
+        setSettingsShown(true);
+      }
+      // The saved selection is shown with the filter that picks it (bodies, when it holds bodies, so
+      // that the viewer draws them selected), with the edges named beside its faces.
+      const saved = made === null ? undefined : savedSelections(made.spec).find((s) => s.id === made.id);
+      if (saved === undefined) showStopped(evidence);
+      else {
+        showSaved(saved);
+        if (saved.entity === "faces" && evidence.edges.length > 0) setEdgeSelection(new Set(evidence.edges));
+      }
+      return;
+    }
+    if (readOnly) return setPrompt("edit");
+    if (action === "mesh_size" || action === "curvature" || action === "order" || action === "algorithm") {
+      select(named);
+      setSettingsShown(true);
+      return;
+    }
+    if (action === "merge_faces" || action === "collapse_edges" || action === "defeature") {
+      const preset = stepPresetOf(action, evidence, setup.topology);
+      if ("unavailable" in preset) return;
+      showStopped(evidence);
+      setStepPreset(preset.preset);
+      openItem(preset.preset.item);
+      setSettingsShown(true);
+      return;
+    }
+    if (action === "split" || action === "suppress") {
+      setSelection(new Set());
+      setEdgeSelection(new Set());
+      setBodySelection(new Set(evidence.bodies));
+      openItem(action);
+      setSettingsShown(true);
+      return;
+    }
+    let added: { spec: SimulationSpec; id: string } | null = null;
+    if (action === "local_size") {
+      const scope: LocalMeshScope = evidence.faces.length > 0 ? "faces" : evidence.bodies.length > 0 ? "bodies" : "edges";
+      const tags = scope === "faces" ? evidence.faces : scope === "bodies" ? evidence.bodies : evidence.edges;
+      added = addLocalSize(spec, scope, tags, named);
+    } else if (action === "region" && evidence.point !== undefined) {
+      const unit = systemUnit(unitSystem, "length");
+      const inUnit = (metres: number) => ({ value: Number(fromSi(metres, unit, "length").toPrecision(6)), unit });
+      const [x, y, z] = evidence.point;
+      added = addControl(spec, "sphere", { centre: { x: inUnit(x ?? 0), y: inUnit(y ?? 0), z: inUnit(z ?? 0) } }, named);
+    } else if (action === "tetrahedra" || action === "source") {
+      added = addControl(spec, action === "source" ? "source" : "method", { bodies: evidence.bodies }, named);
+    }
+    if (added === null) return;
+    edit(added.spec);
+    openItem(added.id, added.spec);
+    setSettingsShown(true);
+    showStopped(evidence);
+  }
+
+  // A failed mesh job that arrives while its simulation is open saves what stopped it as a
+  // selection at once (SPEC 4.5's auto-created saved selection); one read later is saved by Show.
+  // It is stored at once where the setup had no change of the user's waiting (M19.12b's draft):
+  // it is the job's, not the user's to save or discard, and Esc would drop it with the draft. With
+  // a change of theirs waiting, it waits with it and is stored when they store theirs.
+  const stoppedSaved = useRef(new Set<string>());
+  const poppedStops = pop.popped.filter((m) => m.target.kind === "job" && m.evidence !== undefined);
+  const nothingUnsaved = simulation.save.kind === "saved";
+  const latestStop = useRef({ poppedStops, stoppedMeshOf, spec, readOnly, edit, nothingUnsaved, commitSetup });
+  latestStop.current = { poppedStops, stoppedMeshOf, spec, readOnly, edit, nothingUnsaved, commitSetup };
+  const poppedKey = poppedStops.map((m) => m.id).join("|");
+  useEffect(() => {
+    void poppedKey;
+    const now = latestStop.current;
+    let next = now.spec;
+    for (const message of now.poppedStops) {
+      if (stoppedSaved.current.has(message.id)) continue;
+      stoppedSaved.current.add(message.id);
+      if (now.readOnly || next === null || message.evidence === undefined || now.stoppedMeshOf(message) === null) continue;
+      const made = withStoppedSelection(next, message.evidence);
+      if (made?.added) next = made.spec;
+    }
+    if (next !== null && next !== now.spec) {
+      now.edit(next);
+      if (now.nothingUnsaved) void now.commitSetup();
+    }
+  }, [poppedKey]);
 
   // The preparation whose tags what the viewer draws carries (SPEC 3.8; M20.10b): the new one
   // while its mapping report is read, a preparation opened from the tree, a run's mesh's for its
@@ -2870,6 +3067,19 @@ function Workbench({
     onColour: () => showQuality({ colour: "gate", show: null, locate: null }),
     onWorst: showWorst,
   };
+  // Isolate failed elements (SPEC 4.5, M20.9d), once the mesh's own files are read.
+  useEffect(() => {
+    if (isolateAsked === null || qualityFiles?.kind !== "ready" || qualityMesh?.id !== isolateAsked) return;
+    setIsolateAsked(null);
+    const failed = gateElements(qualityFiles.quality, "failed");
+    if (failed.length === 0) return;
+    setQualityView((was) => ({
+      ...(was ?? QUALITY_VIEW),
+      colour: "gate",
+      show: { label: "Failed elements", elements: failed },
+      locate: { element: failed[0] ?? 0, n: Date.now() },
+    }));
+  }, [isolateAsked, qualityFiles, qualityMesh]);
   const drawnPreparation = drawnOf(
     selected === "mapping" && reviewSummary !== null
       ? reviewSummary.toPreparationId
@@ -3223,6 +3433,7 @@ function Workbench({
         onTabChange={setDockTab}
         messages={messages}
         onGoTo={goTo}
+        failures={{ failureOf, onAction: failureAction }}
         log={run === null ? null : { title: `${runName(run)} solver log`, text: runs.log }}
         issues={issuesOf(geometryTopology)}
         onShowIssue={showTarget}
@@ -3251,6 +3462,7 @@ function Workbench({
             setDockOpen(true);
           }}
           onClose={pop.dismiss}
+          failureOf={failureOf}
         />
       )}
       {tour !== null && spec !== null && (
