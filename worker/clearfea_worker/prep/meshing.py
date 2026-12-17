@@ -140,7 +140,7 @@ IMPORTED_BEFORE = (
 _BOUNDARY_FAILED = re.compile(r"Invalid boundary mesh \(overlapping facets\) on surface (\d+)")
 #: The engine's words for the same failure with every surface it names, and for elements that came
 #: out flat (`failed_place`).
-_BOUNDARY_FACES = re.compile(r"Invalid boundary mesh \(overlapping facets\) on((?: surface \d+)+)")
+BOUNDARY_FACES = re.compile(r"Invalid boundary mesh \(overlapping facets\) on((?: surface \d+)+)")
 FLAT_ELEMENTS = re.compile(
     r"(\d+) tetrahedr(?:on has|a have) zero volume \(degenerate flat element \d+ in volume (\d+) "
     r"at \(([^()]+)\)\)"
@@ -985,7 +985,7 @@ def place_advice(text: str, reference: Topology, sharp: list[dict[str, Any]]) ->
     """What to do where the mesher stopped (`failed_place`, M20.51, ADR-295): where two faces
     overlap at a knife edge or a notch, change it; where elements came out flat, a local size
     round the point or a simpler geometry there; elsewhere a smaller size first. Pure."""
-    if found := _BOUNDARY_FACES.search(text):
+    if found := BOUNDARY_FACES.search(text):
         faces = sorted({int(n) for n in re.findall(r"\d+", found.group(1))})
         edge = _sharp_between(faces, sharp) if len(faces) == 2 else None
         if edge is not None:
@@ -1016,7 +1016,7 @@ def failed_place(
     faces that meet at a knife edge or a notch are said to; ``near``: the faces nearest the point
     where elements came out flat, nearest first, as the child read them (M20.51). None when it
     names no place of this model. Pure."""
-    if found := _BOUNDARY_FACES.search(text):
+    if found := BOUNDARY_FACES.search(text):
         known = {f.tag for f in reference.faces}
         faces = sorted({int(n) for n in re.findall(r"\d+", found.group(1))})
         if not faces or not set(faces) <= known:

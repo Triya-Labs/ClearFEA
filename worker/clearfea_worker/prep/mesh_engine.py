@@ -57,12 +57,14 @@ With automatic repair (M20.9b) the engine's repair stage is held to SPEC 4.11 by
 A body may be swept with hexahedra (M20.8a): the engine's sweep is held to SPEC 4.10's rules by
 `sweeping.install`, and what each body got is written to ``sweep.json`` (`sweeping.record`).
 
-Once the engine has loaded the model, the angle at which two faces of a body meet along each edge
-they share is read (`edges_read`, `sharp_edges.py`, M20.51, ADR-295): a body two of whose faces lie
+Once the engine has loaded the model, the edges at which two faces of a body leave in the same
+direction are read (`edges_read`, `sharp_edges.py`, M20.51, ADR-295): a body two of whose faces lie
 on each other (a fold) is refused before anything is meshed, which the mesher would fail on at any
-size after minutes, and the sharp edges are written to ``sharp_edges.json`` for the words of a
-refusal where the mesher stops at one; where the engine reports elements that came out flat, the
-faces nearest them are added to its report while it still holds the model (`near_faces_told`).
+size after minutes. Where the engine then reports a failure at a place, the place is read while it
+still holds the model, before it lets it go (`place_told`): where the surface meshes of two faces
+overlap, the angle at which those faces meet along their edges, written to ``sharp_edges.json``
+for the refusal's words; where elements came out flat, the faces nearest them, added to the report.
+A mesh that is made pays only the reading of folds.
 
 Then the engine meshes the model as its own worker does (``mesh_worker.main``), writing its
 files into the job's ``out`` folder. ClearFEA reads only its ``mesh.msh`` (`mesh_finish.py`).
@@ -73,7 +75,9 @@ starts with ``PreparationMismatch`` (the engine's read) or that carries ``catego
 
 import json
 import math
+import re
 import sys
+import time
 import traceback
 from pathlib import Path
 from typing import Any
@@ -94,7 +98,7 @@ PROXIMITY = "proximity.json"
 CROSSINGS = "crossings.json"
 #: The sizes a thin curved wall's faces were given (`wall_fields`, M20.47).
 THIN_WALLS = "thin_walls.json"
-#: The edges at which two faces of a body meet at a sharp angle, folds among them (`edges_read`,
+#: The edges at which two faces whose surface meshes overlap meet at a sharp angle (`place_told`,
 #: M20.51), for the refusal's words.
 SHARP_EDGES = "sharp_edges.json"
 #: How much finer than the size at which a curved face's chords reach across its thin wall that
@@ -222,13 +226,14 @@ def checked(load: Any, reference: Topology, scaling: float) -> Any:
     return load_and_check
 
 
-def edges_read(load: Any, job_dir: Path, edges: set[int]) -> Any:
+def edges_read(load: Any, edges: set[int]) -> Any:
     """``load`` (the engine's load_geometry, checked), followed, at its first call, by the reading
-    of the sharp edges of the model it loaded (`sharp_edges.py`, M20.51, ADR-295): every one is
-    written to `SHARP_EDGES` for the refusal's words, its point in metres, and a body with two
-    faces that lie on each other is refused before anything is meshed, in seconds, where the
-    mesher would fail on it at any size after minutes. ``edges``: the edges of the topology,
-    which the refusal may name. A reading that cannot be made refuses nothing."""
+    of the folds of the model it loaded (`sharp_edges.py`, M20.51, ADR-295): a body with two faces
+    that lie on each other is refused before anything is meshed, in seconds, where the mesher
+    would fail on it at any size after minutes. Only the edges whose faces leave them in nearly the
+    same direction are read (`sharp_edges.FOLDS_ONLY`), a second or less on all but the largest
+    assemblies. ``edges``: the edges of the topology, which the refusal may name. A reading that
+    cannot be made refuses nothing."""
     read = False
 
     def load_and_read(*args: Any, **kwargs: Any) -> Any:
@@ -240,29 +245,20 @@ def edges_read(load: Any, job_dir: Path, edges: set[int]) -> Any:
             return notes
         read = True
         try:
+            started = time.monotonic()
             reading = sharp_edges.sharp_edges(
                 gmsh,
                 sharp_edges.model_size(gmsh),
-                limit=sharp_edges.NAMED,
+                limit=sharp_edges.FOLDS_ONLY,
                 seconds=sharp_edges.SECONDS,
             )
         except Exception as error:  # noqa: BLE001 - see above
-            emit("log", level="warning", text=f"The sharp edges could not be read ({error!r})")
+            emit("log", level="warning", text=f"The folds could not be read ({error!r})")
             return notes
-        found = reading.edges
-        rows = [
-            {
-                "edge": e.edge,
-                "body": e.body,
-                "faces": list(e.faces),
-                "angle": e.angle,
-                "folded": e.folded,
-                "at": list(e.at),
-            }
-            for e in found
-        ]
-        (job_dir / SHARP_EDGES).write_text(json.dumps(rows), encoding="utf-8")
-        if folded := sharp_edges.folds(found, edges):
+        seconds = time.monotonic() - started
+        whole = "" if reading.complete else ", not every body (its time budget)"
+        emit("log", level="info", text=f"Folds read in {seconds:.1f} s{whole}")
+        if folded := sharp_edges.folds(reading.edges, edges):
             raise FoldedFaces(sharp_edges.refusal(folded))
         return notes
 
@@ -306,25 +302,58 @@ def faces_near(gmsh: Any, body: int, point: list[float], size: float) -> list[in
     return [face for _, face in sorted(found)[:NEAR_FACES]]
 
 
-def near_faces_told(error: Any) -> Any:
-    """``error`` (the engine's way to report a failure), with the faces nearest the point where
-    elements came out flat as ``nearFaces`` when its text names one (M20.51, ADR-295): read
-    while the engine still holds the model, which it lets go only after reporting."""
+def meeting_edges(gmsh: Any, faces: list[int]) -> list[dict[str, Any]]:
+    """How the two ``faces`` meet along the edges they share, inside each body that holds both:
+    every edge read sharper than `sharp_edges.NAMED`, as rows of `SHARP_EDGES`, its point in
+    Gmsh's unit (M20.51, ADR-295)."""
+    model = gmsh.model
+    bodies = set.intersection(*({int(b) for b in model.getAdjacencies(2, f)[0]} for f in faces))
+    reading = sharp_edges.sharp_edges(
+        gmsh,
+        sharp_edges.model_size(gmsh),
+        bodies=sorted(bodies),
+        limit=sharp_edges.NAMED,
+        seconds=sharp_edges.SECONDS,
+    )
+    return [
+        {
+            "edge": e.edge,
+            "body": e.body,
+            "faces": list(e.faces),
+            "angle": e.angle,
+            "folded": e.folded,
+            "at": list(e.at),
+        }
+        for e in reading.edges
+        if sorted(e.faces) == sorted(faces)
+    ]
+
+
+def place_told(error: Any, job_dir: Path) -> Any:
+    """``error`` (the engine's way to report a failure), with what is at the place its text names,
+    read while the engine still holds the model, which it lets go only after reporting (M20.51,
+    ADR-295): where the surface meshes of two faces overlap, how those faces meet along their
+    edges (`meeting_edges`, into `SHARP_EDGES`); where elements came out flat, the faces nearest
+    them, as ``nearFaces``. What cannot be read leaves the report as the engine wrote it."""
 
     def told(message: str, **payload: Any) -> Any:
         import gmsh
 
-        from .meshing import FLAT_ELEMENTS
+        from .meshing import BOUNDARY_FACES, FLAT_ELEMENTS
 
-        found = FLAT_ELEMENTS.search(message)
-        if found:
-            try:
+        try:
+            if found := BOUNDARY_FACES.search(message):
+                faces = sorted({int(n) for n in re.findall(r"\d+", found.group(1))})
+                if len(faces) == 2:
+                    rows = meeting_edges(gmsh, faces)
+                    (job_dir / SHARP_EDGES).write_text(json.dumps(rows), encoding="utf-8")
+            elif found := FLAT_ELEMENTS.search(message):
                 point = [float(v) for v in found.group(3).split(",")]
                 payload["nearFaces"] = faces_near(
                     gmsh, int(found.group(2)), point, sharp_edges.model_size(gmsh)
                 )
-            except Exception as reason:  # noqa: BLE001 - the report goes on without them
-                emit("log", level="warning", text=f"Faces near the flat elements: {reason!r}")
+        except Exception as reason:  # noqa: BLE001 - the report goes on without them
+            emit("log", level="warning", text=f"The place of the failure: {reason!r}")
         return error(message, **payload)
 
     return told
@@ -862,13 +891,13 @@ def main(argv: list[str]) -> int:
 
     # The engine's _run calls its module's load_geometry; ClearFEA's check follows each call.
     mesh_worker.load_geometry = checked(mesh_worker.load_geometry, reference, scaling)
-    # The sharp edges of the model, and a body that folds back on itself refused (M20.51), and
-    # the faces beside elements that came out flat named.
+    # A body that folds back on itself refused (M20.51), and how the faces meet where the
+    # mesher stops, or which are beside elements that came out flat, read for the refusal.
     (job_dir / SHARP_EDGES).unlink(missing_ok=True)
     mesh_worker.load_geometry = edges_read(
-        mesh_worker.load_geometry, job_dir, {e.tag for e in reference.edges or []}
+        mesh_worker.load_geometry, {e.tag for e in reference.edges or []}
     )
-    mesh_worker.ipc.error = near_faces_told(mesh_worker.ipc.error)
+    mesh_worker.ipc.error = place_told(mesh_worker.ipc.error, job_dir)
     # ClearFEA's local sizes on bodies, inside the bodies only, and its other fields (M20.4c).
     sizes = [(list(item["bodies"]), float(item["size"])) for item in ours.get("bodySizes", [])]
     others = (

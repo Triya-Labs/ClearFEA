@@ -315,11 +315,13 @@ def test_the_mesh_job_refuses_a_fold_before_it_meshes(
     assert refused.value.category == "user_fault"
     assert refused.value.cause == meshing.FOLDED_CAUSE
     assert str(refused.value.message).startswith("The part cannot be meshed: in body 1, faces ")
-    assert not (folder / "folded-mesh" / "out" / "mesh.msh").exists()
+    assert not (folder / "folded-mesh" / "mesh.bin").exists()
+    assert not (folder / "folded-mesh" / "engine" / "out" / "mesh.msh").exists()
 
 
-def test_a_knife_edge_is_imported_and_meshed_and_its_angle_kept(folder: Path) -> None:
-    """A wedge imports without a block, meshes, and the mesh job's reading lists its edge."""
+def test_a_knife_edge_is_imported_and_meshed_and_nothing_more_is_read(folder: Path) -> None:
+    """A wedge imports without a block and meshes; a mesh that is made pays only the reading of
+    folds, and leaves no reading of its sharp edges behind."""
     step = _written(_wedge, folder / "wedge.step")
     importing.import_geometry(step, folder / "wedge", None)
     topology = Topology.model_validate_json((folder / "wedge" / "topology.json").read_bytes())
@@ -335,13 +337,38 @@ def test_a_knife_edge_is_imported_and_meshed_and_its_angle_kept(folder: Path) ->
         order=2,
         sizing=Sizing(),
     )
+    assert (job / "mesh.bin").exists()
+    assert not (job / "engine" / mesh_engine.SHARP_EDGES).exists()
+
+
+def test_the_place_of_a_failure_is_read_while_the_model_is_held(gmsh: Any, tmp_path: Path) -> None:
+    """Where the engine reports that the surface meshes of two faces overlap, how the two meet is
+    written for the refusal; where elements came out flat, the faces beside them are added to
+    the report; any other failure is reported as the engine wrote it."""
     import json
 
-    rows = json.loads((job / "engine" / mesh_engine.SHARP_EDGES).read_text())
-    (row,) = rows
-    assert row["angle"] == pytest.approx(NARROW, abs=0.01)
-    assert row["folded"] is False
-    assert row["at"][:2] == pytest.approx([0.0, 0.0], abs=1e-12)
+    (notch,) = _read(gmsh, _notch)
+    reported: list[tuple[str, dict[str, Any]]] = []
+    told = mesh_engine.place_told(
+        lambda text, **payload: reported.append((text, payload)), tmp_path
+    )
+    a, b = notch.faces
+    told(
+        f"Volume meshing failed: Invalid boundary mesh (overlapping facets) on surface {b} "
+        f"surface {a}"
+    )
+    (row,) = json.loads((tmp_path / mesh_engine.SHARP_EDGES).read_text())
+    assert row["edge"] == notch.edge and sorted(row["faces"]) == sorted(notch.faces)
+    assert row["angle"] == pytest.approx(360.0 - NARROW, abs=0.01)
+    assert reported[-1][1] == {}
+    (tmp_path / mesh_engine.SHARP_EDGES).unlink()
+    gmsh.clear()
+    _block(gmsh)
+    told(FLAT.replace("(-0.09234, 0.02083, -0.03768)", "(0.1, 0.2, 0.01)"))
+    assert len(reported[-1][1]["nearFaces"]) == 3
+    told("PreparationMismatch: face 3 is not where the preparation has it", category="x")
+    assert reported[-1][1] == {"category": "x"}
+    assert not (tmp_path / mesh_engine.SHARP_EDGES).exists()
 
 
 # ---- the refusal's words -----------------------------------------------------------------------
