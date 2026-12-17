@@ -9,11 +9,16 @@
 //
 // A message a job brings pops over the status bar for 5 s and then stays as the status bar's
 // count (`usePoppedMessages`, `MessagePop`).
+//
+// A message about what stopped a mesh (SPEC 4.5, M20.9d, ADR-304) says under its words what it
+// names and carries its actions (`failures.ts`), each greyed with its reason when it cannot be
+// taken; the pop says what it names too.
 
 import { ChevronDown, ChevronUp, CircleX, Info, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MeshQuality } from "@clearfea/spec";
 import type { Issue, Target } from "../geometry/check";
+import type { MessageAction } from "./failures";
 import { QualityBadge } from "./MeshQualityPanels";
 import { type Counts, countsOf, type Message, newMessages, SEVERITIES, type Severity, severityName } from "./messages";
 
@@ -29,6 +34,15 @@ export function SeverityIcon({ severity, size = 15 }: { severity: Severity; size
   return <Icon size={size} aria-hidden="true" className={`severity severity-${severity}`} />;
 }
 
+/** What a message about a stopped mesh names, in words, and what it offers (SPEC 4.5). */
+export type MessageFailure = { where: string | null; actions: readonly MessageAction[] };
+
+/** What the Messages pane does with a stopped mesh's message: says what it names, and takes its actions. */
+export type FailureHandlers = {
+  failureOf: (message: Message) => MessageFailure | null;
+  onAction: (message: Message, action: MessageAction["id"]) => void;
+};
+
 /** What a run's log tab shows: whose log it is and its text so far. */
 export type DockLog = { title: string; text: string } | null;
 
@@ -39,6 +53,7 @@ export function Dock({
   onTabChange,
   messages,
   onGoTo,
+  failures,
   log,
   issues = [],
   onShowIssue = () => {},
@@ -53,6 +68,8 @@ export function Dock({
   onTabChange: (tab: DockTab) => void;
   messages: readonly Message[];
   onGoTo: (message: Message) => void;
+  /** What a stopped mesh's message names and offers (SPEC 4.5); without it, messages show their words alone. */
+  failures?: FailureHandlers;
   /** The open run's log, or null when no run is open. */
   log: DockLog;
   /** What the geometry check found in the geometry shown (M20.10a). */
@@ -141,7 +158,7 @@ export function Dock({
           {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
         </button>
       </div>
-      {open && tab === "messages" && <MessagesPane messages={messages} counts={counts} onGoTo={onGoTo} />}
+      {open && tab === "messages" && <MessagesPane messages={messages} counts={counts} onGoTo={onGoTo} failures={failures} />}
       {open && tab === "issues" && <IssuesPane issues={issues} onShow={onShowIssue} onOpenCheck={onOpenCheck} />}
       {open && tab === "log" && <LogPane log={log} />}
       {open && tab === "statistics" && statistics}
@@ -150,7 +167,17 @@ export function Dock({
   );
 }
 
-function MessagesPane({ messages, counts, onGoTo }: { messages: readonly Message[]; counts: Counts; onGoTo: (message: Message) => void }) {
+function MessagesPane({
+  messages,
+  counts,
+  onGoTo,
+  failures,
+}: {
+  messages: readonly Message[];
+  counts: Counts;
+  onGoTo: (message: Message) => void;
+  failures?: FailureHandlers;
+}) {
   // Each kind can be hidden; all are shown at first.
   const [hidden, setHidden] = useState<ReadonlySet<Severity>>(new Set());
   const shown = messages.filter((m) => !hidden.has(m.severity));
@@ -201,7 +228,10 @@ function MessagesPane({ messages, counts, onGoTo }: { messages: readonly Message
                   <SeverityIcon severity={m.severity} />
                   <span className="visually-hidden">{severityName(m.severity)}</span>
                 </td>
-                <td>{m.text}</td>
+                <td>
+                  {m.text}
+                  {failures !== undefined && <FailureDetail message={m} failures={failures} />}
+                </td>
                 <td className="dock-source">{m.source}</td>
                 <td>
                   <button type="button" className="link-button" title={`Open ${m.object}`} onClick={() => onGoTo(m)}>
@@ -214,6 +244,33 @@ function MessagesPane({ messages, counts, onGoTo }: { messages: readonly Message
         </table>
       )}
     </div>
+  );
+}
+
+/** Under a stopped mesh's message: what it names, and its actions (SPEC 4.5). */
+function FailureDetail({ message, failures }: { message: Message; failures: FailureHandlers }) {
+  const failure = failures.failureOf(message);
+  if (failure === null) return null;
+  return (
+    <>
+      {failure.where !== null && <span className="dock-message-where">{failure.where}</span>}
+      {failure.actions.length > 0 && (
+        <fieldset className="dock-message-actions" aria-label="What to try">
+          {failure.actions.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              aria-disabled={a.unavailable === null ? undefined : "true"}
+              className={a.unavailable === null ? undefined : "dock-action-greyed"}
+              title={a.unavailable ?? a.title}
+              onClick={a.unavailable === null ? () => failures.onAction(message, a.id) : undefined}
+            >
+              {a.label}
+            </button>
+          ))}
+        </fieldset>
+      )}
+    </>
   );
 }
 
@@ -343,25 +400,34 @@ export function MessagePop({
   onGoTo,
   onShowAll,
   onClose,
+  failureOf,
 }: {
   messages: readonly Message[];
   onGoTo: (message: Message) => void;
   onShowAll: () => void;
   onClose: () => void;
+  /** What a stopped mesh's message names (SPEC 4.5), said under its words. */
+  failureOf?: (message: Message) => MessageFailure | null;
 }) {
   if (messages.length === 0) return null;
   return (
     <section className={`message-pop message-pop-${messages[0]?.severity ?? "info"}`} role="status" aria-label="New messages">
       <ul>
-        {messages.slice(0, 3).map((m) => (
-          <li key={m.id}>
-            <SeverityIcon severity={m.severity} />
-            <span className="message-pop-text">{m.text}</span>
-            <button type="button" className="link-button" title={`Open ${m.object}`} onClick={() => onGoTo(m)}>
-              Go to object
-            </button>
-          </li>
-        ))}
+        {messages.slice(0, 3).map((m) => {
+          const where = failureOf?.(m)?.where ?? null;
+          return (
+            <li key={m.id}>
+              <SeverityIcon severity={m.severity} />
+              <span className="message-pop-text">
+                {m.text}
+                {where !== null && <span className="dock-message-where">{where}</span>}
+              </span>
+              <button type="button" className="link-button" title={`Open ${m.object}`} onClick={() => onGoTo(m)}>
+                Go to object
+              </button>
+            </li>
+          );
+        })}
       </ul>
       <div className="message-pop-actions">
         <button type="button" className="link-button" onClick={onShowAll}>

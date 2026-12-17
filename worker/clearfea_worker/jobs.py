@@ -25,13 +25,22 @@ if TYPE_CHECKING:
 
 
 class JobFailure(Exception):
-    """A handler's reason for failing a job: who is at fault, a cause code and what to do."""
+    """A handler's reason for failing a job: who is at fault, a cause code and what to do, and
+    for a mesh job what stopped it, by entity (``evidence``, a `FailureEvidence` as JSON; SPEC
+    4.5, M20.9d)."""
 
-    def __init__(self, category: FailureCategory, cause: str, message: str) -> None:
+    def __init__(
+        self,
+        category: FailureCategory,
+        cause: str,
+        message: str,
+        evidence: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(message)
         self.category = category
         self.cause = cause
         self.message = message
+        self.evidence = evidence
 
 
 class JobStopped(Exception):
@@ -558,9 +567,11 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
             stopped=context.cancelled.is_set,
         )
     except MeshFailure as failure:
-        raise JobFailure(failure.category, failure.cause, failure.message) from None
+        raise JobFailure(
+            failure.category, failure.cause, failure.message, _evidence(failure)
+        ) from None
     except PlatformFault as fault:
-        raise JobFailure("platform_fault", fault.cause, fault.message) from None
+        raise JobFailure("platform_fault", fault.cause, fault.message, _evidence(fault)) from None
     except allow.Refused as refused:
         raise JobFailure("platform_fault", "held_back", refused.message) from None
     except child.Stopped:
@@ -573,6 +584,12 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     if output.quality_path is not None and files.offers("quality.bin", "upload"):
         files.upload("quality.bin", output.quality_path)
     return mesh_result_json(output.result)
+
+
+def _evidence(failure: Exception) -> dict[str, Any] | None:
+    """A mesh failure's evidence as the completion sends it (SPEC 4.5, M20.9d), or None."""
+    found = getattr(failure, "evidence", None)
+    return None if found is None else found.as_json()
 
 
 def bond_nodes(tied: list["Tie"]) -> list["BondNodes"]:

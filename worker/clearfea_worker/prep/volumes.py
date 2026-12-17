@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 
 from ..meshing.mesher import MeshFailure
+from . import evidence
 
 #: The largest difference between a body's meshed volume and its geometry's, as a share of the
 #: geometry's, that a finished mesh may have (ADR-269). Chosen from the measured differences of
@@ -179,4 +180,9 @@ def refusal(
         proximity = r.get("proximity")
         if proximity:
             message += f" {_named(r, names)[0].upper()}{_named(r, names)[1:]}: {proximity['text']}"
-    return MeshFailure("user_fault", "mesh_volume_off", message)
+    return MeshFailure(
+        "user_fault",
+        "mesh_volume_off",
+        message,
+        evidence.volume_off((int(r["tag"]) for r in off), order),
+    )

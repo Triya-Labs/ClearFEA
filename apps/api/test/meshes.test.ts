@@ -374,6 +374,51 @@ describe("a finished mesh job", () => {
     expect(display.status).toBe(409);
   });
 
+  it("keeps what stopped a failed mesh and serves it with the job and the project's jobs (SPEC 4.5, M20.9d)", async () => {
+    const id = await simulation();
+    const requested = await meshOf(await requestMesh(id));
+    const job = await claim();
+    const evidence = { situation: "size", bodies: [1], faces: [2, 3], edges: [], actions: ["local_size", "mesh_size"] };
+    await complete(job.id, {
+      status: "failed",
+      failureCategory: "user_fault",
+      failureCause: "mesh_too_large",
+      failureMessage: "Body 1 would get about 3,300 elements.",
+      failureEvidence: evidence,
+    });
+    const view = await call("GET", `/api/jobs/${job.id}`, { cookie: alice });
+    expect(await view.json()).toMatchObject({ job: { id: job.id, status: "failed", failureEvidence: evidence } });
+    const projectId = (await userProject(env.DB, aliceId))?.id;
+    const listed = (await (await call("GET", `/api/projects/${projectId}/jobs`, { cookie: alice })).json()) as {
+      jobs: { id: string; meshId?: string; failureEvidence?: unknown }[];
+    };
+    expect(listed.jobs.find((j) => j.id === job.id)).toMatchObject({ meshId: requested.id, failureEvidence: evidence });
+    // The mesh itself says why, as before.
+    expect((await currentMesh(id))?.problem).toBe("Body 1 would get about 3,300 elements.");
+  });
+
+  it("refuses evidence that is not the schema's, and shows none for a failure without it (M20.9d)", async () => {
+    const id = await simulation();
+    await requestMesh(id);
+    const job = await claim();
+    const wrong = await call("POST", `/internal/jobs/${job.id}/complete`, {
+      json: {
+        workerId: "w1",
+        metering: { billableMs: 1 },
+        status: "failed",
+        failureCategory: "user_fault",
+        failureCause: "mesh_too_large",
+        failureEvidence: { situation: "somewhere", bodies: [], faces: [], edges: [], actions: [] },
+      },
+      token: TOKEN,
+    });
+    expect(wrong.status).toBe(400);
+    // A failed mesh job without evidence, from a worker of before, shows none.
+    await complete(job.id, { status: "failed", failureCategory: "platform_fault", failureCause: "crashed" });
+    const view = (await (await call("GET", `/api/jobs/${job.id}`, { cookie: alice })).json()) as { job: Record<string, unknown> };
+    expect(view.job.failureEvidence).toBeUndefined();
+  });
+
   it("turns a success without its output files into a platform fault", async () => {
     const id = await simulation();
     await requestMesh(id);

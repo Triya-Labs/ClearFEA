@@ -2006,6 +2006,34 @@ fieldset.field {
   white-space: nowrap;
 }
 
+/* What a stopped mesh's message names, and what to try (SPEC 4.5, M20.9d). */
+.dock-message-where {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.dock-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 4px 0 2px;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.dock-message-actions button {
+  font-size: var(--text-sm);
+  padding: 1px 8px;
+}
+
+.dock-message-actions .dock-action-greyed {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .dock-log-title {
   margin: 2px 0 6px;
   font-weight: 600;

@@ -60,12 +60,14 @@ KERNEL_UNDECLARED_UNIT = "mm"
 
 
 class PlatformFault(Exception):
-    """The import failed for a reason that is ClearFEA's, not the file's."""
+    """The import failed for a reason that is ClearFEA's, not the file's. A mesh job's carries
+    its ``evidence`` (`evidence.Evidence`): the step it stopped in (SPEC 4.5, M20.9d)."""
 
-    def __init__(self, cause: str, message: str) -> None:
+    def __init__(self, cause: str, message: str, evidence: Any = None) -> None:
         super().__init__(message)
         self.cause = cause
         self.message = message
+        self.evidence = evidence
 
 
 Events = Callable[[dict[str, Any]], None]
