@@ -831,7 +831,7 @@ For every task of this milestone:
   - Implements: SPEC 7.1 UX items 2 and 3: Swap master/slave per pair and for the ticked pairs (L2), the slave chosen by the finer-side rule until the user swaps it; a face that is the slave of two bonds is an Error before the run, explained in the panel.
   - Exit: a deck test where a swapped pair ties the other face's nodes; the slave-twice Error refused before a job; web tests for Swap sides; `make test` and `make verify` (coarse tier) green.
   - Waits for: M20.13b, M20.25 (both change `simulation.schema.json`).
-- [ ] M20.14 **Plane face split and scale as recipe steps.** Group A and the interface lane. Physics-critical (`prep/`). Reading 5, reading 10.
+- [x] M20.14 **Plane face split and scale as recipe steps.** Done 2026-12-17 (ADR-306). Group A and the interface lane. Physics-critical (`prep/`). Reading 5, reading 10.
   - Changes: `worker/clearfea_worker/prep/` (both steps), `apps/web/src/geometry/` (the split panel's face option; the units banner's Scale).
   - Implements: SPEC 3.3 (face split by plane; Transform: scale, with the warning that scaling can invalidate the setup), 3.1 (the units banner's Scale escape hatch), 3.8 rule 2.
   - Exit: the preparation cases for both steps: a load on a split face is re-mapped as the report says; a scale of 2 doubles every length of the topology and the mapping report lists every assignment.
