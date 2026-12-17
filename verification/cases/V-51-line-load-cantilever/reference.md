@@ -23,3 +23,21 @@ The tip deflection is not checked. A load along a line of a solid is a load at a
 
 - Bending stress: 1 percent coarse, 0.5 percent full, as V-02 (Saint-Venant: five depths from the loaded edge, the way the end load is spread does not change the stress).
 - Clamp reaction: 0.1 percent at both tiers, as the automatic balance check, which the harness measures against q times the edge's length from topology.json.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-51 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-51 Cantilever, line load on its end edge
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm | 2.5 mm |
+| Nodes | 12358 | 77196 |
+| Elements | 7149 | 50097 |
+| Bending stress on top at mid-length; reference 15000 psi | 15009 psi (+0.06 %) | 14997 psi (-0.02 %) |
+| Bending stress underneath at mid-length; reference 15000 psi | 14999 psi (0.00 %) | 14997 psi (-0.02 %) |
+| Clamp carries the line load's 500 lbf; reference 500 lbf | 500 lbf (0.00 %) | 500 lbf (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

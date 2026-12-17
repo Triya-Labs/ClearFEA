@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Convergence tables of verification cases (M21.13, SPEC 19.1 Tier B and 19.6): each case run
-through the platform on every mesh its case.yaml lists under ``convergence``, coarsest first,
-and a table of nodes, elements, each check's result and its difference from the reference.
+through the platform on every mesh of its table, coarsest first, and a table of nodes, elements,
+each check's result and its difference from the reference. A published benchmark's meshes are the
+ones its case.yaml lists under ``convergence``; every other case's are its two tiers, coarse then
+full (M21.6, ADR-301): the mesh its stored run is on and the finer one.
 
     cd verification && uv run --project ../worker --locked python -m harness.convergence \
-        --api http://127.0.0.1:8788 [--out DIR] V-40 [V-23 ...]
+        --api http://127.0.0.1:8788 [--out DIR] [--write] V-40 [V-23 A ...]
 
 Not part of `make verify`: it runs a case several times, the finest meshes for minutes. It talks
 to any running API and worker, as `make verify`'s harness does; with a fresh one from
 `infra/stack.sh`, or `make dev`'s on :8787. Prints each table in Markdown and writes them, with
 the figures as JSON, to --out (convergence.md, convergence.json). A case's reference.md carries
-its table, pasted from such a run with the run's versions.
+its table with the run's versions, which is what the case's page shows (SPEC 19.6): --write puts
+each table whose meshes all ran there, in place of the one it had.
 """
 
 import argparse
@@ -41,6 +44,22 @@ def at_mesh(case: Case, step: dict[str, Any]) -> Case:
     for key in ("local", "regions"):
         mesh[key] = {k: {"coarse": dict(v), "full": dict(v)} for k, v in step[key].items()}
     return dataclasses.replace(case, mesh=mesh)
+
+
+def tier_mesh(case: Case, tier: str) -> dict[str, Any]:
+    """One of the case's tiers as a mesh of its table: the tier's global size and its sizes of the
+    spec's local sizes and regions."""
+    return {
+        "size": dict(case.mesh[tier]),
+        "local": {k: dict(v[tier]) for k, v in case.mesh.get("local", {}).items()},
+        "regions": {k: dict(v[tier]) for k, v in case.mesh.get("regions", {}).items()},
+    }
+
+
+def meshes(case: Case) -> list[dict[str, Any]]:
+    """The meshes of the case's table, coarsest first: a published benchmark's convergence list,
+    else its two tiers, coarse (the mesh of its stored run, SPEC 19.6) and full (ADR-301)."""
+    return case.convergence or [tier_mesh(case, "coarse"), tier_mesh(case, "full")]
 
 
 def label(step: dict[str, Any]) -> str:
@@ -78,10 +97,11 @@ def _signed(number: float, digits: int) -> str:
 def table(case: Case, outcomes: list[Outcome]) -> str:
     """One case's convergence table in Markdown: a column per mesh, coarsest first; rows for the
     sizes, nodes and elements, each check (its result and difference), and the case's other
-    rows (the automatic checks) passed or not."""
+    rows (the automatic checks) passed or not. A bar in a cell, as in a check named for |σ|, is
+    written ``\\|``, so that it stays in its cell."""
     head = ["", *[f"Mesh {n}" for n in range(1, len(outcomes) + 1)]]
     rows = [
-        ["Sizes", *[label(step) for step in case.convergence]],
+        ["Sizes", *[label(step) for step in meshes(case)]],
         ["Nodes", *[str(o.nodes) if o.nodes is not None else "" for o in outcomes]],
         ["Elements", *[str(o.elements) if o.elements is not None else "" for o in outcomes]],
     ]
@@ -106,7 +126,7 @@ def table(case: Case, outcomes: list[Outcome]) -> str:
     lines = [f"#### {case.id} {case.title}", ""]
     lines.append("| " + " | ".join(head) + " |")
     lines.append("| " + " | ".join("---" for _ in head) + " |")
-    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    lines += ["| " + " | ".join(cell.replace("|", "\\|") for cell in row) + " |" for row in rows]
     versions = next((o.software for o in outcomes if o.software), {})
     if versions:
         lines += ["", "Versions: " + ", ".join(f"{k} {v}" for k, v in versions.items() if v)]
@@ -115,8 +135,8 @@ def table(case: Case, outcomes: list[Outcome]) -> str:
 
 def figures(case: Case, outcomes: list[Outcome]) -> dict[str, Any]:
     """One case's table as JSON, with values in the checks' entered units."""
-    meshes = []
-    for step, o in zip(case.convergence, outcomes, strict=True):
+    columns = []
+    for step, o in zip(meshes(case), outcomes, strict=True):
         checks = []
         for check in case.checks:
             row = next((r for r in o.rows if r.check == check.name), None)
@@ -132,7 +152,7 @@ def figures(case: Case, outcomes: list[Outcome]) -> dict[str, Any]:
                     "relative": None if row is None else row.relative,
                 }
             )
-        meshes.append(
+        columns.append(
             {
                 "sizes": label(step),
                 "nodes": o.nodes,
@@ -143,7 +163,44 @@ def figures(case: Case, outcomes: list[Outcome]) -> dict[str, Any]:
                 "software": o.software,
             }
         )
-    return {"case": case.id, "title": case.title, "meshes": meshes}
+    return {"case": case.id, "title": case.title, "meshes": columns}
+
+
+#: What a table written into a reference.md for the first time stands under (``--write``); a
+#: published benchmark's section, written with its case, says more.
+SECTION = (
+    "## Convergence\n\n"
+    "The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on "
+    "the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the "
+    "platform, upload to report, written here by `python -m harness.convergence {id} --write` "
+    '(`docs/VERIFICATION.md`, "Convergence tables").\n'
+)
+
+
+def written(text: str, case: Case, markdown: str) -> str:
+    """A reference.md with the case's table in place of the one it had (from its ``####`` heading
+    through its versions line), or, where it had none, in a Convergence section of its own before
+    its Sources, else at its end."""
+    lines = text.splitlines()
+    head = f"#### {case.id} "
+    start = next((n for n, line in enumerate(lines) if line.startswith(head)), None)
+    if start is not None:
+        end = start + 1
+        while end < len(lines) and not lines[end].startswith(("Versions:", "## ")):
+            end += 1
+        if end < len(lines) and lines[end].startswith("Versions:"):
+            end += 1
+        else:  # a table without its versions line ends at its last row
+            while end > start + 1 and not lines[end - 1].startswith("|"):
+                end -= 1
+        return "\n".join([*lines[:start], *markdown.splitlines(), *lines[end:]]) + "\n"
+    if any(line == "## Convergence" for line in lines):
+        raise CaseError(f"{case.id}: reference.md has a Convergence section without its table.")
+    section = [*SECTION.format(id=case.id).splitlines(), "", *markdown.splitlines(), ""]
+    at = next((n for n, line in enumerate(lines) if line == "## Sources"), len(lines))
+    while at > 0 and lines[at - 1] == "":
+        at -= 1
+    return "\n".join([*lines[:at], "", *section, *lines[at:]]).rstrip("\n") + "\n"
 
 
 def main() -> int:
@@ -152,6 +209,11 @@ def main() -> int:
     parser.add_argument("--api", required=True, help="API base URL")
     parser.add_argument("--timeout", type=float, default=7200.0, help="seconds per mesh or solve")
     parser.add_argument("--out", type=Path, default=None, help="folder for the tables")
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="put each table whose meshes all ran into its case's reference.md",
+    )
     args = parser.parse_args()
     roots = [CASES, ACCEPTANCE]
     folders = [
@@ -161,13 +223,8 @@ def main() -> int:
         if (p / "case.yaml").exists() and p.name.startswith(tuple(f"{c}-" for c in args.cases))
     ]
     cases = [load_case(p) for p in folders]
-    missing = [c.id for c in cases if len(c.convergence) < 3]
-    if not cases or missing:
-        print(
-            f"No case with a convergence list of three meshes or more matches {args.cases}"
-            + (f" ({', '.join(missing)} lists fewer)." if missing else "."),
-            file=sys.stderr,
-        )
+    if not cases:
+        print(f"No case matches {args.cases}.", file=sys.stderr)
         return 2
     out = args.out or Path(tempfile.mkdtemp(prefix="convergence-"))
     out.mkdir(parents=True, exist_ok=True)
@@ -175,9 +232,9 @@ def main() -> int:
     api = Client(args.api)
     api.sign_in(LOGIN, PASSWORD)
     tables, document = [], []
-    for case in cases:
+    for folder, case in zip(folders, cases, strict=True):
         outcomes = []
-        for n, step in enumerate(case.convergence, 1):
+        for n, step in enumerate(meshes(case), 1):
             print(f"[convergence] {case.id} mesh {n}: {label(step)}", flush=True)
             work = out / case.id / f"mesh-{n}"
             work.mkdir(parents=True, exist_ok=True)
@@ -188,6 +245,12 @@ def main() -> int:
             outcomes.append(outcome)
         tables.append(table(case, outcomes))
         document.append(figures(case, outcomes))
+        if args.write and all(o.problem is None for o in outcomes):
+            page = folder / "reference.md"
+            page.write_text(written(page.read_text(), case, tables[-1]))
+            print(f"[convergence] {case.id}: table written into {page}", flush=True)
+        elif args.write:
+            print(f"[convergence] {case.id}: a mesh did not run; reference.md left as it was")
     text = "\n\n".join(tables)
     print("\n" + text)
     (out / "convergence.md").write_text(text + "\n")

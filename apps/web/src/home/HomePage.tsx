@@ -132,7 +132,9 @@ export function HomePage({
   startNew = false,
   defaultUnitSystem = null,
   onUsage,
+  openOn,
   onOpenExample,
+  onOpenCase,
   onCopiedExample,
   firstRun = "seen",
   onStartTutorial,
@@ -158,8 +160,12 @@ export function HomePage({
   defaultUnitSystem?: string | null;
   /** Opens the Usage page from the Usage area. */
   onUsage?: () => void;
+  /** The tab the page opens on, in place of the one it would choose: a case's page goes back to Verification (M21.6). */
+  openOn?: "verification";
   /** Opens an example or verification case read-only at /app/s/<id> (M19.7b). */
   onOpenExample: (id: string) => void;
+  /** Opens a verification case's page at /app/verification/<id> (M21.6). */
+  onOpenCase: (id: string) => void;
   /** Opens the user's copy of an example on its copied run's results (M19.7c). */
   onCopiedExample: (copy: ExampleCopyResponse) => void;
   /** Whether the tutorial is marked "start here" (M19.14a). */
@@ -171,7 +177,7 @@ export function HomePage({
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [section, setSection] = useState<Section | null>(null);
-  const [tab, setTab] = useState<Tab>("projects");
+  const [tab, setTab] = useState<Tab>(openOn ?? "projects");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("opened");
   const [layout, setLayout] = useState<Layout>("grid");
@@ -187,7 +193,7 @@ export function HomePage({
   const [tutorialBusy, setTutorialBusy] = useState(false);
   const [tutorialProblem, setTutorialProblem] = useState<string>();
   // Whether the tab was chosen, by the user or for a new user, so it is chosen once.
-  const tabChosen = useRef(startNew);
+  const tabChosen = useRef(startNew || openOn !== undefined);
 
   /** The value of an API answer, or undefined with its problem shown. */
   const handle = useCallback(
@@ -452,7 +458,7 @@ export function HomePage({
           {tab === "examples" ? (
             <ExamplesTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} startHere={startHere} />
           ) : tab === "verification" ? (
-            <VerificationTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} />
+            <VerificationTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenCase} />
           ) : (
             <>
               <div className="home-toolbar">
@@ -624,7 +630,7 @@ export function HomePage({
 
       <aside className="pane home-info" aria-label="Details">
         {tab !== "projects" ? (
-          <LibraryChoice library={library} tab={tab} chosen={chosen} onOpen={onOpenExample} />
+          <LibraryChoice library={library} tab={tab} chosen={chosen} onOpen={onOpenExample} onOpenCase={onOpenCase} />
         ) : home !== null && selected !== null ? (
           <Info
             key={itemId(selected)}

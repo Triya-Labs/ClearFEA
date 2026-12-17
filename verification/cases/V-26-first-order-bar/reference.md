@@ -15,4 +15,24 @@ The supports hold only what a uniformly stretched bar does anyway, so the stress
 
 ## Tolerances
 
-0.1 percent everywhere. A uniform stress and a linear displacement field are what a four-node tetrahedron represents exactly (it passes the patch test), so the only error is the six significant digits CalculiX writes to its result file (ADR-030). The force on the end face is spread over the corner nodes of its triangles, which for constant-strain elements gives exactly the uniform traction. A bending case would not be exact: first-order tetrahedra are too stiff in bending, which is why second order stays the default.
+0.1 percent everywhere. A uniform stress and a linear displacement field are what a four-node tetrahedron represents exactly (the patch test), so the only error is the six significant digits CalculiX writes to its result file (ADR-030). The force on the end face is spread over the corner nodes of its triangles, which for constant-strain elements gives exactly the uniform traction. A bending case would not be exact: first-order tetrahedra are too stiff in bending, which is why second order stays the default.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-26 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-26 Bar in tension with first-order elements
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm | 2 mm |
+| Nodes | 353 | 3408 |
+| Elements | 822 | 12839 |
+| Uniform axial stress F / A (von Mises); reference 44.482 MPa | 44.482 MPa (0.00 %) | 44.482 MPa (0.00 %) |
+| End moves by F L / (E A); reference 0.00508 in | 0.00508 in (0.00 %) | 0.00508 in (0.00 %) |
+| Side contracts in y (−ν ε y); reference -0.002129 mm | -0.002129 mm (0.00 %) | -0.002129 mm (0.00 %) |
+| Side contracts in z (−ν ε z); reference -0.002129 mm | -0.002129 mm (0.00 %) | -0.002129 mm (0.00 %) |
+| The start holds the pull; reference -1000 lbf | -1000 lbf (0.00 %) | -1000 lbf (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

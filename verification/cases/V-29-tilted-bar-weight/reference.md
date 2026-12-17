@@ -19,3 +19,27 @@ The sideways contraction varies along the bar (−ν σ(x) / E), so plane sectio
 ## Tolerances
 
 0.1 percent everywhere. The stress varies linearly along the bar, which quadratic tetrahedra reproduce exactly; the reactions are sums over the end faces' nodes, which the run's own balance check also confirms.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-29 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-29 Tilted bar stretched and weighed along a local axis
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm | 2 mm |
+| Nodes | 1874 | 22107 |
+| Elements | 823 | 12810 |
+| Start reaction, global x (−σ(0) A e1x); reference -9326.9 N | -9326.9 N (0.00 %) | -9326.9 N (0.00 %) |
+| Start reaction, global y (−σ(0) A e1y); reference -4880.4 N | -4880.4 N (0.00 %) | -4880.4 N (0.00 %) |
+| Start reaction, global z (−σ(0) A e1z); reference -2275.8 N | -2275.8 N (0.00 %) | -2275.8 N (0.00 %) |
+| End reaction, global x (σ(L) A e1x); reference 7993.6 N | 7993.6 N (0.00 %) | 7993.6 N (0.00 %) |
+| End reaction, global y (σ(L) A e1y); reference 4182.7 N | 4182.7 N (0.00 %) | 4182.7 N (0.00 %) |
+| End reaction, global z (σ(L) A e1z); reference 1950.4 N | 1950.4 N (0.00 %) | 1950.4 N (0.00 %) |
+| End corner moved 0.1 mm along the bar, global x; reference 0.086602 mm | 0.086603 mm (0.00 %) | 0.086603 mm (0.00 %) |
+| End corner moved 0.1 mm along the bar, global y; reference 0.045315 mm | 0.045315 mm (0.00 %) | 0.045315 mm (0.00 %) |
+| End corner moved 0.1 mm along the bar, global z; reference 0.021131 mm | 0.021131 mm (0.00 %) | 0.021131 mm (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

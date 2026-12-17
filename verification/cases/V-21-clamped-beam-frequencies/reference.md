@@ -21,3 +21,21 @@ The next modes, the third bending mode in z (350.5 Hz) and the second in y (357.
 ## Tolerances
 
 0.5 percent on the coarse tier and 0.3 percent on the full tier (3 mm, as V-20), for the reasons V-20 gives: shear deformation and rotary inertia lower the frequencies (at most 0.15 percent here, mode 2) and the clamped faces' held Poisson contraction raises them (0.15 percent on mode 1), on both tiers alike. Measured with `worker/spikes/modal_check` (SPOOLES) at 4 mm: +0.15, −0.13 and +0.07 percent; at 2 mm: +0.12, −0.15 and +0.04 percent.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-21 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-21 Fixed-fixed beam frequencies
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 4 mm | 3 mm |
+| Nodes | 19229 | 36937 |
+| Elements | 9781 | 19577 |
+| First bending mode in z, βL = 4.7300; reference 3891.4 cpm | 3897.3 cpm (+0.15 %) | 3896.5 cpm (+0.13 %) |
+| First bending mode in y, βL = 4.7300; reference 129.71 Hz | 129.54 Hz (-0.13 %) | 129.53 Hz (-0.14 %) |
+| Second bending mode in z, βL = 7.8532; reference 178.78 Hz | 178.89 Hz (+0.06 %) | 178.86 Hz (+0.04 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

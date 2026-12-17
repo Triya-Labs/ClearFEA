@@ -19,3 +19,23 @@ The mean temperature over the front face and over the back face. The front face 
 ## Tolerances
 
 0.01 percent of the absolute temperature (about 0.06 K) at both tiers. The exact profile is linear in x, which the elements represent exactly. What remains is the result files' five significant digits (0.01 K at 600 K) and CalculiX's iteration stop on the nonlinear radiation, which on the heat check's bar (`worker/spikes/heat_check`) left under 0.002 K. A wrong σ, a temperature in °C instead of K or a flux of the wrong sign would move the front face by tens of kelvin.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-16 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-16 Heated plate radiating to ambient
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm | 2.5 mm |
+| Nodes | 5560 | 32662 |
+| Elements | 3012 | 19913 |
+| Radiating front face, from εσ(T⁴ − T∞⁴) = q; reference 297 °C | 297 °C (0.000 °C) | 297 °C (0.000 °C) |
+| Heated back face, front + qL/k; reference 623.39 °F | 623.39 °F (0.000 °F) | 623.39 °F (0.000 °F) |
+| Heat flux at the radiating face, q; reference 1500 BTU/(h·ft²) | 1500 BTU/(h·ft²) (0.00 %) | 1500 BTU/(h·ft²) (0.00 %) |
+| Heat in from the heater, q A; reference 30.284 W | 30.284 W (0.00 %) | 30.284 W (0.00 %) |
+| Heat radiated to the room, − q A; reference -103.33 BTU/h | -103.33 BTU/h (0.00 %) | -103.33 BTU/h (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

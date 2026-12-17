@@ -27,3 +27,27 @@ with σy = σz = 0, because the sides are free and the symmetry planes hold only
 ## Tolerances
 
 0.1 percent for every check at both tiers, as the automatic balance check. The exact solution is a uniform stress and a displacement linear in position, which linear and quadratic tetrahedra represent exactly; what remains is rounding and the solver. A larger error would mean the expansion coefficient, the temperature change or their units are wrong. The sign of the axial stress, which von Mises does not show, is checked through the reactions.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-08 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-08 Bar with ends restrained, uniform temperature rise
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 10 mm | 2.5 mm |
+| Nodes | 945 | 23121 |
+| Elements | 420 | 13496 |
+| Uniform axial stress E alpha dT (von Mises); reference 116.97 MPa | 116.97 MPa (0.00 %) | 116.97 MPa (0.00 %) |
+| Start pushes the bar towards +x with E alpha dT A; reference 23.394 kN | 23.394 kN (0.00 %) | 23.394 kN (0.00 %) |
+| End pushes the bar towards -x with E alpha dT A; reference -23.394 kN | -23.394 kN (0.00 %) | -23.394 kN (0.00 %) |
+| Side grows by (1 + nu) alpha dT b; reference 0.01521 mm | 0.01521 mm (0.00 %) | 0.01521 mm (0.00 %) |
+| Top grows by (1 + nu) alpha dT h; reference 0.007605 mm | 0.007605 mm (0.00 %) | 0.007605 mm (0.00 %) |
+| Axial stress σxx is compression −E alpha dT; reference -116.97 MPa | -116.97 MPa (0.00 %) | -116.97 MPa (0.00 %) |
+| Smallest principal stress is the axial compression; reference -116.97 MPa | -116.97 MPa (0.00 %) | -116.97 MPa (0.00 %) |
+| Total strain across the width (1 + nu) alpha dT; reference 0.07605 % | 0.076049 % (0.00 %) | 0.076049 % (0.00 %) |
+| Total strain through the thickness (1 + nu) alpha dT; reference 760.5 µε | 760.49 µε (0.00 %) | 760.49 µε (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

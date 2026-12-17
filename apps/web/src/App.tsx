@@ -53,6 +53,7 @@ import { GeometryCheckPanel, HealingOptionsPanel, ReimportPanel, SmallFeaturesPa
 import { checkRows, facesOf as targetFaces, issuesOf, leftOutNote, NO_HEALING, currentBlock, simulationBlock, type Target } from "./geometry/check";
 import { fetchTopology } from "./api/geometries";
 import type { StepPreview } from "./geometry/stepPreview";
+import { CasePage } from "./home/CasePage";
 import { type FirstRun, HomePage } from "./home/HomePage";
 import { VisitorHome } from "./home/VisitorHome";
 import { storeThumbnail } from "./home/thumbnail";
@@ -210,7 +211,7 @@ import {
 } from "./viewer/resultFields";
 import { UNIT_SYSTEMS, UnitSystemProvider } from "./units/system";
 import { useProject } from "./units/useProject";
-import { type Page, pageOf, projectPagePath, projectPath, SIGN_IN_QUERY, WORKBENCH_PATH } from "./pages";
+import { casePath, type Page, pageOf, projectPagePath, projectPath, SIGN_IN_QUERY, WORKBENCH_PATH } from "./pages";
 import { ProjectPage } from "./project/ProjectPage";
 import { examplePath } from "./visit/address";
 import type { RegionDrawn } from "./viewer/ModelView";
@@ -287,7 +288,8 @@ function groupOf(spec: SimulationSpec, id: string): Group | null {
  * An example at /app/s/<id> opens read-only without sign-in (SPEC 13.4, M19.7b), where the
  * server lets visitors read it; where it does not, its routes ask for a session and the sign-in
  * form comes first. Where the server serves visitors, /app shows a visitor the Examples and
- * Verification tabs and Sign in (ADR-173 reading 9, M19.6b); otherwise the sign-in form.
+ * Verification tabs and Sign in (ADR-173 reading 9, M19.6b); otherwise the sign-in form. A
+ * verification case's page at /app/verification/<id> (M21.6) opens as an example does.
  */
 export function App() {
   const [session, setSession] = useState<SessionState>({ kind: "checking" });
@@ -329,6 +331,8 @@ export function App() {
   }, []);
   // A copy of an example just made (M19.7c): its project opens on the copied run's results, once.
   const [opening, setOpening] = useState<Opening | null>(null);
+  // The start page opens on its Verification tab when a case's page goes back to it (M21.6), once.
+  const [homeTab, setHomeTab] = useState<"verification" | null>(null);
   // Whether the server serves its examples to visitors (capability `visitorExamples`, M19.6b),
   // read once nobody is signed in; null until then.
   const [visitors, setVisitors] = useState<boolean | null>(null);
@@ -394,6 +398,7 @@ export function App() {
     setAdminOpen(false);
     setProfileOpen(false);
     setOpening(null);
+    setHomeTab(null);
   }, []);
 
   const signedOut = useCallback((notice?: string) => {
@@ -421,7 +426,8 @@ export function App() {
   // A visitor reads an example without signing in (SPEC 13.4), and finds them on /app where the
   // server serves visitors (M19.6b).
   const visitingHome = page.kind === "home" && session.kind === "signedOut" && !signingIn && visitors === true;
-  const visiting = (page.kind === "example" && session.kind === "signedOut" && !signingIn) || visitingHome;
+  const visiting =
+    ((page.kind === "example" || page.kind === "case") && session.kind === "signedOut" && !signingIn) || visitingHome;
   // Nobody is signed in on /app and whether the server serves visitors is not read yet.
   const undecided = page.kind === "home" && session.kind === "signedOut" && !signingIn && visitors === null;
   if (undecided) return <div className="signin-page" />;
@@ -435,8 +441,12 @@ export function App() {
               setSession({ kind: "signedIn", user });
               setSigningIn(false);
             }}
-            onBack={page.kind === "example" || (page.kind === "home" && visitors === true) ? () => setSigningIn(false) : undefined}
-            backTo={page.kind === "home" ? "the examples" : undefined}
+            onBack={
+              page.kind === "example" || page.kind === "case" || (page.kind === "home" && visitors === true)
+                ? () => setSigningIn(false)
+                : undefined
+            }
+            backTo={page.kind === "home" ? "the examples" : page.kind === "case" ? "the verification case" : undefined}
           />
         )}
         <StatusBar />
@@ -500,12 +510,19 @@ export function App() {
     navigate(projectPath(copy.project.id));
     setOpening({ projectId: copy.project.id, simulationId: copy.simulationId, runId: copy.runId, tour: true });
   };
+  // A case's page goes back to the start page's Verification tab (M21.6).
+  const backToCases = () => {
+    navigate(WORKBENCH_PATH);
+    setHomeTab("verification");
+  };
   if (visitingHome) {
     return (
       <VisitorHome
         theme={theme}
         onTheme={setTheme}
+        openOn={homeTab ?? undefined}
         onOpenExample={(id) => navigate(examplePath(id))}
+        onOpenCase={(id) => navigate(casePath(id))}
         onSignedOut={(notice) => {
           signedOut(notice);
           setVisitors(false);
@@ -545,6 +562,24 @@ export function App() {
     </>
   );
 
+  if (page.kind === "case") {
+    return (
+      <CasePage
+        key={`case:${page.id}`}
+        caseId={page.id}
+        theme={theme}
+        onTheme={setTheme}
+        onHome={() => navigate(WORKBENCH_PATH)}
+        onBack={backToCases}
+        onOpen={() => navigate(examplePath(page.id))}
+        onSignedOut={exampleSignedOut}
+        userMenu={userMenu}
+        statusBar={<StatusBar />}
+        overlays={overlays}
+        notice={notice}
+      />
+    );
+  }
   if (page.kind === "example") {
     return (
       <Workbench
@@ -636,7 +671,9 @@ export function App() {
       startNew={startNew}
       defaultUnitSystem={defaultUnitSystem}
       onUsage={openUsage}
+      openOn={homeTab ?? undefined}
       onOpenExample={(id) => navigate(examplePath(id))}
+      onOpenCase={(id) => navigate(casePath(id))}
       onCopiedExample={openCopy}
       firstRun={firstRun}
       onStartTutorial={startTutorial}

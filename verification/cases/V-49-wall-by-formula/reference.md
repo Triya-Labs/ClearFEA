@@ -25,3 +25,22 @@ As in V-05. The free surface at z = 400 mm crosses element faces, where max(0, .
 ## Tolerances
 
 V-05's, unchanged: the base reaction to 0.1 percent at both tiers, as the automatic balance check; the bending stress and top deflection to 1 percent coarse, 0.5 percent full. A pressure by formula that agrees with the hydrostatic pressure gives the same nodal loads to round-off (worker/tests/test_pressure_formula.py holds them equal to 1e-12 on linear, quadratic and hexahedral faces), so the measured differences are V-05's.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-49 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-49 Tank wall, pressure by formula
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 10 mm | 5 mm |
+| Nodes | 10759 | 63582 |
+| Elements | 5798 | 38946 |
+| Base carries the water's push (ρ g b H²/2); reference -78.453 N | -78.453 N (0.00 %) | -78.453 N (0.00 %) |
+| Bending stress on the dry side at z = 100 mm; reference 661.95 kPa | 660.1 kPa (-0.28 %) | 661.69 kPa (-0.04 %) |
+| Bending stress on the dry side at z = 200 mm; reference 196.13 kPa | 195.14 kPa (-0.51 %) | 195.94 kPa (-0.10 %) |
+| Top of the wall moves away from the water; reference 0.094323 mm | 0.094318 mm (-0.01 %) | 0.094322 mm (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

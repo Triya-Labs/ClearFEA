@@ -30,3 +30,26 @@ Bending stress at x = 120 mm, by statics of the part of each lug beyond the sect
 
 - Reactions and moments: 0.1 percent at both tiers, as the automatic balance check. They are statics of the nodal loads the deck writes, which the reactions balance: the along part of the whole hole is exact by p0's choice; the sideways and moment parts follow from the spread being p0 cos θ and normal to the faces, to within the mesh's discretisation of the cylinder (quadratic faces).
 - Bending stress: 1 percent coarse, 0.5 percent full.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-50 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-50 Bearing load on two half lugs
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 4 mm | 2 mm |
+| Nodes | 12834 | 78611 |
+| Elements | 6586 | 47941 |
+| Upper lug's support takes half the bearing force along it; reference 500 N | 500 N (0.00 %) | 500 N (0.00 %) |
+| Upper lug's support takes the quarter's sideways push P/π; reference -318.31 N | -318.31 N (0.00 %) | -318.31 N (0.00 %) |
+| Lower lug's support takes half the bearing force along it; reference 500 N | 500 N (0.00 %) | 500 N (0.00 %) |
+| Lower lug's support takes the quarter's sideways push P/π; reference 318.31 N | 318.31 N (0.00 %) | 318.31 N (0.00 %) |
+| Upper lug's support moment (the bearing load acts through the axis); reference 59.113 N·m | 59.112 N·m (0.00 %) | 59.113 N·m (0.00 %) |
+| Lower lug's support moment (the bearing load acts through the axis); reference -59.113 N·m | -59.112 N·m (0.00 %) | -59.113 N·m (0.00 %) |
+| Bending stress on the upper lug's outside at x = 120 mm; reference -47.972 MPa | -47.973 MPa (0.00 %) | -47.972 MPa (0.00 %) |
+| Bending stress on the lower lug's outside at x = 120 mm; reference -47.972 MPa | -48.039 MPa (+0.14 %) | -47.971 MPa (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
