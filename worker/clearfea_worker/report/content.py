@@ -1378,8 +1378,9 @@ class _Builder:
                         f"than {format_number(SPREAD_LIMIT * 100)} %. Where the elements follow "
                         "the stress, as in bending through a few elements, they agree and the "
                         "difference is only how deep inside them the points lie. Here they do not, "
-                        "so the mesh is too coarse for the stress where it peaks, or the stress "
-                        f"there is singular. {refine}"
+                        "so the mesh is too coarse for the stress where it peaks, the stress there "
+                        "is singular, or two materials meet there and the stress jumps between "
+                        f"them. {refine}"
                     )
                 )
             elif (

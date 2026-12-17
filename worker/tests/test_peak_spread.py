@@ -19,6 +19,10 @@ tests/fixtures/hex-peaks/ holds what CalculiX 2.21 (the worker image's) wrote fo
   ends, 10 MPa inside (the second reading of M21.15). On curved elements CalculiX's C3D20
   extrapolation is a least-squares fit of the element's own 20-term field to its 27 points, not
   the triquadratic field through them, which misses its nodal stresses by 0.15 % of the peak.
+- ``bending-one`` and ``tube``: one element through a wall, where the elements round the peak
+  cannot disagree through it: ``bending``'s bar and load on 2 x 1 x 1 C3D20R, its peak exact and
+  its points nearest the top 21 % of the height below it, and ``tube-full``'s tube on C3D20R, its
+  peak 13.29 MPa, 31.8 % below Lamé's 19.49 MPa (asked for after the second reading).
 
 Each of these, the hex-mixed fixture (C3D20R and C3D10, test_results_hex.py) and the solve
 fixture (two C3D10) also holds results.spread's extrapolation to CalculiX's own: averaging the
@@ -74,7 +78,9 @@ DIGITS = 1e-4
 def peaks_mesh(name: str) -> VolumeMesh:
     if name == "bending":
         return hex_block((2, 2, 1), (0.02, 0.01, 0.01))
-    if name == "tube-full":
+    if name == "bending-one":
+        return hex_block((2, 1, 1), (0.02, 0.01, 0.01))
+    if name in ("tube", "tube-full"):
         return hex_block((1, 6, 1), (1, 1, 1), ring_place(0.04, 0.12, math.pi / 2, 0.01))
     return hex_block((4, 2, 1), (0.04, 0.01, 0.01))
 
@@ -89,7 +95,7 @@ SOLVED = {
     "hex-mixed": (lambda: SimulationSpec.model_validate(hexes.spec()), hex_beside_tet_cube),
     **{
         name: (lambda name=name: peaks_spec(name), lambda name=name: peaks_mesh(name))
-        for name in ("bending", "cantilever", "cantilever-full", "tube-full")
+        for name in ("bending", "bending-one", "cantilever", "cantilever-full", "tube", "tube-full")
     },
 }
 
@@ -114,7 +120,9 @@ def blocks(mesh: VolumeMesh) -> list[tuple[int, int, int, np.ndarray]]:
 # --- The fixtures' decks ---
 
 
-@pytest.mark.parametrize("name", ["bending", "cantilever", "cantilever-full", "tube-full"])
+@pytest.mark.parametrize(
+    "name", ["bending", "bending-one", "cantilever", "cantilever-full", "tube", "tube-full"]
+)
 def test_each_fixture_is_the_deck_this_code_writes(name: str) -> None:
     assert generate_deck(peaks_spec(name), peaks_mesh(name)) == (PEAKS / f"{name}.inp").read_text()
 
@@ -306,6 +314,39 @@ def test_a_thick_tube_one_element_through_its_wall_warns() -> None:
     assert kept is not None
     blind = peak_spread(mesh, stress, peak, kept, points_per_element(spec, mesh))
     assert blind < SPREAD_LIMIT
+
+
+@pytest.mark.parametrize(
+    ("name", "peak", "difference"),
+    [
+        # Exact bending one C3D20R through the height: the peak is right, but the points
+        # nearest the top lie 21 % of the height below it, and nothing beside the element
+        # through the height can show that it follows the stress.
+        ("bending-one", 100e6, 1 / (2 * (5 + 5 / np.sqrt(3)) / 10 - 1) - 1),
+        # The thick tube (ro/ri = 3) one C3D20R through its wall: its peak 31.8 % below Lamé's
+        # 19.49 MPa, the six elements round the bore agreeing there to 0.4 %.
+        ("tube", 13.29e6, 0.296),
+    ],
+)
+def test_one_element_through_a_wall_has_no_spread_and_warns(
+    name: str, peak: float, difference: float
+) -> None:
+    spec, mesh = peaks_spec(name), peaks_mesh(name)
+    _, result = read_results(spec, mesh, PEAKS / f"{name}.frd", PEAKS / f"{name}.dat", "2.21")
+    points = result.integration_points
+    assert points is not None and result.von_mises is not None
+    assert result.von_mises.max.value == pytest.approx(peak, rel=1e-3)
+    assert points.difference == pytest.approx(difference, abs=1e-3)
+    assert points.spread is None and points.warned
+    # Measured, the spread would have silenced both: the elements agree round the peak.
+    fields = read_fields(PEAKS / f"{name}.frd", mesh.node_count)
+    stress = np.asarray(fields.stress).reshape(-1, 6)
+    top = int(np.argmax(von_mises(stress)))
+    _, keep = peak_patch(mesh, top)
+    sets = [f"B{tag}" for tag in mesh.bodies]
+    kept = read_point_extremes(PEAKS / f"{name}.dat", sets, mesh.element_count, keep).kept
+    assert kept is not None
+    assert peak_spread(mesh, stress, top, kept, points_per_element(spec, mesh)) < SPREAD_LIMIT / 5
 
 
 def test_a_peak_on_one_element_through_a_wall_has_no_spread_and_warns_on_the_line() -> None:

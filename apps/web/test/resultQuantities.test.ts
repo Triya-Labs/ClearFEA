@@ -134,7 +134,9 @@ describe("what a contour says about the integration points (SPEC 11.1)", () => {
     expect(pointWarning(coarse)).toMatch(
       /^The largest nodal von Mises stress is 13\.4 % above the largest at the integration points, more than 10 %, and the elements round the peak disagree there by up to 10\.0 %, more than 5 %: /,
     );
-    expect(pointWarning(coarse)).toContain("so the mesh is too coarse for the stress where it peaks, or the stress there is singular");
+    expect(pointWarning(coarse)).toContain(
+      "so the mesh is too coarse for the stress where it peaks, the stress there is singular, or two materials meet there and the stress jumps between them",
+    );
     expect(pointWarning(coarse)).not.toContain("where the nodal value is the better one");
     expect(pointAgreement(coarse)).toBeNull();
     // Past 10 % but the elements agree (exact bending through two 20-node hexahedra): no

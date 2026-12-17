@@ -405,6 +405,7 @@ def test_integration_points_with_the_spread_round_the_peak(  # M21.15, ADR-315
         "there by up to 12.6 %, more than 5 %." in text
     )
     assert "so the mesh is too coarse for the stress where it peaks" in text
+    assert "or two materials meet there and the stress jumps between them" in text
     assert "where the nodal value is the better one" not in text
     # Past the line, but the elements agree: no warning, the reason instead.
     result["integrationPoints"].update(warned=False, spread=0.0004)
