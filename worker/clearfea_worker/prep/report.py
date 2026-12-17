@@ -35,6 +35,7 @@ from ..spec.geometry_schema import (
     SmallFeature,
     SweepReason,
 )
+from .sharp_edges import FOLD_REMEDY, Fold
 
 Row = Mapping[str, Any]
 
@@ -318,14 +319,35 @@ def model_of(report: Row, healing: Healing) -> Model:
     )
 
 
-def _invalid_shape(report: Row, model: Model) -> CheckRow:
+def _folded(found: Sequence[Fold]) -> list[CheckItem]:
+    """One item for each pair of faces of a body that lie on each other (M20.51, ADR-295)."""
+    return [
+        _item(
+            f"Body {fold.body} folds back on itself: {fold.words()}, a part of the body with no "
+            "thickness, which no mesh can fill at any mesh size. " + FOLD_REMEDY,
+            bodies=[fold.body],
+            faces=list(fold.faces),
+            edges=list(fold.edges),
+        )
+        for fold in found
+    ]
+
+
+#: Said on the invalid-shape row when the folds were not read on every body (M20.51).
+FOLDS_NOT_READ = "The reading of folds did not reach every body (its time budget)."
+
+
+def _invalid_shape(
+    report: Row, model: Model, folds: Sequence[Fold] = (), folds_read: bool = True
+) -> CheckRow:
     check = (report.get("kernel") or {}).get("check")
     if check is None:
         return _row(
             "invalid_shape",
-            [],
+            _folded(folds),
             status="partial",
-            note="The kernel's validity check did not run on this import.",
+            note="The kernel's validity check did not run on this import."
+            + ("" if folds_read else " " + FOLDS_NOT_READ),
         )
     items = []
     for entry in check.get("invalid") or []:
@@ -357,6 +379,7 @@ def _invalid_shape(report: Row, model: Model) -> CheckRow:
                 faces=model.face_list([int(f) for f in faces if int(f) > 0]),
             )
         )
+    items.extend(_folded(folds))
     skipped = int(check.get("self_intersection_skipped") or 0)
     note = None
     if skipped:
@@ -365,7 +388,14 @@ def _invalid_shape(report: Row, model: Model) -> CheckRow:
             f"{check.get('bodies')} (its time budget, or more faces than it checks); "
             f"{'it is' if skipped == 1 else 'they are'} not known to be free of it."
         )
-    return _row("invalid_shape", items, status="partial" if skipped else "checked", note=note)
+    if not folds_read:
+        note = f"{note} {FOLDS_NOT_READ}" if note else FOLDS_NOT_READ
+    return _row(
+        "invalid_shape",
+        items,
+        status="partial" if skipped or not folds_read else "checked",
+        note=note,
+    )
 
 
 def left_out(loose_faces: int, bodies_before: int, faces_before: int, faces_after: int) -> int:
@@ -644,19 +674,24 @@ def check_report(
     *,
     own_tags: bool = False,
     edges: Collection[int] | None = None,
+    folds: Sequence[Fold] = (),
+    folds_read: bool = True,
 ) -> CheckReport:
     """The eight checks of SPEC 3.2 for the engine's ``report`` of an import.
 
     ``own_tags``: the report is of a prepared model (M20.3b), which the engine read with every
     index equal to the model's tag, whatever healing did before it was written. ``edges``: the
     tags of the edges the model's topology holds; a short edge it leaves out, one with which the
-    STEP reader closed a gap in a face's boundary (M20.45, ADR-281), is not named.
+    STEP reader closed a gap in a face's boundary (M20.45, ADR-281), is not named. ``folds``:
+    the faces of a body that lie on each other (`sharp_edges.folds`, M20.51, ADR-295), read on
+    the model as loaded, by its own tags, which the invalid-shape row names and blocks on;
+    ``folds_read``: whether that reading reached every body.
     """
     model = model_of(report, healing)
     if own_tags:
         model = Model(bodies=model.bodies, faces=model.faces, same_tags=True)
     rows = [
-        _invalid_shape(report, model),
+        _invalid_shape(report, model, folds, folds_read),
         _open_sheet(report, facts, healing, model),
         _small_edges(report, edges),
         _small_faces(report),
