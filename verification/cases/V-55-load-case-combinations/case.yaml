@@ -110,7 +110,7 @@ checks:
     box: { min: [95, 0, 0], max: [105, 0, 20] }
     reference: { value: 80, unit: MPa }
     tolerance: { coarse: 0.01, full: 0.005 }
-  - name: Bending reversed, clamp pushes the tip load back up
+  - name: Bending reversed, clamp holds the reversed tip load down
     set: reversed
     quantity: reaction.y
     support: clamp

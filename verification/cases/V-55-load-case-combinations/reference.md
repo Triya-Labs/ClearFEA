@@ -56,3 +56,31 @@ The tip deflection is not checked (V-02 explains why a solid's clamp makes it st
 - Stress along the bar and von Mises: 1 percent coarse, 0.5 percent full, as V-02 (Saint-Venant: five depths from the clamp and from the loaded end).
 - Reactions: 0.1 percent at both tiers, as the automatic balance check.
 - Same results: 1e-4 of each field's largest value. Each load case's values are read from CalculiX's result file, which writes five significant digits, so a sum of two carries up to 1e-5 of the largest value, and PaStiX, the solver, does not repeat a solve to the last digit on a larger mesh (8e-6 relative on 73,656 nodes, measured with `worker/spikes/load_case_check`).
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-55 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-55 Cantilever, load cases and combinations
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 4 mm | 2 mm |
+| Nodes | 11323 | 73656 |
+| Elements | 6534 | 47920 |
+| Bending, stress along the bar on top at mid-length; reference 75 MPa | 74.9 MPa (-0.13 %) | 74.989 MPa (-0.02 %) |
+| Tension, stress along the bar on top at mid-length; reference 10 MPa | 9.9999 MPa (0.00 %) | 9.9999 MPa (0.00 %) |
+| Tension, clamp holds the pull; reference -4000 N | -4000 N (0.00 %) | -4000 N (0.00 %) |
+| Both loads, stress along the bar on top at mid-length; reference 85 MPa | 84.9 MPa (-0.12 %) | 84.989 MPa (-0.01 %) |
+| Bending + tension, stress along the bar on top at mid-length; reference 85 MPa | 84.9 MPa (-0.12 %) | 84.989 MPa (-0.01 %) |
+| Bending + tension, stress along the bar underneath at mid-length; reference -65 MPa | -64.899 MPa (-0.16 %) | -64.991 MPa (-0.01 %) |
+| Factored, stress along the bar on top at mid-length; reference 116.25 MPa | 116.11 MPa (-0.12 %) | 116.23 MPa (-0.01 %) |
+| Factored, stress along the bar underneath at mid-length; reference -86.25 MPa | -86.114 MPa (-0.16 %) | -86.238 MPa (-0.01 %) |
+| Factored, clamp holds 1.35 times the tip load; reference 1.35 kN | 1.35 kN (0.00 %) | 1.35 kN (0.00 %) |
+| Factored, clamp holds 1.5 times the pull; reference -6000 N | -6000 N (0.00 %) | -6000 N (0.00 %) |
+| Bending reversed, stress along the bar on top at mid-length; reference -70 MPa | -69.9 MPa (-0.14 %) | -69.989 MPa (-0.02 %) |
+| Bending reversed, von Mises stress underneath at mid-length; reference 80 MPa | 79.899 MPa (-0.13 %) | 79.992 MPa (-0.01 %) |
+| Bending reversed, clamp holds the reversed tip load down; reference -1000 N | -1000 N (0.00 %) | -1000 N (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+4f71dc7-dirty, deckFormat 7, calculix 2.21, gmsh 4.15.2, occt 7.8.1
