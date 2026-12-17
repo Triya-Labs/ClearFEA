@@ -496,3 +496,42 @@ def test_the_job_failure_carries_the_evidence_and_the_client_sends_it(
     )
     with pytest.raises(ApiError):
         client.fail("j1", "user_fault", "mesh_too_large", billable_ms=5)
+
+
+def test_a_fault_in_reading_the_evidence_never_takes_the_failure_s_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The evidence is read after the job has failed, from files and words that may be cut short:
+    a fault in reading it costs the evidence only. The plate over its limit is refused with its
+    own cause and words, and its evidence is what its cause alone says."""
+    monkeypatch.setattr(meshing, "ENGINE_TETS_PER_BODY", 2_800)
+
+    def broken(*args: Any, **kwargs: Any) -> Evidence:
+        raise TypeError("a row cut short")
+
+    monkeypatch.setattr(evidence, "of_engine", broken)
+    failure = refused(imported(tmp_path, plate), tmp_path / "mesh")
+    assert failure.cause == "mesh_too_large"
+    assert "elements" in failure.message
+    assert failure.evidence == Evidence("size", actions=("mesh_size",))
+    monkeypatch.setattr(evidence, "of_cause", broken)
+    again = refused(imported(tmp_path / "again", plate), tmp_path / "again-mesh")
+    assert again.cause == "mesh_too_large" and again.evidence is None
+
+
+def test_evidence_the_worker_s_own_schema_refuses_is_left_out_of_the_completion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A tag the schema refuses (0) costs the evidence, once, never the failure's report."""
+    client = ApiClient("http://127.0.0.1:9", "t", "w1")
+    sent: list[dict[str, Any]] = []
+
+    def post(path: str, body: Any) -> tuple[int, Any]:
+        sent.append(json.loads(body.model_dump_json(by_alias=True, exclude_unset=True)))
+        return 204, None
+
+    monkeypatch.setattr(client, "_post", post)
+    wrong = {"situation": "size", "bodies": [0], "faces": [], "edges": [], "actions": []}
+    client.fail("j1", "user_fault", "mesh_too_large", "too large", billable_ms=5, evidence=wrong)
+    assert len(sent) == 1 and "failureEvidence" not in sent[0]
+    assert sent[0]["failureCause"] == "mesh_too_large"

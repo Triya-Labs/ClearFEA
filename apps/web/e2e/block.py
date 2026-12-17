@@ -10,7 +10,8 @@ Beside it, in the same folder, the same block with a hole of 4 mm diameter throu
 x = 30, y = 10 (``holed-block.step``): E-16's model, whose hole the test defeatures (M20.10i).
 And the block with a second block of 20 x 10 x 10 mm sunk 1 mm into its top, x from 10 to 30,
 y from 5 to 15, z from 9 to 19 (``crossing-blocks.step``): E-17's model, two bodies that cross
-each other deeper than the bond tolerance, which the mesh job refuses and names (M20.9d).
+each other deeper than the bond tolerance, which the mesh job meshes whole and the workbench warns
+about, naming them (M20.9d, ADR-304).
 """
 
 import sys

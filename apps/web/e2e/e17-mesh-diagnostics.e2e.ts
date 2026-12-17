@@ -3,7 +3,9 @@
 // The model is E-01's 40 × 20 × 10 mm block with a block of 20 × 10 × 10 mm sunk 1 mm into its top
 // (e2e/block.py writes it beside E-01's): two bodies of the file that share the space between
 // z = 9 and z = 10 mm, deeper than the bond tolerance of 0.1 mm. Each is meshed whole, as the file
-// has it, so the space they share is counted twice: the mesh's warning in Messages names both
+// has it, and no bond joins them (the import finds none: no face of one lies on a face of the
+// other), so nothing passes between them and the space they share is counted twice in the mass:
+// the mesh's warning in Messages names both
 // bodies under its words and offers what SPEC 4.5's row "bodies crossing each other" says: Show,
 // which selects them in the viewer, Suppress body, which opens with both picked, and Fix
 // interferences, greyed with the reason, since the workbench does not have it yet.
@@ -70,7 +72,7 @@ test("E-17: a mesh of two bodies that cross names them in Messages and offers wh
     const row = crossingRow(page);
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(
-      /Body 1[^,]* and Body 2.* cross each other deeper than the bond tolerance of 0\.1 mm\. Each is meshed whole, so the space they share is counted twice/,
+      /Body 1[^,]* and Body 2.* cross each other deeper than the bond tolerance of 0\.1 mm\. Each is meshed whole and no bond joins them, so no load or heat passes from one to the other, and the space they share is counted twice in the mass/,
     );
     await expect(row).toContainText(/Bodies crossing each other: Body 1[^,]*, Body 2/);
     await expect(row.getByRole("cell").first()).toContainText("Warning");

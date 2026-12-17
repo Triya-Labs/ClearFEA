@@ -5746,3 +5746,53 @@ describe("preparations in the workbench (M20.10b)", () => {
     await waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
   });
 });
+
+describe("what stopped a mesh (SPEC 4.5, M20.9d)", () => {
+  it("stores the selection of what stopped it when the failure arrives with nothing else unsaved", async () => {
+    const { sent, route } = saves();
+    let failed = false;
+    const job = (over: Partial<ProjectJob>): ProjectJob => ({
+      id: "j1",
+      type: "mesh",
+      status: "running",
+      stage: "meshing",
+      label: "bracket.step",
+      geometryId: "g1",
+      simulationId: null,
+      runId: null,
+      meshId: "m1",
+      failureMessage: null,
+      createdAt: "2026-10-27T06:00:00.000Z",
+      finishedAt: null,
+      ...over,
+    });
+    const stopped = job({
+      status: "failed",
+      stage: null,
+      failureMessage: "Body 1 would get about 3,300 elements.",
+      finishedAt: "2026-10-27T06:01:00.000Z",
+      failureEvidence: { situation: "size", bodies: [1], faces: [3, 7], edges: [], actions: ["local_size", "mesh_size"] },
+    });
+    serve(
+      routes([simulation(meshed)], {
+        "PUT /api/simulations/s1/spec": route,
+        "GET /api/simulations/s1/meshes": () => {
+          const was = failed;
+          failed = true;
+          const made = was
+            ? mesh({ status: "failed", problem: "Body 1 would get about 3,300 elements.", nodeCount: null, elementCount: null })
+            : mesh({ status: "meshing", nodeCount: null, elementCount: null });
+          return { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: made }] } };
+        },
+        "GET /api/projects/p1/jobs": () => ({ status: 200, json: { jobs: [failed ? stopped : job({})] } }),
+      }),
+    );
+    render(<App />);
+    expect(await screen.findByRole("button", { name: /^Mesh 1/ })).toBeTruthy();
+    // The job's message pops once the mesh has failed, and its selection is stored with no Enter.
+    await waitFor(() => expect(sent.at(-1)?.selections?.map((s) => [s.name, s.entity, s.tags])).toEqual([["Mesh stopped here", "faces", [3, 7]]]), {
+      timeout: 10_000,
+    });
+    expect(header().queryByText(/Unsaved/)).toBeNull();
+  }, 20_000);
+});

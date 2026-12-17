@@ -6,6 +6,7 @@ generated from packages/spec/schemas/jobs.schema.json.
 """
 
 import json
+import logging
 import shutil
 import time
 import urllib.error
@@ -36,6 +37,8 @@ from .spec.jobs_schema import (
     Metering,
     WorkerSoftware,
 )
+
+log = logging.getLogger(__name__)
 
 __all__ = ["AccessBlocked", "ApiClient", "ApiError", "ClaimedJob", "HeartbeatAction"]
 
@@ -341,10 +344,17 @@ class ApiClient:
             )
 
         try:
-            self._post(f"/jobs/{job_id}/complete", request(True))
+            with_evidence = request(True)
+        except ValidationError as error:
+            # Evidence the worker's own schema refuses costs the evidence only, never the failure.
+            log.warning("Job %s: its failure's evidence left out (%s)", job_id, error)
+            with_evidence, evidence = request(False), None
+        try:
+            self._post(f"/jobs/{job_id}/complete", with_evidence)
         except ApiError as error:
             if evidence is None or error.status != 400:
                 raise
+            log.warning("Job %s: the API refused its failure's evidence (%s)", job_id, error)
             self._post(f"/jobs/{job_id}/complete", request(False))
 
     def stopped(

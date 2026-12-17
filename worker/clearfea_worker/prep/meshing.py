@@ -1305,8 +1305,10 @@ def mesh_preparation(
     except (MeshFailure, importing.PlatformFault) as failure:
         found = getattr(failure, "evidence", None)
         if found is None:
-            found = evidence.of_cause(failure, steps, reference)
-        failure.evidence = None if found is None else evidence.with_step(found, steps)
+            found = evidence.safely(evidence.of_cause, failure, steps, reference)
+        failure.evidence = (
+            None if found is None else evidence.safely(evidence.with_step, found, steps)
+        )
         raise
 
 
@@ -1647,7 +1649,8 @@ def _mesh(
     if not outcome.succeeded:
         failure = _engine_failure(outcome, reference, size_text, job_dir)
         raise evidence.attach(
-            failure, evidence.of_engine(failure, outcome.error, reference, job_dir)
+            failure,
+            evidence.safely(evidence.of_engine, failure, outcome.error, reference, job_dir),
         )
     # The engine's own solver deck is written by its worker and never read (SPEC 4.9): the deck
     # is the deck generator's alone.

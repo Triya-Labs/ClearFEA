@@ -319,9 +319,13 @@ export function crossingBodies(topology: Pick<Topology, "bodies" | "bonds" | "ch
 /**
  * The warning about a mesh of bodies that cross each other (SPEC 4.5's fourth row; M20.9d,
  * ADR-304): each body is meshed whole, as the file has it, so the space two of them share is
- * filled twice and counted twice. Nothing is refused (the maintainer's choice, ADR-304); the
- * message names them, Show selects them and Suppress body opens with them picked. Null when no
- * pair crosses. `length` writes the bond tolerance in the project's unit.
+ * filled twice and counted twice in the mass. Nothing joins two bodies across that space: a bond
+ * is found only between faces that lie on each other (SPEC 7.1), and the deck ties bonds alone,
+ * so a pair joined by no bond at all passes no load and no heat between its bodies, and one with
+ * a bond is joined only where its faces touch. Nothing is refused (the maintainer's choice,
+ * ADR-304); the message names them and says which, Show selects them and Suppress body opens
+ * with them picked. Null when no pair crosses. `length` writes the bond tolerance in the
+ * project's unit.
  */
 export function crossingWarning(
   topology: Pick<Topology, "bodies" | "bonds" | "check" | "bondTolerance">,
@@ -333,10 +337,25 @@ export function crossingWarning(
   if (first === undefined) return null;
   const deeper = topology.bondTolerance === undefined ? "" : ` deeper than the bond tolerance of ${length(topology.bondTolerance)}`;
   const named = (p: [number, number]) => `${bodyLabel(p[0])} and ${bodyLabel(p[1])}`;
+  const bonded = new Set((topology.bonds ?? []).map((b) => [...b.bodies].sort((x, y) => x - y).join(" ")));
+  const unjoined = pairs.filter((p) => !bonded.has(`${p[0]} ${p[1]}`)).length;
+  let meshed: string;
+  if (pairs.length === 1) {
+    meshed =
+      unjoined === 1
+        ? "Each is meshed whole and no bond joins them, so no load or heat passes from one to the other, and the space they share is counted twice in the mass."
+        : "Each is meshed whole and they are bonded only where their faces touch, not across the space they share, which is counted twice in the mass.";
+  } else if (unjoined === pairs.length) {
+    meshed = "Each body is meshed whole and no bond joins the two of a pair, so no load or heat passes between them, and the space two share is counted twice in the mass.";
+  } else if (unjoined === 0) {
+    meshed = "Each body is meshed whole and bonded to the other of its pair only where their faces touch, not across the space they share, which is counted twice in the mass.";
+  } else {
+    meshed = `Each body is meshed whole: no bond joins the two bodies of ${unjoined} of the pairs, so no load or heat passes between them, the others are bonded only where their faces touch, and the space two share is counted twice in the mass.`;
+  }
   const text =
     pairs.length === 1
-      ? `${named(first)} cross each other${deeper}. Each is meshed whole, so the space they share is counted twice, in the mass and the stiffness. Remove the overlap in your CAD system, or suppress one of the two.`
-      : `${pairs.length} pairs of bodies cross each other${deeper}: ${pairs.slice(0, 3).map(named).join("; ")}${pairs.length > 3 ? `; and ${pairs.length - 3} more` : ""}. Each body is meshed whole, so the space two share is counted twice, in the mass and the stiffness. Remove the overlaps in your CAD system, or suppress one body of each pair.`;
+      ? `${named(first)} cross each other${deeper}. ${meshed} Remove the overlap in your CAD system, or suppress one of the two.`
+      : `${pairs.length} pairs of bodies cross each other${deeper}: ${pairs.slice(0, 3).map(named).join("; ")}${pairs.length > 3 ? `; and ${pairs.length - 3} more` : ""}. ${meshed} Remove the overlaps in your CAD system, or suppress one body of each pair.`;
   const bodies = [...new Set(pairs.flat())].sort((a, b) => a - b);
   return { text, evidence: { situation: "crossing", bodies, faces: [], edges: [], actions: ["suppress", "fix_interferences"] } };
 }
