@@ -66,7 +66,7 @@ from .heat import THERMAL_LOADS, HeatFlow, balance_floor, heat_balance, read_hea
 from .integration import PointExtremes, PointValue, read_point_extremes
 from .modal import ModalFields, frequency, read_eigenvalues, read_mode_shapes
 from .safety import safety_factor_field
-from .spread import peak_patch, peak_spread
+from .spread import peak_patch, peak_spread, spans_a_wall
 from .surface import require_readable
 from .table import extremes
 from .totals import BodyTotals, read_body_totals
@@ -183,8 +183,11 @@ def spread_of(
     spec: SimulationSpec, mesh: VolumeMesh, fields: NodalFields, peak: int, extremes: PointExtremes
 ) -> float | None:
     """results.spread round node ``peak`` from the points the reader kept, or None when it kept
-    none (``read_point_extremes`` without ``keep``). DatError when an element the spread needs
-    is missing from the ``.dat`` file or has another number of points than its deck asked for."""
+    none (``read_point_extremes`` without ``keep``) or where a hexahedron at the peak is the only
+    element through a wall the stress changes across (results.spread.spans_a_wall): there the
+    elements cannot disagree in that direction, so the 10 % line alone decides, as before M21.15.
+    DatError when an element the spread needs is missing from the ``.dat`` file or has another
+    number of points than its deck asked for."""
     if extremes.kept is None:
         return None
     counts = points_per_element(spec, mesh)
@@ -199,6 +202,8 @@ def spread_of(
                     f"{int(element) + 1}, not the {counts[tag]} of its type."
                 )
     stress = np.frombuffer(fields.stress, dtype=float).reshape(-1, 6)
+    if spans_a_wall(mesh, stress, peak, SPREAD_LIMIT):
+        return None
     return peak_spread(mesh, stress, peak, extremes.kept, counts)
 
 

@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": "00000000-0000-4000-8000-000000000354",
+  "bodies": [
+    {
+      "tag": 1,
+      "material": "steel"
+    }
+  ],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel",
+      "model": "isotropic_elastic",
+      "youngsModulus": {
+        "value": 200.0,
+        "unit": "GPa"
+      },
+      "poissonsRatio": 0.3
+    }
+  ],
+  "supports": [
+    {
+      "id": "a",
+      "type": "frictionless",
+      "name": "cut 0",
+      "faces": [
+        3
+      ]
+    },
+    {
+      "id": "b",
+      "type": "frictionless",
+      "name": "cut 90",
+      "faces": [
+        4
+      ]
+    },
+    {
+      "id": "c",
+      "type": "frictionless",
+      "name": "base",
+      "faces": [
+        5
+      ]
+    },
+    {
+      "id": "d",
+      "type": "frictionless",
+      "name": "top",
+      "faces": [
+        6
+      ]
+    }
+  ],
+  "loads": [
+    {
+      "id": "p",
+      "type": "pressure",
+      "name": "Inside",
+      "faces": [
+        1
+      ],
+      "magnitude": {
+        "value": 10.0,
+        "unit": "MPa"
+      }
+    }
+  ],
+  "mesh": {
+    "size": {
+      "value": 5.0,
+      "unit": "mm"
+    },
+    "integration": "full"
+  }
+}

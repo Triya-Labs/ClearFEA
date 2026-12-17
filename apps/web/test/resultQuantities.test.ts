@@ -146,7 +146,7 @@ describe("what a contour says about the integration points (SPEC 11.1)", () => {
       "More than 10 % apart, but the elements round the peak agree within 0.0 %",
     ]);
     expect(pointAgreement(bending)).toBe(
-      "The largest nodal von Mises stress is 26.8 % above the largest at the integration points, but the elements round the peak agree there to within 0.0 %: the stress changes evenly through them, as in bending through a few elements, which they follow, and the points lie inside them. The nodal value is the better one.",
+      "The largest nodal von Mises stress is 26.8 % above the largest at the integration points, but the elements round the peak agree there to within 0.0 %: the difference comes from how deep inside the elements the points lie, as in bending through a few elements, and the nodal value is the better of the two. Elements that agree do not show that the mesh is fine enough for the peak: where it matters, refine the mesh there and check that the peak holds.",
     );
     // Within 10 %, or below round-off (not warned, the spread over the line), no note.
     expect(pointAgreement({ ...summary, integrationPoints: { ...points, spread: 0.001 } })).toBeNull();
