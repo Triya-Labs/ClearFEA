@@ -7,6 +7,8 @@ The solve job writes two files for the viewer next to a run's solver output (ARC
 
 Since M3.4 the solve job also writes `nodes.bin` in the same format with `vertexCount` equal to the mesh's node count: vertex v is node v of the run's `mesh.bin` (`volume-mesh.md`), interior nodes included, with the same fields in the same order. It is what a cut plane draws (ADR-053). `GET /api/runs/:id/nodes` serves it whole, and `GET /api/runs/:id/nodes?field=<name>` serves a file in this format holding that one field (the header's `fieldCount` is 1), read from storage by range, so the viewer downloads only the fields it draws. Runs solved before M3.4 have no `nodes.bin` and cannot be cut.
 
+A run of load cases (M21.4, ADR-317) has a result set for each load case and combination (`SolveResult.resultSets`, numbered from 1), each with its own two files in this format beside the one `surface.bin`: set 1's are `fields.bin` and `nodes.bin`, set k's `fields-k.bin` and `nodes-k.bin`. `GET /api/runs/:id/fields?set=k` and `GET /api/runs/:id/nodes?set=k` (with `field=` too) serve them. A combination's fields are worked out from its load cases' and hold no `stressError`.
+
 Writer and reader: `worker/clearfea_worker/results/surface.py`; the viewer's reader is `apps/web/src/viewer/resultFields.ts`. Both are tested against `fixtures/result-fields-three-vertices.bin`.
 
 Version 1, little-endian, no padding:
