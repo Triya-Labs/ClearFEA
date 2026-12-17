@@ -11,6 +11,7 @@ Numbers only: nothing here judges a result against a limit (CLAUDE.md hard rules
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from ..deck.common import DeckError
 from ..deck.coordinates import system_axes
@@ -58,6 +59,9 @@ from ..spec.simulation_schema import (
 )
 from .labels import ANALYSIS_KINDS, LOAD_KINDS, SECTION_TITLES, SOLVER_LABELS, SUPPORT_KINDS
 from .units import ReportUnits, format_number
+
+if TYPE_CHECKING:
+    from .sections import DeckSummary, RunFiles
 
 #: Force and moment components smaller than this share of the run's balance scales print as 0 in
 #: the reaction and balance tables (ADR-079): far below the solver's precision, they are rounding
@@ -130,6 +134,9 @@ class ReportDocument:
     #: What every page header carries: title, document number and revision.
     header: str
     sections: list[Section] = field(default_factory=list)
+    #: What every page footer says of the run: its id and the start of its content hash (SPEC
+    #: 12.4; M21.12, ADR-305).
+    footer: str = ""
 
     def figures(self) -> list[Figure]:
         return [b for s in self.sections for b in s.blocks if isinstance(b, Figure)]
@@ -143,6 +150,9 @@ VARIES_WITH_TEMPERATURE = "Varies with temperature (table below)"
 
 #: The statement printed before the sections; the others close the report.
 OPENING_STATEMENT = "toolPositioning"
+
+#: The unit system of units.json the solver input is written in (SPEC 6.5: SI base units).
+DECK_UNIT_SYSTEM = "si"
 
 
 def report_date(generated_at: str) -> str:
@@ -172,10 +182,17 @@ class _Builder:
         run: RunView,
         topology: Topology | None,
         log: str | None,
+        deck: "DeckSummary | None" = None,
+        files: "RunFiles | None" = None,
     ) -> None:
+        from .sections import RunFiles
+
         self.params = params
         self.run = run
         self.spec = run.spec
+        #: The run's solver input as read for its keywords, and its files as hashed (M21.12).
+        self.deck = deck
+        self.files = files if files is not None else RunFiles()
         if run.result is None:
             raise ValueError("A report is made from a run that has succeeded.")
         self.result: SolveResult = run.result
@@ -300,13 +317,22 @@ class _Builder:
         if any(isinstance(load, LineLoad) for load in self.spec.loads):
             # A line load's force per length (M21.3, ADR-296), listed only where one is set up.
             kinds.insert(kinds.index("moment") + 1, "forcePerLength")
-        blocks.append(Paragraph(f"Every value in this report is in the {self.units.name} system:"))
+        # The deck's unit system beside the report's (SPEC 6.5, 12.2 section 6; M21.12, ADR-305).
+        deck = ReportUnits.of(DECK_UNIT_SYSTEM)
+        blocks.append(
+            Paragraph(
+                f"Every value in this report is in the {self.units.name} system. The solver input "
+                "is written in SI base units (m, kg, s, K and the units made of them: N, Pa, J, "
+                "W), whatever units values were entered or are shown in; ClearFEA converts them "
+                "at the edges through one table of units."
+            )
+        )
         blocks.append(
             Table(
-                "Units used in this report",
-                ["Quantity", "Unit"],
-                [[_KIND_NAMES[k], self.units.unit(k)] for k in kinds],
-                [2, 1],
+                "Units used in this report and in the solver input",
+                ["Quantity", "In this report", "In the solver input"],
+                [[_KIND_NAMES[k], self.units.unit(k), deck.unit(k)] for k in kinds],
+                [2, 1, 1],
             )
         )
         return blocks
@@ -1339,6 +1365,8 @@ class _Builder:
         ]
 
     def build(self) -> list[Section]:
+        from .sections import BUILDERS, LEFT_OUT_WHEN_EMPTY
+
         params = self.params
         opening = [s for s in params.statements if s.id == OPENING_STATEMENT]
         closing = [s for s in params.statements if s.id != OPENING_STATEMENT]
@@ -1357,7 +1385,10 @@ class _Builder:
             "extremes": self.extremes,
             "linearisation": self.linearisation,
             "warnings": self.warnings,
+            # SPEC 12.2's sections 2 to 5, 10, 12, 19 and 20 (M21.12, ADR-305).
+            **{name: (lambda build=build: build(self)) for name, build in BUILDERS.items()},
         }
+        # Printed in the order the options list them (M21.12, ADR-305).
         for name in params.sections:
             if name == "linearisation" and not params.lines and not params.unsent_lines:
                 # A simulation without classification lines has no section 17 tables to print,
@@ -1366,7 +1397,11 @@ class _Builder:
             title = SECTION_TITLES[name]
             if name == "reactions" and self.spec.analysis == "steady_thermal":
                 title = "Heat balance check"
-            sections.append(Section(title, builders[name]()))
+            blocks = builders[name]()
+            if not blocks and name in LEFT_OUT_WHEN_EMPTY:
+                # Scope, codes and conclusion are the author's alone: none written, none printed.
+                continue
+            sections.append(Section(title, blocks))
         if params.notes:
             sections.append(Section("Notes on accuracy", _texts(params.notes)))
         if closing:
@@ -1539,9 +1574,17 @@ def _value(field: object) -> str:
 
 
 def build_report(
-    params: ReportJobParams, topology: Topology | None, log: str | None
+    params: ReportJobParams,
+    topology: Topology | None,
+    log: str | None,
+    deck: "DeckSummary | None" = None,
+    files: "RunFiles | None" = None,
 ) -> ReportDocument:
-    """The report of a succeeded run: its cover and sections, in printing order."""
+    """The report of a succeeded run: its cover and sections, in printing order. `deck` is the
+    run's solver input as read (sections.read_deck) and `files` the run's files as the job hashed
+    them (M21.12); without them the analysis settings and the appendix say they were not read."""
+    from .sections import RunFiles, footer_line
+
     run = RunView.model_validate(params.run)
     if run.status != "succeeded" or run.result is None:
         raise ValueError("A report is made from a run that has succeeded.")
@@ -1572,7 +1615,8 @@ def build_report(
         date=report_date(params.generated_at),
         cover=[line for line in lines if line.value],
         header=header,
-        sections=_Builder(params, run, topology, log).build(),
+        sections=_Builder(params, run, topology, log, deck, files).build(),
+        footer=footer_line(run.id, files if files is not None else RunFiles()),
     )
 
 

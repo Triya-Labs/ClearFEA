@@ -1,20 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Report panel (M7.1, ADR-074): which sections the report prints, the saved views it draws as
-// result plots, the title block, the unit system it prints in (M7.6, ADR-076), and the user's
-// company name and logo. Options are saved per simulation, the company name and logo once per user.
+// The Report panel (M7.1, ADR-074): which sections the report prints and in what order (M21.12,
+// ADR-305), the saved views it draws as result plots, the title block, the author's own text
+// (revisions, scope, assumptions, codes, conclusion; M21.12), the unit system it prints in (M7.6,
+// ADR-076), and the user's company name and logo. Options are saved per simulation, the company name and logo once per user.
 // Below them, the report's figures are drawn for the latest solved run (M7.2). Generating the
 // report comes with M7.3.
 
-import {
-  type ReportBranding,
-  type ReportOptions,
-  type ReportSection,
-  ReportSectionValues,
-  type RunView,
-  type SavedView,
-  type TitleBlock,
-  reportSectionLabels,
-} from "@clearfea/spec";
+import type { ReportBranding, ReportOptions, RunView, SavedView, TitleBlock } from "@clearfea/spec";
 import { useEffect, useId, useRef, useState } from "react";
 import { useOwnSettings } from "../layout/SettingsPanel";
 import { WithHelp } from "./help";
@@ -31,6 +23,7 @@ import type { ApiResult } from "../api/request";
 import { UNIT_SYSTEMS } from "../units/system";
 import { Notes } from "./ItemPanels";
 import { ReportFigures, type ReportSetupLines } from "./ReportFigures";
+import { ReportAuthorFields, ReportSectionList, withoutEmptyCodes } from "./ReportText";
 import type { ItemStatus } from "./spec";
 import { useViews } from "./useViews";
 import { Loading } from "../ui/Loading";
@@ -185,14 +178,6 @@ export function ReportPanel({
     setOutcome(null);
   }
 
-  function toggleSection(section: ReportSection, on: boolean) {
-    if (options === null) return;
-    const chosen = new Set(options.sections);
-    if (on) chosen.add(section);
-    else chosen.delete(section);
-    edit({ ...options, sections: ReportSectionValues.filter((s) => chosen.has(s)) });
-  }
-
   function toggleView(id: string, on: boolean) {
     if (options === null) return;
     const rest = options.views.filter((v) => v !== id);
@@ -203,7 +188,7 @@ export function ReportPanel({
     if (options === null) return;
     setSaving(true);
     const [optionsResult, brandingResult] = await Promise.all([
-      saveReportOptions(simulationId, options),
+      saveReportOptions(simulationId, withoutEmptyCodes(options)),
       companyName === branding.companyName ? Promise.resolve(null) : saveCompanyName(companyName),
     ]);
     setSaving(false);
@@ -237,22 +222,7 @@ export function ReportPanel({
       <h2 className="pane-title">Report</h2>
       <Notes status={status} />
       <WithHelp topic="report" label="Sections">
-      <fieldset className="setup-bodies">
-        <legend>Sections</legend>
-        {ReportSectionValues.map((section) => (
-          <label key={section} className="checkbox">
-            <input
-              type="checkbox"
-              checked={options.sections.includes(section)}
-              onChange={(event) => toggleSection(section, event.target.checked)}
-            />
-            {reportSectionLabels[section]}
-          </label>
-        ))}
-        <span className="field-hint">
-          Sections print in this order. The tool's standing statements, versions and verification link are always printed.
-        </span>
-      </fieldset>
+        <ReportSectionList sections={options.sections} onChange={(sections) => edit({ ...options, sections })} />
       </WithHelp>
       <WithHelp topic="report" label="Saved views for the result plots">
       <fieldset className="setup-bodies" disabled={!resultsOn}>
@@ -299,6 +269,9 @@ export function ReportPanel({
           />
         ))}
       </fieldset>
+      </WithHelp>
+      <WithHelp topic="report" label="Report text">
+        <ReportAuthorFields options={options} onChange={(authorText) => edit({ ...options, authorText })} />
       </WithHelp>
       <WithHelp topic="units" label="Units">
         <ReportUnitsField value={options.unitSystem} onChange={(unitSystem) => edit({ ...options, unitSystem })} />

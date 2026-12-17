@@ -46,17 +46,26 @@ LOAD_KINDS: dict[str, str] = {
     "heat_generation": "Heat generation",
 }
 
-#: Section headings, as reportSectionLabels names them, without the options' explanations.
+#: Section headings, as reportSectionLabels names them, without the options' explanations, in
+#: SPEC 12.2's order (M21.12, ADR-305).
 SECTION_TITLES: dict[str, str] = {
     "project": "Project and revision",
+    "revisions": "Revisions and sign-off",
+    "scope": "Scope and objective",
+    "assumptions": "Assumptions",
+    "codes": "Codes and standards referenced",
     "geometry": "Geometry and units",
     "materials": "Materials",
     "mesh": "Mesh statistics",
+    "connections": "Connections",
     "loadsSupports": "Loads and supports",
+    "analysisSettings": "Analysis settings",
     "solver": "Solver settings and versions",
-    "results": "Result plots",
+    "warnings": "Run warnings",
     "reactions": "Reaction and balance check",
     "extremes": "Minimum and maximum tables",
+    "results": "Result plots",
     "linearisation": "Linearisation tables",
-    "warnings": "Run warnings",
+    "conclusion": "Conclusion",
+    "appendix": "Appendix",
 }

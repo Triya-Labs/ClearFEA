@@ -4,7 +4,8 @@
 A4 portrait in one column, so the PDF of M7.4 can follow it page for page: a cover with the logo,
 company name, title and title block; then numbered sections with numbered tables and figures; the
 title, document number and revision in every page header after the cover and "Page n of N" in
-every footer. Only python-docx's own default template is used, with Arial text.
+every footer, with the run's id and the start of its content hash under it (M21.12). Only
+python-docx's own default template is used, with Arial text.
 """
 
 from datetime import datetime
@@ -184,6 +185,14 @@ def _header_footer(section, document: ReportDocument) -> None:
     footer.add_run(" of ").font.size = Pt(8)
     _field(footer, "NUMPAGES")
     _rule(footer, "top")
+    if document.footer:
+        # The run's id and the start of its content hash on every page (SPEC 12.4; M21.12,
+        # ADR-305), so a printed page can be matched to the stored run.
+        run_line = section.footer.add_paragraph()
+        run_line.paragraph_format.space_before = Pt(2)
+        stamp = run_line.add_run(document.footer)
+        stamp.font.size = Pt(7)
+        stamp.font.color.rgb = DARK
 
 
 def _field(paragraph: DocxParagraph, code: str) -> None:
