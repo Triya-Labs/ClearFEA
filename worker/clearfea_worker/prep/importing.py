@@ -38,6 +38,7 @@ from ..units import to_si
 from . import allow, child
 from .finish import CLEARFEA_INPUT
 from .recipe import first_recipe
+from .references import FACETED_CAUSE
 from .report import NO_HEALING, options_on
 
 #: The engine's geometry worker, started as `python -m` in a child process (SPEC 4.9 item 1).
@@ -286,10 +287,15 @@ def file_at_fault(
     no solid, once ClearFEA's own child has looked at the file (M20.44, ADR-277): the file's
     fault where a reference in what its bodies are made of or placed by is of the wrong kind,
     which can end the engine's process, stop it with Gmsh's words, or leave a single body's file
-    with surfaces alone; else ``fault`` as it was. A failure of that child keeps ``fault``."""
+    with surfaces alone; and where faces of the file are triangles only, with no surface (a
+    tessellated body, M20.57), on which the hand-over to Gmsh stops; else ``fault`` as it was. A
+    failure of that child keeps ``fault``."""
     outcome = child.run(REFERENCES, job_dir, on_event=on_event, stopped=stopped)
-    if outcome.succeeded and outcome.result is not None and outcome.result.get("found"):
-        return ImportFailure("step_unreadable", str(outcome.result["words"]))
+    if outcome.succeeded and outcome.result is not None:
+        if outcome.result.get("found"):
+            return ImportFailure("step_unreadable", str(outcome.result["words"]))
+        if outcome.result.get("faceted"):
+            return ImportFailure(FACETED_CAUSE, str(outcome.result["facetedWords"]))
     return fault
 
 

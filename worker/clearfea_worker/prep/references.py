@@ -18,6 +18,14 @@ topological entity that a solid of the file is made of, or that places a body
 (`step_entities.parts_of_bodies`), and only where it says a reference is of the wrong kind
 (not, say, that a name is not a quoted string).
 
+A file can also hold a part as triangles only (M20.57): STEP AP242 lets a file give a body as a
+tessellated solid, faces that are meshes of triangles with no surface under them. OpenCASCADE
+reads such a body, but Gmsh's OpenCASCADE gives it neither volume nor area, so the engine's
+hand-over stopped on it as a mismatch, a fault of ClearFEA's. Where the engine's child fails on
+a file and no reference is of the wrong kind, this child reads the file's shapes and counts the
+faces without a surface (`surfaceless`); a file with one is refused with what to do
+(`faceted_words`).
+
 Loads OpenCASCADE through OCP: run in ClearFEA's own children only, never in the worker's
 process. An import runs it in its finish (`finish.py`), before the hand-over check, and, when
 the engine's own child fails on a file, in a child of its own (``python -P -m`` this module),
@@ -161,17 +169,73 @@ def wrong_kinds(path: Path, reader: Any = None, text: str | None = None) -> list
     return wrong
 
 
+def surfaceless(reader: Any) -> tuple[int, int]:
+    """How many faces of the shapes a loaded ``reader`` (an STEPControl_Reader after ReadFile)
+    translates have no surface, only triangles (a tessellated body, M20.57), and how many faces
+    it translates in all."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    reader.TransferRoots()
+    faces = bare = 0
+    explorer = TopExp_Explorer(reader.OneShape(), TopAbs_FACE)
+    while explorer.More():
+        faces += 1
+        if not BRep_Tool.IsGeometric_s(TopoDS.Face(explorer.Current())):
+            bare += 1
+        explorer.Next()
+    return bare, faces
+
+
+#: The cause of the refusal of a file whose bodies are triangles only (M20.57).
+FACETED_CAUSE = "faceted_body"
+
+
+def faceted_words(bare: int, faces: int) -> str:
+    """The refusal of a file in which ``bare`` of its ``faces`` faces are triangles only."""
+    every = bare == faces and faces > 1
+    which = (
+        f"All {faces:,} faces in the file are"
+        if every
+        else f"{bare:,} of the {faces:,} faces in the file {'is' if bare == 1 else 'are'}"
+    )
+    return (
+        f"{which} given as triangles only, with no exact surface: the file holds "
+        f"{'the part' if every else 'part of the model'} as a tessellated (faceted) model, as "
+        "STEP AP242 allows. ClearFEA needs the exact geometry of a part to mesh it and to place "
+        "supports and loads on its faces, so it cannot import this file. Export the part again "
+        "from your CAD system as STEP with its exact geometry (solid bodies), with tessellated or "
+        "faceted output turned off."
+    )
+
+
 def main(argv: list[str]) -> int:
     """The child an import runs when the engine's own child failed on its file: the file the
-    engine was given (its ``input.json``), and the words of a refusal if it is at fault."""
+    engine was given (its ``input.json``), and the words of a refusal if it is at fault: a
+    reference of the wrong kind (``found``, ``words``) or faces of triangles only (``faceted``,
+    ``facetedWords``)."""
     job_dir = Path(argv[1])
     try:
+        from OCP.IFSelect import IFSelect_RetDone
+        from OCP.STEPControl import STEPControl_Reader
+
         source = Path(json.loads((job_dir / "input.json").read_text())["source_path"])
-        found = wrong_kinds(source)
+        reader = STEPControl_Reader()
+        loaded = reader.ReadFile(str(source)) == IFSelect_RetDone
+        found = wrong_kinds(source, reader) if loaded else []
+        bare, faces = surfaceless(reader) if loaded and not found else (0, 0)
     except Exception as error:  # reported to the parent, which keeps the engine's own failure
         emit("error", error=f"{type(error).__name__}: {error}", traceback=traceback.format_exc())
         return 2
-    emit("result", found=len(found), words=wrong_kind_words(found) if found else "")
+    emit(
+        "result",
+        found=len(found),
+        words=wrong_kind_words(found) if found else "",
+        faceted=bare,
+        facetedWords=faceted_words(bare, faces) if bare else "",
+    )
     return 0
 
 
