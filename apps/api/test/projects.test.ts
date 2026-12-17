@@ -61,7 +61,8 @@ describe("the user's project", () => {
     const users = await env.DB.prepare("SELECT id FROM users WHERE login = 'alice'").first<{ id: string }>();
     const userId = users?.id ?? "";
     const [a, b] = await Promise.all([userProject(env.DB, userId), userProject(env.DB, userId)]);
-    expect(a.id).toBe(b.id);
+    expect(a?.id).toBeDefined();
+    expect(a?.id).toBe(b?.id);
   });
 
   it("keeps the unit system the user chooses, for that user only", async () => {

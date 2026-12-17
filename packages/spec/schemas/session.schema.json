@@ -32,6 +32,19 @@
         "standingMessage": {
           "type": "string",
           "description": "What a waiting or suspended account is told, in the server's words. Absent for an active account."
+        },
+        "deletion": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["deleteAfter", "requestedBy"],
+          "description": "Present only while the account is set to be deleted (SPEC 14.5; M24.14, ADR-302), so that the workbench says so under its title bar from the first page it opens, with the date and who asked, and the way to cancel. The profile's AccountDeletion (profile.schema.json) is the same deletion, with when it was asked for.",
+          "properties": {
+            "deleteAfter": { "type": "string", "description": "When the grace period of 30 days ends; the first daily sweep after it deletes the account." },
+            "requestedBy": {
+              "enum": ["user", "admin"],
+              "description": "Who asked: the user, from their Profile page, or an admin of the server, from the dashboard's Users tab, in the user's place (M24.13, ADR-299)."
+            }
+          }
         }
       }
     },

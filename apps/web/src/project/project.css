@@ -6,14 +6,19 @@
 .project-shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 48px minmax(0, 1fr) 28px;
+  grid-template-rows: 48px auto minmax(0, 1fr) 28px;
   grid-template-areas:
     "header"
+    "notice"
     "main"
     "status";
   height: 100vh;
   min-width: 1024px;
   min-height: 600px;
+}
+
+.project-shell > .sheet-page {
+  grid-row: main;
 }
 
 .project-main {

@@ -99,7 +99,9 @@ beforeEach(async () => {
 
 /** A ready geometry of alice's, imported at scaling 0.5, with its topology.json stored. */
 async function geometryRow(): Promise<string> {
-  const { id: projectId } = await userProject(env.DB, aliceId);
+  const made = await userProject(env.DB, aliceId);
+  if (made === null) throw new Error("The user's project was not made.");
+  const projectId = made.id;
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, status, detected_unit, reading_factor,

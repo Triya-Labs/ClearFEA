@@ -27,6 +27,25 @@ class LoginRequest(BaseModel):
     password: Annotated[str, Field(max_length=200, min_length=1)]
 
 
+class Deletion(BaseModel):
+    """
+    Present only while the account is set to be deleted (SPEC 14.5; M24.14, ADR-302), so that the workbench says so under its title bar from the first page it opens, with the date and who asked, and the way to cancel. The profile's AccountDeletion (profile.schema.json) is the same deletion, with when it was asked for.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    delete_after: Annotated[str, Field(alias="deleteAfter")]
+    """
+    When the grace period of 30 days ends; the first daily sweep after it deletes the account.
+    """
+    requested_by: Annotated[Literal["user", "admin"], Field(alias="requestedBy")]
+    """
+    Who asked: the user, from their Profile page, or an admin of the server, from the dashboard's Users tab, in the user's place (M24.13, ADR-299).
+    """
+
+
 class SessionUser(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -46,6 +65,10 @@ class SessionUser(BaseModel):
     standing_message: Annotated[str | None, Field(alias="standingMessage")] = None
     """
     What a waiting or suspended account is told, in the server's words. Absent for an active account.
+    """
+    deletion: Deletion | None = None
+    """
+    Present only while the account is set to be deleted (SPEC 14.5; M24.14, ADR-302), so that the workbench says so under its title bar from the first page it opens, with the date and who asked, and the way to cancel. The profile's AccountDeletion (profile.schema.json) is the same deletion, with when it was asked for.
     """
 
 
