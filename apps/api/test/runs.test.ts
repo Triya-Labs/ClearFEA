@@ -968,7 +968,7 @@ describe("a run of load cases (M21.4, ADR-317)", () => {
     if (!view.ok) throw new Error(view.errors.join(" "));
     const spec = view.value.simulation.spec;
     const [pressure] = spec.loads;
-    if (pressure === undefined) throw new Error("The fixture has no load.");
+    if (pressure?.type !== "pressure") throw new Error("The fixture's first load is not a pressure.");
     const edited: SimulationSpec = {
       ...spec,
       loads: [pressure, { ...pressure, id: "pressure-2", name: "Pressure 2", faces: [2] }],
