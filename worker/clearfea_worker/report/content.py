@@ -147,6 +147,10 @@ class ReportDocument:
 #: How many distinct solver warnings the report lists; the rest are counted.
 MAX_WARNINGS = 50
 
+#: The most modes a modal run solves: the schema's maximum of SimulationSpec.modes, MAX_MODES of
+#: packages/spec/src/estimator.ts (the rigid-mode words' fixture holds the two equal).
+MOST_MODES = 100
+
 NOT_ENTERED = "(not entered)"
 VARIES_WITH_TEMPERATURE = "Varies with temperature (table below)"
 
@@ -1589,11 +1593,17 @@ def rigid_modes_words(expected: int, found: int | None) -> str:
         if expected == 0
         else f"the supports leave {expected} free"
     )
-    near = "at or near zero (each under a thousandth of the next mode's frequency)"
     if found is None:
+        # A run solves at most MOST_MODES modes: where the supports leave that many free, no
+        # more can be asked for.
+        ask = (
+            "Ask for more modes to compare them."
+            if expected < MOST_MODES
+            else f"A run solves at most {MOST_MODES} modes, so they cannot be compared."
+        )
         return (
             f"Rigid-body modes: {free}, and no more modes than that were solved, so no elastic "
-            "mode above them shows where they end. Ask for more modes to compare them."
+            f"mode above them shows where they end. {ask}"
         )
     if found == expected:
         if expected == 0:
@@ -1604,15 +1614,20 @@ def rigid_modes_words(expected: int, found: int | None) -> str:
         )
     if found > expected:
         return (
-            f"Rigid-body modes: {modes(found)} found {near}, where {free}. A part of the model "
-            f"moves without deforming in {modes(found - expected)} more than the supports "
-            "explain: look for a body no support or bond holds, or bodies joined only along a "
-            "line or at a point."
+            f"Rigid-body modes: {modes(found)} found at or near zero (each under a thousandth of "
+            f"the next mode's frequency), where {free}. A part of the model moves without "
+            f"deforming in {modes(found - expected)} more than the supports explain: look for a "
+            "body no support or bond holds, bodies joined only along a line or at a point, or an "
+            "elastic support too soft to hold it."
         )
+    lowest = (
+        "the lowest mode is not under a tenth of mode 2's frequency"
+        if expected == 1
+        else f"the lowest {expected} are not all under a tenth of mode {expected + 1}'s frequency"
+    )
     return (
-        f"Rigid-body modes: {modes(found)} found {near}, where {free}. "
-        f"{modes(expected - found)} the supports leave free came out above that: compare the "
-        "lowest mode shapes with the supports and bonds."
+        f"Rigid-body modes: {modes(found)} found at or near zero, where {free}, but {lowest}. "
+        "Compare the lowest mode shapes with the supports and bonds."
     )
 
 

@@ -15,6 +15,7 @@
 // pitfall it guards against (a density typed in kg/m³ that was meant in t/mm³).
 
 import type { IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec } from "./generated/simulation";
+import { MAX_MODES } from "./estimator";
 import type { HeldCheck } from "./heldMotions";
 import { bodyLabels, hasBodyLoad, isModal, loadsTaken, propertyTable, solvesStress, solvesTemperature, staticTemperatures, supportKinds, temperaturesByFormula, usesTable } from "./simulation";
 import { unitsTable } from "./units";
@@ -660,10 +661,11 @@ export function rigidModesWords(rigid: { expected: number; found?: number }): { 
   const { expected, found } = rigid;
   const modes = (n: number) => (n === 1 ? "1 mode" : `${n} modes`);
   const free = expected === 0 ? "the supports leave no motion free" : `the supports leave ${expected} free`;
-  const near = "at or near zero (each under a thousandth of the next mode's frequency)";
   if (found === undefined) {
+    // A run solves at most MAX_MODES modes: where the supports leave that many free, no more can be asked for.
+    const ask = expected < MAX_MODES ? "Ask for more modes to compare them." : `A run solves at most ${MAX_MODES} modes, so they cannot be compared.`;
     return {
-      text: `Rigid-body modes: ${free}, and no more modes than that were solved, so no elastic mode above them shows where they end. Ask for more modes to compare them.`,
+      text: `Rigid-body modes: ${free}, and no more modes than that were solved, so no elastic mode above them shows where they end. ${ask}`,
       differs: false,
     };
   }
@@ -676,15 +678,15 @@ export function rigidModesWords(rigid: { expected: number; found?: number }): { 
   if (found > expected) {
     return {
       text:
-        `Rigid-body modes: ${modes(found)} found ${near}, where ${free}. A part of the model moves without deforming in ${modes(found - expected)} more than the supports explain: ` +
-        "look for a body no support or bond holds, or bodies joined only along a line or at a point.",
+        `Rigid-body modes: ${modes(found)} found at or near zero (each under a thousandth of the next mode's frequency), where ${free}. ` +
+        `A part of the model moves without deforming in ${modes(found - expected)} more than the supports explain: ` +
+        "look for a body no support or bond holds, bodies joined only along a line or at a point, or an elastic support too soft to hold it.",
       differs: true,
     };
   }
+  const lowest = expected === 1 ? "the lowest mode is not under a tenth of mode 2's frequency" : `the lowest ${expected} are not all under a tenth of mode ${expected + 1}'s frequency`;
   return {
-    text:
-      `Rigid-body modes: ${modes(found)} found ${near}, where ${free}. ` +
-      `${modes(expected - found)} the supports leave free came out above that: compare the lowest mode shapes with the supports and bonds.`,
+    text: `Rigid-body modes: ${modes(found)} found at or near zero, where ${free}, but ${lowest}. Compare the lowest mode shapes with the supports and bonds.`,
     differs: true,
   };
 }

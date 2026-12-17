@@ -1041,7 +1041,7 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     parts.ties = tie_list
     if modal:
         groups = body_groups(mesh, tie_list)
-        parts.rigid_modes = rigid_body_modes(mesh, held, held_springs, groups, fitted)
+        parts.rigid_modes = rigid_body_modes(mesh, held, held_springs, groups)
     out = parts.sets
     support_sets = support_set_names(spec)
     fixed_nodes: set[int] = set()

@@ -3,10 +3,13 @@
 leave, as the deck generator counts them on the mesh, and how many of the modes solved are at or
 near zero."""
 
+import math
+
 import pytest
 
 from clearfea_worker.deck import generate_deck
-from clearfea_worker.results.modal import RIGID_SHARE, rigid_modes_found
+from clearfea_worker.deck.constraints import Hold, free_motions, rigid_body_modes
+from clearfea_worker.results.modal import EXPECTED_SHARE, RIGID_SHARE, rigid_modes_found
 from clearfea_worker.spec.simulation_schema import SimulationSpec
 
 from .deck_meshes import bonded_tets, two_tets
@@ -53,3 +56,31 @@ def test_the_gap_is_a_thousandth() -> None:
     assert RIGID_SHARE == pytest.approx(1e-3)
     assert rigid_modes_found([0.99e-3, 1.0], 0) == 1
     assert rigid_modes_found([1.01e-3, 1.0], 0) == 0
+
+
+def test_the_count_is_of_the_free_motions_not_of_their_names() -> None:
+    # Held only across a plane at 45 degrees (a frictionless support on a tilted face): free to
+    # slide two ways in the plane and to turn about its normal. free_motions names the slide
+    # along z and puts the other two in one phrase; the count is three.
+    mesh = two_tets(order=2)
+    n = (math.sqrt(0.5), math.sqrt(0.5), 0.0)
+    held = {node: Hold((n,), (0.0,), False) for node in range(len(mesh.positions) // 3)}
+    assert free_motions(mesh, held) == ["slide along z", "move in 2 other ways"]
+    assert rigid_body_modes(mesh, held) == 3
+
+
+def test_a_slender_part_s_rigid_body_modes_are_found() -> None:
+    # Measured: a free steel strip 2500 x 30 x 3 mm (second-order tetrahedra of 3 mm, SPOOLES).
+    # Its rounding reaches 1.1 % of its first bending, so the thousandth alone finds none.
+    strip = [-0.0278, -0.0133, -0.00468, 0.00408, 0.00441, 0.00447, 2.49, 6.87, 13.5, 22.2]
+    assert rigid_modes_found(strip, 0) == 0
+    assert rigid_modes_found(strip, 6) == 6
+    assert EXPECTED_SHARE == pytest.approx(0.1)
+    # A tube on soft elastic supports, held all round as the generator counts it: its six
+    # modes on the springs are elastic, a few hundred times below the tube's own.
+    springs = [0.00277, 1.34, 74.5, 74.5, 104.0, 104.0, 2.44e4, 2.44e4, 2.62e4]
+    assert rigid_modes_found(springs, 0) == 0
+    # More found than expected still needs the thousandth.
+    assert rigid_modes_found([1e-3, 2e-3, 1e-3, 3e-3, 2e-3, 1e-3, 4e-3, 5.0, 9.0], 6) == 7
+    # Fewer, where the expected count's modes are not well below the next.
+    assert rigid_modes_found([1e-4, 2e-4, 3e-4, 4e-4, 5e-4, 0.8, 5.0], 6) == 5
