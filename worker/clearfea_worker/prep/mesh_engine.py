@@ -259,7 +259,7 @@ def edges_read(load: Any, edges: set[int]) -> Any:
         whole = "" if reading.complete else ", not every body (its time budget)"
         emit("log", level="info", text=f"Folds read in {seconds:.1f} s{whole}")
         if folded := sharp_edges.folds(reading.edges, edges):
-            raise FoldedFaces(sharp_edges.refusal(folded))
+            raise FoldedFaces(sharp_edges.refusal(folded, len(gmsh.model.getEntities(3))))
         return notes
 
     return load_and_read
