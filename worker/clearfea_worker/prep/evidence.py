@@ -410,7 +410,9 @@ def place(
 
 def folded(text: str, reference: Topology) -> Evidence:
     """The bodies, faces and edges a fold's refusal names (M20.51, ADR-295): no mesh size fills
-    them; with other bodies in the model, Suppress body leaves the folded ones out."""
+    them; with other bodies in the model, Suppress body leaves the folded ones out, where the
+    refusal's words say so (they name three folds at most, and leave Suppress body out when every
+    body folds, a body named or not)."""
     bodies: set[int] = set()
     faces: set[int] = set()
     edges: set[int] = set()
@@ -424,7 +426,7 @@ def folded(text: str, reference: Topology) -> Evidence:
         tuple(sorted(bodies)),
         tuple(sorted(faces)),
         tuple(sorted(edges)),
-        actions=(SUPPRESS,) if bodies and others else (),
+        actions=(SUPPRESS,) if bodies and others and "Suppress body" in text else (),
     )
 
 

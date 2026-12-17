@@ -259,6 +259,13 @@ def test_a_body_whose_faces_lie_on_each_other_names_them(two_bodies: tuple[Path,
     assert evidence.folded(sharp_edges.refusal(folds, 1), alone) == one
     single = sharp_edges.refusal([sharp_edges.Fold(body=1, faces=(3, 4), edges=(9,))], 1)
     assert evidence.folded(single, alone) == Evidence("folded", (1,), (3, 4), (9,))
+    # Four folds, the fourth in body 2: the words name three, all in body 1, and since every body
+    # folds they offer no Suppress body, so neither does the evidence.
+    many = [sharp_edges.Fold(body=1, faces=(n, n + 1), edges=()) for n in (3, 5, 7)]
+    many.append(sharp_edges.Fold(body=2, faces=(11, 12), edges=()))
+    words = sharp_edges.refusal(many, len(topology.bodies))
+    assert "Suppress body" not in words
+    assert evidence.folded(words, topology) == Evidence("folded", (1,), (3, 4, 5, 6, 7, 8), ())
 
 
 def test_a_cone_s_sharp_tip_names_its_face(two_bodies: tuple[Path, Topology]) -> None:
