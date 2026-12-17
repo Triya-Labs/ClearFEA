@@ -272,6 +272,7 @@ export {
   MODULUS_RANGE,
   MODULUS_SHARE,
   millimetres,
+  rigidModesWords,
   type RunCheck,
   runChecks,
   sanityChecks,

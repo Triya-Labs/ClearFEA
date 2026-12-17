@@ -1161,6 +1161,8 @@ class _Builder:
                 ),
                 Paragraph(
                     "Bodies that no support holds have rigid-body modes at or near zero frequency."
+                    if r.rigid_modes is None
+                    else rigid_modes_words(r.rigid_modes.expected, r.rigid_modes.found)
                 ),
             ]
         rows: list[list[str]] = []
@@ -1572,6 +1574,46 @@ REPAIR_OPERATORS = {
     "patch_remesh": "Re-mesh the patch, surface held",
     "finer_remesh": "Re-mesh with a finer local size",
 }
+
+
+def rigid_modes_words(expected: int, found: int | None) -> str:
+    """What a modal run's rigid-body modes say (SPEC 2.2.2, 11.1; M21.8, ADR-310): the count the
+    supports leave free against the modes found at or near zero, in the words the Run panel shows
+    (packages/spec/src/runWarnings.ts, ``rigidModesWords``). Numbers only."""
+
+    def modes(n: int) -> str:
+        return "1 mode" if n == 1 else f"{n} modes"
+
+    free = (
+        "the supports leave no motion free"
+        if expected == 0
+        else f"the supports leave {expected} free"
+    )
+    near = "at or near zero (each under a thousandth of the next mode's frequency)"
+    if found is None:
+        return (
+            f"Rigid-body modes: {free}, and no more modes than that were solved, so no elastic "
+            "mode above them shows where they end. Ask for more modes to compare them."
+        )
+    if found == expected:
+        if expected == 0:
+            return "Rigid-body modes: none found, and the supports leave no motion free."
+        return (
+            f"Rigid-body modes: {modes(found)} found at or near zero, the {expected} the "
+            "supports leave free."
+        )
+    if found > expected:
+        return (
+            f"Rigid-body modes: {modes(found)} found {near}, where {free}. A part of the model "
+            f"moves without deforming in {modes(found - expected)} more than the supports "
+            "explain: look for a body no support or bond holds, or bodies joined only along a "
+            "line or at a point."
+        )
+    return (
+        f"Rigid-body modes: {modes(found)} found {near}, where {free}. "
+        f"{modes(expected - found)} the supports leave free came out above that: compare the "
+        "lowest mode shapes with the supports and bonds."
+    )
 
 
 def repair_summary(repair: MeshRepairRecord) -> str:

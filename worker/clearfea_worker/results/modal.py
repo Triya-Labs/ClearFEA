@@ -60,6 +60,30 @@ def frequency(eigenvalue: float) -> float:
     return math.copysign(math.sqrt(abs(eigenvalue)), eigenvalue) / (2.0 * math.pi)
 
 
+#: A mode is counted as a rigid-body mode where it, and every mode below it, is under this
+#: share of the next mode's frequency (V-22 holds its six to the same share of its first elastic
+#: mode). Rounding puts a rigid-body mode some seven orders of magnitude below the first elastic
+#: one; two elastic modes in a row are never a thousand times apart.
+RIGID_SHARE = 1e-3
+
+
+def rigid_modes_found(frequencies: list[float], expected: int) -> int | None:
+    """How many of the modes solved are rigid-body modes (SPEC 2.2.2; M21.8, ADR-310): the
+    largest count k such that the k lowest are all under RIGID_SHARE of mode k + 1's frequency,
+    0 where there is none. None where no more modes were solved than ``expected`` rigid-body
+    modes, with no elastic mode above them to measure them by."""
+    if len(frequencies) <= expected:
+        return None
+    sizes = [abs(f) for f in frequencies]
+    found = 0
+    lowest_so_far = 0.0
+    for k in range(1, len(sizes)):
+        lowest_so_far = max(lowest_so_far, sizes[k - 1])
+        if lowest_so_far <= RIGID_SHARE * sizes[k]:
+            found = k
+    return found
+
+
 def read_eigenvalues(path: Path) -> list[float]:
     """The eigenvalues (rad²/s²) of the last frequency step in the file, mode 1 first."""
     lines = path.read_text(encoding="ascii", errors="replace").splitlines()

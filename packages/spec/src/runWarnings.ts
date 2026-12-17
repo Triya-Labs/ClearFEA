@@ -649,3 +649,42 @@ export function acknowledgedWords(checks: readonly RunCheck[]): string[] {
   return checks.filter((c) => c.severity === "warning").map((c) => c.message);
 }
 
+
+/**
+ * What a modal run's rigid-body modes say (SPEC 2.2.2, 11.1; M21.8, ADR-310): the count the
+ * supports leave free against the modes found at or near zero, and whether they differ (shown as
+ * a Warning on the run). The report prints the same words (worker/clearfea_worker/report/content.py,
+ * `rigid_modes_words`). Numbers only.
+ */
+export function rigidModesWords(rigid: { expected: number; found?: number }): { text: string; differs: boolean } {
+  const { expected, found } = rigid;
+  const modes = (n: number) => (n === 1 ? "1 mode" : `${n} modes`);
+  const free = expected === 0 ? "the supports leave no motion free" : `the supports leave ${expected} free`;
+  const near = "at or near zero (each under a thousandth of the next mode's frequency)";
+  if (found === undefined) {
+    return {
+      text: `Rigid-body modes: ${free}, and no more modes than that were solved, so no elastic mode above them shows where they end. Ask for more modes to compare them.`,
+      differs: false,
+    };
+  }
+  if (found === expected) {
+    return {
+      text: expected === 0 ? "Rigid-body modes: none found, and the supports leave no motion free." : `Rigid-body modes: ${modes(found)} found at or near zero, the ${expected} the supports leave free.`,
+      differs: false,
+    };
+  }
+  if (found > expected) {
+    return {
+      text:
+        `Rigid-body modes: ${modes(found)} found ${near}, where ${free}. A part of the model moves without deforming in ${modes(found - expected)} more than the supports explain: ` +
+        "look for a body no support or bond holds, or bodies joined only along a line or at a point.",
+      differs: true,
+    };
+  }
+  return {
+    text:
+      `Rigid-body modes: ${modes(found)} found ${near}, where ${free}. ` +
+      `${modes(expected - found)} the supports leave free came out above that: compare the lowest mode shapes with the supports and bonds.`,
+    differs: true,
+  };
+}

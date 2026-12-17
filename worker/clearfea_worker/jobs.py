@@ -653,8 +653,9 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     from .meshing.volume import UnsupportedElements, read_volume_mesh
     from .report.labels import SOLVER_LABELS
     from .results import DatError, FrdError, read_results, write_viewer_files
+    from .results.modal import rigid_modes_found
     from .solver import run_calculix
-    from .spec.simulation_schema import SolveParams
+    from .spec.simulation_schema import RigidModes, SolveParams
     from .versions import calculix_version
 
     try:
@@ -673,8 +674,9 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.check_stopped()
     context.set_stage("writing input")
     tied: list[Tie] = []
+    rigid: list[int] = []
     try:
-        deck_text = generate_deck(params.spec, mesh, ties_out=tied)
+        deck_text = generate_deck(params.spec, mesh, ties_out=tied, rigid_out=rigid)
     except DeckError as error:
         raise JobFailure("user_fault", "setup_invalid", str(error)) from None
     except UnsupportedElements as error:
@@ -788,6 +790,12 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     result.solver = solver
     if bonds:
         result.bonds = bonds
+    if rigid and result.frequencies is not None:
+        # The rigid-body modes the supports leave, against those the solve found (SPEC 2.2.2,
+        # 11.1; M21.8, ADR-310).
+        result.rigid_modes = RigidModes(
+            expected=rigid[0], found=rigid_modes_found(result.frequencies, rigid[0])
+        )
     # Optional parts of the summary (the safety factor) are left out when absent, not null.
     return result.model_dump(mode="json", by_alias=True, exclude_none=True)
 

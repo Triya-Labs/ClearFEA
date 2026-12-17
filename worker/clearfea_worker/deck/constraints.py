@@ -429,6 +429,21 @@ def check_held(
         )
 
 
+def rigid_body_modes(
+    mesh: VolumeMesh,
+    held: dict[int, Hold],
+    springs: Sequence[Spring] = (),
+    groups: Sequence[Sequence[int]] | None = None,
+    axes: Mapping[int, Cylinder] | None = None,
+) -> int:
+    """How many rigid-body modes a modal analysis of the model has (SPEC 2.2.2; M21.8,
+    ADR-310): the motions the supports leave free, counted as check_held finds them, in each
+    group of bodies joined into one piece (six for a group nothing holds)."""
+    if groups is None or len(groups) < 2:
+        return len(free_motions(mesh, held, springs, axes=axes))
+    return sum(len(free_motions(mesh, held, springs, body_nodes(mesh, g), axes)) for g in groups)
+
+
 def share_reaction(
     spec: SimulationSpec, constraints: Sequence[Constraint], force: Vector
 ) -> dict[int, Vector]:

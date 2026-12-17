@@ -402,7 +402,7 @@ Solves the thermal analysis and then a static one on the temperatures it found, 
 
 ### Modal
 
-Natural frequencies and mode shapes of the bodies as the supports hold them, with no loads. Enter the **Number of modes** (up to 100) in **Analysis settings**. Modal runs use SPOOLES. A body no support holds has six rigid-body modes at or near zero. Mode shapes are unitless (scaled to a largest displacement of 1) and can be animated.
+Natural frequencies and mode shapes of the bodies as the supports hold them, with no loads. Enter the **Number of modes** (up to 100) in **Analysis settings**. Modal runs use SPOOLES. A body no support holds has six rigid-body modes at or near zero. Under the frequency table the run says how many modes it found at or near zero (each under a thousandth of the next mode's frequency) against how many the supports leave free, in orange where they differ: more than expected points to a body nothing holds, or bodies joined only along a line or at a point. Mode shapes are unitless (scaled to a largest displacement of 1) and can be animated.
 
 The examples on the start page show each analysis on a model of its own, and the verification cases in [docs/VERIFICATION.md](VERIFICATION.md) each load and support type on a model with a known answer.
 

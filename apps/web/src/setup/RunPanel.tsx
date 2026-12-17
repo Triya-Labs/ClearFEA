@@ -63,6 +63,7 @@ import {
   type RunView,
   SOLVER_LABELS,
   SOLVERS,
+  rigidModesWords,
   runReportNotes,
   runSolverProblem,
   specRunKind,
@@ -795,12 +796,29 @@ function ModalFigures({
           </fieldset>
         </>
       )}
-      {rigid && (
-        <p className="field-hint" role="note">
-          Frequencies at or near zero are rigid-body modes: a body no support holds moves in them without deforming.
-        </p>
+      {result.rigidModes !== undefined ? (
+        <RigidModes rigid={result.rigidModes} />
+      ) : (
+        rigid && (
+          <p className="field-hint" role="note">
+            Frequencies at or near zero are rigid-body modes: a body no support holds moves in them without deforming.
+          </p>
+        )
       )}
     </>
+  );
+}
+
+/**
+ * The rigid-body modes the supports leave against those the solve found (SPEC 2.2.2, 11.1;
+ * M21.8, ADR-310), a Warning where they differ; a run solved before M21.8 keeps the note above.
+ */
+function RigidModes({ rigid }: { rigid: NonNullable<SolveResult["rigidModes"]> }) {
+  const { text, differs } = rigidModesWords(rigid);
+  return (
+    <p className={differs ? "rigid-modes-warning" : "field-hint"} role="note" data-testid="rigid-modes">
+      {text}
+    </p>
   );
 }
 

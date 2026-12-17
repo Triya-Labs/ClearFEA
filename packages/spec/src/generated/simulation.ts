@@ -2576,6 +2576,19 @@ export interface SolveResult {
    */
   frequencies?: number[];
   /**
+   * A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.
+   */
+  rigidModes?: {
+    /**
+     * The motions the supports leave free, as the deck generator counts them on the mesh: six for each piece of bodies bonded together that nothing holds.
+     */
+    expected: number;
+    /**
+     * The modes solved that are rigid-body modes: the largest count k whose k lowest frequencies are all under a thousandth of mode k + 1's. Absent where no more modes were solved than expected, with no elastic mode above them to measure them by.
+     */
+    found?: number;
+  };
+  /**
    * One entry per support, in spec order.
    */
   reactions?: SupportReaction[];

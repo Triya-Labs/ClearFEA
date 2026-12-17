@@ -4034,6 +4034,49 @@ describe("modal analysis (M6.1)", () => {
     expect(fetchMock.mock.calls.some(([path]) => path === "/api/simulations/s1/estimate?solver=spooles&analysis=modal&modes=4")).toBe(true);
   });
 
+  it("compares a modal run's rigid-body modes with those its supports leave, as a Warning where they differ (M21.8)", async () => {
+    window.localStorage.clear();
+    const shown = async (rigidModes: NonNullable<SolveResult["rigidModes"]>) => {
+      const result: SolveResult = { nodes: 7108, frequencies: [-0.0021, 0.0008, 64.8335, 129.526], rigidModes, software: { calculix: "2.21" } };
+      serve(
+        routes([simulation(modalSpec)], {
+          "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+          "GET /api/simulations/s1/runs": {
+            status: 200,
+            json: {
+              runs: [
+                run({
+                  spec: { ...modalSpec, solver: "spooles" },
+                  status: "succeeded",
+                  stage: null,
+                  result,
+                  files: ["deck.inp", "solver.log"],
+                  usage: { seconds: 3, counted: true },
+                  finishedAt: "2026-10-16T12:01:00.000Z",
+                }),
+              ],
+            },
+          },
+          "GET /api/runs/r1/log?after=0": { status: 200, json: { text: " Job finished\n", next: 1, more: false } },
+          "GET /api/runs/r1/log?after=1": { status: 200, json: { text: "", next: 1, more: false } },
+        }),
+      );
+      const view = render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+      const note = await screen.findByTestId("rigid-modes");
+      const out = { text: note.textContent, warning: note.className === "rigid-modes-warning" };
+      view.unmount();
+      return out;
+    };
+    expect(await shown({ expected: 2, found: 2 })).toEqual({
+      text: "Rigid-body modes: 2 modes found at or near zero, the 2 the supports leave free.",
+      warning: false,
+    });
+    const differ = await shown({ expected: 0, found: 2 });
+    expect(differ.warning).toBe(true);
+    expect(differ.text).toMatch(/^Rigid-body modes: 2 modes found at or near zero .*, where the supports leave no motion free\. A part of the model moves/);
+  });
+
   it("shows a modal run's natural frequencies in display units and notes its rigid-body modes", async () => {
     window.localStorage.clear();
     const result: SolveResult = { nodes: 7108, frequencies: [-0.0021, 0.0008, 64.8335, 129.526], software: { calculix: "2.21" } };

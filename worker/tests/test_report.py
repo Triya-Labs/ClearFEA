@@ -19,6 +19,7 @@ from clearfea_worker.report.content import (
     Table,
     build_report,
     report_date,
+    rigid_modes_words,
     solver_warnings,
 )
 from clearfea_worker.report.docx import write_docx
@@ -470,6 +471,29 @@ def test_modal_run_lists_frequencies() -> None:
     text = texts(build(params))
     assert "Mode | Frequency (Hz)" in text and "2 | 405.2" in text
     assert "A modal analysis applies no loads" in text
+    assert "Bodies that no support holds have rigid-body modes" in text
+
+
+def test_a_modal_run_compares_its_rigid_body_modes() -> None:  # M21.8, ADR-310
+    params = static_params()
+    params["run"]["spec"]["analysis"] = "modal"
+    params["run"]["spec"]["loads"] = []
+    params["run"]["spec"]["modes"] = 3
+    params["run"]["result"] = {
+        "nodes": 1234,
+        "frequencies": [2e-4, 405.2, 1130.0],
+        "rigidModes": {"expected": 0, "found": 1},
+        "software": {"calculix": "2.21"},
+    }
+    text = texts(build(params))
+    assert "Rigid-body modes: 1 mode found at or near zero" in text
+    assert "Bodies that no support holds have rigid-body modes" not in text
+
+
+def test_the_rigid_body_mode_words_are_the_run_panels() -> None:  # M21.8, ADR-310
+    fixture = Path(__file__).parents[2] / "packages/spec/fixtures/rigid-modes-words.json"
+    for case in json.loads(fixture.read_text(encoding="utf-8")):
+        assert rigid_modes_words(case["expected"], case.get("found")) == case["text"]
 
 
 def test_the_solver_is_the_one_that_solved_the_run() -> None:  # M12.2, ADR-108

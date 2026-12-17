@@ -1811,6 +1811,25 @@ class HeatFlux(BaseModel):
     max: NodeValue
 
 
+class RigidModes(BaseModel):
+    """
+    A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    expected: Annotated[int, Field(ge=0)]
+    """
+    The motions the supports leave free, as the deck generator counts them on the mesh: six for each piece of bodies bonded together that nothing holds.
+    """
+    found: Annotated[int | None, Field(ge=0)] = None
+    """
+    The modes solved that are rigid-body modes: the largest count k whose k lowest frequencies are all under a thousandth of mode k + 1's. Absent where no more modes were solved than expected, with no elastic mode above them to measure them by.
+    """
+
+
 class SafetyFactor(BaseModel):
     """
     Smallest safety factor against yield over every node of the mesh: the yield strength of the node's material over its von Mises stress, at most 15 (ADR-054). Absent when a material of the setup has no yield strength, and for runs solved before M3.5.
@@ -1903,6 +1922,10 @@ class SolveResult(BaseModel):
     frequencies: list[float] | None = None
     """
     The natural frequencies of a modal run in hertz, lowest first: entry k is mode k + 1 (M6.1, ADR-070). Each is the square root of CalculiX's eigenvalue (rad²/s²) over 2π; an eigenvalue below zero, which only rounding gives (the rigid-body modes of a body free to move), gives minus the square root of its size over 2π.
+    """
+    rigid_modes: Annotated[RigidModes | None, Field(alias="rigidModes")] = None
+    """
+    A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.
     """
     reactions: list[SupportReaction] | None = None
     """

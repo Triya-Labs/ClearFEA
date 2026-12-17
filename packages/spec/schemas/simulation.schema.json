@@ -1954,6 +1954,16 @@
           "type": "array",
           "items": { "type": "number" }
         },
+        "rigidModes": {
+          "description": "A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["expected"],
+          "properties": {
+            "expected": { "description": "The motions the supports leave free, as the deck generator counts them on the mesh: six for each piece of bodies bonded together that nothing holds.", "type": "integer", "minimum": 0 },
+            "found": { "description": "The modes solved that are rigid-body modes: the largest count k whose k lowest frequencies are all under a thousandth of mode k + 1's. Absent where no more modes were solved than expected, with no elastic mode above them to measure them by.", "type": "integer", "minimum": 0 }
+          }
+        },
         "reactions": { "description": "One entry per support, in spec order.", "type": "array", "items": { "$ref": "#/$defs/SupportReaction" } },
         "bonds": { "description": "How each tied bond's nodes were tied, in the order of the spec's bonds (M20.13a); for a thermal stress run, the static step's ties. Absent for runs solved before M20.13a and for a setup without bonds.", "type": "array", "items": { "$ref": "#/$defs/BondNodes" } },
         "loads": { "description": "One entry per load, in spec order. Absent for runs solved before M3.2.", "type": "array", "items": { "$ref": "#/$defs/LoadTotal" } },

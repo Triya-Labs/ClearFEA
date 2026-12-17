@@ -2,12 +2,14 @@
 // The sanity ranges and unit pitfall guards before a run, and the list of Warnings the run is held
 // to (M21.8, ADR-310).
 import { describe, expect, it } from "vitest";
+import rigidWords from "../fixtures/rigid-modes-words.json";
 import fixture from "../fixtures/simulation-v1.json";
 import {
   acknowledgedWords,
   type CheckTopology,
   type HeldCheck,
   type MeshQuality,
+  rigidModesWords,
   runChecks,
   type SimulationSpec,
   sanityChecks,
@@ -327,5 +329,17 @@ describe("the Warnings a run is held to (SPEC 1.4, M21.8)", () => {
       ...words(withMaterial(spec(), { youngsModulus: { value: 200, unit: "MPa" }, yieldStrength: { value: 350, unit: "MPa" }, tensileStrength: { value: 300, unit: "MPa" } })),
     ];
     for (const text of all) expect(text).not.toMatch(/\b(pass|passes|passed|fail|fails|failed|compliant|safe|unsafe|ok|good|bad|acceptable)\b/i);
+  });
+});
+
+describe("the words of a modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8)", () => {
+  it("are the report's, case by case (the fixture both read)", () => {
+    for (const { expected, found, text, differs } of rigidWords as { expected: number; found?: number; text: string; differs: boolean }[]) {
+      expect(rigidModesWords(found === undefined ? { expected } : { expected, found })).toEqual({ text, differs });
+    }
+  });
+
+  it("say no verdict", () => {
+    for (const { text } of rigidWords) expect(text).not.toMatch(/\b(pass|passes|passed|fail|fails|failed|compliant|safe|unsafe|ok|good|bad|acceptable|correct|wrong)\b/i);
   });
 });
