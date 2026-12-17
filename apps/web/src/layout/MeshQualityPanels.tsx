@@ -25,6 +25,7 @@ import {
   shapesOf,
   worstElements,
 } from "../viewer/meshQuality";
+import { sweptWords } from "../setup/meshControls";
 import { bodiesOfElements } from "../viewer/meshElements";
 import type { QualityColour, QualityLegend, QualityView, ShownElements } from "../viewer/qualityView";
 import { colourChoices } from "../viewer/qualityView";
@@ -548,7 +549,7 @@ export function StatisticsPane({
                 <td>{b.element}</td>
                 <td>
                   {b.sweep !== undefined
-                    ? `Swept, ${b.sweep.layers} layers`
+                    ? sweptWords(b.sweep)
                     : b.reason !== undefined
                       ? `Tetrahedra: ${b.reason.text}`
                       : "Tetrahedra"}

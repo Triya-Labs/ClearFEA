@@ -7,7 +7,9 @@ side wall, a blind hole, a thin flange beside a thicker part); and the same part
 metres. The truth of each part is the sweep class of its body (SPEC 4.10) and, for a body that
 is swept, the elements through its thickness (SPEC 4.1): each part is meshed with the Automatic
 method, under which a one-to-one body must come out in hexahedra, with at least the elements
-asked across its thinnest wall, and any other body keeps tetrahedra and says why.
+asked across its thinnest wall; a stacked or revolved body may come out in hexahedra, held to
+the same, or keep tetrahedra and say why (M20.8b, ADR-289); and any other body keeps tetrahedra
+and says why.
 
 Lengths are in the file's unit: ``t``, the thickness, is 10 mm, or 0.01 in a file in metres.
 """

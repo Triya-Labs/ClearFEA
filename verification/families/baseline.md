@@ -2,7 +2,7 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --set standard`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `baseline.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files").
 
-351 parts: 333 imported, 300 meshed (verdicts: pass 189, warn 111); 312 as expected, 7 known limit, 32 NOT as expected; 6941 s in the jobs
+351 parts: 333 imported, 300 meshed (verdicts: pass 189, warn 111); 312 as expected, 7 known limit, 32 NOT as expected; 6952 s in the jobs
 
 ## By sweep
 
@@ -363,8 +363,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | sweeps-nearly-draft-0.01 | meshed | meshed, pass | 1 / 6 / 12 | 6,088 | pass (0 / 0) |  | 4.1 |  | 3.8 |  | as expected |
 | sweeps-nearly-draft-0.1 | meshed | meshed, pass | 1 / 6 / 12 | 6,136 | pass (0 / 0) |  | 3.7 |  | 3.0 |  | as expected |
 | sweeps-nearly-draft-1 | meshed | meshed, pass | 1 / 6 / 12 | 6,435 | pass (0 / 0) |  | 4.3 |  | 3.8 |  | as expected |
-| sweeps-nearly-boss-on-a-wall | meshed | meshed, pass | 1 / 8 / 15 | 6,448 | pass (0 / 0) |  | 4.3 |  | 3.2 |  | as expected |
-| sweeps-nearly-blind-hole | meshed | meshed, pass | 1 / 8 / 15 | 24,142 | pass (0 / 0) |  | 3.8 |  | 5.4 |  | as expected |
+| sweeps-nearly-boss-on-a-wall | meshed | meshed, pass | 1 / 8 / 15 | 1,256 | pass (0 / 0) |  | 5.5 |  | 5.5 |  | as expected |
+| sweeps-nearly-blind-hole | meshed | meshed, pass | 1 / 8 / 15 | 2,370 | pass (0 / 0) |  | 5.4 |  | 6.6 |  | as expected |
 | sweeps-nearly-thin-flange | meshed | meshed, pass; fewer elements through the thickness than asked | 1 / 8 / 18 | 1,107 | pass (0 / 0) |  | 3.4 |  | 3.8 |  | **NOT as expected** |
 | sweeps-in-metres-rectangle | meshed | meshed, pass | 1 / 6 / 12 | 558 | pass (0 / 0) |  | 3.5 |  | 3.3 |  | as expected |
 | sweeps-in-metres-with-holes | meshed | meshed, pass | 1 / 8 / 18 | 2,784 | pass (0 / 0) |  | 3.8 |  | 4.3 |  | as expected |
@@ -372,8 +372,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | sweeps-in-metres-star | meshed | meshed, pass | 1 / 12 / 30 | 2,968 | pass (0 / 0) |  | 4.2 |  | 6.7 |  | as expected |
 | sweeps-in-metres-filleted | meshed | meshed, pass | 1 / 10 / 24 | 2,046 | pass (0 / 0) |  | 4.8 |  | 4.1 |  | as expected |
 | sweeps-in-metres-draft-0.01 | meshed | meshed, pass | 1 / 6 / 12 | 5,987 | pass (0 / 0) |  | 3.8 |  | 3.8 |  | as expected |
-| sweeps-in-metres-boss-on-a-wall | meshed | meshed, pass | 1 / 8 / 15 | 6,448 | pass (0 / 0) |  | 4.5 |  | 4.0 |  | as expected |
-| sweeps-in-metres-blind-hole | meshed | meshed, pass | 1 / 8 / 15 | 24,142 | pass (0 / 0) |  | 3.8 |  | 6.5 |  | as expected |
+| sweeps-in-metres-boss-on-a-wall | meshed | meshed, pass | 1 / 8 / 15 | 1,256 | pass (0 / 0) |  | 5.4 |  | 5.9 |  | as expected |
+| sweeps-in-metres-blind-hole | meshed | meshed, pass | 1 / 8 / 15 | 2,370 | pass (0 / 0) |  | 5.5 |  | 6.6 |  | as expected |
 | sweeps-in-metres-thin-flange | meshed | meshed, pass; fewer elements through the thickness than asked | 1 / 8 / 18 | 1,107 | pass (0 / 0) |  | 4.6 |  | 3.7 |  | **NOT as expected** |
 | steps-split-through-a-hole | meshed | meshed, pass | 1 / 7 / 15 | 24,767 | pass (0 / 0) |  | 4.5 | 8.7 | 5.1 |  | as expected |
 | steps-split-through-a-hole-one-side-kept | meshed | meshed, pass | 1 / 7 / 15 | 23,684 | pass (0 / 0) |  | 3.9 | 7.2 | 4.7 |  | as expected |
