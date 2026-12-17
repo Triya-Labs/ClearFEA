@@ -31,3 +31,23 @@ V-33's, inside SPEC 19.5's Tier A (2 percent stress and 0.5 percent displacement
 Coarse tier (4 mm, 6,880 hexahedra, 30,783 nodes; a source of 160 quads, concentric rings, carried through 55 layers), 2026-12-16: τθz +0.15 % in both lengths, von Mises in the narrow length +0.15 %, uθ exact to five digits, the held end's moment exact.
 
 Full tier (3 mm, 19,613 hexahedra, 84,484 nodes; 58 s of solve), 2026-12-16: τθz +0.08 % in the narrow length and +0.07 % in the wide one, von Mises in the narrow length +0.08 %, uθ exact to five digits, the held end's moment exact. A 2 mm full tier was tried first: 777,300 unknowns, whose factor overflowed PaStiX's count of nonzeroes (1.99 billion before blocking, a negative number after it) and fell back to SPOOLES on one thread, over 10 GB and a quarter of an hour without an answer; at 3 mm the full tier solves in under a minute.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-46 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-46 Stepped shaft in torsion, stacked sweep
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 4 mm | 3 mm |
+| Nodes | 30783 | 84484 |
+| Elements | 6880 | 19613 |
+| The held end carries the torque; reference -100 N·m | -100 N·m (0.00 %) | -100 N·m (0.00 %) |
+| Shear stress τθz at the surface of the narrow length; reference 36.841 MPa | 36.897 MPa (+0.15 %) | 36.872 MPa (+0.08 %) |
+| Shear stress τθz at the surface of the wide length; reference 7.9577 MPa | 7.9698 MPa (+0.15 %) | 7.9636 MPa (+0.07 %) |
+| von Mises stress at the surface of the narrow length (√3 τ); reference 63.811 MPa | 63.908 MPa (+0.15 %) | 63.864 MPa (+0.08 %) |
+| Hoop displacement uθ of the wide length's surface, 40 to 60 mm from the held end; reference 0.0051725 mm | 0.0051726 mm (0.00 %) | 0.0051725 mm (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

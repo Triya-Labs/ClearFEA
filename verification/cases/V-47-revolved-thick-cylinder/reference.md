@@ -21,3 +21,26 @@ V-33's: stress 3 percent coarse and 1 percent full, displacement 1 percent coars
 Coarse tier (1 cm, 3,306 hexahedra, 18,202 nodes; two quadratic hexahedra through the 20 mm wall), 2026-12-16: von Mises at the bore −1.61 % and at the outside −1.03 %, both radial displacements exact to four digits, hoop stress (σ1) at the bore −1.19 % and outside −0.69 %, τxy and εxy at 45 degrees −2.14 % (44 vertices). The section's quads are made by recombining triangles (the engine's full-quad recombination), not V-33's polar rings.
 
 Full tier (5 mm, 24,525 hexahedra, 117,375 nodes; 57 s of solve), 2026-12-16: von Mises at the bore −0.51 % and at the outside −0.21 %, both radial displacements exact to four digits, hoop stress (σ1) at the bore −0.38 % and outside −0.14 %, τxy and εxy at 45 degrees −0.69 % (86 vertices).
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-47 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-47 Thick cylinder, internal pressure, revolved sweep
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 1 cm | 5 mm |
+| Nodes | 18202 | 117375 |
+| Elements | 3306 | 24525 |
+| Hoop-dominated von Mises stress at the bore; reference 32.187 MPa | 31.668 MPa (-1.61 %) | 32.021 MPa (-0.51 %) |
+| von Mises stress at the outside; reference 16 MPa | 15.835 MPa (-1.03 %) | 15.966 MPa (-0.21 %) |
+| Radial displacement of the bore; reference 0.0058 mm | 0.0058002 mm (0.00 %) | 0.0058001 mm (0.00 %) |
+| Radial displacement of the outside; reference 0.0048 mm | 0.0048001 mm (0.00 %) | 0.0048001 mm (0.00 %) |
+| Hoop stress at the bore is σ1; reference 26 MPa | 25.69 MPa (-1.19 %) | 25.901 MPa (-0.38 %) |
+| Hoop stress at the outside is σ1; reference 16 MPa | 15.89 MPa (-0.69 %) | 15.978 MPa (-0.14 %) |
+| Shear stress τxy at 45 degrees on the bore; reference -18 MPa | -17.615 MPa (-2.14 %) | -17.875 MPa (-0.69 %) |
+| Shear strain εxy at 45 degrees on the bore (tensor, γxy / 2); reference -117 µε | -114.49 µε (-2.14 %) | -116.19 µε (-0.69 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

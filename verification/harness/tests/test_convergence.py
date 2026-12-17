@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Fast tests of the convergence tables (M21.13) and of the published benchmark cases' reference
-values: the meshes a case lists, the case run on one of them, the table, and the numbers each
-NAFEMS case's reference.md derives. No API, worker or solver."""
+"""Fast tests of the convergence tables (M21.13, M21.6) and of the published benchmark cases'
+reference values: the meshes a case lists, or its two tiers, the case run on one of them, the
+table, the table written into reference.md, every case's table, and the numbers each NAFEMS case's
+reference.md derives. No API, worker or solver."""
 
 import copy
 import json
@@ -18,10 +19,15 @@ from numpy.polynomial import legendre
 
 from harness.__main__ import Outcome, Row
 from harness.cases import CaseError, build_spec, load_case, parse_case
-from harness.convergence import at_mesh, figures, label, table
+from harness.convergence import at_mesh, figures, label, meshes, table, tier_mesh, written
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = ROOT / "verification" / "cases"
+ACCEPTANCE = ROOT / "verification" / "acceptance"
+#: Every case folder, verification and acceptance: each has a reference.md with its table (M21.6).
+FOLDERS = sorted(
+    p for root in (CASES, ACCEPTANCE) for p in root.iterdir() if (p / "case.yaml").exists()
+)
 #: SPEC 19.1's Tier B: the NAFEMS cases, each with its convergence table (M21.13).
 TIER_B = {
     "V-23": "V-23-thick-plate",
@@ -41,6 +47,21 @@ def raw_and_spec(folder: str) -> tuple[dict, dict]:  # type: ignore[type-arg]
 
 
 # --- The meshes of a table ---
+
+
+def test_a_case_without_a_list_has_its_two_tiers_coarsest_first() -> None:
+    case = load_case(CASES / "V-03-plate-with-hole")
+    assert not case.convergence
+    coarse, full = meshes(case)
+    assert coarse == tier_mesh(case, "coarse")
+    assert [label(coarse), label(full)] == ["5 mm, hole 0.5 mm", "2.5 mm, hole 0.25 mm"]
+    # Run on its coarse mesh, the case is the case at its coarse tier: its stored run's mesh.
+    faces = {n: i for i, n in enumerate(case.faces, 1)}
+    one = build_spec(at_mesh(case, coarse), faces, "g", "full")
+    assert one["mesh"] == build_spec(case, faces, "g", "coarse")["mesh"]
+    # A published benchmark's table is its own list, not its tiers.
+    v40 = load_case(CASES / TIER_B["V-40"])
+    assert meshes(v40) == v40.convergence
 
 
 def test_a_case_lists_its_meshes_and_runs_on_each() -> None:
@@ -128,10 +149,105 @@ def test_the_table_has_a_column_per_mesh_and_the_figures_follow_it() -> None:
     assert [m["otherRowsPass"] for m in document["meshes"]] == [True, False, True, True]
 
 
+def test_a_bar_in_a_check_name_stays_in_its_cell() -> None:
+    case = load_case(CASES / "V-19-temperature-dependent-wall")
+    named = [c.name for c in case.checks if "|" in c.name]
+    assert named, "V-19 names a check for |σ|"
+    outcomes = [Outcome(case, nodes=10, elements=5)] * 2
+    row = next(line for line in table(case, outcomes).splitlines() if "σxx = 0" in line)
+    assert len(re.split(r"(?<!\\)\|", row)) == 2 + 3  # the name and two meshes, between bars
+    assert named[0].replace("|", "\\|") in row
+
+
 def test_a_mesh_that_failed_shows_why() -> None:
     case = load_case(CASES / TIER_B["V-40"])
     outcomes = [Outcome(case, problem="Meshing failed: too large")] * 4
     assert "| Meshing failed: too large |" in table(case, outcomes)
+
+
+# --- The table in reference.md ---
+
+
+PAGE = """# V-03 Plate: reference values
+
+## Model
+
+Words.
+
+## Sources
+
+- A book.
+"""
+
+
+def test_a_table_goes_into_its_own_section_before_the_sources_and_then_in_place() -> None:
+    case = load_case(CASES / "V-03-plate-with-hole")
+    one = "\n".join(
+        [
+            "#### V-03 Plate with central hole",
+            "",
+            "| | Mesh 1 |",
+            "| --- | --- |",
+            "| Sizes | 5 mm |",
+        ]
+        + ["", "Versions: gmsh 1"]
+    )
+    first = written(PAGE, case, one)
+    assert first.index("## Model") < first.index("## Convergence") < first.index("## Sources")
+    assert "python -m harness.convergence V-03 --write" in first
+    assert "\n\n## Sources" in first and first.endswith("- A book.\n")
+    # Written again, the new table takes the old one's place and nothing else changes.
+    two = one.replace("5 mm", "4 mm").replace("gmsh 1", "gmsh 2")
+    second = written(first, case, two)
+    assert second == first.replace("5 mm |", "4 mm |").replace("gmsh 1", "gmsh 2")
+    assert written(second, case, two) == second
+    # A page without Sources takes the section at its end.
+    last = written(PAGE.split("## Sources")[0], case, one)
+    assert last.rstrip().endswith("Versions: gmsh 1")
+
+
+def test_a_table_without_its_versions_line_is_replaced_to_its_last_row() -> None:
+    case = load_case(CASES / "V-03-plate-with-hole")
+    old = PAGE.replace(
+        "## Sources", "## Convergence\n\n#### V-03 Plate\n\n| a |\n| b |\n\nAfter.\n\n## Sources"
+    )
+    new = written(old, case, "#### V-03 Plate\n\n| c |")
+    assert "| a |" not in new and "| c |\n\nAfter." in new
+
+
+def test_a_convergence_section_without_the_cases_table_is_refused() -> None:
+    case = load_case(CASES / "V-03-plate-with-hole")
+    with pytest.raises(CaseError, match="Convergence section without its table"):
+        written(
+            PAGE.replace("## Sources", "## Convergence\n\nWords.\n\n## Sources"),
+            case,
+            "#### V-03 x",
+        )
+
+
+@pytest.mark.parametrize("folder", FOLDERS, ids=lambda p: p.name)
+def test_every_case_carries_its_convergence_table(folder: Path) -> None:
+    """SPEC 19.6: a case's page shows its mesh refinement table and the versions it last ran with,
+    which its reference.md carries (``python -m harness.convergence ID --write``)."""
+    case = load_case(folder)
+    text = (folder / "reference.md").read_text()
+    assert "## Convergence" in text, f"{case.id}'s reference.md has no Convergence section"
+    heading = re.findall(rf"^#### {re.escape(case.id)} .*$", text, re.M)
+    assert len(heading) == 1, f"{case.id}'s reference.md has {len(heading)} tables of its own"
+    found = re.findall(r"^\| Sizes \|(.*)\|$", text, re.M)
+    assert [label(s) for s in meshes(case)] == [c.strip() for c in found[0].split("|")], (
+        f"{case.id}'s table is not on the meshes of its case.yaml: write it again"
+    )
+    for row in ("Nodes", "Elements"):
+        assert re.search(rf"^\| {row} \|( \d+ \|)+$", text, re.M), f"{case.id}: no {row} row"
+    for name in (c.name.replace("|", "\\|") for c in case.checks):
+        assert f"| {name}; reference" in text, f"{case.id}'s table has no row for {name!r}"
+    for row in re.findall(r"^\|.*\|$", text[text.index(heading[0]) :], re.M):
+        cells = re.split(r"(?<!\\)\|", row)[1:-1]
+        assert len(cells) == len(meshes(case)) + 1, f"{case.id}: a row of its table is cut: {row}"
+    assert re.search(r"^Versions: clearfea \S+, .*calculix \S+, gmsh \S+", text, re.M), (
+        f"{case.id}'s table has no versions line"
+    )
 
 
 # --- The published benchmark cases ---

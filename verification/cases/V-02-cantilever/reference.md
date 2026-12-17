@@ -29,3 +29,22 @@ Timoshenko beam (Euler-Bernoulli bending plus shear deflection; Roark's *Formula
 ## Reaction balance
 
 The load patch is 9 in from the fixed face and shares no nodes with it, so the clamp's reaction equals the applied 500 lbf = 2,224.11 N upwards (+y), checked to 0.1 percent.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-02 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-02 Cantilever, end load
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm | 2.5 mm |
+| Nodes | 12480 | 78396 |
+| Elements | 7201 | 50985 |
+| Tip deflection (mean over the free end); reference -0.064313 in | -0.063825 in (-0.76 %) | -0.063851 in (-0.72 %) |
+| Bending stress on top at mid-length; reference 13500 psi | 13535 psi (+0.26 %) | 13495 psi (-0.04 %) |
+| Bending stress underneath at mid-length; reference 13500 psi | 13509 psi (+0.06 %) | 13497 psi (-0.02 %) |
+| Clamp carries the end load; reference 500 lbf | 500 lbf (0.00 %) | 500 lbf (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

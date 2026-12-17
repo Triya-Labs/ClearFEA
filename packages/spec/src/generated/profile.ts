@@ -73,13 +73,17 @@ export interface UserProfile {
  */
 export interface AccountDeletion {
   /**
-   * When the user asked.
+   * When it was asked for.
    */
   requestedAt: string;
   /**
    * When the grace period of 30 days ends: requestedAt and 30 days.
    */
   deleteAfter: string;
+  /**
+   * Who asked (M24.13, ADR-299): the user, from their Profile page, or an admin of the server, from the dashboard's Users tab, in the user's place; the deletion is the same either way, and the user may cancel it. This server always sends it; absent reads as user.
+   */
+  requestedBy?: "user" | "admin";
 }
 /**
  * An account set to be deleted (SPEC 14.5, M24.4, ADR-278): until `deleteAfter` the user may cancel it, and meanwhile the account may read its work, download its data and change its profile, but starts and changes nothing else. The first daily sweep after `deleteAfter` deletes the account, every record of its space and every file no other record names.
@@ -89,13 +93,17 @@ export interface AccountDeletion {
  */
 export interface AccountDeletion1 {
   /**
-   * When the user asked.
+   * When it was asked for.
    */
   requestedAt: string;
   /**
    * When the grace period of 30 days ends: requestedAt and 30 days.
    */
   deleteAfter: string;
+  /**
+   * Who asked (M24.13, ADR-299): the user, from their Profile page, or an admin of the server, from the dashboard's Users tab, in the user's place; the deletion is the same either way, and the user may cancel it. This server always sends it; absent reads as user.
+   */
+  requestedBy?: "user" | "admin";
 }
 /**
  * Body of POST /api/profile/deletion (M24.4, ADR-278): the address the user signs in with (their login for a local test user), typed again, so that no stray request deletes an account.

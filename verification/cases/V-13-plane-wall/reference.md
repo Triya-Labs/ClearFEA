@@ -26,3 +26,27 @@ The heat flux k (Th − Tc) / L = 45.0 W/(m·K) × 128.888889 K / 0.04 m ≈ 145
 ## Tolerances
 
 0.01 percent of the absolute temperature (about 0.04 K) for every check at both tiers. A linear temperature is represented exactly by linear and quadratic tetrahedra, so what remains is the result files' five significant digits (0.01 K at 400 K) and float32 positions. A larger error would mean a fixed temperature, its unit's offset or the insulated faces are wrong. The conductivity is checked by the deck snapshot tests and the heat check (`worker/spikes/heat_check`), and by its flux in M5.3.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-13 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-13 Plane wall conduction
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 10 mm | 2.5 mm |
+| Nodes | 1564 | 63020 |
+| Elements | 823 | 42818 |
+| Hot face at 300 °F; reference 148.89 °C | 148.89 °C (0.000 °C) | 148.89 °C (0.000 °C) |
+| Cold face at 20 °C; reference 20 °C | 20 °C (0.000 °C) | 20 °C (0.000 °C) |
+| A quarter of the way through, Th − (Th − Tc) / 4; reference 116.67 °C | 116.67 °C (0.000 °C) | 116.67 °C (0.000 °C) |
+| Halfway through, the mean of Th and Tc; reference 84.444 °C | 84.444 °C (0.000 °C) | 84.444 °C (0.000 °C) |
+| Three quarters of the way through, Tc + (Th − Tc) / 4; reference 126 °F | 126 °F (0.000 °F) | 126 °F (0.000 °F) |
+| Heat flux along x, k (Th − Tc) / L; reference 45964 BTU/(h·ft²) | 45963 BTU/(h·ft²) (0.00 %) | 45963 BTU/(h·ft²) (0.00 %) |
+| Heat flux magnitude at the cold face; reference 145 kW/m² | 145 kW/m² (0.00 %) | 145 kW/m² (0.00 %) |
+| Heat in through the hot face, q A; reference 521.99 W | 521.99 W (0.00 %) | 521.99 W (0.00 %) |
+| Heat out through the cold face, − q A; reference -1781.1 BTU/h | -1781.1 BTU/h (0.00 %) | -1781.1 BTU/h (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

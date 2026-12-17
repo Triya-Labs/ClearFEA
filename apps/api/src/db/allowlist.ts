@@ -3,6 +3,7 @@
 // item 3, ADR-097). Not owner-scoped, like `findCredentials`: sign-in runs before anyone is known,
 // and the admin routes call these only after `requireAdmin` has checked the caller.
 
+import { type PendingDeletion, pendingDeletion } from "./accounts";
 import type { Role } from "./users";
 
 /** An address as it is stored and compared: trimmed and lower case. */
@@ -78,6 +79,11 @@ export interface UserSummary {
    * (`google`), and `password` for a seeded local test user, sorted.
    */
   signIn: string[];
+  /**
+   * Where the account's deletion stands, when one was asked for (M24.4, ADR-278): asked for by the
+   * user or by an admin (M24.13, ADR-299), and begun by the sweep or not.
+   */
+  deletion?: PendingDeletion & { deletedAt: string | null };
 }
 
 /**
@@ -100,13 +106,27 @@ export async function listUsers(db: D1Database, range?: { from: string; to: stri
               COALESCE(m.seconds, 0) AS machineSecondsThisMonth, COALESCE(m.jobs, 0) AS jobsThisMonth,
               COALESCE(m.failed, 0) AS failedJobsThisMonth, u.role,
               (SELECT group_concat(DISTINCT a.provider_id) FROM auth_accounts a WHERE a.user_id = u.id) AS providers,
-              u.password_hash IS NOT NULL AS hasPassword
+              u.password_hash IS NOT NULL AS hasPassword,
+              u.deletion_requested_at AS deletionRequestedAt, u.deletion_requested_by AS deletionRequestedBy,
+              u.deleted_at AS deletedAt
          FROM users u LEFT JOIN month m ON m.owner_id = u.id ORDER BY u.created_at DESC, u.id`,
     )
     .bind(range?.from ?? null, range?.to ?? null)
-    .all<Omit<UserSummary, "signIn"> & { providers: string | null; hasPassword: number }>();
-  return results.map(({ providers, hasPassword, ...user }) => ({
-    ...user,
-    signIn: [...(providers === null ? [] : providers.split(",")), ...(hasPassword ? ["password"] : [])].sort(),
-  }));
+    .all<
+      Omit<UserSummary, "signIn" | "deletion"> & {
+        providers: string | null;
+        hasPassword: number;
+        deletionRequestedAt: string | null;
+        deletionRequestedBy: string | null;
+        deletedAt: string | null;
+      }
+    >();
+  return results.map(({ providers, hasPassword, deletionRequestedAt, deletionRequestedBy, deletedAt, ...user }) => {
+    const deletion = pendingDeletion(deletionRequestedAt, deletionRequestedBy);
+    return {
+      ...user,
+      signIn: [...(providers === null ? [] : providers.split(",")), ...(hasPassword ? ["password"] : [])].sort(),
+      ...(deletion !== null && { deletion: { ...deletion, deletedAt } }),
+    };
+  });
 }

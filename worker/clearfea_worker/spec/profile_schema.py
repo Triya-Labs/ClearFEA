@@ -45,11 +45,15 @@ class AccountDeletion(BaseModel):
     )
     requested_at: Annotated[str, Field(alias="requestedAt")]
     """
-    When the user asked.
+    When it was asked for.
     """
     delete_after: Annotated[str, Field(alias="deleteAfter")]
     """
     When the grace period of 30 days ends: requestedAt and 30 days.
+    """
+    requested_by: Annotated[Literal["user", "admin"] | None, Field(alias="requestedBy")] = None
+    """
+    Who asked (M24.13, ADR-299): the user, from their Profile page, or an admin of the server, from the dashboard's Users tab, in the user's place; the deletion is the same either way, and the user may cancel it. This server always sends it; absent reads as user.
     """
 
 

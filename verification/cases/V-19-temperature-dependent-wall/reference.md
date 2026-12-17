@@ -64,3 +64,31 @@ The solution is uniform across the wall, so the stresses at the faces x = 0 and 
 Temperature 0.1 percent of the value in °C on both tiers (the result files keep five significant digits), heat flux and heat flows 0.2 percent coarse and 0.1 percent full, stresses 1 percent coarse and 0.5 percent full, growth and force 0.2 percent coarse and 0.1 percent full. The profile is not a polynomial, so even ten-node elements only approach it, and every property is read at the integration points' temperatures; the stress is extrapolated from the integration points to the nodes.
 
 Measured while the case was written (2026-10-16, CalculiX 2.21, Gmsh 4.15.2, coarse, 5 mm, eight quadratic elements through the wall): temperatures, heat flux, heat flows, growth and force within 0.005 percent; stresses −0.02 % (hot face), −0.07 % and −0.25 % inside, +0.15 % (cold face), von Mises −0.06 %. Full (2.5 mm): temperatures, heat flux and heat flows within 0.005 percent, stresses −0.02 % to +0.04 %, growth and force within 0.005 percent. Before the conductivity table's deck asked CalculiX for tighter convergence (ADR-068 item 5), the coarse temperatures were 0.03 K to 0.04 K low and the heat balance 0.014 percent out.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-19 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-19 Wall with temperature-dependent properties
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm | 2.5 mm |
+| Nodes | 1458 | 8618 |
+| Elements | 753 | 5252 |
+| Heat flux, k at the mean temperature times ΔT / L; reference 421.8 kW/m² | 421.8 kW/m² (0.00 %) | 421.8 kW/m² (0.00 %) |
+| Heat in through the hot face, q A; reference 168.72 W | 168.72 W (0.00 %) | 168.72 W (0.00 %) |
+| Heat out through the cold face, − q A; reference -168.72 W | -168.72 W (0.00 %) | -168.72 W (0.00 %) |
+| A quarter of the way through; reference 291.75 °C | 291.75 °C (0.000 °C) | 291.75 °C (0.000 °C) |
+| Halfway through, 16 K below the mean of the faces; reference 193.86 °C | 193.86 °C (0.000 °C) | 193.86 °C (0.000 °C) |
+| Three quarters of the way through; reference 103.82 °C | 103.82 °C (+0.001 °C) | 103.82 °C (0.000 °C) |
+| Sideways stress at the hot face, − E ε / (1 − ν) at 400 °C; reference -1182.2 MPa | -1182 MPa (-0.02 %) | -1182.1 MPa (-0.01 %) |
+| Sideways stress halfway through; reference -481.18 MPa | -480.85 MPa (-0.07 %) | -481.1 MPa (-0.02 %) |
+| Sideways stress three quarters of the way through; reference -177.41 MPa | -176.97 MPa (-0.25 %) | -177.37 MPa (-0.02 %) |
+| Sideways stress at the cold face, below the stress-free temperature; reference 98.451 MPa | 98.598 MPa (+0.15 %) | 98.487 MPa (+0.04 %) |
+| von Mises stress at the hot face, \|σ\| with σxx = 0; reference 1182.2 MPa | 1181.5 MPa (-0.06 %) | 1182 MPa (-0.02 %) |
+| Growth of the hot face, − ∫ ε (1 + ν) / (1 − ν) dx; reference -0.14525 mm | -0.14525 mm (0.00 %) | -0.14525 mm (0.00 %) |
+| Force on the wall y = 0, − H ∫ σ dx; reference 4.0199e+05 N | 4.0199e+05 N (0.00 %) | 4.0199e+05 N (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+1db9ebf, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
