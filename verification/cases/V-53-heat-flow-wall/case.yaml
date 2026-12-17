@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-53: V-13's flat wall with a heat flow into one face and a fixed temperature on the other
+# (M21.9, ADR-312), its side faces named perfectly insulated. Reference values and their
+# derivation: reference.md. Layout: verification/README.md.
+id: V-53
+title: Plane wall, heat flow on a face
+analysis: steady_thermal
+features: [steady-state thermal analysis, heat flow, perfectly insulated, fixed temperature, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  hot: { min: [0, 0, 0], max: [0, 60, 60] }
+  cold: { min: [40, 0, 0], max: [40, 60, 60] }
+  side: { min: [0, 0, 0], max: [40, 0, 60] }
+  far-side: { min: [0, 60, 0], max: [40, 60, 60] }
+  floor: { min: [0, 0, 0], max: [40, 60, 0] }
+  roof: { min: [0, 0, 60], max: [40, 60, 60] }
+# Both sizes divide the 40 mm thickness, so the mesh has nodes on the side face's edges at
+# x = 10, 20 and 30 mm, where the checks read the profile (as V-13).
+mesh:
+  coarse: { value: 10, unit: mm }
+  full: { value: 2.5, unit: mm }
+# The profile is linear in x, which the mesh represents exactly, and the heat flow's flux is
+# uniform over a flat face, which the solver integrates exactly (reference.md); every check is
+# as tight as V-13's on both tiers.
+checks:
+  - name: Heated face, Tc + Q L / (k A)
+    quantity: temperature
+    face: hot
+    reference: { value: 153.333333, unit: °C }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Cold face at 20 °C
+    quantity: temperature
+    face: cold
+    reference: { value: 68, unit: °F }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: A quarter of the way through
+    quantity: temperature
+    face: side
+    box: { min: [10, 0, 0], max: [10, 0, 60] }
+    reference: { value: 120, unit: °C }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Halfway through
+    quantity: temperature
+    face: side
+    box: { min: [20, 0, 0], max: [20, 0, 60] }
+    reference: { value: 86.666667, unit: °C }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Heat flux along x, Q / A
+    quantity: heatFlux.x
+    face: side
+    reference: { value: 150, unit: kW/m² }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Heat in through the heated face, the heat flow as entered
+    quantity: heatFlow
+    load: heater
+    reference: { value: 540, unit: W }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Heat out through the cold face, − Q
+    quantity: heatFlow
+    load: cold
+    reference: { value: -1842.556482, unit: BTU/h }
+    tolerance: { coarse: 0.0001, full: 0.0001 }

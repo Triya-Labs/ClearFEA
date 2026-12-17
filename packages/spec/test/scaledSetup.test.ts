@@ -162,6 +162,30 @@ describe("a setup carried across a scale", () => {
     expect(spec.mesh).toEqual(spec.meshes?.[0]);
   });
 
+  it("scales the vertices a force acts on, and keeps an acceleration, a heat flow and a frequency range as typed (M21.9)", () => {
+    const before: SimulationSpec = {
+      ...setup(),
+      loads: [
+        { id: "corners", type: "force", name: "Corners", faces: [], points: [at(100, 0, 10), at(100, 20, 10)], x: null, y: { value: -1, unit: "kN" }, z: null },
+        { id: "edge", type: "force", name: "Edge", faces: [], edges: [4], x: { value: 1, unit: "kN" }, y: null, z: null },
+        { id: "frame", type: "acceleration", name: "Frame", x: { value: 150, unit: "g" }, y: null, z: null },
+        { id: "heater", type: "heat_flow", name: "Heater", faces: [6], flow: { value: 25, unit: "W" }, suppressed: true },
+      ],
+      frequencyRange: { lower: { value: 500, unit: "Hz" }, upper: { value: 20, unit: "kHz" } },
+      outputRequests: { stress: true, strain: false, reactions: true, errorEstimate: true },
+    };
+    const { spec, scaled } = scaleSetup(before, 25.4);
+    expect(scaled.filter((v) => v.key.startsWith("load:"))).toEqual([
+      { key: "load:corners:vertex:0", name: "Corners", what: "the position of its vertex 1", kind: "place", was: at(100, 0, 10), becomes: at(2540, 0, 254) },
+      { key: "load:corners:vertex:1", name: "Corners", what: "the position of its vertex 2", kind: "place", was: at(100, 20, 10), becomes: at(2540, 508, 254) },
+    ]);
+    const [corners, ...rest] = spec.loads;
+    expect(corners).toEqual({ ...before.loads[0], points: [at(2540, 0, 254), at(2540, 508, 254)] });
+    expect(rest).toEqual(before.loads.slice(1));
+    expect(spec.frequencyRange).toEqual(before.frequencyRange);
+    expect(spec.outputRequests).toEqual(before.outputRequests);
+  });
+
   it("leaves every physical quantity, direction, tag and name as typed", () => {
     const before = setup();
     const { spec } = scaleSetup(before, 25.4);
@@ -387,6 +411,7 @@ describe("every typed value of the setup is sorted for a scale", () => {
     "RemoteLoad.point": "place",
     "HydrostaticLoad.freeSurface": "place",
     "CentrifugalLoad.axisPoint": "place",
+    "ForceLoad.points": "place",
     "CoordinateSystem.origin": "place",
     "ClassificationLine.start": "place",
     "ClassificationLine.end": "place",
@@ -440,6 +465,9 @@ describe("every typed value of the setup is sorted for a scale", () => {
     "GravityLoad.x": "physical",
     "GravityLoad.y": "physical",
     "GravityLoad.z": "physical",
+    "AccelerationLoad.x": "physical",
+    "AccelerationLoad.y": "physical",
+    "AccelerationLoad.z": "physical",
     "CentrifugalLoad.angularVelocity": "physical",
     "TemperatureLoad.change": "physical",
     "FixedTemperatureLoad.temperature": "physical",
@@ -448,6 +476,9 @@ describe("every typed value of the setup is sorted for a scale", () => {
     "ConvectionLoad.ambientTemperature": "physical",
     "RadiationLoad.ambientTemperature": "physical",
     "HeatGenerationLoad.power": "physical",
+    "HeatFlowLoad.flow": "physical",
+    "FrequencyRange.lower": "physical",
+    "FrequencyRange.upper": "physical",
     "SimulationSpec.stressFreeTemperature": "physical",
     "ClassificationLine.allowable": "physical",
     "ClassificationLine.yieldStrength": "physical",

@@ -691,9 +691,10 @@ def heat_flow(check: Check, flows: list[dict[str, Any]]) -> float:
 
 
 def applied_heat(spec: dict[str, Any], surface: Surface) -> dict[str, float]:
-    """The heat (W) each heat flux and heat generation of the spec brings into the body, by
-    load id, integrated on the run's surface: a flux times the area of its faces, a generation
-    times the volume the surface encloses (every case with one has a single body). These
+    """The heat (W) each heat flux, heat flow and heat generation of the spec brings into the
+    body, by load id, integrated on the run's surface: a flux times the area of its faces, a
+    heat flow as entered (M21.9), a generation times the volume the surface encloses (every
+    case with one has a single body); a suppressed load brings none. These
     depend on the setup alone; the fixed temperatures', convections' and radiations' depend on
     the solution, so the run's own balance checks them (M5.3)."""
     out: dict[str, float] = {}
@@ -701,16 +702,29 @@ def applied_heat(spec: dict[str, Any], surface: Surface) -> dict[str, float]:
     for tag, a, b, c in _triangles(surface):
         n2 = _cross([b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)])
         areas[tag] = areas.get(tag, 0.0) + math.sqrt(sum(x * x for x in n2)) / 2
-    for load in spec["loads"]:
+    for load in solved(spec)["loads"]:
         if load["type"] == "heat_flux":
             q = to_si(load["flux"]["value"], load["flux"]["unit"], "heatFlux")
             out[load["id"]] = q * sum(areas.get(tag, 0.0) for tag in load["faces"])
+        elif load["type"] == "heat_flow":
+            # A heat flow (M21.9) is the heat itself, whatever its faces' area.
+            out[load["id"]] = to_si(load["flow"]["value"], load["flow"]["unit"], "heatFlow")
         elif load["type"] == "heat_generation":
             if len(spec["bodies"]) != 1:
                 raise CaseError("Heat generation in the harness needs a single body.")
             power = to_si(load["power"]["value"], load["power"]["unit"], "heatGeneration")
             out[load["id"]] = power * volume_and_moment(surface)[0]
     return out
+
+
+def solved(spec: dict[str, Any]) -> dict[str, Any]:
+    """The spec as the solver gets it (M21.9, ADR-312): without its suppressed supports and
+    loads, as the worker's deck.common.solved_setup leaves them out."""
+    return {
+        **spec,
+        "supports": [s for s in spec.get("supports", []) if not s.get("suppressed")],
+        "loads": [x for x in spec["loads"] if not x.get("suppressed")],
+    }
 
 
 def balance(
@@ -970,7 +984,7 @@ def applied_load(
     total, gross = [0.0, 0.0, 0.0], 0.0
     gravity = [0.0, 0.0, 0.0]
     spins = []
-    for load in spec["loads"]:
+    for load in solved(spec)["loads"]:
         if load["type"] == "pressure":
             value = to_si(load["magnitude"]["value"], load["magnitude"]["unit"], "pressure")
             for tag in load["faces"]:
@@ -1005,11 +1019,13 @@ def applied_load(
             for i in range(3):
                 total[i] += q[i] * length
             gross += math.sqrt(sum(x * x for x in q)) * length
-        elif load["type"] == "gravity":
+        elif load["type"] in ("gravity", "acceleration"):
+            # An acceleration of the frame (M21.9) loads the bodies as gravity the other way.
+            sign = 1.0 if load["type"] == "gravity" else -1.0
             entered = [to_si(load[a]["value"], load[a]["unit"], "acceleration") for a in "xyz"]
             g = local_to_global(spec, load, entered)
             for i in range(3):
-                gravity[i] += g[i]
+                gravity[i] += sign * g[i]
         elif load["type"] == "centrifugal":
             spins.append(load)
         # A temperature change applies no force: its reactions balance each other (M2.7).

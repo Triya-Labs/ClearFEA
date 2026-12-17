@@ -14,7 +14,7 @@
 // names and carries its actions (`failures.ts`), each greyed with its reason when it cannot be
 // taken; the pop says what it names too.
 
-import { ChevronDown, ChevronUp, CircleX, Info, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleX, Info, ListChecks, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MeshQuality } from "@clearfea/spec";
 import type { Issue, Target } from "../geometry/check";
@@ -61,6 +61,7 @@ export function Dock({
   quality = null,
   statistics = null,
   qualityBadge = null,
+  checked = null,
 }: {
   open: boolean;
   tab: DockTab;
@@ -82,6 +83,8 @@ export function Dock({
   quality?: ReactNode;
   statistics?: ReactNode;
   qualityBadge?: MeshQuality | null;
+  /** What Check model found, above the list, once it was asked for (SPEC 10.5, 13.3; M21.9); null otherwise. */
+  checked?: string | null;
 }) {
   const counts = countsOf(messages);
   const issueCounts = countsOf(issues);
@@ -158,7 +161,7 @@ export function Dock({
           {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
         </button>
       </div>
-      {open && tab === "messages" && <MessagesPane messages={messages} counts={counts} onGoTo={onGoTo} failures={failures} />}
+      {open && tab === "messages" && <MessagesPane messages={messages} counts={counts} onGoTo={onGoTo} failures={failures} checked={checked} />}
       {open && tab === "issues" && <IssuesPane issues={issues} onShow={onShowIssue} onOpenCheck={onOpenCheck} />}
       {open && tab === "log" && <LogPane log={log} />}
       {open && tab === "statistics" && statistics}
@@ -172,11 +175,13 @@ function MessagesPane({
   counts,
   onGoTo,
   failures,
+  checked,
 }: {
   messages: readonly Message[];
   counts: Counts;
   onGoTo: (message: Message) => void;
   failures?: FailureHandlers;
+  checked: string | null;
 }) {
   // Each kind can be hidden; all are shown at first.
   const [hidden, setHidden] = useState<ReadonlySet<Severity>>(new Set());
@@ -205,6 +210,12 @@ function MessagesPane({
           </button>
         ))}
       </fieldset>
+      {checked !== null && (
+        <p className="dock-checked" role="status">
+          <ListChecks size={14} aria-hidden="true" />
+          {checked}
+        </p>
+      )}
       {messages.length === 0 ? (
         <p className="dock-empty">No messages. What stops a run and any job that fails are listed here.</p>
       ) : shown.length === 0 ? (

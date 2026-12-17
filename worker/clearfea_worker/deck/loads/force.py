@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Force on faces: a total force spread over the faces as a uniform traction (*CLOAD, M2.3).
+"""Force on faces, edges or vertices: a total force spread over the faces as a uniform
+traction (*CLOAD, M2.3), along edges as a uniform force per length, or shared equally between
+vertices (M21.9, ADR-312).
 
 The traction is the force over the faces' total area, the same everywhere on them. Its
 consistent nodal loads are t times the integral of each node's shape function over the
@@ -10,17 +12,31 @@ mid-edge node 1/3 (M20.5a). Curved six-node triangles are integrated with a seve
 which is exact for flat ones, and quadrilaterals with 3 x 3 Gauss points (deck/faces.py).
 Each node's share is the same fraction of every component, and the shares add up to one, so
 the nodal loads sum to the entered force.
+
+On edges (M21.9, ADR-312) the force over the edges' meshed length is the same everywhere along
+them, and its consistent nodal loads are those of a line load of that size (line.py). On
+vertices each vertex takes an equal share of the force at the mesh node there, found by where
+the vertex is, as a local mesh size's vertex is (M20.4c). Both are loads on a line or at a point
+of a solid: the stress right next to them is not meaningful, as for a line load.
 """
 
+import math
 from collections.abc import Iterator
+from typing import Literal
 
-from ...meshing.volume import TET_FACES, VolumeMesh
+from ...meshing.volume import NODES_PER_SEGMENT, TET_FACES, VolumeMesh
 from ...spec.simulation_schema import ForceLoad
+from ...units import from_si
 from ..common import DeckError, si
 from ..coordinates import Axes, to_global
 from ..elements import GMSH_EDGES, Cells
 from ..faces import QUAD_RULE, points, quad_nodes, quad_shape
 from ..linalg import Vector, cross, norm
+from .line import edge_node_weights
+
+#: How near a mesh node must be to a force's vertex, against the mesh's diagonal, as a local
+#: size's vertex is found (prep/mesh_engine.py, VERTEX_TOLERANCE).
+VERTEX_TOLERANCE = 1e-6
 
 #: Seven-point rule on the triangle, exact to degree 5 (Dunavant 1985): (L1, L2, weight),
 #: weights summing to one.
@@ -152,17 +168,106 @@ def force_vector(load: ForceLoad, axes: Axes) -> Vector:
     return to_global(axes, (x, y, z))
 
 
-def force_nodal_loads(mesh: VolumeMesh, load: ForceLoad, axes: Axes) -> dict[int, Vector]:
-    """Nodal forces (N) of ``load`` on its faces, 0-based node -> force, its components being
-    along ``axes``; faces must exist."""
-    force = force_vector(load, axes)
-    weights = face_node_weights(mesh, load.faces)
-    area = sum(weights.values())
-    if not area > 0.0:
+def force_scope(load: ForceLoad) -> Literal["faces", "edges", "vertices"]:
+    """What the force acts on (M21.9, ADR-312): vertices when it has a list of points, edges
+    when it has a list of edges, else faces, as the setup's checks read it
+    (packages/spec forceScope). DeckError when it also names entities of another kind."""
+    scope: Literal["faces", "edges", "vertices"] = (
+        "vertices" if load.points is not None else "edges" if load.edges is not None else "faces"
+    )
+    named = [
+        kind
+        for kind, listed in (
+            ("faces", load.faces),
+            ("edges", load.edges),
+            ("vertices", load.points),
+        )
+        if listed
+    ]
+    if any(kind != scope for kind in named):
         raise DeckError(
-            f'Force "{load.name}": its faces have no area in the mesh. Mesh the simulation again.'
+            f'Force "{load.name}" acts on {" and ".join(named)}. A force acts on one kind of '
+            "entity: split it into a force on each."
+        )
+    return scope
+
+
+def vertex_nodes(mesh: VolumeMesh, load: ForceLoad) -> list[int]:
+    """The mesh node (0-based) at each vertex of a force on vertices, in the order given: the
+    nearest end node of an edge's mesh segments (every vertex of a solid ends an edge), or of
+    any node for a mesh made before ClearFEA kept edges, within VERTEX_TOLERANCE of the mesh's
+    diagonal. DeckError for a force without vertices, a vertex with a coordinate missing or
+    with no node there, or two vertices at one node."""
+    what = f'Force "{load.name}"'
+    if not load.points:
+        raise DeckError(f"{what} has no vertices. Select at least one vertex for it.")
+    targets = []
+    for point in load.points:
+        targets.append(
+            tuple(
+                si(c, "length", f"{what}: {axis} coordinate of a vertex")
+                for axis, c in zip("xyz", (point.x, point.y, point.z), strict=True)
+            )
+        )
+    p = mesh.positions
+    per = NODES_PER_SEGMENT[mesh.order]
+    ends = sorted(
+        {
+            flat[k + j]
+            for flat in mesh.edges.values()
+            for k in range(0, len(flat), per)
+            for j in (0, 1)
+        }
+    )
+    candidates = ends if ends else range(mesh.node_count)
+    lo = [min(p[i::3]) for i in range(3)]
+    hi = [max(p[i::3]) for i in range(3)]
+    tolerance = VERTEX_TOLERANCE * math.dist(lo, hi)
+    best = [(math.inf, -1) for _ in targets]
+    for n in candidates:
+        x = (p[3 * n], p[3 * n + 1], p[3 * n + 2])
+        for k, target in enumerate(targets):
+            d = math.dist(x, target)
+            if d < best[k][0]:
+                best[k] = (d, n)
+    found: list[int] = []
+    for (distance, node), point in zip(best, load.points, strict=True):
+        if distance > tolerance:
+            given = [c for c in (point.x, point.y, point.z) if c is not None]
+            unit = given[0].unit if given else "m"
+            where = ", ".join(f"{from_si(c, unit, 'length'):.6g}" for c in targets[len(found)])
+            raise DeckError(
+                f"{what} is on a vertex at ({where}) {unit}, where the mesh has no node. Pick the "
+                "vertex again, or mesh the simulation again."
+            )
+        if node in found:
+            raise DeckError(f"{what} lists a vertex more than once. List each vertex once.")
+        found.append(node)
+    return found
+
+
+def force_nodal_loads(mesh: VolumeMesh, load: ForceLoad, axes: Axes) -> dict[int, Vector]:
+    """Nodal forces (N) of ``load``, 0-based node -> force, its components being along
+    ``axes``: on its faces by area, along its edges by length, or shared equally between its
+    vertices (M21.9); faces and edges must exist."""
+    force = force_vector(load, axes)
+    scope = force_scope(load)
+    if scope == "vertices":
+        nodes = vertex_nodes(mesh, load)
+        share = 1.0 / len(nodes)
+        return {n: (force[0] * share, force[1] * share, force[2] * share) for n in sorted(nodes)}
+    if scope == "edges":
+        weights = edge_node_weights(mesh, load.edges or [])
+        size, kind = sum(weights.values()), "length"
+    else:
+        weights = face_node_weights(mesh, load.faces)
+        size, kind = sum(weights.values()), "area"
+    if not size > 0.0:
+        raise DeckError(
+            f'Force "{load.name}": its {scope} have no {kind} in the mesh. Mesh the simulation '
+            "again."
         )
     return {
-        node: (force[0] * w / area, force[1] * w / area, force[2] * w / area)
+        node: (force[0] * w / size, force[1] * w / size, force[2] * w / size)
         for node, w in sorted(weights.items())
     }

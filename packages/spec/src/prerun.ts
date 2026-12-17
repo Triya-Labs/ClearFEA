@@ -11,6 +11,7 @@ import { isIterative, SOLVER_LABELS, specSolver } from "./estimator";
 import { formulaProblem } from "./formula";
 import type { Load, MeshGateRule, MeshQuality, SimulationSpec, Support } from "./generated/simulation";
 import { sizingSetMissing } from "./meshSizing";
+import { forceScope } from "./selections";
 import {
   analysisKinds,
   analysisLoads,
@@ -21,6 +22,7 @@ import {
   cylindricalDirections,
   displacementAxes,
   faceHeatConflicts,
+  frequencyRangeProblem,
   hasBodyLoad,
   hasProperty,
   hasTemperatureChange,
@@ -35,6 +37,7 @@ import {
   setsTemperature,
   type SpecProblem,
   simulationSpecProblems,
+  solvedSetup,
   specBonds,
   supportEdges,
   supportKinds,
@@ -222,6 +225,8 @@ function thermalLoadProblems(load: Load, add: (item: string, message: string) =>
     if (load.temperature === null) missing("temperature");
   } else if (load.type === "heat_flux") {
     if (load.flux === null) missing("heat flux");
+  } else if (load.type === "heat_flow") {
+    if (load.flow === null) missing("heat flow");
   } else if (load.type === "convection") {
     if (load.coefficient === null) missing("convection coefficient");
     if (load.ambientTemperature === null) missing("ambient temperature");
@@ -236,10 +241,30 @@ function thermalLoadProblems(load: Load, add: (item: string, message: string) =>
 
 /** The faces a load acts on, missing (M1.12). */
 function loadFaceProblem(load: Load, add: (item: string, message: string) => void) {
+  if (load.type === "force" && forceScope(load) !== "faces") return;
   if (loadHasFaces(load) && load.faces.length === 0) {
     const verb = load.type === "fixed_temperature" ? "holds" : "acts on";
     add(load.id, `Load "${load.name}" has no faces. Select the faces it ${verb} and add them to it.`);
   }
+}
+
+/**
+ * What a force's place still needs (M21.9, ADR-312): edges or vertices when it acts on them, one
+ * kind of entity, and every coordinate of each vertex. Its faces are loadFaceProblem's.
+ */
+function forceScopeProblems(load: Extract<Load, { type: "force" }>, add: (item: string, message: string) => void) {
+  const scope = forceScope(load);
+  const lists = { faces: load.faces.length, edges: (load.edges ?? []).length, vertices: (load.points ?? []).length };
+  if (Object.entries(lists).some(([kind, count]) => kind !== scope && count > 0)) {
+    add(load.id, `Load "${load.name}" acts on more than one kind of entity. A force acts on faces, edges or vertices; split it into one force for each.`);
+  } else if (scope !== "faces" && lists[scope] === 0) {
+    add(load.id, `Load "${load.name}" has no ${scope}. Select the ${scope} it acts on and add them to it.`);
+  }
+  (load.points ?? []).forEach((point, index) => {
+    if (displacementAxes.some((axis) => point[axis] === null)) {
+      add(load.id, `Vertex ${index + 1} of load "${load.name}" has no complete position. Pick it again.`);
+    }
+  });
 }
 
 /** What the supports still need (M1.12, M2.2, M2.6): faces (or edges, ADR-105), a stiffness, every component. */
@@ -251,7 +276,7 @@ function supportProblems(spec: SimulationSpec, add: (item: string, message: stri
         add(support.id, `Support "${support.name}" has no faces or edges. Select the faces or edges ${what} and add them to it.`);
       }
     } else if (support.faces.length === 0) {
-      const what = { frictionless: "it holds", elastic: "it supports", cylindrical: "it holds" }[support.type];
+      const what = { frictionless: "it holds", symmetry: "it holds", elastic: "it supports", cylindrical: "it holds" }[support.type];
       add(support.id, `Support "${support.name}" has no faces. Select the faces ${what} and add them to it.`);
     }
     if (support.type === "cylindrical" && cylindricalDirections.every((direction) => support[direction] === "free")) {
@@ -288,6 +313,8 @@ function modalProblems(spec: SimulationSpec, add: (item: string, message: string
   if ((spec.modes ?? null) === null) {
     add("analysis", "There is no number of modes. Enter how many natural frequencies to find under Analysis.");
   }
+  const range = frequencyRangeProblem(spec);
+  if (range !== null) add("analysis", range);
   const solver = specSolver(spec);
   if (isIterative(solver)) {
     add(
@@ -353,8 +380,10 @@ export function firstOrderProblem(spec: Pick<SimulationSpec, "analysis" | "mesh"
  * belongs to (as in SpecProblem); an empty list when the setup can be run. Problems that make
  * the spec wrong (checkSimulationSpec) come first, then what is still missing.
  */
-export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): SpecProblem[] {
-  const problems: SpecProblem[] = simulationSpecProblems(spec, topology);
+export function preRunProblems(given: SimulationSpec, topology?: TopologyTags): SpecProblem[] {
+  const problems: SpecProblem[] = simulationSpecProblems(given, topology);
+  // A suppressed support or load is left out of the solve (M21.9, ADR-312): nothing it lacks stops a run.
+  const spec = solvedSetup(given);
   const add = (item: string, message: string) => problems.push({ item, message });
 
   if (spec.materials.length === 0) {
@@ -459,7 +488,7 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
       add(material.id, `Material "${material.name}" has no Poisson's ratio. Enter it.${onlyTable("poissonsRatio")}`);
     }
     if (bodyLoad && (material.density ?? null) === null) {
-      add(material.id, `Material "${material.name}" has no density, which gravity and centrifugal loads need. Enter it.`);
+      add(material.id, `Material "${material.name}" has no density, which gravity, acceleration and centrifugal loads need. Enter it.`);
     }
     if (thermalStress && !hasProperty(spec, material, "thermalExpansion")) {
       add(material.id, `Material "${material.name}" has no thermal expansion, which a thermal stress analysis needs. Enter it.`);
@@ -494,10 +523,11 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
     thermalLoadProblems(load, add);
     if (load.type === "pressure") {
       if (load.magnitude === null) add(load.id, `Load "${load.name}" has no pressure value. Enter it.`);
-    } else if (load.type === "force" || load.type === "gravity") {
+    } else if (load.type === "force" || load.type === "gravity" || load.type === "acceleration") {
       for (const axis of displacementAxes) {
         if (load[axis] === null) add(load.id, `Load "${load.name}" has no value for its ${axis} component. Enter one (0 for none).`);
       }
+      if (load.type === "force") forceScopeProblems(load, add);
     } else if (load.type === "remote") {
       if (displacementAxes.some((axis) => load.point[axis] === null)) {
         add(load.id, `Load "${load.name}" has no complete reference point. Enter x, y and z.`);

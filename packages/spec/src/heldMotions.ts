@@ -19,7 +19,7 @@
 import { type Axes, cross, GLOBAL_AXES, systemAxes, type Vector3 } from "./coordinates";
 import type { DisplayMesh } from "./displayMesh";
 import type { SimulationSpec, Support } from "./generated/simulation";
-import { bodyLabels, bondCandidates, bondIsTied, bondKey, cylindricalDirections, displacementAxes, specBonds, supportEdges, supportKinds } from "./simulation";
+import { bodyLabels, bondCandidates, bondIsTied, bondKey, cylindricalDirections, displacementAxes, solvedSetup, specBonds, supportEdges, supportKinds } from "./simulation";
 import { unitsTable } from "./units";
 
 /** The parts of topology.json the check reads. */
@@ -465,8 +465,9 @@ function supportRows(spec: SimulationSpec, topology: HeldTopology, surfaces: Map
         bodies = edgeBodies(tag);
         along(pts, directions, values);
       }
-    } else if (support.type === "frictionless") {
+    } else if (support.type === "frictionless" || support.type === "symmetry") {
       // A frictionless support holds flat faces only, along the face's normal; the generator refuses another.
+      // Symmetry is written as one (M21.9, ADR-312).
       const types = new Map(topology.faces.map((f) => [f.tag, f.type]));
       for (const tag of faces) {
         const surface = facePoints(tag);
@@ -697,7 +698,9 @@ function at(p: Vector3): string {
  * Empty, with no count, for a steady-state thermal analysis, a setup whose supports are not complete
  * (the pre-run list asks for what is missing), or one this cannot read.
  */
-export function heldCheck(spec: SimulationSpec, topology: HeldTopology, display: DisplayMesh | null): HeldCheck {
+export function heldCheck(given: SimulationSpec, topology: HeldTopology, display: DisplayMesh | null): HeldCheck {
+  // A suppressed support holds nothing (M21.9, ADR-312): the check reads the setup as solved.
+  const spec = solvedSetup(given);
   const none: HeldCheck = { messages: [], rigidModes: null };
   const modal = spec.analysis === "modal";
   if (spec.analysis === "steady_thermal" || display === null) return none;

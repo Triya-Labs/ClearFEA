@@ -14,11 +14,11 @@
 // never an Error, and says which unit would bring the number inside the range where one does, the
 // pitfall it guards against (a density typed in kg/m³ that was meant in t/mm³).
 
-import type { IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec } from "./generated/simulation";
+import type { AxisPoint, IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec } from "./generated/simulation";
 import { MAX_MODES } from "./estimator";
 import type { HeldCheck } from "./heldMotions";
 import { scaledSetupChecks } from "./scaledSetup";
-import { bodyLabels, hasBodyLoad, isModal, loadsTaken, propertyTable, solvesStress, solvesTemperature, staticTemperatures, supportKinds, temperaturesByFormula, usesTable } from "./simulation";
+import { bodyLabels, hasBodyLoad, isModal, loadsTaken, propertyTable, solvedSetup, solvesStress, solvesTemperature, staticTemperatures, supportKinds, temperaturesByFormula, usesTable } from "./simulation";
 import { unitsTable } from "./units";
 
 /** A Warning or a note before a run: ``item`` is the tree node it is about, ``id`` what an acknowledgement names. */
@@ -258,7 +258,8 @@ function loadWarnings(spec: SimulationSpec, topology: CheckTopology): RunCheck[]
   const add = (load: Load, rule: string, message: string, severity: RunCheck["severity"] = "warning") =>
     out.push({ item: load.id, id: `sanity:${load.id}:${rule}`, severity, message });
   const areas = new Map(topology.faces.map((f) => [f.tag, f.area]));
-  for (const load of spec.loads) {
+  // A suppressed load is not solved, so it is not checked (M21.9, ADR-312).
+  for (const load of solvedSetup(spec).loads) {
     if (!taken.has(load.type)) continue;
     const name = `Load "${load.name}"`;
     if (load.type === "pressure" && load.magnitude !== null) {
@@ -284,8 +285,8 @@ function loadWarnings(spec: SimulationSpec, topology: CheckTopology): RunCheck[]
           `${name} is a force of ${shortNumber(force.size / 1000)} kN on faces of ${shortNumber(area * 1e6)} mm² in all, a mean stress of ${megapascals(mean)}, above ${limit.words}. Check the value and its unit.`,
         );
       }
-    } else if (load.type === "gravity" || load.type === "hydrostatic") {
-      const g = vectorOf(load.type === "gravity" ? [load.x, load.y, load.z] : [load.gravity.x, load.gravity.y, load.gravity.z], "acceleration");
+    } else if (load.type === "gravity" || load.type === "acceleration" || load.type === "hydrostatic") {
+      const g = vectorOf(load.type === "hydrostatic" ? [load.gravity.x, load.gravity.y, load.gravity.z] : [load.x, load.y, load.z], "acceleration");
       if (g !== null && g.size > 0 && !within(ACCELERATION_RANGE)(g.size)) {
         const hint = g.unit === null ? "" : meantWords({ value: g.size / (unitsTable.kinds.acceleration?.units[g.unit]?.factor ?? 1), unit: g.unit }, "acceleration", within(ACCELERATION_RANGE), "the components'");
         add(
@@ -394,7 +395,7 @@ function supportWarnings(spec: SimulationSpec, topology: CheckTopology): RunChec
   const size = topology.size;
   if (!solvesStress(spec) || size === undefined || !(size > 0)) return [];
   const out: RunCheck[] = [];
-  for (const support of spec.supports) {
+  for (const support of solvedSetup(spec).supports) {
     if (support.type !== "displacement") continue;
     for (const axis of ["x", "y", "z"] as const) {
       const c = support[axis];
@@ -460,16 +461,21 @@ export function thinWallWarning(names: readonly string[]): string | null {
 }
 
 // The Warning for a line load on edges of a body of 20-node hexahedra with reduced integration
-// (M21.3, ADR-296). Loaded on a line, C3D20R elements can deform in hourglass patterns that carry no
-// stress, and a body one element across in two directions can solve to displacements of no meaning.
-// The deck writes the Warning as a comment and the run's log and report carry it
+// (M21.3, ADR-296), and for a force on its edges or vertices (M21.9, ADR-312). Loaded on a line or
+// at a point, C3D20R elements can deform in hourglass patterns that carry no stress, and a body one
+// element across in two directions can solve to displacements of no meaning. The deck writes the
+// Warning as a comment and the run's log and report carry it
 // (`worker/clearfea_worker/deck/elements.py`, `line_load_hourglass`, the same words).
 
-/** The Warning's words for one line load and one body, as the deck writes them. */
-export function lineLoadHourglass(load: string, body: string): string {
+/**
+ * The Warning's words for one line load and one body, as the deck writes them; for a force on
+ * edges or vertices (M21.9) with `kind` "Force" and `where` the one it acts on.
+ */
+export function lineLoadHourglass(load: string, body: string, kind: "Line load" | "Force" = "Line load", where: "edges" | "vertices" = "edges"): string {
+  const loaded = where === "vertices" ? "Loaded at a point" : "Loaded on a line";
   return (
-    `Line load "${load}" acts on edges of ${body}, which is meshed with 20-node hexahedra with ` +
-    "reduced integration (C3D20R). Loaded on a line, they can deform in hourglass patterns " +
+    `${kind} "${load}" acts on ${where} of ${body}, which is meshed with 20-node hexahedra with ` +
+    `reduced integration (C3D20R). ${loaded}, they can deform in hourglass patterns ` +
     "that carry no stress, and where the body is one element across in two directions the " +
     "results can be meaningless. Set Elements through the thickness to 2 or more, set " +
     "Integration of hexahedra to Full (C3D20), or mesh that body with tetrahedra."
@@ -477,7 +483,7 @@ export function lineLoadHourglass(load: string, body: string): string {
 }
 
 export type HourglassWarning = {
-  /** The line load's id: its tree row. */
+  /** The load's id: its tree row. */
   load: string;
   /** The body by tag. */
   body: number;
@@ -485,13 +491,14 @@ export type HourglassWarning = {
 };
 
 /**
- * A Warning for each line load and each body of 20-node hexahedra its edges bound (the edges'
- * faces' bodies), unless the setup writes hexahedra with full integration: in the setup's load
- * order, bodies by tag.
+ * A Warning for each line load, or force on edges or vertices (M21.9), and each body of 20-node
+ * hexahedra its edges bound (the edges' faces' bodies; a vertex's, the edges that end at it),
+ * unless the setup writes hexahedra with full integration: in the setup's load order, bodies by
+ * tag, suppressed loads left out.
  */
 export function hourglassWarnings(
   spec: SimulationSpec,
-  topology: Pick<CheckTopology, "faces" | "edges">,
+  topology: Pick<CheckTopology, "faces" | "edges" | "size">,
   quality: MeshQuality | null | undefined,
   label: (tag: number) => string,
 ): HourglassWarning[] {
@@ -501,16 +508,51 @@ export function hourglassWarnings(
   const faceBodies = new Map(topology.faces.map((f) => [f.tag, f.bodies ?? []]));
   const edgeFaces = new Map((topology.edges ?? []).map((e) => [e.tag, e.faces ?? []]));
   const out: HourglassWarning[] = [];
-  for (const load of spec.loads) {
-    if (load.type !== "line") continue;
+  for (const load of solvedSetup(spec).loads) {
+    let edges: readonly number[];
+    let kind: "Line load" | "Force" = "Line load";
+    let where: "edges" | "vertices" = "edges";
+    if (load.type === "line") edges = load.edges;
+    else if (load.type === "force" && load.points !== undefined) {
+      [edges, kind, where] = [vertexEdges(load.points, topology), "Force", "vertices"];
+    } else if (load.type === "force" && load.edges !== undefined) [edges, kind] = [load.edges, "Force"];
+    else continue;
     const bodies = new Set<number>();
-    for (const edge of load.edges) {
+    for (const edge of edges) {
       for (const face of edgeFaces.get(edge) ?? []) {
         for (const body of faceBodies.get(face) ?? []) if (hexahedral.has(body)) bodies.add(body);
       }
     }
     for (const body of [...bodies].sort((a, b) => a - b)) {
-      out.push({ load: load.id, body, text: lineLoadHourglass(load.name, label(body)) });
+      out.push({ load: load.id, body, text: lineLoadHourglass(load.name, label(body), kind, where) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The edges of the topology that end at one of the points (M21.9): their first or last polyline
+ * point within 1e-6 of the model's size of it, as the deck finds a vertex's node.
+ */
+function vertexEdges(points: readonly AxisPoint[], topology: Pick<CheckTopology, "edges" | "size">): number[] {
+  const tolerance = 1e-6 * (topology.size || 1);
+  const at: [number, number, number][] = [];
+  for (const p of points) {
+    const xyz = [si(p.x, "length"), si(p.y, "length"), si(p.z, "length")];
+    if (xyz.some((c) => c === null)) continue;
+    at.push(xyz as [number, number, number]);
+  }
+  const out: number[] = [];
+  for (const edge of topology.edges ?? []) {
+    const p = edge.points ?? [];
+    const n = p.length;
+    if (n < 3) continue;
+    const ends: [number, number, number][] = [
+      [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0],
+      [p[n - 3] ?? 0, p[n - 2] ?? 0, p[n - 1] ?? 0],
+    ];
+    if (ends.some((end) => at.some((point) => Math.hypot(end[0] - point[0], end[1] - point[1], end[2] - point[2]) <= tolerance))) {
+      out.push(edge.tag);
     }
   }
   return out;
@@ -619,7 +661,8 @@ export function runChecks({
     if (m.severity !== "error") out.push(setupCheck({ item: m.item, id: m.id, severity: m.severity, message: m.message }));
   }
   out.push(...sanityChecks(spec, topology).map(setupCheck));
-  out.push(...scaledSetupChecks(spec).map(setupCheck));
+  // A suppressed item is not solved, so a value of it kept across a scale is not asked about (M21.9).
+  out.push(...scaledSetupChecks(solvedSetup(spec)).map(setupCheck));
   if (mesh !== null) {
     const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map(label));
     if (thin !== null) out.push({ item: "mesh", id: `${mesh.id}:proximity`, severity: "warning", message: thin });
@@ -653,6 +696,16 @@ export function acknowledgedWords(checks: readonly RunCheck[]): string[] {
   return checks.filter((c) => c.severity === "warning").map((c) => c.message);
 }
 
+
+/**
+ * What a modal run says when its frequency range may hold more natural frequencies than it found
+ * (SPEC 2.2.2; M21.9, ADR-312; SolveResult.frequencyRangeCovered false): the solver finds the
+ * lowest modes asked for and keeps those inside the range, so a range above them is searched only
+ * as far as the highest of them. The report prints the same words
+ * (worker/clearfea_worker/report/content.py, `FREQUENCY_RANGE_NOT_COVERED`).
+ */
+export const FREQUENCY_RANGE_NOT_COVERED =
+  "The frequency range may hold more natural frequencies than these: the solver finds the lowest modes asked for and keeps those inside the range, and the highest it found lies below the range's upper bound. Ask for more modes to find them all.";
 
 /**
  * What a modal run's rigid-body modes say (SPEC 2.2.2, 11.1; M21.8, ADR-310): the count the

@@ -120,6 +120,8 @@ Stress is checked away from supports and load application points unless the case
 | V-50 | A bearing load of 1 kN on a hole made of two half holes, one in each of two half lugs that do not touch, each held at its far end (SPEC 19.5 "bearing load whose integral equals the force with no axial part"; M21.3, ADR-296) | Each support's reaction is what p0 cos θ puts on one quarter of the hole, P/2 along the force and P/π sideways (a uniform pressure would give P/2), its moment that of a force through the axis, and the bending stress at mid-length of each lug by statics, at 0.1 % and 1 %/0.5 % | M21 |
 | V-51 | V-02's square cantilever in inches, whole, with a line load of 500 lbf/in along the edge where its free end meets its top, entered in a coordinate system whose x points down (SPEC 19.5 "line load summing to its force"; M21.3, ADR-296) | The clamp's reaction, 500 lbf, and the bending stress at mid-length, 15,000 psi on top and underneath; the tip deflection is not checked (a line load's displacement grows without bound under it as the mesh is refined) | M21 |
 | V-52 | An L-bracket of 10 mm plate, a base 100 mm long and an upright 150 mm high, 50 mm wide, with a hole of 5 mm radius across each leg, held at the top of its upright and loaded down by 1000 N on the end of its base; no direction sweeps it whole, and one plane cut at the inner corner leaves two blocks, meshed by the engine on one lattice they share with 20-node hexahedra (C3D20R) (SPEC 19.5 Blocks; M20.8c, ADR-309) | Every element face of the run's mesh used by two elements or on a face of the model (the conformity row, exact); the base's deflection and σzz on both sides of the upright against the same model in 10-node tetrahedra at 1.5 mm, within that model's own convergence band at the tier's size (deflection 0.5 % coarse, 0.15 % full; stresses 0.1 %); the held top's reaction | M20 |
+| V-53 | V-13's flat wall with a heat flow of 0.54 kW into one face and the other held at 20 °C, its four sides named perfectly insulated (SPEC 9.1's heat flow; M21.9, ADR-312) | The linear profile Tc + Q (L − x) / (k A) at the heated face, a quarter and halfway through, the heat flux Q / A along x, the heat flow in as entered and out through the cold face | M21 |
+| V-54 | V-02's square cantilever in inches, whole, with 300 lbf down on its end's top edge, 1 kip along it on its end's four corners (entered in three units) and its frame accelerating at 150 g along it; a fourth force suppressed and the strain left out by the output requests (SPEC 9.1's force on an edge and a vertex, Acceleration; 8.2 and 9.2's Suppressed; 2.2.1's output requests; M21.9, ADR-312) | Bending plus tension at mid-length, 9,787.3 psi on top and 8,212.7 psi underneath; the clamp's reactions, +300 lbf along y and −574.6 lbf along x (the corner force less the bar's inertia, nothing of the suppressed force) | M21 |
 
 The published benchmarks of SPEC 19.1's Tier B are V-23 (LE10), V-40 (LE1), V-41 (T1), V-42 (T4), V-43 and V-44 (FV52) and V-45 (LE11), each with its convergence table in its `reference.md` (see "Convergence tables" below). LE11's temperature field, T = r + z, is no steady heat solve's, so V-45 gives it by a formula (M21.14, ADR-293). Reference values from publications are cited in `reference.md` and never copied wholesale: each case states its benchmark in the project's own words.
 
@@ -136,10 +138,11 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Fixed support | V-01, V-02, V-04, V-05, V-10 |
 | Prescribed displacement | V-24, V-12, V-23, V-43 (components held per face) |
 | Support on an edge (fixed or prescribed displacement) | V-23; E-09 picks edges in the browser and runs |
-| Frictionless / symmetry support | V-09, V-24, V-06, V-07, V-08, V-25, V-03, V-26, V-40, V-41, V-44, V-45 |
+| Frictionless / symmetry support | V-09, V-24, V-06, V-07, V-08, V-25, V-03, V-26, V-40, V-41, V-44, V-45 (frictionless supports on symmetry planes); Symmetry as an item of its own (M21.9, ADR-312) writes the same deck, which `worker/tests/test_model_and_solve_items.py` holds byte for byte |
 | Elastic support | V-07, V-25 |
 | Cylindrical support | V-48 (radial fixed, on a turned and moved ring); `worker/spikes/support_check` (tangential fixed on a hand-built half tube whose element faces run along the axis, exact; on meshed parts radial fixed on a half rod and tangential fixed on a whole tube, within margins that close on a finer mesh, ADR-291 item 6) |
 | Force | V-02, V-12, V-03, V-26 |
+| Force on edges and on vertices | V-54 (on a cantilever's end edge and its end's four corners, M21.9, ADR-312) |
 | Pressure | V-01, V-09, V-25, V-23, V-40 (pulling outward); acceptance case A |
 | Remote force and moment | V-04, V-46 (a moment alone, on a round face) |
 | Hydrostatic pressure | V-05 |
@@ -147,6 +150,7 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Bearing load | V-50 (the spread's share of each quarter of a hole, by the reactions of two half lugs) |
 | Line load | V-51 (in a coordinate system, on a cantilever's end edge) |
 | Gravity | V-10 |
+| Acceleration | V-54 (150 g along a cantilever, against a force on its corners) |
 | Centrifugal load | V-06 |
 | Uniform temperature change | V-08, V-41 (in the hot spot only, its own material's expansion) |
 | Bonded interface (structural) | V-11, V-12, V-31, V-32, V-41; E-03 runs a bonded two-body model through the UI |
@@ -154,6 +158,8 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Steady-state thermal analysis | V-13, V-14, V-15, V-16, V-17, V-27, V-42 (and the heat step of V-18) |
 | Fixed temperature | V-13, V-17, V-18, V-14, V-27 |
 | Heat flux | V-16 |
+| Heat flow | V-53 |
+| Perfectly insulated | V-53 (its sides named; it adds nothing to the deck, and is refused on a face another thermal condition acts on: `worker/tests/test_model_and_solve_items.py`) |
 | Convection | V-15, V-42 |
 | Radiation to ambient | V-16 |
 | Internal heat generation | V-17 |
@@ -166,6 +172,9 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Published benchmarks with convergence tables (SPEC 19.1 Tier B) | V-23 (LE10), V-40 (LE1), V-41 (T1), V-42 (T4), V-43 and V-44 (FV52), V-45 (LE11, M21.14, ADR-293) |
 | Heat flux results | V-13, V-15, V-16, V-17 (heat flux along the wall, M5.3) |
 | Heat flows and heat balance check | V-13, V-15, V-16, V-17 (each load's heat flow), V-18; the run's own heat balance on every thermal case (M5.3) |
+| Suppressed support or load | V-54 (a force on its end, left out of the reactions) |
+| Output requests | V-54 (the strain left out); `worker/tests/test_model_and_solve_items.py` holds the deck's requests and the reader to every choice |
+| Modal frequency range | `worker/tests/test_model_and_solve_items.py` (the `*FREQUENCY` line, a lower bound of zero as none, the `.dat` text ccx 2.21 wrote for a range, for one that reaches past the lowest modes asked for (`frequencyRangeCovered`) and for one with no mode inside); `worker/spikes/modal_check` |
 | Reaction balance check | V-04, V-05, V-06, V-07, V-08, V-10, V-25, V-03, V-26; the run's own balance check, force and moment, on every case (M3.2) |
 | Reaction moments | V-04, V-46, V-50 |
 | Local coordinate system (Cartesian, for directions) | V-28 (force, prescribed displacement holding), V-29 (prescribed displacement moving, gravity), V-51 (line load); `worker/tests/test_coordinates.py` checks a force, gravity and a remote force and moment in a system against the same in global components, and a displacement in a system along the global axes against the global one |

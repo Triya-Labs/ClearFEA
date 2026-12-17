@@ -36,6 +36,7 @@ from array import array
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..deck.common import Outputs
 from .frd import FrdError, NodalBlock, read_nodal_blocks
 
 DISPLACEMENT = ("D1", "D2", "D3")
@@ -71,12 +72,14 @@ class NodalFields:
     material of the setup has a yield strength. A thermal stress run (M5.4) also has the
     temperatures and heat fluxes its thermal step solved, ``thermal``. Since M21.7
     ``stress_error[n]``, CalculiX's error estimate at node n as a fraction, and, where the
-    static step has temperatures, ``mechanical_strain[6 n + i]`` (m/m, in STRAIN order)."""
+    static step has temperatures, ``mechanical_strain[6 n + i]`` (m/m, in STRAIN order). Since
+    M21.9 (ADR-312) the stress, the strains and the error estimate are None where the setup's
+    output requests leave them out."""
 
     node_count: int
     displacement: array
-    stress: array
-    strain: array
+    stress: array | None
+    strain: array | None
     safety_factor: array | None = None
     thermal: ThermalFields | None = None
     stress_error: array | None = None
@@ -157,27 +160,38 @@ def _ordered(block: NodalBlock, names: tuple[str, ...]) -> array:
     return array("d", (src[n * width + i] for n in range(len(src) // width) for i in index))
 
 
-def read_fields(frd: Path, node_count: int, *, temperatures: bool = False) -> NodalFields:
+def read_fields(
+    frd: Path, node_count: int, *, temperatures: bool = False, asked: Outputs | None = None
+) -> NodalFields:
     """Displacement, stress, total strain and the error estimate of every node from the
-    ``.frd`` file, and the mechanical strain where the step had ``temperatures`` (M21.7)."""
-    names = {"DISP", "STRESS", "TOSTRAIN", "ERROR"} | ({"MESTRAIN"} if temperatures else set())
+    ``.frd`` file, and the mechanical strain where the step had ``temperatures`` (M21.7); the
+    stress, the strains and the error estimate only where the output requests ``asked`` for
+    them (M21.9, ADR-312; all four unless given). CalculiX writes its error estimate beside the
+    stress whether it was asked for or not (checked with ccx 2.21), and it is not read unless
+    it was."""
+    asked = asked or Outputs()
+    names = {"DISP"}
+    names |= {"STRESS"} if asked.stress else set()
+    names |= {"TOSTRAIN"} if asked.strain else set()
+    names |= {"ERROR"} if asked.error_estimate else set()
+    names |= {"MESTRAIN"} if temperatures and asked.strain else set()
     blocks = read_nodal_blocks(frd, node_count, names)
-    percent = _ordered(blocks["ERROR"], STRESS_ERROR)
+    percent = _ordered(blocks["ERROR"], STRESS_ERROR) if "ERROR" in names else None
     fields = NodalFields(
         node_count,
         _ordered(blocks["DISP"], DISPLACEMENT),
-        _ordered(blocks["STRESS"], STRESS),
-        _ordered(blocks["TOSTRAIN"], STRAIN),
-        stress_error=array("d", (v / 100.0 for v in percent)),
+        _ordered(blocks["STRESS"], STRESS) if asked.stress else None,
+        _ordered(blocks["TOSTRAIN"], STRAIN) if asked.strain else None,
+        stress_error=None if percent is None else array("d", (v / 100.0 for v in percent)),
         mechanical_strain=(
-            _ordered(blocks["MESTRAIN"], MECHANICAL_STRAIN) if temperatures else None
+            _ordered(blocks["MESTRAIN"], MECHANICAL_STRAIN) if "MESTRAIN" in names else None
         ),
     )
     values = (
         *fields.displacement,
-        *fields.stress,
-        *fields.strain,
-        *percent,
+        *(fields.stress or ()),
+        *(fields.strain or ()),
+        *(percent or ()),
         *(fields.mechanical_strain or ()),
     )
     if not all(math.isfinite(v) for v in values):
@@ -210,12 +224,14 @@ def heat_flux_magnitude(fields: ThermalFields) -> array:
 
 def von_mises_field(fields: NodalFields) -> array:
     s = fields.stress
+    assert s is not None, "the output requests asked for no stress"
     return array("d", (von_mises(*s[6 * n : 6 * n + 6]) for n in range(fields.node_count)))
 
 
 def principal_field(fields: NodalFields) -> array:
     """``out[3 n + i]``: principal stress i + 1 of node n (σ1 ≥ σ2 ≥ σ3), in pascals."""
     s = fields.stress
+    assert s is not None, "the output requests asked for no stress"
     return array(
         "d",
         (v for n in range(fields.node_count) for v in principal_stresses(*s[6 * n : 6 * n + 6])),
@@ -271,4 +287,5 @@ def thermal_strain_field(fields: NodalFields) -> array:
     mechanical = fields.mechanical_strain
     assert mechanical is not None, "only a step with temperatures has a mechanical strain"
     total = fields.strain
+    assert total is not None, "a mechanical strain is read only with the total strain"
     return array("d", (total[k] - mechanical[k] for k in range(len(total))))
