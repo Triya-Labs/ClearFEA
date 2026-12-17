@@ -3,7 +3,7 @@
 // reader itself is in @clearfea/spec since M21.8 (ADR-310), which the API shares; the viewer's
 // helpers are here.
 
-import type { DisplayFace, DisplayMesh } from "@clearfea/spec";
+import { ALL_SIDES, type DisplayFace, type DisplayMesh } from "@clearfea/spec";
 
 export { type DisplayFace, type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "@clearfea/spec";
 
@@ -53,17 +53,21 @@ export function faceOutlines(mesh: DisplayMesh): Float32Array {
 }
 
 /**
- * Every triangle edge of every face, once per face: the element edges of an analysis mesh's
- * surface. Returned as line segments, like faceOutlines.
+ * Every triangle side that is an element edge, once per face: the element edges of an analysis
+ * mesh's surface. A side the file marks as inside an element face (a quadrilateral's diagonal,
+ * M20.56) is left out unless another triangle of the face has it as an edge. Returned as line
+ * segments, like faceOutlines.
  */
 export function triangleEdges(mesh: DisplayMesh): Float32Array {
-  const { positions, indices } = mesh;
+  const { positions, indices, sides } = mesh;
   const segments: number[] = [];
   for (const face of mesh.faces) {
     const seen = new Set<number>();
     const span = face.vertexCount;
     for (let t = face.firstTriangle; t < face.firstTriangle + face.triangleCount; t++) {
+      const own = sides?.[t] ?? ALL_SIDES;
       for (let e = 0; e < 3; e++) {
+        if ((own & (1 << e)) === 0) continue;
         const a = indices[t * 3 + e] ?? 0;
         const b = indices[t * 3 + ((e + 1) % 3)] ?? 0;
         const la = a - face.firstVertex;

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Reader for the display mesh file (display.bin), format in packages/spec/display-mesh.md. The
 // worker writes it (worker/clearfea_worker/geometry/display.py); both sides are tested against
-// packages/spec/fixtures/display-two-faces.bin. Here since M21.8 (ADR-310), so that the API reads
-// a preparation's faces for the supports' checks before a run as the browser does; the viewer's
-// helpers stay in apps/web/src/viewer/displayMesh.ts.
+// packages/spec/fixtures/display-two-faces.bin (version 1) and display-quad-sides.bin (version 2,
+// which says which triangle sides are element edges: M20.56, ADR-314). Here since M21.8 (ADR-310),
+// so that the API reads a preparation's faces for the supports' checks before a run as the browser
+// does; the viewer's helpers stay in apps/web/src/viewer/displayMesh.ts.
 
 const MAGIC = "CFDM";
-const VERSION = 1;
+/** The versions this reader takes: 2 adds each triangle's sides after the face table. */
+const VERSIONS = [1, 2];
+const SIDES_VERSION = 2;
+/** A triangle all three of whose sides are element edges. */
+export const ALL_SIDES = 0b111;
 const HEADER_BYTES = 20;
 const FACE_BYTES = 20;
 
@@ -26,6 +31,12 @@ export type DisplayMesh = {
   indices: Uint32Array;
   /** In ascending tag order; triangle runs follow each other without gaps. */
   faces: DisplayFace[];
+  /**
+   * Per triangle, which of its sides are element edges: bit k for the side from its vertex k to
+   * vertex k + 1. Absent when every side is one (a version 1 file); a quadrilateral drawn as two
+   * triangles leaves its diagonal out of both (version 2).
+   */
+  sides?: Uint8Array;
 };
 
 export class DisplayMeshError extends Error {}
@@ -42,9 +53,9 @@ export function parseDisplayMesh(buffer: ArrayBuffer): DisplayMesh {
   const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
   if (magic !== MAGIC) throw broken("it does not start with CFDM");
   const version = view.getUint32(4, true);
-  if (version !== VERSION) {
+  if (!VERSIONS.includes(version)) {
     throw new DisplayMeshError(
-      `The display mesh is format version ${version}, but this viewer reads only version ${VERSION}. Reload the page to get the current viewer.`,
+      `The display mesh is format version ${version}, but this viewer reads only versions ${VERSIONS.join(" and ")}. Reload the page to get the current viewer.`,
     );
   }
   const vertexCount = view.getUint32(8, true);
@@ -53,7 +64,9 @@ export function parseDisplayMesh(buffer: ArrayBuffer): DisplayMesh {
   const positionsStart = HEADER_BYTES;
   const indicesStart = positionsStart + vertexCount * 12;
   const facesStart = indicesStart + triangleCount * 12;
-  if (facesStart + faceCount * FACE_BYTES !== buffer.byteLength) {
+  const sidesStart = facesStart + faceCount * FACE_BYTES;
+  const sidesBytes = version === SIDES_VERSION ? triangleCount : 0;
+  if (sidesStart + sidesBytes !== buffer.byteLength) {
     throw broken(`its ${buffer.byteLength} bytes do not match its header`);
   }
 
@@ -97,5 +110,8 @@ export function parseDisplayMesh(buffer: ArrayBuffer): DisplayMesh {
     faces.push(face);
   }
   if (nextTriangle !== triangleCount) throw broken("some triangles belong to no face");
-  return { positions, indices, faces };
+  if (version !== SIDES_VERSION) return { positions, indices, faces };
+  const sides = new Uint8Array(buffer.slice(sidesStart, sidesStart + sidesBytes));
+  if (sides.some((bits) => bits > ALL_SIDES)) throw broken("it marks a triangle side that does not exist");
+  return { positions, indices, faces, sides };
 }

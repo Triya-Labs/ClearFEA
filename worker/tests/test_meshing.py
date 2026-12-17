@@ -88,6 +88,9 @@ def test_meshes_every_face_and_maps_it_to_element_faces(
     assert sorted(display) == sorted(mesh.faces)
     for tag, patch in display.items():
         assert len(patch.triangles) // 3 == len(mesh.faces[tag])
+    # Tetrahedra alone: every triangle side is an element edge, so the file stays version 1
+    # (M20.56, ADR-314).
+    assert output.display_path.read_bytes()[4] == 1
     assert output.result.surface_triangles == len(entries)
 
     # Every edge's segments (ADR-105) lie in its box, run end to end along it, and add up to its
