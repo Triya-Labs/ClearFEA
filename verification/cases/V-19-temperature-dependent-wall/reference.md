@@ -91,4 +91,4 @@ The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's st
 | Force on the wall y = 0, − H ∫ σ dx; reference 4.0199e+05 N | 4.0199e+05 N (0.00 %) | 4.0199e+05 N (0.00 %) |
 | Other rows of the case | pass | pass |
 
-Versions: clearfea 0.0.0+cdac4ab-dirty, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
+Versions: clearfea 0.0.0+1db9ebf, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
