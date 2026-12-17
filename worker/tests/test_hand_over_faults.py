@@ -8,7 +8,7 @@ each on a model written for the test.
    every loose shell before any loose face. Where a file holds a loose line before a loose wire
    (a sketch beside the part), the hand-over paired the wire's first line with the loose line and
    stopped the import as a fault of ClearFEA's. Each kernel index now takes the tag of its place
-   in Gmsh's order, and the comparison still proves every pair.
+   in Gmsh's order, and the comparison of sizes and centres and the links of every pair prove it.
 2. A body given as triangles only (a tessellated solid, which STEP AP242 allows). OpenCASCADE reads
    it as faces without a surface; Gmsh gives them neither area nor volume, so the hand-over
    stopped as a mismatch, or the engine's process ended. Such a file is now refused as the file's,
@@ -232,6 +232,49 @@ def test_a_wrong_reading_of_gmsh_s_order_is_still_refused(monkeypatch: pytest.Mo
         gmsh.finalize()
 
 
+@pytest.mark.parametrize("kind", ["face", "edge", "vertex"])
+def test_a_wrong_order_between_two_entities_at_one_place_is_refused_by_their_links(
+    monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """A loose copy of one of the block's faces, edges or points beside the block: the copy and the
+    block's own entity have one size and one centre, so a reading of Gmsh's order that swaps the two
+    passes the comparison of size and centre. Their links differ (the block's face bounds the block
+    and is bounded by its edges; the copy bounds nothing), and the hand-over refuses the swap."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+
+    block = _block()
+    own = shapes.subshapes(block, kind)[2]
+    copy = BRepBuilderAPI_Copy(own).Shape()
+    shape = _compound(block, copy)
+    real = handoff._bound_order
+
+    def swapped(model: Any, k: str) -> Any:
+        found = real(model, k)
+        if k != kind:
+            return found
+        listed = [found.FindKey(i) for i in range(1, found.Extent() + 1)]
+        i = next(n for n, e in enumerate(listed) if e.IsSame(own))
+        j = next(n for n, e in enumerate(listed) if e.IsSame(copy))
+        listed[i], listed[j] = listed[j], listed[i]
+        out = K.shape_map()
+        for entity in listed:
+            out.Add(entity)
+        return out
+
+    gmsh = _gmsh()
+    try:
+        handoff.to_gmsh(shape)  # the right order: every pair and every link agrees
+    finally:
+        gmsh.finalize()
+    monkeypatch.setattr(handoff, "_bound_order", swapped)
+    gmsh = _gmsh()
+    try:
+        with pytest.raises(handoff.HandoffError, match="is bounded by"):
+            handoff.to_gmsh(shape)
+    finally:
+        gmsh.finalize()
+
+
 def _trimmed_line(n: int, a: tuple[float, ...], b: tuple[float, ...]) -> list[str]:
     """STEP statements #n to #n+5: a line from a to b, in millimetres."""
     d = [b[i] - a[i] for i in range(3)]
@@ -338,6 +381,7 @@ def test_the_words_of_a_faceted_file() -> None:
     assert references.faceted_words(6, 12).startswith("6 of the 12 faces in the file are")
     assert "holds part of the model as" in references.faceted_words(6, 12)
     assert references.faceted_words(1, 7).startswith("1 of the 7 faces in the file is given")
+    assert references.faceted_words(1, 1).startswith("The one face in the file is given")
 
 
 @pytest.mark.parametrize("exact_beside", [False, True])

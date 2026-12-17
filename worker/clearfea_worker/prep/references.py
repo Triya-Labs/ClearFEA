@@ -195,9 +195,11 @@ FACETED_CAUSE = "faceted_body"
 
 def faceted_words(bare: int, faces: int) -> str:
     """The refusal of a file in which ``bare`` of its ``faces`` faces are triangles only."""
-    every = bare == faces and faces > 1
+    every = bare == faces
     which = (
-        f"All {faces:,} faces in the file are"
+        "The one face in the file is"
+        if every and faces == 1
+        else f"All {faces:,} faces in the file are"
         if every
         else f"{bare:,} of the {faces:,} faces in the file {'is' if bare == 1 else 'are'}"
     )

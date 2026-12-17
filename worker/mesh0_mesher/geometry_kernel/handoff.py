@@ -12,8 +12,10 @@ kind of loose piece beside them that is the kernel-index order of shapes.subshap
 are interleaved in the shape (a loose wire after a loose line, a loose face before a loose shell) it is not, and the
 map pairs each kernel index with the tag of its place in gmsh's order. That is how gmsh behaves, not something its API
 promises, so every hand-off checks it: entity k of the kernel and the gmsh entity it is mapped to must have the same
-volume / area / length and the same centre. A mismatch raises HandoffError; nothing downstream may run on an unproven
-map.
+volume / area / length and the same centre, and the same links: the gmsh entities that bound it must be the ones the map
+gives the kernel entity's own faces, edges or vertices (`_unlinked`). Size and centre cannot tell two entities at one
+place apart (a solid's face and a loose copy of it, the touching faces of two bodies); their links can. A mismatch
+raises HandoffError; nothing downstream may run on an unproven map.
 """
 from __future__ import annotations
 
@@ -60,10 +62,43 @@ def _kernel_order(shape: Any, kind: str) -> Any:
 def _bound_order(shape: Any, kind: str) -> Any:
     """The order gmsh binds a kind in on import, which is the order of its tags. gmsh 4.15's
     OCC_Internals::_multiBind walks the whole shape four times, for its solids, faces, edges and vertices, and binds
-    each one it has not bound yet with everything it holds, depth first. So a loose wire's lines and a loose line take
-    their tags in the order the shape holds them, where the kernel numbers every loose wire's lines before any loose
-    line, and a loose face and a loose shell's faces likewise (M20.57)."""
+    each one it has not bound yet with what it holds through its shells, wires and edges, depth first. So a loose wire's
+    lines and a loose line take their tags in the order the shape holds them, where the kernel numbers every loose
+    wire's lines before any loose line, and a loose face and a loose shell's faces likewise (M20.57). A point held by a
+    face directly, a line directly in a face or a face directly in a solid is bound in a later walk, which this order
+    does not follow; no file read so far holds one, and such a model is refused by the comparison or the links."""
     return _ordered(shape, kind, [(shapes.KINDS[k], None) for k in _BINDING[: _BINDING.index(kind) + 1]])
+
+
+#: Each kind whose links are proved, and the kind that bounds it (`_unlinked`).
+_LINKS = (("body", "face"), ("face", "edge"), ("edge", "vertex"))
+
+
+def _unlinked(gmsh: Any, subs: dict[str, list[Any]], tags: dict[str, list[int]], kinds: tuple[str, ...]) -> str | None:
+    """The first kernel entity of `kinds` whose gmsh entity is bounded by other gmsh entities than the map gives the
+    kernel entity's own faces (a body), edges (a face) or vertices (an edge), in words; None where every one agrees.
+    Two entities at one place with one size (a face of a solid and a loose copy of it, the touching faces of two
+    bodies, a sketch's point on a corner of the part) pass the comparison of size and centre whichever way they are
+    paired; their links tell them apart. Needs the gmsh model synchronized."""
+    index = {}
+    for kind, entities in subs.items():
+        m = K.shape_map()
+        for e in entities:
+            m.Add(e)
+        index[kind] = m
+    for kind, lower in _LINKS:
+        if kind not in kinds:
+            continue
+        dim, want = DIMS[kind], shapes.KINDS[lower]
+        for k, (sub, tag) in enumerate(zip(subs[kind], tags[kind]), start=1):
+            held = K.shape_map()
+            K.TopExp.MapShapes_s(sub, want, held)
+            mapped = {tags[lower][index[lower].FindIndex(held.FindKey(i)) - 1] for i in range(1, held.Extent() + 1)}
+            bound = {int(t) for t in gmsh.model.getAdjacencies(dim, tag)[1]}
+            if mapped != bound:
+                return (f"{kind} {k} of the kernel is gmsh {kind} {tag} by size and centre, but gmsh {kind} {tag} is "
+                        f"bounded by {lower} tags {sorted(bound)[:8]} where the map gives {sorted(mapped)[:8]}")
+    return None
 
 
 def _gmsh_measure(gmsh: Any, dim: int, tag: int, zero: float) -> tuple[float, list[float]]:
@@ -115,14 +150,15 @@ def _within_reach(dim: int, a: float, b: float, reach: float) -> bool:
 
 def to_gmsh(shape: Any, verify: tuple[str, ...] = ("body", "face", "edge", "vertex"), rtol: float = 1e-9,
             brep_path: str | None = None) -> dict[str, Any]:
-    """Import the shape into the current gmsh model (OpenCASCADE kernel, not synchronized: the caller synchronizes).
+    """Import the shape into the current gmsh model (OpenCASCADE kernel, synchronized for the proof of links).
 
     Returns {"tags": {"body": [...], "face": [...], "edge": [...], "vertex": [...]} where tags[kind][k - 1] is the
     gmsh tag of kernel index k, "counts", "verified": the kinds compared entity by entity, "max_error": the largest
     relative size error and the largest centre distance (as a fraction of the model diagonal) seen, "seconds",
     "brep_bytes"}.
 
-    verify: the kinds to compare (counts are always compared for all four). rtol: relative tolerance on volume /
+    verify: the kinds to compare, by size and centre and, for bodies, faces and edges, by links (counts are always
+    compared for all four). rtol: relative tolerance on volume /
     area / length, or the size change of the entity's boundary moved by rtol times the model diagonal where that is
     more (_within_reach); centres must agree within rtol times the model diagonal.
     brep_path: keep the exchange file there (the prepared-geometry cache of later PRs); a temporary file otherwise.
@@ -160,7 +196,8 @@ def to_gmsh(shape: Any, verify: tuple[str, ...] = ("body", "face", "edge", "vert
         # outside any solid comes before a solid in the file, so the binding order is read from the tags, not from the
         # order returned (M20.32). Kernel index k then takes the tag of the place in that order (`_bound_order`) of the
         # entity the kernel's rule numbers k (`_kernel_order`, M20.57): the same place but where loose pieces of two
-        # kinds are interleaved (a loose wire after a loose line). The comparison below proves every pair.
+        # kinds are interleaved (a loose wire after a loose line). The comparison below and the links after it prove every
+        # pair.
         bound = sorted(seen)
         if len(bound) != len(subs[kind]):
             raise HandoffError(f"Kernel to gmsh hand-off: the kernel shape has {len(subs[kind])} "
@@ -195,6 +232,12 @@ def to_gmsh(shape: Any, verify: tuple[str, ...] = ("body", "face", "edge", "vert
                     f"(size {km:.12g} vs {gm:.12g}, centres {e_centre * diag:.3g} apart). The entity numbering of the "
                     "two engines does not agree on this geometry, so the import was stopped.")
             worst_size, worst_centre = max(worst_size, e_size), max(worst_centre, e_centre)
+    # the links of every pair: a swap of two entities at one place passes the loop above (M20.57 second reading)
+    gmsh.model.occ.synchronize()
+    wrong = _unlinked(gmsh, subs, tags, verify)
+    if wrong is not None:
+        raise HandoffError(f"Kernel to gmsh hand-off: {wrong}. The entity numbering of the two engines does not agree "
+                           "on this geometry, so the import was stopped.")
     return {"tags": tags, "counts": {"bodies": len(tags["body"]), "faces": len(tags["face"]), "edges": len(tags["edge"]),
                                      "vertices": len(tags["vertex"])},
             "verified": list(verify), "max_error": {"size": worst_size, "centre": worst_centre}, "brep_bytes": size,
