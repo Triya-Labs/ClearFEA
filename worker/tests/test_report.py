@@ -357,14 +357,19 @@ def test_integration_points_and_error_estimate(  # M21.7, ADR-303
     }
     text = texts(build(params))
     assert "Tresca stress (stress intensity) |  |  | 13 MPa | node 3 at (0, 20, 0) mm" in text
-    assert "Equivalent strain |  |  | " in text
-    assert "Error estimate |  |  | 8 % | node 2 at (0, 0, 0) mm" in text
+    assert "Equivalent strain (von Mises, ν′ = 0.5) |  |  | " in text
+    # The error estimate's largest is no row of the extremes: it is large wherever the stress is
+    # small, whatever the mesh (second reading of M21.7).
+    assert "Error estimate |" not in text
     assert "Von Mises stress, largest | 10 MPa | element 7, point 3 | Block | (1, 0, 0) mm" in text
     assert "Minimum principal stress σ3, smallest | -1.5 MPa | element 7, point 3" in text
     assert "CalculiX computes stresses at the 1,600 integration points" in text
     assert "The largest nodal von Mises stress, 12 MPa, is 20 % above the largest" in text
-    assert "Warning: the two differ by more than 10 %: the nodal value at the peak" in text
+    assert "Warning: the two differ by more than 10 %. The nodal value is extrapolated" in text
+    assert "as in bending through a thin wall, where the nodal value is the better one" in text
     assert "It is 5 % at the node of the largest von Mises stress." in text
+    assert "(its largest in the model is 8 %)" in text
+    assert "by an empirical relationship of each element type" in text
     assert "The equivalent strain is the square root of two thirds of e':e'" in text
     for word in ("PASS", "FAIL", "compliant", "acceptable", "OK"):
         assert re.search(rf"\b{word}\b", text) is None, word

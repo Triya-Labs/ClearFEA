@@ -15,11 +15,18 @@ the integration points to the nodes and averaged in the same way). Everything is
 pascals, m/m, kelvin and W/m².
 
 The error estimate is CalculiX's ``ERR`` (its gradient error estimator, ccx 2.21 manual "Error
-estimators"): for each element, the largest difference of the largest principal stress between
-its integration points, over the largest size of that principal stress in the element; at a
-node, the largest of its elements'. CalculiX writes it in percent (``STR(%)``); it is kept as a
-fraction. An element with one integration point (a 4-node tetrahedron) has none to compare, so
-its estimate is 0. The mechanical strain is CalculiX's ``ME``, the total strain less the thermal
+estimators", ``errorestimator.f``), which it writes as ``STR(%)``: an estimate of the error of the
+stress at a node, in percent, kept here as a fraction. For each element CalculiX takes the
+principal stress largest in size (σ1, or σ3 where that is the larger in size) at each
+integration point and the largest difference between them over the largest of them in size; a
+corner node takes the largest of its elements', and turns it into a stress error by an empirical
+relationship of the element type's (a 10-node tetrahedron's is 0.3 times it; a 20-node
+hexahedron's is piecewise linear); a mid-side node takes the mean of its two corners'. The manual
+says it is not an error estimator in a strict sense: it is large wherever the stress changes
+across an element, even evenly, as in bending, where the element follows the change exactly,
+and wherever the stress is small or changes sign (near a neutral axis), whatever the mesh. An
+element with one integration point (a 4-node tetrahedron) has none to compare, so its estimate
+is 0. The mechanical strain is CalculiX's ``ME``, the total strain less the thermal
 strain; the thermal strain is the total less the mechanical, so the two add up to the total
 exactly as CalculiX wrote them.
 """

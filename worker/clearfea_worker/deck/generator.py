@@ -1402,8 +1402,9 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     out.append("*NODE FILE")
     out.append("U" if field is None else "U, NT")
     # Stress and total strain (elastic plus thermal), both extrapolated to the nodes (ADR-050);
-    # CalculiX's error estimate, the spread of the largest principal stress over each element's
-    # integration points (ERR), and, where the step has temperatures, the mechanical strain,
+    # CalculiX's error estimate (ERR, written as STR(%): from the spread of the principal stress
+    # largest in size over each element's integration points; results.fields), and, where the
+    # step has temperatures, the mechanical strain,
     # the total less the thermal (ME; M21.7, ADR-303).
     out.append("*EL FILE")
     out.append("S, E, ERR, ME" if static_temperatures(spec) else "S, E, ERR")

@@ -21,6 +21,7 @@ stresses at the integration points beside the nodal ones. Each value below is wo
 """
 
 import math
+from array import array
 from pathlib import Path
 
 import numpy as np
@@ -39,10 +40,18 @@ from clearfea_worker.results.fields import (
     von_mises,
 )
 from clearfea_worker.results.integration import (
+    PointExtremes,
+    PointValue,
     point_quantities,
     read_point_extremes,
 )
-from clearfea_worker.results.summary import POINT_DIFFERENCE_LIMIT, point_difference
+from clearfea_worker.results.summary import (
+    POINT_DIFFERENCE_LIMIT,
+    ROUND_OFF,
+    integration_points,
+    point_difference,
+    stress_floor,
+)
 from clearfea_worker.results.surface import node_fields
 from clearfea_worker.spec.simulation_schema import SimulationSpec
 
@@ -143,6 +152,29 @@ def test_the_point_difference_and_its_limit() -> None:
     assert point_difference(90.0, 100.0) == pytest.approx(-0.10)
     assert point_difference(0.0, 0.0) == 0.0
     assert POINT_DIFFERENCE_LIMIT == 0.10
+
+
+def test_a_stress_of_round_off_does_not_warn() -> None:
+    # A part free to expand: its stresses are CalculiX's noise, a millionth of a pascal, and the
+    # two maxima 20 % apart by chance. The floor is 1e-9 of the stiffest material's modulus
+    # (the block's steel, 200 GPa) times the largest strain component, 1e-3 here: 0.2 Pa.
+    spec = SimulationSpec.model_validate(hexes.spec())
+    strain = [6e-4, 6e-4, 6e-4, 0.0, 0.0, 0.0, -1e-3, 0.0, 0.0, 0.0, 0.0, 2e-4]
+    floor = stress_floor(spec, array("d", strain))
+    assert ROUND_OFF == 1e-9
+    assert floor == pytest.approx(1e-9 * BLOCK[1] * 1e-3)
+    mesh = hex_beside_tet_cube()
+
+    def extremes(von_mises: float) -> PointExtremes:
+        at = PointValue(value=von_mises, element=0, point=1)
+        return PointExtremes(von_mises=at, tresca=at, principal1=at, principal3=at, points=8)
+
+    noise = integration_points(mesh, extremes(1e-5), 1.2e-5, floor)
+    assert noise["difference"] == pytest.approx(0.2)
+    assert noise["warned"] is False
+    # Without the floor, or with a stress above it, the same difference warns.
+    assert integration_points(mesh, extremes(1e-5), 1.2e-5)["warned"] is True
+    assert integration_points(mesh, extremes(1e6), 1.2e6, floor)["warned"] is True
 
 
 # --- The hex-mixed fixture, worked by hand ---

@@ -1135,9 +1135,7 @@ class _Builder:
         if r.tresca is not None:
             add("Tresca stress (stress intensity)", "pressure", None, r.tresca.max)
         if r.equivalent_strain is not None:
-            add("Equivalent strain", "strain", None, r.equivalent_strain.max)
-        if r.stress_error is not None:
-            add("Error estimate", "fraction", None, r.stress_error.max)
+            add("Equivalent strain (von Mises, ν′ = 0.5)", "strain", None, r.equivalent_strain.max)
         if r.temperature is not None:
             add("Temperature", "temperature", r.temperature.min, r.temperature.max)
         if r.heat_flux is not None:
@@ -1229,23 +1227,32 @@ class _Builder:
                 blocks.append(
                     Paragraph(
                         "Warning: the two differ by more than "
-                        f"{format_number(POINT_DIFFERENCE_LIMIT * 100)} %: the nodal value at the "
-                        "peak is extrapolated across a steep change. Refine the mesh there and run "
-                        "again before relying on the peak. A peak that keeps rising as the mesh is "
-                        "refined is a singularity (a sharp corner, or a load or support on an edge "
-                        "or a point), not a stress to rely on."
+                        f"{format_number(POINT_DIFFERENCE_LIMIT * 100)} %. The nodal value is "
+                        "extrapolated from points inside the elements, so the two differ where the "
+                        "stress changes steeply: at a concentration, but also where it changes "
+                        "evenly through a few elements, as in bending through a thin wall, where "
+                        "the nodal value is the better one. Refine the mesh where the stress peaks "
+                        "(for a swept body, more elements through the thickness) and run again: a "
+                        "peak that holds is converged, one that keeps rising is a singularity (a "
+                        "sharp corner, or a load or support on an edge or a point), not a stress "
+                        "to rely on."
                     )
                 )
         if r.stress_error is not None:
             blocks.append(
                 Paragraph(
-                    "The error estimate is CalculiX's (ERR): for each element, the largest "
-                    "difference of its maximum principal stress between its integration points, "
-                    "over the largest size of that stress in the element; a node shows the "
-                    "largest of its elements'. It is "
+                    "The error estimate is CalculiX's (ERR): an estimated error of the stress at "
+                    "a node, which CalculiX derives by an empirical relationship of each element "
+                    "type from how much the principal stress largest in size changes between the "
+                    "integration points of the elements at the node. It is "
                     f"{self.si(r.stress_error.at_peak, 'fraction')} at the node of the largest "
-                    "von Mises stress. An element with one integration point (a 4-node "
-                    "tetrahedron) always shows 0."
+                    "von Mises stress. CalculiX's manual says it is not an error estimator in a "
+                    "strict sense: it is also large where the stress changes evenly across an "
+                    "element, as in bending, which the element follows exactly, and wherever the "
+                    "stress is small or changes sign, near a neutral axis, whatever the mesh "
+                    f"(its largest in the model is {self.si(r.stress_error.max.value, 'fraction')}"
+                    "). An element with one integration point (a 4-node tetrahedron) always "
+                    "shows 0."
                 )
             )
         return blocks

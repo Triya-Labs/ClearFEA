@@ -42,6 +42,7 @@ from ..spec.simulation_schema import (
     SolveResult,
     Support,
 )
+from ..units import to_si
 from .dat import DatError, read_node_displacements, read_node_forces
 from .fields import (
     NodalFields,
@@ -89,6 +90,12 @@ def _at(mesh: VolumeMesh, field: array, node: int) -> dict[str, object]:
 #: integration points before the result warns: SPEC 11.1's 10 % (M21.7, ADR-303).
 POINT_DIFFERENCE_LIMIT = 0.10
 
+#: A largest von Mises stress at the integration points below this share of the stiffest
+#: material's Young's modulus times the largest strain is round-off, as on a part free to expand
+#: (stresses of 1e-5 Pa beside a strain of 6e-4): the two maxima are noise, so their difference
+#: says nothing and the run does not warn (second reading of M21.7, ADR-303).
+ROUND_OFF = 1e-9
+
 
 def _element_body(mesh: VolumeMesh, element: int) -> int:
     for tag, (first, count) in mesh.bodies.items():
@@ -121,12 +128,36 @@ def point_difference(nodal: float, at_points: float) -> float:
     return (nodal - at_points) / abs(at_points)
 
 
+def stress_floor(spec: SimulationSpec, strain: array) -> float:
+    """ROUND_OFF times the largest Young's modulus of the bodies' materials (their single
+    values and the rows of their tables, in pascals) times the largest size of a component of
+    the total strain: a stress below it is round-off. 0 when neither is known."""
+    materials = {m.id: m for m in spec.materials}
+    moduli = [0.0]
+    for body in spec.bodies:
+        material = materials.get(body.material) if body.material is not None else None
+        if material is None:
+            continue
+        if material.youngs_modulus is not None:
+            modulus = material.youngs_modulus
+            moduli.append(to_si(modulus.value, modulus.unit, "pressure"))
+        table = material.youngs_modulus_table
+        if table is not None and table.unit is not None:
+            unit = table.unit
+            moduli.extend(
+                to_si(row.value, unit, "pressure") for row in table.rows if row.value is not None
+            )
+    largest_strain = max((abs(e) for e in strain), default=0.0)
+    return ROUND_OFF * max(moduli) * largest_strain
+
+
 def integration_points(
-    mesh: VolumeMesh, extremes: PointExtremes, nodal_von_mises: float
+    mesh: VolumeMesh, extremes: PointExtremes, nodal_von_mises: float, floor: float = 0.0
 ) -> dict[str, object]:
     """The summary's ``integrationPoints``: the four extremes where they are and how far the
     largest nodal von Mises stress is from the largest at the points, with the warning past
-    POINT_DIFFERENCE_LIMIT."""
+    POINT_DIFFERENCE_LIMIT, unless the largest at the points is no more than ``floor``
+    (stress_floor: round-off)."""
     cells = Cells(mesh)
     difference = point_difference(nodal_von_mises, extremes.von_mises.value)
     return {
@@ -136,7 +167,7 @@ def integration_points(
         "principal1": _at_point(mesh, cells, extremes.principal1),
         "principal3": _at_point(mesh, cells, extremes.principal3),
         "difference": difference,
-        "warned": abs(difference) > POINT_DIFFERENCE_LIMIT,
+        "warned": abs(difference) > POINT_DIFFERENCE_LIMIT and extremes.von_mises.value > floor,
     }
 
 
@@ -236,7 +267,11 @@ def summarize(
                 else {}
             ),
             **(
-                {"integrationPoints": integration_points(mesh, points, mises[peak])}
+                {
+                    "integrationPoints": integration_points(
+                        mesh, points, mises[peak], stress_floor(spec, fields.strain)
+                    )
+                }
                 if points is not None
                 else {}
             ),

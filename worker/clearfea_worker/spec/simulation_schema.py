@@ -1603,7 +1603,7 @@ class IntegrationPoints(BaseModel):
     """
     warned: bool
     """
-    True when difference is more than 0.10 either way (SPEC 11.1), so that the run warns that the nodal maximum needs a finer mesh where it is before it is relied on.
+    True when difference is more than 0.10 either way (SPEC 11.1) and the largest von Mises stress at the points is more than round-off (1e-9 of the stiffest material's Young's modulus times the largest strain component), so that the run warns that the peak needs a finer mesh where it is before it is relied on.
     """
 
 
@@ -1740,7 +1740,7 @@ class EquivalentStrain(BaseModel):
 
 class StressError(BaseModel):
     """
-    CalculiX's error estimate (ERR) as a fraction (M21.7, ADR-303): for each element, the largest difference of its largest principal stress between its integration points over the largest size of that stress in the element; at a node, the largest of its elements'. max is the largest over the mesh, atPeak the estimate at the node of the largest von Mises stress. Absent for runs solved before M21.7.
+    CalculiX's error estimate (ERR, which it writes as STR(%)) as a fraction (M21.7, ADR-303): an estimated error of the stress that CalculiX derives, by an empirical relationship of each element type's, from the spread of the principal stress largest in size between an element's integration points over its largest size there; at a corner node from the largest of its elements', at a mid-side node the mean of its two corners'. It is large wherever the stress is small or changes sign, whatever the mesh, so atPeak, the estimate at the node of the largest von Mises stress, is the figure to read; max is the largest over the mesh. Absent for runs solved before M21.7.
     """
 
     model_config = ConfigDict(
@@ -1835,7 +1835,7 @@ class SolveResult(BaseModel):
     """
     stress_error: Annotated[StressError | None, Field(alias="stressError")] = None
     """
-    CalculiX's error estimate (ERR) as a fraction (M21.7, ADR-303): for each element, the largest difference of its largest principal stress between its integration points over the largest size of that stress in the element; at a node, the largest of its elements'. max is the largest over the mesh, atPeak the estimate at the node of the largest von Mises stress. Absent for runs solved before M21.7.
+    CalculiX's error estimate (ERR, which it writes as STR(%)) as a fraction (M21.7, ADR-303): an estimated error of the stress that CalculiX derives, by an empirical relationship of each element type's, from the spread of the principal stress largest in size between an element's integration points over its largest size there; at a corner node from the largest of its elements', at a mid-side node the mean of its two corners'. It is large wherever the stress is small or changes sign, whatever the mesh, so atPeak, the estimate at the node of the largest von Mises stress, is the figure to read; max is the largest over the mesh. Absent for runs solved before M21.7.
     """
     integration_points: Annotated[IntegrationPoints | None, Field(alias="integrationPoints")] = None
     """

@@ -192,7 +192,7 @@ export const QUANTITIES: Record<Quantity, QuantityInfo> = {
   strainYZ: { label: "Shear strain εyz (γyz / 2)", group: "Strain", ...tensor("strain", "strain", 4) },
   strainZX: { label: "Shear strain εzx (γzx / 2)", group: "Strain", ...tensor("strain", "strain", 5) },
   // The equivalent strain sqrt(2/3 e':e') of the total strain (M21.7, ADR-303).
-  equivalentStrain: { label: "Equivalent strain", group: "Strain", ...scalar("equivalentStrain", "strain") },
+  equivalentStrain: { label: "Equivalent strain (von Mises, ν′ = 0.5)", group: "Strain", ...scalar("equivalentStrain", "strain") },
   // A static step with temperatures (M21.7): the total strain less the thermal, which the
   // stress comes from, and the thermal strain, the total less the mechanical.
   mechanicalStrainXX: { label: "Mechanical normal strain εxx", group: "Mechanical strain", ...tensor("mechanicalStrain", "strain", 0) },
@@ -225,9 +225,11 @@ export const QUANTITIES: Record<Quantity, QuantityInfo> = {
     ...scalar("safetyFactor", "ratio"),
     smallestRed: true,
   },
-  // CalculiX's error estimate ERR (M21.7, ADR-303): per element, the largest difference of the
-  // largest principal stress between its integration points over its largest size there; at a
-  // node the largest of its elements', so not averaged.
+  // CalculiX's error estimate ERR, written as STR(%) (M21.7, ADR-303): an estimated stress error
+  // that CalculiX derives, by an empirical relationship of each element type's, from the spread of
+  // the principal stress largest in size between an element's integration points over its size;
+  // at a corner node the largest of its elements', at a mid-side node the mean of its corners', so
+  // not averaged (worker/clearfea_worker/results/fields.py).
   stressError: {
     label: "Error estimate",
     kind: "fraction",
@@ -444,7 +446,7 @@ export function pointWarning(result: Pick<SolveResult, "integrationPoints"> | nu
   if (points === undefined || !points.warned) return null;
   const share = Math.abs(100 * points.difference).toFixed(1);
   const side = points.difference > 0 ? "above" : "below";
-  return `The largest nodal von Mises stress is ${share} % ${side} the largest at the integration points, more than ${100 * POINT_DIFFERENCE_LIMIT} %: the nodal value at the peak is extrapolated across a steep change. Refine the mesh there and run again before relying on the peak. A peak that keeps rising as the mesh is refined is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.`;
+  return `The largest nodal von Mises stress is ${share} % ${side} the largest at the integration points, more than ${100 * POINT_DIFFERENCE_LIMIT} %. The nodal value is extrapolated from points inside the elements, so the two differ where the stress changes steeply: at a concentration, but also where it changes evenly through a few elements, as in bending through a thin wall, where the nodal value is the better one. Refine the mesh where the stress peaks (for a swept body, more elements through the thickness) and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.`;
 }
 
 /**

@@ -2657,11 +2657,11 @@ describe("run", () => {
     expect(figures.getByText("Largest Tresca stress").nextElementSibling?.textContent).toBe("260 MPa at (0, 0, 0) mm");
     expect(figures.getByText("Largest equivalent strain").nextElementSibling?.textContent).toMatch(/^0\.0012 /);
     expect(figures.getByText("Error estimate").nextElementSibling?.textContent).toBe(
-      "Largest 18 % at (10, 0, 0) mm; at the largest von Mises stress 12 %",
+      "12 % at the largest von Mises stressCalculiX's estimate, from how much the stress changes across the elements there; the largest, 18 % at (10, 0, 0) mm, is where the stress is small or changes sign",
     );
     const warning = settings().getByRole("note", { name: "Integration-point warning" });
     expect(warning.textContent).toBe(
-      "Warning. The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %: the nodal value at the peak is extrapolated across a steep change. Refine the mesh there and run again before relying on the peak. A peak that keeps rising as the mesh is refined is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.",
+      "Warning. The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %. The nodal value is extrapolated from points inside the elements, so the two differ where the stress changes steeply: at a concentration, but also where it changes evenly through a few elements, as in bending through a thin wall, where the nodal value is the better one. Refine the mesh where the stress peaks (for a swept body, more elements through the thickness) and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.",
     );
     // The quantities it adds: Tresca and maximum shear with the stresses, the equivalent strain
     // with the strains, the error estimate on its own; no mechanical or thermal strain, since its
@@ -2677,7 +2677,7 @@ describe("run", () => {
     const stresses = [...quantity.querySelectorAll("optgroup[label=Stress] option")].map((o) => o.textContent);
     expect(stresses.slice(0, 3)).toEqual(["Von Mises stress", "Tresca stress (stress intensity)", "Maximum shear stress"]);
     expect([...quantity.querySelectorAll("optgroup[label=Strain] option")].map((o) => o.textContent).at(-1)).toBe(
-      "Equivalent strain",
+      "Equivalent strain (von Mises, ν′ = 0.5)",
     );
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
   });

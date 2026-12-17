@@ -109,7 +109,8 @@ describe("what a contour says about the integration points (SPEC 11.1)", () => {
       "Largest in the model: 100 MPa at the integration points, 104 MPa at the nodes (+12.5 %)",
       "Warning: more than 10 % apart; refine the mesh where the stress peaks",
     ]);
-    expect(pointWarning(above)).toMatch(/^The largest nodal von Mises stress is 12\.5 % above the largest at the integration points, more than 10 %: /);
+    expect(pointWarning(above)).toMatch(/^The largest nodal von Mises stress is 12\.5 % above the largest at the integration points, more than 10 %\. The nodal value is extrapolated from points inside the elements/);
+    expect(pointWarning(above)).toContain("as in bending through a thin wall, where the nodal value is the better one");
     expect(pointWarning(below)).toMatch(/is 25\.0 % below the largest/);
     // The worker decides: a difference over the limit that it did not warn on stays quiet.
     expect(pointWarning({ ...summary, integrationPoints: { ...above.integrationPoints, warned: false } })).toBeNull();
