@@ -200,13 +200,22 @@ def node_fields(fields: NodalFields | ThermalFields | ModalFields) -> list[Surfa
         ]
     if isinstance(fields, ThermalFields):
         return _thermal_fields(fields)
-    principal = principal_field(fields)
+    principal = None if fields.stress is None else principal_field(fields)
+    stress = fields.stress
+    strain = fields.strain
+    # Each in its place where the output requests asked for it (M21.9, ADR-312).
     return [
         SurfaceField("displacement", "length", 3, array("f", fields.displacement)),
-        SurfaceField("vonMises", "pressure", 1, array("f", von_mises_field(fields))),
-        SurfaceField("stress", "pressure", 6, array("f", fields.stress)),
-        SurfaceField("principalStress", "pressure", 3, array("f", principal)),
-        SurfaceField("strain", "strain", 6, array("f", fields.strain)),
+        *(
+            [
+                SurfaceField("vonMises", "pressure", 1, array("f", von_mises_field(fields))),
+                SurfaceField("stress", "pressure", 6, array("f", stress)),
+                SurfaceField("principalStress", "pressure", 3, array("f", principal)),
+            ]
+            if stress is not None and principal is not None
+            else []
+        ),
+        *([SurfaceField("strain", "strain", 6, array("f", strain))] if strain is not None else []),
         *(
             [SurfaceField("safetyFactor", "ratio", 1, array("f", fields.safety_factor))]
             if fields.safety_factor is not None
@@ -217,16 +226,20 @@ def node_fields(fields: NodalFields | ThermalFields | ModalFields) -> list[Surfa
     ]
 
 
-def _tresca_strains_and_error(fields: NodalFields, principal: array) -> list[SurfaceField]:
+def _tresca_strains_and_error(fields: NodalFields, principal: array | None) -> list[SurfaceField]:
     """The fields M21.7 adds (ADR-303): Tresca, maximum shear, equivalent strain and the error
-    estimate, then the mechanical and thermal strains of a step with temperatures."""
-    out = [
-        SurfaceField("tresca", "pressure", 1, array("f", tresca_field(principal))),
-        SurfaceField("maxShear", "pressure", 1, array("f", max_shear_field(principal))),
-        SurfaceField(
-            "equivalentStrain", "strain", 1, array("f", equivalent_strain_field(fields.strain))
-        ),
-    ]
+    estimate, then the mechanical and thermal strains of a step with temperatures; each where
+    the output requests asked for it (M21.9)."""
+    out = []
+    if principal is not None:
+        out.append(SurfaceField("tresca", "pressure", 1, array("f", tresca_field(principal))))
+        out.append(SurfaceField("maxShear", "pressure", 1, array("f", max_shear_field(principal))))
+    if fields.strain is not None:
+        out.append(
+            SurfaceField(
+                "equivalentStrain", "strain", 1, array("f", equivalent_strain_field(fields.strain))
+            )
+        )
     if fields.stress_error is not None:
         out.append(SurfaceField("stressError", "fraction", 1, array("f", fields.stress_error)))
     if fields.mechanical_strain is not None:

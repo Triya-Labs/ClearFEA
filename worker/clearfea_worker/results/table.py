@@ -65,16 +65,19 @@ def quantities(fields: NodalFields | ThermalFields) -> Iterator[tuple[str, np.nd
         yield from _thermal(fields)
         return
     yield from _vector("displacement", fields.displacement)
-    principal = _matrix(principal_field(fields), 3)
-    yield "vonMises", np.frombuffer(von_mises_field(fields), dtype=np.float64)
-    yield "tresca", principal[:, 0] - principal[:, 2]
-    yield "maxShear", 0.5 * (principal[:, 0] - principal[:, 2])
-    for c in range(3):
-        yield f"principal{c + 1}", principal[:, c]
-    yield from _tensor("stress", fields.stress)
-    yield from _tensor("strain", fields.strain)
-    equivalent = equivalent_strain_field(fields.strain)
-    yield "equivalentStrain", np.frombuffer(equivalent, dtype=np.float64)
+    # The stress and the strain only where the output requests asked for them (M21.9).
+    if fields.stress is not None:
+        principal = _matrix(principal_field(fields), 3)
+        yield "vonMises", np.frombuffer(von_mises_field(fields), dtype=np.float64)
+        yield "tresca", principal[:, 0] - principal[:, 2]
+        yield "maxShear", 0.5 * (principal[:, 0] - principal[:, 2])
+        for c in range(3):
+            yield f"principal{c + 1}", principal[:, c]
+        yield from _tensor("stress", fields.stress)
+    if fields.strain is not None:
+        yield from _tensor("strain", fields.strain)
+        equivalent = equivalent_strain_field(fields.strain)
+        yield "equivalentStrain", np.frombuffer(equivalent, dtype=np.float64)
     if fields.mechanical_strain is not None:
         yield from _tensor("mechanicalStrain", fields.mechanical_strain)
         yield from _tensor("thermalStrain", thermal_strain_field(fields))

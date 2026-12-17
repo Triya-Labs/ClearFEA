@@ -5,6 +5,7 @@
 // in packages/spec (M1.12).
 
 import {
+  type AxisPoint,
   specSolver,
   type AnalysisType,
   nextSelectionId,
@@ -34,6 +35,7 @@ import {
   type Load,
   type LocalMeshScope,
   type LocalMeshSize,
+  forceScope,
   loadHasFaces,
   loadKinds,
   localScopes,
@@ -70,6 +72,7 @@ import {
   propertyTable,
   tableProblems,
   usesTable,
+  solvedSetup,
 } from "@clearfea/spec";
 import { toSi } from "../units/convert";
 import { controlsOf, freeNumber, hasGlobalSize, withoutControl } from "./meshControls";
@@ -118,6 +121,7 @@ export type TreeNodeId =
   | "supports"
   | "loads"
   | "control"
+  | "outputs"
   | "runs"
   | "report";
 
@@ -132,6 +136,7 @@ export const TREE_NAMES: Readonly<Record<TreeNodeId, string>> = {
   supports: "Supports",
   loads: "Loads",
   control: "Solver",
+  outputs: "Output requests",
   runs: "Runs",
   report: "Report",
 };
@@ -147,6 +152,7 @@ export const TREE_ORDER: readonly TreeNodeId[] = [
   "supports",
   "loads",
   "control",
+  "outputs",
   "runs",
   "report",
 ];
@@ -162,11 +168,12 @@ export interface TreeNode {
 
 /**
  * The open simulation's fixed nodes in SPEC 2.1's order: Analysis settings, Geometry, Saved
- * selections (M20.10d), Connections, Mesh, Materials, Supports, Loads, Solver, Runs, then Report. The tree shows only the
+ * selections (M20.10d), Connections, Mesh, Materials, Supports, Loads, Solver, Output requests, Runs, then Report. The tree shows only the
  * nodes the analysis type uses (2.1): Connections with more than one body; no Supports in a
  * steady-state thermal analysis and no Loads in a modal one, unless items are left to delete; a
- * steady-state thermal analysis calls its loads Thermal conditions. Output requests and
- * preparations join with the tasks that build them (M21.9, M20.10b).
+ * steady-state thermal analysis calls its loads Thermal conditions. Output requests (M21.9,
+ * ADR-312) follow Solver for the analyses with a static step, whose results they choose;
+ * preparations join with the task that builds them (M20.10b).
  */
 export function treeNodes(spec: SimulationSpec): TreeNode[] {
   const shown: Record<TreeNodeId, boolean> = {
@@ -179,6 +186,7 @@ export function treeNodes(spec: SimulationSpec): TreeNode[] {
     supports: !isThermal(spec) || spec.supports.length > 0,
     loads: !isModal(spec) || spec.loads.length > 0,
     control: true,
+    outputs: spec.analysis === "linear_static" || spec.analysis === "thermal_stress",
     runs: true,
     report: true,
   };
@@ -237,6 +245,12 @@ function status(errors: readonly string[], missing: readonly string[]): ItemStat
 /** What a suppressed body's row says (SPEC 13.6, M19.12d). */
 export const SUPPRESSED_NOTE = "Suppressed: left out of the mesh and the solve.";
 
+/** What a suppressed support's or load's row says (SPEC 8.2, 9.2; M21.9, ADR-312). */
+export const SUPPRESSED_ITEM_NOTE = "Suppressed: left out of the solve.";
+
+/** The mark of a suppressed support or load (M21.9): it counts for nothing in its group, as a suppressed body. */
+export const SUPPRESSED_ITEM_STATUS: ItemStatus = { mark: "suppressed", notes: [SUPPRESSED_ITEM_NOTE] };
+
 /** The mark of a suppressed body's row (SPEC 13.6): struck through, counting for nothing in its group. */
 export const SUPPRESSED_STATUS: ItemStatus = { mark: "suppressed", notes: [SUPPRESSED_NOTE] };
 
@@ -266,9 +280,10 @@ export function setupStatus(
   for (const problem of simulationSpecProblems(spec, topology)) {
     errors.set(problem.item, [...(errors.get(problem.item) ?? []), problem.message]);
   }
-  // Thermal loads on a face that cannot take them (M5.2) are errors of the later load.
+  // Thermal loads on a face that cannot take them (M5.2) are errors of the later load; a
+  // suppressed one is not solved, so it meets no other (M21.9), as the checks before a run read it.
   if (solvesTemperature(spec)) {
-    for (const problem of faceHeatConflicts(spec)) errors.set(problem.item, [...(errors.get(problem.item) ?? []), problem.message]);
+    for (const problem of faceHeatConflicts(solvedSetup(spec))) errors.set(problem.item, [...(errors.get(problem.item) ?? []), problem.message]);
   }
   const errorsOf = (item: string) => errors.get(item) ?? [];
   const result = new Map<string, ItemStatus>();
@@ -293,6 +308,7 @@ export function setupStatus(
       ],
     ),
   );
+  result.set("outputs", status(errorsOf("outputs"), []));
   // A steady-state thermal analysis (M5.1, ADR-064) needs conductivities and fixed temperatures;
   // supports and structural loads have no effect in it, as preRunProblems says. A thermal stress
   // analysis needs what both steps need.
@@ -428,6 +444,7 @@ export function setupStatus(
           fixed: "Pick the faces or edges to fix.",
           displacement: "Pick the faces or edges to move.",
           frictionless: "Pick the flat faces it holds.",
+          symmetry: "Pick the flat faces of the plane of symmetry.",
           elastic: "Pick the faces it supports.",
           cylindrical: "Pick the cylindrical faces it holds.",
         }[s.type],
@@ -453,17 +470,24 @@ export function setupStatus(
       }
     }
     // Supports belong to a linear static analysis; as preRunProblems does, wrongAnalysisMessage
-    // is asked about them only in a thermal one.
-    const item = status(thermal ? withWrongAnalysis(spec, s, errorsOf(s.id)) : errorsOf(s.id), missing);
+    // is asked about them only in a thermal one. A suppressed support is left out of the solve
+    // (M21.9, ADR-312): it shows its own mark, and an error of its values still shows.
+    const item =
+      s.suppressed === true && errorsOf(s.id).length === 0
+        ? SUPPRESSED_ITEM_STATUS
+        : status(thermal ? withWrongAnalysis(spec, s, errorsOf(s.id)) : errorsOf(s.id), missing);
     result.set(s.id, item);
     return item;
   });
   // A modal analysis runs without supports too: the bodies vibrate freely (ADR-070).
-  const needsSupport = !thermal && !modal && spec.supports.length === 0;
+  const needsSupport = !thermal && !modal && !spec.supports.some((s) => s.suppressed !== true);
   result.set("supports", worst([status([], needsSupport ? ["Add a support."] : []), ...supports]));
 
   const loads = spec.loads.map((l) => {
-    const item = status(withWrongAnalysis(spec, l, errorsOf(l.id)), loadMissing(l));
+    const item =
+      l.suppressed === true && errorsOf(l.id).length === 0
+        ? SUPPRESSED_ITEM_STATUS
+        : status(withWrongAnalysis(spec, l, errorsOf(l.id)), loadMissing(l));
     result.set(l.id, item);
     return item;
   });
@@ -472,11 +496,12 @@ export function setupStatus(
   const temperatures = solvesTemperature(spec);
   // A modal analysis has no loads (ADR-070); the formula's temperatures load the part by
   // themselves (M21.14).
+  const solved = solvedSetup(spec);
   const needsLoad = modal || byFormula
     ? false
     : temperatures
-      ? !spec.loads.some(setsTemperature)
-      : spec.loads.length === 0 && !movesByDisplacement(spec);
+      ? !solved.loads.some(setsTemperature)
+      : solved.loads.length === 0 && !movesByDisplacement(solved);
   const addLoadNote = temperatures ? "Add a fixed temperature, convection or radiation." : "Add a load.";
   result.set("loads", worst([status([], needsLoad ? [addLoadNote] : []), ...loads]));
 
@@ -567,13 +592,16 @@ const loadNoun: Record<LoadType, string> = {
   bearing: "bearing load",
   line: "line load",
   gravity: "gravity",
+  acceleration: "acceleration",
   centrifugal: "centrifugal load",
   temperature: "temperature change",
   fixed_temperature: "fixed temperature",
   heat_flux: "heat flux",
+  heat_flow: "heat flow",
   convection: "convection",
   radiation: "radiation",
   heat_generation: "heat generation",
+  insulated: "insulation",
 };
 
 function loadMissing(load: Load): string[] {
@@ -583,12 +611,21 @@ function loadMissing(load: Load): string[] {
     if (load.temperature === null) missing.push("Enter the temperature.");
     return missing;
   }
-  if (loadHasFaces(load) && load.faces.length === 0) {
+  if (load.type === "insulated") {
+    if (load.faces.length === 0) missing.push("Pick the faces no heat crosses.");
+    return missing;
+  }
+  if (load.type === "force" && forceScope(load) !== "faces") {
+    const scope = forceScope(load);
+    if ((scope === "edges" ? (load.edges ?? []) : (load.points ?? [])).length === 0) {
+      missing.push(`Pick the ${scope} the force acts on.`);
+    }
+  } else if (loadHasFaces(load) && load.faces.length === 0) {
     missing.push(`Pick the faces the ${loadNoun[load.type]} acts on.`);
   }
   if (load.type === "pressure") {
     if (load.magnitude === null) missing.push("Enter the pressure.");
-  } else if (load.type === "force" || load.type === "gravity") {
+  } else if (load.type === "force" || load.type === "gravity" || load.type === "acceleration") {
     for (const axis of displacementAxes) {
       if (load[axis] === null) missing.push(`Enter the ${axis} component (0 for none).`);
     }
@@ -611,6 +648,8 @@ function loadMissing(load: Load): string[] {
     if (load.change === null) missing.push("Enter the temperature change (negative for cooling).");
   } else if (load.type === "heat_flux") {
     if (load.flux === null) missing.push("Enter the heat flux (negative for heat leaving).");
+  } else if (load.type === "heat_flow") {
+    if (load.flow === null) missing.push("Enter the heat flow (negative for heat leaving).");
   } else if (load.type === "convection") {
     if (load.coefficient === null) missing.push("Enter the convection coefficient.");
     if (load.ambientTemperature === null) missing.push("Enter the ambient temperature.");
@@ -747,7 +786,7 @@ export function addSupport(
   const support: Support =
     type === "displacement"
       ? { ...base, type, x: "free", y: "free", z: "free" }
-      : type === "frictionless"
+      : type === "frictionless" || type === "symmetry"
         ? { ...base, type }
         : type === "elastic"
           ? { ...base, type, stiffness: null }
@@ -767,7 +806,8 @@ export function addFixedSupport(spec: SimulationSpec, faces: readonly number[]):
  * convection or radiation takes the given faces, a line load the given edges (M21.3, ADR-296);
  * gravity, a centrifugal load and a temperature change act on every body and have none; heat
  * generation starts on every body (M5.2), to untick the ones that make none. A pressure by
- * formula starts with no formula, in `units` (the project's length and pressure units).
+ * formula starts with no formula, in `units` (the project's length and pressure units). A force
+ * takes the edges or the vertices' points instead of faces while the viewer picks those (M21.9).
  */
 export function addLoad(
   spec: SimulationSpec,
@@ -775,6 +815,7 @@ export function addLoad(
   faces: readonly number[],
   edges: readonly number[] = [],
   units: { length: string; pressure: string } = { length: "mm", pressure: "MPa" },
+  vertices: { picking: "faces" | "edges" | "vertices"; points: readonly AxisPoint[] } = { picking: "faces", points: [] },
 ): { spec: SimulationSpec; id: string } {
   const n = nextNumber(spec, type);
   const base = { id: `${type}-${n}`, name: `${loadKinds[type]} ${n}` };
@@ -784,6 +825,9 @@ export function addLoad(
       case "pressure":
         return { ...base, type, faces: [...faces], magnitude: null };
       case "force":
+        // On the edges or vertices picked when the viewer picks them (M21.9, ADR-312), else on faces.
+        if (vertices.picking === "vertices") return { ...base, type, faces: [], points: [...vertices.points], ...empty };
+        if (vertices.picking === "edges") return { ...base, type, faces: [], edges: [...edges], ...empty };
         return { ...base, type, faces: [...faces], ...empty };
       case "remote":
         return { ...base, type, faces: [...faces], point: { ...empty }, force: { ...empty }, moment: { ...empty } };
@@ -796,6 +840,7 @@ export function addLoad(
       case "line":
         return { ...base, type, edges: [...edges], ...empty };
       case "gravity":
+      case "acceleration":
         return { ...base, type, ...empty };
       case "temperature":
         return { ...base, type, change: null };
@@ -803,6 +848,10 @@ export function addLoad(
         return { ...base, type, faces: [...faces], temperature: null };
       case "heat_flux":
         return { ...base, type, faces: [...faces], flux: null };
+      case "heat_flow":
+        return { ...base, type, faces: [...faces], flow: null };
+      case "insulated":
+        return { ...base, type, faces: [...faces] };
       case "convection":
         return { ...base, type, faces: [...faces], coefficient: null, ambientTemperature: null };
       case "radiation":

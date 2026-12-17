@@ -30,6 +30,7 @@ from ..meshing.volume import (
 )
 from ..spec.simulation_schema import (
     FixedSupport,
+    ForceLoad,
     LineLoad,
     PrescribedDisplacement,
     SimulationSpec,
@@ -309,15 +310,17 @@ def element_name(mesh: VolumeMesh, body: int, full: Collection[int] = frozenset(
     return HEX_FULL if body in full else HEX_REDUCED
 
 
-def line_load_hourglass(load: str, body: str) -> str:
-    """The Warning for a line load on edges of a body of C3D20R elements (M21.3, ADR-296), in
-    the words the web app's Messages pane uses too (`apps/web/src/setup/hourglass.ts`): on a
-    body one element across in two directions the reduced hexahedra's zero-energy modes are
-    free under it and the solve can give displacements of no meaning, which nothing else
-    stops."""
+def line_load_hourglass(load: str, body: str, kind: str = "Line load", where: str = "edges") -> str:
+    """The Warning for a line load on edges of a body of C3D20R elements (M21.3, ADR-296), or a
+    force on its edges or vertices (``kind`` "Force", ``where`` "edges" or "vertices"; M21.9,
+    ADR-312), in the words the web app's Messages pane uses too
+    (`apps/web/src/setup/hourglass.ts`): on a body one element across in two directions the
+    reduced hexahedra's zero-energy modes are free under it and the solve can give
+    displacements of no meaning, which nothing else stops."""
+    loaded = "Loaded at a point" if where == "vertices" else "Loaded on a line"
     return (
-        f'Line load "{load}" acts on edges of {body}, which is meshed with 20-node hexahedra with '
-        "reduced integration (C3D20R). Loaded on a line, they can deform in hourglass patterns "
+        f'{kind} "{load}" acts on {where} of {body}, which is meshed with 20-node hexahedra with '
+        f"reduced integration (C3D20R). {loaded}, they can deform in hourglass patterns "
         "that carry no stress, and where the body is one element across in two directions the "
         "results can be meaningless. Set Elements through the thickness to 2 or more, set "
         "Integration of hexahedra to Full (C3D20), or mesh that body with tetrahedra."
@@ -327,11 +330,10 @@ def line_load_hourglass(load: str, body: str) -> str:
 def hourglass_warnings(
     spec: SimulationSpec, mesh: VolumeMesh, full: Collection[int] = frozenset()
 ) -> list[str]:
-    """A Warning for each support that holds edges, and each line load on edges (M21.3,
-    ADR-296), of a body written as C3D20R (SPEC 4.10 item 5, ADR-214): reduced integration can
-    let such elements deform in hourglass patterns, which carry no stress, under a load or a
-    hold concentrated on an edge or a point. A point load, when one is built, belongs here
-    too."""
+    """A Warning for each support that holds edges, each line load on edges (M21.3, ADR-296),
+    and each force on edges or vertices (M21.9, ADR-312), of a body written as C3D20R (SPEC 4.10
+    item 5, ADR-214): reduced integration can let such elements deform in hourglass patterns,
+    which carry no stress, under a load or a hold concentrated on an edge or a point."""
     cells = Cells(mesh)
     reduced = [
         b
@@ -355,10 +357,21 @@ def hourglass_warnings(
                     "deformed shape near the edges, or hold faces instead."
                 )
     for load in spec.loads:
-        if not isinstance(load, LineLoad):
-            continue
-        loaded = {n for tag in load.edges for n in mesh.edges.get(tag, [])}
-        for body in reduced:
-            if loaded & nodes[body]:
-                out.append(line_load_hourglass(load.name, f"body {body}"))
+        if isinstance(load, LineLoad):
+            loaded = {n for tag in load.edges for n in mesh.edges.get(tag, [])}
+            for body in reduced:
+                if loaded & nodes[body]:
+                    out.append(line_load_hourglass(load.name, f"body {body}"))
+        elif isinstance(load, ForceLoad) and (load.edges or load.points):
+            from .loads.force import vertex_nodes
+
+            where = "vertices" if load.points else "edges"
+            loaded = (
+                set(vertex_nodes(mesh, load))
+                if load.points
+                else {n for tag in load.edges or [] for n in mesh.edges.get(tag, [])}
+            )
+            for body in reduced:
+                if loaded & nodes[body]:
+                    out.append(line_load_hourglass(load.name, f"body {body}", "Force", where))
     return out

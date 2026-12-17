@@ -45,6 +45,7 @@ import {
   Columns2,
   Dot,
   FileBox,
+  FileOutput,
   FileText,
   FlaskConical,
   Globe,
@@ -133,6 +134,7 @@ const NODE_ICONS: Record<TreeNodeId, LucideIcon> = {
   supports: Anchor,
   loads: Zap,
   control: Settings2,
+  outputs: FileOutput,
   runs: Play,
   report: FileText,
 };

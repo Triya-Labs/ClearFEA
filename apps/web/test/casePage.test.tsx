@@ -321,7 +321,9 @@ describe("a case's page", () => {
     open();
     expect(await screen.findByRole("heading", { level: 1, name: "V-01 Thick cylinder, internal pressure" })).toBeTruthy();
     expect(within(screen.getByRole("banner")).getByRole("button", { name: "Sign in" })).toBeTruthy();
-    expect(requested(fetchMock)).toContain("GET /api/visit/V-01/run");
+    // The stored run is asked for by an effect of the render that drew the heading, which can run
+    // after the heading is found.
+    await waitFor(() => expect(requested(fetchMock)).toContain("GET /api/visit/V-01/run"));
     expect(requested(fetchMock)).not.toContain("GET /api/projects");
   });
 

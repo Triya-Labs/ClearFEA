@@ -327,6 +327,10 @@
       "description": "The id of the saved selection that scopes the item (SPEC 7, \"Scoping method: Saved selection\"; M20.10d, ADR-231): the item's faces, edges or bodies, whichever the selection holds, are the selection's tags. Absent when the item is scoped by picking in the viewer, and in specs saved before M20.10d.",
       "$ref": "#/$defs/ItemId"
     },
+    "Suppressed": {
+      "description": "True when the item is left out of the solve as if it were deleted, and kept in the setup with the Suppressed mark (SPEC 8.2, 9.2; M21.9, ADR-312): the solver input, the pre-run checks and the run's results leave it out. Absent or false: the item is solved, as every item saved before M21.9.",
+      "type": "boolean"
+    },
     "FixedSupport": {
       "description": "All displacement components of the nodes of its faces and edges held at zero. An edge holds the nodes along it (a line support, ADR-105).",
       "type": "object",
@@ -336,6 +340,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "fixed" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "edges": { "$ref": "#/$defs/EdgeTags" }
@@ -354,6 +359,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "displacement" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "edges": { "$ref": "#/$defs/EdgeTags" },
@@ -372,6 +378,21 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "frictionless" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
+        "faces": { "$ref": "#/$defs/FaceTags" }
+      }
+    },
+    "SymmetrySupport": {
+      "description": "A plane of symmetry of the model (SPEC 8.1's symmetry region; M21.9, ADR-312): each flat face held against moving along its own normal and free in its plane, written to the solver exactly as a frictionless support. Flat faces only. Antisymmetry is not offered.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "name", "faces"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "type": { "const": "symmetry" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" }
       }
@@ -385,6 +406,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "elastic" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "stiffness": {
@@ -406,6 +428,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "cylindrical" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "radial": { "$ref": "#/$defs/CylindricalComponent" },
@@ -418,6 +441,7 @@
         { "$ref": "#/$defs/FixedSupport" },
         { "$ref": "#/$defs/PrescribedDisplacement" },
         { "$ref": "#/$defs/FrictionlessSupport" },
+        { "$ref": "#/$defs/SymmetrySupport" },
         { "$ref": "#/$defs/ElasticSupport" },
         { "$ref": "#/$defs/CylindricalSupport" }
       ]
@@ -431,6 +455,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "pressure" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "magnitude": {
@@ -440,7 +465,7 @@
       }
     },
     "ForceLoad": {
-      "description": "A total force in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1), spread over the faces in proportion to area, as a uniform traction (consistent nodal loads in the deck). Each component is a force quantity, null until entered.",
+      "description": "A total force in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1), on faces, on edges or on vertices (SPEC 9.1; edges and vertices M21.9, ADR-312); each component a force quantity, null until entered. On faces it is spread over them in proportion to area, as a uniform traction, and on edges in proportion to length, as a uniform force per length, both as consistent nodal loads in the deck; on vertices it is shared equally between them, each share on the mesh node at the vertex. A force acts on one kind of entity: faces, edges or vertices, the other two empty or absent. On edges or vertices it is a load on a line or at a point of a solid, where the stress is not meaningful.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "type", "name", "faces", "x", "y", "z"],
@@ -448,8 +473,18 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "force" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
+        "edges": {
+          "description": "Edge tags of the geometry when the force acts on edges (M21.9, ADR-312); absent or empty otherwise.",
+          "$ref": "#/$defs/EdgeTags"
+        },
+        "points": {
+          "description": "Where each vertex is, in global coordinates, when the force acts on vertices (M21.9, ADR-312), as a local mesh size on vertices names them (a vertex of the geometry within a millionth of the model's size of the point; topology.json lists no vertices); absent or empty otherwise.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/AxisPoint" }
+        },
         "x": { "$ref": "#/$defs/OptionalQuantity" },
         "y": { "$ref": "#/$defs/OptionalQuantity" },
         "z": { "$ref": "#/$defs/OptionalQuantity" },
@@ -465,6 +500,23 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "gravity" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
+        "x": { "$ref": "#/$defs/OptionalQuantity" },
+        "y": { "$ref": "#/$defs/OptionalQuantity" },
+        "z": { "$ref": "#/$defs/OptionalQuantity" },
+        "coordinateSystem": { "$ref": "#/$defs/CoordinateSystemRef" }
+      }
+    },
+    "AccelerationLoad": {
+      "description": "The acceleration of the frame the bodies are in, in the x, y and z directions of the global axes, or of its coordinateSystem (SPEC 9.1's acceleration; M21.9, ADR-312): every body is loaded by its inertia, a body force of its density times the acceleration in the opposite direction, so an acceleration of +1 g along y loads the bodies as gravity of 1 g along -y does. Each component is an acceleration quantity, null until entered. It adds to the gravity loads.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "name", "x", "y", "z"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "type": { "const": "acceleration" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "x": { "$ref": "#/$defs/OptionalQuantity" },
         "y": { "$ref": "#/$defs/OptionalQuantity" },
         "z": { "$ref": "#/$defs/OptionalQuantity" },
@@ -501,6 +553,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "temperature" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "change": { "$ref": "#/$defs/OptionalQuantity" }
       }
     },
@@ -513,6 +566,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "fixed_temperature" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "temperature": { "$ref": "#/$defs/OptionalQuantity" }
@@ -527,9 +581,25 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "heat_flux" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "flux": { "$ref": "#/$defs/OptionalQuantity" }
+      }
+    },
+    "HeatFlowLoad": {
+      "description": "A total heat flow through faces in a steady-state thermal analysis (SPEC 8.1; M21.9, ADR-312), spread over them as a uniform heat flux: the flow over the faces' area. flow is a heatFlow quantity, positive into the body and negative out of it, null until entered.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "name", "faces", "flow"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "type": { "const": "heat_flow" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
+        "faces": { "$ref": "#/$defs/FaceTags" },
+        "flow": { "$ref": "#/$defs/OptionalQuantity" }
       }
     },
     "ConvectionLoad": {
@@ -541,6 +611,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "convection" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "coefficient": { "$ref": "#/$defs/OptionalQuantity" },
@@ -556,6 +627,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "radiation" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "emissivity": {
@@ -573,9 +645,24 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "heat_generation" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "bodies": { "type": "array", "items": { "type": "integer" }, "uniqueItems": true },
         "power": { "$ref": "#/$defs/OptionalQuantity" }
+      }
+    },
+    "InsulatedLoad": {
+      "description": "Faces through which no heat flows (SPEC 8.1's perfectly insulated; M21.9, ADR-312). A face with no thermal condition is insulated already, so the item writes nothing to the solver: it records that the faces are meant to be insulated, and the solver input is refused while another thermal condition acts on one of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "name", "faces"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "type": { "const": "insulated" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
+        "faces": { "$ref": "#/$defs/FaceTags" }
       }
     },
     "AxisPoint": {
@@ -630,6 +717,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "centrifugal" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "angularVelocity": {
           "description": "An angular velocity quantity; null until entered.",
           "$ref": "#/$defs/OptionalQuantity"
@@ -658,6 +746,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "remote" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "point": { "description": "The reference point the force and moment act at.", "$ref": "#/$defs/AxisPoint" },
@@ -675,6 +764,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "hydrostatic" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "fluidDensity": { "description": "The fluid's density, a density quantity.", "$ref": "#/$defs/OptionalQuantity" },
@@ -697,6 +787,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "bearing" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "x": { "$ref": "#/$defs/OptionalQuantity" },
@@ -714,6 +805,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "line" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "edges": { "type": "array", "items": { "type": "integer" }, "uniqueItems": true },
         "x": { "$ref": "#/$defs/OptionalQuantity" },
@@ -731,6 +823,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "pressure_formula" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "suppressed": { "$ref": "#/$defs/Suppressed" },
         "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "formula": { "$ref": "#/$defs/Formula" }
@@ -746,13 +839,16 @@
         { "$ref": "#/$defs/BearingLoad" },
         { "$ref": "#/$defs/LineLoad" },
         { "$ref": "#/$defs/GravityLoad" },
+        { "$ref": "#/$defs/AccelerationLoad" },
         { "$ref": "#/$defs/CentrifugalLoad" },
         { "$ref": "#/$defs/TemperatureLoad" },
         { "$ref": "#/$defs/FixedTemperatureLoad" },
         { "$ref": "#/$defs/HeatFluxLoad" },
+        { "$ref": "#/$defs/HeatFlowLoad" },
         { "$ref": "#/$defs/ConvectionLoad" },
         { "$ref": "#/$defs/RadiationLoad" },
-        { "$ref": "#/$defs/HeatGenerationLoad" }
+        { "$ref": "#/$defs/HeatGenerationLoad" },
+        { "$ref": "#/$defs/InsulatedLoad" }
       ]
     },
     "LocalMeshScope": {
@@ -1002,6 +1098,27 @@
       "description": "CalculiX's equation solver for a run (ADR-063). pastix, the default, and spooles are direct solvers, verified to the 0.1 percent checks. iterative_cholesky and iterative_scaling need far less memory but stop at CalculiX 2.21's fixed relative residual of 1e-4, which left verification results up to about 0.5 percent off.",
       "enum": ["pastix", "spooles", "iterative_cholesky", "iterative_scaling"]
     },
+    "OutputRequests": {
+      "description": "What a static step writes for the results beside the displacement (SPEC 2.2.1's output requests, 2.3; M21.9, ADR-312): stress (the stress, and the largest at the integration points), strain (the total strain, and the mechanical strain where the step has temperatures), reactions (each support's reaction, and the balance check that compares them with the loads) and errorEstimate (CalculiX's error estimate). Each is true when absent, as in every setup saved before M21.9; false leaves the quantity out of the solver's output and of the run's results. A thermal step always writes the temperature and the heat flux, and a frequency step the mode shapes.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stress": { "type": "boolean" },
+        "strain": { "type": "boolean" },
+        "reactions": { "type": "boolean" },
+        "errorEstimate": { "type": "boolean" }
+      }
+    },
+    "FrequencyRange": {
+      "description": "The range a modal analysis keeps natural frequencies in (SPEC 2.2.2's frequency range; M21.9, ADR-312): lower and upper are frequency quantities, lower at least zero and below upper, either null for no bound on that side (a lower bound of zero is none). The solver finds the lowest modes natural frequencies, rigid-body modes included, and keeps those inside the range, the lowest first: a range can give fewer than modes, and none above the highest of the lowest modes, so it is searched whole only when modes reaches past its upper bound (SolveResult.frequencyRangeCovered); a run with none inside fails.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lower", "upper"],
+      "properties": {
+        "lower": { "$ref": "#/$defs/OptionalQuantity" },
+        "upper": { "$ref": "#/$defs/OptionalQuantity" }
+      }
+    },
     "SimulationSpec": {
       "description": "Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.",
       "type": "object",
@@ -1029,6 +1146,10 @@
           "description": "The equation solver (ADR-063). Absent in specs saved before ADR-063, which means pastix. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.",
           "$ref": "#/$defs/Solver"
         },
+        "outputRequests": {
+          "description": "What a static step writes for the results (M21.9, ADR-312); absent means everything, as before.",
+          "$ref": "#/$defs/OutputRequests"
+        },
         "temperatureField": {
           "description": "Where the static step of a thermal stress analysis takes its temperatures (M21.14, ADR-293): absent or null, from its thermal step, which solves them from the thermal loads, as before; a TemperatureField, from a formula, with no thermal step and no thermal load. Read only by a thermal stress analysis.",
           "oneOf": [{ "$ref": "#/$defs/TemperatureField" }, { "type": "null" }]
@@ -1040,6 +1161,10 @@
         "modes": {
           "description": "How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR-070); absent or null until entered.",
           "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 100 }, { "type": "null" }]
+        },
+        "frequencyRange": {
+          "description": "The range a modal analysis keeps natural frequencies in (M21.9, ADR-312): the lowest modes found, those inside kept; absent or null for none: the lowest frequencies, as before. Read only by a modal analysis.",
+          "oneOf": [{ "$ref": "#/$defs/FrequencyRange" }, { "type": "null" }]
         },
         "coordinateSystems": {
           "description": "Local coordinate systems (M16.1, ADR-116, ADR-138). Absent in specs saved before M16.1, which means none: every component is in global axes, as before, so the version stays 1.",
@@ -2010,9 +2135,13 @@
         "heatFlows": { "description": "One entry per thermal load of a steady-state thermal run, in spec order (M5.3). Absent for thermal runs solved before M5.3.", "type": "array", "items": { "$ref": "#/$defs/HeatFlow" } },
         "heatBalance": { "description": "Absent for thermal runs solved before M5.3.", "$ref": "#/$defs/HeatBalance" },
         "frequencies": {
-          "description": "The natural frequencies of a modal run in hertz, lowest first: entry k is mode k + 1 (M6.1, ADR-070). Each is the square root of CalculiX's eigenvalue (rad²/s²) over 2π; an eigenvalue below zero, which only rounding gives (the rigid-body modes of a body free to move), gives minus the square root of its size over 2π.",
+          "description": "The natural frequencies of a modal run in hertz, lowest first: entry k is mode k + 1 (M6.1, ADR-070), and with a frequency range the k + 1st mode found inside it (M21.9, ADR-312). Each is the square root of CalculiX's eigenvalue (rad²/s²) over 2π; an eigenvalue below zero, which only rounding gives (the rigid-body modes of a body free to move), gives minus the square root of its size over 2π.",
           "type": "array",
           "items": { "type": "number" }
+        },
+        "frequencyRangeCovered": {
+          "description": "A modal run with a frequency range (M21.9, ADR-312): true when every natural frequency inside the range was found, false when the range may hold more than the run found. The solver finds the lowest modes asked for and keeps those inside the range, so it finds none above the highest of them: the range is covered only where it has an upper bound and that highest lies above it. Absent without a range.",
+          "type": "boolean"
         },
         "rigidModes": {
           "description": "A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.",

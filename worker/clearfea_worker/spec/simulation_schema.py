@@ -288,6 +288,12 @@ The id of the saved selection that scopes the item (SPEC 7, "Scoping method: Sav
 """
 
 
+type Suppressed = bool
+"""
+True when the item is left out of the solve as if it were deleted, and kept in the setup with the Suppressed mark (SPEC 8.2, 9.2; M21.9, ADR-312): the solver input, the pre-run checks and the run's results leave it out. Absent or false: the item is solved, as every item saved before M21.9.
+"""
+
+
 class FixedSupport(BaseModel):
     """
     All displacement components of the nodes of its faces and edges held at zero. An edge holds the nodes along it (a line support, ADR-105).
@@ -300,6 +306,7 @@ class FixedSupport(BaseModel):
     id: ItemId
     type: Literal["fixed"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     edges: EdgeTags | None = None
@@ -323,6 +330,24 @@ class FrictionlessSupport(BaseModel):
     id: ItemId
     type: Literal["frictionless"]
     name: ItemName
+    suppressed: Suppressed | None = None
+    selection: SelectionRef | None = None
+    faces: FaceTags
+
+
+class SymmetrySupport(BaseModel):
+    """
+    A plane of symmetry of the model (SPEC 8.1's symmetry region; M21.9, ADR-312): each flat face held against moving along its own normal and free in its plane, written to the solver exactly as a frictionless support. Flat faces only. Antisymmetry is not offered.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["symmetry"]
+    name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
 
@@ -339,6 +364,7 @@ class ElasticSupport(BaseModel):
     id: ItemId
     type: Literal["elastic"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     stiffness: OptionalQuantity
@@ -365,6 +391,7 @@ class CylindricalSupport(BaseModel):
     id: ItemId
     type: Literal["cylindrical"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     radial: CylindricalComponent
@@ -384,6 +411,7 @@ class PressureLoad(BaseModel):
     id: ItemId
     type: Literal["pressure"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     magnitude: Quantity | None
@@ -431,6 +459,7 @@ class TemperatureLoad(BaseModel):
     id: ItemId
     type: Literal["temperature"]
     name: ItemName
+    suppressed: Suppressed | None = None
     change: OptionalQuantity
 
 
@@ -446,6 +475,7 @@ class FixedTemperatureLoad(BaseModel):
     id: ItemId
     type: Literal["fixed_temperature"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     temperature: OptionalQuantity
@@ -463,9 +493,28 @@ class HeatFluxLoad(BaseModel):
     id: ItemId
     type: Literal["heat_flux"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     flux: OptionalQuantity
+
+
+class HeatFlowLoad(BaseModel):
+    """
+    A total heat flow through faces in a steady-state thermal analysis (SPEC 8.1; M21.9, ADR-312), spread over them as a uniform heat flux: the flow over the faces' area. flow is a heatFlow quantity, positive into the body and negative out of it, null until entered.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["heat_flow"]
+    name: ItemName
+    suppressed: Suppressed | None = None
+    selection: SelectionRef | None = None
+    faces: FaceTags
+    flow: OptionalQuantity
 
 
 class ConvectionLoad(BaseModel):
@@ -480,6 +529,7 @@ class ConvectionLoad(BaseModel):
     id: ItemId
     type: Literal["convection"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     coefficient: OptionalQuantity
@@ -501,6 +551,7 @@ class RadiationLoad(BaseModel):
     id: ItemId
     type: Literal["radiation"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     emissivity: Emissivity | None
@@ -519,9 +570,27 @@ class HeatGenerationLoad(BaseModel):
     id: ItemId
     type: Literal["heat_generation"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     bodies: list[int]
     power: OptionalQuantity
+
+
+class InsulatedLoad(BaseModel):
+    """
+    Faces through which no heat flows (SPEC 8.1's perfectly insulated; M21.9, ADR-312). A face with no thermal condition is insulated already, so the item writes nothing to the solver: it records that the faces are meant to be insulated, and the solver input is refused while another thermal condition acts on one of them.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["insulated"]
+    name: ItemName
+    suppressed: Suppressed | None = None
+    selection: SelectionRef | None = None
+    faces: FaceTags
 
 
 class AxisPoint(BaseModel):
@@ -596,6 +665,7 @@ class CentrifugalLoad(BaseModel):
     id: ItemId
     type: Literal["centrifugal"]
     name: ItemName
+    suppressed: Suppressed | None = None
     angular_velocity: Annotated[OptionalQuantity, Field(alias="angularVelocity")]
     """
     An angular velocity quantity; null until entered.
@@ -636,6 +706,7 @@ class RemoteLoad(BaseModel):
     id: ItemId
     type: Literal["remote"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     point: AxisPoint
@@ -665,6 +736,7 @@ class HydrostaticLoad(BaseModel):
     id: ItemId
     type: Literal["hydrostatic"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     fluid_density: Annotated[OptionalQuantity, Field(alias="fluidDensity")]
@@ -693,6 +765,7 @@ class BearingLoad(BaseModel):
     id: ItemId
     type: Literal["bearing"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     x: OptionalQuantity
@@ -713,6 +786,7 @@ class LineLoad(BaseModel):
     id: ItemId
     type: Literal["line"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     edges: list[int]
     x: OptionalQuantity
@@ -733,6 +807,7 @@ class PressureFormulaLoad(BaseModel):
     id: ItemId
     type: Literal["pressure_formula"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     formula: Formula
@@ -988,6 +1063,34 @@ type Solver = Literal["pastix", "spooles", "iterative_cholesky", "iterative_scal
 """
 CalculiX's equation solver for a run (ADR-063). pastix, the default, and spooles are direct solvers, verified to the 0.1 percent checks. iterative_cholesky and iterative_scaling need far less memory but stop at CalculiX 2.21's fixed relative residual of 1e-4, which left verification results up to about 0.5 percent off.
 """
+
+
+class OutputRequests(BaseModel):
+    """
+    What a static step writes for the results beside the displacement (SPEC 2.2.1's output requests, 2.3; M21.9, ADR-312): stress (the stress, and the largest at the integration points), strain (the total strain, and the mechanical strain where the step has temperatures), reactions (each support's reaction, and the balance check that compares them with the loads) and errorEstimate (CalculiX's error estimate). Each is true when absent, as in every setup saved before M21.9; false leaves the quantity out of the solver's output and of the run's results. A thermal step always writes the temperature and the heat flux, and a frequency step the mode shapes.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    stress: bool | None = None
+    strain: bool | None = None
+    reactions: bool | None = None
+    error_estimate: Annotated[bool | None, Field(alias="errorEstimate")] = None
+
+
+class FrequencyRange(BaseModel):
+    """
+    The range a modal analysis keeps natural frequencies in (SPEC 2.2.2's frequency range; M21.9, ADR-312): lower and upper are frequency quantities, lower at least zero and below upper, either null for no bound on that side (a lower bound of zero is none). The solver finds the lowest modes natural frequencies, rigid-body modes included, and keeps those inside the range, the lowest first: a range can give fewer than modes, and none above the highest of the lowest modes, so it is searched whole only when modes reaches past its upper bound (SolveResult.frequencyRangeCovered); a run with none inside fails.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    lower: OptionalQuantity
+    upper: OptionalQuantity
 
 
 type Modes = Annotated[int, Field(ge=1, le=100)]
@@ -1892,7 +1995,11 @@ class SolveResult(BaseModel):
     """
     frequencies: list[float] | None = None
     """
-    The natural frequencies of a modal run in hertz, lowest first: entry k is mode k + 1 (M6.1, ADR-070). Each is the square root of CalculiX's eigenvalue (rad²/s²) over 2π; an eigenvalue below zero, which only rounding gives (the rigid-body modes of a body free to move), gives minus the square root of its size over 2π.
+    The natural frequencies of a modal run in hertz, lowest first: entry k is mode k + 1 (M6.1, ADR-070), and with a frequency range the k + 1st mode found inside it (M21.9, ADR-312). Each is the square root of CalculiX's eigenvalue (rad²/s²) over 2π; an eigenvalue below zero, which only rounding gives (the rigid-body modes of a body free to move), gives minus the square root of its size over 2π.
+    """
+    frequency_range_covered: Annotated[bool | None, Field(alias="frequencyRangeCovered")] = None
+    """
+    A modal run with a frequency range (M21.9, ADR-312): true when every natural frequency inside the range was found, false when the range may hold more than the run found. The solver finds the lowest modes asked for and keeps those inside the range, so it finds none above the highest of them: the range is covered only where it has an upper bound and that highest lies above it. Absent without a range.
     """
     rigid_modes: Annotated[RigidModes | None, Field(alias="rigidModes")] = None
     """
@@ -2534,6 +2641,7 @@ class PrescribedDisplacement(BaseModel):
     id: ItemId
     type: Literal["displacement"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
     edges: EdgeTags | None = None
@@ -2547,6 +2655,7 @@ type Support = (
     FixedSupport
     | PrescribedDisplacement
     | FrictionlessSupport
+    | SymmetrySupport
     | ElasticSupport
     | CylindricalSupport
 )
@@ -2554,7 +2663,7 @@ type Support = (
 
 class ForceLoad(BaseModel):
     """
-    A total force in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1), spread over the faces in proportion to area, as a uniform traction (consistent nodal loads in the deck). Each component is a force quantity, null until entered.
+    A total force in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1), on faces, on edges or on vertices (SPEC 9.1; edges and vertices M21.9, ADR-312); each component a force quantity, null until entered. On faces it is spread over them in proportion to area, as a uniform traction, and on edges in proportion to length, as a uniform force per length, both as consistent nodal loads in the deck; on vertices it is shared equally between them, each share on the mesh node at the vertex. A force acts on one kind of entity: faces, edges or vertices, the other two empty or absent. On edges or vertices it is a load on a line or at a point of a solid, where the stress is not meaningful.
     """
 
     model_config = ConfigDict(
@@ -2564,8 +2673,17 @@ class ForceLoad(BaseModel):
     id: ItemId
     type: Literal["force"]
     name: ItemName
+    suppressed: Suppressed | None = None
     selection: SelectionRef | None = None
     faces: FaceTags
+    edges: EdgeTags | None = None
+    """
+    Edge tags of the geometry when the force acts on edges (M21.9, ADR-312); absent or empty otherwise.
+    """
+    points: list[AxisPoint] | None = None
+    """
+    Where each vertex is, in global coordinates, when the force acts on vertices (M21.9, ADR-312), as a local mesh size on vertices names them (a vertex of the geometry within a millionth of the model's size of the point; topology.json lists no vertices); absent or empty otherwise.
+    """
     x: OptionalQuantity
     y: OptionalQuantity
     z: OptionalQuantity
@@ -2584,6 +2702,26 @@ class GravityLoad(BaseModel):
     id: ItemId
     type: Literal["gravity"]
     name: ItemName
+    suppressed: Suppressed | None = None
+    x: OptionalQuantity
+    y: OptionalQuantity
+    z: OptionalQuantity
+    coordinate_system: Annotated[CoordinateSystemRef | None, Field(alias="coordinateSystem")] = None
+
+
+class AccelerationLoad(BaseModel):
+    """
+    The acceleration of the frame the bodies are in, in the x, y and z directions of the global axes, or of its coordinateSystem (SPEC 9.1's acceleration; M21.9, ADR-312): every body is loaded by its inertia, a body force of its density times the acceleration in the opposite direction, so an acceleration of +1 g along y loads the bodies as gravity of 1 g along -y does. Each component is an acceleration quantity, null until entered. It adds to the gravity loads.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["acceleration"]
+    name: ItemName
+    suppressed: Suppressed | None = None
     x: OptionalQuantity
     y: OptionalQuantity
     z: OptionalQuantity
@@ -2599,13 +2737,16 @@ type Load = (
     | BearingLoad
     | LineLoad
     | GravityLoad
+    | AccelerationLoad
     | CentrifugalLoad
     | TemperatureLoad
     | FixedTemperatureLoad
     | HeatFluxLoad
+    | HeatFlowLoad
     | ConvectionLoad
     | RadiationLoad
     | HeatGenerationLoad
+    | InsulatedLoad
 )
 
 
@@ -2705,6 +2846,10 @@ class SimulationSpec(BaseModel):
     """
     The equation solver (ADR-063). Absent in specs saved before ADR-063, which means pastix. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.
     """
+    output_requests: Annotated[OutputRequests | None, Field(alias="outputRequests")] = None
+    """
+    What a static step writes for the results (M21.9, ADR-312); absent means everything, as before.
+    """
     temperature_field: Annotated[TemperatureField | None, Field(alias="temperatureField")] = None
     """
     Where the static step of a thermal stress analysis takes its temperatures (M21.14, ADR-293): absent or null, from its thermal step, which solves them from the thermal loads, as before; a TemperatureField, from a formula, with no thermal step and no thermal load. Read only by a thermal stress analysis.
@@ -2716,6 +2861,10 @@ class SimulationSpec(BaseModel):
     modes: Modes | None = None
     """
     How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR-070); absent or null until entered.
+    """
+    frequency_range: Annotated[FrequencyRange | None, Field(alias="frequencyRange")] = None
+    """
+    The range a modal analysis keeps natural frequencies in (M21.9, ADR-312): the lowest modes found, those inside kept; absent or null for none: the lowest frequencies, as before. Read only by a modal analysis.
     """
     coordinate_systems: Annotated[
         list[CoordinateSystem] | None, Field(alias="coordinateSystems")

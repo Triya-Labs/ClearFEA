@@ -267,6 +267,11 @@ export function remap(
   });
 
   const loads = spec.loads.map((load): Load => {
+    // A force on edges (M21.9, ADR-312) has its edges mapped; one on vertices names points in
+    // space, which stay where they are.
+    if (load.type === "force" && load.edges !== undefined) {
+      return { ...load, edges: scoped(load, "edges") ?? many("load", load.id, load.name, null, "edge", load.edges) };
+    }
     if ("faces" in load) return { ...load, faces: scoped(load, "faces") ?? many("load", load.id, load.name, null, "face", load.faces) };
     if ("bodies" in load) return { ...load, bodies: scoped(load, "bodies") ?? many("load", load.id, load.name, null, "body", load.bodies) };
     // A line load's edges (M21.3, ADR-296).

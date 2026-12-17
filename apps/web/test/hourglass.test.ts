@@ -97,3 +97,36 @@ describe("the hourglass Warning of a line load", () => {
     expect(lineLoadHourglass("Top", "Bar")).not.toMatch(/\b(pass|passes|passed|fail|fails|failed|compliant|unsafe|safe)\b/i);
   });
 });
+
+describe("the hourglass Warning of a force on edges or vertices (M21.9)", () => {
+  // Edge 7 runs from (0, 0, 0) to (0.1, 0, 0) m; the others from elsewhere.
+  const drawn = {
+    ...TOPOLOGY,
+    edges: [
+      { tag: 7, length: 0.1, faces: [1, 2], points: [0, 0, 0, 0.1, 0, 0] },
+      { tag: 8, length: 0.1, faces: [4, 5], points: [0.2, 0.1, 0.1, 0.2, 0, 0.1] },
+      { tag: 9, length: 0.1, faces: [3, 4], points: [0.1, 0.1, 0, 0.1, 0.1, 0.1] },
+    ],
+  } as unknown as Topology;
+  const n = (value: number) => ({ value, unit: "N" });
+  const mm = (value: number) => ({ value, unit: "mm" });
+  const force = (id: string, scope: { edges?: number[]; points?: { x: ReturnType<typeof mm>; y: ReturnType<typeof mm>; z: ReturnType<typeof mm> }[] }, suppressed?: true) =>
+    ({ id, type: "force", name: id, faces: [], ...scope, x: n(0), y: n(-10), z: n(0), ...(suppressed ? { suppressed } : {}) }) as SimulationSpec["loads"][0];
+
+  it("names a force on edges and a force on a vertex by the edges that end there, in the deck's words", () => {
+    const loads = [force("e", { edges: [8] }), force("v", { points: [{ x: mm(100), y: mm(0), z: mm(0) }] })];
+    const found = hourglassWarnings({ ...spec([]), loads }, drawn, quality("C3D20", "C3D20"), label);
+    expect(found.map((w) => [w.load, w.body])).toEqual([
+      ["e", 2],
+      ["v", 1],
+    ]);
+    expect(found[0]?.text).toBe(lineLoadHourglass("e", "Body 2", "Force", "edges"));
+    expect(found[1]?.text).toContain('Force "v" acts on vertices of Bar');
+    expect(found[1]?.text).toContain("Loaded at a point, they can deform in hourglass patterns");
+  });
+
+  it("leaves out a force on faces and a suppressed one", () => {
+    const loads = [{ ...force("f", {}), faces: [1] }, force("s", { edges: [7] }, true)];
+    expect(hourglassWarnings({ ...spec([]), loads }, drawn, quality("C3D20", "C3D20"), label)).toEqual([]);
+  });
+});

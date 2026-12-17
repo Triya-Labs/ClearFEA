@@ -134,7 +134,7 @@ export function placeOf(item: string, spec: SimulationSpec | null, runHasResults
   // Saved selections (M20.10d): Geometry / Selections.
   if (item === "selections") return at("prepare", "Geometry");
   if (item === "meshes" || item === "mesh" || item === "sweepable") return at("prepare", "Mesh");
-  if (item === "analysis") return at("model", "Analysis");
+  if (item === "analysis" || item === "outputs") return at("model", "Analysis");
   if (item === "bonds") return at("model", "Connections");
   if (item === "materials") return at("model", "Materials");
   if (item === "supports") return at("model", "Supports");

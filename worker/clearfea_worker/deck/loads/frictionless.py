@@ -66,8 +66,8 @@ def face_normal(mesh: VolumeMesh, tag: int, what: str) -> Vector:
     off = max(abs(dot(normal, [p[i] - centre[i] for i in range(3)])) for p in points)
     if off > FLATNESS * size:
         raise DeckError(
-            f"{what}: face {tag} is not flat. A frictionless support holds flat faces only; "
-            "use a fixed support or a prescribed displacement on a curved face."
+            f"{what}: face {tag} is not flat. It holds flat faces only; use a fixed support or "
+            "a prescribed displacement on a curved face."
         )
     axis = max(range(3), key=lambda i: abs(normal[i]))
     if all(abs(normal[i]) < NORMAL_SNAP for i in range(3) if i != axis):
