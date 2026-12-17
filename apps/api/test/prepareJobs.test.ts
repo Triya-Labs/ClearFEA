@@ -631,7 +631,7 @@ describe("prepare jobs and the preparations history, through the API", () => {
       [{ version: 1, steps: [{ id: "a", kind: "wrap" }] }, /wrap/],
       [{ version: 1, steps: [{ id: "a", kind: "scale", factor: 0 }] }, /^Step 1 \(scale\): .*factor/],
       [{ version: 1, steps: [{ id: "a", kind: "face_split", faces: [], point: [0, 0, 0], normal: [1, 0, 0] }] }, /^Step 1 \(face_split\): .*faces/],
-      [{ version: 1, steps: [{ id: "a", kind: "face_split", faces: [step.body], point: [0, 0, 0], normal: [0, 0, 0] }] }, /normal must be a direction/],
+      [{ version: 1, steps: [{ id: "a", kind: "face_split", faces: [{ tag: 1, fingerprint: { centre: [0, 0, 0], size: 1, type: "Plane" } }], point: [0, 0, 0], normal: [0, 0, 0] }] }, /normal must be a direction/],
       [{ version: 1, steps: [{ id: "a", kind: "defeature", feature: "faces", maxSize: null, bodies: [], faces: [] }] }, /^Step 1 \(defeature\): a defeature of faces lists the faces it removes/],
       [{ version: 1, steps: [{ id: "a", kind: "defeature", feature: "holes", maxSize: null, bodies: [], faces: [] }] }, /largest hole's diameter/],
       [{ version: 1, steps: [{ id: "a", kind: "merge_faces", groups: [], maxWidth: 1e-6 }] }, /^Step 1 \(merge_faces\): .*groups/],
