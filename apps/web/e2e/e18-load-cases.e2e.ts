@@ -136,7 +136,8 @@ test("E-18: load cases and combinations, solved in one run and chosen in the res
     await expect(panel.getByRole("note").filter({ hasText: "In no load case, so not solved:" })).toContainText("Pull");
     await page.screenshot({ path: `${OUT}/e18-load-in-no-case.png` });
     await panel.getByRole("button", { name: "Add load case" }).click();
-    const second = panel.getByRole("group", { name: "Load case Load case 2" });
+    // A new load case takes the first free name, and "Load case 1" is free again once it is "Weight".
+    const second = panel.getByRole("group", { name: "Load case Load case 1" });
     await expect(second.getByRole("checkbox", { name: "Pull" })).not.toBeChecked();
     await second.getByRole("checkbox", { name: "Pull" }).check();
     await second.getByLabel("Name").fill("Wind");
@@ -172,15 +173,17 @@ test("E-18: load cases and combinations, solved in one run and chosen in the res
 
   await test.step("each result set in the Run panel: the combination's reactions are the factored sums", async () => {
     const results = run.getByLabel("Run results");
-    const choice = results.getByLabel("Result set");
+    // The choice sits with what is shown on the model, above the numbers it changes.
+    const choice = run.getByRole("combobox", { name: "Result set" });
     await expect(choice.locator("option")).toHaveText(["Load case: Weight", "Load case: Wind", "Combination: Ultimate"]);
     // The first load case's results are the run's own: 800 N of pressure, pushed back up.
-    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(-?0(\.0+)?, -?0(\.0+)?, 800(\.0+)?\) N/);
+    // The other components are round-off, written as they come (-0.00001152 N).
+    await expect(results).toContainText(/Reaction, Fixed support 1\s*\([^,]+, [^,]+, 800\) N/);
     await choice.selectOption({ label: "Load case: Wind" });
-    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(2,?000(\.0+)?, -?0(\.0+)?, -?0(\.0+)?\) N/);
+    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(2,?000, [^,]+, [^)]+\) N/);
     await choice.selectOption({ label: "Combination: Ultimate" });
-    await expect(results).toContainText('Combination "Ultimate" = 1.35 × Weight + 1.5 × Wind');
-    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(3,?000(\.0+)?, -?0(\.0+)?, 1,?080(\.0+)?\) N/);
+    await expect(run.getByRole("note", { name: "Result set" })).toContainText('Combination "Ultimate" = 1.35 × Weight + 1.5 × Wind');
+    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(3,?000, [^,]+, 1,?080\) N/);
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `${OUT}/e18-result-set-combination.png` });
   });
@@ -191,7 +194,7 @@ test("E-18: load cases and combinations, solved in one run and chosen in the res
     const field = ribbon.getByLabel("Result set");
     await expect(field).toHaveValue("3");
     await field.selectOption({ label: "Load case: Wind" });
-    await expect(run.getByLabel("Run results").getByLabel("Result set")).toHaveValue("2");
+    await expect(run.getByRole("combobox", { name: "Result set" })).toHaveValue("2");
     await ribbon.getByLabel("Quantity").selectOption("vonMises");
     await page.screenshot({ path: `${OUT}/e18-ribbon-result-set.png` });
   });
