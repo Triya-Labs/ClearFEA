@@ -457,6 +457,18 @@ def test_every_page_s_footer_carries_the_run_and_its_content_hash(tmp_path: Path
     assert footer_line("run-1", RunFiles()) == "Run run-1"
 
 
+def test_the_solver_section_says_what_the_footer_s_hash_is_without_the_appendix() -> None:
+    # The appendix lists the hashed files; a report without it still says what the hash is.
+    sections = [s for s in ALL if s != "appendix"]
+    text = section(build(full(sections=sections)), "Solver settings and versions")
+    assert (
+        f"the first {FOOTER_HASH_CHARACTERS} characters of its content hash: the SHA-256 of the "
+        "lines the sha256sum program writes for the run's deck.inp, mesh.bin and solver.log"
+    ) in text
+    no_files = build(full(sections=sections), files=RunFiles())
+    assert "content hash" not in section(no_files, "Solver settings and versions")
+
+
 def test_no_verdict_word_in_the_new_sections() -> None:
     text = texts(build(bonded()))
     for word in ("PASS", "FAIL", "WARN", "compliant", "compliance", "acceptable", "OK", "safe"):

@@ -964,6 +964,24 @@ class _Builder:
                 "The solver input was written by ClearFEA's deck generator from the setup in this "
                 "report and the run's mesh; both are kept unchanged with the run."
             ),
+            *self._footer_hash(),
+        ]
+
+    def _footer_hash(self) -> list[Block]:
+        """What the footer's content hash is, said where every report has it, since the appendix
+        that lists the hashed files may be left out (M21.12)."""
+        from .sections import FOOTER_HASH_CHARACTERS, HASHED_FILES
+
+        if self.files.content_hash() is None:
+            return []
+        return [
+            Paragraph(
+                f"Every page's footer carries the run's id and the first {FOOTER_HASH_CHARACTERS} "
+                "characters of its content hash: the SHA-256 of the lines the sha256sum program "
+                f"writes for the run's {', '.join(HASHED_FILES[:-1])} and {HASHED_FILES[-1]}, in "
+                "that order, each line ending in a line feed. These are the files the run keeps "
+                "as long as it is there, so every report of the run carries the same hash."
+            )
         ]
 
     def results(self) -> list[Block]:

@@ -181,6 +181,9 @@ export function ReportAuthorFields({
   const set = (change: Partial<ReportAuthorText>) => onChange({ ...text, ...change });
   const setRevision = (index: number, change: Partial<ReportRevision>) =>
     set({ revisions: text.revisions.map((r, i) => (i === index ? { ...r, ...change } : r)) });
+  // The scope with the prompts added; the button is off while that would pass the limit the
+  // server holds the scope to, so a press never leaves options the save refuses.
+  const withPrompts = text.scope.trim() === "" ? SCOPE_PROMPTS : `${text.scope.trimEnd()}\n${SCOPE_PROMPTS}`;
   return (
     <>
       <fieldset className="setup-bodies">
@@ -229,7 +232,13 @@ export function ReportAuthorFields({
           <div className="field-actions">
             <button
               type="button"
-              onClick={() => set({ scope: text.scope.trim() === "" ? SCOPE_PROMPTS : `${text.scope.trimEnd()}\n${SCOPE_PROMPTS}` })}
+              disabled={withPrompts.length > REPORT_TEXT_LIMIT}
+              title={
+                withPrompts.length > REPORT_TEXT_LIMIT
+                  ? `The prompts would take the scope past ${REPORT_TEXT_LIMIT} characters.`
+                  : undefined
+              }
+              onClick={() => set({ scope: withPrompts })}
             >
               Insert the prompts
             </button>

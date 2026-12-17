@@ -4181,6 +4181,13 @@ describe("report options (M7.1)", () => {
     fireEvent.click(settings().getByRole("button", { name: "Insert the prompts" }));
     const scope = settings().getByRole("textbox", { name: "Scope and objective" }) as HTMLTextAreaElement;
     expect(scope.value.split("\n")[0]).toBe("Part or assembly analysed:");
+    // The prompts are not added where they would take the scope past the limit the save holds.
+    const prompts = settings().getByRole("button", { name: "Insert the prompts" }) as HTMLButtonElement;
+    const prompted = scope.value;
+    fireEvent.change(scope, { target: { value: "x".repeat(3900) } });
+    expect(prompts.disabled).toBe(true);
+    fireEvent.change(scope, { target: { value: prompted } });
+    expect(prompts.disabled).toBe(false);
     fireEvent.click(settings().getByRole("button", { name: "Add a code or standard" }));
     fireEvent.change(settings().getByLabelText("Code 1"), { target: { value: "EN 13445-3" } });
     fireEvent.click(settings().getByRole("button", { name: "Add a code or standard" }));
