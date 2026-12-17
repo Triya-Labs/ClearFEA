@@ -1380,6 +1380,80 @@ describe("a run's solver input and log", () => {
   });
 });
 
+describe("a run's solver files in one ZIP (M21.11, ADR-307)", () => {
+  /** Each file of a stored ZIP by its name, read from the central directory (APPNOTE 4.3.12). */
+  function unzip(zip: Uint8Array): Map<string, string> {
+    const v = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    const end = zip.length - 22;
+    expect(v.getUint32(end, true)).toBe(0x06054b50);
+    const files = new Map<string, string>();
+    let at = v.getUint32(end + 16, true);
+    for (let k = 0; k < v.getUint16(end + 10, true); k++) {
+      const size = v.getUint32(at + 24, true);
+      const nameLength = v.getUint16(at + 28, true);
+      const local = v.getUint32(at + 42, true);
+      const name = new TextDecoder().decode(zip.subarray(at + 46, at + 46 + nameLength));
+      const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+      files.set(name, new TextDecoder().decode(zip.subarray(start, start + size)));
+      at += 46 + nameLength + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+    }
+    return files;
+  }
+  const bundle = (runId: string, cookie = alice) => call("GET", `/api/runs/${runId}/bundle`, { cookie });
+
+  it("gathers the solver input, the log and the raw output in a folder named for the run", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    expect((await bundle(run.id)).status).toBe(409);
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: SOLVED });
+    const response = await bundle(run.id);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/zip");
+    const folder = `clearfea-run-${run.id.slice(0, 8)}`;
+    expect(response.headers.get("Content-Disposition")).toBe(`attachment; filename="${folder}-solver-files.zip"`);
+    const files = unzip(new Uint8Array(await response.arrayBuffer()));
+    expect([...files.keys()]).toEqual(["deck.inp", "solver.log", "results.frd", "results.dat"].map((n) => `${folder}/${n}`));
+    expect(files.get(`${folder}/results.dat`)).toBe("results.dat content");
+    // Another user's run answers like a missing one.
+    expect((await bundle(run.id, bob)).status).toBe(404);
+  });
+
+  it("holds the input and log of a run the solver stopped on, and nothing of one it never started", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, ["deck.inp", "solver.log"]);
+    await complete(job.id, {
+      status: "failed",
+      failureCategory: "platform_fault",
+      failureCause: "solver_error",
+      failureMessage: "CalculiX stopped on the deck: *ERROR in ...",
+    });
+    const files = unzip(new Uint8Array(await (await bundle(run.id)).arrayBuffer()));
+    expect([...files.values()]).toEqual(["deck.inp content", "solver.log content"]);
+    const never = await runOf(await startRun(await meshed()));
+    const second = await claim("solve");
+    await complete(second.id, { status: "failed", failureCategory: "user_fault", failureCause: "setup_invalid", failureMessage: "Add a support." });
+    const none = await bundle(never.id);
+    expect(none.status).toBe(404);
+    expect(((await none.json()) as { error: string }).error).toContain("stopped before the solver started");
+  });
+
+  it("answers 410 once the daily sweep removed the raw output, as the raw files do", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: SOLVED });
+    await env.DB.prepare("UPDATE runs SET raw_removed_at = ? WHERE id = ?").bind("2026-12-01T00:00:00.000Z", run.id).run();
+    const gone = await bundle(run.id);
+    expect(gone.status).toBe(410);
+    expect(((await gone.json()) as { error: string }).error).toContain("Run it again to regenerate it");
+  });
+});
+
 describe("metering (ADR-033, ADR-169)", () => {
   /** 2.5 s (the complete helper's billableMs) is 3 s of solver time, per started second. */
   const THREE_SECONDS = 3;

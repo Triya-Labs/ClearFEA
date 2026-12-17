@@ -60,6 +60,7 @@ function results(): ResultContext {
     recording: false,
     screenshot: vi.fn(),
     record: vi.fn(),
+    gif: vi.fn(),
     save: vi.fn(),
   };
 }

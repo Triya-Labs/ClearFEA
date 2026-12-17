@@ -1704,6 +1704,8 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       parts "Animate"
         command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
@@ -1717,9 +1719,9 @@ workspace Results
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
+      command "Safety factor" | tooltip "Draw a safety factor, margin or stress ratio by the theory and limit chosen" | icon lucide-shield-check | pressed false
       command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
@@ -1733,6 +1735,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       parts "CSV"
         command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
@@ -1785,6 +1788,8 @@ workspace Results
           "Rainbow", "Cool to warm", "Viridis" (chosen), "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" (chosen), "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Fixed range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed true
       parts "Animate"
         command "Play" | tooltip "Choose a deformed shape to animate it" | icon lucide-play | disabled | pressed false
@@ -1798,9 +1803,9 @@ workspace Results
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed true
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed true
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
+      command "Safety factor" | tooltip "Draw a safety factor, margin or stress ratio by the theory and limit chosen" | icon lucide-shield-check | pressed false
       command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
@@ -1814,6 +1819,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       parts "CSV"
         command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet | disabled
@@ -1864,6 +1870,8 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       parts "Animate"
         command "Pause" | tooltip "Hold the shape where it is" | icon lucide-pause | pressed true
@@ -1877,9 +1885,9 @@ workspace Results
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
+      command "Safety factor" | tooltip "Draw a safety factor, margin or stress ratio by the theory and limit chosen" | icon lucide-shield-check | pressed false
       command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
@@ -1893,6 +1901,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       parts "CSV"
         command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
@@ -1943,6 +1952,8 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       parts "Animate"
         command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
@@ -1956,9 +1967,9 @@ workspace Results
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
+      command "Safety factor" | tooltip "Draw a safety factor, margin or stress ratio by the theory and limit chosen" | icon lucide-shield-check | pressed false
       command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
@@ -1972,6 +1983,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       parts "CSV"
         command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
@@ -2022,6 +2034,8 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       parts "Animate"
         command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
@@ -2035,9 +2049,9 @@ workspace Results
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
+      command "Safety factor" | tooltip "Draw a safety factor, margin or stress ratio by the theory and limit chosen" | icon lucide-shield-check | pressed false
       command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
@@ -2051,6 +2065,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Recording…" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video | disabled
+        command "Recording…" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film | disabled
     group "Export" (named "Export commands")
       parts "CSV"
         command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
@@ -2101,6 +2116,8 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       parts "Animate"
         command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
@@ -2114,9 +2131,9 @@ workspace Results
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
+      command "Safety factor" | tooltip "Draw a safety factor, margin or stress ratio by the theory and limit chosen" | icon lucide-shield-check | pressed false
       command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
@@ -2130,6 +2147,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       parts "CSV"
         command "Preparing…" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet | disabled
@@ -2180,6 +2198,8 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       parts "Animate"
         command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
@@ -2193,9 +2213,9 @@ workspace Results
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
+      command "Safety factor" | tooltip "Draw a safety factor, margin or stress ratio by the theory and limit chosen" | icon lucide-shield-check | pressed false
       command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
@@ -2209,6 +2229,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Make, copy or revoke a read-only link to a succeeded run, in its panel" | icon lucide-share2 lucide-share-2 | current
   tab Report
@@ -2253,13 +2274,15 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Linearize" | tooltip "Linearize reads the stress of a static or thermal stress run; this run has none." | icon lucide-chart-line | disabled | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
@@ -2274,6 +2297,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       parts "CSV"
         command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
@@ -2322,13 +2346,15 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Linearize" | tooltip "Linearize reads the stress of a static or thermal stress run; this run has none." | icon lucide-chart-line | disabled | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
@@ -2343,6 +2369,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       parts "CSV"
         command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
@@ -2393,6 +2420,8 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       parts "Animate"
         command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
@@ -2406,9 +2435,9 @@ workspace Results
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
+      command "Safety factor" | tooltip "Draw a safety factor, margin or stress ratio by the theory and limit chosen" | icon lucide-shield-check | pressed false
       command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
@@ -2422,6 +2451,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       parts "CSV"
         command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
@@ -2473,6 +2503,8 @@ workspace Results
           "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
         list "Bands" | narrow
           "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+        command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
+        command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
         command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
       parts "Animate"
         command "Pause" | tooltip "Hold the shape where it is" | icon lucide-pause | pressed true
@@ -2486,7 +2518,7 @@ workspace Results
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
-      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Linearize" | tooltip "Linearize reads the stress of a static or thermal stress run; this run has none." | icon lucide-chart-line | disabled | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
@@ -2501,6 +2533,7 @@ workspace Results
       parts "Capture"
         command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
         command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+        command "Save GIF" | tooltip "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first" | icon lucide-film
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Make, copy or revoke a read-only link to a succeeded run, in its panel" | icon lucide-share2 lucide-share-2 | current
   tab Report

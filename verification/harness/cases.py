@@ -33,6 +33,12 @@ class CaseError(ValueError):
     """A case folder or its setup is wrong. The message says what to fix."""
 
 
+class MissingQuantity(CaseError):
+    """A run's result holds no field for a check's quantity: the run was solved by a worker that
+    did not keep it yet (a server whose API and web app were updated before its worker image).
+    The harness reports the check as failed with this message, never as a crash."""
+
+
 @dataclass(frozen=True)
 class Box:
     """An axis-aligned box in metres."""
@@ -552,6 +558,33 @@ def _in_frame(quantity: str, values: tuple[float, ...], rows: list[list[float]])
     return sum(a[k] * t[k][m] * b[m] for k in range(3) for m in range(3))
 
 
+def field_of(quantity: str, mode: int | None = None, components: Components | None = None) -> str:
+    """The name of the run's field that ``_value`` reads a quantity from."""
+    if components is not None:
+        return quantity.partition(".")[0]
+    if quantity.startswith("modeShape."):
+        return f"mode{mode}"
+    if quantity in SCALARS:
+        return quantity
+    field = quantity.partition(".")[0]
+    if field in ("heatFlux", "stress", "strain", "mechanicalStrain", "thermalStrain"):
+        return field
+    if field == "principal":
+        return "principalStress"
+    return "displacement"
+
+
+def _held(check: Check, fields: dict[str, list[tuple[float, ...]]]) -> None:
+    """Raise MissingQuantity when the run's result has no field for the check's quantity."""
+    name = field_of(check.quantity, check.mode, check.components)
+    if name not in fields:
+        raise MissingQuantity(
+            f"The run's result has no {name} field, so {check.quantity} cannot be read: the run "
+            "was solved by a worker that did not keep it. Solve it again once the server's worker "
+            "is the same version as its API."
+        )
+
+
 def _value(
     quantity: str,
     p: tuple[float, ...],
@@ -589,6 +622,7 @@ def evaluate(
 ) -> tuple[float, int]:
     """Mean of the check's quantity over the surface vertices of its face inside its box."""
     assert check.face is not None
+    _held(check, fields)
     tag = tags[check.face]
     values = []
     for patch in surface.patches:
@@ -613,6 +647,7 @@ def evaluate_inside(
     """Mean of the check's quantity over the mesh nodes inside its box, from the run's
     mesh.bin and nodes.bin: the values a cut plane draws (M3.4, ADR-053)."""
     assert check.inside and check.box is not None
+    _held(check, fields)
     values = [
         _value(check.quantity, p, fields, n, check.mode, check.components)
         for n, p in enumerate(positions)

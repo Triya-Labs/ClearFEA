@@ -126,6 +126,12 @@ export function runFileUrl(runId: string, name: RunFileName, download = false): 
   return visitorUrl(download ? `${path}?download=1` : path);
 }
 
+/** Where the browser saves all of a run's solver files as one ZIP: its input, log and raw
+ * output while kept (M21.11, ADR-307). A plain link, so the browser streams it itself. */
+export function runBundleUrl(runId: string): string {
+  return `/api/runs/${encodeURIComponent(runId)}/bundle`;
+}
+
 /** Pins the run so its raw solver output is kept, or unpins it (M8.6, ADR-086). */
 export async function pinRun(runId: string, pinned: boolean): Promise<ApiResult<RunView>> {
   const path = `/api/runs/${encodeURIComponent(runId)}/pin`;

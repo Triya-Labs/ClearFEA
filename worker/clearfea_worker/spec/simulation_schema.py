@@ -1550,6 +1550,41 @@ class IntegrationPoints(BaseModel):
     """
 
 
+class QuantityExtremes(BaseModel):
+    """
+    One row of the result summary table (SPEC 11.7; M21.11, ADR-307): a quantity's smallest and largest value over every node of the mesh, each at the first node holding it. SI units; position in metres.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    quantity: Annotated[str, Field(pattern="^[a-z][A-Za-z0-9]*$")]
+    """
+    The quantity, named as the result view names it (view.schema.json's ResultQuantity): displacement and its components displacementX to Z, vonMises, tresca, maxShear, principal1 to 3, stressXX to stressZX, strainXX to strainZX, equivalentStrain, mechanicalStrainXX to ZX and thermalStrainXX to ZX (a static step with temperatures), safetyFactor, temperature, heatFlux and heatFluxX to Z. Components are in the global axes. The error estimate (stressError) is left out: its largest is where the stress is small or changes sign (ADR-303); the summary's stressError gives it at the largest von Mises stress.
+    """
+    min: NodeValue
+    max: NodeValue
+
+
+class BodyTotals(BaseModel):
+    """
+    One body's volume (m³), and its mass (kg) and centre of gravity (m) when its material has a density, as CalculiX integrates them over the body's elements on the undeformed mesh (*EL PRINT, TOTALS=ONLY with EVOL and EMAS; SPEC 11.3; M21.11, ADR-307), to seven significant figures.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    body: int
+    """
+    The body's tag (topology.json).
+    """
+    volume: Annotated[float, Field(gt=0.0)]
+    mass: Annotated[float | None, Field(gt=0.0)] = None
+    centre: XYZ | None = None
+
+
 class SupportReaction(BaseModel):
     """
     Total reaction of one support: the sum over its nodes of the force along the directions it holds, shared with other supports at nodes they also hold (ADR-039), with the loads applied at those nodes taken out (ADR-040, ADR-051); an elastic support's is its springs' force (ADR-043). Forces in newtons, moment in newton metres, point in metres. Runs solved before M3.2 have no moment or point.
@@ -1755,6 +1790,14 @@ class SolveResult(BaseModel):
     nodes: Annotated[int, Field(ge=4)]
     """
     Nodes with results; every node of the mesh.
+    """
+    extremes: list[QuantityExtremes] | None = None
+    """
+    The result summary table (SPEC 11.7; M21.11, ADR-307): every quantity the run keeps a field of, in the result view's menu order, with its smallest and largest value and where they are. A modal run has none (its table is the frequencies). Absent for runs solved before M21.11.
+    """
+    bodies: list[BodyTotals] | None = None
+    """
+    Each body's volume, and mass and centre of gravity where its material has a density, by ascending tag (M21.11, ADR-307). Absent for runs solved before M21.11.
     """
     solver: Solver | None = None
     """
@@ -2305,7 +2348,7 @@ class IsotropicMaterial(BaseModel):
     """
     tensile_strength: Annotated[Quantity | None, Field(alias="tensileStrength")] = None
     """
-    Ultimate tensile strength, a pressure quantity greater than zero (M21.10, ADR-275). Not written to the deck and read by no result yet: it is shown with the material and in the report. Absent or null until entered.
+    Ultimate tensile strength, a pressure quantity greater than zero (M21.10, ADR-275). Not written to the deck: it is shown with the material and in the report, and the safety factor tool reads it as its ultimate limit (M21.11, ADR-307). Absent or null until entered.
     """
     source: Annotated[str | None, Field(max_length=500, min_length=1)] = None
     """

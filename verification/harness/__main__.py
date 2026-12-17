@@ -30,6 +30,7 @@ from .cases import (
     Case,
     CaseError,
     Check,
+    MissingQuantity,
     applied_heat,
     applied_load,
     balance,
@@ -100,6 +101,56 @@ class Outcome:
 def _shown(value: float, check: Check) -> str:
     """A value in SI, written in the unit the check's reference was entered in."""
     return f"{from_si(value, check.unit, QUANTITIES[check.quantity]):.5g} {check.unit}"
+
+
+def measured_row(check: Check, tier: str, value: float, where: str) -> Row:
+    """A case check's row: the value found in SI, its error against the reference, and whether
+    it is inside the tier's tolerance."""
+    error = value / check.reference - 1
+    limit = check.tolerance[tier]
+    return Row(
+        check.name,
+        _shown(check.reference, check),
+        f"{_shown(value, check)} ({where})",
+        f"{100 * error:+.2f} %",
+        f"{100 * limit:g} %",
+        abs(error) <= limit,
+        value,
+        error,
+    )
+
+
+def field_row(
+    check: Check,
+    tier: str,
+    surface: Surface,
+    fields: dict[str, list[tuple[float, ...]]],
+    tags: dict[str, int],
+    positions: list[tuple[float, float, float]] | None,
+    nodes: dict[str, list[tuple[float, ...]]] | None,
+) -> Row:
+    """The row of a check that reads a field over a face or inside the body. A field the run's
+    result does not hold (a run solved by a worker older than the server's API) fails this check
+    with its reason in the ClearFEA column, and the case's other checks are still read."""
+    try:
+        if check.inside:
+            assert positions is not None and nodes is not None
+            value, count = evaluate_inside(check, positions, nodes)
+            where = f"{count} nodes inside"
+        else:
+            value, count = evaluate(check, surface, fields, tags)
+            where = f"{count} vertices"
+    except MissingQuantity as missing:
+        limit = check.tolerance[tier]
+        return Row(
+            check.name,
+            _shown(check.reference, check),
+            str(missing),
+            "",
+            f"{100 * limit:g} %",
+            False,
+        )
+    return measured_row(check, tier, value, where)
 
 
 def ledger_outcome(api: Client, outcomes: list[Outcome]) -> Outcome:
@@ -415,6 +466,7 @@ def run_case(
         )
     # Checks inside the body read the run's mesh and its values at every node (M3.4).
     nodes = None
+    positions: list[tuple[float, float, float]] | None = None
     if any(check.inside for check in case.checks):
         positions = read_mesh_positions(api.bytes(f"/api/runs/{rid}/mesh"))
         whole = api.bytes(f"/api/runs/{rid}/nodes")
@@ -456,30 +508,12 @@ def run_case(
             continue
         if check.load is not None:
             value = heat_flow(check, run["result"].get("heatFlows", []))
-            where = f"load {check.load}"
+            outcome.rows.append(measured_row(check, tier, value, f"load {check.load}"))
         elif check.support is not None:
-            value, where = reaction(check, run["result"]["reactions"]), f"support {check.support}"
-        elif check.inside:
-            assert nodes is not None
-            value, count = evaluate_inside(check, positions, nodes)
-            where = f"{count} nodes inside"
+            value = reaction(check, run["result"]["reactions"])
+            outcome.rows.append(measured_row(check, tier, value, f"support {check.support}"))
         else:
-            value, count = evaluate(check, surface, fields, tags)
-            where = f"{count} vertices"
-        error = value / check.reference - 1
-        limit = check.tolerance[tier]
-        outcome.rows.append(
-            Row(
-                check.name,
-                _shown(check.reference, check),
-                f"{_shown(value, check)} ({where})",
-                f"{100 * error:+.2f} %",
-                f"{100 * limit:g} %",
-                abs(error) <= limit,
-                value,
-                error,
-            )
-        )
+            outcome.rows.append(field_row(check, tier, surface, fields, tags, positions, nodes))
 
     # Automatic checks on every case (docs/VERIFICATION.md): the force balance of a structural
     # run, the heat balance of a steady-state thermal one (M5.3), both for a thermal stress run

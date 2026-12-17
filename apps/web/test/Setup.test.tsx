@@ -3231,6 +3231,8 @@ describe("raw solver output (M8.6)", () => {
       "/api/runs/r1/files/results.frd?download=1",
     );
     expect(raw.getByRole("link", { name: "Download results.dat" })).toBeTruthy();
+    // All of the run's solver files in one ZIP (M21.11).
+    expect(raw.getByRole("link", { name: "Download all solver files (ZIP)" }).getAttribute("href")).toBe("/api/runs/r1/bundle");
     fireEvent.click(raw.getByRole("button", { name: "Pin to keep" }));
     expect(await raw.findByText("Pinned: kept until you unpin the run.")).toBeTruthy();
     const pinCall = fetchMock.mock.calls.find(([path]) => path === "/api/runs/r1/pin");
@@ -4041,9 +4043,11 @@ describe("modal analysis (M6.1)", () => {
     expect(animate.checked).toBe(true);
     fireEvent.change(shape, { target: { value: "undeformed" } });
     expect(animate.disabled).toBe(true);
-    // No other quantity to draw, no static figures and no export.
+    // No other quantity to draw, no static figures, and of the exports the ParaView bundle alone,
+    // a step per mode (M21.11).
     expect(settings().queryByLabelText("Quantity")).toBeNull();
-    expect(settings().queryByRole("region", { name: "Export" })).toBeNull();
+    const exports = within(settings().getByRole("region", { name: "Export" }));
+    expect(exports.getAllByRole("button").map((b) => b.textContent)).toEqual(["Steps and surface for ParaView (ZIP)"]);
     expect(settings().queryByText(/von Mises|Reaction/)).toBeNull();
     const units = within(settings().getByRole("group", { name: "Units shown" }));
     expect(units.getAllByRole("combobox").map((c) => c.closest("label")?.firstChild?.textContent)).toEqual(["Frequency"]);

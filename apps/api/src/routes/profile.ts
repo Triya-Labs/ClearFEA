@@ -34,7 +34,7 @@ import {
 } from "../db/profile";
 import type { StoredNamedFile } from "../db/storedFiles";
 import { archiveEntries, archiveLayout } from "../export/archive";
-import { zipStream } from "../export/zip";
+import { zipStream } from "@clearfea/spec";
 import { imageInfo } from "../logo";
 import { authMode, requireAccountHolder, type SessionEnv } from "../session";
 import { providerAuth } from "../session/providers";
@@ -210,7 +210,7 @@ profile.get("/export", async (c) => {
 /**
  * Everything the user owns as one ZIP archive (SPEC 14.5, M24.4, ADR-278): records.json, the records
  * download above, and every file those records name, in a folder per project, read from the file
- * store and sent as the archive is written (export/archive.ts, export/zip.ts). An account held to
+ * store and sent as the archive is written (export/archive.ts, packages/spec/src/zip.ts). An account held to
  * reading, or set to be deleted, may download it.
  */
 profile.get("/export/archive", async (c) => {
