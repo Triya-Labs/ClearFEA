@@ -122,7 +122,9 @@ async function charges(userId: string) {
 
 /** A ready geometry of alice's, imported at scaling 0.5, with its topology.json stored. */
 async function geometryRow(topology: Topology = TOPOLOGY): Promise<string> {
-  const { id: projectId } = await userProject(env.DB, aliceId);
+  const made = await userProject(env.DB, aliceId);
+  if (made === null) throw new Error("The user's project was not made.");
+  const projectId = made.id;
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, status, detected_unit, reading_factor,
@@ -2400,7 +2402,9 @@ describe("first-order elements and bonds (M20.13a, SPEC 4.1, 7.1, 10.5 row 10; A
     expect(signedIn.status).toBe(200);
     const cookie = (signedIn.headers.getSetCookie().find((c) => c.startsWith("clearfea_verification=")) ?? "").split(";")[0] ?? "";
     const verificationId = (await env.DB.prepare("SELECT id FROM users WHERE login = 'verification'").first<{ id: string }>())?.id ?? "";
-    const { id: projectId } = await userProject(env.DB, verificationId);
+    const own = await userProject(env.DB, verificationId);
+    if (own === null) throw new Error("The user's project was not made.");
+    const projectId = own.id;
     const geometryId = crypto.randomUUID();
     await env.DB.prepare(
       `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, status, detected_unit, reading_factor,

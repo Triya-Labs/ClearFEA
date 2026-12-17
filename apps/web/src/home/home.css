@@ -6,9 +6,10 @@
 .home-shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr) 320px;
-  grid-template-rows: 48px minmax(0, 1fr) 28px;
+  grid-template-rows: 48px auto minmax(0, 1fr) 28px;
   grid-template-areas:
     "header header header"
+    "notice notice notice"
     "nav main info"
     "status status status";
   height: 100vh;
@@ -427,7 +428,7 @@
 }
 
 .home-shell > .sheet-page {
-  grid-row: 2;
+  grid-row: main;
 }
 
 .app-crumb {
@@ -733,6 +734,7 @@
   grid-template-columns: minmax(0, 1fr) 320px;
   grid-template-areas:
     "header header"
+    "notice notice"
     "main info"
     "status status";
 }

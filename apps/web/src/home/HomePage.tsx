@@ -128,6 +128,7 @@ export function HomePage({
   statusBar,
   overlays,
   userMenu,
+  notice,
   startNew = false,
   defaultUnitSystem = null,
   onUsage,
@@ -149,6 +150,8 @@ export function HomePage({
   overlays: ReactNode;
   /** The user menu of the title bar (M19.2c): Profile, Usage, Admin and Sign out. */
   userMenu?: ReactNode;
+  /** The line under the title bar, while the account is set to be deleted (M24.14). */
+  notice?: ReactNode;
   /** Opens with the new-project dialog, as the workbench's New project does (M19.2c). */
   startNew?: boolean;
   /** The unit system of the user's profile, which the new-project dialog offers first; null until read. */
@@ -375,6 +378,7 @@ export function HomePage({
           {userMenu}
         </div>
       </header>
+      {notice}
 
       <nav className="pane home-nav" aria-label="Home sections">
         <button

@@ -96,7 +96,9 @@ async function geometryRow(
   status = "ready",
   topology: Topology | null = TOPOLOGY,
 ): Promise<string> {
-  const { id: projectId } = await userProject(env.DB, ownerId);
+  const made = await userProject(env.DB, ownerId);
+  if (made === null) throw new Error("The user's project was not made.");
+  const projectId = made.id;
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, status, detected_unit, reading_factor,

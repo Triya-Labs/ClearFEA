@@ -1656,4 +1656,61 @@ describe("profile page (M15.4)", () => {
     expect(page.queryByText(/set your account to be deleted/)).toBeNull();
     expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "DELETE" && String(url).endsWith("/api/profile/deletion"))).toBe(true);
   });
+
+  describe("the line under the title bar of an account set to be deleted (M24.14)", () => {
+    const google = { ...profileBody, signIn: "google", email: "alice@gmail.com" };
+    const profileRoutes = {
+      "GET /api/health": healthy,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      "GET /api/storage": { status: 200, body: storageBody },
+      "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
+      "GET /api/report-branding": { status: 200, body: { branding } },
+      "GET /api/profile/sessions": { status: 200, body: { listed: false, sessions: [] } },
+    };
+    const notice = () => screen.queryByRole("status", { name: "Account set to be deleted" });
+
+    it("says an admin asked, under the workbench's title bar, and the user's cancel takes it away", async () => {
+      const deletion = { requestedAt: "2026-12-16T10:00:00.000Z", deleteAfter: "2027-01-15T10:00:00.000Z", requestedBy: "admin" };
+      serve({
+        ...profileRoutes,
+        "GET /api/session": { status: 200, body: { user: { ...alice, deletion: { deleteAfter: deletion.deleteAfter, requestedBy: "admin" } } } },
+        "GET /api/profile": { status: 200, body: { profile: { ...google, deletion } } },
+        "DELETE /api/profile/deletion": { status: 200, body: { profile: google } },
+      });
+      render(<App />);
+      const line = await screen.findByRole("status", { name: "Account set to be deleted" });
+      expect(line.textContent).toBe(
+        "An admin of this server set your account to be deleted after 2027-01-15 10:00 UTC. You can read your work but not change it. To keep your account, cancel the deletion on your Profile page.",
+      );
+      // Under the title bar, before the ribbon.
+      expect(line.previousElementSibling?.matches("header.app-header")).toBe(true);
+      fireEvent.click(within(line).getByRole("button", { name: "Profile page" }));
+      const page = within(await screen.findByRole("region", { name: "Profile" }));
+      const section = within(await page.findByRole("region", { name: "Delete your account" }));
+      fireEvent.click(section.getByRole("button", { name: "Cancel the deletion" }));
+      expect(await section.findByText("Deletion cancelled. Your account stays.")).toBeTruthy();
+      expect(notice()).toBeNull();
+    });
+
+    it("is not there until the user asks on the Profile page, then says they asked", async () => {
+      const deletion = { requestedAt: "2026-12-16T10:00:00.000Z", deleteAfter: "2027-01-15T10:00:00.000Z", requestedBy: "user" };
+      serve({
+        ...profileRoutes,
+        "GET /api/session": signedIn,
+        "GET /api/profile": { status: 200, body: { profile: google } },
+        "POST /api/profile/deletion": { status: 200, body: { profile: { ...google, deletion } } },
+      });
+      render(<App />);
+      fireEvent.click(await userMenuItem("Profile"));
+      const page = within(await screen.findByRole("region", { name: "Profile" }));
+      expect(notice()).toBeNull();
+      const section = within(await page.findByRole("region", { name: "Delete your account" }));
+      fireEvent.click(section.getByRole("button", { name: "Delete your account…" }));
+      fireEvent.change(section.getByLabelText(/To confirm, type/), { target: { value: "alice@gmail.com" } });
+      fireEvent.click(section.getByRole("button", { name: "Delete my account in 30 days" }));
+      expect(await section.findByText(/^Your account will be deleted after 2027-01-15 10:00 UTC$/)).toBeTruthy();
+      expect(notice()?.textContent).toMatch(/^Your account is set to be deleted after 2027-01-15 10:00 UTC, as you asked\. You can read your work but not change it\./);
+    });
+  });
 });

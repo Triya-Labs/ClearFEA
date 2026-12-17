@@ -625,7 +625,9 @@ const MESH_RESULT: MeshResult = {
 
 /** A ready geometry of alice's with its topology stored and, unless told otherwise, the hash of its file. */
 async function geometryRow(sha256: string | null = HASH): Promise<string> {
-  const { id: projectId } = await userProject(env.DB, ALICE);
+  const made = await userProject(env.DB, ALICE);
+  if (made === null) throw new Error("The user's project was not made.");
+  const projectId = made.id;
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, sha256, status, detected_unit, reading_factor,

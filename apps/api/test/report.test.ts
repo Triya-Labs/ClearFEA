@@ -64,7 +64,9 @@ beforeEach(async () => {
   const geometryId = crypto.randomUUID();
   simulationId = crypto.randomUUID();
   const spec: SimulationSpec = { ...(JSON.parse(JSON.stringify(fixture)) as SimulationSpec), geometryId };
-  const { id: projectId } = await userProject(env.DB, aliceId);
+  const made = await userProject(env.DB, aliceId);
+  if (made === null) throw new Error("The user's project was not made.");
+  const projectId = made.id;
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, status, detected_unit, reading_factor,

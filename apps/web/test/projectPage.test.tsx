@@ -336,6 +336,23 @@ describe("the project page", () => {
   });
 });
 
+describe("the project page of an account set to be deleted (M24.14)", () => {
+  it("says so under its title bar, and opens the Profile page from it", async () => {
+    serve({
+      "GET /api/session": { status: 200, body: { user: { ...alice, deletion: { deleteAfter: "2027-01-15T10:00:00.000Z", requestedBy: "admin" } } } },
+      "GET /api/report-branding": { status: 200, body: { branding: { companyName: "", logo: null } } },
+      "GET /api/profile/sessions": { status: 200, body: { listed: false, sessions: [] } },
+    });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Pump housing", level: 1 })).toBeTruthy();
+    const line = screen.getByRole("status", { name: "Account set to be deleted" });
+    expect(line.textContent).toMatch(/^An admin of this server set your account to be deleted after 2027-01-15 10:00 UTC\. /);
+    expect(line.previousElementSibling?.matches("header.app-header")).toBe(true);
+    fireEvent.click(within(line).getByRole("button", { name: "Profile page" }));
+    expect(await screen.findByRole("region", { name: "Profile" })).toBeTruthy();
+  });
+});
+
 describe("the ways to the project page", () => {
   it("is offered in a project's details on the start page", async () => {
     window.history.replaceState(null, "", "/app");

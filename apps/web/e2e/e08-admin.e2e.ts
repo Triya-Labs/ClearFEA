@@ -17,7 +17,8 @@
 // reason, reads the active users today on the Overview, and reads the reclassify and the grant in
 // the event log. Since M24.13 (ADR-299) she sets bob's account to be deleted in his place, with his
 // address typed again and a reason, sees it on his row, takes it back with a reason, and reads
-// both in the event log.
+// both in the event log; meanwhile bob, signing in, is told under the title bar that an admin set
+// his account to be deleted and how to keep it, and is told nothing once it is taken back (M24.14).
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
@@ -320,12 +321,30 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await expect(admin.getByRole("status")).toContainText("Set the account of bob@clearfea.test to be deleted in 30 days");
     await expect(bobRow).toContainText(/To be deleted after .* UTC, asked for by an admin/);
     await page.screenshot({ path: `${OUT}/e08-dashboard-deletion-set.png` });
+
+    // Bob is told at sign-in, under the title bar, who asked and how to keep his account (M24.14).
+    const bobsContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const bob = await bobsContext.newPage();
+    await signIn(bob, "bob", "bob-local");
+    const notice = bob.getByRole("status", { name: "Account set to be deleted" });
+    await expect(notice).toHaveText(
+      /^An admin of this server set your account to be deleted after \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\. You can read your work but not change it\. To keep your account, cancel the deletion on your Profile page\.$/,
+    );
+    await bob.screenshot({ path: `${OUT}/e08-deletion-notice.png` });
+    await notice.getByRole("button", { name: "Profile page" }).click();
+    await expect(bob.getByRole("region", { name: "Profile" }).getByText(/an admin of this server asked, in your place, on/)).toBeVisible();
+
     await bobRow.getByRole("button", { name: "Cancel the deletion of Bob (test user)'s account" }).click();
     const cancelling = admin.getByRole("form", { name: "Cancel the deletion of Bob (test user)'s account" });
     await cancelling.getByLabel("Reason for cancelling the deletion of Bob (test user)'s account").fill("Asked for the wrong account.");
     await cancelling.getByRole("button", { name: "Yes, cancel the deletion" }).click();
     await expect(admin.getByRole("status")).toHaveText("Cancelled the deletion of the account of bob@clearfea.test. The account stays as it was.");
     await expect(bobRow.getByRole("button", { name: "Delete Bob (test user)'s account" })).toBeVisible();
+    // Bob's next page has no line under the title bar.
+    await bob.reload();
+    await expect(bob.getByRole("banner").getByRole("button", { name: "User menu" })).toBeVisible();
+    await expect(bob.getByRole("status", { name: "Account set to be deleted" })).toHaveCount(0);
+    await bobsContext.close();
 
     // Overview: alice and bob signed in today.
     await admin.getByRole("tab", { name: "Overview" }).click();
