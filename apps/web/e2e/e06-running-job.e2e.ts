@@ -161,7 +161,7 @@ async function slowRun(page: Page): Promise<Locator> {
     await clickFace(page, top);
     await expect(selection).toContainText(`1 face selected: ${top}`);
     await treeRow(page, "Loads").click();
-    await page.getByRole("button", { name: "Add a pressure" }).click();
+    await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
     await pressure.getByLabel("Magnitude", { exact: true }).fill("1");
     await pressure.getByLabel("Magnitude unit").selectOption("MPa");

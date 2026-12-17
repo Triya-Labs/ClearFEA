@@ -207,7 +207,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await expect(selection).toContainText(`1 face selected: ${top}`);
     await treeRow(page, "Loads").click();
     await expectWorkspace(page, "Model", "Loads");
-    await page.getByRole("button", { name: "Add a pressure" }).click();
+    await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
     await expect(pressure.getByText(String(top), { exact: true })).toBeVisible();
     await pressure.getByLabel("Magnitude", { exact: true }).fill("1");

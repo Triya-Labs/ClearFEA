@@ -234,7 +234,7 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
     await saveWithEnter(page);
 
     await treeRow(page, "Loads").click();
-    await page.getByRole("button", { name: "Add a pressure" }).click();
+    await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     await page.getByRole("region", { name: "Selected faces", exact: true }).getByRole("button", { name: "Clear" }).click();
     await clickFace(page, top);
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });

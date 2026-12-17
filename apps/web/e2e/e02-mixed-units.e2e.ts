@@ -167,7 +167,7 @@ test("E-02: values entered in mixed units", async ({ page }) => {
     await expect(selection).toContainText(`1 face selected: ${top}`);
 
     await treeRow(page, "Loads").click();
-    await page.getByRole("button", { name: "Add a pressure" }).click();
+    await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
     await pressure.getByLabel("Name", { exact: true }).fill("Top pressure");
     await expect(pressure.getByLabel("Magnitude unit")).toHaveValue("psi");
