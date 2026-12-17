@@ -574,6 +574,101 @@ describe("admin page (M10.3)", () => {
     expect(within(users).getAllByText("0 B")).toHaveLength(2);
   });
 
+  it("sets another user's account to be deleted with the address and a reason, and cancels one an admin asked for (M24.13)", async () => {
+    const withPeople = (bobDeletion?: Record<string, unknown>) => {
+      const body = view([]);
+      const [first] = body.body.users;
+      if (first === undefined) throw new Error("no user");
+      const person = { ...first, role: "user", allowed: true, signIn: ["google"] };
+      // The view's users carry no deletion; these do, as the API's AdminUser may.
+      (body.body.users as Array<Record<string, unknown>>).push(
+        { ...person, id: "b", name: "Bob", email: "bob@example.test", ...(bobDeletion && { deletion: bobDeletion }) },
+        {
+          ...person,
+          id: "c",
+          name: "Cleo",
+          email: "cleo@example.test",
+          deletion: { requestedAt: "2026-12-10T08:00:00.000Z", deleteAfter: "2027-01-09T08:00:00.000Z", requestedBy: "user", deletedAt: null },
+        },
+        {
+          ...person,
+          id: "d",
+          name: "Deleted account",
+          email: null as unknown as string,
+          signIn: [],
+          deletion: {
+            requestedAt: "2026-10-01T08:00:00.000Z",
+            deleteAfter: "2026-10-31T08:00:00.000Z",
+            requestedBy: "admin",
+            deletedAt: "2026-11-01T03:00:00.000Z",
+          },
+        },
+      );
+      return body;
+    };
+    const asked = { requestedAt: "2026-12-17T03:00:00.000Z", deleteAfter: "2027-01-16T03:00:00.000Z", requestedBy: "admin", deletedAt: null };
+    const fetchMock = serve({
+      "GET /api/health": healthy,
+      "GET /api/session": admin,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      "GET /api/admin": withPeople(),
+      "GET /api/admin/overview": overview(),
+      "GET /api/admin/storage": storage,
+      "POST /api/admin/users/b/deletion": withPeople(asked),
+      "DELETE /api/admin/users/b/deletion": withPeople(),
+    });
+    render(<App />);
+    fireEvent.click(await userMenuItem("Admin"));
+    fireEvent.click(await screen.findByRole("tab", { name: "Users" }));
+    const page = await screen.findByRole("region", { name: "Admin" });
+    const users = await within(page).findByRole("table", { name: "Users" });
+    // Offered for Bob alone: not for the admin's own account, one set to be deleted or one deleted.
+    expect(within(users).getAllByRole("button", { name: /^Delete .*account$/ }).map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Delete Bob's account",
+    ]);
+    expect(within(users).getByText("To be deleted after 2027-01-09 08:00 UTC, asked for by the user")).toBeTruthy();
+    expect(within(users).getByText("Deleted 2026-11-01 03:00 UTC")).toBeTruthy();
+    // A deletion the user asked for is theirs alone to cancel.
+    expect(within(users).queryByRole("button", { name: /^Cancel the deletion of / })).toBeNull();
+
+    fireEvent.click(within(users).getByRole("button", { name: "Delete Bob's account" }));
+    const form = within(page).getByRole("form", { name: "Delete Bob's account" });
+    const yes = within(form).getByRole("button", { name: "Yes, delete in 30 days" }) as HTMLButtonElement;
+    expect(yes.disabled).toBe(true);
+    fireEvent.change(within(form).getByLabelText(/To confirm, type bob@example.test/), { target: { value: "bob@example" } });
+    fireEvent.change(within(form).getByLabelText("Reason for deleting Bob's account"), { target: { value: " Asked by letter. " } });
+    expect(yes.disabled).toBe(true);
+    fireEvent.change(within(form).getByLabelText(/To confirm, type/), { target: { value: " Bob@Example.test " } });
+    expect(yes.disabled).toBe(false);
+    // A second click before the answer asks nothing more.
+    fireEvent.click(yes);
+    fireEvent.click(yes);
+    expect(await within(page).findByRole("status")).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/admin/users/b/deletion")).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/users/b/deletion",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ confirm: "Bob@Example.test", reason: "Asked by letter." }) }),
+    );
+    expect(within(page).getByRole("status").textContent).toContain("Set the account of bob@example.test to be deleted in 30 days");
+    expect(within(users).getByText("To be deleted after 2027-01-16 03:00 UTC, asked for by an admin")).toBeTruthy();
+    expect(within(users).queryByRole("button", { name: "Delete Bob's account" })).toBeNull();
+
+    // An admin may take back what an admin asked for, with a reason.
+    fireEvent.click(within(users).getByRole("button", { name: "Cancel the deletion of Bob's account" }));
+    const cancel = within(page).getByRole("form", { name: "Cancel the deletion of Bob's account" });
+    const sure = within(cancel).getByRole("button", { name: "Yes, cancel the deletion" }) as HTMLButtonElement;
+    expect(sure.disabled).toBe(true);
+    fireEvent.change(within(cancel).getByLabelText("Reason for cancelling the deletion of Bob's account"), { target: { value: "Wrong account." } });
+    fireEvent.click(sure);
+    await waitFor(() => expect(within(page).getByRole("status").textContent).toBe("Cancelled the deletion of the account of bob@example.test. The account stays as it was."));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/users/b/deletion",
+      expect.objectContaining({ method: "DELETE", body: JSON.stringify({ reason: "Wrong account." }) }),
+    );
+    expect(within(users).getByRole("button", { name: "Delete Bob's account" })).toBeTruthy();
+  });
+
   it("switches the large machine size on, and keeps the default size on (M10.6)", async () => {
     const fetchMock = serve({
       "GET /api/health": healthy,
@@ -1531,6 +1626,34 @@ describe("profile page (M15.4)", () => {
     fireEvent.click(section.getByRole("button", { name: "Cancel the deletion" }));
     expect(await section.findByText("Deletion cancelled. Your account stays.")).toBeTruthy();
     expect(page.queryByText(/set to be deleted/)).toBeNull();
+    expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "DELETE" && String(url).endsWith("/api/profile/deletion"))).toBe(true);
+  });
+
+  it("says when an admin asked for the account's deletion in the user's place, and lets the user cancel it (M24.13)", async () => {
+    const deletion = { requestedAt: "2026-12-16T10:00:00.000Z", deleteAfter: "2027-01-15T10:00:00.000Z", requestedBy: "admin" };
+    const google = { ...profileBody, signIn: "google", email: "alice@gmail.com" };
+    const fetchMock = serve({
+      "GET /api/health": healthy,
+      "GET /api/session": signedIn,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      "GET /api/storage": { status: 200, body: storageBody },
+      "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
+      "GET /api/profile": { status: 200, body: { profile: { ...google, deletion } } },
+      "GET /api/report-branding": { status: 200, body: { branding } },
+      "GET /api/profile/sessions": { status: 200, body: { listed: false, sessions: [] } },
+      "DELETE /api/profile/deletion": { status: 200, body: { profile: google } },
+    });
+    render(<App />);
+    fireEvent.click(await userMenuItem("Profile"));
+    const page = within(await screen.findByRole("region", { name: "Profile" }));
+    expect(await page.findByText(/^An admin of this server set your account to be deleted after 2027-01-15 10:00 UTC\. Until then/)).toBeTruthy();
+    const section = within(await page.findByRole("region", { name: "Delete your account" }));
+    expect(section.getByText(/an admin of this server asked, in your place, on 2026-12-16 10:00 UTC/)).toBeTruthy();
+    expect(section.queryByText(/you asked on/)).toBeNull();
+    fireEvent.click(section.getByRole("button", { name: "Cancel the deletion" }));
+    expect(await section.findByText("Deletion cancelled. Your account stays.")).toBeTruthy();
+    expect(page.queryByText(/set your account to be deleted/)).toBeNull();
     expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "DELETE" && String(url).endsWith("/api/profile/deletion"))).toBe(true);
   });
 });

@@ -27,7 +27,16 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "export", label: "Export" },
 ];
 
-export function AdminPage({ onClose, onSignedOut }: { onClose: () => void; onSignedOut: (notice?: string) => void }) {
+export function AdminPage({
+  onClose,
+  onSignedOut,
+  selfId = null,
+}: {
+  onClose: () => void;
+  onSignedOut: (notice?: string) => void;
+  /** The signed-in admin's own id, whose account the Users tab offers no deletion for (M24.13). */
+  selfId?: string | null;
+}) {
   const [tab, setTab] = useState<Tab>("overview");
   return (
     <section className="pane sheet-page admin-page" aria-label="Admin">
@@ -56,7 +65,7 @@ export function AdminPage({ onClose, onSignedOut }: { onClose: () => void; onSig
       <div className="admin-panel" id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
         {tab === "overview" && <OverviewTab onSignedOut={onSignedOut} />}
         {tab === "jobs" && <JobsTab onSignedOut={onSignedOut} />}
-        {tab === "users" && <UsersTab onSignedOut={onSignedOut} />}
+        {tab === "users" && <UsersTab onSignedOut={onSignedOut} selfId={selfId} />}
         {tab === "events" && <EventsTab onSignedOut={onSignedOut} />}
         {tab === "settings" && <SettingsTab onSignedOut={onSignedOut} />}
         {tab === "month" && <MonthTab onSignedOut={onSignedOut} />}

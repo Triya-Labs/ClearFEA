@@ -23,8 +23,10 @@ export interface ProfileRow {
   /** When the user was shown the first-run overlay, or chose not to follow it; null until then (migration 0049, ADR-197). */
   firstRunSeenAt: string | null;
   createdAt: string;
-  /** When the user asked for their account to be deleted; null unless they have (migration 0053, ADR-278). */
+  /** When the account's deletion was asked for; null unless it was (migration 0053, ADR-278). */
   deletionRequestedAt: string | null;
+  /** The admin who asked for it in the user's place; null when the user asked (migration 0062, ADR-299). */
+  deletionRequestedBy: string | null;
 }
 
 export const NO_NAMES: DefaultTitleBlock = { preparedBy: "", checkedBy: "", approvedBy: "" };
@@ -52,7 +54,7 @@ export async function getProfile(db: D1Database, userId: string): Promise<Profil
     .prepare(
       `SELECT id, login, name, email, default_unit_system AS defaultUnitSystem, picture_at AS pictureAt,
               title_block AS titleBlock, interface_mode AS interfaceMode, first_run_seen_at AS firstRunSeenAt,
-              created_at AS createdAt, deletion_requested_at AS deletionRequestedAt
+              created_at AS createdAt, deletion_requested_at AS deletionRequestedAt, deletion_requested_by AS deletionRequestedBy
          FROM users WHERE id = ? AND deleted_at IS NULL`,
     )
     .bind(userId)

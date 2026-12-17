@@ -15,7 +15,9 @@
 // and the event log shows it. Since M19.13b (ADR-191) she reclassifies a mesh of hers that failed
 // through its setup, sees how each user signs in and their storage, grants bob solver time with a
 // reason, reads the active users today on the Overview, and reads the reclassify and the grant in
-// the event log.
+// the event log. Since M24.13 (ADR-299) she sets bob's account to be deleted in his place, with his
+// address typed again and a reason, sees it on his row, takes it back with a reason, and reads
+// both in the event log.
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
@@ -305,6 +307,26 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await expect(grant).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/e08-dashboard-granted.png` });
 
+    // An account's deletion asked for in bob's place, as for a person who cannot sign in, then taken
+    // back, so that bob stays for the tests after this one (M24.13, ADR-299).
+    await expect(users.getByRole("row").filter({ hasText: "Alice (test user)" }).getByRole("button", { name: /^Delete / })).toHaveCount(0);
+    await bobRow.getByRole("button", { name: "Delete Bob (test user)'s account" }).click();
+    const deletion = admin.getByRole("form", { name: "Delete Bob (test user)'s account" });
+    await deletion.getByLabel(/To confirm, type bob@clearfea\.test/).fill("bob@clearfea.test");
+    await expect(deletion.getByRole("button", { name: "Yes, delete in 30 days" })).toBeDisabled();
+    await deletion.getByLabel("Reason for deleting Bob (test user)'s account").fill("Written request, checked by reply.");
+    await page.screenshot({ path: `${OUT}/e08-dashboard-deletion.png` });
+    await deletion.getByRole("button", { name: "Yes, delete in 30 days" }).click();
+    await expect(admin.getByRole("status")).toContainText("Set the account of bob@clearfea.test to be deleted in 30 days");
+    await expect(bobRow).toContainText(/To be deleted after .* UTC, asked for by an admin/);
+    await page.screenshot({ path: `${OUT}/e08-dashboard-deletion-set.png` });
+    await bobRow.getByRole("button", { name: "Cancel the deletion of Bob (test user)'s account" }).click();
+    const cancelling = admin.getByRole("form", { name: "Cancel the deletion of Bob (test user)'s account" });
+    await cancelling.getByLabel("Reason for cancelling the deletion of Bob (test user)'s account").fill("Asked for the wrong account.");
+    await cancelling.getByRole("button", { name: "Yes, cancel the deletion" }).click();
+    await expect(admin.getByRole("status")).toHaveText("Cancelled the deletion of the account of bob@clearfea.test. The account stays as it was.");
+    await expect(bobRow.getByRole("button", { name: "Delete Bob (test user)'s account" })).toBeVisible();
+
     // Overview: alice and bob signed in today.
     await admin.getByRole("tab", { name: "Overview" }).click();
     await expect(admin.getByTestId("active-today")).toHaveText(/^[1-9]\d* active users? today$/);
@@ -316,6 +338,10 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await expect(events.getByText("Reason: The element estimate was wrong for this block.")).toBeVisible();
     await expect(events.getByText("Gave bob@clearfea.test 30 min of solver time.")).toBeVisible();
     await expect(events.getByText("Reason: Pilot extension.")).toBeVisible();
+    await expect(events.getByText(/^Set the account of bob@clearfea\.test to be deleted after .* UTC, in the user's place\.$/)).toBeVisible();
+    await expect(events.getByText("Reason: Written request, checked by reply.")).toBeVisible();
+    await expect(events.getByText("Cancelled the deletion of the account of bob@clearfea.test, which an admin had asked for.")).toBeVisible();
+    await expect(events.getByText("Reason: Asked for the wrong account.")).toBeVisible();
     await page.screenshot({ path: `${OUT}/e08-dashboard-events-grant.png` });
   });
 
