@@ -129,6 +129,33 @@ def holed(o: Any) -> None:
     o.cut([(3, block)], [(3, hole)])
 
 
+def pinned(o: Any) -> None:
+    # A 60 x 40 x 10 mm plate with an 8 mm hole, and a pin of that diameter through it.
+    plate = o.addBox(0, 0, 0, 60, 40, 10)
+    hole = o.addCylinder(30, 20, -1, 0, 0, 12, 4)
+    o.cut([(3, plate)], [(3, hole)])
+    o.addCylinder(30, 20, -10, 0, 0, 30, 4)
+
+
+def stepped(o: Any) -> None:
+    # A 100 x 50 x 50 mm block and a 100 x 10 x 49.88 mm one beside it: a strip face 0.12 mm wide
+    # and 100 mm long between their tops, 0.095 % of the model's size.
+    o.addBox(0, 0, 0, 100, 50, 50)
+    o.addBox(0, 50, 0, 100, 10, 49.88)
+    o.fuse([(3, 1)], [(3, 2)])
+
+
+def split_at(body: dict[str, Any], x: float = 20 * MM) -> dict[str, Any]:
+    return {
+        "id": "split-1",
+        "kind": "split",
+        "body": body,
+        "point": [x, 0.0, 0.0],
+        "normal": [1.0, 0.0, 0.0],
+        "keep": "both",
+    }
+
+
 @pytest.fixture(scope="module")
 def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return tmp_path_factory.mktemp("defeature")
@@ -142,6 +169,8 @@ def imported(folder: Path) -> dict[str, Any]:
         "g03": G03,
         "holed": _write(folder / "holed.step", holed),
         "two-blocks": _write(folder / "two-blocks.step", two_blocks),
+        "pinned": _write(folder / "pinned.step", pinned),
+        "stepped": _write(folder / "stepped.step", stepped),
     }
     found: dict[str, Any] = {}
     for name, step in files.items():
@@ -160,6 +189,10 @@ def cases(imported: dict[str, Any]) -> dict[str, tuple[str, list[dict[str, Any]]
     base = target(1, [25 * MM, 10 * MM, 10 * MM], 50 * 20 * 20 * MM3)
     shared = {"id": "share-1", "kind": "share_topology", "groups": [[base, lug]]}
     end = face_target(imported["two-blocks"][1], [80, 10, 10])
+    holed_body = imported["holed"][1]["bodies"][0]["fingerprint"]
+    as_holed = target(1, holed_body["centre"], holed_body["size"])
+    filled = target(1, [20 * MM, 10 * MM, 5 * MM], 40 * 20 * 10 * MM3)
+    hole = feature("holes", 5 * MM)
     return {
         "holes": ("g02", [HOLES], False),
         "preview:holes": ("g02", [HOLES], True),
@@ -173,6 +206,11 @@ def cases(imported: dict[str, Any]) -> dict[str, tuple[str, list[dict[str, Any]]
         "too-wide": ("g03", [merge(1 * MM)], True),
         "no-strip": ("holed", [merge(10e-6)], True),
         "shared": ("two-blocks", [shared, feature("faces", None, faces=[end])], True),
+        "holed": ("holed", [hole], False),
+        "split-defeature": ("holed", [split_at(as_holed), hole], False),
+        "defeature-split": ("holed", [hole, split_at(filled)], False),
+        "pinned": ("pinned", [feature("holes", 10 * MM)], True),
+        "under-limit": ("stepped", [merge(0.125 * MM)], False),
     }
 
 
@@ -346,7 +384,7 @@ def test_a_width_or_length_near_the_model_s_size_is_refused_for_defeature(
 ) -> None:
     wide = outcome(prepared, "too-wide")
     assert wide["status"] == "failed"
-    assert "under 1%" in wide["message"] and "Defeature" in wide["message"]
+    assert "under 0.1%" in wide["message"] and "Defeature" in wide["message"]
     none = outcome(prepared, "no-strip")
     assert none["status"] == "failed" and "nothing to merge" in none["message"]
 
@@ -369,3 +407,97 @@ def test_the_merged_model_meshes_where_the_strips_spoilt_it(
     quality = output.result.quality
     assert quality.gate.verdict != "fail"
     assert all(abs(b.volume_error or 0.0) < 1e-3 for b in quality.bodies)
+
+
+# ---- the second read's cases ---------------------------------------------------------------------
+
+
+def test_one_model_made_by_steps_in_another_order_is_matched_whole(
+    prepared: dict[str, dict[str, Any]],
+) -> None:
+    # A split before the defeature or after it makes the same model, but the records of the two
+    # are of different models between their steps: an entity followed back through one's records
+    # is looked for again as it stands when the other's do not take it there.
+    from clearfea_worker.prep.remapping import map_preparations
+
+    first, second = (prepared[n]["topology"] for n in ("split-defeature", "defeature-split"))
+    only = prepared["holed"]["topology"]
+    for old, new in ((first, second), (second, first), (only, first), (only, second)):
+        mapping = map_preparations(old, new, "p")
+        assert {r["status"] for k in ("bodies", "faces", "edges") for r in mapping[k]} == {
+            "matched"
+        }
+
+
+def test_a_hole_filled_round_a_pin_is_refused(prepared: dict[str, dict[str, Any]]) -> None:
+    pinned = outcome(prepared, "pinned")
+    assert pinned["status"] == "failed"
+    assert "would make body 1 overlap body 2" in pinned["message"]
+
+
+def test_virtual_topology_s_limit_is_the_mesh_check_s() -> None:
+    from clearfea_worker.prep import apply, mesh_finish
+
+    assert apply.VIRTUAL_LIMIT <= mesh_finish.BOX_TOLERANCE
+
+
+def test_a_strip_just_under_the_limit_is_merged_and_meshed(
+    prepared: dict[str, dict[str, Any]], tmp_path: Path
+) -> None:
+    merged = outcome(prepared, "under-limit")
+    assert merged["status"] == "applied" and merged["removedFeatures"] == 1
+    assert merged["deviation"] == pytest.approx(0.12 * MM, rel=1e-3)
+    topology = Topology.model_validate(prepared["under-limit"]["topology"])
+    output = meshing.mesh_preparation(
+        prepared["under-limit"]["model"],
+        topology,
+        tmp_path / "mesh",
+        prepared=True,
+        scaling=1.0,
+        size=5 * MM,
+        unit="mm",
+        order=2,
+        on_event=lambda event: None,
+    )
+    assert output.result.quality.gate.verdict != "fail"
+
+
+def test_a_trimmed_surface_given_its_basis_keeps_its_edges_curves() -> None:
+    # The kernel's defeaturing can leave a face on a trimmed surface; an edge's curve on a face is
+    # kept against the surface itself, so the swap must give each one to the basis too, a seam's
+    # two and a pole's included, or the face is no longer valid.
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepGProp import BRepGProp
+    from OCP.Geom import (
+        Geom_CylindricalSurface,
+        Geom_RectangularTrimmedSurface,
+        Geom_SphericalSurface,
+    )
+    from OCP.gp import gp_Ax3
+    from OCP.GProp import GProp_GProps
+
+    from clearfea_worker.prep.apply import _untrimmed
+    from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import shapes
+
+    def area(face: Any) -> float:
+        props = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(face, props)
+        return float(props.Mass())
+
+    for surface, box in (
+        (Geom_CylindricalSurface(gp_Ax3(), 0.01), (0.0, 1.0, 0.0, 0.05)),
+        (Geom_CylindricalSurface(gp_Ax3(), 0.01), (0.0, 2 * math.pi, 0.0, 0.05)),
+        (Geom_SphericalSurface(gp_Ax3(), 0.01), (0.0, 2 * math.pi, 0.5, math.pi / 2)),
+    ):
+        trimmed = Geom_RectangularTrimmedSurface(surface, *box)
+        face = BRepBuilderAPI_MakeFace(trimmed, 1e-7).Face()
+        before = area(face)
+        assert _untrimmed(face) >= 1
+        assert BRep_Tool.Surface_s(face).DynamicType().Name() != "Geom_RectangularTrimmedSurface"
+        for edge in shapes.subshapes(face, "edge"):
+            assert BRep_Tool.CurveOnSurface_s(K.as_edge(edge), face, 0.0, 0.0) is not None
+        assert BRepCheck_Analyzer(face).IsValid()
+        assert area(face) == pytest.approx(before, rel=1e-12)

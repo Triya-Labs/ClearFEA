@@ -541,6 +541,7 @@ def map_preparations(
     bodies first, then faces on the bodies' images, then edges on the faces' images."""
     diagonal = max(float(old.get("size") or 0.0), float(new.get("size") or 0.0)) or 1.0
     before, after = entities(old), entities(new)
+    as_stored = {kind: dict(before[kind]) for kind in KINDS}
     # What defeature steps changed, followed first (M20.10i): back through the old preparation's,
     # forward through the new one's.
     back, forward = old.get("changes") or [], new.get("changes") or []
@@ -548,23 +549,29 @@ def map_preparations(
     if back or forward:
         for kind in KINDS:
             before[kind], gone[kind] = follow_changes(before[kind], kind, back, forward, diagonal)
-    bodies = match_kind(
-        before["bodies"], after["bodies"], diagonal, by_name=True, removed=gone["bodies"]
-    )
-    faces = match_kind(
-        before["faces"],
-        after["faces"],
-        diagonal,
-        owners=owners_from(bodies),
-        removed=gone["faces"],
-    )
-    edges = match_kind(
-        before["edges"],
-        after["edges"],
-        diagonal,
-        owners=owners_from(faces),
-        removed=gone["edges"],
-    )
+
+    def matched(kind: str, **options: Any) -> list[dict[str, Any]]:
+        rows = match_kind(before[kind], after[kind], diagonal, removed=gone[kind], **options)
+        # An entity the records moved to a shape the new preparation does not hold is looked for
+        # again as the old preparation holds it: two recipes that make the same model with their
+        # steps in another order (a split before a defeature, or after it) record different
+        # models between their steps, so following one's records back leaves an entity where the
+        # other's never go (second read of M20.10i).
+        again = {
+            int(r["tag"])
+            for r in rows
+            if r["status"] == "unmatched"
+            and int(r["tag"]) not in gone[kind]
+            and before[kind][int(r["tag"])] != as_stored[kind][int(r["tag"])]
+        }
+        if not again:
+            return rows
+        states = {t: as_stored[kind][t] if t in again else e for t, e in before[kind].items()}
+        return match_kind(states, after[kind], diagonal, removed=gone[kind], **options)
+
+    bodies = matched("bodies", by_name=True)
+    faces = matched("faces", owners=owners_from(bodies))
+    edges = matched("edges", owners=owners_from(faces))
     return {
         "version": 1,
         "fromPreparationId": from_preparation_id,

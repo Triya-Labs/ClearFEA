@@ -32,7 +32,7 @@ afterEach(() => {
 const MM = 1e-3;
 
 // A 40 × 20 × 10 mm block (body 1) with a hole of 4 mm through it (face 7, its wall), a strip face
-// 0.1 mm wide and 10 mm long along one top edge (face 8) and a short edge of 0.05 mm (edge 3).
+// 0.01 mm wide and 10 mm long along one top edge (face 8) and a short edge of 0.005 mm (edge 3).
 // Metres, as topology.json holds them.
 const BLOCK: BoundingBox = [0, 0, 0, 0.04, 0.02, 0.01];
 const face = (tag: number, area: number, bbox: BoundingBox, gmshType = "Plane", body = 1): TopologyFace => ({
@@ -78,13 +78,13 @@ function topology(over: Partial<Topology> = {}): Topology {
       face(5, 2e-4, [0, 0, 0, 0, 0.02, 0.01]),
       face(6, 2e-4, [0.04, 0, 0, 0.04, 0.02, 0.01]),
       face(7, Math.PI * 4 * MM * 10 * MM, [0.028, 0.008, 0, 0.032, 0.012, 0.01], "Cylinder"),
-      face(8, 10 * MM * 0.1 * MM, [0, 0.0199, 0.01, 0.01, 0.02, 0.01]),
+      face(8, 10 * MM * 0.01 * MM, [0, 0.01999, 0.01, 0.01, 0.02, 0.01]),
     ],
-    // Face 8's four edges: 10 mm, 0.1 mm, 10 mm and 0.1 mm; edge 3 of 0.05 mm on face 1.
-    edges: [edge(1, 0.01, [8, 2]), edge(2, 1e-4, [8, 5]), edge(4, 0.01, [8, 4]), edge(5, 1e-4, [8, 6]), edge(3, 5e-5, [1, 3])],
+    // Face 8's four edges: 10 mm, 0.01 mm, 10 mm and 0.01 mm; edge 3 of 0.005 mm on face 1.
+    edges: [edge(1, 0.01, [8, 2]), edge(2, 1e-5, [8, 5]), edge(4, 0.01, [8, 4]), edge(5, 1e-5, [8, 6]), edge(3, 5e-6, [1, 3])],
     smallFeatures: [
       { kind: "sliver_face", tag: 8, value: 0.0098, threshold: 0.05, hint: "A long thin face." },
-      { kind: "short_edge", tag: 3, value: 5e-5, threshold: 2e-4, hint: "Shorter than a tenth of the mesh size." },
+      { kind: "short_edge", tag: 3, value: 5e-6, threshold: 2e-4, hint: "Shorter than a tenth of the mesh size." },
       { kind: "tiny_body", tag: 1, value: 1e-9, threshold: 1e-8, hint: "A body far smaller than the model." },
     ],
     ...over,
@@ -159,36 +159,36 @@ describe("Defeature (SPEC 3.3: by picked faces or by size)", () => {
 });
 
 describe("Merge faces and Collapse edges (SPEC 3.3: virtual topology, the deviation stated)", () => {
-  it("takes a width or a length under 1 % of the model's size, as the worker does", () => {
+  it("takes a width or a length under 0.1 % of the model's size, as the worker does", () => {
     const t = topology();
-    expect(virtualStep("merge_faces", 0.2 * MM, t)).toEqual({ kind: "merge_faces", maxWidth: 0.2 * MM });
-    expect(virtualStep("collapse_edges", 0.1 * MM, t)).toEqual({ kind: "collapse_edges", maxLength: 0.1 * MM });
+    expect(virtualStep("merge_faces", 0.02 * MM, t)).toEqual({ kind: "merge_faces", maxWidth: 0.02 * MM });
+    expect(virtualStep("collapse_edges", 0.01 * MM, t)).toEqual({ kind: "collapse_edges", maxLength: 0.01 * MM });
     expect(virtualProblem("merge_faces", null, t)).toBe("Enter the largest width of a strip face to merge, greater than 0.");
     expect(virtualProblem("collapse_edges", -1, t)).toBe("Enter the length of the longest edge to collapse, greater than 0.");
     const tooLarge = virtualProblem("merge_faces", VIRTUAL_LIMIT * t.size, t);
-    expect(tooLarge).toMatch(/^The width is too large for this model: it must be under 1 % of the model's size/);
+    expect(tooLarge).toMatch(/^The width is too large for this model: it must be under 0\.1 % of the model's size/);
     expect(tooLarge).toMatch(/remove a larger feature with Defeature\.$/);
     expect(virtualStep("collapse_edges", VIRTUAL_LIMIT * t.size, t)).toBeNull();
   });
 
   it("measures a strip as twice its area over its perimeter, and rounds a limit above it", () => {
     const t = topology();
-    expect(stripWidth(t, 8)).toBeCloseTo((2 * 1e-6) / 0.0202, 15);
+    expect(stripWidth(t, 8)).toBeCloseTo((2 * 1e-7) / 0.02002, 15);
     expect(stripWidth(t, 7)).toBeNull();
-    // Twice 0.099 mm is 0.198 mm: 0.2 mm, under 1 % of 44.7 mm.
-    expect(limitAbove(stripWidth(t, 8) as number, t)).toBe(0.2 * MM);
-    expect(limitAbove(5e-5, t, 1.5)).toBe(0.1 * MM);
-    expect(limitAbove(0.3 * MM, t)).toBeNull();
+    // Twice 0.00999 mm is 0.01998 mm: 0.02 mm, under 0.1 % of 44.7 mm.
+    expect(limitAbove(stripWidth(t, 8) as number, t)).toBe(0.02 * MM);
+    expect(limitAbove(5e-6, t, 1.5)).toBe(0.01 * MM);
+    expect(limitAbove(0.03 * MM, t)).toBeNull();
   });
 
   it("offers each small feature the step that deals with it (SPEC 4.5)", () => {
     const t = topology();
     const [sliver, short, tiny] = t.smallFeatures ?? [];
     expect(featureActions(sliver as never, t)).toEqual([
-      { name: "Merge", preset: { item: "merge", maxWidth: 0.2 * MM } },
+      { name: "Merge", preset: { item: "merge", maxWidth: 0.02 * MM } },
       { name: "Remove", preset: { item: "defeature", faces: [8] } },
     ]);
-    expect(featureActions(short as never, t)).toEqual([{ name: "Collapse", preset: { item: "collapse", maxLength: 0.1 * MM } }]);
+    expect(featureActions(short as never, t)).toEqual([{ name: "Collapse", preset: { item: "collapse", maxLength: 0.01 * MM } }]);
     expect(featureActions(tiny as never, t)).toEqual([]);
     // A face too wide for Merge faces can still be removed.
     expect(featureActions({ kind: "small_face", tag: 6, value: 2e-4 }, t)).toEqual([{ name: "Remove", preset: { item: "defeature", faces: [6] } }]);
@@ -340,31 +340,31 @@ describe("the panels (SPEC 3.8 rule 4: preview with what goes, then apply)", () 
       id: "merge-faces-1",
       kind: "merge_faces",
       removed: { bodies: [1], faces: [8], edges: [] },
-      features: [{ kind: "strip", size: 0.1 * MM, faces: [8], edges: [], status: "removed", reason: "" }],
+      features: [{ kind: "strip", size: 0.01 * MM, faces: [8], edges: [], status: "removed", reason: "" }],
       removedFeatures: 1,
       keptFeatures: 0,
-      deviation: 0.1 * MM,
+      deviation: 0.01 * MM,
     };
     const requests = stubRoutes(job(true, outcome(true, step, { bodies: 1, faces: 7, edges: 15 })), null);
-    render(<MergeFacesPanel {...panelProps()} preset={0.2 * MM} />);
-    expect((screen.getByLabelText("Largest width") as HTMLInputElement).value).toBe("0.2");
+    render(<MergeFacesPanel {...panelProps()} preset={0.02 * MM} />);
+    expect((screen.getByLabelText("Largest width") as HTMLInputElement).value).toBe("0.02");
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const preview = await screen.findByRole("region", { name: "Preview" });
     expect(preview.textContent).toMatch(/Would remove1 strip face/);
-    expect(preview.textContent).toMatch(/DeviationAt most 0\.1 mm, where faces were merged: the mesh may leave the CAD shape by this much there\./);
+    expect(preview.textContent).toMatch(/DeviationAt most 0\.01 mm, where faces were merged: the mesh may leave the CAD shape by this much there\./);
     // The volume does not change, so no volume line.
     expect(preview.textContent).not.toMatch(/Volume/);
-    expect(recipeSent(requests).steps).toEqual([{ id: "merge-faces-1", kind: "merge_faces", maxWidth: 0.2 * MM }]);
+    expect(recipeSent(requests).steps).toEqual([{ id: "merge-faces-1", kind: "merge_faces", maxWidth: 0.02 * MM }]);
   });
 
-  it("Collapse edges: refuses a length of 1 % of the model's size or more before anything is queued", () => {
+  it("Collapse edges: refuses a length of 0.1 % of the model's size or more before anything is queued", () => {
     stubRoutes(null, null);
     render(<CollapseEdgesPanel {...panelProps()} />);
     expect(screen.getByText("Enter the length of the longest edge to collapse, greater than 0.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Longest edge"), { target: { value: "1" } });
     expect(screen.getByText(/^The length is too large for this model/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Longest edge"), { target: { value: "0.1" } });
+    fireEvent.change(screen.getByLabelText("Longest edge"), { target: { value: "0.01" } });
     expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
@@ -374,11 +374,11 @@ describe("the small-feature list's actions (SPEC 4.5: merge faces, collapse edge
     const onAction = vi.fn();
     render(<SmallFeaturesPanel topology={topology()} onShow={() => {}} onAction={onAction} />);
     fireEvent.click(screen.getByRole("button", { name: "Merge sliver face 8" }));
-    expect(onAction).toHaveBeenLastCalledWith({ item: "merge", maxWidth: 0.2 * MM });
+    expect(onAction).toHaveBeenLastCalledWith({ item: "merge", maxWidth: 0.02 * MM });
     fireEvent.click(screen.getByRole("button", { name: "Remove sliver face 8" }));
     expect(onAction).toHaveBeenLastCalledWith({ item: "defeature", faces: [8] });
     fireEvent.click(screen.getByRole("button", { name: "Collapse short edge 3" }));
-    expect(onAction).toHaveBeenLastCalledWith({ item: "collapse", maxLength: 0.1 * MM });
+    expect(onAction).toHaveBeenLastCalledWith({ item: "collapse", maxLength: 0.01 * MM });
     expect(screen.queryByRole("button", { name: /tiny body/ })).toBeNull();
   });
 

@@ -481,9 +481,11 @@ export function defeatureStep(choice: DefeatureChoice, topology: Pick<Topology, 
 /**
  * The largest width or length Merge faces and Collapse edges take, as a share of the model's
  * diagonal (ADR-294): they are for features far smaller than the mesh; a larger one is a feature
- * to remove with Defeature.
+ * to remove with Defeature. It is the mesh job's own check of a mesh against the preparation
+ * (the worker's `mesh_finish.BOX_TOLERANCE`): a merged edge's nodes lie off it by up to the
+ * deviation, and a larger one would make a preparation no mesh can be made of.
  */
-export const VIRTUAL_LIMIT = 0.01;
+export const VIRTUAL_LIMIT = 0.001;
 
 /** Merge faces takes a width, Collapse edges a length. */
 export type VirtualKind = "merge_faces" | "collapse_edges";
@@ -498,7 +500,7 @@ export function virtualProblem(kind: VirtualKind, limit: number | null, topology
       : "Enter the length of the longest edge to collapse, greater than 0.";
   }
   if (limit >= VIRTUAL_LIMIT * topology.size) {
-    return `The ${what} is too large for this model: it must be under 1 % of the model's size (the diagonal of its box). Merging faces and collapsing edges are for features far smaller than the mesh; remove a larger feature with Defeature.`;
+    return `The ${what} is too large for this model: it must be under 0.1 % of the model's size (the diagonal of its box). Merging faces and collapsing edges are for features far smaller than the mesh; remove a larger feature with Defeature.`;
   }
   return null;
 }
@@ -523,7 +525,7 @@ export function stripWidth(topology: Pick<Topology, "faces" | "edges">, tag: num
 /**
  * A round width or length a little above a feature's own size (1, 2 or 5 times a power of ten, at
  * least `margin` times it), for the small-feature list's actions; null when that is not under
- * 1 % of the model's size, where Merge faces and Collapse edges refuse it.
+ * 0.1 % of the model's size, where Merge faces and Collapse edges refuse it.
  */
 export function limitAbove(value: number, topology: Pick<Topology, "size">, margin = 2): number | null {
   if (!(value > 0)) return null;

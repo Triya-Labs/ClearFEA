@@ -757,7 +757,7 @@ function VirtualPanel({ kind, preset = null, ...props }: StepPanelProps & { kind
           kind="length"
           positive
           value={limit}
-          hint={`${merge ? "A strip face is one at least four times longer than it is wide." : "An edge where a face closes in a point is never collapsed."} Under ${units.length(VIRTUAL_LIMIT * topology.size)}, 1 % of the model's size.`}
+          hint={`${merge ? "A strip face is one at least four times longer than it is wide." : "An edge where a face closes in a point is never collapsed."} Under ${units.length(VIRTUAL_LIMIT * topology.size)}, 0.1 % of the model's size.`}
           onChange={setLimit}
         />
       ) : (

@@ -484,8 +484,12 @@ def share(
 
 #: A merge-faces width or a collapse-edges length is refused from this fraction of the model's
 #: diagonal: virtual topology takes out features far smaller than any element of the mesh, where
-#: the deviation it leaves does not matter; a larger feature is Defeature's (ADR-294).
-VIRTUAL_LIMIT = 0.01
+#: the deviation it leaves does not matter; a larger feature is Defeature's (ADR-294). It is the
+#: mesh job's own check of a mesh against the preparation's topology (``mesh_finish``'s
+#: BOX_TOLERANCE): the nodes of a merged edge lie off it by up to the deviation, and a mesh whose
+#: nodes lie farther outside their entity's box than that is refused, so a larger limit would make
+#: a preparation that no mesh can be made of (second read of M20.10i).
+VIRTUAL_LIMIT = 0.001
 #: The most features a step's outcome lists, those kept first (the schema's maxItems).
 MAX_FEATURES = 200
 #: The engine's limit on a defeature step's total volume change, in percent of the model's volume,
@@ -500,6 +504,11 @@ DEFEATURE_BUDGET = 300.0
 FEATURE_KIND = {"holes": "hole", "fillets": "fillet", "chamfers": "chamfer", "faces": "faces"}
 #: How the engine's statuses of a feature that stays read.
 KEPT_WORDS = {"excluded": "a face of it is listed to keep"}
+#: A defeature step that makes a body overlap another by more than this share of the smaller
+#: one's volume, beyond what they overlapped before, is refused: a hole filled round a pin, or a
+#: fillet filled against a neighbour, puts two bodies in one place, which the mesh meshes twice
+#: and no bond joins (second read of M20.10i).
+OVERLAP_RTOL = 1e-6
 
 
 def _kernel_model(gmsh: Any) -> Any:
@@ -536,6 +545,7 @@ def _untrimmed(shape: Any) -> int:
     otherwise be read as a "TrimmedCurve" and a plane as "Unknown", and neither would be matched
     with what it was or picked as what it is. Returns how many were given."""
     from OCP.BRep import BRep_Builder, BRep_Tool
+    from OCP.TopAbs import TopAbs_FORWARD, TopAbs_REVERSED
     from OCP.TopLoc import TopLoc_Location
 
     from mesh0_mesher.geometry_kernel import _ocp as K
@@ -556,9 +566,31 @@ def _untrimmed(shape: Any) -> int:
         face = K.as_face(sub)
         place = TopLoc_Location()
         surface = BRep_Tool.Surface_s(face, place)
-        if surface is not None and surface.DynamicType().Name() == "Geom_RectangularTrimmedSurface":
-            builder.UpdateFace(face, surface.BasisSurface(), place, BRep_Tool.Tolerance_s(face))
-            given += 1
+        if surface is None or surface.DynamicType().Name() != "Geom_RectangularTrimmedSurface":
+            continue
+        basis = surface.BasisSurface()
+        # An edge's curve on a face is kept against the face's surface itself, so each one is
+        # given to the basis too (the same parameters): otherwise every edge of a face that is not
+        # a plane would lose it, and the face would no longer be valid (OpenCASCADE makes a
+        # plane's on the fly). A seam has two, one for each side.
+        curves = []
+        for e in shapes.subshapes(face, "edge"):
+            edge = K.as_edge(e)
+            sides = (
+                tuple(K.as_edge(edge.Oriented(o)) for o in (TopAbs_FORWARD, TopAbs_REVERSED))
+                if BRep_Tool.IsClosed_s(edge, face)
+                else (edge,)
+            )
+            pair = tuple(BRep_Tool.CurveOnSurface_s(side, face, 0.0, 0.0) for side in sides)
+            if any(c is None for c in pair):
+                raise RuntimeError("An edge of a face the defeaturing extended has no curve on it.")
+            first, last = BRep_Tool.Range_s(edge, face)
+            curves.append((edge, pair, first, last, BRep_Tool.Tolerance_s(edge)))
+        builder.UpdateFace(face, basis, place, BRep_Tool.Tolerance_s(face))
+        for edge, pair, first, last, tolerance in curves:
+            builder.UpdateEdge(edge, *pair, basis, place, tolerance)
+            builder.Range(edge, basis, place, first, last)
+        given += 1
     return given
 
 
@@ -603,6 +635,36 @@ def _feature_words(feature: Mapping[str, Any]) -> str:
     return f"{noun.get(feature['kind'], 'A feature')} ({faces}): {feature['reason']}"
 
 
+def _grown_into(before: Any, after: Any) -> tuple[int, int] | None:
+    """The first body a defeature changed that now overlaps another body more than it did before,
+    and that body, by their tags (the kernel keeps the bodies' order); None when there is none."""
+    from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import shapes
+
+    old, new = shapes.subshapes(before, "body"), shapes.subshapes(after, "body")
+
+    def common(a: Any, b: Any) -> float:
+        box_a, box_b = shapes.bbox(a), shapes.bbox(b)
+        if any(box_a[i] > box_b[i + 3] or box_b[i] > box_a[i + 3] for i in range(3)):
+            return 0.0
+        found = K.BRepAlgoAPI_Common(a, b).Shape()
+        if not shapes.count(found, "body"):
+            return 0.0
+        return float(shapes.mass_properties(found, 3)["mass"])
+
+    for i, (was, now) in enumerate(zip(old, new, strict=True)):
+        if now.IsSame(was):
+            continue
+        size = float(shapes.mass_properties(now, 3)["mass"])
+        for j, other in enumerate(new):
+            if j == i:
+                continue
+            grown = common(now, other) - common(was, old[j])
+            if grown > OVERLAP_RTOL * min(size, float(shapes.mass_properties(other, 3)["mass"])):
+                return i + 1, j + 1
+    return None
+
+
 def defeature(
     gmsh: Any,
     step: DefeatureStep,
@@ -635,6 +697,7 @@ def defeature(
         "engine": "auto",
         "max_volume_change_percent": DEFEATURE_VOLUME_PERCENT,
     }
+    model = shape
     shape, report = kernel.defeature(shape, [asked], scale=1.0, budget_s=DEFEATURE_BUDGET)
     features = [
         {
@@ -673,6 +736,15 @@ def defeature(
         )
     if not report["changed"]:
         raise RuntimeError("The engine reports features removed and a model that did not change.")
+    if not report["valid"]:
+        raise RuntimeError("The engine's defeatured bodies are not valid solids.")
+    if (pair := _grown_into(model, shape)) is not None:
+        raise StepFailed(
+            f"Removing the features would make body {pair[0]} overlap body {pair[1]}: a hole "
+            f"filled round a pin or a bolt, or a feature filled against another body, puts two "
+            f"bodies in one place, and no bond would join them. Leave body {pair[0]} out of the "
+            "step, or keep the faces that touch the other body."
+        )
     _untrimmed(shape)
     _from_kernel(gmsh, shape)
     listed, removed_n, kept_n = _listed(features)
@@ -763,7 +835,7 @@ def _virtual(
     what = "width" if faces else "length"
     if limit >= VIRTUAL_LIMIT * diagonal:
         raise StepFailed(
-            f"The {what} is too large for this model: it must be under {VIRTUAL_LIMIT:.0%} of "
+            f"The {what} is too large for this model: it must be under {VIRTUAL_LIMIT:.1%} of "
             "the model's size (the diagonal of its box). Merging faces and collapsing edges are "
             "for features far smaller than the mesh; remove a larger feature with Defeature."
         )
