@@ -132,6 +132,7 @@ def run_job(
                 failure.message,
                 billable_ms=meter.billable_ms,
                 peak_memory_bytes=context.peak_memory_bytes,
+                evidence=failure.evidence,
             )
             return "failed"
         except ApiError as error:

@@ -28,6 +28,78 @@ type JobStatus = Literal[
 type FailureCategory = Literal["user_fault", "platform_fault"]
 
 
+type FailureSituation = Literal[
+    "size",
+    "sweep",
+    "small_features",
+    "crossing",
+    "crash",
+    "quality",
+    "volume",
+    "settings",
+    "folded",
+]
+"""
+Which situation of SPEC 4.5's table stopped a mesh job (M20.9d, ADR-304): size, a body cannot be meshed at the size asked, or its mesh would be too large; sweep, a body asked for hexahedra cannot be swept; small_features, small faces, short edges or slivers of the geometry check in the way; crossing, bodies that cross each other (a mesh that was made warns of them; no job stops for them); crash, the mesher or ClearFEA's own step stopped without an answer; quality, elements that fail the quality gate; volume, a body's mesh that does not hold its volume; settings, a control of the mesh that does not fit the model; folded, a body two of whose faces lie on each other, which no mesh size meshes (M20.51).
+"""
+
+
+type FailureAction = Literal[
+    "mesh_size",
+    "curvature",
+    "order",
+    "algorithm",
+    "local_size",
+    "region",
+    "merge_faces",
+    "collapse_edges",
+    "defeature",
+    "split",
+    "suppress",
+    "tetrahedra",
+    "source",
+    "fix_interferences",
+    "retry",
+    "report",
+]
+"""
+What a failed mesh job offers to try (SPEC 4.5's last column; M20.9d, ADR-304), each opening what it names: mesh_size, the mesh's Settings at its global size or fineness; curvature, the same at its curvature angle; order, the same at its element order; algorithm, the same at its volume algorithm; local_size, a new local size on the faces, or else the bodies, named; region, a new sphere of influence round the point named; merge_faces, collapse_edges, defeature, split and suppress, that Prepare step on what is named; tetrahedra, a method of tetrahedra on the bodies named; source, a sweep of the body with its source and target to pick; fix_interferences, the geometry check's Fix interferences, which is not built yet; retry, Generate again; report, the fault in words to copy and send to the server's administrator.
+"""
+
+
+type Body = Annotated[int, Field(ge=1)]
+
+
+type Face = Annotated[int, Field(ge=1)]
+
+
+type Edge = Annotated[int, Field(ge=1)]
+
+
+class FailureEvidence(BaseModel):
+    """
+    What stopped a mesh job, beside its words (SPEC 4.5, M20.9d, ADR-304): the situation, the entities in the way by their tags in the mesh's preparation, the point where the mesher stopped when it says, and what to try, best first. The workbench turns it into a Messages entry that names and highlights the entities, saves them as a selection and opens each action's panel.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    situation: FailureSituation
+    bodies: list[Body]
+    faces: list[Face]
+    edges: list[Edge]
+    point: Annotated[list[float] | None, Field(max_length=3, min_length=3)] = None
+    """
+    Where the mesher stopped, x, y and z in metres, when it says (elements that came out flat).
+    """
+    step: Annotated[str | None, Field(min_length=1)] = None
+    """
+    For a crash: the step the job was in when it stopped, in words.
+    """
+    actions: list[FailureAction]
+
+
 type HeartbeatAction = Literal["continue", "cancel", "stop"]
 """
 What the worker should do next: carry on, or end the job because the user cancelled it or it reached its stop limit.
@@ -307,6 +379,10 @@ class CompleteFailed(BaseModel):
     """
     What went wrong and what to do about it, in plain language for the job's owner.
     """
+    failure_evidence: Annotated[FailureEvidence | None, Field(alias="failureEvidence")] = None
+    """
+    For a mesh job (M20.9d, ADR-304): what stopped it, by entity, with what to try. An API from before refuses the field; the worker then reports the failure again without it.
+    """
 
 
 class CompleteStopped(BaseModel):
@@ -377,6 +453,10 @@ class JobView(BaseModel):
     failure_category: Annotated[FailureCategory | None, Field(alias="failureCategory")]
     failure_cause: Annotated[str | None, Field(alias="failureCause")]
     failure_message: Annotated[str | None, Field(alias="failureMessage")]
+    failure_evidence: Annotated[FailureEvidence | None, Field(alias="failureEvidence")] = None
+    """
+    What stopped a failed mesh job, by entity (M20.9d, ADR-304); absent for any other job, and for one that failed without it.
+    """
     created_at: Annotated[str, Field(alias="createdAt")]
     claimed_at: Annotated[str | None, Field(alias="claimedAt")]
     finished_at: Annotated[str | None, Field(alias="finishedAt")]
@@ -479,7 +559,15 @@ class ProjectJob(BaseModel):
     """
     The run a solve or report job works on; null otherwise.
     """
+    mesh_id: Annotated[str | None, Field(alias="meshId")] = None
+    """
+    The mesh a mesh job makes (M20.9d); absent for any other job.
+    """
     failure_message: Annotated[str | None, Field(alias="failureMessage")]
+    failure_evidence: Annotated[FailureEvidence | None, Field(alias="failureEvidence")] = None
+    """
+    What stopped a failed mesh job, by entity (M20.9d, ADR-304); absent for any other job, and for one that failed without it.
+    """
     created_at: Annotated[str, Field(alias="createdAt")]
     finished_at: Annotated[str | None, Field(alias="finishedAt")]
     wait: JobWait | None = None
