@@ -612,6 +612,16 @@ describe("steady-state thermal marks (M5.1)", () => {
     );
   });
 
+  it("marks no error on a suppressed heat load on a fixed face, which is not solved (M21.9)", () => {
+    let spec = setAnalysis(addMaterial(empty()).spec, "steady_thermal");
+    spec = addLoad(spec, "fixed_temperature", [1]).spec;
+    spec = addLoad(spec, "heat_flux", [1]).spec;
+    const suppressed = { ...spec, loads: spec.loads.map((l) => (l.type === "heat_flux" ? { ...l, suppressed: true } : l)) } as SimulationSpec;
+    expect(setupStatus(suppressed, topology).get("heat_flux-1")?.mark).not.toBe("error");
+    expect(setupStatus(suppressed, topology).get("loads")?.mark).not.toBe("error");
+    expect(preRunProblems(suppressed, topology).some((p) => p.item === "heat_flux-1")).toBe(false);
+  });
+
   it("marks supports and structural loads as errors in a thermal setup, with the pre-run message", () => {
     const spec = { ...complete(), analysis: "steady_thermal" as const };
     const marks = setupStatus(spec, topology);

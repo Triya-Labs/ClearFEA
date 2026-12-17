@@ -280,9 +280,10 @@ export function setupStatus(
   for (const problem of simulationSpecProblems(spec, topology)) {
     errors.set(problem.item, [...(errors.get(problem.item) ?? []), problem.message]);
   }
-  // Thermal loads on a face that cannot take them (M5.2) are errors of the later load.
+  // Thermal loads on a face that cannot take them (M5.2) are errors of the later load; a
+  // suppressed one is not solved, so it meets no other (M21.9), as the checks before a run read it.
   if (solvesTemperature(spec)) {
-    for (const problem of faceHeatConflicts(spec)) errors.set(problem.item, [...(errors.get(problem.item) ?? []), problem.message]);
+    for (const problem of faceHeatConflicts(solvedSetup(spec))) errors.set(problem.item, [...(errors.get(problem.item) ?? []), problem.message]);
   }
   const errorsOf = (item: string) => errors.get(item) ?? [];
   const result = new Map<string, ItemStatus>();
