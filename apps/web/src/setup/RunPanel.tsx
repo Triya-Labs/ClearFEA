@@ -100,7 +100,9 @@ import {
   isModalRun,
   isThermalRun,
   isThermalStressRun,
+  pointAgreement,
   pointWarning,
+  spreadWords,
   QUANTITIES,
   type Quantity,
   type QuantityGroup,
@@ -1330,6 +1332,8 @@ export function RunResults({
                       {figure(result.integrationPoints.vonMises.value, units.pressure, "pressure")} at the integration
                       points, {at(result.integrationPoints.vonMises.position, units.length)}; the nodal largest is{" "}
                       {signedPercent(result.integrationPoints.difference)} from it
+                      {result.integrationPoints.spread !== undefined &&
+                        `, and the elements round it ${spreadWords(result.integrationPoints.spread)}`}
                     </span>
                   </>
                 )}
@@ -1356,6 +1360,11 @@ export function RunResults({
       {!thermal && !modal && pointWarning(result) !== null && (
         <p className="points-warning" role="note" aria-label="Integration-point warning">
           <strong>Warning.</strong> {pointWarning(result)}
+        </p>
+      )}
+      {!thermal && !modal && pointAgreement(result) !== null && (
+        <p className="field-hint" role="note" aria-label="Integration-point note">
+          {pointAgreement(result)}
         </p>
       )}
       {thermalStress && (

@@ -378,6 +378,47 @@ def test_integration_points_and_error_estimate(  # M21.7, ADR-303
     assert "Warning: the two differ" not in texts(build(params))
 
 
+def test_integration_points_with_the_spread_round_the_peak(  # M21.15, ADR-315
+) -> None:
+    params = static_params()
+    result = params["run"]["result"]
+
+    def at(value: float) -> dict[str, Any]:
+        return {"value": value, "element": 6, "point": 3, "body": 1, "position": [0.001, 0, 0]}
+
+    result["integrationPoints"] = {
+        "points": 1600,
+        "vonMises": at(10e6),
+        "tresca": at(11e6),
+        "principal1": at(9e6),
+        "principal3": at(-1.5e6),
+        "difference": 0.2,
+        "warned": True,
+        "spread": 0.126,
+    }
+    text = texts(build(params))
+    assert "is 20 % above the largest at the integration points. Each element's own stress" in text
+    assert "is within 12.6 % of the averaged one there." in text
+    assert (
+        "Warning: the two differ by more than 10 %, and the elements round the peak disagree "
+        "there by up to 12.6 %, more than 5 %." in text
+    )
+    assert "so the mesh is too coarse for the stress where it peaks" in text
+    assert "where the nodal value is the better one" not in text
+    # Past the line, but the elements agree: no warning, the reason instead.
+    result["integrationPoints"].update(warned=False, spread=0.0004)
+    text = texts(build(params))
+    assert "Warning" not in text
+    assert "is within 0.04 % of the averaged one there." in text
+    assert "The two differ by more than 10 %, but the elements round the peak agree there" in text
+    # Within the line: neither.
+    result["integrationPoints"].update(difference=0.04)
+    text = texts(build(params))
+    assert "but the elements round the peak agree" not in text and "Warning" not in text
+    for word in ("PASS", "FAIL", "compliant", "acceptable", "OK"):
+        assert re.search(rf"\b{word}\b", text) is None, word
+
+
 def test_figures_follow_their_items() -> None:
     document = build(static_params())
     figures = document.figures()

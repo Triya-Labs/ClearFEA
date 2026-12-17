@@ -2723,6 +2723,47 @@ describe("run", () => {
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
   });
 
+  it("tells a run solved since M21.15 whose elements agree round its peak why it does not warn", async () => {
+    const finished = finishedRun();
+    const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+    const first = listed.runs[0] as RunView;
+    const at = (value: number) => ({ value, element: 12, point: 3, body: 1, position: [0, 0, 0.001] as [number, number, number] });
+    const result: SolveResult = {
+      ...(first.result as SolveResult),
+      // Bending through two 20-node hexahedra: the nodal largest, 240 MPa, is 26.8 % above the
+      // largest at the points, and the elements agree round it (ADR-315).
+      integrationPoints: {
+        points: 16_000,
+        vonMises: at(1.893e8),
+        tresca: at(1.893e8),
+        principal1: at(1.893e8),
+        principal3: at(-3e7),
+        difference: 0.268,
+        warned: false,
+        spread: 0.0004,
+      },
+    };
+    serve(
+      routes([simulation(supported)], {
+        ...finished,
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [{ ...first, result }] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    const legend = await screen.findByLabelText("Legend");
+    expect(legend.textContent).toContain("More than 10 % apart, but the elements round the peak agree within 0.0 %");
+    expect(legend.textContent).not.toContain("Warning");
+    const figures = within(settings().getByLabelText("Run results"));
+    expect(figures.getByText("Largest von Mises stress").nextElementSibling?.textContent).toMatch(
+      /; the nodal largest is \+26\.8 % from it, and the elements round it agree there to within 0\.0 %$/,
+    );
+    expect(settings().queryByRole("note", { name: "Integration-point warning" })).toBeNull();
+    expect(settings().getByRole("note", { name: "Integration-point note" }).textContent).toMatch(
+      /^The largest nodal von Mises stress is 26\.8 % above the largest at the integration points, but the elements round the peak agree there to within 0\.0 %/,
+    );
+  });
+
   it("asks to run again for reaction moments and the balance on a run solved before them", async () => {
     serve(routes([simulation(supported)], finishedRun(true)));
     render(<App />);
