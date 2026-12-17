@@ -399,6 +399,60 @@ def test_faces_a_step_joined_are_left_to_the_merges() -> None:
     assert faces[5] == _matched(5, "merged", [1]) and faces[6] == _matched(6, "merged", [1])
 
 
+def scaled(item: dict[str, Any], factor: float) -> dict[str, Any]:
+    """``item`` of a hand topology scaled about the origin: lengths, areas and volumes."""
+    power, key = (3, "volume") if "volume" in item else (2, "area")
+    fp = item["fingerprint"]
+    out = {
+        **item,
+        key: item[key] * factor**power,
+        "fingerprint": {
+            **fp,
+            "centre": [c * factor for c in fp["centre"]],
+            "size": fp["size"] * factor**power,
+        },
+    }
+    if "bbox" in item:
+        out["bbox"] = [v * factor for v in item["bbox"]]
+    if "centroid" in item:
+        out["centroid"] = [c * factor for c in item["centroid"]]
+    if "radius" in item:
+        out["radius"] = item["radius"] * factor
+    return out
+
+
+def test_a_scaled_model_keeps_every_entity_by_the_scale_record() -> None:
+    # M20.14, ADR-306: a scale step's record is its factor; without it nothing is where it was.
+    before = topology([BLOCK], [STRIP, SIDE, WALL])
+    after = topology(
+        [scaled(BLOCK, 25.4)],
+        [scaled(STRIP, 25.4), scaled(SIDE, 25.4), scaled(WALL, 25.4)],
+        size=3.0 * 25.4,
+    )
+    plain = map_preparations(before, after, "p1")
+    assert all(r["status"] == "unmatched" for k in ("bodies", "faces") for r in plain[k])
+    record = {"step": "scale-1", "factor": 25.4}
+    mapping = map_preparations(before, {**after, "changes": [record]}, "p1")
+    assert all(
+        r == _matched(r["tag"], "tag", [r["tag"]]) for k in ("bodies", "faces") for r in mapping[k]
+    )
+    # Taken back, the scaled model's entities are scaled back.
+    back = map_preparations({**after, "changes": [record]}, before, "p2")
+    assert all(
+        r == _matched(r["tag"], "tag", [r["tag"]]) for k in ("bodies", "faces") for r in back[k]
+    )
+
+
+def test_a_scale_after_a_defeature_is_followed_in_order() -> None:
+    # The hole taken out, then the model doubled: back through both, the holed face is the strip.
+    before = topology([HOLED_BLOCK], [HOLED_STRIP, SIDE, WALL])
+    after = topology([scaled(BLOCK, 2.0)], [scaled(STRIP, 2.0), scaled(SIDE, 2.0)], size=6.0)
+    changes = [defeatured(), {"step": "scale-1", "factor": 2.0}]
+    faces = rows(map_preparations(before, {**after, "changes": changes}, "p1"), "faces")
+    assert faces[1] == _matched(1, "tag", [1]) and faces[2] == _matched(2, "tag", [2])
+    assert faces[3]["status"] == "unmatched"
+
+
 def _matched(tag: int, by: str, tags: list[int]) -> dict[str, Any]:
     return {"tag": tag, "status": "matched", "by": by, "tags": tags, "candidates": []}
 

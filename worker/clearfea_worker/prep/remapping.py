@@ -348,6 +348,23 @@ def _one_to_one(
     return {tag: found[0] for tag, found in named.items() if len(found) == 1}
 
 
+#: The power of a scale step's factor each kind's size goes by (M20.14, ADR-306): a body's size
+#: is its volume, a face's its area, an edge's its length.
+SIZE_POWER = {"bodies": 3, "faces": 2, "edges": 1}
+
+
+def _scaled(item: Entity, factor: float, power: int) -> Entity:
+    """The entity where a scale about the origin by ``factor`` puts it: its centre, box and radius
+    times the factor, its size times the factor to ``power``."""
+    return replace(
+        item,
+        centre=_centre([c * factor for c in item.centre]) if item.centre is not None else None,
+        size=item.size * factor**power,
+        box=_box([v * factor for v in item.box]) if item.box is not None else None,
+        radius=item.radius * factor if item.radius is not None else None,
+    )
+
+
 def follow_changes(
     old: Mapping[int, Entity],
     kind: str,
@@ -365,15 +382,24 @@ def follow_changes(
     the hole is removed. A step's record is followed only where it names the entity alone and one
     to one (an entity cut into pieces or joined from several stays as it is, for the matcher's
     pieces and merges). An entity no record names is as it was, so a preparation without changes
-    is matched exactly as before.
+    is matched exactly as before. A scale step's record (M20.14, ADR-306) is its factor alone:
+    every entity is scaled back by it, or on by it, about the origin.
     """
     states = dict(old)
     removed: set[int] = set()
     for step in reversed(back):
+        if "factor" in step:
+            back_by = 1.0 / float(step["factor"])
+            states = {t: _scaled(e, back_by, SIZE_POWER[kind]) for t, e in states.items()}
+            continue
         for tag, record in _one_to_one(states, step[kind], "became", diagonal).items():
             if len(record["became"]) == 1:
                 states[tag] = _as_recorded(states[tag], record["was"])
     for step in forward:
+        if "factor" in step:
+            on_by = float(step["factor"])
+            states = {t: _scaled(e, on_by, SIZE_POWER[kind]) for t, e in states.items()}
+            continue
         live = {t: e for t, e in states.items() if t not in removed}
         named = _one_to_one(live, step[kind], "was", diagonal)
         # Entities the step joined into one (the kernel records each as changed into the same
@@ -542,8 +568,8 @@ def map_preparations(
     diagonal = max(float(old.get("size") or 0.0), float(new.get("size") or 0.0)) or 1.0
     before, after = entities(old), entities(new)
     as_stored = {kind: dict(before[kind]) for kind in KINDS}
-    # What defeature steps changed, followed first (M20.10i): back through the old preparation's,
-    # forward through the new one's.
+    # What defeature steps changed, followed first (M20.10i), and what scale steps scaled (M20.14):
+    # back through the old preparation's, forward through the new one's.
     back, forward = old.get("changes") or [], new.get("changes") or []
     gone: dict[str, frozenset[int]] = {kind: frozenset() for kind in KINDS}
     if back or forward:
