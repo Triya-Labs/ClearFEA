@@ -3581,6 +3581,23 @@ export function Viewer({
       ? null
       : `${AXES[cutSetting.axis]} = ${shortNumber(fromSi(at.offset * (at.normal[cutSetting.axis] ?? 1), unit, "length"))} ${unit}`;
   const toggle = (which: ViewerPanel) => setPanel(panel === which ? null : which);
+  // The safety factor tool (M21.11). While what it is asked cannot be drawn (a typed limit not yet typed, a
+  // material without the limit chosen), its problem takes the model's place and the tool stays open beside it,
+  // so the limit can still be typed.
+  const safetyProblem = quantity === "safetyFactor" && typeof contour === "string" ? contour : null;
+  const safetyTool =
+    resultPanels.has("safety") && result !== null && !modal && runQuantities(result.run).includes("safetyFactor") ? (
+      <SafetyPanel
+        key={runId ?? ""}
+        settings={safetySettings(result.safety)}
+        pressureUnit={units?.pressure ?? "Pa"}
+        problem={safetyProblem}
+        onChange={(next) =>
+          onResultChange?.({ quantity: "safetyFactor", deformation, mode, components, legend: legendChoice, safety: next })
+        }
+        onClose={() => closePanel("safety")}
+      />
+    ) : null;
 
   return (
     <main className="pane pane-viewer" aria-label="3D viewer">
@@ -3593,6 +3610,7 @@ export function Viewer({
           {message}
         </p>
       )}
+      {!shown && safetyProblem !== null && safetyTool !== null && <div className="viewer-panels">{safetyTool}</div>}
       {shown && (
         <>
           <div className="viewer-chips">
@@ -3796,18 +3814,7 @@ export function Viewer({
                 onClose={() => closePanel("legend")}
               />
             )}
-            {resultPanels.has("safety") && result !== null && !modal && runQuantities(result.run).includes("safetyFactor") && (
-              <SafetyPanel
-                key={runId ?? ""}
-                settings={safetySettings(result.safety)}
-                pressureUnit={units?.pressure ?? "Pa"}
-                problem={quantity === "safetyFactor" && typeof contour === "string" ? contour : null}
-                onChange={(next) =>
-                  onResultChange?.({ quantity: "safetyFactor", deformation, mode, components, legend: legendChoice, safety: next })
-                }
-                onClose={() => closePanel("safety")}
-              />
-            )}
+            {safetyTool}
             {legend && resultPanels.has("statistics") && (
               <StatisticsPanel
                 contour={legend}

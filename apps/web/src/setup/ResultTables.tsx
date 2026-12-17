@@ -12,6 +12,7 @@ import {
   type BodyRow,
   bodiesCsv,
   bodyRows,
+  centreShown,
   modelTotal,
   type SummaryRow,
   summaryCsv,
@@ -129,7 +130,13 @@ export function BodiesTable({
         {four(volumeIn(r.volume, length))} {length}³
       </td>
       <td>{r.mass === null ? "no density" : `${four(fromSi(r.mass, massUnit, "mass"))} ${massUnit}`}</td>
-      <td>{r.centre === null ? "" : `(${r.centre.map((p) => four(fromSi(p, length, "length"))).join(", ")}) ${length}`}</td>
+      <td>
+        {r.centre === null
+          ? ""
+          : `(${centreShown(r.centre, r.volume)
+              .map((p) => four(fromSi(p, length, "length")))
+              .join(", ")}) ${length}`}
+      </td>
     </>
   );
   return (

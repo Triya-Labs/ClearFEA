@@ -542,6 +542,28 @@ describe("result view", () => {
     );
   });
 
+  it("keeps the safety factor tool open while what it asks cannot be drawn", async () => {
+    serve({ ...results, "/api/runs/r1/fields": { status: 200, bytes: twoFacesFields({ safety: true }) } });
+    const safety = { theory: "vonMises", limit: "custom", output: "factor" } as const;
+    render(
+      <Viewer
+        geometry={geometry()}
+        result={{ run: succeeded, quantity: "safetyFactor", deformation: "undeformed", units: UNITS, mode: 1, animate: false, safety }}
+        resultPanels={new Set(["safety"])}
+        selection={new Set()}
+        onSelectionChange={() => {}}
+        onSignedOut={() => {}}
+      />,
+    );
+    // The problem (this run's setup names no material) takes the model's place, and the tool stays
+    // beside it with the field to type the limit in, so the choice can still be changed.
+    const tool = await screen.findByRole("region", { name: "Safety factor tool" });
+    expect(within(tool).getByLabelText("Typed limit")).toBeTruthy();
+    const problem = "Body 1 has no material in this run's setup.";
+    expect(within(tool).getByRole("alert").textContent).toBe(problem);
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([problem, problem]);
+  });
+
   it("marks the smallest and largest value of the quantity shown, and hides the marks on request", async () => {
     serve(results);
     const { rerender } = render(<ResultHarness quantity="vonMises" deformation="undeformed" />);

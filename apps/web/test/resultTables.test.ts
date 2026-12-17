@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   bodiesCsv,
   bodyRows,
+  centreShown,
   frequenciesCsv,
   modelTotal,
   statisticsCsv,
@@ -77,6 +78,13 @@ describe("the bodies' table", () => {
   it("has no total mass when a body has none", () => {
     const light = [...rows, { body: 3, name: "Plate", volume: 1e-6, mass: null, centre: null }];
     expect(modelTotal(light)).toEqual({ volume: 4e-6, mass: null, centre: null });
+  });
+
+  it("shows a centre's round-off as 0 and keeps every real offset", () => {
+    // The bonded assembly's base plate, 216,000 mm³, symmetric about x = 0 and z = 0.
+    expect(centreShown([9.986e-19, 0.0075, -1.572e-18], 2.16e-4)).toEqual([0, 0.0075, 0]);
+    // A micrometre off the plane of a 60 mm body is kept.
+    expect(centreShown([1e-6, -1e-6, 0], 2.16e-4)).toEqual([1e-6, -1e-6, 0]);
   });
 
   it("gives a volume in the cube of the length unit", () => {

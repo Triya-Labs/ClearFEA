@@ -1202,6 +1202,18 @@ fieldset.field {
   font-variant-numeric: tabular-nums;
 }
 
+/* The result summary and the bodies' mass (M21.11) share the frequency table's look, but their
+   rows are read, not clicked. */
+.summary-table tbody tr,
+.bodies-table tbody tr {
+  cursor: auto;
+}
+
+.summary-table tbody tr:hover,
+.bodies-table tbody tr:hover {
+  background: none;
+}
+
 /* Report panel (M7.1): the user's logo as uploaded, kept small. */
 .report-logo {
   display: block;

@@ -109,6 +109,18 @@ export function bodyRows(result: SolveResult, nameOf: (body: number) => string):
   }));
 }
 
+/** A coordinate of a centre of gravity smaller than this share of the body's size (the cube root
+ * of its volume) is round-off: CalculiX's sums of terms of both signs leave about 1e-16 m where a
+ * body is symmetric about a plane. */
+export const CENTRE_ROUND_OFF = 1e-9;
+
+/** A centre of gravity as the table shows it, round-off shown as 0. The CSV keeps the solver's
+ * values as stored. */
+export function centreShown(centre: readonly number[], volume: number): number[] {
+  const floor = CENTRE_ROUND_OFF * Math.cbrt(Math.abs(volume));
+  return centre.map((c) => (Math.abs(c) < floor ? 0 : c));
+}
+
 /** The whole model's volume, and its mass and centre of gravity (the bodies' centres weighted by
  * their masses) when every body has a mass; null when there is only one body. */
 export function modelTotal(rows: readonly BodyRow[]): Omit<BodyRow, "body" | "name"> | null {
