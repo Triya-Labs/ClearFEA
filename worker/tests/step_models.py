@@ -216,6 +216,21 @@ def _write(path: Path, build: str) -> Path:
             occ.rotate([(3, rib)], 0, 0, 0, 0, 0, 1, math.radians(30))
             occ.translate([(3, rib)], 40, 30, 0)
             occ.fuse([(3, plate)], [(3, rib)])
+        elif build == "block_over_plate_edge":
+            # A 100 x 100 x 20 mm plate and an 80 x 80 x 10 mm block on it, standing 40 mm past
+            # two of its edges (M20.54): they meet over 40 x 40 mm, a part of a face of each.
+            occ.addBox(0, 0, 0, 100, 100, 20)
+            occ.addBox(60, 60, 20, 80, 80, 10)
+        elif build == "cylinder_on_saddle":
+            # A round bar 20 mm in radius and 100 mm long along x, held over 60 degrees of its
+            # underside between x = 40 and 60 mm by a saddle (M20.54): the lines where they meet
+            # lie on the bar's side between its ends.
+            edge = math.radians(30)
+            occ.addCylinder(0, 0, 0, 100, 0, 0, 20)
+            width, top = 20 * math.sin(edge), -20 * math.cos(edge)
+            block = occ.addBox(40, -30, -width, 20, top + 30, 2 * width)
+            seat = occ.addCylinder(40, 0, 0, 20, 0, 0, 20)
+            occ.cut([(3, block)], [(3, seat)])
         else:
             raise ValueError(build)
         occ.synchronize()
@@ -352,3 +367,11 @@ def pin(path: Path, radius: float, length: float) -> Path:
 def torus(path: Path, radius: float, section: float) -> Path:
     """A torus about z of ``radius`` with a round section of ``section`` radius, in mm."""
     return _write(path, f"torus_{radius:g}_{section:g}")
+
+
+def block_over_plate_edge(path: Path) -> Path:
+    return _write(path, "block_over_plate_edge")
+
+
+def cylinder_on_saddle(path: Path) -> Path:
+    return _write(path, "cylinder_on_saddle")

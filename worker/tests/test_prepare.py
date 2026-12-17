@@ -782,12 +782,14 @@ def test_an_imprint_that_would_close_a_gap_fails_instead_of_moving_a_face(
     folder: Path, steps: dict[str, Path]
 ) -> None:
     """A tolerance larger than the gap between two bodies would move the block's face onto the
-    plate and change its volume: the step fails, and says why (ADR-221)."""
+    plate: the step fails, and says why (ADR-221). Since M20.54 (ADR-300) the step finds the gap
+    where the import does, by where the face the cut would share lies against the bodies as read,
+    not by the change of a body's volume, which the kernel's round-off on a curved body exceeds."""
     made = preparing.prepare_geometry(
         steps["block-over-gap"], folder / "gap", None, recipe(IMPRINT), preview=True
     )
     (step,) = made.result.steps
-    assert step.status == "failed" and "gap" in step.message and "volume" in step.message
+    assert step.status == "failed" and "gap" in step.message and "move their faces" in step.message
     narrow = {**IMPRINT, "tolerance": 0.01 * MM}
     made = preparing.prepare_geometry(
         steps["block-over-gap"], folder / "gap-narrow", None, recipe(narrow), preview=True
