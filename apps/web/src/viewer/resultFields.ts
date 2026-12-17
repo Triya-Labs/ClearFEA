@@ -493,7 +493,9 @@ const REFINE =
  * integration points by more than POINT_DIFFERENCE_LIMIT and, since M21.15 (ADR-315), whose
  * elements round the nodal peak disagree there by more than SPREAD_LIMIT (SPEC 11.1; M21.7,
  * ADR-303), as the Run panel words it; null for a run that does not warn or was solved before
- * M21.7. A run solved before M21.15 has no spread and keeps the words it had.
+ * M21.7. A run solved before M21.15 has no spread and keeps the words it had, as does a run whose
+ * peak lies on a hexahedron that is the only element through a wall the stress changes across
+ * (the worker's spans_a_wall): its elements cannot disagree through the wall.
  */
 export function pointWarning(result: Pick<SolveResult, "integrationPoints"> | null | undefined): string | null {
   const points = result?.integrationPoints;
@@ -517,7 +519,7 @@ export function pointAgreement(result: Pick<SolveResult, "integrationPoints"> | 
   if (points === undefined || points.warned || points.spread === undefined) return null;
   if (Math.abs(points.difference) <= POINT_DIFFERENCE_LIMIT || points.spread > SPREAD_LIMIT) return null;
   const side = points.difference > 0 ? "above" : "below";
-  return `The largest nodal von Mises stress is ${percent(Math.abs(points.difference))} ${side} the largest at the integration points, but the elements round the peak agree there to within ${percent(points.spread)}: the stress changes evenly through them, as in bending through a few elements, which they follow, and the points lie inside them. The nodal value is the better one.`;
+  return `The largest nodal von Mises stress is ${percent(Math.abs(points.difference))} ${side} the largest at the integration points, but the elements round the peak agree there to within ${percent(points.spread)}: the difference comes from how deep inside the elements the points lie, as in bending through a few elements, and the nodal value is the better of the two. Elements that agree do not show that the mesh is fine enough for the peak: where it matters, refine the mesh there and check that the peak holds.`;
 }
 
 /**

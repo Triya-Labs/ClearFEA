@@ -14,6 +14,11 @@ tests/fixtures/hex-peaks/ holds what CalculiX 2.21 (the worker image's) wrote fo
 - ``cantilever`` and ``cantilever-full``: a bar 40 x 10 x 10 mm of 4 x 2 x 1 elements, C3D20R
   and C3D20, fixed on its x = 0 end and loaded by 500 N down y on its x = 40 mm end. The fixed
   end stops the Poisson contraction, and the stress there is not one the elements reproduce.
+- ``tube-full``: a quarter of a tube of 40 and 120 mm radii, 10 mm long, one C3D20 through the
+  wall and six round it (ring_place: curved elements), frictionless on both cut faces and both
+  ends, 10 MPa inside (the second reading of M21.15). On curved elements CalculiX's C3D20
+  extrapolation is a least-squares fit of the element's own 20-term field to its 27 points, not
+  the triquadratic field through them, which misses its nodal stresses by 0.15 % of the peak.
 
 Each of these, the hex-mixed fixture (C3D20R and C3D10, test_results_hex.py) and the solve
 fixture (two C3D10) also holds results.spread's extrapolation to CalculiX's own: averaging the
@@ -22,6 +27,8 @@ elements' extrapolated tensors over each node gives the result file's nodal stre
 """
 
 import json
+import math
+from array import array
 from pathlib import Path
 
 import numpy as np
@@ -31,7 +38,7 @@ from clearfea_worker.deck import generate_deck
 from clearfea_worker.meshing.volume import VolumeMesh
 from clearfea_worker.results import read_results
 from clearfea_worker.results.dat import DatError
-from clearfea_worker.results.fields import read_fields, von_mises_field
+from clearfea_worker.results.fields import NodalFields, read_fields, von_mises_field
 from clearfea_worker.results.integration import PointExtremes, PointValue, read_point_extremes
 from clearfea_worker.results.spread import (
     HEX_CORNERS,
@@ -40,6 +47,7 @@ from clearfea_worker.results.spread import (
     extrapolation,
     peak_patch,
     peak_spread,
+    spans_a_wall,
     von_mises,
 )
 from clearfea_worker.results.summary import (
@@ -52,7 +60,7 @@ from clearfea_worker.results.summary import (
 from clearfea_worker.spec.simulation_schema import SimulationSpec
 
 from . import test_results_hex as hexes
-from .deck_meshes import hex_beside_tet_cube, hex_block, two_tets
+from .deck_meshes import hex_beside_tet_cube, hex_block, ring_place, two_tets
 from .test_deck import fixture_spec
 from .test_result_quantities import row, write_dat
 
@@ -66,6 +74,8 @@ DIGITS = 1e-4
 def peaks_mesh(name: str) -> VolumeMesh:
     if name == "bending":
         return hex_block((2, 2, 1), (0.02, 0.01, 0.01))
+    if name == "tube-full":
+        return hex_block((1, 6, 1), (1, 1, 1), ring_place(0.04, 0.12, math.pi / 2, 0.01))
     return hex_block((4, 2, 1), (0.04, 0.01, 0.01))
 
 
@@ -79,7 +89,7 @@ SOLVED = {
     "hex-mixed": (lambda: SimulationSpec.model_validate(hexes.spec()), hex_beside_tet_cube),
     **{
         name: (lambda name=name: peaks_spec(name), lambda name=name: peaks_mesh(name))
-        for name in ("bending", "cantilever", "cantilever-full")
+        for name in ("bending", "cantilever", "cantilever-full", "tube-full")
     },
 }
 
@@ -104,7 +114,7 @@ def blocks(mesh: VolumeMesh) -> list[tuple[int, int, int, np.ndarray]]:
 # --- The fixtures' decks ---
 
 
-@pytest.mark.parametrize("name", ["bending", "cantilever", "cantilever-full"])
+@pytest.mark.parametrize("name", ["bending", "cantilever", "cantilever-full", "tube-full"])
 def test_each_fixture_is_the_deck_this_code_writes(name: str) -> None:
     assert generate_deck(peaks_spec(name), peaks_mesh(name)) == (PEAKS / f"{name}.inp").read_text()
 
@@ -242,6 +252,81 @@ def test_no_stress_has_no_spread() -> None:
     assert peak_spread(mesh, np.zeros((mesh.node_count, 6)), 0, own, {1: 8}) == 0.0
 
 
+# --- One element through a wall (the second reading of M21.15) ---
+
+
+def bent_through_y(mesh: VolumeMesh) -> np.ndarray:
+    """σxx = 100 MPa · (2 y / 10 mm − 1) at every node: bending through the height."""
+    positions = np.asarray(mesh.positions).reshape(-1, 3)
+    stress = np.zeros((mesh.node_count, 6))
+    stress[:, 0] = 100e6 * (2 * positions[:, 1] / 0.01 - 1)
+    return stress
+
+
+def test_one_element_through_a_wall_the_stress_changes_across_spans_it() -> None:
+    # One element through the height: the elements holding the top's peak reach the bottom,
+    # where the stress is another, so none lies beside them through the height to disagree.
+    one = hex_block((2, 1, 1), (0.02, 0.01, 0.01))
+    stress = bent_through_y(one)
+    peak = int(np.argmax(von_mises(stress) + np.asarray(one.positions).reshape(-1, 3)[:, 1]))
+    assert spans_a_wall(one, stress, peak, SPREAD_LIMIT)
+    # Two through the height: the element beside it through the height can disagree.
+    two = hex_block((2, 2, 1), (0.02, 0.01, 0.01))
+    stress = bent_through_y(two)
+    peak = int(np.argmax(von_mises(stress) + np.asarray(two.positions).reshape(-1, 3)[:, 1]))
+    assert not spans_a_wall(two, stress, peak, SPREAD_LIMIT)
+    # One through where the stress does not change across it (here z, one element through the
+    # width, the stress the same at every z) is no blind spot.
+    assert not spans_a_wall(hex_block((2, 2, 1), (0.02, 0.01, 0.01)), stress, peak, SPREAD_LIMIT)
+    # Tetrahedra are not looked at.
+    tets = two_tets(order=2)
+    tet_stress = np.zeros((tets.node_count, 6))
+    tet_stress[:, 0] = np.arange(tets.node_count) * 1e6
+    assert not spans_a_wall(tets, tet_stress, tets.node_count - 1, SPREAD_LIMIT)
+
+
+def test_a_thick_tube_one_element_through_its_wall_warns() -> None:
+    # Every element round the bore is the same, so they agree there whatever their error
+    # through the wall (a spread of 0.9 %); the peak is 25 % below Lamé's 19.49 MPa. Only the
+    # 10 % line, as before M21.15, says so.
+    name = "tube-full"
+    spec, mesh = peaks_spec(name), peaks_mesh(name)
+    _, result = read_results(spec, mesh, PEAKS / f"{name}.frd", PEAKS / f"{name}.dat", "2.21")
+    points = result.integration_points
+    assert points is not None and result.von_mises is not None
+    assert result.von_mises.max.value == pytest.approx(14.545e6, rel=1e-3)
+    assert points.difference == pytest.approx(0.211, abs=1e-3)
+    assert points.spread is None and points.warned
+    fields = read_fields(PEAKS / f"{name}.frd", mesh.node_count)
+    stress = np.asarray(fields.stress).reshape(-1, 6)
+    peak = int(np.argmax(von_mises(stress)))
+    _, keep = peak_patch(mesh, peak)
+    sets = [f"B{tag}" for tag in mesh.bodies]
+    kept = read_point_extremes(PEAKS / f"{name}.dat", sets, mesh.element_count, keep).kept
+    assert kept is not None
+    blind = peak_spread(mesh, stress, peak, kept, points_per_element(spec, mesh))
+    assert blind < SPREAD_LIMIT
+
+
+def test_a_peak_on_one_element_through_a_wall_has_no_spread_and_warns_on_the_line() -> None:
+    # Whatever the elements' own stresses, a spread there would be blind through the wall: the
+    # run carries none, and the 10 % line alone decides, as before M21.15.
+    mesh = hex_block((2, 1, 1), (0.02, 0.01, 0.01))
+    stress = bent_through_y(mesh)
+    peak = int(np.argmax(von_mises(stress) + np.asarray(mesh.positions).reshape(-1, 3)[:, 1]))
+    _, keep = peak_patch(mesh, peak)
+    at = PointValue(value=1e6, element=0, point=1)
+    kept = {k: np.zeros((8, 6)) for k in np.flatnonzero(keep)}
+    extremes = PointExtremes(
+        von_mises=at, tresca=at, principal1=at, principal3=at, points=16, kept=kept
+    )
+    zeros = array("d", [0.0] * (3 * mesh.node_count))
+    fields = NodalFields(mesh.node_count, zeros, array("d", stress.ravel()), zeros + zeros)
+    spec = peaks_spec("bending")
+    assert spread_of(spec, mesh, fields, peak, extremes) is None
+    assert integration_points(mesh, extremes, 1.2e6, 0.0, None)["warned"] is True
+
+
 # --- The warning on CalculiX's results ---
 
 
@@ -272,10 +357,23 @@ def test_a_fixed_end_disagrees_and_warns(name: str, difference: float, spread: f
     spec, mesh = peaks_spec(name), peaks_mesh(name)
     _, result = read_results(spec, mesh, PEAKS / f"{name}.frd", PEAKS / f"{name}.dat", "2.21")
     points = result.integration_points
-    assert points is not None and points.spread is not None
+    assert points is not None
     assert points.difference == pytest.approx(difference, abs=1e-3)
-    assert points.spread == pytest.approx(spread, abs=1e-3)
     assert points.warned
+    # The bar is one element across its width, and at the fixed end the stress changes across
+    # it: the run carries no spread and warns on the 10 % line alone. The elements round the
+    # peak disagree anyway.
+    assert points.spread is None
+    fields = read_fields(PEAKS / f"{name}.frd", mesh.node_count)
+    stress = np.asarray(fields.stress).reshape(-1, 6)
+    peak = int(np.argmax(von_mises(stress)))
+    assert spans_a_wall(mesh, stress, peak, SPREAD_LIMIT)
+    _, keep = peak_patch(mesh, peak)
+    sets = [f"B{tag}" for tag in mesh.bodies]
+    kept = read_point_extremes(PEAKS / f"{name}.dat", sets, mesh.element_count, keep).kept
+    assert kept is not None
+    measured = peak_spread(mesh, stress, peak, kept, points_per_element(spec, mesh))
+    assert measured == pytest.approx(spread, abs=1e-3)
 
 
 def test_the_rule() -> None:

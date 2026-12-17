@@ -1354,7 +1354,9 @@ class _Builder:
                 "support on an edge or a point), not a stress to rely on."
             )
             if points.warned and spread is None:
-                # Solved before M21.15: the 10 % line alone, and its words.
+                # Solved before M21.15, or a hexahedron at the peak is the only element
+                # through a wall the stress changes across (results.spread.spans_a_wall): the
+                # 10 % line alone, and its words.
                 blocks.append(
                     Paragraph(
                         f"Warning: the two differ by more than {limit} %. The nodal value is "
@@ -1388,9 +1390,11 @@ class _Builder:
                 blocks.append(
                     Paragraph(
                         f"The two differ by more than {limit} %, but the elements round the peak "
-                        "agree there: the stress changes evenly through them, as in bending "
-                        "through a few elements, which they follow, and the points lie inside "
-                        "them. The nodal value is the better one."
+                        "agree there: the difference comes from how deep inside the elements the "
+                        "points lie, as in bending through a few elements, and the nodal value is "
+                        "the better of the two. Elements that agree do not show that the mesh is "
+                        "fine enough for the peak: where it matters, refine the mesh there and "
+                        "check that the peak holds."
                     )
                 )
         if r.stress_error is not None:
