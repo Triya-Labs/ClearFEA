@@ -103,9 +103,11 @@ export interface AdminAsking {
 /**
  * The condition under which an admin (?3) may set the account (?1) to be deleted: it is not theirs,
  * it is not deleted, no deletion is asked for yet, and should it be an admin's, another admin
- * stays who is not set to be deleted either, so that the server is never left without one (two
- * admins asking for each other's deletion at once: the second finds none). Unqualified names are the
- * outer `users` row's.
+ * stays who is not set to be deleted either, so that an admin's request never leaves the server
+ * without one (two admins asking for each other's deletion at once: the second finds none). The
+ * user's own request is not held to it (ADR-278 item 9): the last admin may still ask for their own
+ * deletion, and the first-admin rule (ADR-186) then makes the next. Unqualified names are the outer
+ * `users` row's.
  */
 const ADMIN_FIRST_ASKING = `id = ?1 AND id <> ?3 AND deleted_at IS NULL AND deletion_requested_at IS NULL
   AND (role <> 'admin' OR EXISTS (SELECT 1 FROM users other

@@ -240,6 +240,18 @@ function accountName(account: DeletionTarget): string {
   return account.email ?? `local test user ${account.id}`;
 }
 
+/**
+ * The admin's reason with the account's address, wherever it is typed in it in whatever case,
+ * written as the row holds it: the sweep takes the address out of the events about the account as
+ * the row holds it and in lower case (ADR-278 item 6), so "Pat.Person@Example.com" typed for a row
+ * holding "pat.person@example.com" would outlive the deletion.
+ */
+export function addressAsStored(reason: string, email: string | null): string {
+  if (email === null || email === "") return reason;
+  // A function, not a string, writes the address in: a "$" in it is then no pattern.
+  return reason.replace(new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), () => email);
+}
+
 /** The address an account signs in with, as the admin types it again; a local test user's login. */
 function signInName(account: DeletionTarget): string {
   return account.email ?? account.login;
@@ -306,7 +318,7 @@ admin.post("/users/:id/deletion", async (c) => {
     c.var.userId,
     `Set the account of ${accountName(account)} to be deleted after ${deletionTime(after)}, in the user's place.`,
     { action: "account_deletion", user: account.id, deleteAfter: after },
-    { reason },
+    { reason: addressAsStored(reason, account.email) },
   );
   const pending = await requestDeletion(c.env.DB, account.id, now, { adminId: c.var.userId, audit });
   if (pending === null) {
@@ -350,7 +362,7 @@ admin.delete("/users/:id/deletion", async (c) => {
     c.var.userId,
     `Cancelled the deletion of the account of ${accountName(account)}, which an admin had asked for.`,
     { action: "account_deletion_cancel", user: account.id },
-    { reason },
+    { reason: addressAsStored(reason, account.email) },
   );
   if (!(await cancelDeletion(c.env.DB, account.id, new Date().toISOString(), { adminId: c.var.userId, audit }))) {
     return c.json({ error: "Nothing was changed: the deletion changed while you cancelled it. Reload the Users tab and try again." }, 409);

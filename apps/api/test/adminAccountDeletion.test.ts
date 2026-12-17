@@ -368,6 +368,24 @@ describe("the daily sweep", () => {
     expect(await errorOf(await takeBack(alice, ned, { reason: "Too late?" }), 409)).toContain("cannot be asked for or taken back any more");
     expect(await errorOf(await ask(alice, ned, { confirm: "x", reason: "Again." }), 409)).toContain("cannot be asked for or taken back any more");
   });
+
+  it("takes the address out of the admin's reasons in whatever case the admin typed it", async () => {
+    // The sign-in library stores an address in lower case; the admin types it as the person wrote it.
+    const pat = await newUser("pat", "pat.person@example.test");
+    await adminView(await ask(alice, pat, { confirm: "pat.person@example.test", reason: "By letter from Pat.Person@Example.test." }));
+    await adminView(await takeBack(alice, pat, { reason: "PAT.PERSON@EXAMPLE.TEST wrote again: not yet." }));
+    await adminView(await ask(alice, pat, { confirm: "pat.person@example.test", reason: "Pat.Person@example.TEST wrote a third time." }));
+    const requestedAt = (await stateOf(pat.id)).deletion_requested_at ?? "";
+    await purgeDeletedAccounts(env.DB, env.FILES, new Date(Date.parse(requestedAt) + DELETION_GRACE_DAYS * DAY_MS + 1000));
+    const events = await deletionEvents(pat.id);
+    expect(events).toHaveLength(3);
+    for (const event of events) expect(JSON.stringify(event).toLowerCase()).not.toContain("pat.person@example.test");
+    expect(events.map((event) => event.detail.reason)).toEqual([
+      `By letter from ${DELETED_ADDRESS}.`,
+      `${DELETED_ADDRESS} wrote again: not yet.`,
+      `${DELETED_ADDRESS} wrote a third time.`,
+    ]);
+  });
 });
 
 describe("migration 0062", () => {

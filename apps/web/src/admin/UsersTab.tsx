@@ -380,7 +380,9 @@ export function UsersTab({ onSignedOut, selfId = null }: { onSignedOut: (notice?
                         <div className="admin-form-note">
                           <p className="sheet-note">
                             The account will only read for 30 days, then the daily sweep deletes it with every project
-                            and file, as if its user had asked. Its user can cancel it until then.
+                            and file, as if its user had asked. Its user can cancel it until then. In the reason, say how
+                            the request reached you and how you checked it, not the person's name or other addresses: the
+                            sweep takes only the account's address out of the event log.
                           </p>
                         </div>
                         <label className="field admin-deletion-confirm">
