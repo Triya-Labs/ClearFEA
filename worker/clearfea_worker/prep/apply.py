@@ -1099,7 +1099,7 @@ def scale(
     factor = float(step.factor)
     if factor == 1.0:
         raise StepFailed(
-            "A scale of 1 changes nothing; give the factor the model is to be scaled by."
+            "A scale of 1 changes nothing: enter the factor the model is to be scaled by."
         )
     if not 1.0 / SCALE_LIMIT <= factor <= SCALE_LIMIT:
         raise StepFailed(
