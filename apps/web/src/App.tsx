@@ -2942,10 +2942,14 @@ function Workbench({
 
   // A failed mesh job that arrives while its simulation is open saves what stopped it as a
   // selection at once (SPEC 4.5's auto-created saved selection); one read later is saved by Show.
+  // It is stored at once where the setup had no change of the user's waiting (M19.12b's draft):
+  // it is the job's, not the user's to save or discard, and Esc would drop it with the draft. With
+  // a change of theirs waiting, it waits with it and is stored when they store theirs.
   const stoppedSaved = useRef(new Set<string>());
   const poppedStops = pop.popped.filter((m) => m.target.kind === "job" && m.evidence !== undefined);
-  const latestStop = useRef({ poppedStops, stoppedMeshOf, spec, readOnly, edit });
-  latestStop.current = { poppedStops, stoppedMeshOf, spec, readOnly, edit };
+  const nothingUnsaved = simulation.save.kind === "saved";
+  const latestStop = useRef({ poppedStops, stoppedMeshOf, spec, readOnly, edit, nothingUnsaved, commitSetup });
+  latestStop.current = { poppedStops, stoppedMeshOf, spec, readOnly, edit, nothingUnsaved, commitSetup };
   const poppedKey = poppedStops.map((m) => m.id).join("|");
   useEffect(() => {
     void poppedKey;
@@ -2958,7 +2962,10 @@ function Workbench({
       const made = withStoppedSelection(next, message.evidence);
       if (made?.added) next = made.spec;
     }
-    if (next !== null && next !== now.spec) now.edit(next);
+    if (next !== null && next !== now.spec) {
+      now.edit(next);
+      if (now.nothingUnsaved) void now.commitSetup();
+    }
   }, [poppedKey]);
 
   // The preparation whose tags what the viewer draws carries (SPEC 3.8; M20.10b): the new one

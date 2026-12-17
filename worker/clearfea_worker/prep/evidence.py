@@ -150,6 +150,17 @@ def attach(failure: Exception, evidence: Evidence | None) -> Exception:
     return failure
 
 
+def safely(read: Callable[..., Evidence | None], *args: Any) -> Evidence | None:
+    """The evidence ``read(*args)`` finds, or None where reading it fails: the evidence is read
+    after the job has failed, from files and words that may be cut short, and a fault in reading
+    it must never take the place of the failure it is about, whose cause and words the job
+    reports whatever the evidence."""
+    try:
+        return read(*args)
+    except Exception:  # noqa: BLE001 - any fault here costs the evidence only, never the failure
+        return None
+
+
 @dataclass
 class Steps:
     """Watches a job's events for the last step it entered: the engine's crash-guarded stages
