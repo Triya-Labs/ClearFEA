@@ -122,15 +122,23 @@ export const FIRST_PROJECT_NAME = "My first project";
  * The oldest project outside the trash of the space the user acts in, created if it has none. The insert runs only
  * when no such project exists, in the same statement, so two first requests cannot make two
  * projects. Until the home page lets the user pick one (M14.3), new geometries go here.
+ *
+ * Nothing is made for an account set to be deleted, or whose deletion has begun (M24.14, ADR-302):
+ * it is held to reading, and the sweep would only remove what a read made. The insert reads the
+ * user's row in the same statement, so a read that passed the sign-in gate as the deletion was asked
+ * for, or as the sweep began it, makes nothing either. Null then, when the space has no project
+ * outside the trash; never for any other account.
  */
-export async function userProject(db: D1Database, userId: string): Promise<Project> {
+export async function userProject(db: D1Database, userId: string): Promise<Project | null> {
   const space = scope(userId, "write");
   await db
     .prepare(
       `INSERT INTO projects (id, owner_id, space_id, name)
-       SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM projects WHERE space_id = ? AND deleted_at IS NULL)`,
+       SELECT ?1, ?2, ?3, ?4
+        WHERE NOT EXISTS (SELECT 1 FROM projects WHERE space_id = ?3 AND deleted_at IS NULL)
+          AND EXISTS (SELECT 1 FROM users WHERE id = ?2 AND deletion_requested_at IS NULL AND deleted_at IS NULL)`,
     )
-    .bind(crypto.randomUUID(), userId, space, FIRST_PROJECT_NAME, space)
+    .bind(crypto.randomUUID(), userId, space, FIRST_PROJECT_NAME)
     .run();
   const row = await db
     .prepare(
@@ -139,8 +147,7 @@ export async function userProject(db: D1Database, userId: string): Promise<Proje
     )
     .bind(scope(userId, "read"))
     .first<ProjectRow>();
-  if (row === null) throw new Error("The project was not created.");
-  return toProject(row);
+  return row === null ? null : toProject(row);
 }
 
 /** One of the user's projects, in the trash or not; null if they own no project of that id. */
@@ -260,9 +267,13 @@ export function projectThumbnailKey(spaceId: string, projectId: string): string 
   return `${projectFolderKey(spaceId, projectId)}thumbnail-${crypto.randomUUID()}.png`;
 }
 
-/** Sets the default unit system of the user's project. The caller checks the id against units.json. */
-export async function setProjectUnitSystem(db: D1Database, userId: string, unitSystem: string): Promise<Project> {
+/**
+ * Sets the default unit system of the user's project. The caller checks the id against units.json.
+ * Null when the user has no project and none is made (`userProject`).
+ */
+export async function setProjectUnitSystem(db: D1Database, userId: string, unitSystem: string): Promise<Project | null> {
   const project = await userProject(db, userId);
+  if (project === null) return null;
   await db
     .prepare(
       `UPDATE projects SET default_unit_system = ?, updated_at = ${NOW}

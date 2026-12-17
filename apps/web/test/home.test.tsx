@@ -277,3 +277,42 @@ describe("the projects home", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Bracket is in the trash");
   });
 });
+
+describe("the line under the start page's title bar of an account set to be deleted (M24.14)", () => {
+  const asked = (requestedBy: "user" | "admin") => ({
+    "GET /api/session": { status: 200, body: { user: { ...alice, deletion: { deleteAfter: "2027-01-15T10:00:00.000Z", requestedBy } } } },
+  });
+
+  it("says when and that the user asked, and goes with them into a project's workbench", async () => {
+    const home = sample();
+    const housing = home.projects[1] as ProjectView;
+    serve({ ...asked("user"), "GET /api/projects": { status: 200, body: home }, ...workbench(housing) });
+    render(<App />);
+    const line = await screen.findByRole("status", { name: "Account set to be deleted" });
+    expect(line.textContent).toBe(
+      "Your account is set to be deleted after 2027-01-15 10:00 UTC, as you asked. You can read your work but not change it. To keep your account, cancel the deletion on your Profile page.",
+    );
+    expect(line.previousElementSibling?.matches("header.app-header")).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: /^Housing/ }));
+    fireEvent.click(details().getByRole("button", { name: "Open project" }));
+    expect(await screen.findByRole("navigation", { name: "Simulation tree" })).toBeTruthy();
+    const there = screen.getByRole("status", { name: "Account set to be deleted" });
+    expect(there.textContent).toContain("as you asked");
+    expect(there.nextElementSibling?.matches(".ribbon")).toBe(true);
+  });
+
+  it("says an admin of the server asked", async () => {
+    serve({ ...asked("admin"), "GET /api/projects": { status: 200, body: sample() } });
+    render(<App />);
+    expect((await screen.findByRole("status", { name: "Account set to be deleted" })).textContent).toMatch(
+      /^An admin of this server set your account to be deleted after 2027-01-15 10:00 UTC\. /,
+    );
+  });
+
+  it("is not there for an account that is not set to be deleted", async () => {
+    serve({ "GET /api/projects": { status: 200, body: sample() } });
+    render(<App />);
+    await shown();
+    expect(screen.queryByRole("status", { name: "Account set to be deleted" })).toBeNull();
+  });
+});

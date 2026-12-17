@@ -105,8 +105,11 @@ describe("the database", () => {
 
   beforeAll(async () => {
     await env.DB.batch(env.TEST_SEED.flatMap((file) => file.queries).map((sql) => env.DB.prepare(sql)));
-    alicesProject = (await userProject(env.DB, ALICE)).id;
-    bobsProject = (await userProject(env.DB, BOB)).id;
+    const alices = await userProject(env.DB, ALICE);
+    const bobs = await userProject(env.DB, BOB);
+    if (alices === null || bobs === null) throw new Error("A seeded user's project was not made.");
+    alicesProject = alices.id;
+    bobsProject = bobs.id;
     bobsFolder = crypto.randomUUID();
     await env.DB.prepare("INSERT INTO folders (id, owner_id, name) VALUES (?, ?, 'Pumps')").bind(bobsFolder, BOB).run();
     alicesGeometry = crypto.randomUUID();
@@ -164,18 +167,18 @@ describe("the data-access layer", () => {
 
   it("puts an upload into the given project and a simulation into its geometry's", async () => {
     const project = await userProject(env.DB, ALICE);
-    expect(project.name).toBe(FIRST_PROJECT_NAME);
+    expect(project?.name).toBe(FIRST_PROJECT_NAME);
     const id = crypto.randomUUID();
-    const { geometry } = await createGeometry(env.DB, ALICE, { id, projectId: project.id, name: "a.step", sizeBytes: 1, sha256: "0".repeat(64) });
-    expect(geometry.projectId).toBe(project.id);
+    const { geometry } = await createGeometry(env.DB, ALICE, { id, projectId: project?.id ?? "", name: "a.step", sizeBytes: 1, sha256: "0".repeat(64) });
+    expect(geometry.projectId).toBe(project?.id);
     await env.DB.prepare("UPDATE geometries SET status = 'ready' WHERE id = ?").bind(id).run();
     const simulation = await createSimulation(env.DB, ALICE, { id: crypto.randomUUID(), name: "S", spec: spec(id) });
-    expect(simulation?.projectId).toBe(project.id);
+    expect(simulation?.projectId).toBe(project?.id);
   });
 
   it("refuses an upload into another user's project", async () => {
     const bobs = await userProject(env.DB, BOB);
-    const upload = createGeometry(env.DB, ALICE, { id: crypto.randomUUID(), projectId: bobs.id, name: "a.step", sizeBytes: 1, sha256: "0".repeat(64) });
+    const upload = createGeometry(env.DB, ALICE, { id: crypto.randomUUID(), projectId: bobs?.id ?? "", name: "a.step", sizeBytes: 1, sha256: "0".repeat(64) });
     await expect(upload).rejects.toThrow(/must/);
   });
 
@@ -221,10 +224,10 @@ describe("the data-access layer", () => {
 
   it("makes a new first project when the user's only one is in the trash", async () => {
     const first = await userProject(env.DB, ALICE);
-    await env.DB.prepare("UPDATE projects SET deleted_at = 'now' WHERE id = ?").bind(first.id).run();
+    await env.DB.prepare("UPDATE projects SET deleted_at = 'now' WHERE id = ?").bind(first?.id).run();
     const again = await userProject(env.DB, ALICE);
-    expect(again.id).not.toBe(first.id);
-    expect(again.name).toBe(FIRST_PROJECT_NAME);
+    expect(again?.id).not.toBe(first?.id);
+    expect(again?.name).toBe(FIRST_PROJECT_NAME);
     expect(await userProject(env.DB, ALICE)).toEqual(again);
   });
 });

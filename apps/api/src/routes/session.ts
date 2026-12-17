@@ -10,6 +10,7 @@
 import { type SessionResponse, type SessionUser, type SignInOptions, validateLoginRequest } from "@clearfea/spec";
 import { type Context, Hono } from "hono";
 import { readBody } from "../body";
+import { pendingDeletion } from "../db/accounts";
 import { recordEvent } from "../db/events";
 import { findCredentials, getUser, makeFirstAdmin, type UserWithEmail } from "../db/users";
 import { seamOf } from "../seam";
@@ -52,9 +53,14 @@ export function passwordOffMessage(env: SessionEnv["Bindings"]): string {
 const DUMMY_HASH =
   "pbkdf2-sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
-/** The session view of an account that may have a session; a banned one is refused before this. */
+/**
+ * The session view of an account that may have a session; a banned one is refused before this. An
+ * account set to be deleted carries when and who asked (M24.14, ADR-302), which the workbench says
+ * under its title bar.
+ */
 function sessionUser(user: UserWithEmail, account: AccountStanding): SessionUser {
   if (account.standing === "banned") throw new Error("A banned account has no session to show.");
+  const deletion = pendingDeletion(user.deletionRequestedAt, user.deletionRequestedBy);
   return {
     id: user.id,
     login: user.login,
@@ -62,6 +68,7 @@ function sessionUser(user: UserWithEmail, account: AccountStanding): SessionUser
     admin: user.role === "admin",
     standing: account.standing,
     ...(account.message !== null && { standingMessage: account.message }),
+    ...(deletion !== null && { deletion: { deleteAfter: deletion.deleteAfter, requestedBy: deletion.requestedBy } }),
   };
 }
 
