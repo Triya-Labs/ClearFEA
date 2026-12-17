@@ -188,6 +188,71 @@ export function splitStep(choice: SplitChoice, topology: Pick<Topology, "bodies"
   return { kind: "split", body: target, point: [...choice.point] as Vector, normal: [...choice.normal] as Vector, keep: choice.keep };
 }
 
+// --- Split faces by a plane (SPEC 3.3 face split; M20.14, ADR-306) -------------------------------
+
+/** What Split by plane is given when it splits faces: the faces picked, the plane's point (metres) and normal. */
+export interface FaceSplitChoice {
+  faces: readonly number[];
+  point: readonly (number | null)[];
+  normal: readonly (number | null)[];
+}
+
+/**
+ * Why the face split cannot be queued, or null, said before a job is queued as the worker would
+ * refuse it: no face picked, a face the step cannot name, a face of two bodies or of a body that
+ * shares faces (ADR-306: an earlier share-topology step; splitting would divide the edges of what
+ * the bodies share), or a plane that does not pass through a face's box. A plane that crosses a
+ * curved face's box and still misses the face is refused by the worker, which cuts the face itself.
+ */
+export function faceSplitProblem(choice: FaceSplitChoice, topology: Pick<Topology, "bodies" | "faces">, label: (tag: number) => string): string | null {
+  if (!canPrepare(topology)) return NO_FINGERPRINTS;
+  if (choice.faces.length === 0) {
+    return "Select the faces to split in the viewer, for example the face a load acts on part of, then press Use the selected faces.";
+  }
+  const faces = topology.faces.filter((f) => choice.faces.includes(f.tag));
+  if (faces.length !== choice.faces.length || faces.some((f) => f.fingerprint === undefined)) return NO_FINGERPRINTS;
+  for (const face of faces) {
+    const owners = [...new Set(face.bodies)].sort((a, b) => a - b);
+    if (owners.length > 1) {
+      return `Face ${face.tag} is a face of ${owners.map(label).join(" and ")} (share topology, an earlier step): splitting it would divide what they share. Go back to the preparation before the share-topology step and put this step first.`;
+    }
+  }
+  const sharing = sharesFace(topology, [...new Set(faces.flatMap((f) => f.bodies))]);
+  if (sharing !== null) {
+    return `${label(sharing.body)} shares a face with ${label(sharing.other)} (share topology, an earlier step), and splitting its faces would divide the edges of what they share. Go back to the preparation before the share-topology step and put this step first.`;
+  }
+  if (!filled(choice.point)) return "Enter the plane's position: x, y and z.";
+  if (!filled(choice.normal)) return "Enter the plane's normal: x, y and z.";
+  if (unitNormal(choice.normal) === null) return "Enter a normal that is not zero, for example 1, 0, 0 for a plane at right angles to x.";
+  for (const face of faces) {
+    if (!planeCrosses(face.bbox, choice.point, choice.normal)) {
+      return `The plane does not cut Face ${face.tag} in two: move it so that it passes through the face, not along its edge or in its plane, or leave the face out.`;
+    }
+  }
+  return null;
+}
+
+/** The face split step of the choice, or null while faceSplitProblem has a problem with it. */
+export function faceSplitStep(choice: FaceSplitChoice, topology: Pick<Topology, "bodies" | "faces">): NewStep | null {
+  if (faceSplitProblem(choice, topology, String) !== null || !filled(choice.point) || !filled(choice.normal)) return null;
+  const targets = [...choice.faces]
+    .sort((a, b) => a - b)
+    .map((tag) => topology.faces.find((f) => f.tag === tag))
+    .map((face) => (face === undefined ? null : faceTarget(face)));
+  if (targets.some((t) => t === null)) return null;
+  return {
+    kind: "face_split",
+    faces: targets as [RecipeTarget, ...RecipeTarget[]],
+    point: [...choice.point] as Vector,
+    normal: [...choice.normal] as Vector,
+  };
+}
+
+/** The box of the faces, [xmin, ymin, zmin, xmax, ymax, zmax] in metres; null for none. */
+export function facesBox(topology: Pick<Topology, "faces">, tags: readonly number[]): number[] | null {
+  return bodyBox(topology, { faces: [...tags] });
+}
+
 /** Why the imprint cannot be queued, or null. `bodies` are the bodies chosen, none for every body; tolerance in metres. */
 export function imprintProblem(
   bodies: readonly number[],
@@ -653,4 +718,75 @@ export function recipeWithout(preparation: Pick<PreparationView, "recipe">, step
     return first === undefined ? [] : [{ ...step, bodies: [first, ...rest] }];
   });
   return { version: 1, steps };
+}
+
+// --- Scale (SPEC 3.3 Transform: scale, 3.1's Scale escape hatch; M20.14, ADR-306) ----------------
+
+/**
+ * The largest factor Scale takes, and its inverse the smallest: as far apart as a metre and a
+ * millimetre, the widest two lengths of the units table are apart (the worker's `SCALE_LIMIT`).
+ */
+export const SCALE_LIMIT = 1000;
+
+/**
+ * The factor that makes a model read in one unit the size it was drawn in another: a file read as
+ * millimetres that was drawn in inches is scaled by 25.4. From the units table, never a factor of
+ * its own.
+ */
+export function unitFactor(readIn: string, drawnIn: string, metresPer: (unit: string) => number): number {
+  return metresPer(drawnIn) / metresPer(readIn);
+}
+
+/** Why the scale cannot be queued, or null: a factor missing, not positive, 1, or out of range. */
+export function scaleProblem(factor: number | null, topology: Pick<Topology, "bodies">): string | null {
+  if (!canPrepare(topology)) return NO_FINGERPRINTS;
+  if (factor === null || !Number.isFinite(factor) || !(factor > 0)) {
+    return "Enter the factor, greater than 0: every length of the model is multiplied by it.";
+  }
+  if (factor === 1) return "A scale of 1 changes nothing: enter the factor the model is to be scaled by.";
+  if (factor > SCALE_LIMIT || factor < 1 / SCALE_LIMIT) {
+    return `A scale of ${factor} is out of range: the factor is between 1/${SCALE_LIMIT} and ${SCALE_LIMIT}, as far apart as a metre and a millimetre. Check the factor, or upload the file again in the right unit.`;
+  }
+  return null;
+}
+
+/** The scale step of the factor, or null while scaleProblem has a problem with it. */
+export function scaleStep(factor: number | null, topology: Pick<Topology, "bodies">): NewStep | null {
+  if (scaleProblem(factor, topology) !== null || factor === null) return null;
+  return { kind: "scale", factor };
+}
+
+/**
+ * What a setup gives in lengths or at positions, each as the user named it, in the setup's order
+ * (ADR-306 item 6). A scale between two preparations leaves every one with the numbers typed, so
+ * the mapping report of a preparation scaled against the simulation's names them (second read of
+ * M20.14: a remote point or a free surface typed on a model read in the wrong unit was run 10 to
+ * 170 times wrong after the scale, with every reference of the report matched).
+ */
+export function typedLengths(spec: SimulationSpec): string[] {
+  const out: string[] = [];
+  for (const support of spec.supports) {
+    if (support.type === "displacement") out.push(`${support.name}: its displacements`);
+  }
+  for (const load of spec.loads) {
+    if (load.type === "remote") out.push(`${load.name}: its point`);
+    else if (load.type === "hydrostatic") out.push(`${load.name}: its free surface`);
+    else if (load.type === "centrifugal") out.push(`${load.name}: the point on its axis`);
+    else if (load.type === "pressure_formula") out.push(`${load.name}: its formula in x, y and z`);
+  }
+  if (spec.temperatureField?.type === "formula") out.push("The temperatures by formula: the formula in x, y and z");
+  for (const system of spec.coordinateSystems ?? []) out.push(`${system.name}: its origin`);
+  for (const line of spec.classificationLines ?? []) out.push(`${line.name}: its two ends`);
+  for (const mesh of namedMeshes(spec)) {
+    if (mesh.size !== null && mesh.size !== undefined) out.push(`${mesh.name}: its element size`);
+    for (const local of mesh.local ?? []) out.push(`${local.name}: its size${local.scope === "vertices" ? " and its vertices' positions" : ""}`);
+    for (const region of mesh.regions ?? []) out.push(`${region.name}: its place and size`);
+  }
+  if (spec.bondDetection !== undefined) out.push("Bond detection: its tolerance");
+  return out;
+}
+
+/** The factor every earlier scale step of the preparation's recipe multiplies the model by, 1 for none. */
+export function scaledBy(preparation: Pick<PreparationView, "recipe">): number {
+  return stepsOf(preparation).reduce((factor, step) => (step.kind === "scale" ? factor * step.factor : factor), 1);
 }

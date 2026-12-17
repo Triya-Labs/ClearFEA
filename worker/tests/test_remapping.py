@@ -399,6 +399,117 @@ def test_faces_a_step_joined_are_left_to_the_merges() -> None:
     assert faces[5] == _matched(5, "merged", [1]) and faces[6] == _matched(6, "merged", [1])
 
 
+def scaled(item: dict[str, Any], factor: float) -> dict[str, Any]:
+    """``item`` of a hand topology scaled about the origin: lengths, areas and volumes."""
+    power, key = (3, "volume") if "volume" in item else (2, "area")
+    fp = item["fingerprint"]
+    out = {
+        **item,
+        key: item[key] * factor**power,
+        "fingerprint": {
+            **fp,
+            "centre": [c * factor for c in fp["centre"]],
+            "size": fp["size"] * factor**power,
+        },
+    }
+    if "bbox" in item:
+        out["bbox"] = [v * factor for v in item["bbox"]]
+    if "centroid" in item:
+        out["centroid"] = [c * factor for c in item["centroid"]]
+    if "radius" in item:
+        out["radius"] = item["radius"] * factor
+    return out
+
+
+def test_a_scaled_model_keeps_every_entity_by_the_scale_record() -> None:
+    # M20.14, ADR-306: a scale step's record is its factor; without it nothing is where it was.
+    before = topology([BLOCK], [STRIP, SIDE, WALL])
+    after = topology(
+        [scaled(BLOCK, 25.4)],
+        [scaled(STRIP, 25.4), scaled(SIDE, 25.4), scaled(WALL, 25.4)],
+        size=3.0 * 25.4,
+    )
+    plain = map_preparations(before, after, "p1")
+    assert all(r["status"] == "unmatched" for k in ("bodies", "faces") for r in plain[k])
+    record = {"step": "scale-1", "factor": 25.4}
+    mapping = map_preparations(before, {**after, "changes": [record]}, "p1")
+    assert all(
+        r == _matched(r["tag"], "tag", [r["tag"]]) for k in ("bodies", "faces") for r in mapping[k]
+    )
+    # Taken back, the scaled model's entities are scaled back.
+    back = map_preparations({**after, "changes": [record]}, before, "p2")
+    assert all(
+        r == _matched(r["tag"], "tag", [r["tag"]]) for k in ("bodies", "faces") for r in back[k]
+    )
+
+
+def test_a_scale_after_a_defeature_is_followed_in_order() -> None:
+    # The hole taken out, then the model doubled: back through both, the holed face is the strip.
+    before = topology([HOLED_BLOCK], [HOLED_STRIP, SIDE, WALL])
+    after = topology([scaled(BLOCK, 2.0)], [scaled(STRIP, 2.0), scaled(SIDE, 2.0)], size=6.0)
+    changes = [defeatured(), {"step": "scale-1", "factor": 2.0}]
+    faces = rows(map_preparations(before, {**after, "changes": changes}, "p1"), "faces")
+    assert faces[1] == _matched(1, "tag", [1]) and faces[2] == _matched(2, "tag", [2])
+    assert faces[3]["status"] == "unmatched"
+
+
+def scaled_topology(topology: dict[str, Any], factor: float, step: str) -> dict[str, Any]:
+    """A topology.json as a scale step by ``factor`` about the origin leaves it, with its record."""
+    power = {"bodies": 3, "faces": 2, "edges": 1}
+    measure = {"bodies": "volume", "faces": "area", "edges": "length"}
+
+    def one(row: dict[str, Any], kind: str) -> dict[str, Any]:
+        out = dict(row)
+        if row.get(measure[kind]) is not None:
+            out[measure[kind]] = row[measure[kind]] * factor ** power[kind]
+        for key in ("bbox", "centroid"):
+            if row.get(key) is not None:
+                out[key] = [v * factor for v in row[key]]
+        if row.get("radius") is not None:
+            out["radius"] = row["radius"] * factor
+        fp = row.get("fingerprint")
+        if fp is not None:
+            out["fingerprint"] = {
+                **fp,
+                "centre": [c * factor for c in fp["centre"]],
+                "size": fp["size"] * factor ** power[kind],
+            }
+        return out
+
+    return {
+        **topology,
+        "size": topology["size"] * factor,
+        "bbox": [v * factor for v in topology["bbox"]],
+        **{kind: [one(r, kind) for r in topology.get(kind) or []] for kind in power},
+        "changes": [*(topology.get("changes") or []), {"step": step, "factor": factor}],
+    }
+
+
+@pytest.mark.parametrize("factor", [0.001, 1 / 25.4, 25.4, 1000.0])
+def test_a_scale_before_a_split_changes_no_row_of_the_mapping(factor: float) -> None:
+    # Second read of M20.14: the matcher's tolerances are fractions of the diagonal, which was the
+    # larger of the two preparations' sizes; after a scale down that is the old model's, a
+    # thousand times the new one's, and the faces the split cut were left unmatched. Compared where
+    # the new preparation has its entities, the old size is followed through the scale record.
+    case = json.loads((FIXTURES / "remapping-plate.json").read_text())
+    split = scaled_topology(case["split"], factor, "scale-1")
+    assert map_preparations(case["import"], split, "import") == case["split-mapping"]
+    assert map_preparations(split, case["import"], "split") == case["merge-mapping"]
+
+
+@pytest.mark.parametrize("factor", [0.001, 1 / 25.4, 25.4, 1000.0])
+def test_a_defeature_record_is_followed_across_a_scale_either_way(factor: float) -> None:
+    # The defeature's own record is at the size of the model it changed, a thousand times the
+    # scaled one's or a thousandth of it: followed back (the defeatured block onto the import
+    # scaled) and forward (the import onto the defeatured block scaled), every row is the
+    # unscaled fixture's.
+    case = json.loads((FIXTURES / "remapping-defeature.json").read_text())
+    imported = scaled_topology(case["import"], factor, "scale-1")
+    assert map_preparations(case["prepared"], imported, "prepared") == case["back"]
+    prepared = scaled_topology(case["prepared"], factor, "scale-2")
+    assert map_preparations(case["import"], prepared, "import") == case["forward"]
+
+
 def _matched(tag: int, by: str, tags: list[int]) -> dict[str, Any]:
     return {"tag": tag, "status": "matched", "by": by, "tags": tags, "candidates": []}
 
@@ -597,18 +708,34 @@ def holed_block(o: Any) -> None:
     o.cut([(3, block)], [(3, hole)])
 
 
-CHANGED_CASES = ("defeature", "merge-faces")
+CHANGED_CASES = ("defeature", "merge-faces", "face-split", "scale")
+
+
+def _top_split(imported: dict[str, Any]) -> dict[str, Any]:
+    """The plate's top (z = 10 mm) split along x = 50 mm, a patch for a load (M20.14)."""
+    [top] = [f for f in imported["faces"] if abs(f["centroid"][2] - 0.01) < 1e-9]
+    fp = top["fingerprint"]
+    return {
+        "id": "face-split-1",
+        "kind": "face_split",
+        "faces": [
+            {"tag": top["tag"], "fingerprint": {k: fp[k] for k in ("centre", "size", "type")}}
+        ],
+        "point": [0.05, 0.0, 0.0],
+        "normal": [1.0, 0.0, 0.0],
+    }
 
 
 @pytest.fixture(scope="module")
 def changed_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, Any]]:
-    """The holed block with its hole defeatured, and the corpus's block with three strip faces
-    merged: name -> the import's topology, the preparation's, and the mapping each way."""
-    from tests.test_prepare import _write
+    """The holed block with its hole defeatured, the corpus's block with three strip faces
+    merged, the plate with its top split for a load, and two bonded blocks scaled by 2
+    (M20.14): name -> the import's topology, the preparation's, and the mapping each way."""
+    from tests.test_prepare import _write, plate, two_blocks
 
     folder = tmp_path_factory.mktemp("changed")
     corpus = Path(__file__).resolve().parents[2] / "verification" / "corpus"
-    models = {
+    models: dict[str, tuple[Path, Any]] = {
         "defeature": (
             _write(folder / "holed.step", holed_block),
             {
@@ -624,13 +751,19 @@ def changed_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[st
             corpus / "G" / "G03_block_strip_faces.step",
             {"id": "merge-faces-1", "kind": "merge_faces", "maxWidth": 5e-6},
         ),
+        "face-split": (_write(folder / "plate.step", plate), _top_split),
+        "scale": (
+            _write(folder / "two-blocks.step", two_blocks),
+            {"id": "scale-1", "kind": "scale", "factor": 2.0},
+        ),
     }
     found: dict[str, dict[str, Any]] = {}
     for name, (step, data) in models.items():
         importing.import_geometry(step, folder / name / "import", None)
         imported = json.loads((folder / name / "import" / "topology.json").read_text())
+        made = data(imported) if callable(data) else data
         preparing.prepare_geometry(
-            step, folder / name / "prepared", None, {"version": 1, "steps": [data]}, preview=False
+            step, folder / name / "prepared", None, {"version": 1, "steps": [made]}, preview=False
         )
         prepared = json.loads((folder / name / "prepared" / "topology.json").read_text())
         found[name] = {
@@ -703,6 +836,49 @@ def test_merged_strips_go_and_the_faces_beside_them_stay(
     # Virtual topology records no changes: the faces beside the strips moved by microns.
     assert "changes" not in case["prepared"]
     assert all(r["status"] == "matched" for k in ("bodies", "faces", "edges") for r in back[k])
+
+
+def test_a_split_face_is_matched_by_its_two_pieces_and_joined_again_when_taken_back(
+    changed_cases: dict[str, dict[str, Any]],
+) -> None:
+    case = changed_cases["face-split"]
+    forward, back = case["forward"], case["back"]
+    [top] = [f for f in case["import"]["faces"] if abs(f["centroid"][2] - 0.01) < 1e-9]
+    pieces = sorted(
+        f["tag"] for f in case["prepared"]["faces"] if abs(f["centroid"][2] - 0.01) < 1e-9
+    )
+    # The top is matched by its two pieces; every other face, and the body, as it was.
+    assert rows(forward, "faces")[top["tag"]] == {
+        "tag": top["tag"],
+        "status": "matched",
+        "by": "pieces",
+        "tags": pieces,
+        "candidates": [],
+    }
+    assert all(r["status"] == "matched" for k in ("bodies", "faces", "edges") for r in forward[k])
+    assert [r["by"] for r in forward["bodies"]] == ["tag"]
+    # Taken back, both pieces are the top again.
+    for piece in pieces:
+        assert rows(back, "faces")[piece]["by"] == "merged"
+        assert rows(back, "faces")[piece]["tags"] == [top["tag"]]
+    assert "changes" not in case["prepared"]
+
+
+def test_a_model_scaled_by_two_keeps_every_assignment_by_its_tag_both_ways(
+    changed_cases: dict[str, dict[str, Any]],
+) -> None:
+    # SPEC 19.5's scale case (M20.14): every length doubled, so no entity is where it was; the
+    # record of the factor has the matcher find every body, face and edge by its tag, and the
+    # mapping report lists every assignment as matched.
+    case = changed_cases["scale"]
+    imported, prepared = case["import"], case["prepared"]
+    assert prepared["changes"] == [{"step": "scale-1", "factor": 2.0}]
+    assert prepared["size"] == pytest.approx(2 * imported["size"], rel=1e-12)
+    for mapping in (case["forward"], case["back"]):
+        for kind in ("bodies", "faces", "edges"):
+            assert len(mapping[kind]) == len(imported[kind])
+            assert all(r["status"] == "matched" and r["by"] == "tag" for r in mapping[kind])
+            assert all(r["tags"] == [r["tag"]] for r in mapping[kind])
 
 
 # ---- second read of M20.3d: a look-alike is never taken for an entity --------------------------

@@ -48,6 +48,7 @@ from ..spec.geometry_schema import (
     HealingOptions,
     ImportImprint,
     Kernel,
+    ScaleChange,
     StepChanges,
     Topology,
     TopologyNamedSelection,
@@ -437,11 +438,14 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 {"tolerance": bond_tolerance(topo.size), **imprint}
             )
         topo.bonds = detect_bonds(gmsh, topo.faces, ordered, topo.bond_tolerance)
-        # What a preparation's defeature steps changed (M20.10i): the matcher between
-        # preparations follows it.
+        # What a preparation's defeature and scale steps changed (M20.10i, M20.14): the matcher
+        # between preparations follows it. A scale's record is its factor alone.
         changes = (prepared or {}).get("changes")
         if changes:
-            topo.changes = [StepChanges.model_validate(c) for c in changes]
+            topo.changes = [
+                ScaleChange.model_validate(c) if "factor" in c else StepChanges.model_validate(c)
+                for c in changes
+            ]
     finally:
         gmsh.finalize()
 
