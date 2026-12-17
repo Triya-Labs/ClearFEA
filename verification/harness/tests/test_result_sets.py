@@ -169,6 +169,35 @@ def test_same_results_measure_every_field_and_reaction_against_the_other_sets_la
     assert not row.ok and "displacement inf" in row.computed
 
 
+def test_a_combination_of_zero_factors_is_balanced_and_compared_without_dividing_by_zero() -> None:
+    s = read_surface((FIXTURES / "display-two-faces.bin").read_bytes())
+    spec = {
+        **SPEC,
+        "combinations": [
+            {
+                "id": "z",
+                "name": "Nothing",
+                "terms": [{"loadCase": "a", "factor": 0}, {"loadCase": "b", "factor": 0}],
+            },
+        ],
+    }
+    # No load, no reaction and the balance check's scales 0: nothing is out of balance.
+    nothing = result([0, 0, 0], [0, 0, 0], scale=0.0)
+    zero = {"set": 3, "kind": "combination", "id": "z", "name": "Nothing", "result": nothing}
+    outcome = Outcome(load_case(CASES / "V-55-load-case-combinations"))
+    balance_rows(outcome, spec, s, {"result": nothing}, None, zero)
+    assert all(row.ok for row in outcome.rows) and len(outcome.rows) == 2
+    sets = {
+        "z": {"kind": "combination", "name": "Nothing", "result": nothing},
+        "y": {"kind": "combination", "name": "Also nothing", "result": nothing},
+    }
+    still = {"displacement": [(0.0, 0.0, 0.0)], "vonMises": [(0.0,)]}
+    row = same_results_row(
+        {"set": "z", "as": "y", "tolerance": 1e-4}, sets, {"z": still, "y": still}
+    )
+    assert row.ok and "reaction force 0.0e+00" in row.computed
+
+
 def test_set_labels_are_the_run_panels() -> None:
     assert set_label({"kind": "loadCase", "name": "Wind"}) == 'load case "Wind"'
     assert set_label({"kind": "combination", "name": "Ultimate"}) == 'combination "Ultimate"'

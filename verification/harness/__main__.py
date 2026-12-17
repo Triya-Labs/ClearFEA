@@ -198,7 +198,8 @@ def balance_rows(
     if check is None:
         raise CaseError("The run's result has no balance check.")
     miss, size = balance(load, gross, forces, check["forceScale"])
-    imbalance = miss / size
+    # A set with no load and no reaction (a combination of zero factors) is balanced.
+    imbalance = miss / size if size > 0 else (0.0 if miss == 0 else math.inf)
     outcome.rows.append(
         Row(
             f"Reactions balance the applied load{label}",
@@ -364,8 +365,9 @@ def same_results_row(
         assert r["supportId"] == s["supportId"]
         force = max(force, max(abs(x - y) for x, y in zip(r["force"], s["force"], strict=True)))
         moment = max(moment, max(abs(x - y) for x, y in zip(r["moment"], s["moment"], strict=True)))
-    gaps["reaction force"] = force / check["forceScale"]
-    gaps["reaction moment"] = moment / check["momentScale"]
+    # Scales of 0 belong to a set with no load and no reaction (a combination of zero factors).
+    gaps["reaction force"] = force / check["forceScale"] if check["forceScale"] > 0 else force
+    gaps["reaction moment"] = moment / check["momentScale"] if check["momentScale"] > 0 else moment
     worst = max(gaps, key=gaps.__getitem__)
     return Row(
         f"{set_label(a)[0].upper()}{set_label(a)[1:]} holds the results of {set_label(b)}",
