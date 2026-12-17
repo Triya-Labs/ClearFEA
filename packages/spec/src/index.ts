@@ -70,6 +70,7 @@ export {
   simulationSpecProblems,
   solvesStress,
   solvesTemperature,
+  staticTemperatures,
   temperaturesByFormula,
   loadsTaken,
   knowsTemperatures,

@@ -69,3 +69,41 @@ checks:
     face: top
     reference: { value: 760.5, unit: µε }
     tolerance: { coarse: 0.001, full: 0.001 }
+# Tresca, maximum shear, equivalent strain and the thermal and mechanical strain (M21.7,
+# ADR-303): the static step has a temperature change, so the run keeps the mechanical strain
+# beside the total, and the thermal strain is the difference (reference.md).
+  - name: Tresca stress is E alpha dT
+    quantity: tresca
+    face: side
+    reference: { value: 116.969557, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Maximum shear stress is E alpha dT / 2
+    quantity: maxShear
+    face: side
+    reference: { value: 58.4847785, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Equivalent strain is 2/3 (1 + nu) alpha dT
+    quantity: equivalentStrain
+    face: side
+    reference: { value: 507, unit: µε }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Thermal strain along the bar is alpha dT
+    quantity: thermalStrain.xx
+    face: side
+    reference: { value: 585, unit: µε }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Thermal strain through the thickness is alpha dT
+    quantity: thermalStrain.zz
+    face: top
+    reference: { value: 585, unit: µε }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Mechanical strain along the bar is −alpha dT
+    quantity: mechanicalStrain.xx
+    face: side
+    reference: { value: -585, unit: µε }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Mechanical strain across the width is nu alpha dT
+    quantity: mechanicalStrain.yy
+    face: side
+    reference: { value: 175.5, unit: µε }
+    tolerance: { coarse: 0.001, full: 0.001 }

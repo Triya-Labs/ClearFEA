@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Nodal displacement, stress and strain from the solver output, and the derived von Mises
 and principal stresses; nodal temperatures and heat flux of a steady-state thermal run (M5.1,
-M5.3), and both of a thermal stress run (M5.4).
+M5.3), and both of a thermal stress run (M5.4). Since M21.7 (ADR-303) also CalculiX's error
+estimate, the mechanical strain of a step with temperatures, and the quantities derived from
+them: Tresca stress (stress intensity), maximum shear stress, equivalent strain and thermal
+strain.
 
 Physics-critical (ADR-030, ADR-050). CalculiX writes stresses and strains extrapolated from the
 integration points to the nodes and averaged over the elements that share a node; von Mises
@@ -10,6 +13,22 @@ total strain (``E``: elastic plus thermal), with tensor shear components (half t
 shear strain). The heat flux is CalculiX's too (``HFL``: the vector q = -k grad T, W/m², from
 the integration points to the nodes and averaged in the same way). Everything is SI: metres,
 pascals, m/m, kelvin and W/m².
+
+The error estimate is CalculiX's ``ERR`` (its gradient error estimator, ccx 2.21 manual "Error
+estimators", ``errorestimator.f``), which it writes as ``STR(%)``: an estimate of the error of the
+stress at a node, in percent, kept here as a fraction. For each element CalculiX takes the
+principal stress largest in size (σ1, or σ3 where that is the larger in size) at each
+integration point and the largest difference between them over the largest of them in size; a
+corner node takes the largest of its elements', and turns it into a stress error by an empirical
+relationship of the element type's (a 10-node tetrahedron's is 0.3 times it; a 20-node
+hexahedron's is piecewise linear); a mid-side node takes the mean of its two corners'. The manual
+says it is not an error estimator in a strict sense: it is large wherever the stress changes
+across an element, even evenly, as in bending, where the element follows the change exactly,
+and wherever the stress is small or changes sign (near a neutral axis), whatever the mesh. An
+element with one integration point (a 4-node tetrahedron) has none to compare, so its estimate
+is 0. The mechanical strain is CalculiX's ``ME``, the total strain less the thermal
+strain; the thermal strain is the total less the mechanical, so the two add up to the total
+exactly as CalculiX wrote them.
 """
 
 import math
@@ -24,6 +43,10 @@ DISPLACEMENT = ("D1", "D2", "D3")
 STRESS = ("SXX", "SYY", "SZZ", "SXY", "SYZ", "SZX")
 #: The same order for the total strain.
 STRAIN = ("EXX", "EYY", "EZZ", "EXY", "EYZ", "EZX")
+#: The same order for the mechanical strain (M21.7).
+MECHANICAL_STRAIN = ("MEXX", "MEYY", "MEZZ", "MEXY", "MEYZ", "MEZX")
+#: CalculiX's error estimate, in percent (M21.7).
+STRESS_ERROR = ("STR(%)",)
 #: The heat flux vector's x, y and z components.
 HEAT_FLUX = ("F1", "F2", "F3")
 
@@ -46,7 +69,9 @@ class NodalFields:
     ``strain[6 n + i]`` (m/m, in STRAIN order, tensor shear components) of node n, and since
     M3.5 ``safety_factor[n]``, its safety factor against yield (results.safety), when every
     material of the setup has a yield strength. A thermal stress run (M5.4) also has the
-    temperatures and heat fluxes its thermal step solved, ``thermal``."""
+    temperatures and heat fluxes its thermal step solved, ``thermal``. Since M21.7
+    ``stress_error[n]``, CalculiX's error estimate at node n as a fraction, and, where the
+    static step has temperatures, ``mechanical_strain[6 n + i]`` (m/m, in STRAIN order)."""
 
     node_count: int
     displacement: array
@@ -54,6 +79,8 @@ class NodalFields:
     strain: array
     safety_factor: array | None = None
     thermal: ThermalFields | None = None
+    stress_error: array | None = None
+    mechanical_strain: array | None = None
 
 
 def read_thermal_fields(frd: Path, node_count: int) -> ThermalFields:
@@ -130,16 +157,29 @@ def _ordered(block: NodalBlock, names: tuple[str, ...]) -> array:
     return array("d", (src[n * width + i] for n in range(len(src) // width) for i in index))
 
 
-def read_fields(frd: Path, node_count: int) -> NodalFields:
-    """Displacement, stress and total strain of every node from the ``.frd`` file."""
-    blocks = read_nodal_blocks(frd, node_count, {"DISP", "STRESS", "TOSTRAIN"})
+def read_fields(frd: Path, node_count: int, *, temperatures: bool = False) -> NodalFields:
+    """Displacement, stress, total strain and the error estimate of every node from the
+    ``.frd`` file, and the mechanical strain where the step had ``temperatures`` (M21.7)."""
+    names = {"DISP", "STRESS", "TOSTRAIN", "ERROR"} | ({"MESTRAIN"} if temperatures else set())
+    blocks = read_nodal_blocks(frd, node_count, names)
+    percent = _ordered(blocks["ERROR"], STRESS_ERROR)
     fields = NodalFields(
         node_count,
         _ordered(blocks["DISP"], DISPLACEMENT),
         _ordered(blocks["STRESS"], STRESS),
         _ordered(blocks["TOSTRAIN"], STRAIN),
+        stress_error=array("d", (v / 100.0 for v in percent)),
+        mechanical_strain=(
+            _ordered(blocks["MESTRAIN"], MECHANICAL_STRAIN) if temperatures else None
+        ),
     )
-    values = (*fields.displacement, *fields.stress, *fields.strain)
+    values = (
+        *fields.displacement,
+        *fields.stress,
+        *fields.strain,
+        *percent,
+        *(fields.mechanical_strain or ()),
+    )
     if not all(math.isfinite(v) for v in values):
         raise FrdError("The result file holds values that are not finite numbers.")
     return fields
@@ -180,3 +220,55 @@ def principal_field(fields: NodalFields) -> array:
         "d",
         (v for n in range(fields.node_count) for v in principal_stresses(*s[6 * n : 6 * n + 6])),
     )
+
+
+def tresca(sigma1: float, sigma3: float) -> float:
+    """Tresca equivalent stress, the stress intensity: the largest principal stress less the
+    smallest (M21.7). Twice the largest shear stress."""
+    return sigma1 - sigma3
+
+
+def tresca_field(principal: array) -> array:
+    """``out[n]``: the Tresca stress of node n from its principal stresses (``principal_field``),
+    in pascals."""
+    return array("d", (principal[3 * n] - principal[3 * n + 2] for n in range(len(principal) // 3)))
+
+
+def max_shear_field(principal: array) -> array:
+    """``out[n]``: the largest shear stress at node n, half its Tresca stress, in pascals."""
+    return array(
+        "d",
+        ((principal[3 * n] - principal[3 * n + 2]) / 2.0 for n in range(len(principal) // 3)),
+    )
+
+
+def equivalent_strain(
+    exx: float, eyy: float, ezz: float, exy: float, eyz: float, ezx: float
+) -> float:
+    """Von Mises equivalent strain of a strain tensor given by its six components (tensor shear
+    components, half of γ): sqrt(2/3 e':e'), e' the deviatoric strain (M21.7, ADR-303).
+
+    The effective Poisson's ratio is 0.5, as for plastic strain: the strain's change of volume
+    (the thermal strain's, among others) does not count, and for an isotropic elastic material
+    it is the von Mises stress over 3 G, 2 (1 + ν) / 3 times the von Mises stress over E.
+    """
+    mean = (exx + eyy + ezz) / 3.0
+    dx, dy, dz = exx - mean, eyy - mean, ezz - mean
+    squared = dx * dx + dy * dy + dz * dz + 2.0 * (exy * exy + eyz * eyz + ezx * ezx)
+    return math.sqrt(2.0 / 3.0 * squared)
+
+
+def equivalent_strain_field(strain: array) -> array:
+    """``out[n]``: the equivalent strain of node n from a strain field in STRAIN order."""
+    return array(
+        "d", (equivalent_strain(*strain[6 * n : 6 * n + 6]) for n in range(len(strain) // 6))
+    )
+
+
+def thermal_strain_field(fields: NodalFields) -> array:
+    """``out[6 n + i]``: the thermal strain of node n, its total strain less its mechanical
+    strain, in STRAIN order (M21.7). Only for a step with temperatures."""
+    mechanical = fields.mechanical_strain
+    assert mechanical is not None, "only a step with temperatures has a mechanical strain"
+    total = fields.strain
+    return array("d", (total[k] - mechanical[k] for k in range(len(total))))

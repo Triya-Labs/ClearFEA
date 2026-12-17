@@ -103,6 +103,14 @@ describe("result view helpers", () => {
       safetyFactor: 1,
       temperature: 1,
       heatFlux: 3,
+      // Since M21.7 (ADR-303): the Tresca and maximum shear stress, the equivalent strain, the
+      // error estimate, and a static step with temperatures' mechanical and thermal strain.
+      tresca: 1,
+      maxShear: 1,
+      equivalentStrain: 1,
+      stressError: 1,
+      mechanicalStrain: 6,
+      thermalStrain: 6,
       // A modal run's mode<N> fields, read as modeShape through modeResults (M6.2).
       modeShape: 3,
     };
@@ -188,6 +196,9 @@ describe("min/max and probe helpers (M3.3)", () => {
 describe("quantities of a run (M5.1)", () => {
   const spec = emptySimulationSpec("g1", { bodies: [{ tag: 1 }], faces: [{ tag: 1 }] });
   const staticRun = { spec, result: null };
+  // The quantities M21.7 added (ADR-303), which a run solved before it has no fields for.
+  const sinceM217 = (q: string) =>
+    ["tresca", "maxShear", "equivalentStrain", "stressError"].includes(q) || /^(mechanical|thermal)Strain/.test(q);
   const thermalRun = { spec: { ...spec, analysis: "steady_thermal" as const }, result: null };
 
   it("offers a thermal run its temperature and heat flux, and a static run everything else", () => {
@@ -205,7 +216,8 @@ describe("quantities of a run (M5.1)", () => {
     const run = { spec: { ...spec, analysis: "thermal_stress" as const }, result: null };
     expect(isThermalRun(run)).toBe(false);
     expect(isThermalStressRun(run)).toBe(true);
-    expect(runQuantities(run)).toEqual(Object.keys(QUANTITIES).filter((q) => q !== "modeShape"));
+    // Solved before M21.7 (no Tresca stress in its summary): none of the quantities it added.
+    expect(runQuantities(run)).toEqual(Object.keys(QUANTITIES).filter((q) => q !== "modeShape" && !sinceM217(q)));
     const choice = { quantity: "temperature" as const, deformation: "auto" as const, mode: 1 };
     expect(runChoice(run, choice)).toBe(choice);
     expect(runChoice(run, { quantity: "vonMises", deformation: "true", mode: 1 })).toEqual({
@@ -220,7 +232,7 @@ describe("quantities of a run (M5.1)", () => {
     const run = { spec: { ...spec, analysis: "thermal_stress" as const, temperatureField: field }, result: null };
     expect(isThermalStressRun(run)).toBe(true);
     expect(runQuantities(run)).toEqual(
-      Object.keys(QUANTITIES).filter((q) => q !== "modeShape" && !q.startsWith("heatFlux")),
+      Object.keys(QUANTITIES).filter((q) => q !== "modeShape" && !q.startsWith("heatFlux") && !sinceM217(q)),
     );
     expect(runQuantities(run)).toContain("temperature");
     expect(runChoice(run, { quantity: "heatFluxX", deformation: "auto", mode: 1 }).quantity).toBe("vonMises");

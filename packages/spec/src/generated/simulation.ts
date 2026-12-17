@@ -281,6 +281,13 @@ export type XYZ1 = [number, number, number];
  */
 export type XYZ2 = [number, number, number];
 /**
+ * x, y and z components.
+ *
+ * @minItems 3
+ * @maxItems 3
+ */
+export type XYZ3 = [number, number, number];
+/**
  * solving while the solve job is queued or running; succeeded, failed, cancelled (by its owner, M8.2) or stopped (at its stop limit, M8.3) once it ends.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -2279,6 +2286,128 @@ export interface NodeValue {
   position: XYZ;
 }
 /**
+ * A stress at one integration point and where it is (M21.7, ADR-303). SI units; position in metres.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "PointValue".
+ */
+export interface PointValue {
+  value: number;
+  /**
+   * Index of the element in mesh.bin, from 0: the deck's element number less one.
+   */
+  element: number;
+  /**
+   * CalculiX's number of the integration point in its element, from 1.
+   */
+  point: number;
+  /**
+   * The tag of the element's body.
+   */
+  body: number;
+  position: XYZ1;
+}
+/**
+ * The largest stresses at the integration points, where CalculiX computes them, beside its nodal values, which it extrapolates from them and averages over the elements of each node (SPEC 11.1; M21.7, ADR-303). In pascals.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "IntegrationPoints".
+ */
+export interface IntegrationPoints {
+  /**
+   * The integration points of the mesh.
+   */
+  points: number;
+  vonMises: PointValue1;
+  tresca: PointValue2;
+  principal1: PointValue3;
+  principal3: PointValue4;
+  /**
+   * The largest nodal von Mises stress less the largest at the integration points, over the latter: 0.08 is 8 % higher at the nodes.
+   */
+  difference: number;
+  /**
+   * True when difference is more than 0.10 either way (SPEC 11.1) and the largest von Mises stress at the points is more than round-off (1e-9 of the stiffest material's Young's modulus times the largest strain component), so that the run warns that the peak needs a finer mesh where it is before it is relied on.
+   */
+  warned: boolean;
+}
+/**
+ * Largest von Mises stress.
+ */
+export interface PointValue1 {
+  value: number;
+  /**
+   * Index of the element in mesh.bin, from 0: the deck's element number less one.
+   */
+  element: number;
+  /**
+   * CalculiX's number of the integration point in its element, from 1.
+   */
+  point: number;
+  /**
+   * The tag of the element's body.
+   */
+  body: number;
+  position: XYZ1;
+}
+/**
+ * Largest Tresca stress.
+ */
+export interface PointValue2 {
+  value: number;
+  /**
+   * Index of the element in mesh.bin, from 0: the deck's element number less one.
+   */
+  element: number;
+  /**
+   * CalculiX's number of the integration point in its element, from 1.
+   */
+  point: number;
+  /**
+   * The tag of the element's body.
+   */
+  body: number;
+  position: XYZ1;
+}
+/**
+ * Largest maximum principal stress σ1.
+ */
+export interface PointValue3 {
+  value: number;
+  /**
+   * Index of the element in mesh.bin, from 0: the deck's element number less one.
+   */
+  element: number;
+  /**
+   * CalculiX's number of the integration point in its element, from 1.
+   */
+  point: number;
+  /**
+   * The tag of the element's body.
+   */
+  body: number;
+  position: XYZ1;
+}
+/**
+ * Smallest minimum principal stress σ3.
+ */
+export interface PointValue4 {
+  value: number;
+  /**
+   * Index of the element in mesh.bin, from 0: the deck's element number less one.
+   */
+  element: number;
+  /**
+   * CalculiX's number of the integration point in its element, from 1.
+   */
+  point: number;
+  /**
+   * The tag of the element's body.
+   */
+  body: number;
+  position: XYZ1;
+}
+/**
  * Total reaction of one support: the sum over its nodes of the force along the directions it holds, shared with other supports at nodes they also hold (ADR-039), with the loads applied at those nodes taken out (ADR-040, ADR-051); an elastic support's is its springs' force (ADR-043). Forces in newtons, moment in newton metres, point in metres. Runs solved before M3.2 have no moment or point.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -2287,8 +2416,8 @@ export interface NodeValue {
 export interface SupportReaction {
   supportId: ItemId;
   force: XYZ;
-  moment?: XYZ1;
-  point?: XYZ2;
+  moment?: XYZ2;
+  point?: XYZ3;
 }
 /**
  * Total force (N) of one load as the solver applies it, and its moment about the origin (N·m) (ADR-051). A temperature change applies none.
@@ -2340,7 +2469,7 @@ export interface HeatBalance {
   ratio: number;
 }
 /**
- * Result summary of a succeeded solve job (ADR-030). Displacement in metres, stress in pascals, forces in newtons, temperature in kelvin, heat flux in W/m², heat flows in watts. A linear static run has displacement, vonMises and reactions; a steady-state thermal run has temperature instead (M5.1, ADR-064), and since M5.3 heatFlux, heatFlows and heatBalance. A modal run has frequencies only (M6.1, ADR-070).
+ * Result summary of a succeeded solve job (ADR-030). Displacement in metres, stress in pascals, forces in newtons, temperature in kelvin, heat flux in W/m², heat flows in watts. A linear static run has displacement, vonMises and reactions; a steady-state thermal run has temperature instead (M5.1, ADR-064), and since M5.3 heatFlux, heatFlows and heatBalance. A modal run has frequencies only (M6.1, ADR-070). Since M21.7 (ADR-303) a linear static or thermal stress run also has tresca, equivalentStrain, stressError and integrationPoints.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "SolveResult".
@@ -2367,6 +2496,26 @@ export interface SolveResult {
     min: NodeValue;
     max: NodeValue;
   };
+  /**
+   * Largest Tresca stress (stress intensity: the largest principal stress less the smallest) of CalculiX's nodal stresses (M21.7, ADR-303). Absent for runs solved before M21.7.
+   */
+  tresca?: {
+    max: NodeValue;
+  };
+  /**
+   * Largest equivalent strain of CalculiX's nodal total strains, sqrt(2/3 e':e') with e' the deviatoric strain, in m/m (M21.7, ADR-303). Absent for runs solved before M21.7.
+   */
+  equivalentStrain?: {
+    max: NodeValue;
+  };
+  /**
+   * CalculiX's error estimate (ERR, which it writes as STR(%)) as a fraction (M21.7, ADR-303): an estimated error of the stress that CalculiX derives, by an empirical relationship of each element type's, from the spread of the principal stress largest in size between an element's integration points over its largest size there; at a corner node from the largest of its elements', at a mid-side node the mean of its two corners'. It is large wherever the stress is small or changes sign, whatever the mesh, so atPeak, the estimate at the node of the largest von Mises stress, is the figure to read; max is the largest over the mesh. Absent for runs solved before M21.7.
+   */
+  stressError?: {
+    max: NodeValue;
+    atPeak: number;
+  };
+  integrationPoints?: IntegrationPoints1;
   /**
    * Smallest and largest nodal temperature of a steady-state thermal run, in kelvin (M5.1).
    */
@@ -2409,6 +2558,27 @@ export interface SolveResult {
     min: NodeValue;
   };
   software: SolveSoftware;
+}
+/**
+ * Absent for runs solved before M21.7.
+ */
+export interface IntegrationPoints1 {
+  /**
+   * The integration points of the mesh.
+   */
+  points: number;
+  vonMises: PointValue1;
+  tresca: PointValue2;
+  principal1: PointValue3;
+  principal3: PointValue4;
+  /**
+   * The largest nodal von Mises stress less the largest at the integration points, over the latter: 0.08 is 8 % higher at the nodes.
+   */
+  difference: number;
+  /**
+   * True when difference is more than 0.10 either way (SPEC 11.1) and the largest von Mises stress at the points is more than round-off (1e-9 of the stiffest material's Young's modulus times the largest strain component), so that the run warns that the peak needs a finer mesh where it is before it is relied on.
+   */
+  warned: boolean;
 }
 /**
  * Absent for thermal runs solved before M5.3.
@@ -3152,6 +3322,8 @@ export const validateSolveParams = validator<SolveParams>(schema, "SolveParams")
 export const validateSimulatedMachine = validator<SimulatedMachine>(schema, "SimulatedMachine");
 export const validateXYZ = validator<XYZ>(schema, "XYZ");
 export const validateNodeValue = validator<NodeValue>(schema, "NodeValue");
+export const validatePointValue = validator<PointValue>(schema, "PointValue");
+export const validateIntegrationPoints = validator<IntegrationPoints>(schema, "IntegrationPoints");
 export const validateSupportReaction = validator<SupportReaction>(schema, "SupportReaction");
 export const validateLoadTotal = validator<LoadTotal>(schema, "LoadTotal");
 export const validateBalanceCheck = validator<BalanceCheck>(schema, "BalanceCheck");
