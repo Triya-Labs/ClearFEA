@@ -351,9 +351,9 @@ workspace Model
       command "Pressure" | tooltip "Pressure on the faces selected in the viewer" | icon lucide-arrow-down-to-line
       command "Remote force and moment" | tooltip "Remote load on the faces selected in the viewer" | icon lucide-move3d lucide-move-3d
       command "Hydrostatic pressure" | tooltip "Hydrostatic pressure on the faces selected in the viewer" | icon lucide-droplets
-      command "Bearing load" | tooltip "Bearing load. Not available yet." | icon lucide-circle-dot | greyed
-      command "Line load" | tooltip "Line load. Not available yet." | icon lucide-move-horizontal | greyed
-      command "Pressure by formula" | tooltip "Pressure by formula. Not available yet." | icon lucide-sigma | greyed
+      command "Bearing load" | tooltip "Bearing load on the faces selected in the viewer" | icon lucide-circle-dot
+      command "Line load" | tooltip "Line load along the edges selected in the viewer" | icon lucide-move-horizontal
+      command "Pressure by formula" | tooltip "Pressure by formula on the faces selected in the viewer" | icon lucide-sigma
     group "Body" (named "Body commands")
       command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
       command "Acceleration" | tooltip "Acceleration. Not available yet." | icon lucide-gauge | greyed
@@ -599,9 +599,9 @@ workspace Model
       command "Pressure" | tooltip "Pressure on the faces selected in the viewer" | icon lucide-arrow-down-to-line
       command "Remote force and moment" | tooltip "Remote load on the faces selected in the viewer" | icon lucide-move3d lucide-move-3d
       command "Hydrostatic pressure" | tooltip "Hydrostatic pressure on the faces selected in the viewer" | icon lucide-droplets
-      command "Bearing load" | tooltip "Bearing load. Not available yet." | icon lucide-circle-dot | greyed
-      command "Line load" | tooltip "Line load. Not available yet." | icon lucide-move-horizontal | greyed
-      command "Pressure by formula" | tooltip "Pressure by formula. Not available yet." | icon lucide-sigma | greyed
+      command "Bearing load" | tooltip "Bearing load on the faces selected in the viewer" | icon lucide-circle-dot
+      command "Line load" | tooltip "Line load along the edges selected in the viewer" | icon lucide-move-horizontal
+      command "Pressure by formula" | tooltip "Pressure by formula on the faces selected in the viewer" | icon lucide-sigma
     group "Body" (named "Body commands")
       command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
       command "Acceleration" | tooltip "Acceleration. Not available yet." | icon lucide-gauge | greyed
@@ -1079,9 +1079,9 @@ workspace Model
       command "Pressure" | tooltip "Pressure on the faces selected in the viewer" | icon lucide-arrow-down-to-line
       command "Remote force and moment" | tooltip "Remote load on the faces selected in the viewer" | icon lucide-move3d lucide-move-3d
       command "Hydrostatic pressure" | tooltip "Hydrostatic pressure on the faces selected in the viewer" | icon lucide-droplets
-      command "Bearing load" | tooltip "Bearing load. Not available yet." | icon lucide-circle-dot | greyed
-      command "Line load" | tooltip "Line load. Not available yet." | icon lucide-move-horizontal | greyed
-      command "Pressure by formula" | tooltip "Pressure by formula. Not available yet." | icon lucide-sigma | greyed
+      command "Bearing load" | tooltip "Bearing load on the faces selected in the viewer" | icon lucide-circle-dot
+      command "Line load" | tooltip "Line load along the edges selected in the viewer" | icon lucide-move-horizontal
+      command "Pressure by formula" | tooltip "Pressure by formula on the faces selected in the viewer" | icon lucide-sigma
     group "Body" (named "Body commands")
       command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
       command "Acceleration" | tooltip "Acceleration. Not available yet." | icon lucide-gauge | greyed
@@ -1333,9 +1333,9 @@ workspace Model
       command "Pressure" | tooltip "Pressure on the faces selected in the viewer" | icon lucide-arrow-down-to-line
       command "Remote force and moment" | tooltip "Remote load on the faces selected in the viewer" | icon lucide-move3d lucide-move-3d
       command "Hydrostatic pressure" | tooltip "Hydrostatic pressure on the faces selected in the viewer" | icon lucide-droplets
-      command "Bearing load" | tooltip "Bearing load. Not available yet." | icon lucide-circle-dot | greyed
-      command "Line load" | tooltip "Line load. Not available yet." | icon lucide-move-horizontal | greyed
-      command "Pressure by formula" | tooltip "Pressure by formula. Not available yet." | icon lucide-sigma | greyed
+      command "Bearing load" | tooltip "Bearing load on the faces selected in the viewer" | icon lucide-circle-dot
+      command "Line load" | tooltip "Line load along the edges selected in the viewer" | icon lucide-move-horizontal
+      command "Pressure by formula" | tooltip "Pressure by formula on the faces selected in the viewer" | icon lucide-sigma
     group "Body" (named "Body commands")
       command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
       command "Acceleration" | tooltip "Acceleration. Not available yet." | icon lucide-gauge | greyed

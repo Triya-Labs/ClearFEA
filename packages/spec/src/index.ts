@@ -47,6 +47,7 @@ export {
   hasProperty,
   hasTemperatureChange,
   holdsEdges,
+  loadEdges,
   isModal,
   isThermal,
   loadHasFaces,
