@@ -96,7 +96,7 @@ describe("what the range is made from", () => {
     expect(sizedBodies(automatic, shared).map((b) => b.swept)).toEqual([false, false]);
   });
 
-  it("counts a stacked or revolved body as swept, and a blocks body as tetrahedra (M20.8b)", () => {
+  it("counts a stacked, revolved or blocks body as swept, a blocks body only with Blocks on and no end face picked (M20.8b, M20.8c)", () => {
     const automatic: MeshSettings = { ...TEN_MM, method: "automatic" };
     const as = (kind: string) =>
       ({
@@ -105,7 +105,14 @@ describe("what the range is made from", () => {
       }) as Topology;
     expect(sizedBodies(automatic, as("stacked")).map((b) => b.swept)).toEqual([true, true]);
     expect(sizedBodies(automatic, as("revolve")).map((b) => b.swept)).toEqual([true, true]);
-    expect(sizedBodies(automatic, as("blocks")).map((b) => b.swept)).toEqual([true, false]);
+    expect(sizedBodies(automatic, as("blocks")).map((b) => b.swept)).toEqual([true, true]);
+    expect(sizedBodies({ ...automatic, blocks: false }, as("blocks")).map((b) => b.swept)).toEqual([true, false]);
+    // Blocks off leaves the other kinds swept.
+    expect(sizedBodies({ ...automatic, blocks: false }, as("stacked")).map((b) => b.swept)).toEqual([true, true]);
+    // Blocks have no end faces: a body whose own method picks one gets tetrahedra.
+    const ends: MeshSettings = { ...automatic, bodyMethods: [{ id: "method-1", name: "Hex", tags: [2], method: "swept", source: 9 }] };
+    expect(sizedBodies(ends, as("blocks")).map((b) => b.swept)).toEqual([true, false]);
+    expect(sizedBodies(ends, as("stacked")).map((b) => b.swept)).toEqual([true, true]);
   });
 
   it("follows proximity and curvature capture as the worker sets them", () => {

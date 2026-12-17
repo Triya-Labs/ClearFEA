@@ -304,15 +304,20 @@ export function selectionCentre(boxes: readonly (readonly number[])[], points: r
 /**
  * How a swept body was built, in a few words (M20.8b, ADR-289): the kind of sweep and its
  * layers, and where its section has fewer elements across its narrowest walls than asked, how
- * many. A sweep recorded before M20.8b has no kind and was one-to-one.
+ * many; a body meshed in blocks (M20.8c, ADR-309), how many blocks and cuts, and the most layers
+ * of any block. A sweep recorded before M20.8b has no kind and was one-to-one.
  */
-export function sweptWords(sweep: Pick<MeshBodySweep, "kind" | "layers" | "turn" | "across">): string {
+export function sweptWords(sweep: Pick<MeshBodySweep, "kind" | "layers" | "turn" | "across" | "blocks">): string {
   const across = sweep.across ? `; about ${sweep.across.got} across its narrowest walls where ${sweep.across.asked} were asked` : "";
   return `${sweepKindWords(sweep)}${across}`;
 }
 
-function sweepKindWords(sweep: Pick<MeshBodySweep, "kind" | "layers" | "turn">): string {
+function sweepKindWords(sweep: Pick<MeshBodySweep, "kind" | "layers" | "turn" | "blocks">): string {
   if (sweep.kind === "stacked") return `Stacked sweep, ${sweep.layers} layers`;
+  if (sweep.kind === "blocks" && sweep.blocks !== undefined) {
+    const { count, cuts } = sweep.blocks;
+    return `Swept in ${count} blocks (${cuts} plane ${cuts === 1 ? "cut" : "cuts"}), up to ${sweep.layers} layers a block`;
+  }
   if (sweep.kind === "revolve") {
     const turn = sweep.turn ?? 360;
     return turn >= 359.999 ? `Revolved sweep, a full turn in ${sweep.layers} layers` : `Revolved sweep, ${Number(turn.toPrecision(4))}° in ${sweep.layers} layers`;

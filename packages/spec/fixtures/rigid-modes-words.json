@@ -1,0 +1,76 @@
+[
+  {
+    "expected": 0,
+    "found": 0,
+    "text": "Rigid-body modes: none found, and the supports leave no motion free.",
+    "differs": false
+  },
+  {
+    "expected": 6,
+    "found": 6,
+    "text": "Rigid-body modes: 6 modes found at or near zero, the 6 the supports leave free.",
+    "differs": false
+  },
+  {
+    "expected": 3,
+    "found": 3,
+    "text": "Rigid-body modes: 3 modes found at or near zero, the 3 the supports leave free.",
+    "differs": false
+  },
+  {
+    "expected": 0,
+    "found": 1,
+    "text": "Rigid-body modes: 1 mode found at or near zero (each under a thousandth of the next mode's frequency), where the supports leave no motion free. A part of the model moves without deforming in 1 mode more than the supports explain: look for a body no support or bond holds, bodies joined only along a line or at a point, or an elastic support too soft to hold it.",
+    "differs": true
+  },
+  {
+    "expected": 6,
+    "found": 8,
+    "text": "Rigid-body modes: 8 modes found at or near zero (each under a thousandth of the next mode's frequency), where the supports leave 6 free. A part of the model moves without deforming in 2 modes more than the supports explain: look for a body no support or bond holds, bodies joined only along a line or at a point, or an elastic support too soft to hold it.",
+    "differs": true
+  },
+  {
+    "expected": 6,
+    "found": 5,
+    "text": "Rigid-body modes: 5 modes found at or near zero, where the supports leave 6 free, but the lowest 6 are not all under a tenth of mode 7's frequency. Compare the lowest mode shapes with the supports and bonds.",
+    "differs": true
+  },
+  {
+    "expected": 3,
+    "found": 1,
+    "text": "Rigid-body modes: 1 mode found at or near zero, where the supports leave 3 free, but the lowest 3 are not all under a tenth of mode 4's frequency. Compare the lowest mode shapes with the supports and bonds.",
+    "differs": true
+  },
+  {
+    "expected": 6,
+    "found": 0,
+    "text": "Rigid-body modes: 0 modes found at or near zero, where the supports leave 6 free, but the lowest 6 are not all under a tenth of mode 7's frequency. Compare the lowest mode shapes with the supports and bonds.",
+    "differs": true
+  },
+  {
+    "expected": 1,
+    "found": 0,
+    "text": "Rigid-body modes: 0 modes found at or near zero, where the supports leave 1 free, but the lowest mode is not under a tenth of mode 2's frequency. Compare the lowest mode shapes with the supports and bonds.",
+    "differs": true
+  },
+  {
+    "expected": 6,
+    "text": "Rigid-body modes: the supports leave 6 free, and no more modes than that were solved, so no elastic mode above them shows where they end. Ask for more modes to compare them.",
+    "differs": false
+  },
+  {
+    "expected": 0,
+    "text": "Rigid-body modes: the supports leave no motion free, and no more modes than that were solved, so no elastic mode above them shows where they end. Ask for more modes to compare them.",
+    "differs": false
+  },
+  {
+    "expected": 99,
+    "text": "Rigid-body modes: the supports leave 99 free, and no more modes than that were solved, so no elastic mode above them shows where they end. Ask for more modes to compare them.",
+    "differs": false
+  },
+  {
+    "expected": 100,
+    "text": "Rigid-body modes: the supports leave 100 free, and no more modes than that were solved, so no elastic mode above them shows where they end. A run solves at most 100 modes, so they cannot be compared.",
+    "differs": false
+  }
+]

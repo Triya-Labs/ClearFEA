@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Warning for bodies meshed without proximity capture (M20.29, ADR-254): which bodies it
-// names, its words, where it shows (above the Run button and in Messages), and that it stops
-// nothing. The workbench's own path is in Setup.test.tsx ("warns of bodies meshed without
-// proximity capture").
+// names, its words, where it shows (above the Run button and in Messages), and, since M21.8
+// (ADR-310), that a run waits for its tick as for every Warning before a run. The workbench's own
+// path is in Setup.test.tsx ("warns of bodies meshed without proximity capture").
 
 import { emptySimulationSpec, type MeshQuality, type Topology } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -87,7 +87,13 @@ describe("above the Run button", () => {
     edges: [{ tag: 1, length: 0.1, faces: [1, 2] }],
   } as unknown as Topology;
   const WARNING: RunWarning = { id: "m1:proximity", text: ONE, item: "mesh" };
-  const panel = (warnings: readonly RunWarning[] | undefined, onOpen = vi.fn(), onRun = vi.fn()) =>
+  const panel = (
+    warnings: readonly RunWarning[] | undefined,
+    onOpen = vi.fn(),
+    onRun = vi.fn(),
+    acknowledged = false,
+    onAcknowledge = vi.fn(),
+  ) =>
     render(
       <SimulationControlPanel
         currentSpec={{ ...emptySimulationSpec("00000000-0000-4000-8000-000000000001", TOPOLOGY), mesh: { size: { value: 10, unit: "mm" }, order: 2, local: [] } }}
@@ -96,6 +102,8 @@ describe("above the Run button", () => {
         solving={false}
         blockers={[]}
         warnings={warnings}
+        warningsAcknowledged={acknowledged}
+        onAcknowledgeWarnings={onAcknowledge}
         onOpen={onOpen}
         estimate={{ kind: "loading" }}
         meshElements={900}
@@ -107,22 +115,38 @@ describe("above the Run button", () => {
       />,
     );
 
-  it("shows the Warning with a way to the mesh, and the Run button does not wait for it", () => {
+  it("shows the Warning with a way to the mesh, and the Run button waits for its tick (M21.8)", () => {
     const onOpen = vi.fn();
     const onRun = vi.fn();
-    panel([WARNING], onOpen, onRun);
+    const onAcknowledge = vi.fn();
+    panel([WARNING], onOpen, onRun, false, onAcknowledge);
     const warnings = within(screen.getByRole("region", { name: "Warnings" }));
-    expect(warnings.getByText("A warning about the mesh this run would use. It does not stop the run:")).toBeTruthy();
+    expect(warnings.getByText("Read this Warning before the run:")).toBeTruthy();
     expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`${ONE} Open the mesh`]);
-    // Nothing to tick, nothing listed as stopping the run, and Run starts it.
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByLabelText("Before running")).toBeNull();
     const run = screen.getByRole("button", { name: "Run" });
-    expect(run).toHaveProperty("disabled", false);
-    fireEvent.click(run);
-    expect(onRun).toHaveBeenCalledTimes(1);
+    expect(run).toHaveProperty("disabled", true);
+    const tick = warnings.getByRole("checkbox", { name: "I have read this Warning and run anyway. The run records it." });
+    fireEvent.click(tick);
+    expect(onAcknowledge).toHaveBeenCalledWith(true);
     fireEvent.click(warnings.getByRole("button", { name: "Open the mesh" }));
     expect(onOpen).toHaveBeenCalledWith("mesh");
+    cleanup();
+    // Ticked, Run starts it.
+    panel([WARNING], onOpen, onRun, true);
+    expect(screen.getByRole("checkbox")).toHaveProperty("checked", true);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(onRun).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists a note apart, which asks for no tick", () => {
+    const onRun = vi.fn();
+    panel([{ ...WARNING, id: "n1", severity: "info", text: "A note.", item: "supports" }], vi.fn(), onRun);
+    expect(screen.queryByRole("region", { name: "Warnings" })).toBeNull();
+    const notes = within(screen.getByRole("region", { name: "Notes before the run" }));
+    expect(notes.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["A note. Open the supports"]);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(onRun).toHaveBeenCalledTimes(1);
   });
 
   it("shows no Warnings section without one", () => {
@@ -143,10 +167,10 @@ describe("in Messages", () => {
       statuses: new Map(),
       jobs: [],
       objectOf,
-      meshWarnings: [{ id: "m1:proximity", text: ONE, item: "mesh" }],
+      checks: [{ id: "m1:proximity", text: ONE, item: "mesh" }],
     });
     expect(messages).toEqual([
-      { id: "mesh:m1:proximity", severity: "warning", text: ONE, source: "Pre-run check", target: { kind: "item", item: "mesh" }, object: "Mesh 1" },
+      { id: "pre-run:m1:proximity", severity: "warning", text: ONE, source: "Pre-run check", target: { kind: "item", item: "mesh" }, object: "Mesh 1" },
     ]);
     expect([...warnedRows(messages, "mesh-1")]).toEqual(["mesh-1"]);
   });
@@ -157,16 +181,16 @@ describe("in Messages", () => {
       statuses: new Map(),
       jobs: [],
       objectOf,
-      meshWarnings: [{ id: "m1:proximity", text: ONE, item: "mesh" }],
+      checks: [{ id: "m1:proximity", text: ONE, item: "mesh" }],
       runWarnings: [{ id: "r1:b", text: "Bond A to B: 2 of 9 nodes …", item: "bonds" }],
     });
     expect(messages.map((m) => m.source)).toEqual(["Pre-run check", "Pre-run check", "Run"]);
-    expect(messages.map((m) => m.id)).toEqual(["check:materials:There is no material. Add a material under Materials.", "mesh:m1:proximity", "run:r1:b"]);
+    expect(messages.map((m) => m.id)).toEqual(["check:materials:There is no material. Add a material under Materials.", "pre-run:m1:proximity", "run:r1:b"]);
   });
 
   it("pops again for a new mesh, whose id is part of the message's", () => {
     const of = (meshId: string) =>
-      messagesOf({ blockers: [], statuses: new Map(), jobs: [], objectOf, meshWarnings: [{ id: `${meshId}:proximity`, text: ONE, item: "mesh" }] });
+      messagesOf({ blockers: [], statuses: new Map(), jobs: [], objectOf, checks: [{ id: `${meshId}:proximity`, text: ONE, item: "mesh" }] });
     expect(of("m1")[0]?.id).not.toBe(of("m2")[0]?.id);
   });
 });

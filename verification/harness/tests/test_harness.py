@@ -1343,3 +1343,57 @@ def test_tries_a_token_sign_in_again_after_a_server_error_only(
     with pytest.raises(ApiError, match="500"):
         signs_in(client_module.Client("https://example.test"))
     assert slept == list(SIGN_IN_PAUSES)
+
+
+def test_a_block_case_s_mesh_has_every_element_face_used_twice_or_on_a_cad_face(
+    tmp_path: Path,
+) -> None:
+    # Two 20-node hexahedra side by side along x, sharing the face x = 1 (M20.8c, SPEC 19.5's
+    # Blocks case): its ten outer faces lie on CAD faces.
+    from clearfea_worker.meshing.volume import C3D20, HEX_FACES, VolumeMesh, write_volume_mesh
+
+    from harness.__main__ import conformity_row
+
+    corners = [(x, y, z) for z in (0, 1) for y in (0, 1) for x in (0, 1, 2)]
+    index = {p: k for k, p in enumerate(corners)}
+
+    def hexahedron(x0: int) -> list[int]:
+        at = [
+            (0, 0, 0),
+            (1, 0, 0),
+            (1, 1, 0),
+            (0, 1, 0),
+            (0, 0, 1),
+            (1, 0, 1),
+            (1, 1, 1),
+            (0, 1, 1),
+        ]
+        return [index[(x0 + a, b, c)] for a, b, c in at]
+
+    elements = hexahedron(0) + list(range(100, 112)) + hexahedron(1) + list(range(200, 212))
+    positions = [0.0] * 3 * 212
+    for p, k in index.items():
+        positions[3 * k : 3 * k + 3] = [float(v) for v in p]
+    shared = next(f for f, local in enumerate(HEX_FACES) if set(local) == {1, 2, 5, 6})
+    outer = [(e, f) for e in (0, 1) for f in range(6) if (e, f) != (0, shared)]
+    outer = [(e, f) for e, f in outer if not (e == 1 and set(HEX_FACES[f]) == {0, 3, 4, 7})]
+
+    def written(faces: list[tuple[int, int]]) -> bytes:
+        mesh = VolumeMesh(
+            order=2,
+            positions=positions,
+            elements=elements,
+            bodies={1: (0, 2)},
+            faces={k + 1: [pair] for k, pair in enumerate(faces)},
+            types={1: C3D20.code},
+        )
+        write_volume_mesh(tmp_path / "mesh.bin", mesh)
+        return (tmp_path / "mesh.bin").read_bytes()
+
+    row = conformity_row(written(outer))
+    assert len(outer) == 10 and row.ok
+    assert row.computed == "1 used twice, 10 on CAD faces"
+    # A face of the outside on no CAD face hangs: the mesh is not one conformal mesh.
+    hanging = conformity_row(written(outer[1:]))
+    assert not hanging.ok
+    assert hanging.computed.endswith("1 once inside the body, 0 more than twice")

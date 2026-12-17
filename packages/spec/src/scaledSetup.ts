@@ -29,7 +29,7 @@
 import { readFormula } from "./formula";
 import type { FormulaNode } from "./formula";
 import type { AxisPoint, Formula, MeshSettings, Quantity, SimulationSpec, Support } from "./generated/simulation";
-import { namedMeshes } from "./simulation";
+import { loadsTaken, namedMeshes, solvesStress, temperaturesByFormula } from "./simulation";
 
 /** A factor this close to 1 is no scale: nothing is scaled or recorded. */
 const SAME = 1e-9;
@@ -201,6 +201,95 @@ export function keptAcrossScale(spec: SimulationSpec): KeptValue[] {
     if (current === undefined || canonical(current.value) !== canonical(entry.value)) return [];
     return [{ key: entry.key, name: current.name, what: current.what, factor: entry.factor, value: entry.value }];
   });
+}
+
+/** A number as the report and the checks before a run show it: six significant figures. */
+const shown = (value: number) => String(Number(value.toPrecision(6)));
+
+/**
+ * A value kept across a scale in words, so that it can be checked without opening it: a
+ * displacement's components ("x 0.1 mm, y free, z free"; one not entered is left out), or a formula
+ * with the unit its x, y and z are in.
+ */
+export function keptText(value: Record<string, unknown>): string {
+  if (typeof value.expression === "string") return `${value.expression}, with x, y and z in ${String(value.lengthUnit)}`;
+  const parts: string[] = [];
+  for (const axis of ["x", "y", "z"] as const) {
+    const c = value[axis];
+    if (c === "free") parts.push(`${axis} free`);
+    else if (c !== null && typeof c === "object" && "value" in c && "unit" in c) {
+      const q = c as Quantity;
+      parts.push(`${axis} ${shown(q.value)} ${q.unit}`);
+    }
+  }
+  return parts.join(", ");
+}
+
+/** The words of the Warning before a run on a value kept across a scale (ADR-311 item 6). */
+export function keptWarning(kept: KeptValue): string {
+  return (
+    `${kept.name}: ${kept.what} (${keptText(kept.value)}) was typed before the model was scaled by ${shown(kept.factor)}, ` +
+    "and is kept as typed. Check that it is right for the scaled model: change it if it is not, or keep it as typed if it is."
+  );
+}
+
+/**
+ * The record's key of the kept value a Warning before a run is about, read from the Warning's id
+ * (`scaled:<key>:<factor>`, with or without the fingerprint of its words), or null for any other
+ * Warning.
+ */
+export function keptKeyOf(checkId: string): string | null {
+  if (!checkId.startsWith("scaled:")) return null;
+  const at = checkId.lastIndexOf("@");
+  const bare = checkId.slice("scaled:".length, at === -1 ? undefined : at);
+  const cut = bare.lastIndexOf(":");
+  return cut > 0 ? bare.slice(0, cut) : null;
+}
+
+/**
+ * The setup with a kept value confirmed as right for the scaled model (ADR-311 item 6): its entry
+ * leaves the record, so no run asks about it again unless a later scale keeps it again. The value
+ * itself, and every other entry, is as it was.
+ */
+export function keepAsTyped(spec: SimulationSpec, key: string): SimulationSpec {
+  const kept = (spec.scaledSetup?.kept ?? []).filter((entry) => entry.key !== key);
+  const { scaledSetup: _record, ...rest } = spec;
+  return { ...rest, ...(kept.length > 0 && { scaledSetup: { kept } }) } as SimulationSpec;
+}
+
+/** The tree item a kept value is about: its support or load, or the analysis for the temperatures by formula. */
+function itemOf(key: string): string {
+  const [kind, id] = key.split(":");
+  return (kind === "support" || kind === "load") && id !== undefined ? id : "analysis";
+}
+
+/**
+ * True when the setup's analysis reads the kept value: a displacement in a stress analysis (a modal
+ * one refuses a moving displacement itself), a load the analysis takes, the temperatures by formula
+ * in a thermal stress analysis. The record keeps the rest, so switching the analysis back asks again.
+ */
+function readByAnalysis(spec: SimulationSpec, key: string): boolean {
+  const [kind, id] = key.split(":");
+  if (kind === "support") return solvesStress(spec);
+  if (kind === "load") {
+    const load = spec.loads.find((l) => l.id === id);
+    return load !== undefined && loadsTaken(spec.analysis, temperaturesByFormula(spec)).includes(load.type);
+  }
+  return temperaturesByFormula(spec);
+}
+
+/**
+ * The Warnings before a run on the values still as they were carried across a scale (ADR-311 item
+ * 6), those the analysis reads: each names its value and the factor, so a value scaled again is
+ * asked about again, and a run acknowledges them as it acknowledges every Warning.
+ */
+export function scaledSetupChecks(spec: SimulationSpec): { item: string; id: string; severity: "warning"; message: string }[] {
+  return keptAcrossScale(spec).filter((kept) => readByAnalysis(spec, kept.key)).map((kept) => ({
+    item: itemOf(kept.key),
+    id: `scaled:${kept.key}:${shown(kept.factor)}`,
+    severity: "warning" as const,
+    message: keptWarning(kept),
+  }));
 }
 
 /**

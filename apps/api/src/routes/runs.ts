@@ -74,6 +74,12 @@ function progressOf(run: Run): RunProgress | null {
   };
 }
 
+/** The words of the Warnings acknowledged when the run started (M21.8), absent when it had none. */
+function acknowledgedOf(run: Run): Pick<RunView, "acknowledgedWarnings"> {
+  const [first, ...rest] = run.acknowledgedWarnings.map((w) => w.message);
+  return first === undefined ? {} : { acknowledgedWarnings: [first, ...rest] };
+}
+
 export function runView(run: Run): RunView {
   return {
     id: run.id,
@@ -98,6 +104,7 @@ export function runView(run: Run): RunView {
     finishedAt: run.finishedAt,
     rawOutput: { pinned: run.pinned, keptUntil: run.keptUntil, removedAt: run.rawRemovedAt, rerunOf: run.rerunOf },
     copiedFrom: run.copiedFrom,
+    ...acknowledgedOf(run),
   };
 }
 
@@ -486,6 +493,9 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
     fallbackSolver: fallbackSolver(solver, counts, kind),
     // Kept only where the gate asks for it today (ADR-265 item 4).
     warningsAcknowledged: acknowledged && held !== null,
+    // A re-run runs as its run ran (M20.13b): it carries the Warnings that run's user acknowledged
+    // and is not asked again (M21.8, ADR-310).
+    acknowledgedWarnings: run.acknowledgedWarnings,
   });
   if (created === null) {
     return c.json({ error: "The mesh or the machine sizes changed meanwhile. Try running it again." }, 409);

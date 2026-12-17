@@ -610,6 +610,13 @@ export interface ErrorResponse {
    * When trying again can work (UTC, ISO 8601), on a refusal by a server's own rule that says so (M18.2, SPEC 17.14); the same moment as the Retry-After header.
    */
   retryAt?: string;
+  /**
+   * On a run refused for Warnings not acknowledged (HTTP 409; M21.8, ADR-310): each Warning's id, which CreateRunRequest.acknowledgeWarnings names, and its words.
+   */
+  warnings?: {
+    id: string;
+    message: string;
+  }[];
 }
 
 export const JobTypeValues = ["noop", "import", "prepare", "mesh", "solve", "report"] as const satisfies readonly JobType[];

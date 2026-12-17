@@ -881,7 +881,7 @@
       }
     },
     "MeshMethod": {
-      "description": "How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept along an axis or turned about one, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one, stacked and revolved sweeps are built (M20.8b, ADR-289), and a body whose sweep class is blocks gets tetrahedra with the reason that its method is not available yet (ADR-210 reading 9). tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).",
+      "description": "How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept along an axis or turned about one, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one, stacked and revolved sweeps are built (M20.8b, ADR-289), and since M20.8c (ADR-309) a body with no sweep direction that plane cuts leave in sweepable blocks is meshed in those blocks, unless the mesh's blocks setting is false. tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).",
       "enum": ["automatic", "tetrahedra"]
     },
     "BodyMethod": {
@@ -983,6 +983,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 20
+        },
+        "blocks": {
+          "description": "Whether a body with no sweep direction may be cut into sweepable blocks (SPEC 4.2's Blocks, 4.10; M20.8c, ADR-309): true, the plane cuts the engine finds at straight concave edges leave blocks that are each swept and share their nodes where they meet, the model not being cut; false, such a body gets tetrahedra with that reason. It acts on the bodies the method or a body's own method asks to sweep. Absent means true.",
+          "type": "boolean"
         },
         "integration": {
           "description": "The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.",
@@ -1225,6 +1229,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 20
+        },
+        "blocks": {
+          "description": "false when the mesh's Blocks setting is off (M20.8c, ADR-309); left out when it is on, so a mesh with blocks is asked for with the keys of before.",
+          "const": false
         },
         "repair": {
           "description": "Automatic repair and its target (M20.9b); left out when repair is off, so a mesh without repair is asked for exactly as before M20.9b.",
@@ -1537,8 +1545,8 @@
         "volumeError": { "type": "number" },
         "straightened": { "type": "integer", "minimum": 0 },
         "kind": {
-          "description": "The kind of sweep (M20.8b, ADR-289): one_to_one, a source face carried along the axis to the other end; stacked, the body's plane section carried along the axis through its cap levels, with hexahedra where the body is solid; revolve, the section turned about the axis. Absent for meshes made before M20.8b, which were one-to-one.",
-          "enum": ["one_to_one", "stacked", "revolve"]
+          "description": "The kind of sweep (M20.8b, ADR-289; M20.8c, ADR-309): one_to_one, a source face carried along the axis to the other end; stacked, the body's plane section carried along the axis through its cap levels, with hexahedra where the body is solid; revolve, the section turned about the axis; blocks, the body cut by plane cuts into blocks that are each swept along an axis of their own and share their nodes on the faces between them (the model is not cut). Absent for meshes made before M20.8b, which were one-to-one.",
+          "enum": ["one_to_one", "stacked", "revolve", "blocks"]
         },
         "turn": {
           "description": "The angle a revolved sweep turns through, in degrees: 360 for a full turn (M20.8b); absent for the other kinds.",
@@ -1555,7 +1563,33 @@
             "asked": { "type": "integer", "minimum": 1 },
             "got": { "type": "integer", "minimum": 1 }
           }
+        },
+        "blocks": {
+          "description": "The blocks of a body meshed in blocks (M20.8c, ADR-309); layers is then the most of any block, sourceQuads all of theirs together, and the body has no end faces. Absent for the other kinds.",
+          "$ref": "#/$defs/MeshBodyBlocks"
         }
+      }
+    },
+    "MeshBodyBlocks": {
+      "description": "How a body was meshed in blocks (SPEC 4.10; M20.8c, ADR-309): how many blocks, the plane cuts that made them, and each block, in the engine's order. The model is not cut: the blocks share their nodes on the faces between them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "cuts", "each"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 2 },
+        "cuts": { "type": "integer", "minimum": 1 },
+        "each": { "type": "array", "items": { "$ref": "#/$defs/MeshBlock" } }
+      }
+    },
+    "MeshBlock": {
+      "description": "One block of a body meshed in blocks (M20.8c, ADR-309): the axis it is swept along, its layers and the quads of its section.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["axis", "layers", "sourceQuads"],
+      "properties": {
+        "axis": { "description": "A unit vector along the block's sweep.", "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "layers": { "type": "integer", "minimum": 1 },
+        "sourceQuads": { "type": "integer", "minimum": 1 }
       }
     },
     "MeshBody": {
@@ -1677,6 +1711,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 20
+        },
+        "blocks": {
+          "description": "false when the mesh was made with Blocks off (M20.8c, ADR-309); absent when on, and for a mesh made before, whose bodies of the blocks class got tetrahedra.",
+          "const": false
         },
         "repair": {
           "description": "Present when the mesh was made with automatic repair (M20.9b); absent for repair off, and for a mesh made before M20.9b, which had none.",
@@ -1976,6 +2014,16 @@
           "type": "array",
           "items": { "type": "number" }
         },
+        "rigidModes": {
+          "description": "A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["expected"],
+          "properties": {
+            "expected": { "description": "The motions the supports leave free, as the deck generator counts them on the mesh: six for each piece of bodies bonded together that nothing holds.", "type": "integer", "minimum": 0 },
+            "found": { "description": "The modes solved that are rigid-body modes: the largest count k whose k lowest frequencies are all under a thousandth of mode k + 1's. Absent where no more modes were solved than expected, with no elastic mode above them to measure them by.", "type": "integer", "minimum": 0 }
+          }
+        },
         "reactions": { "description": "One entry per support, in spec order.", "type": "array", "items": { "$ref": "#/$defs/SupportReaction" } },
         "bonds": { "description": "How each tied bond's nodes were tied, in the order of the spec's bonds (M20.13a); for a thermal stress run, the static step's ties. Absent for runs solved before M20.13a and for a setup without bonds.", "type": "array", "items": { "$ref": "#/$defs/BondNodes" } },
         "loads": { "description": "One entry per load, in spec order. Absent for runs solved before M3.2.", "type": "array", "items": { "$ref": "#/$defs/LoadTotal" } },
@@ -2173,6 +2221,13 @@
         "acknowledgeMeshWarnings": {
           "description": "The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.3, 4.11; M20.9a). A mesh whose verdict is warn with more than 0.2 percent of its elements warned, or more than 5 percent of one body's, or several bodies that were not counted one by one, is refused without it, and the run records it; on any other mesh it is taken and not recorded (M20.35, M20.36).",
           "const": true
+        },
+        "acknowledgeWarnings": {
+          "description": "The ids of the Warnings before a run that the user has read and runs with anyway (SPEC 1.4, 10.5; M21.8, ADR-310): the supports' rigid-body modes in a modal analysis, the sanity ranges and unit pitfall guards on materials and loads, bodies meshed without proximity capture, a line load on hexahedra with reduced integration and bodies that cross each other. A run with a Warning whose id is not listed is refused with the Warnings' ids and words (ErrorResponse.warnings); the run records the words of those it had. Ids of Warnings the run does not have are taken and not recorded.",
+          "type": "array",
+          "maxItems": 500,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
         }
       }
     },
@@ -2257,6 +2312,12 @@
         "copiedFrom": {
           "description": "For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.",
           "oneOf": [{ "$ref": "#/$defs/RunCopiedFrom" }, { "type": "null" }]
+        },
+        "acknowledgedWarnings": {
+          "description": "The words of the Warnings before a run that its user acknowledged when it started (SPEC 1.4; M21.8, ADR-310), in the order the Solver panel listed them; a rerun carries its run's. Absent for a run started with none, and for runs started before M21.8. The mesh quality gate's acknowledgement is mesh.warningsAcknowledged.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
         }
       }
     },

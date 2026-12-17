@@ -157,7 +157,7 @@ export type MeshAlgorithm = "automatic" | "delaunay" | "frontal" | "hxt";
  */
 export type MeshRegionShape = "sphere" | "box";
 /**
- * How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept along an axis or turned about one, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one, stacked and revolved sweeps are built (M20.8b, ADR-289), and a body whose sweep class is blocks gets tetrahedra with the reason that its method is not available yet (ADR-210 reading 9). tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
+ * How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept along an axis or turned about one, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one, stacked and revolved sweeps are built (M20.8b, ADR-289), and since M20.8c (ADR-309) a body with no sweep direction that plane cuts leave in sweepable blocks is meshed in those blocks, unless the mesh's blocks setting is false. tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshMethod".
@@ -1340,6 +1340,10 @@ export interface MeshSettings {
    */
   throughThickness?: number;
   /**
+   * Whether a body with no sweep direction may be cut into sweepable blocks (SPEC 4.2's Blocks, 4.10; M20.8c, ADR-309): true, the plane cuts the engine finds at straight concave edges leave blocks that are each swept and share their nodes where they meet, the model not being cut; false, such a body gets tetrahedra with that reason. It acts on the bodies the method or a body's own method asks to sweep. Absent means true.
+   */
+  blocks?: boolean;
+  /**
    * The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
    */
   integration?: "reduced" | "full";
@@ -1521,6 +1525,10 @@ export interface MeshSettings1 {
    */
   throughThickness?: number;
   /**
+   * Whether a body with no sweep direction may be cut into sweepable blocks (SPEC 4.2's Blocks, 4.10; M20.8c, ADR-309): true, the plane cuts the engine finds at straight concave edges leave blocks that are each swept and share their nodes where they meet, the model not being cut; false, such a body gets tetrahedra with that reason. It acts on the bodies the method or a body's own method asks to sweep. Absent means true.
+   */
+  blocks?: boolean;
+  /**
    * The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
    */
   integration?: "reduced" | "full";
@@ -1679,6 +1687,10 @@ export interface MeshParams {
    * Elements through the thickness of a swept body, at least (M20.8a); present whenever a body may be swept.
    */
   throughThickness?: number;
+  /**
+   * false when the mesh's Blocks setting is off (M20.8c, ADR-309); left out when it is on, so a mesh with blocks is asked for with the keys of before.
+   */
+  blocks?: false;
   repair?: MeshRepairParams;
 }
 /**
@@ -1979,9 +1991,9 @@ export interface MeshBodySweep {
   volumeError: number;
   straightened: number;
   /**
-   * The kind of sweep (M20.8b, ADR-289): one_to_one, a source face carried along the axis to the other end; stacked, the body's plane section carried along the axis through its cap levels, with hexahedra where the body is solid; revolve, the section turned about the axis. Absent for meshes made before M20.8b, which were one-to-one.
+   * The kind of sweep (M20.8b, ADR-289; M20.8c, ADR-309): one_to_one, a source face carried along the axis to the other end; stacked, the body's plane section carried along the axis through its cap levels, with hexahedra where the body is solid; revolve, the section turned about the axis; blocks, the body cut by plane cuts into blocks that are each swept along an axis of their own and share their nodes on the faces between them (the model is not cut). Absent for meshes made before M20.8b, which were one-to-one.
    */
-  kind?: "one_to_one" | "stacked" | "revolve";
+  kind?: "one_to_one" | "stacked" | "revolve" | "blocks";
   /**
    * The angle a revolved sweep turns through, in degrees: 360 for a full turn (M20.8b); absent for the other kinds.
    */
@@ -1993,6 +2005,32 @@ export interface MeshBodySweep {
     asked: number;
     got: number;
   };
+  blocks?: MeshBodyBlocks;
+}
+/**
+ * The blocks of a body meshed in blocks (M20.8c, ADR-309); layers is then the most of any block, sourceQuads all of theirs together, and the body has no end faces. Absent for the other kinds.
+ */
+export interface MeshBodyBlocks {
+  count: number;
+  cuts: number;
+  each: MeshBlock[];
+}
+/**
+ * One block of a body meshed in blocks (M20.8c, ADR-309): the axis it is swept along, its layers and the quads of its section.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshBlock".
+ */
+export interface MeshBlock {
+  /**
+   * A unit vector along the block's sweep.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  axis: [number, number, number];
+  layers: number;
+  sourceQuads: number;
 }
 /**
  * What automatic repair did (SPEC 4.11's record; M20.9b); absent for meshes made before it.
@@ -2080,6 +2118,17 @@ export interface MeshGate1 {
    */
   warnedElements: number;
   rules: MeshGateRule[];
+}
+/**
+ * How a body was meshed in blocks (SPEC 4.10; M20.8c, ADR-309): how many blocks, the plane cuts that made them, and each block, in the engine's order. The model is not cut: the blocks share their nodes on the faces between them.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshBodyBlocks".
+ */
+export interface MeshBodyBlocks1 {
+  count: number;
+  cuts: number;
+  each: MeshBlock[];
 }
 /**
  * Result summary of a succeeded mesh job.
@@ -2174,6 +2223,10 @@ export interface MeshView {
    * Present when a body may have been swept (M20.8a).
    */
   throughThickness?: number;
+  /**
+   * false when the mesh was made with Blocks off (M20.8c, ADR-309); absent when on, and for a mesh made before, whose bodies of the blocks class got tetrahedra.
+   */
+  blocks?: false;
   repair?: MeshRepairParams2;
 }
 /**
@@ -2595,6 +2648,19 @@ export interface SolveResult {
    */
   frequencies?: number[];
   /**
+   * A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.
+   */
+  rigidModes?: {
+    /**
+     * The motions the supports leave free, as the deck generator counts them on the mesh: six for each piece of bodies bonded together that nothing holds.
+     */
+    expected: number;
+    /**
+     * The modes solved that are rigid-body modes: the largest count k whose k lowest frequencies are all under a thousandth of mode k + 1's. Absent where no more modes were solved than expected, with no elastic mode above them to measure them by.
+     */
+    found?: number;
+  };
+  /**
    * One entry per support, in spec order.
    */
   reactions?: SupportReaction[];
@@ -2884,6 +2950,12 @@ export interface CreateRunRequest {
    * The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.3, 4.11; M20.9a). A mesh whose verdict is warn with more than 0.2 percent of its elements warned, or more than 5 percent of one body's, or several bodies that were not counted one by one, is refused without it, and the run records it; on any other mesh it is taken and not recorded (M20.35, M20.36).
    */
   acknowledgeMeshWarnings?: true;
+  /**
+   * The ids of the Warnings before a run that the user has read and runs with anyway (SPEC 1.4, 10.5; M21.8, ADR-310): the supports' rigid-body modes in a modal analysis, the sanity ranges and unit pitfall guards on materials and loads, bodies meshed without proximity capture, a line load on hexahedra with reduced integration and bodies that cross each other. A run with a Warning whose id is not listed is refused with the Warnings' ids and words (ErrorResponse.warnings); the run records the words of those it had. Ids of Warnings the run does not have are taken and not recorded.
+   *
+   * @maxItems 500
+   */
+  acknowledgeWarnings?: string[];
 }
 /**
  * What happens to a run's raw solver output, results.frd and results.dat (M8.6, ADR-086). It is removed by the daily storage sweep once the retention period after the run ended has passed, unless the run is pinned; running the same setup again regenerates it. Everything else a run keeps is kept permanently.
@@ -2977,6 +3049,12 @@ export interface RunView {
    * For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.
    */
   copiedFrom?: RunCopiedFrom | null;
+  /**
+   * The words of the Warnings before a run that its user acknowledged when it started (SPEC 1.4; M21.8, ADR-310), in the order the Solver panel listed them; a rerun carries its run's. Absent for a run started with none, and for runs started before M21.8. The mesh quality gate's acknowledgement is mesh.warningsAcknowledged.
+   *
+   * @minItems 1
+   */
+  acknowledgedWarnings?: [string, ...string[]];
 }
 /**
  * Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
@@ -3384,6 +3462,8 @@ export const validateMeshMetricName = validator<MeshMetricName>(schema, "MeshMet
 export const validateMeshMetric = validator<MeshMetric>(schema, "MeshMetric");
 export const validateMeshCurving = validator<MeshCurving>(schema, "MeshCurving");
 export const validateMeshBodySweep = validator<MeshBodySweep>(schema, "MeshBodySweep");
+export const validateMeshBodyBlocks = validator<MeshBodyBlocks>(schema, "MeshBodyBlocks");
+export const validateMeshBlock = validator<MeshBlock>(schema, "MeshBlock");
 export const validateMeshBody = validator<MeshBody>(schema, "MeshBody");
 export const validateMeshResult = validator<MeshResult>(schema, "MeshResult");
 export const MeshStatusValues = ["meshing", "ready", "failed"] as const satisfies readonly MeshStatus[];
