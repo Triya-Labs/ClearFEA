@@ -5,13 +5,23 @@
 // away, and once applied the new preparation with its own check and the way back to the one before.
 
 import type { JobView, PreparationView, PrepareJobResponse, PrepareResult, PrepFeature, PrepRecipe, PrepStepOutcome, Topology } from "@clearfea/spec";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { fetchPreparationTopology, followPrepareJob, listPreparations, makeCurrent, prepare, prepareResultOf } from "../api/preparations";
 import type { ApiResult } from "../api/request";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 import { useSizeUnits } from "../units/sizes";
 import { checkRows, showable, simulationBlock, type Target } from "./check";
 import { preparationName } from "./preparations";
+import {
+  type BodyChange,
+  bodyChanges,
+  changeText,
+  type FeatureChange,
+  featureChanges,
+  LARGE_VOLUME_WORDS,
+  largeChangeWords,
+  shareOf,
+} from "./volumeChange";
 
 export const FINISHED: readonly JobView["status"][] = ["succeeded", "failed", "cancelled", "stopped_at_limit"];
 
@@ -37,6 +47,8 @@ export interface AppliedStep {
   imported: Counts;
   /** The preparation current before the apply, to go back to; null when none was listed. */
   before: PreparationView | null;
+  /** What each body of the model before the step is called (M20.53: the volume each changed). */
+  labels?: ReadonlyMap<number, string>;
 }
 
 /**
@@ -48,12 +60,14 @@ export interface AppliedStep {
  */
 export function usePrepareJob(
   geometryId: string,
-  { onSignedOut, onMade, onCurrentChange, imported }: {
+  { onSignedOut, onMade, onCurrentChange, imported, labels }: {
     onSignedOut: (problem: string) => void;
     onMade?: (preparationId: string, applied: AppliedStep) => void;
     onCurrentChange?: () => void;
     /** The model the step is added to, counted (StepOutcome's `imported`). */
     imported: Counts;
+    /** What each body of that model is called. */
+    labels?: ReadonlyMap<number, string>;
   },
 ) {
   const [asked, setAsked] = useState<{ jobId: string; preview: boolean } | null>(null);
@@ -91,8 +105,8 @@ export function usePrepareJob(
   const madeRef = useRef(onMade);
   madeRef.current = onMade;
   // What the step did, as it stands when its preparation has been read.
-  const appliedRef = useRef<Omit<AppliedStep, "preparationId">>({ result: null, imported, before: null });
-  appliedRef.current = { result: answer === null ? null : prepareResultOf(answer), imported, before };
+  const appliedRef = useRef<Omit<AppliedStep, "preparationId">>({ result: null, imported, before: null, labels });
+  appliedRef.current = { result: answer === null ? null : prepareResultOf(answer), imported, before, labels };
   // Once an applied recipe has made its preparation, read its number and its own check.
   const madeId = answer !== null && !answer.preview ? answer.preparationId : null;
   useEffect(() => {
@@ -195,6 +209,15 @@ const FEATURE_SIZE: Readonly<Record<PrepFeature["kind"], string>> = {
 
 const featureCount = (n: number, kind: PrepFeature["kind"]) => `${n} ${FEATURE_WORDS[kind][n === 1 ? 0 : 1]}`;
 
+/** A feature as the list names it, by its place in the step's list: "Hole 2". */
+function featureName(feature: PrepFeature, index: number): string {
+  const word = FEATURE_WORDS[feature.kind][0];
+  return `${word[0]?.toUpperCase()}${word.slice(1)} ${index + 1}`;
+}
+
+/** What a body is called where no name is given: "Body 3". */
+const BODY = (tag: number) => `Body ${tag}`;
+
 /**
  * What a defeature, merge-faces or collapse-edges step found (M20.10i, ADR-294): each feature with
  * its size and whether it went, the ones kept first with the reason; Show marks one in the viewer
@@ -204,33 +227,51 @@ function FeatureList({
   step,
   preview,
   onShow,
+  changes,
+  bodyName,
 }: {
   step: PrepStepOutcome & { features: PrepFeature[] };
   preview: boolean;
   onShow: ((target: Target) => void) | null;
+  /**
+   * Each removed feature's change of its body's volume, by its place in the list (M20.53); the
+   * column is drawn only for a step that measures them (a defeature's), and a feature's body is
+   * named only where the model has more than one.
+   */
+  changes: ReadonlyMap<number, FeatureChange> | null;
+  bodyName: ((tag: number) => string) | null;
 }) {
   const units = useSizeUnits();
   const total = (step.removedFeatures ?? 0) + (step.keptFeatures ?? 0);
   const shown = step.features;
+  // A large change opens the list, wherever the feature is in it.
+  const large = changes !== null && [...changes.values()].some((c) => c.large);
   return (
-    <details className="field" open={shown.length <= 10}>
+    <details className="field" open={shown.length <= 10 || large}>
       <summary>Each feature found</summary>
       <table className="check-table" aria-label="Features found">
         <thead>
           <tr>
             <th scope="col">Feature</th>
             <th scope="col">Size</th>
+            {changes !== null && <th scope="col">Volume</th>}
             <th scope="col">{preview ? "Would be" : "Was"}</th>
           </tr>
         </thead>
         <tbody>
           {shown.map((feature, index) => {
             const target = { bodies: [], faces: feature.faces, edges: feature.edges };
-            const name = `${FEATURE_WORDS[feature.kind][0][0]?.toUpperCase()}${FEATURE_WORDS[feature.kind][0].slice(1)} ${index + 1}`;
+            const name = featureName(feature, index);
+            const change = changes?.get(index);
             return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the list is the step's own, in its order
-              <tr key={index} className="check-row" data-feature-status={feature.status}>
-                <th scope="row">
+              <tr
+                // biome-ignore lint/suspicious/noArrayIndexKey: the list is the step's own, in its order
+                key={index}
+                className={change?.large ? "check-row check-row-warning" : "check-row"}
+                data-feature-status={feature.status}
+                data-volume-change={change === undefined ? undefined : change.large ? "large" : "small"}
+              >
+                <th scope="row" className="feature-name">
                   {onShow !== null && showable(target) ? (
                     <button type="button" className="link-button" onClick={() => onShow(target)}>
                       {name}
@@ -242,6 +283,13 @@ function FeatureList({
                 <td>
                   {FEATURE_SIZE[feature.kind]} {units.length(feature.size)}
                 </td>
+                {changes !== null && (
+                  <td className={change?.large ? "severity-warning" : undefined}>
+                    {change === undefined
+                      ? "–"
+                      : `${changeText(change.share)}${bodyName === null ? "" : ` of ${bodyName(change.body)}`}${change.large ? `, over ${LARGE_VOLUME_WORDS}` : ""}`}
+                  </td>
+                )}
                 <td>{feature.status === "removed" ? "removed" : `kept: ${feature.reason}`}</td>
               </tr>
             );
@@ -258,6 +306,7 @@ export function StepOutcome({
   preview,
   imported,
   onShow,
+  bodyLabel = BODY,
 }: {
   result: PrepareResult;
   preview: boolean;
@@ -265,6 +314,8 @@ export function StepOutcome({
   imported: { bodies: number; faces: number; edges: number };
   /** Shows what the step takes away in the viewer; null when its tags are not the viewer's. */
   onShow: ((target: Target) => void) | null;
+  /** What each body of the model before the step is called. */
+  bodyLabel?: (tag: number) => string;
 }) {
   const units = useSizeUnits();
   const step = stepOf(result);
@@ -274,6 +325,25 @@ export function StepOutcome({
   const volumeAfter = step?.volumeAfter ?? null;
   // A volume that changes by more than a millionth of it (a side not kept, a body suppressed).
   const volumeChanged = volumes !== null && volumeAfter !== null && Math.abs(volumeAfter - volumes) > 1e-6 * Math.abs(volumes);
+  // Each body a defeature changed, and each feature's part of it (M20.53, ADR-298). With one body
+  // in the model the model's volume is that body's, so its line says the body's change.
+  const several = (step?.before ?? imported).bodies > 1;
+  const bodies: BodyChange[] = step === undefined ? [] : bodyChanges(step);
+  const features: FeatureChange[] = step === undefined ? [] : featureChanges(step);
+  const only = several ? undefined : bodies[0];
+  const share = only?.share ?? (volumes !== null && volumeAfter !== null ? shareOf(volumes, volumeAfter) : null);
+  const featureList = step?.features ?? [];
+  const warning = largeChangeWords({
+    bodies,
+    features,
+    preview,
+    bodyName: bodyLabel,
+    featureName: (index) => {
+      const feature = featureList[index];
+      return feature === undefined ? `Feature ${index + 1}` : `${featureName(feature, index)} (${FEATURE_SIZE[feature.kind]} ${units.length(feature.size)})`;
+    },
+    picked: featureList[0]?.kind === "faces",
+  });
   return (
     <section className="reimport-outcome" aria-label={preview ? "Preview" : "Applied"}>
       <h3 className="pane-subtitle">{preview ? "Preview" : "Applied"}</h3>
@@ -326,14 +396,35 @@ export function StepOutcome({
         {volumeChanged && (
           <>
             <dt>Volume</dt>
-            <dd>
+            <dd className={only?.large ? "severity-warning" : undefined}>
               {units.volume(volumes)} before, {units.volume(volumeAfter)} after
+              {share !== null && `, ${changeText(share)}`}
             </dd>
           </>
         )}
+        {several &&
+          bodies.map((body) => (
+            <Fragment key={body.body}>
+              <dt>Volume of {bodyLabel(body.body)}</dt>
+              <dd className={body.large ? "severity-warning" : undefined}>
+                {units.volume(body.volumeBefore)} before, {units.volume(body.volumeAfter)} after, {changeText(body.share)}
+              </dd>
+            </Fragment>
+          ))}
       </dl>
+      {warning !== null && (
+        <p className="volume-warning" role="note" aria-label="Large change of volume">
+          {warning}
+        </p>
+      )}
       {step?.features !== undefined && step.features.length > 0 && (
-        <FeatureList step={step as PrepStepOutcome & { features: PrepFeature[] }} preview={preview} onShow={onShow} />
+        <FeatureList
+          step={step as PrepStepOutcome & { features: PrepFeature[] }}
+          preview={preview}
+          onShow={onShow}
+          changes={step.bodyVolumes === undefined ? null : new Map(features.map((f) => [f.index, f]))}
+          bodyName={several ? bodyLabel : null}
+        />
       )}
       {target !== null && showable(target) && (
         <p className="field-hint">

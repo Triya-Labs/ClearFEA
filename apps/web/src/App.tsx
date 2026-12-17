@@ -1687,6 +1687,7 @@ function Workbench({
             : {
                 result: step.result,
                 imported: step.imported,
+                labels: step.labels,
                 before: before === null ? null : preparationName(preparations.find((p) => p.id === before.id) ?? before),
                 onGoBack: async () => {
                   const answer = before === null ? null : await makeCurrent(geometryId, before.id);

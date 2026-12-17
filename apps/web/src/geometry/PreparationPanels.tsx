@@ -47,6 +47,8 @@ export interface AppliedInReport {
   result: PrepareResult | null;
   /** The model before the step, counted (StepOutcome's `imported`). */
   imported: { bodies: number; faces: number; edges: number };
+  /** What each body of the model before the step is called (M20.53: the volume each changed). */
+  labels?: ReadonlyMap<number, string>;
   /** The name of the preparation current before the apply; null when there is none to go back to. */
   before: string | null;
   /** Makes that preparation current again. */
@@ -426,7 +428,13 @@ export function MappingReportPanel({
           {applied.result !== null && (
             // The step's removed entities carry the tags of the model before it, not of the new
             // preparation the viewer shows while the report is read: no Show here.
-            <StepOutcome result={applied.result} preview={false} imported={applied.imported} onShow={null} />
+            <StepOutcome
+              result={applied.result}
+              preview={false}
+              imported={applied.imported}
+              onShow={null}
+              bodyLabel={(tag) => applied.labels?.get(tag) ?? `Body ${tag}`}
+            />
           )}
           {applied.before !== null && report?.status === "open" && (
             <>
