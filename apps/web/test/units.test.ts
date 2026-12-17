@@ -61,6 +61,12 @@ const BY_HAND: { kind: string; unit: string; si: number; offset?: number }[] = [
   { kind: "moment", unit: "lbf·in", si: LBF * IN },
   { kind: "moment", unit: "lbf·ft", si: LBF * FT },
   { kind: "moment", unit: "kip·in", si: 1000 * LBF * IN },
+  // A line load's force per length (M21.3, ADR-296).
+  { kind: "forcePerLength", unit: "N/m", si: 1 },
+  { kind: "forcePerLength", unit: "N/mm", si: 1e3 },
+  { kind: "forcePerLength", unit: "kN/m", si: 1e3 },
+  { kind: "forcePerLength", unit: "lbf/in", si: LBF / IN },
+  { kind: "forcePerLength", unit: "lbf/ft", si: LBF / FT },
   { kind: "pressure", unit: "Pa", si: 1 },
   { kind: "pressure", unit: "kPa", si: 1e3 },
   { kind: "pressure", unit: "MPa", si: 1e6 },

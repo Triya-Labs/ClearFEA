@@ -171,7 +171,7 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     // Both kinds of load are offered; a uniform temperature change is not.
     await treeRow(page, "Loads").click();
     const loads = settings.getByRole("region", { name: "Loads", exact: true });
-    await expect(loads.getByRole("button", { name: "Add a pressure" })).toBeVisible();
+    await expect(loads.getByRole("button", { name: "Add a pressure", exact: true })).toBeVisible();
     await expect(loads.getByRole("button", { name: "Add a temperature change" })).toHaveCount(0);
     await loads.getByRole("button", { name: "Add convection" }).click();
     const convection = page.getByRole("region", { name: "Convection", exact: true });
@@ -285,7 +285,7 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     }
     await treeRow(page, "Loads").click();
     const loads = settings.getByRole("region", { name: "Loads", exact: true });
-    await expect(loads.getByRole("button", { name: "Add a pressure" })).toBeVisible();
+    await expect(loads.getByRole("button", { name: "Add a pressure", exact: true })).toBeVisible();
     await expect(loads.getByRole("button", { name: "Add a fixed temperature" })).toHaveCount(0);
     await expect(loads).toContainText("The temperatures come from the formula under Analysis settings");
     await expect(treeRow(page, "Loads")).toHaveAccessibleName("Loads, complete");

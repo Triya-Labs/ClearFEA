@@ -184,7 +184,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     expect(await clickFace(page, lugTop)).toMatch(/, Lug$/);
     await expect(selection).toContainText(`1 face selected: ${lugTop}`);
     await treeRow(page, "Loads").click();
-    await page.getByRole("button", { name: "Add a pressure" }).click();
+    await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
     await expect(pressure.getByText(String(lugTop), { exact: true })).toBeVisible();
     await pressure.getByLabel("Magnitude", { exact: true }).fill("1");

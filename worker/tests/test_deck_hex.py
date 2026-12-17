@@ -55,13 +55,16 @@ from clearfea_worker.spec.simulation_schema import (
 
 from .deck_meshes import HEX_SIDES, hex_and_tets, hex_block, ring_place
 from .test_deck import (
+    bearing_spec,
     cylindrical_spec,
     edge_supports_spec,
     elastic_spec,
     fixture_spec,
     hydrostatic_spec,
+    line_spec,
     loads_spec,
     modal_spec,
+    pressure_formula_spec,
     remote_spec,
 )
 
@@ -559,6 +562,17 @@ HEX_SNAPSHOTS = {
         lambda: hex_block((1, 2, 2), (1.0, 1.0, 1.0), ring_place()),
         {},
     ),
+    # The loads of M21.3 (ADR-296) on quadrilateral faces and 3-node edge segments.
+    "hex-pressure-formula-c3d20r": (pressure_formula_spec, lambda: hex_block(), {}),
+    "hex-bearing-c3d20r": (
+        bearing_spec,
+        lambda: hex_block((1, 2, 2), (1.0, 1.0, 1.0), ring_place()),
+        {},
+    ),
+    # Two elements through each way: on the fixture's block, one element through, the line load
+    # pushes the reduced elements' zero-energy modes and CalculiX finds no solution (hex_check),
+    # the case the hourglass warning names.
+    "hex-line-c3d20r": (line_spec, lambda: hex_block((2, 2, 2)), {}),
 }
 
 

@@ -409,8 +409,41 @@ def flatness(points: Sequence[Sequence[float]], centroid: Sequence[float]) -> fl
     return max(abs(dot([p[i] - centroid[i] for i in range(3)], normal)) for p in points)
 
 
-def face_cylinder(mesh: VolumeMesh, tag: int, what: str) -> Cylinder:
-    """The cylinder of face ``tag`` as the mesh holds it; DeckError when the face is not one."""
+#: What a refused face's message says the item takes and what to use instead: a cylindrical
+#: support's words, and a bearing load's (M21.3, ADR-296).
+_ONLY = {
+    "support": (
+        "A cylindrical support holds cylindrical faces only: hold a flat face with a frictionless "
+        "support, and leave out a sliver too narrow to mesh so.",
+        "A cylindrical support holds cylindrical faces only; use a fixed support or a prescribed "
+        "displacement on other curved faces.",
+    ),
+    "bearing": (
+        "A bearing load acts on cylindrical faces only: put a force or a pressure on a flat face, "
+        "and leave out a sliver too narrow to mesh so.",
+        "A bearing load acts on cylindrical faces only; put a force or a pressure on other curved "
+        "faces.",
+    ),
+}
+
+
+def face_corners(mesh: VolumeMesh, tag: int) -> tuple[list[Vector], list[Vector]]:
+    """The positions (m) of face ``tag``'s corner nodes and its element faces' outward area
+    vectors, as the fit of a cylinder reads them."""
+    corners, areas = _face(mesh, tag)
+    return [_point(mesh, n) for n in corners], areas
+
+
+def round_enough(cylinder: Cylinder, size: float) -> bool:
+    """Whether ``cylinder`` is a cylinder of the corners of a face of ``size`` (m): not flat, and
+    the corners within ROUNDNESS of it."""
+    return cylinder.radius <= FLAT * size and cylinder.off <= ROUNDNESS * min(cylinder.radius, size)
+
+
+def face_cylinder(mesh: VolumeMesh, tag: int, what: str, item: str = "support") -> Cylinder:
+    """The cylinder of face ``tag`` as the mesh holds it; DeckError when the face is not one.
+    ``item`` names whose words a refusal ends with: "support" or "bearing"."""
+    flat_only, curved_only = _ONLY[item]
     corners, areas = _face(mesh, tag)
     points = [_point(mesh, n) for n in corners]
     if len(points) < 6:
@@ -426,20 +459,14 @@ def face_cylinder(mesh: VolumeMesh, tag: int, what: str) -> Cylinder:
         raise DeckError(
             f"{what}: face {tag} is flat in the mesh (its corner nodes lie on a plane), so no "
             "axis can be found from it. On a cylindrical face one element across, make the mesh "
-            "finer on it (a face size) so that at least two elements span it. A cylindrical "
-            "support holds cylindrical faces only: hold a flat face with a frictionless support, "
-            "and leave out a sliver too narrow to mesh so."
+            f"finer on it (a face size) so that at least two elements span it. {flat_only}"
         )
     fits = fit_cylinders(points, areas)
 
-    def round_enough(c: Cylinder) -> bool:
-        return c.radius <= FLAT * size and c.off <= ROUNDNESS * min(c.radius, size)
-
-    if not fits or not round_enough(fits[0]):
+    if not fits or not round_enough(fits[0], size):
         raise DeckError(
-            f"{what}: face {tag} is not cylindrical: its nodes do not lie on one cylinder. A "
-            "cylindrical support holds cylindrical faces only; use a fixed support or a "
-            "prescribed displacement on other curved faces."
+            f"{what}: face {tag} is not cylindrical: its nodes do not lie on one cylinder. "
+            f"{curved_only}"
         )
     cylinder = fits[0]
     # Corners in two rows lie on a plane and are refused above; this guards the fit itself.
@@ -454,7 +481,7 @@ def face_cylinder(mesh: VolumeMesh, tag: int, what: str) -> Cylinder:
     # right angles to the face's own; the fit cannot tell which is meant. (A nearly flat face's
     # corners lie near other cylinders too, but much nearer its own.)
     near = AS_NEAR * max(cylinder.off, ROUND_OFF * min(cylinder.radius, size))
-    if any(round_enough(other) and other.off <= near for other in fits[1:]):
+    if any(round_enough(other, size) and other.off <= near for other in fits[1:]):
         raise DeckError(
             f"{what}: face {tag} has too few elements along or round it for its axis to be found "
             "from the mesh: its corner nodes lie on more than one cylinder. Make the mesh finer "

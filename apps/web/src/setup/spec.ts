@@ -563,6 +563,9 @@ const loadNoun: Record<LoadType, string> = {
   force: "force",
   remote: "remote load",
   hydrostatic: "hydrostatic pressure",
+  pressure_formula: "pressure",
+  bearing: "bearing load",
+  line: "line load",
   gravity: "gravity",
   centrifugal: "centrifugal load",
   temperature: "temperature change",
@@ -597,6 +600,13 @@ function loadMissing(load: Load): string[] {
     if (load.fluidDensity === null) missing.push("Enter the fluid density.");
     if (displacementAxes.some((axis) => load.gravity[axis] === null)) missing.push("Enter the gravity (0 for none).");
     if (displacementAxes.some((axis) => load.freeSurface[axis] === null)) missing.push("Enter a point on the free surface.");
+  } else if (load.type === "pressure_formula") {
+    if (/^[ \t\n\r]*$/.test(load.formula.expression)) missing.push("Enter the pressure formula.");
+  } else if (load.type === "bearing" || load.type === "line") {
+    if (load.type === "line" && load.edges.length === 0) missing.push("Pick the edges the line load acts on.");
+    for (const axis of displacementAxes) {
+      if (load[axis] === null) missing.push(`Enter the ${axis} component (0 for none).`);
+    }
   } else if (load.type === "temperature") {
     if (load.change === null) missing.push("Enter the temperature change (negative for cooling).");
   } else if (load.type === "heat_flux") {
@@ -618,8 +628,9 @@ function loadMissing(load: Load): string[] {
   return missing;
 }
 
-/** Why a mesh made before supports on edges cannot be used by one (ADR-105). */
-export const EDGES_NOT_KEPT = "A support holds an edge, and this mesh was made before ClearFEA kept edges. Generate the mesh again.";
+/** Why a mesh made before supports on edges cannot be used by one (ADR-105), or by a line load (M21.3). */
+export const EDGES_NOT_KEPT =
+  "A support holds an edge or a line load acts on one, and this mesh was made before ClearFEA kept edges. Generate the mesh again.";
 
 /** True when the mesh was made with the spec's current mesh settings (size, order, local sizes). */
 export function meshIsCurrent(spec: SimulationSpec, mesh: MeshView | null): boolean {
@@ -752,49 +763,56 @@ export function addFixedSupport(spec: SimulationSpec, faces: readonly number[]):
 
 /**
  * Adds a load of the given type, with every value still to enter. A pressure, force, remote load,
- * hydrostatic pressure, fixed temperature, heat flux, convection or radiation takes the given
- * faces; gravity, a centrifugal load and a temperature change act on every body and have none;
- * heat generation starts on every body (M5.2), to untick the ones that make none.
+ * hydrostatic pressure, pressure by formula, bearing load, fixed temperature, heat flux,
+ * convection or radiation takes the given faces, a line load the given edges (M21.3, ADR-296);
+ * gravity, a centrifugal load and a temperature change act on every body and have none; heat
+ * generation starts on every body (M5.2), to untick the ones that make none. A pressure by
+ * formula starts with no formula, in `units` (the project's length and pressure units).
  */
 export function addLoad(
   spec: SimulationSpec,
   type: LoadType,
   faces: readonly number[],
+  edges: readonly number[] = [],
+  units: { length: string; pressure: string } = { length: "mm", pressure: "MPa" },
 ): { spec: SimulationSpec; id: string } {
   const n = nextNumber(spec, type);
   const base = { id: `${type}-${n}`, name: `${loadKinds[type]} ${n}` };
   const empty = { x: null, y: null, z: null };
-  const load: Load =
-    type === "pressure"
-      ? { ...base, type, faces: [...faces], magnitude: null }
-      : type === "force"
-        ? { ...base, type, faces: [...faces], ...empty }
-        : type === "remote"
-          ? { ...base, type, faces: [...faces], point: { ...empty }, force: { ...empty }, moment: { ...empty } }
-          : type === "hydrostatic"
-            ? {
-                ...base,
-                type,
-                faces: [...faces],
-                fluidDensity: null,
-                gravity: { ...empty },
-                freeSurface: { ...empty },
-              }
-            : type === "gravity"
-              ? { ...base, type, ...empty }
-              : type === "temperature"
-                ? { ...base, type, change: null }
-                : type === "fixed_temperature"
-                  ? { ...base, type, faces: [...faces], temperature: null }
-                  : type === "heat_flux"
-                    ? { ...base, type, faces: [...faces], flux: null }
-                    : type === "convection"
-                      ? { ...base, type, faces: [...faces], coefficient: null, ambientTemperature: null }
-                      : type === "radiation"
-                        ? { ...base, type, faces: [...faces], emissivity: null, ambientTemperature: null }
-                        : type === "heat_generation"
-                          ? { ...base, type, bodies: spec.bodies.map((b) => b.tag), power: null }
-                          : { ...base, type, angularVelocity: null, axisPoint: { ...empty }, axisDirection: { ...empty } };
+  const load = ((): Load => {
+    switch (type) {
+      case "pressure":
+        return { ...base, type, faces: [...faces], magnitude: null };
+      case "force":
+        return { ...base, type, faces: [...faces], ...empty };
+      case "remote":
+        return { ...base, type, faces: [...faces], point: { ...empty }, force: { ...empty }, moment: { ...empty } };
+      case "hydrostatic":
+        return { ...base, type, faces: [...faces], fluidDensity: null, gravity: { ...empty }, freeSurface: { ...empty } };
+      case "pressure_formula":
+        return { ...base, type, faces: [...faces], formula: { expression: "", lengthUnit: units.length, unit: units.pressure } };
+      case "bearing":
+        return { ...base, type, faces: [...faces], ...empty };
+      case "line":
+        return { ...base, type, edges: [...edges], ...empty };
+      case "gravity":
+        return { ...base, type, ...empty };
+      case "temperature":
+        return { ...base, type, change: null };
+      case "fixed_temperature":
+        return { ...base, type, faces: [...faces], temperature: null };
+      case "heat_flux":
+        return { ...base, type, faces: [...faces], flux: null };
+      case "convection":
+        return { ...base, type, faces: [...faces], coefficient: null, ambientTemperature: null };
+      case "radiation":
+        return { ...base, type, faces: [...faces], emissivity: null, ambientTemperature: null };
+      case "heat_generation":
+        return { ...base, type, bodies: spec.bodies.map((b) => b.tag), power: null };
+      case "centrifugal":
+        return { ...base, type, angularVelocity: null, axisPoint: { ...empty }, axisDirection: { ...empty } };
+    }
+  })();
   return { id: load.id, spec: { ...spec, loads: [...spec.loads, load] } };
 }
 

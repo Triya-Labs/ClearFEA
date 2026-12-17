@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-51: V-02's square cantilever in inches, clamped at x = 0, with a line load along the edge
+# where its free end meets its top (M21.3, SPEC 19.5: "line load sums to its force"), entered in
+# a coordinate system of its own. Reference values and their derivation: reference.md.
+id: V-51
+title: Cantilever, line load on its end edge
+analysis: linear_static
+features: [line load, fixed support, local coordinate system, mixed input units]
+geometry:
+  unit: in # declared in the STEP file and confirmed after upload
+# Each face and edge by its bounding box, in the geometry's unit.
+faces:
+  clamped-end: { min: [0, 0, 0], max: [0, 1, 1] }
+  top: { min: [0, 1, 0], max: [10, 1, 1] }
+  bottom: { min: [0, 0, 0], max: [10, 0, 1] }
+edges:
+  end-top: { min: [10, 1, 0], max: [10, 1, 1] }
+mesh:
+  coarse: { value: 5, unit: mm } # about 7,000 elements, five through the depth
+  full: { value: 2.5, unit: mm } # about 51,000 elements
+checks:
+  - name: Bending stress on top at mid-length
+    quantity: vonMises
+    face: top
+    box: { min: [4.75, 1, 0], max: [5.25, 1, 1] }
+    reference: { value: 15000, unit: psi }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Bending stress underneath at mid-length
+    quantity: vonMises
+    face: bottom
+    box: { min: [4.75, 0, 0], max: [5.25, 0, 1] }
+    reference: { value: 15000, unit: psi }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Clamp carries the line load's 500 lbf
+    quantity: reaction.y
+    support: clamp
+    reference: { value: 500, unit: lbf }
+    tolerance: { coarse: 0.001, full: 0.001 }
