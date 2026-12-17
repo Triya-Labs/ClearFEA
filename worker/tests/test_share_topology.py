@@ -261,15 +261,34 @@ def test_a_later_split_or_imprint_of_a_body_that_shares_faces_is_refused(
 
 
 def test_a_gap_too_small_to_see_is_not_called_an_overlap(folder: Path) -> None:
-    # The lug 0.1 micrometre from the base: OpenCASCADE closes it by moving a face, which the
-    # volume check sees.
+    # The lug 0.15 micrometre from the base: OpenCASCADE closes it by moving a face (it joins
+    # faces up to about 0.2 micrometre apart), which the step finds by where the shared face lies
+    # against the bodies as read, as the import does (M20.54, ADR-300; until then by the change
+    # of the lug's volume, 3.3e-6 of it, against 1e-6).
     step = _write(
-        folder / "tenth-micron.step",
-        lambda o: (o.addBox(0, 0, 0, 50, 20, 20), o.addBox(50.0001, 0, 0, 30, 20, 20)),
+        folder / "gap-micron.step",
+        lambda o: (o.addBox(0, 0, 0, 50, 20, 20), o.addBox(50.00015, 0, 0, 30, 20, 20)),
     )
-    near = target(2, [65.0001 * MM, 10 * MM, 10 * MM], 30 * 20 * 20 * MM3)
-    message = failed(folder, {"tenth": step}, "tenth", share([BASE, near]))
+    near = target(2, [65.00015 * MM, 10 * MM, 10 * MM], 30 * 20 * 20 * MM3)
+    message = failed(folder, {"gap": step}, "gap", share([BASE, near]))
     assert "do not meet exactly" in message and "stays bonded" in message
+
+
+def test_a_gap_within_the_bonds_round_off_is_shared(folder: Path) -> None:
+    # The lug 0.05 micrometre from the base: the face OpenCASCADE closes it with lies on both
+    # bodies within the measure by which a bond's faces touch without a gap (a thousandth of the
+    # bonds' tolerance, 0.1 micrometre here), as the import's imprint takes it (M20.54, ADR-300).
+    # The lug's volume changes by 1.1e-6 of it, which the step's rule before refused.
+    step = _write(
+        folder / "gap-twentieth.step",
+        lambda o: (o.addBox(0, 0, 0, 50, 20, 20), o.addBox(50.00005, 0, 0, 30, 20, 20)),
+    )
+    near = target(2, [65.00005 * MM, 10 * MM, 10 * MM], 30 * 20 * 20 * MM3)
+    made = preparing.prepare_geometry(
+        step, folder / "twentieth", None, share([BASE, near]), preview=True
+    )
+    (applied,) = made.result.steps
+    assert applied.status == "applied" and applied.interfaces == 1
 
 
 # ---- the mesh ------------------------------------------------------------------------------------
