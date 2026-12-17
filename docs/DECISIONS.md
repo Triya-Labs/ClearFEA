@@ -6081,4 +6081,4 @@ Measured first on `main` cb493b6 (the scripts and every number are kept with the
 | `make test` | `make test-ts`: spec 444, API 970 and web 1744 passed (2 skipped), Biome and tsc clean; `make test-py`: worker 2370 passed, verification 428 passed, ruff clean |
 | `make verify` (coarse) | 608 of 608 checks in 52 cases |
 | Exact checks (worker image's CalculiX 2.21, the branch's worker code) | `deck_check` 28 of 28, `solve_check` 21 of 21, `support_check` 56 of 56, `load_check` 73 of 73, `heat_check` 164 rows, `modal_check` all checks, `hex_check` 128 of 128 |
-| `make e2e` | MAKE_E2E |
+| `make e2e` | 17 passed (E-01 to E-17), 12 skipped (the picture tests), in 16.3 min; the changed Run panel and legend, on V-05, V-34 and the bracket loaded into a stack of this branch, in the pull request's screenshots |
