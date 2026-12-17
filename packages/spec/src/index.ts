@@ -240,3 +240,14 @@ export {
   parseFormula,
   readFormula,
 } from "./formula";
+export {
+  isNoScale,
+  type KeptValue,
+  keptAcrossScale,
+  recipeScale,
+  type ScaledSetup,
+  type ScaledValue,
+  scaledNumber,
+  scaleSetup,
+  type TypedLength,
+} from "./scaledSetup";

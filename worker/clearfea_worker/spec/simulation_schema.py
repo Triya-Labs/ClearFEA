@@ -996,6 +996,34 @@ How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR
 """
 
 
+class KeptItem(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    key: Annotated[str, Field(max_length=200, min_length=1)]
+    factor: Annotated[float, Field(gt=0.0)]
+    """
+    Every length of the model is this many times what it was when the value was typed.
+    """
+    value: dict[str, Any]
+    """
+    The value as it was carried: the support's x, y and z components, or the formula.
+    """
+
+
+class ScaledSetup(BaseModel):
+    """
+    The values the setup kept as typed when it was carried onto a preparation that scales the model (M20.55, ADR-311). Accepting a mapping report across a scale scales the setup's places and sizes on the model with it and keeps these: a prescribed displacement's components, and a formula in x, y and z (key support:<id>:displacement, load:<id>:formula or temperatureField:formula), each with the factor the model has been scaled by since it was typed and its value as it was carried. A run is asked for an acknowledgement while one is still exactly that value; one changed since, or gone, no longer counts. Absent when nothing was kept. A run's frozen spec leaves it out.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    kept: Annotated[list[KeptItem], Field(max_length=1000)]
+
+
 class EntityFingerprint(BaseModel):
     """
     A tag the setup names and its fingerprint, as the preparation's topology.json gives it: its centre in metres, its size (volume, area or length) and its type (solid for a body; Gmsh's surface or curve type for a face or an edge).
@@ -2688,6 +2716,10 @@ class SimulationSpec(BaseModel):
     fingerprints: SpecFingerprints | None = None
     """
     The fingerprint of every body, face and edge the setup names, beside its tag (SPEC 3.4 rule 1; M20.3d, ADR-228), taken from the topology of the simulation's preparation whenever the setup is saved. Absent in specs saved before M20.3d: such a setup's references get their fingerprints from its preparation's topology when they are read, and it opens unchanged. Tags stay the references within a preparation; the fingerprints are what a reference is when the model changes.
+    """
+    scaled_setup: Annotated[ScaledSetup | None, Field(alias="scaledSetup")] = None
+    """
+    The values the setup kept as typed when it was carried onto a preparation that scales the model (M20.55, ADR-311). Accepting a mapping report across a scale scales the setup's places and sizes on the model with it and keeps these: a prescribed displacement's components, and a formula in x, y and z (key support:<id>:displacement, load:<id>:formula or temperatureField:formula), each with the factor the model has been scaled by since it was typed and its value as it was carried. A run is asked for an acknowledgement while one is still exactly that value; one changed since, or gone, no longer counts. Absent when nothing was kept. A run's frozen spec leaves it out.
     """
 
 

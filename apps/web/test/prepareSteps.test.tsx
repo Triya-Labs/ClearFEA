@@ -38,7 +38,8 @@ import {
   type SuppressedBody,
   suppressProblem,
   suppressStep,
-  typedLengths,
+  carriedAcrossScale,
+  lengthText,
   unitFactor,
 } from "../src/geometry/prepSteps";
 import { ImprintPanel, LeaveLooseFacesPanel, ScalePanel, SplitPanel, SuppressedBodyPanel, SuppressPanel } from "../src/geometry/StepPanels";
@@ -252,9 +253,9 @@ describe("Scale (SPEC 3.3 Transform: scale; 3.1's Scale from the units line; M20
     expect(scaleStep(1, t)).toBeNull();
   });
 
-  it("names what a setup gives in lengths, which a scale leaves with the numbers typed (second read)", () => {
+  it("says what a report across a scale does to each of the setup's values, as the API's accept does it (M20.55)", () => {
     const empty = emptySimulationSpec("g1", topology());
-    expect(typedLengths({ ...empty, mesh: { ...empty.mesh, size: null } })).toEqual([]);
+    expect(carriedAcrossScale({ ...empty, mesh: { ...empty.mesh, size: null } }, 25.4)).toEqual({ places: [], sizes: [], kept: [] });
     const q = (value: number) => ({ value, unit: "mm" });
     const point = { x: q(0), y: q(0), z: q(100) };
     const spec = {
@@ -266,11 +267,11 @@ describe("Scale (SPEC 3.3 Transform: scale; 3.1's Scale from the units line; M20
       loads: [
         { id: "force-1", type: "force", name: "Push", faces: [3], x: null, y: null, z: { value: -10, unit: "N" } },
         { id: "remote-1", type: "remote", name: "Arm", faces: [4], point, force: point, moment: point },
-        { id: "water", type: "hydrostatic", name: "Water", faces: [5], fluidDensity: { value: 1000, unit: "kg/m³" }, gravity: point, freeSurface: point },
-        { id: "spin", type: "centrifugal", name: "Spin", angularVelocity: { value: 100, unit: "rad/s" }, axisPoint: point, axisDirection: [0, 0, 1] },
-        { id: "formula-1", type: "pressure_formula", name: "Depth", faces: [6], formula: { text: "1000*9.81*(0.4-z)", unit: "Pa" } },
+        { id: "water", type: "hydrostatic", name: "Water", faces: [5], fluidDensity: { value: 1000, unit: "kg/m³" }, gravity: point, freeSurface: { x: null, y: null, z: { value: 4, unit: "in" } } },
+        { id: "spin", type: "centrifugal", name: "Spin", angularVelocity: { value: 100, unit: "rad/s" }, axisPoint: point, axisDirection: { x: 0, y: 0, z: 1 } },
+        { id: "formula-1", type: "pressure_formula", name: "Depth", faces: [6], formula: { expression: "1000*9.81*(0.4-z)", lengthUnit: "m", unit: "Pa" } },
       ],
-      coordinateSystems: [{ id: "cs-1", type: "cartesian", name: "Hub", origin: point, xDirection: [1, 0, 0], xyDirection: [0, 1, 0] }],
+      coordinateSystems: [{ id: "cs-1", type: "cartesian", name: "Hub", origin: point, xDirection: { x: 1, y: 0, z: 0 }, xyDirection: { x: 0, y: 1, z: 0 } }],
       mesh: {
         ...empty.mesh,
         size: q(5),
@@ -278,17 +279,30 @@ describe("Scale (SPEC 3.3 Transform: scale; 3.1's Scale from the units line; M20
         regions: [{ id: "region-1", name: "Hot spot", shape: "sphere", centre: point, radius: q(5), size: q(1) }],
       },
     } as unknown as SimulationSpec;
-    expect(typedLengths(spec)).toEqual([
-      "Pulled end: its displacements",
-      "Arm: its point",
-      "Water: its free surface",
-      "Spin: the point on its axis",
-      "Depth: its formula in x, y and z",
-      "Hub: its origin",
-      "Mesh 1: its element size",
-      "Fillet: its size",
-      "Hot spot: its place and size",
-    ]);
+    expect(carriedAcrossScale(spec, 1 / 25.4)).toEqual({
+      places: [
+        "Arm: its point, (0, 0, 100) mm becomes (0, 0, 3.93701) mm",
+        "Water: the point on its free surface, (not entered, not entered, 4 in) becomes (not entered, not entered, 0.15748 in)",
+        "Spin: the point on its axis, (0, 0, 100) mm becomes (0, 0, 3.93701) mm",
+        "Hub: its origin, (0, 0, 100) mm becomes (0, 0, 3.93701) mm",
+        "Hot spot: its centre, (0, 0, 100) mm becomes (0, 0, 3.93701) mm",
+        "Hot spot: its radius, 5 mm becomes 0.19685 mm",
+      ],
+      sizes: [
+        "Mesh 1: its element size, 5 mm becomes 0.19685 mm",
+        "Fillet: its element size, 1 mm becomes 0.0393701 mm",
+        "Hot spot: its element size, 1 mm becomes 0.0393701 mm",
+      ],
+      kept: ["Pulled end: its displacement", "Depth: its formula in x, y and z"],
+    });
+    expect(carriedAcrossScale(spec, 1)).toEqual({ places: [], sizes: [], kept: [] });
+  });
+
+  it("writes a length and a point as the report shows them", () => {
+    expect(lengthText({ value: 12.7, unit: "mm" })).toBe("12.7 mm");
+    expect(lengthText({ value: 3.937007874015748, unit: "mm" })).toBe("3.93701 mm");
+    expect(lengthText({ x: { value: 254, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 12.7, unit: "mm" } })).toBe("(254, 0, 12.7) mm");
+    expect(lengthText({ x: { value: 254, unit: "mm" }, y: { value: 1, unit: "in" }, z: null })).toBe("(254 mm, 1 in, not entered)");
   });
 
   it("finds the factor from the unit the file was drawn in, from the units table, every pair within the limits", () => {
@@ -550,7 +564,9 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
       null,
     );
     render(<ScalePanel {...panelProps()} readIn="mm" />);
-    expect(screen.getByRole("note", { name: "Scaling can invalidate the setup" }).textContent).toMatch(/lengths you typed are not scaled/);
+    expect(screen.getByRole("note", { name: "Scaling can invalidate the setup" }).textContent).toMatch(
+      /the places and sizes you typed on the model are scaled with it .*displacements and formulas in x, y and z are kept as typed/,
+    );
     expect(screen.getByText(/Model units: mm \(as the file was read\)\. The model is 140 × 50 × 10 mm now\./)).toBeTruthy();
     // From the unit: the first other unit of the table, then inches.
     fireEvent.change(screen.getByLabelText("Drawn in"), { target: { value: "in" } });

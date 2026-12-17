@@ -954,9 +954,10 @@ export function ScalePanel({
           )}
           {step !== null && factor !== null && <p className="field-hint">Scaled, the model is {size(factor)}.</p>}
           <p className="scale-warning" role="note" aria-label="Scaling can invalidate the setup">
-            Scaling can invalidate the setup. Supports, loads and other assignments stay on their faces, as the mapping report lists,
-            but lengths you typed are not scaled: mesh sizes, the positions of remote points, probes and coordinate systems,
-            displacements and formulas in x, y and z. Check them after applying it.
+            Scaling can invalidate the setup. Supports, loads and other assignments stay on their faces, as the mapping report lists.
+            When you accept the report, the places and sizes you typed on the model are scaled with it (remote points, free surfaces,
+            axis points, origins, classification lines, mesh sizes and regions), and displacements and formulas in x, y and z are kept
+            as typed, for you to check before a run. The report lists each.
           </p>
         </>
       ) : (

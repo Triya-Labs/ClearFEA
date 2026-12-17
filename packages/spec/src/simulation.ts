@@ -527,8 +527,9 @@ export function withMeshes(spec: SimulationSpec, meshes: readonly NamedMesh[], c
 export function runSpec(spec: SimulationSpec): SimulationSpec {
   // The fingerprints serve the re-mapping between preparations (M20.3d), not the solve; the
   // classification lines (M21.1, ADR-286) are read with any run of the simulation, as its saved
-  // views are, and are no part of what is solved.
-  const { meshes: _, fingerprints: _fingerprints, classificationLines: _lines, ...rest } = spec;
+  // views are, and are no part of what is solved; the values kept across a scale (M20.55,
+  // ADR-311) are what the run's acknowledgement was asked for, not what it solves.
+  const { meshes: _, fingerprints: _fingerprints, classificationLines: _lines, scaledSetup: _scaled, ...rest } = spec;
   return rest;
 }
 

@@ -1457,6 +1457,25 @@ export interface SimulationSpec {
    */
   classificationLines?: ClassificationLine[];
   fingerprints?: SpecFingerprints;
+  /**
+   * The values the setup kept as typed when it was carried onto a preparation that scales the model (M20.55, ADR-311). Accepting a mapping report across a scale scales the setup's places and sizes on the model with it and keeps these: a prescribed displacement's components, and a formula in x, y and z (key support:<id>:displacement, load:<id>:formula or temperatureField:formula), each with the factor the model has been scaled by since it was typed and its value as it was carried. A run is asked for an acknowledgement while one is still exactly that value; one changed since, or gone, no longer counts. Absent when nothing was kept. A run's frozen spec leaves it out.
+   */
+  scaledSetup?: {
+    /**
+     * @maxItems 1000
+     */
+    kept: {
+      key: string;
+      /**
+       * Every length of the model is this many times what it was when the value was typed.
+       */
+      factor: number;
+      /**
+       * The value as it was carried: the support's x, y and z components, or the formula.
+       */
+      value: {};
+    }[];
+  };
 }
 /**
  * The settings of the mesh a run of this setup uses: the chosen one of meshes, with its id, when the simulation has named meshes (M15.2).
@@ -2979,6 +2998,25 @@ export interface SimulationSpec1 {
    */
   classificationLines?: ClassificationLine[];
   fingerprints?: SpecFingerprints;
+  /**
+   * The values the setup kept as typed when it was carried onto a preparation that scales the model (M20.55, ADR-311). Accepting a mapping report across a scale scales the setup's places and sizes on the model with it and keeps these: a prescribed displacement's components, and a formula in x, y and z (key support:<id>:displacement, load:<id>:formula or temperatureField:formula), each with the factor the model has been scaled by since it was typed and its value as it was carried. A run is asked for an acknowledgement while one is still exactly that value; one changed since, or gone, no longer counts. Absent when nothing was kept. A run's frozen spec leaves it out.
+   */
+  scaledSetup?: {
+    /**
+     * @maxItems 1000
+     */
+    kept: {
+      key: string;
+      /**
+       * Every length of the model is this many times what it was when the value was typed.
+       */
+      factor: number;
+      /**
+       * The value as it was carried: the support's x, y and z components, or the formula.
+       */
+      value: {};
+    }[];
+  };
 }
 /**
  * The example a copied run came from (M19.7c): its id in the server's catalogue and its title, as they were when the run was copied.
