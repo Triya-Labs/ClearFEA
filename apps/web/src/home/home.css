@@ -934,6 +934,17 @@
   color: var(--text);
 }
 
+/* A long reading (an automatic row's three components) wraps, as on the Verification tab; the difference stays on one line. */
+.case-checks .home-number {
+  white-space: normal;
+  min-width: 90px;
+}
+
+.case-checks td.home-number:last-child,
+.case-checks th.home-number:last-child {
+  white-space: nowrap;
+}
+
 .markdown {
   font-size: var(--text-md);
   line-height: 1.55;

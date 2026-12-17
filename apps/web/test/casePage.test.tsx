@@ -14,7 +14,7 @@ import { App } from "../src/App";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { meshLine, versionsOf } from "../src/home/CasePage";
 import { caseFolder, caseText, pageText } from "../src/home/caseTexts";
-import { casePath, pageOf } from "../src/pages";
+import { casePath, drawnByApp, pageOf } from "../src/pages";
 
 const ROOT = join(__dirname, "../../..");
 /** Verdict words (SPEC 1.6 item 4), as words.test.ts reads them. */
@@ -193,6 +193,13 @@ describe("the address of a case's page", () => {
     expect(pageOf("/app/verification/A/")).toEqual({ kind: "case", id: "A" });
     expect(pageOf("/app/verification/%E0%A4%A")).toEqual({ kind: "missing" });
     expect(pageOf("/app/verification")).toEqual({ kind: "missing" });
+  });
+
+  it("is drawn by the workbench's App when the address is opened directly", () => {
+    expect(drawnByApp(pageOf(casePath("V-01")))).toBe(true);
+    expect(drawnByApp(pageOf(casePath("A")))).toBe(true);
+    for (const path of ["/app", "/app/s/V-01", "/app/p/p1", "/app/p/p1/page"]) expect(drawnByApp(pageOf(path)), path).toBe(true);
+    for (const path of ["/", "/share/abc", "/app/verification", "/nowhere"]) expect(drawnByApp(pageOf(path)), path).toBe(false);
   });
 });
 

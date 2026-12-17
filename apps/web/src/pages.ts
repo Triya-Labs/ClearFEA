@@ -83,3 +83,12 @@ export function pageOf(pathname: string): Page {
   }
   return { kind: "missing" };
 }
+
+/** The pages the workbench's `App` draws (`main.tsx`): the projects home, a project's workbench and
+ * page, an example read-only and a verification case's page; the landing page, a share link and a
+ * missing page are drawn by their own. */
+export function drawnByApp(page: Page): boolean {
+  return (
+    page.kind === "home" || page.kind === "project" || page.kind === "projectPage" || page.kind === "example" || page.kind === "case"
+  );
+}

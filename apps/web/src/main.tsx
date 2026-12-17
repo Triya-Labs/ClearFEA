@@ -5,7 +5,7 @@ import { capabilities } from "./api/capabilities";
 import { App } from "./App";
 import { LandingPage } from "./landing/LandingPage";
 import { NotFoundPage } from "./layout/NotFoundPage";
-import { pageOf } from "./pages";
+import { drawnByApp, pageOf } from "./pages";
 import { SharedRunPage } from "./share/SharedRunPage";
 import "./styles.css";
 import { ToastProvider } from "./ui/Toasts";
@@ -23,8 +23,8 @@ void capabilities();
 createRoot(root).render(
   <StrictMode>
     {page.kind === "landing" && <LandingPage />}
-    {/* The projects home, each project's workbench (M14.3) and page (M19.5b), and an example read-only (M19.7b). */}
-    {(page.kind === "home" || page.kind === "project" || page.kind === "projectPage" || page.kind === "example") && (
+    {/* The projects home, each project's workbench (M14.3) and page (M19.5b), an example read-only (M19.7b) and a verification case's page (M21.6). */}
+    {drawnByApp(page) && (
       <ToastProvider>
         <App />
       </ToastProvider>
