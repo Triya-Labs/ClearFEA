@@ -90,6 +90,9 @@ class Check:
     mode: int | None = None  # the mode of a frequency (M6.1) or mode shape (M6.2) check, from 1
     relative_to: int | None = None  # a frequency check measured against this mode's frequency
     components: Components | None = None  # read in a coordinate system's components (M16.2)
+    #: The load case or combination whose results the check reads, by its id in spec.json
+    #: (M21.4, ADR-317); None in a case without load cases.
+    result_set: str | None = None
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,9 @@ class Case:
     #: and, by id, the sizes of the spec's local sizes and regions it changes. Empty for a case
     #: without one.
     convergence: list[dict[str, Any]] = field(default_factory=list)
+    #: Result sets that must hold the same results (M21.4, ADR-317): each ``set`` and ``as``, ids
+    #: of the spec's load cases or combinations, and ``tolerance``, of each field's largest value.
+    same_results: list[dict[str, Any]] = field(default_factory=list)
 
 
 #: Tensor components in fields.bin order (result-fields.md): xx, yy, zz, xy, yz, zx.
@@ -255,9 +261,21 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
             )
         if any(tier not in tiers for tier in TIERS):
             raise CaseError(f"{folder.name}: region {region_id!r} needs a size for every tier.")
+    sets = result_set_ids(spec)
     checks = []
     for item in raw["checks"]:
         quantity = item["quantity"]
+        result_set = item.get("set")
+        if sets and result_set not in sets:
+            raise CaseError(
+                f"{folder.name}: check {item['name']!r} must name the load case or combination it "
+                f"reads (set), one of {sorted(sets)}."
+            )
+        if not sets and result_set is not None:
+            raise CaseError(
+                f"{folder.name}: check {item['name']!r} names a set, but spec.json has no load "
+                "cases."
+            )
         if quantity not in QUANTITIES:
             raise CaseError(
                 f"{folder.name}: unknown quantity {quantity}; use one of {list(QUANTITIES)}."
@@ -323,7 +341,23 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
                 mode=mode,
                 relative_to=relative_to,
                 components=components,
+                result_set=result_set,
             )
+        )
+    same = raw.get("sameResults", [])
+    if not isinstance(same, list) or not all(
+        isinstance(x, dict)
+        and set(x) == {"set", "as", "tolerance"}
+        and x["set"] in sets
+        and x["as"] in sets
+        and x["set"] != x["as"]
+        and isinstance(x["tolerance"], (int, float))
+        and x["tolerance"] > 0
+        for x in same
+    ):
+        raise CaseError(
+            f"{folder.name}: sameResults lists set, as (two different load cases or "
+            "combinations of spec.json) and tolerance (above zero), and nothing else."
         )
     allowed = [re.compile(p) for p in raw.get("allowedWarnings", [])]
     edges = {
@@ -363,6 +397,7 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
         edges,
         preparation=preparation,
         convergence=_convergence(raw.get("convergence", []), local_ids, region_ids, folder),
+        same_results=[{**x, "tolerance": float(x["tolerance"])} for x in same],
     )
 
 
@@ -406,6 +441,32 @@ def _split_preparation(raw: dict[str, Any], unit: str, folder: Path) -> dict[str
         ],
         "bodies": raw["bodies"],
     }
+
+
+def result_set_ids(spec: dict[str, Any]) -> set[str]:
+    """The ids of a spec's load cases and combinations (M21.4, ADR-317): the result sets of its
+    run. Empty for a spec without load cases, or one an analysis other than linear static reads
+    them out of, as the worker's deck.cases.has_load_cases."""
+    cases = spec.get("loadCases") or []
+    if spec.get("analysis") != "linear_static" or not cases:
+        return set()
+    return {c["id"] for c in cases} | {c["id"] for c in spec.get("combinations") or []}
+
+
+def set_terms(spec: dict[str, Any], set_id: str) -> list[tuple[dict[str, Any], float]]:
+    """The setups whose applied loads add up to a result set's (M21.4, ADR-317), each with its
+    factor: a load case's, the spec with only its loads, once; a combination's, each of its load
+    cases' times the term's factor."""
+    cases = {c["id"]: c for c in spec.get("loadCases") or []}
+
+    def alone(case: dict[str, Any]) -> dict[str, Any]:
+        mine = set(case["loads"])
+        return {**spec, "loads": [x for x in spec["loads"] if x["id"] in mine]}
+
+    if set_id in cases:
+        return [(alone(cases[set_id]), 1.0)]
+    combination = next(c for c in spec.get("combinations") or [] if c["id"] == set_id)
+    return [(alone(cases[t["loadCase"]]), float(t["factor"])) for t in combination["terms"]]
 
 
 def _convergence(
