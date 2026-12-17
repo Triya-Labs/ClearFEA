@@ -246,7 +246,7 @@ export {
   parseFormula,
   readFormula,
 } from "./formula";
-export { type DisplayFace, type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "./displayMesh";
+export { ALL_SIDES, type DisplayFace, type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "./displayMesh";
 export {
   bodyGroups,
   type FittedCylinder,
