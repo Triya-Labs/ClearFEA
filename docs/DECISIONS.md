@@ -5612,7 +5612,7 @@ The coordinator chose B on 2026-12-16: a real shaft has the fillet, and its peak
 
 | Check | Result |
 | --- | --- |
-| `make test` | TypeScript: spec 379 passed, API 919 passed, web 1,585 passed and 2 skipped; Python: worker 2,060 passed, verification 348 passed; lint clean |
+| `make test` (with the second reading's fixes and `main` at 8b4d692 merged in) | TypeScript: spec 379 passed, API 932 passed, web 1,623 passed and 2 skipped; Python: worker 2,165 passed, verification 416 passed; lint clean |
 | `worker/tests/test_imprinted_sweeps.py` (new) | fails on `main` (the block on a plate and the bar on a saddle keep tetrahedra, `ends_differ` and `wall_imprint`; the Imprint and Share steps refuse case A), passes on the branch |
 | `worker/tests/test_share_topology.py`, `test_prepare.py` | 16 and the imprint tests passed; a 0.15 micrometre gap refused, 0.05 shared |
 | `make verify`, coarse, the swept cases and the cases whose file splits a load face (V-02, V-11, V-31 to V-39, V-42, V-46, V-47) | 171 of 171 checks passed, 14 cases; every swept case's body swept, its count as on `main` (V-31 160, V-32 256, V-33 2,280, V-34 and V-35 1,600, V-36 222, V-37 144, V-38 912, V-46 6,880, V-47 3,306 hexahedra) |
