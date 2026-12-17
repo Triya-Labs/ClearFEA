@@ -110,6 +110,7 @@ import {
 import { Notes } from "./ItemPanels";
 import { WithHelp } from "./help";
 import { RawOutput } from "./RawOutput";
+import { hasWarnings, RunChecks, type RunWarning } from "./RunChecks";
 import { RunExport } from "./RunExport";
 import { ShareLink } from "./ShareLink";
 import { type ItemStatus, sameSpec } from "./spec";
@@ -287,38 +288,8 @@ function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
   );
 }
 
-/** A Warning about the next run that does not stop it, with the tree item it concerns (M20.29, ADR-254). */
-export interface RunWarning {
-  id: string;
-  text: string;
-  item: string;
-}
-
-/**
- * The Warnings above the Run button that stop nothing (M20.29, ADR-254): each in words, with what
- * the user can do and a way to the tree item it concerns. No box to tick, and the Run button does
- * not wait for them.
- */
-function RunWarnings({ warnings, onOpen }: { warnings: readonly RunWarning[]; onOpen: (item: string) => void }) {
-  return (
-    <section className="run-warnings" aria-label="Warnings">
-      <p className="field-hint">
-        {warnings.length === 1 ? "A warning" : "Warnings"} about the mesh this run would use. {warnings.length === 1 ? "It does" : "They do"} not
-        stop the run:
-      </p>
-      <ul className="setup-notes setup-notes-incomplete">
-        {warnings.map((warning) => (
-          <li key={warning.id}>
-            {warning.text}{" "}
-            <button type="button" className="link-button" onClick={() => onOpen(warning.item)}>
-              Open the mesh
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
+// The Warnings and notes above the Run button, and their tick (M21.8, ADR-310): RunChecks.tsx.
+export type { RunWarning } from "./RunChecks";
 
 /** The list beside the Run button of what still stops the setup from being run. */
 function Blockers({ blockers, onOpen }: { blockers: readonly RunBlocker[]; onOpen: (item: string) => void }) {
@@ -1172,9 +1143,30 @@ function RunRecord({ run, currentSpec }: { run: RunView; currentSpec: Simulation
             </dd>
           </Fragment>
         ))}
+        {/* The deck's unit system (SPEC 9.3, M21.8): every deck is written in SI, as its header says. */}
+        <dt>Deck units</dt>
+        <dd data-testid="run-deck-units">{deckUnits(run.spec)}</dd>
+        {run.acknowledgedWarnings !== undefined && (
+          <>
+            <dt>Warnings acknowledged</dt>
+            <dd data-testid="run-acknowledged">
+              <ul className="setup-notes">
+                {run.acknowledgedWarnings.map((words) => (
+                  <li key={words}>{words}</li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        )}
       </dl>
     </section>
   );
+}
+
+/** The units the run's deck is written in, as the deck generator's header says them (M21.8). */
+export function deckUnits(spec: SimulationSpec): string {
+  const thermal = spec.analysis === "steady_thermal" || spec.analysis === "thermal_stress";
+  return thermal ? "SI (m, kg, s, N, Pa, K, W)" : "SI (m, kg, s, N, Pa)";
 }
 
 const ignoreSignedOut = () => {};
@@ -1345,6 +1337,8 @@ export function SimulationControlPanel({
   blockers,
   meshWarnings = null,
   warnings = [],
+  warningsAcknowledged = false,
+  onAcknowledgeWarnings = () => {},
   onOpen,
   estimate,
   beforeGenerate = null,
@@ -1368,8 +1362,14 @@ export function SimulationControlPanel({
   blockers: readonly RunBlocker[];
   /** The warned rows of the mesh's quality gate and, where a run asks for it, their acknowledgement; null when it does not warn (M20.9a, M20.35). */
   meshWarnings?: MeshWarnings | null;
-  /** Warnings about the mesh the run would use that do not stop it (M20.29). */
+  /**
+   * The Warnings before the run, which wait for one tick, and its notes, which stop nothing
+   * (SPEC 1.4, 10.5; M21.8, ADR-310): the supports', the sanity ranges' and the mesh's.
+   */
   warnings?: readonly RunWarning[];
+  /** True once the user ticked the box for the Warnings as they are now. */
+  warningsAcknowledged?: boolean;
+  onAcknowledgeWarnings?: (yes: boolean) => void;
   /** Opens a tree item, from a line of the blocker list. */
   onOpen: (item: string) => void;
   /** The estimate for the mesh runs use. */
@@ -1417,11 +1417,13 @@ export function SimulationControlPanel({
         </details>
       )}
       {meshWarnings !== null && <MeshWarningsBox warnings={meshWarnings} />}
-      {warnings.length > 0 && <RunWarnings warnings={warnings} onOpen={onOpen} />}
+      <RunChecks lines={warnings} acknowledged={warningsAcknowledged} onAcknowledge={onAcknowledgeWarnings} onOpen={onOpen} />
       <button
         type="button"
         onClick={() => factor !== null && onRun(factor)}
-        disabled={blockers.length > 0 || requesting || solving || factor === null}
+        disabled={
+          blockers.length > 0 || requesting || solving || factor === null || (hasWarnings(warnings) && !warningsAcknowledged)
+        }
       >
         {hasRun ? "Run again" : "Run"}
       </button>

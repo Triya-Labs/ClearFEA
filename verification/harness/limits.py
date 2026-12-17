@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from .__main__ import run_request
+from .__main__ import start_run
 from .client import ApiError, Client
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -221,7 +221,7 @@ def run_limit(
 
     started = time.monotonic()
     with MemoryWatch(local) as watch:
-        run = api.json("POST", f"/api/simulations/{sid}/runs", run_request(mesh))["run"]
+        run = start_run(api, sid, mesh)
         run = api.wait(f"/api/runs/{run['id']}", "run", {"solving"}, timeout)
     row["runSeconds"] = round(time.monotonic() - started, 1)
     if local:

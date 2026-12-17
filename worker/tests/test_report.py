@@ -495,6 +495,18 @@ def test_solver_warnings_are_listed_once_with_counts() -> None:
     assert "*WARNING in b: two" in texts(build(static_params(), log))
 
 
+def test_the_warnings_acknowledged_before_the_run_are_listed_once() -> None:  # M21.8, ADR-310
+    assert "acknowledged these Warnings" not in texts(build(static_params(), ""))
+    params = copy.deepcopy(static_params())
+    words = 'Young\'s modulus of material "Steel" is 100 MPa, outside 1,000 to 1,000,000 MPa.'
+    params["run"]["acknowledgedWarnings"] = [words]
+    lines = texts(build(params, "")).splitlines()
+    at = lines.index("The run's user acknowledged these Warnings before it started (1):")
+    assert lines[at + 1] == words
+    assert lines.count(words) == 1
+    assert "CalculiX printed no warnings for this run." in lines
+
+
 def test_a_failed_run_is_refused() -> None:
     params = copy.deepcopy(static_params())
     params["run"]["status"] = "failed"

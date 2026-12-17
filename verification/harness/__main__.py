@@ -228,6 +228,39 @@ def run_request(mesh: dict[str, Any]) -> dict[str, Any]:
     return {"acknowledgeMeshWarnings": True} if gate.get("verdict") == "warn" else {}
 
 
+def warnings_of(error: ApiError) -> list[dict[str, str]]:
+    """The Warnings before a run that the API listed when it held the run for them (M21.8,
+    ADR-310): a 409 whose answer has ``warnings``, each with its id and words; none otherwise."""
+    if error.status != 409 or not error.body:
+        return []
+    try:
+        answer = json.loads(error.body)
+    except ValueError:
+        return []
+    listed = answer.get("warnings") if isinstance(answer, dict) else None
+    return [w for w in listed or [] if isinstance(w, dict) and isinstance(w.get("id"), str)]
+
+
+def start_run(api: Client, simulation_id: str, mesh: dict[str, Any]) -> dict[str, Any]:
+    """Starts a run of the simulation on ``mesh`` and gives the API's run. A setup with Warnings
+    before its run (SPEC 1.4 and 10.5, M21.8, ADR-310: a value outside its usual range, a mesh's
+    Warning) is held until they are acknowledged. The cases are set up as their references give
+    them, some on purpose outside those ranges (V-07's soft material, V-29's 1000 g), so the
+    harness acknowledges the Warnings the API listed, once, as a user who has read them would, and
+    the run records their words. Any other refusal fails the case with the API's words."""
+    path = f"/api/simulations/{simulation_id}/runs"
+    body = run_request(mesh)
+    try:
+        return api.json("POST", path, body)["run"]
+    except ApiError as error:
+        warnings = warnings_of(error)
+        if not warnings:
+            raise
+    return api.json("POST", path, {**body, "acknowledgeWarnings": [w["id"] for w in warnings]})[
+        "run"
+    ]
+
+
 #: A prepare job's states before it ends.
 PREPARING = {"queued", "claimed", "running"}
 
@@ -350,7 +383,7 @@ def run_case(
     if case.mesh.get("hexahedra"):
         outcome.rows.append(swept_row(case.mesh["hexahedra"], mesh))
 
-    run = api.json("POST", f"/api/simulations/{sid}/runs", run_request(mesh))["run"]
+    run = start_run(api, sid, mesh)
     run = api.wait(f"/api/runs/{run['id']}", "run", {"solving"}, timeout)
     outcome.software = run["software"]
     if run["status"] != "succeeded":

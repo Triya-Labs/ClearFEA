@@ -2068,6 +2068,9 @@ class EstimateResponse(BaseModel):
     estimate: RunEstimate
 
 
+type AcknowledgeWarning = Annotated[str, Field(max_length=300, min_length=1)]
+
+
 class CreateRunRequest(BaseModel):
     """
     Body of POST /api/simulations/{id}/runs, which may also be sent empty. machineSize names the machine size to run on; without it the run takes the recommended size (the largest when none fits). stopMultiplier sets the run's stop limit as a multiple of its estimated time (M8.3); without it the run is stopped at 3 times the estimate.
@@ -2084,6 +2087,13 @@ class CreateRunRequest(BaseModel):
     ] = None
     """
     The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.3, 4.11; M20.9a). A mesh whose verdict is warn with more than 0.2 percent of its elements warned, or more than 5 percent of one body's, or several bodies that were not counted one by one, is refused without it, and the run records it; on any other mesh it is taken and not recorded (M20.35, M20.36).
+    """
+    acknowledge_warnings: Annotated[
+        list[AcknowledgeWarning] | None,
+        Field(alias="acknowledgeWarnings", max_length=500),
+    ] = None
+    """
+    The ids of the Warnings before a run that the user has read and runs with anyway (SPEC 1.4, 10.5; M21.8, ADR-310): the supports' rigid-body modes in a modal analysis, the sanity ranges and unit pitfall guards on materials and loads, bodies meshed without proximity capture, a line load on hexahedra with reduced integration and bodies that cross each other. A run with a Warning whose id is not listed is refused with the Warnings' ids and words (ErrorResponse.warnings); the run records the words of those it had. Ids of Warnings the run does not have are taken and not recorded.
     """
 
 
@@ -2124,6 +2134,9 @@ class PinRunRequest(BaseModel):
         populate_by_name=True,
     )
     pinned: bool
+
+
+type AcknowledgedWarning = Annotated[str, Field(min_length=1)]
 
 
 class RunCopiedFrom(BaseModel):
@@ -2982,6 +2995,13 @@ class RunView(BaseModel):
     copied_from: Annotated[RunCopiedFrom | None, Field(alias="copiedFrom")] = None
     """
     For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.
+    """
+    acknowledged_warnings: Annotated[
+        list[AcknowledgedWarning] | None,
+        Field(alias="acknowledgedWarnings", min_length=1),
+    ] = None
+    """
+    The words of the Warnings before a run that its user acknowledged when it started (SPEC 1.4; M21.8, ADR-310), in the order the Solver panel listed them; a rerun carries its run's. Absent for a run started with none, and for runs started before M21.8. The mesh quality gate's acknowledgement is mesh.warningsAcknowledged.
     """
 
 

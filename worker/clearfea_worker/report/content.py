@@ -1461,15 +1461,25 @@ class _Builder:
         return out
 
     def warnings(self) -> list[Block]:
-        ours = self.hourglass()
-        blocks: list[Block] = (
-            [
+        # The Warnings before the run that its user acknowledged when it started, in the words
+        # the run recorded (SPEC 1.4, 10.5; M21.8, ADR-310), then the deck's own that are not
+        # among them.
+        acknowledged = list(self.run.acknowledged_warnings or [])
+        ours = [w for w in self.hourglass() if w not in acknowledged]
+        blocks: list[Block] = []
+        if acknowledged:
+            blocks += [
+                Paragraph(
+                    "The run's user acknowledged these Warnings before it started "
+                    f"({len(acknowledged)}):"
+                ),
+                *[Paragraph(line, "note") for line in acknowledged],
+            ]
+        if ours:
+            blocks += [
                 Paragraph(f"ClearFEA warns of this run's setup ({len(ours)}):"),
                 *[Paragraph(line, "note") for line in ours],
             ]
-            if ours
-            else []
-        )
         if self.log is None:
             return [
                 *blocks,

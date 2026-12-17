@@ -2114,6 +2114,13 @@
         "acknowledgeMeshWarnings": {
           "description": "The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.3, 4.11; M20.9a). A mesh whose verdict is warn with more than 0.2 percent of its elements warned, or more than 5 percent of one body's, or several bodies that were not counted one by one, is refused without it, and the run records it; on any other mesh it is taken and not recorded (M20.35, M20.36).",
           "const": true
+        },
+        "acknowledgeWarnings": {
+          "description": "The ids of the Warnings before a run that the user has read and runs with anyway (SPEC 1.4, 10.5; M21.8, ADR-310): the supports' rigid-body modes in a modal analysis, the sanity ranges and unit pitfall guards on materials and loads, bodies meshed without proximity capture, a line load on hexahedra with reduced integration and bodies that cross each other. A run with a Warning whose id is not listed is refused with the Warnings' ids and words (ErrorResponse.warnings); the run records the words of those it had. Ids of Warnings the run does not have are taken and not recorded.",
+          "type": "array",
+          "maxItems": 500,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
         }
       }
     },
@@ -2198,6 +2205,12 @@
         "copiedFrom": {
           "description": "For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.",
           "oneOf": [{ "$ref": "#/$defs/RunCopiedFrom" }, { "type": "null" }]
+        },
+        "acknowledgedWarnings": {
+          "description": "The words of the Warnings before a run that its user acknowledged when it started (SPEC 1.4; M21.8, ADR-310), in the order the Solver panel listed them; a rerun carries its run's. Absent for a run started with none, and for runs started before M21.8. The mesh quality gate's acknowledgement is mesh.warningsAcknowledged.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
         }
       }
     },
