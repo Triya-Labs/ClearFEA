@@ -281,12 +281,31 @@ def _on_each_other(
     step = min(one.step, two.step)
     first = _landed(gmsh, faces[0], p, one, step)
     second = _landed(gmsh, faces[1], p, two, step)
-    return (
+    if not (
         first is not None
         and second is not None
         and _lies_on(gmsh, faces[1], first, FOLD_GAP * step)
         and _lies_on(gmsh, faces[0], second, FOLD_GAP * step)
-    )
+    ):
+        return False
+    # A step cut short to fit a narrow face measures a curved face tangent to it by its sag at
+    # that short step, which falls under `FOLD_GAP` of it on a face a few hundred steps in radius
+    # (a 0.02 mm ledge beside a round of 100 mm). A fold also lies on the narrow face's surface
+    # at the wider face's own step; a cusp parts from it there by its sag at that step.
+    if one.step == two.step:
+        return True
+    wide, narrow = (one, faces[1]) if one.step > two.step else (two, faces[0])
+    return _on_surface(gmsh, narrow, wide.landed, FOLD_GAP * wide.step)
+
+
+def _on_surface(gmsh: ModuleType, face: int, point: Point, within: float) -> bool:
+    """Whether ``point`` lies on the surface ``face`` is cut from, within ``within``, beyond the
+    face's own boundary too (Gmsh projects onto the whole surface)."""
+    try:
+        closest, _ = gmsh.model.getClosestPoint(2, face, list(point))
+    except Exception:  # noqa: BLE001 - see `_leaving`
+        return False
+    return math.dist((float(closest[0]), float(closest[1]), float(closest[2])), point) <= within
 
 
 def _body(
@@ -434,6 +453,23 @@ FOLD_REMEDY = (
 )
 
 
+def other_bodies(found: list["Fold"]) -> str:
+    """What a user of a part with other bodies can do meanwhile: leave the folded ones out (the
+    Prepare step Suppress body), as a sentence. Pure."""
+    bodies = sorted({fold.body for fold in found})
+    one = len(bodies) == 1
+    return (
+        (
+            f"If the analysis does not need body {_listed(bodies)}"
+            if one
+            else f"If the analysis does not need bodies {_listed(bodies)}"
+        )
+        + ", Suppress body in Prepare leaves "
+        + ("it" if one else "them")
+        + " out."
+    )
+
+
 def folds(found: list[SharpEdge], edges: set[int] | None = None) -> list[Fold]:
     """The folds among ``found``, one for each body and pair of faces, by body and faces;
     ``edges``: the edges that may be named (those the model's topology holds), every one when
@@ -452,12 +488,16 @@ def folds(found: list[SharpEdge], edges: set[int] | None = None) -> list[Fold]:
     ]
 
 
-def refusal(found: list[Fold]) -> str:
-    """The words of a mesh job's refusal of bodies that fold back on themselves. Pure."""
+def refusal(found: list[Fold], bodies: int = 1) -> str:
+    """The words of a mesh job's refusal of bodies that fold back on themselves; ``bodies``: how
+    many the model has (with more than the folded ones, Suppress body is named). Pure."""
     places = "; ".join(f"in body {fold.body}, {fold.words()}" for fold in found[:3]) + (
         "; and more" if len(found) > 3 else ""
     )
+    folded = {fold.body for fold in found}
     return (
         f"The part cannot be meshed: {places}. There the body folds back on itself, with no "
-        "thickness, and no mesh can fill that at any mesh size. " + FOLD_REMEDY
+        "thickness, and no mesh can fill that at any mesh size. "
+        + FOLD_REMEDY
+        + (" " + other_bodies(found) if bodies > len(folded) else "")
     )

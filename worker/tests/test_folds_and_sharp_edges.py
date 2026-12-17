@@ -77,6 +77,30 @@ def _cusp(gmsh: Any) -> None:
     _prism(gmsh, [(0, 0), (40, 0), (40, 20), (20, 20), (0, 20)], arc=3)
 
 
+def _ledge(gmsh: Any) -> None:
+    """An arc of 100 mm tangent at the origin to a ledge only 0.02 mm wide, which then steps down
+    5 mm: a cusp beside a face so narrow that a step into it is a few hundredths of a millimetre,
+    at which the round parts from the ledge's plane by less than `FOLD_GAP` of the step."""
+    x, radius = 30.0, 100.0
+    y = radius - math.sqrt(radius * radius - x * x)
+    occ = gmsh.model.occ
+    outline = [
+        (0.0, 0.0),
+        (0.02, 0.0),
+        (0.02, -5.0),
+        (40.0, -5.0),
+        (40.0, y + 5),
+        (x, y + 5),
+        (x, y),
+    ]
+    points = [occ.addPoint(px, py, 0.0) for px, py in outline]
+    sides = [occ.addLine(points[i], points[i + 1]) for i in range(len(points) - 1)]
+    sides.append(occ.addCircleArc(points[-1], occ.addPoint(0.0, radius, 0.0), points[0]))
+    face = occ.addPlaneSurface([occ.addCurveLoop(sides)])
+    occ.extrude([(2, face)], 0.0, 0.0, DEPTH)
+    occ.synchronize()
+
+
 def _at(value: float, target: float) -> bool:
     """Gmsh's boxes are widened by the entities' tolerances."""
     return abs(value - target) < 1e-5
@@ -189,6 +213,14 @@ def test_a_cusp_meets_at_no_angle_but_is_not_a_fold(gmsh: Any) -> None:
     assert sharp_edges.folds([edge]) == []
 
 
+def test_a_cusp_beside_a_narrow_face_is_not_a_fold(gmsh: Any) -> None:
+    """The step into the 0.02 mm ledge is cut to fit it; at the round's own step the two part by
+    the round's sag, so they do not lie on each other (this part meshes)."""
+    (edge,) = _read(gmsh, _ledge, sharp_edges.FOLDS_ONLY)
+    assert edge.sharpness == pytest.approx(0.0, abs=0.01)
+    assert not edge.folded
+
+
 def test_faces_that_lie_on_each_other_are_a_fold(gmsh: Any) -> None:
     """The pocket's ceiling lies on the top face and on the floor along the eight edges of the
     opening and of the floor; the reading an import makes finds every one of them."""
@@ -205,6 +237,24 @@ def test_faces_that_lie_on_each_other_are_a_fold(gmsh: Any) -> None:
     assert "lie on each other along edges " in words
     assert "no mesh can fill that at any mesh size" in words
     assert words.endswith(sharp_edges.FOLD_REMEDY)
+
+
+def test_a_fold_in_an_assembly_names_suppress_body() -> None:
+    """A part with other bodies can be simulated without the folded one: the words say how
+    (the duct's body 4 of 4 meshes the other three once suppressed in Prepare)."""
+    from clearfea_worker.prep import report
+
+    fold = sharp_edges.Fold(body=4, faces=(47, 48), edges=(105, 106, 107))
+    words = sharp_edges.refusal([fold], bodies=4)
+    assert words.endswith(
+        sharp_edges.FOLD_REMEDY
+        + " If the analysis does not need body 4, Suppress body in Prepare leaves it out."
+    )
+    assert sharp_edges.refusal([fold], bodies=1).endswith(sharp_edges.FOLD_REMEDY)
+    (item,) = report._folded([fold], bodies=4)
+    assert item.text.endswith("Suppress body in Prepare leaves it out.")
+    (alone,) = report._folded([fold], bodies=1)
+    assert alone.text.endswith(sharp_edges.FOLD_REMEDY)
 
 
 def test_a_fold_names_only_the_edges_it_may(gmsh: Any) -> None:

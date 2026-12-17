@@ -35,7 +35,7 @@ from ..spec.geometry_schema import (
     SmallFeature,
     SweepReason,
 )
-from .sharp_edges import FOLD_REMEDY, Fold
+from .sharp_edges import FOLD_REMEDY, Fold, other_bodies
 
 Row = Mapping[str, Any]
 
@@ -319,12 +319,15 @@ def model_of(report: Row, healing: Healing) -> Model:
     )
 
 
-def _folded(found: Sequence[Fold]) -> list[CheckItem]:
-    """One item for each pair of faces of a body that lie on each other (M20.51, ADR-295)."""
+def _folded(found: Sequence[Fold], bodies: int = 1) -> list[CheckItem]:
+    """One item for each pair of faces of a body that lie on each other (M20.51, ADR-295);
+    ``bodies``: how many the model has (with others, Suppress body is named)."""
     return [
         _item(
             f"Body {fold.body} folds back on itself: {fold.words()}, a part of the body with no "
-            "thickness, which no mesh can fill at any mesh size. " + FOLD_REMEDY,
+            "thickness, which no mesh can fill at any mesh size. "
+            + FOLD_REMEDY
+            + (" " + other_bodies([fold]) if bodies > 1 else ""),
             bodies=[fold.body],
             faces=list(fold.faces),
             edges=list(fold.edges),
@@ -344,7 +347,7 @@ def _invalid_shape(
     if check is None:
         return _row(
             "invalid_shape",
-            _folded(folds),
+            _folded(folds, len(model.bodies)),
             status="partial",
             note="The kernel's validity check did not run on this import."
             + ("" if folds_read else " " + FOLDS_NOT_READ),
@@ -379,7 +382,7 @@ def _invalid_shape(
                 faces=model.face_list([int(f) for f in faces if int(f) > 0]),
             )
         )
-    items.extend(_folded(folds))
+    items.extend(_folded(folds, len(model.bodies)))
     skipped = int(check.get("self_intersection_skipped") or 0)
     note = None
     if skipped:
