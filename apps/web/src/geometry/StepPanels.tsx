@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Prepare group's steps (M20.10c; SPEC 3.3, 3.8 rules 2 to 4, 13.3 Geometry / Prepare): Split
-// by plane, Imprint, Share topology (M20.10g), Suppress body, Defeature, Merge faces and Collapse
-// edges (M20.10i), and a suppressed body's own panel. Each panel builds one
+// by plane (a body, or since M20.14 the faces picked), Imprint, Share topology (M20.10g), Suppress
+// body, Defeature, Merge faces and Collapse edges (M20.10i), Scale (M20.14, opened from the units
+// line of the Geometry panel), and a suppressed body's own panel. Each panel builds one
 // step on the preparation the open simulation is on (what the viewer draws), previews it with its
 // before and after counts and what it would take away, and applies it as a new preparation, which
 // opens the mapping report of every simulation it touches (M20.10b) and can be undone by going back.
 
-import type { PreparationView, PrepRecipe, Quantity, Topology } from "@clearfea/spec";
+import { type PreparationView, type PrepRecipe, type Quantity, type Topology, unitsTable } from "@clearfea/spec";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
@@ -25,6 +26,10 @@ import {
   type DefeatureFeature,
   defeatureProblem,
   defeatureStep,
+  type FaceSplitChoice,
+  facesBox,
+  faceSplitProblem,
+  faceSplitStep,
   IMPRINT_TOLERANCE,
   imprintProblem,
   imprintStep,
@@ -38,12 +43,17 @@ import {
   type SplitChoice,
   shareProblem,
   shareStep,
+  SCALE_LIMIT,
+  scaledBy,
+  scaleProblem,
+  scaleStep,
   sharedGroups,
   type SuppressedBody,
   splitProblem,
   splitStep,
   suppressProblem,
   suppressStep,
+  unitFactor,
   type Vector,
   VIRTUAL_LIMIT,
   type VirtualKind,
@@ -77,6 +87,9 @@ export interface StepPanelProps {
   onMade: (preparationId: string, applied: AppliedStep) => void;
   onCurrentChange: () => void;
 }
+
+/** The length units of the units table, in its order. */
+const LENGTH_UNITS: readonly string[] = Object.keys(unitsTable.kinds.length?.units ?? {});
 
 const labelOf = (labels: ReadonlyMap<number, string>) => (tag: number) => labels.get(tag) ?? `Body ${tag}`;
 const NO_LABELS: ReadonlyMap<number, string> = new Map();
@@ -245,31 +258,50 @@ function BodiesChoice({
 
 type NormalChoice = "x" | "y" | "z" | "custom";
 
-/** Split body by plane (SPEC 3.3): position and normal, keep one or both sides. */
+/** What Split by plane cuts: a body in two, or the faces picked (M20.14, ADR-306), the body kept whole. */
+type SplitWhat = "body" | "faces";
+
+/**
+ * Split by plane (SPEC 3.3): a body cut in two along a plane, with one or both sides kept, or the
+ * faces picked cut along it (face split, M20.14), for example to put a load on part of a face; the
+ * body then stays one body and the pieces are faces of it.
+ */
 export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (plane: { normal: Vector; offset: number } | null) => void }) {
-  const { topology, base, labels, picked, elsewhere = null } = props;
+  const { topology, base, labels, picked, elsewhere = null, onShow } = props;
+  const pickedFaces = elsewhere === null ? (props.pickedFaces ?? []).filter((tag) => topology.faces.some((f) => f.tag === tag)) : [];
   const unit = useSystemUnit("length");
   const id = useId();
   const label = labelOf(labels);
   const only = topology.bodies.length === 1 ? (topology.bodies[0]?.tag ?? null) : null;
   const first = picked.find((tag) => topology.bodies.some((b) => b.tag === tag)) ?? only;
+  // Face split is L2 (SPEC 3.3): Simple mode splits bodies only.
+  const advanced = useMode() === "advanced";
+  const [chosenWhat, setWhat] = useState<SplitWhat>("body");
+  const what: SplitWhat = advanced ? chosenWhat : "body";
   const [body, setBody] = useState<number | null>(first);
-  // The plane's point in the project's length unit, through the body's centre to start with.
-  const centreOf = (tag: number | null): (Quantity | null)[] => {
-    const centre = topology.bodies.find((b) => b.tag === tag)?.fingerprint?.centre;
-    return centre === undefined ? [null, null, null] : centre.map((v) => ({ value: Number(fromSi(v, unit, "length").toPrecision(6)), unit }));
+  const [faces, setFaces] = useState<number[]>([]);
+  // The plane's point in the project's length unit, in metres given.
+  const quantities = (centre: readonly number[] | undefined): (Quantity | null)[] =>
+    centre === undefined ? [null, null, null] : centre.map((v) => ({ value: Number(fromSi(v, unit, "length").toPrecision(6)), unit }));
+  // Through the body's centre, or the middle of the faces' box, to start with.
+  const centreOf = (tag: number | null) => quantities(topology.bodies.find((b) => b.tag === tag)?.fingerprint?.centre);
+  const middleOf = (tags: readonly number[]) => {
+    const box = facesBox(topology, tags);
+    return quantities(box === null ? undefined : [0, 1, 2].map((k) => ((box[k] as number) + (box[k + 3] as number)) / 2));
   };
   const [point, setPoint] = useState<(Quantity | null)[]>(() => centreOf(first));
-  // The point's fields start again when the body changes or the point is put back on its centre.
+  // The point's fields start again when the body or faces change or the point is put back on their centre.
   const [pointKey, setPointKey] = useState(0);
   const [normalChoice, setNormalChoice] = useState<NormalChoice>("x");
   const [custom, setCustom] = useState<(number | null)[]>([1, 0, 0]);
   const [keep, setKeep] = useState<SplitChoice["keep"]>("both");
   const normal = normalChoice === "custom" ? custom : AXIS_NORMALS[normalChoice];
   const metres = point.map((q) => (q === null ? null : toSi(q.value, q.unit, "length")));
+  const byFaces = what === "faces";
   const choice: SplitChoice = { body, point: metres, normal, keep };
-  const problem = splitProblem(choice, topology, label);
-  const step = splitStep(choice, topology);
+  const faceChoice: FaceSplitChoice = { faces, point: metres, normal };
+  const problem = byFaces ? faceSplitProblem(faceChoice, topology, label) : splitProblem(choice, topology, label);
+  const step = byFaces ? faceSplitStep(faceChoice, topology) : splitStep(choice, topology);
   // The viewer draws the plane while it can be drawn (SPEC 3.8 rule 4).
   const plane = metres.every((v) => v !== null) ? planeOf(metres as number[], normal.map((v) => v ?? Number.NaN)) : null;
   const planeKey = plane === null ? null : JSON.stringify(plane);
@@ -282,37 +314,79 @@ export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (p
     setPoint(centreOf(tag));
     setPointKey((n) => n + 1);
   };
+  const chooseFaces = (tags: number[]) => {
+    setFaces(tags);
+    if (tags.length > 0) {
+      setPoint(middleOf(tags));
+      setPointKey((n) => n + 1);
+    }
+  };
+  const chooseWhat = (next: SplitWhat) => {
+    setWhat(next);
+    if (next === "faces" && faces.length > 0) {
+      setPoint(middleOf(faces));
+      setPointKey((n) => n + 1);
+    } else if (next === "body") {
+      choose(body);
+    }
+  };
   const usable = picked.filter((tag) => topology.bodies.some((b) => b.tag === tag));
   return (
     <section className="setup-panel" aria-label="Split by plane">
       <h2 className="pane-title">Split by plane</h2>
       <p className="field-hint">
-        Cuts a body in two along a plane, for example at a plane of symmetry, and keeps both sides or one. Each side becomes a body
-        with its own faces; two sides kept touch at the cut and are bonded.
+        {byFaces
+          ? "Cuts the faces you pick in two along a plane, for example to put a load or a support on part of a face. The body stays one body; each piece is a face of it, and a load on the face is put on both pieces."
+          : "Cuts a body in two along a plane, for example at a plane of symmetry, and keeps both sides or one. Each side becomes a body with its own faces; two sides kept touch at the cut and are bonded."}
       </p>
-      <OnPreparation base={base} elsewhere={elsewhere} choose="the body" />
+      <OnPreparation base={base} elsewhere={elsewhere} choose={byFaces ? undefined : "the body"} />
       {!canPrepare(topology) ? (
         <p className="field-hint">{NO_FINGERPRINTS}</p>
       ) : (
         <>
-          <WithHelp topic="prepare" label="Body">
-            <div className="field">
-              <label htmlFor={`${id}-body`}>Body</label>
-              <select id={`${id}-body`} value={body ?? ""} onChange={(event) => choose(event.target.value === "" ? null : Number(event.target.value))}>
-                <option value="">Choose a body</option>
-                {topology.bodies.map((b) => (
-                  <option key={b.tag} value={b.tag}>
-                    {label(b.tag)}
-                  </option>
-                ))}
-              </select>
-              <div className="field-actions">
-                <button type="button" disabled={usable.length !== 1 || usable[0] === body} onClick={() => choose(usable[0] ?? null)}>
-                  Use the selected body
-                </button>
+          {advanced && (
+            <WithHelp topic="prepare" label="Split">
+              <div className="field">
+                <label htmlFor={`${id}-what`}>Split</label>
+                <select id={`${id}-what`} value={what} onChange={(event) => chooseWhat(event.target.value as SplitWhat)}>
+                  <option value="body">A body</option>
+                  <option value="faces">Faces (the body stays whole)</option>
+                </select>
               </div>
-            </div>
-          </WithHelp>
+            </WithHelp>
+          )}
+          {byFaces ? (
+            <FacesChoice
+              legend="Faces to split"
+              hint="Each face is cut where the plane crosses it. Pick the faces in the viewer, then press Use the selected faces."
+              value={faces}
+              pickedFaces={pickedFaces}
+              elsewhere={elsewhere}
+              onChange={chooseFaces}
+              onShow={onShow}
+              use="Use the selected faces"
+              help="prepare"
+            />
+          ) : (
+            <WithHelp topic="prepare" label="Body">
+              <div className="field">
+                <label htmlFor={`${id}-body`}>Body</label>
+                <select id={`${id}-body`} value={body ?? ""} onChange={(event) => choose(event.target.value === "" ? null : Number(event.target.value))}>
+                  <option value="">Choose a body</option>
+                  {topology.bodies.map((b) => (
+                    <option key={b.tag} value={b.tag}>
+                      {label(b.tag)}
+                    </option>
+                  ))}
+                </select>
+                <div className="field-actions">
+                  <button type="button" disabled={usable.length !== 1 || usable[0] === body} onClick={() => choose(usable[0] ?? null)}>
+                    Use the selected body
+                  </button>
+                </div>
+              </div>
+            </WithHelp>
+          )}
           <fieldset className="setup-components" key={pointKey}>
             <legend>Position (global coordinates)</legend>
             {(["x", "y", "z"] as const).map((axis, k) => (
@@ -322,14 +396,20 @@ export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (p
                 label={axis}
                 kind="length"
                 value={point[k] ?? null}
-                hint={axis === "x" ? "A point on the plane; it starts at the body's centre." : undefined}
+                hint={axis === "x" ? (byFaces ? "A point on the plane; it starts at the middle of the faces." : "A point on the plane; it starts at the body's centre.") : undefined}
                 onChange={(v) => setPoint((was) => was.map((q, i) => (i === k ? v : q)))}
               />
             ))}
             <div className="field-actions">
-              <button type="button" disabled={body === null} onClick={() => choose(body)}>
-                Through the body's centre
-              </button>
+              {byFaces ? (
+                <button type="button" disabled={faces.length === 0} onClick={() => chooseFaces(faces)}>
+                  Through the middle of the faces
+                </button>
+              ) : (
+                <button type="button" disabled={body === null} onClick={() => choose(body)}>
+                  Through the body's centre
+                </button>
+              )}
             </div>
           </fieldset>
           <WithHelp topic="prepare" label="Normal">
@@ -341,6 +421,7 @@ export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (p
                 <option value="z">Along z</option>
                 <option value="custom">Another direction</option>
               </select>
+              {byFaces && <span className="field-hint">The viewer draws the plane in orange, with a line along its normal.</span>}
             </div>
           </WithHelp>
           {normalChoice === "custom" && (
@@ -358,24 +439,26 @@ export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (p
               ))}
             </fieldset>
           )}
-          <WithHelp topic="prepare" label="Keep">
-            <div className="field">
-              <label htmlFor={`${id}-keep`}>Keep</label>
-              <select id={`${id}-keep`} value={keep} onChange={(event) => setKeep(event.target.value as SplitChoice["keep"])}>
-                <option value="both">Both sides</option>
-                <option value="positive">The side the normal points to</option>
-                <option value="negative">The other side</option>
-              </select>
-              <span className="field-hint">The viewer draws the plane in orange, with a line along its normal.</span>
-            </div>
-          </WithHelp>
+          {!byFaces && (
+            <WithHelp topic="prepare" label="Keep">
+              <div className="field">
+                <label htmlFor={`${id}-keep`}>Keep</label>
+                <select id={`${id}-keep`} value={keep} onChange={(event) => setKeep(event.target.value as SplitChoice["keep"])}>
+                  <option value="both">Both sides</option>
+                  <option value="positive">The side the normal points to</option>
+                  <option value="negative">The other side</option>
+                </select>
+                <span className="field-hint">The viewer draws the plane in orange, with a line along its normal.</span>
+              </div>
+            </WithHelp>
+          )}
         </>
       )}
       <StepActions
         props={props}
         recipe={recipeOf(base, step)}
         problem={canPrepare(topology) ? problem : null}
-        doing="the split"
+        doing={byFaces ? "the face split" : "the split"}
         showRemoved={elsewhere === null}
       />
     </section>
@@ -561,6 +644,7 @@ function FacesChoice({
   onChange,
   onShow,
   use,
+  help = "defeature",
 }: {
   legend: string;
   hint: string;
@@ -571,10 +655,11 @@ function FacesChoice({
   onShow: (target: Target) => void;
   /** The selection button's words. */
   use: string;
+  help?: HelpTopic;
 }) {
   const same = pickedFaces.length === value.length && pickedFaces.every((tag) => value.includes(tag));
   return (
-    <WithHelp topic="defeature" label={legend}>
+    <WithHelp topic={help} label={legend}>
       <fieldset className="field">
         <legend>{legend}</legend>
         <span className="field-hint">{hint}</span>
@@ -785,6 +870,101 @@ export function MergeFacesPanel(props: StepPanelProps & { preset?: number | null
 /** Collapse edges (SPEC 3.3, virtual topology): edges shorter than a length. */
 export function CollapseEdgesPanel(props: StepPanelProps & { preset?: number | null }) {
   return <VirtualPanel kind="collapse_edges" {...props} />;
+}
+
+/** A length for display: at most four significant figures, no trailing zeros. */
+const shortNumber = (value: number) => String(Number(value.toPrecision(4)));
+
+/**
+ * Scale (SPEC 3.3 Transform: scale, with its warning that scaling can invalidate the setup; the
+ * units banner's Scale of 3.1; M20.14, ADR-306): the whole model scaled about the origin by a
+ * factor, typed or from the unit the file was really drawn in, as a new preparation. Opened from
+ * the Geometry panel's units line, never from the ribbon (ADR-210 reading 10).
+ */
+export function ScalePanel({
+  readIn,
+  ...props
+}: StepPanelProps & {
+  /** The unit the file's coordinates were read in, the geometry's confirmed unit; null while unknown. */
+  readIn: string | null;
+}) {
+  const { topology, base, elsewhere = null } = props;
+  const id = useId();
+  const shown = useSystemUnit("length");
+  const known = readIn !== null && LENGTH_UNITS.includes(readIn);
+  const [by, setBy] = useState<"unit" | "factor">(known ? "unit" : "factor");
+  const [drawnIn, setDrawnIn] = useState<string>(() => LENGTH_UNITS.find((u) => u !== readIn) ?? "mm");
+  const [typed, setTyped] = useState<number | null>(null);
+  const fromUnit = by === "unit" && known;
+  const factor = fromUnit ? unitFactor(readIn, drawnIn, (u) => toSi(1, u, "length")) : typed;
+  const problem = scaleProblem(factor, topology);
+  const step = scaleStep(factor, topology);
+  const earlier = base === null ? 1 : scaledBy(base);
+  const extents = [0, 1, 2].map((k) => (topology.bbox[k + 3] ?? 0) - (topology.bbox[k] ?? 0));
+  const size = (f: number) => `${extents.map((e) => shortNumber(fromSi(e * f, shown, "length"))).join(" × ")} ${shown}`;
+  return (
+    <section className="setup-panel" aria-label="Scale">
+      <h2 className="pane-title">Scale</h2>
+      <p className="field-hint">
+        Scales the whole model about the origin, for example when the file was drawn in another unit than it was read in and a
+        simulation already locks the unit. Every length is multiplied by the factor, every area by its square and every volume by its
+        cube.
+      </p>
+      <OnPreparation base={base} elsewhere={elsewhere} />
+      {canPrepare(topology) ? (
+        <>
+          <p className="field-hint">
+            Model units: {readIn ?? "not confirmed"}
+            {known ? " (as the file was read)" : ""}. The model is {size(1)} now.
+            {earlier !== 1 ? ` Its preparation is already scaled by ${shortNumber(earlier)}; this factor multiplies that.` : ""}
+          </p>
+          <WithHelp topic="prepare" label="Scale by">
+            <div className="field">
+              <label htmlFor={`${id}-by`}>Scale by</label>
+              <select id={`${id}-by`} value={fromUnit ? "unit" : "factor"} onChange={(event) => setBy(event.target.value as "unit" | "factor")}>
+                {known && <option value="unit">The unit it was drawn in</option>}
+                <option value="factor">A factor</option>
+              </select>
+            </div>
+          </WithHelp>
+          {fromUnit ? (
+            <WithHelp topic="prepare" label="Drawn in">
+              <div className="field">
+                <label htmlFor={`${id}-drawn`}>Drawn in</label>
+                <select id={`${id}-drawn`} value={drawnIn} onChange={(event) => setDrawnIn(event.target.value)}>
+                  {LENGTH_UNITS.filter((u) => u !== readIn).map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+                <span className="field-hint">
+                  A model read in {readIn} that was drawn in {drawnIn} is scaled by {factor === null ? "" : shortNumber(factor)}.
+                </span>
+              </div>
+            </WithHelp>
+          ) : (
+            <NumberField
+              help="prepare"
+              label="Factor"
+              value={typed}
+              hint={`Between 1/${SCALE_LIMIT} and ${SCALE_LIMIT}: 2 doubles every length, 0.5 halves it.`}
+              onChange={setTyped}
+            />
+          )}
+          {step !== null && factor !== null && <p className="field-hint">Scaled, the model is {size(factor)}.</p>}
+          <p className="scale-warning" role="note" aria-label="Scaling can invalidate the setup">
+            Scaling can invalidate the setup. Supports, loads and other assignments stay on their faces, as the mapping report lists,
+            but lengths you typed are not scaled: mesh sizes, the positions of remote points, probes and coordinate systems,
+            displacements and formulas in x, y and z. Check them after applying it.
+          </p>
+        </>
+      ) : (
+        <p className="field-hint">{NO_FINGERPRINTS}</p>
+      )}
+      <StepActions props={props} recipe={recipeOf(base, step)} problem={canPrepare(topology) ? problem : null} doing="the scale" showRemoved={false} />
+    </section>
+  );
 }
 
 /** Suppress body (SPEC 3.3): bodies taken out of the model, so no mesh, bond or run holds them. */

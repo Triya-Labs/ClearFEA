@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Split by plane, Imprint and Suppress body (M20.10c; SPEC 3.3, 3.8 rules 2 to 4, 13.3, 13.6): the
+// Split by plane, Imprint and Suppress body (M20.10c; SPEC 3.3, 3.8 rules 2 to 4, 13.3, 13.6), and
+// since M20.14 Split by plane's faces and Scale (SPEC 3.3, 3.1's Scale from the units line): the
 // step each panel builds on the preparation the viewer draws, the refusals said before a job is
 // queued, each panel's preview and apply through M20.3c's routes, the plane the viewer is given,
 // and a suppressed body's row with the suppressed mark, which no mesh or run holds.
@@ -12,6 +13,8 @@ import { placeOf } from "../src/commands/workspaces";
 import {
   bodyBox,
   canPrepare,
+  faceSplitProblem,
+  faceSplitStep,
   IMPRINT_TOLERANCE,
   imprintProblem,
   imprintStep,
@@ -22,6 +25,10 @@ import {
   preparationWithSteps,
   recipeWith,
   recipeWithout,
+  SCALE_LIMIT,
+  scaledBy,
+  scaleProblem,
+  scaleStep,
   splitProblem,
   splitStep,
   suppressedBodies,
@@ -31,8 +38,10 @@ import {
   type SuppressedBody,
   suppressProblem,
   suppressStep,
+  unitFactor,
 } from "../src/geometry/prepSteps";
-import { ImprintPanel, LeaveLooseFacesPanel, SplitPanel, SuppressedBodyPanel, SuppressPanel } from "../src/geometry/StepPanels";
+import { ImprintPanel, LeaveLooseFacesPanel, ScalePanel, SplitPanel, SuppressedBodyPanel, SuppressPanel } from "../src/geometry/StepPanels";
+import { toSi } from "../src/units/convert";
 import { SimulationTree } from "../src/layout/SimulationTree";
 import { SUPPRESSED_NOTE } from "../src/setup/spec";
 
@@ -179,6 +188,85 @@ describe("Split by plane (SPEC 3.3: position and normal, keep one or both sides)
   });
 });
 
+// Face 5 is the plate's top (z = 10 mm), face 11 the block's.
+const TOP: BoundingBox = [0, 0, 0.01, 0.1, 0.05, 0.01];
+const withTops = (over: Partial<Topology> = {}) => {
+  const t = topology(over);
+  const faces = t.faces.map((f) =>
+    f.tag === 5 ? { ...f, bbox: TOP, fingerprint: { centre: [0.05, 0.025, 0.01], size: 5e-3, type: "Plane", neighbours: [1, 2, 3, 4] } } : f,
+  );
+  return { ...t, faces };
+};
+const TOP_TARGET: RecipeTarget = { tag: 5, fingerprint: { centre: [0.05, 0.025, 0.01], size: 5e-3, type: "Plane" } };
+
+describe("Split by plane's faces (SPEC 3.3 face split for load patches; M20.14)", () => {
+  const choice = { faces: [5], point: [0.03, 0.025, 0.01], normal: [1, 0, 0] };
+
+  it("says what is missing or wrong before anything is queued, as the worker refuses it", () => {
+    const t = withTops();
+    expect(faceSplitProblem({ ...choice, faces: [] }, t, label)).toMatch(/^Select the faces to split in the viewer/);
+    // A face without a fingerprint cannot be named.
+    expect(faceSplitProblem({ ...choice, faces: [6] }, t, label)).toBe(NO_FINGERPRINTS);
+    expect(faceSplitProblem({ ...choice, point: [0.03, null, 0.01] }, t, label)).toBe("Enter the plane's position: x, y and z.");
+    expect(faceSplitProblem({ ...choice, normal: [0, 0, 0] }, t, label)).toMatch(/^Enter a normal that is not zero/);
+    // Past the face, along its edge, and in its own plane: nothing on one side.
+    for (const plane of [
+      { point: [0.12, 0, 0], normal: [1, 0, 0] },
+      { point: [0.1, 0, 0], normal: [1, 0, 0] },
+      { point: [0, 0, 0.01], normal: [0, 0, 1] },
+    ]) {
+      expect(faceSplitProblem({ ...choice, ...plane }, t, label)).toBe(
+        "The plane does not cut Face 5 in two: move it so that it passes through the face, not along its edge or in its plane, or leave the face out.",
+      );
+    }
+    expect(faceSplitProblem(choice, t, label)).toBeNull();
+  });
+
+  it("refuses a face of two bodies or of a body that shares faces (an earlier share-topology step)", () => {
+    const shared = withTops();
+    const sharing = { ...shared, faces: shared.faces.map((f) => (f.tag === 2 ? { ...f, bodies: [1, 2] } : f)) };
+    expect(faceSplitProblem(choice, sharing, label)).toMatch(/^plate shares a face with body 2 \(share topology, an earlier step\), and splitting its faces would divide/);
+    const both = { ...sharing, faces: sharing.faces.map((f) => (f.tag === 5 ? { ...f, bodies: [1, 2] } : f)) };
+    expect(faceSplitProblem(choice, both, label)).toMatch(/^Face 5 is a face of plate and body 2 \(share topology, an earlier step\)/);
+  });
+
+  it("makes the face split step with the faces by fingerprint and the plane in metres", () => {
+    expect(faceSplitStep(choice, withTops())).toEqual({ kind: "face_split", faces: [TOP_TARGET], point: [0.03, 0.025, 0.01], normal: [1, 0, 0] });
+    expect(faceSplitStep({ ...choice, faces: [] }, withTops())).toBeNull();
+  });
+});
+
+describe("Scale (SPEC 3.3 Transform: scale; 3.1's Scale from the units line; M20.14)", () => {
+  it("takes a factor between 1/1000 and 1000 other than 1", () => {
+    const t = topology();
+    expect(scaleProblem(null, t)).toMatch(/^Enter the factor, greater than 0/);
+    expect(scaleProblem(0, t)).toMatch(/^Enter the factor, greater than 0/);
+    expect(scaleProblem(-2, t)).toMatch(/^Enter the factor, greater than 0/);
+    expect(scaleProblem(1, t)).toBe("A scale of 1 changes nothing: enter the factor the model is to be scaled by.");
+    expect(scaleProblem(2000, t)).toMatch(/^A scale of 2000 is out of range: the factor is between 1\/1000 and 1000/);
+    expect(scaleProblem(0.0005, t)).toMatch(/^A scale of 0.0005 is out of range/);
+    expect(scaleProblem(SCALE_LIMIT, t)).toBeNull();
+    expect(scaleProblem(1 / SCALE_LIMIT, t)).toBeNull();
+    expect(scaleStep(2, t)).toEqual({ kind: "scale", factor: 2 });
+    expect(scaleStep(1, t)).toBeNull();
+  });
+
+  it("finds the factor from the unit the file was drawn in, from the units table, every pair within the limits", () => {
+    const metres = (unit: string) => toSi(1, unit, "length");
+    expect(unitFactor("mm", "in", metres)).toBeCloseTo(25.4, 12);
+    expect(unitFactor("in", "mm", metres)).toBeCloseTo(1 / 25.4, 12);
+    expect(unitFactor("mm", "m", metres)).toBeCloseTo(1000, 9);
+    const units = ["m", "cm", "mm", "in", "ft"];
+    for (const a of units) for (const b of units) if (a !== b) expect(scaleProblem(unitFactor(a, b, metres), topology())).toBeNull();
+  });
+
+  it("multiplies the factors of the earlier scale steps", () => {
+    expect(scaledBy(FIRST)).toBe(1);
+    const twice = preparation("p3", 3, { version: 1, steps: [{ id: "scale-1", kind: "scale", factor: 2 }, { id: "scale-2", kind: "scale", factor: 25.4 }] });
+    expect(scaledBy(twice)).toBeCloseTo(50.8, 12);
+  });
+});
+
 describe("Imprint (SPEC 3.3: tolerance 0.1 mm unless set, n interfaces found)", () => {
   it("imprints every body when none is chosen, at 0.1 mm", () => {
     expect(IMPRINT_TOLERANCE).toBe(1e-4);
@@ -217,7 +305,7 @@ describe("Suppress body (SPEC 3.3: left out of mesh and solve)", () => {
     expect(suppressedOf(suppressedItem("suppress-body-1", 2))).toEqual({ stepId: "suppress-body-1", tag: 2 });
     expect(suppressedOf("body:2")).toBeNull();
     expect(placeOf("suppressed:suppress-body-1:2", null, false)).toEqual({ workspace: "prepare", tab: "Geometry" });
-    for (const item of ["split", "imprint", "suppress"]) expect(placeOf(item, null, false)).toEqual({ workspace: "prepare", tab: "Geometry" });
+    for (const item of ["split", "imprint", "suppress", "scale"]) expect(placeOf(item, null, false)).toEqual({ workspace: "prepare", tab: "Geometry" });
   });
 
   it("names a suppressed body with the preparation it was suppressed from, apart from the kept body numbered afresh (M20.28)", () => {
@@ -381,6 +469,70 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     render(<SplitPanel {...panelProps()} onPlane={() => {}} />);
     expect(screen.getByText("Choose the body to split.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Split by plane's faces: takes the selected faces, the plane through their middle, and previews the face split (M20.14)", async () => {
+    const removed = { bodies: [], faces: [5], edges: [] };
+    const requests = stubRoutes(
+      job(true, outcome(true, { id: "face-split-1", kind: "face_split", removed }, { bodies: 2, faces: 13, edges: 27 })),
+      null,
+    );
+    const props = panelProps({ topology: withTops(), picked: [1], pickedFaces: [5] });
+    const onPlane = vi.fn();
+    render(<SplitPanel {...props} onPlane={onPlane} />);
+    fireEvent.change(screen.getByLabelText("Split"), { target: { value: "faces" } });
+    expect(screen.queryByLabelText("Body")).toBeNull();
+    expect(screen.queryByLabelText("Keep")).toBeNull();
+    expect(screen.getByText(/^Select the faces to split in the viewer/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use the selected faces" }));
+    // The plane goes through the middle of the face's box, along x.
+    expect(onPlane).toHaveBeenLastCalledWith({ normal: [1, 0, 0], offset: expect.closeTo(0.05, 12) });
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    expect(preview.textContent).toMatch(/After2 bodies, 13 faces, 27 edges/);
+    const sent = requests.find((r) => r.key.endsWith("/preview"))?.body as { recipe: PrepRecipe };
+    expect(sent.recipe.steps[0]).toMatchObject({ id: "face-split-1", kind: "face_split", faces: [TOP_TARGET], normal: [1, 0, 0] });
+  });
+
+  it("Split by plane in Simple mode splits bodies only: face split is L2", () => {
+    render(
+      <ModeContext.Provider value="simple">
+        <SplitPanel {...panelProps({ pickedFaces: [5] })} onPlane={() => {}} />
+      </ModeContext.Provider>,
+    );
+    expect(screen.queryByLabelText("Split")).toBeNull();
+    expect(screen.getByLabelText("Body")).toBeTruthy();
+  });
+
+  it("Scale: from the unit the model was drawn in or a factor, with its warning, previewed as a scale step (M20.14)", async () => {
+    const requests = stubRoutes(
+      job(true, outcome(true, { id: "scale-1", kind: "scale", removed: { bodies: [], faces: [], edges: [] }, volumeAfter: 7e-5 * 25.4 ** 3 }, { bodies: 2, faces: 12, edges: 24 })),
+      null,
+    );
+    render(<ScalePanel {...panelProps()} readIn="mm" />);
+    expect(screen.getByRole("note", { name: "Scaling can invalidate the setup" }).textContent).toMatch(/lengths you typed are not scaled/);
+    expect(screen.getByText(/Model units: mm \(as the file was read\)\. The model is 140 × 50 × 10 mm now\./)).toBeTruthy();
+    // From the unit: the first other unit of the table, then inches.
+    fireEvent.change(screen.getByLabelText("Drawn in"), { target: { value: "in" } });
+    expect(screen.getByText(/A model read in mm that was drawn in in is scaled by 25\.4\./)).toBeTruthy();
+    expect(screen.getByText(/Scaled, the model is 3556 × 1270 × 254 mm\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    expect(preview.textContent).toMatch(/Volume/);
+    const sent = requests.find((r) => r.key.endsWith("/preview"))?.body as { recipe: PrepRecipe };
+    expect(sent.recipe.steps).toHaveLength(1);
+    expect(sent.recipe.steps[0]).toMatchObject({ id: "scale-1", kind: "scale" });
+    expect((sent.recipe.steps[0] as { factor: number }).factor).toBeCloseTo(25.4, 12);
+    // A factor typed in, refused out of range.
+    fireEvent.change(screen.getByLabelText("Scale by"), { target: { value: "factor" } });
+    expect(screen.getByText(/^Enter the factor, greater than 0/)).toBeTruthy();
+  });
+
+  it("Scale without a confirmed unit takes a factor only", () => {
+    render(<ScalePanel {...panelProps()} readIn={null} />);
+    expect(screen.queryByLabelText("Drawn in")).toBeNull();
+    expect(screen.getByLabelText("Factor")).toBeTruthy();
+    expect(screen.getByText(/^Enter the factor, greater than 0/)).toBeTruthy();
   });
 
   it("Imprint in Simple mode: every body at 0.1 mm, and the interfaces found", async () => {

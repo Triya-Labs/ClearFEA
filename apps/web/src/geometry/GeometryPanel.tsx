@@ -65,6 +65,7 @@ export function GeometryPanel({
   onReadOnly,
   healing = NO_HEALING,
   onHealingOptions,
+  onScale,
 }: {
   /** The open project, whose geometries are listed and which uploads go into. */
   projectId?: string;
@@ -91,6 +92,11 @@ export function GeometryPanel({
   healing?: HealingOptions;
   /** Opens Healing options, where they are chosen; shown in Advanced mode, the options being L2. */
   onHealingOptions?: () => void;
+  /**
+   * Opens Scale (SPEC 3.1's escape hatch from the units banner, 3.3; M20.14): the model scaled as a
+   * new preparation, which works also once a simulation has locked the unit.
+   */
+  onScale?: () => void;
 }) {
   const advanced = useMode() === "advanced";
   const [geometry, setGeometry] = useState<GeometryView | null>(null);
@@ -249,6 +255,18 @@ export function GeometryPanel({
           )}
           {geometry.status === "ready" && geometry.confirmedUnit && (
             <>
+              <dt>Model units</dt>
+              <dd>
+                {geometry.confirmedUnit} ({geometry.confirmedUnit === geometry.detectedUnit ? "from file" : "chosen"})
+                {onScale !== undefined && (
+                  <>
+                    {" "}
+                    <button type="button" className="link-button" onClick={onScale}>
+                      Scale
+                    </button>
+                  </>
+                )}
+              </dd>
               <dt>Size</dt>
               <dd>{sizeIn(geometry, geometry.confirmedUnit)}</dd>
             </>
@@ -280,7 +298,7 @@ export function GeometryPanel({
       {geometry?.unitLocked && (
         <p className="geometry-unit-note">
           The unit is {geometry.confirmedUnit} and is locked, because a simulation uses this
-          geometry. To use the file in another unit, upload it again.
+          geometry. To use the file in another unit, upload it again{onScale !== undefined ? ", or scale the model" : ""}.
         </p>
       )}
       {settable && (

@@ -186,6 +186,27 @@ describe("geometry panel", () => {
     expect(screen.queryByRole("button", { name: "Change unit" })).toBeNull();
   });
 
+  it("shows the model units with Scale, which works also once the unit is locked (SPEC 3.1, M20.14)", async () => {
+    const used = geometry({ status: "ready", confirmedUnit: "mm", unitLocked: true });
+    serve({ "GET /api/geometries": { status: 200, body: { geometries: [used] } } });
+    const onScale = vi.fn();
+    render(<GeometryPanel onSignedOut={() => {}} onScale={onScale} />);
+    expect(await screen.findByText(/The unit is mm and is locked, because a simulation uses this geometry\. To use the file in another unit, upload it again, or scale the model\./)).toBeTruthy();
+    const units = screen.getByText("Model units").nextElementSibling as HTMLElement;
+    expect(units.textContent).toBe("mm (from file) Scale");
+    fireEvent.click(screen.getByRole("button", { name: "Scale" }));
+    expect(onScale).toHaveBeenCalledOnce();
+  });
+
+  it("says a unit chosen in place of the file's own is chosen, and offers no Scale without the workbench's", async () => {
+    const chosen = geometry({ status: "ready", confirmedUnit: "in" });
+    serve({ "GET /api/geometries": { status: 200, body: { geometries: [chosen] } } });
+    render(<GeometryPanel onSignedOut={() => {}} />);
+    const label = await screen.findByText("Model units");
+    expect((label.nextElementSibling as HTMLElement).textContent).toBe("in (chosen)");
+    expect(screen.queryByRole("button", { name: "Scale" })).toBeNull();
+  });
+
   it("shows why an import failed", async () => {
     serve({
       "GET /api/geometries": {
