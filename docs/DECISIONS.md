@@ -5700,6 +5700,6 @@ The coordinator chose B on 2026-12-16: a real shaft has the fillet, and its peak
 | V-01 (coarse / full, convergence harness) | Tresca at the bore 35.521 / 35.838 MPa against 36 (-1.33 / -0.45 %); maximum shear at the outside 7.9845 / 7.9947 MPa against 8 (-0.19 / -0.07 %); equivalent strain at the bore 137.86 / 138.93 µε against 139.48 (-1.16 / -0.40 %); tolerance 3 / 1 % |
 | V-08 (coarse / full) | Tresca 116.97 MPa, maximum shear 58.485 MPa, equivalent strain 507 µε, thermal strain 585 µε along and through, mechanical strain -585 µε along and 175.5 µε across: 0.00 % on both, tolerance 0.1 % |
 | Integration points on V-01 | Largest von Mises stress 40.1 MPa at the nodes against 33.17 at the points (+20.9 %) coarse, 52.6 against 44.5 (+18.3 %) full: the warning shows, at the corner where the bore meets the fixed end, where the nodal peak rises with the mesh; error estimate largest 26.75 / 20.45 %, at the peak 17.8 / 15.2 %. V-08: difference 0, error estimate 0 to round-off |
-| `make test` | `make test-ts`: spec 379, API 932 and web 1632 passed (2 skipped), Biome and tsc clean; `make test-py`: worker 2186 passed, verification 416 passed, ruff clean |
+| `make test` | `make test-ts`: spec 379, API 932 and web 1632 passed (2 skipped), Biome and tsc clean; `make test-py`: worker 2186 passed, verification 416 passed, ruff clean; after the second reading's fixes the fast tier on GitHub (both halves) is green |
 | `make verify` (coarse) | 597 of 597 checks in 51 cases (587 before, and the ten new ones) |
-| `make e2e` | E2E_RESULT |
+| `make e2e` | 16 passed (E-01 to E-16), 12 skipped (the picture tests), in 15.9 min, on the second reading's fixes |
