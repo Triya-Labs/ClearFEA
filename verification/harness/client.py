@@ -12,10 +12,12 @@ from typing import Any
 
 
 class ApiError(RuntimeError):
-    def __init__(self, message: str, status: int | None = None) -> None:
+    def __init__(self, message: str, status: int | None = None, body: str | None = None) -> None:
         super().__init__(message)
         #: The HTTP status the API answered, when it answered one.
         self.status = status
+        #: The text of the API's answer, when it answered one (M21.8: a run's Warnings).
+        self.body = body
 
 
 #: Pauses before each new try of a sign-in the server failed with a 5xx (M20.21, ADR-240): a
@@ -80,7 +82,9 @@ class Client:
                 return response.read()
         except urllib.error.HTTPError as error:
             text = error.read().decode("utf-8", "replace")
-            raise ApiError(f"{method} {path} answered {error.code}: {text}", error.code) from None
+            raise ApiError(
+                f"{method} {path} answered {error.code}: {text}", error.code, text
+            ) from None
 
     def _sign_in(self, path: str, headers: dict[str, str]) -> None:
         """POSTs a token sign-in, trying again after each of SIGN_IN_PAUSES while the server

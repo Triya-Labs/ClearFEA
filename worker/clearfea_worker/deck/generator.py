@@ -53,6 +53,7 @@ from .constraints import (
     holds,
     node_frames,
     perpendicular,
+    rigid_body_modes,
     support_kind,
 )
 from .coordinates import GLOBAL, item_axes, system_axes
@@ -541,6 +542,8 @@ class _Parts:
     step: list[str] = field(default_factory=list)
     #: The step's bonds as tied (loads/tie.py), for the run's report of unmatched nodes (M20.13a).
     ties: list[Tie] = field(default_factory=list)
+    #: A frequency step's rigid-body modes, from the supports (M21.8, ADR-310); None otherwise.
+    rigid_modes: int | None = None
 
 
 def _deck(
@@ -843,6 +846,7 @@ def generate_deck(
     solver: str | None = None,
     full_integration_bodies: Collection[int] | None = None,
     ties_out: list[Tie] | None = None,
+    rigid_out: list[int] | None = None,
 ) -> str:
     """CalculiX input for the analysis of ``spec`` on ``mesh``: linear static, steady-state
     thermal (M5.1), thermal stress (M5.4): a heat transfer step, then a static step on the
@@ -865,10 +869,17 @@ def generate_deck(
     ``ties_out``, when given, receives the bonds as tied (M20.13a): the static or frequency step's
     ties, or the heat transfer step's in a steady-state thermal analysis, whose unmatched nodes
     the run reports.
+
+    ``rigid_out``, when given, receives a modal analysis's rigid-body modes, the motions its
+    supports leave free (M21.8, ADR-310), which the run compares with the modes found at or near
+    zero; nothing for another analysis.
     """
     parts = _step_parts(spec, mesh, solver, full_integration_bodies)
     if ties_out is not None:
         ties_out.extend(parts[3][-1].ties)
+    rigid = parts[3][-1].rigid_modes
+    if rigid_out is not None and rigid is not None:
+        rigid_out.append(rigid)
     return _deck(*parts)
 
 
@@ -1028,6 +1039,9 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
 
     parts = _Parts()
     parts.ties = tie_list
+    if modal:
+        groups = body_groups(mesh, tie_list)
+        parts.rigid_modes = rigid_body_modes(mesh, held, held_springs, groups)
     out = parts.sets
     support_sets = support_set_names(spec)
     fixed_nodes: set[int] = set()
