@@ -191,6 +191,16 @@ def _write(path: Path, build: str) -> Path:
                 occ.addCylinder(-1, 50, 25, 12, 0, 0, 6),
             ]
             occ.cut(bracket, [(3, h) for h in holes])
+        elif build.startswith("pin_"):
+            # A round pin along z from its name, pin_<radius>_<length> in mm (M20.52): a
+            # one-to-one body whose round side a coarse sweep follows with few quads round.
+            radius, length = (float(x) for x in build.removeprefix("pin_").split("_"))
+            occ.addCylinder(0, 0, 0, 0, 0, length, radius)
+        elif build.startswith("torus_"):
+            # A torus about z from its name, torus_<radius>_<section radius> in mm (M20.52): a
+            # revolved body whose round section a coarse sweep follows with few quads round.
+            radius, section = (float(x) for x in build.removeprefix("torus_").split("_"))
+            occ.addTorus(0, 0, 0, radius, section)
         elif build == "thin_floor_pocket":
             # A 100 x 100 x 10 mm plate with an 80 x 80 mm pocket that leaves a 0.5 mm floor
             # (M20.8b's second read): a stacked body whose thinnest wall is a level across its axis.
@@ -332,3 +342,13 @@ def thin_floor_pocket(path: Path) -> Path:
 
 def slanted_rib(path: Path) -> Path:
     return _write(path, "slanted_rib")
+
+
+def pin(path: Path, radius: float, length: float) -> Path:
+    """A round pin of ``radius`` and ``length`` along z, in mm."""
+    return _write(path, f"pin_{radius:g}_{length:g}")
+
+
+def torus(path: Path, radius: float, section: float) -> Path:
+    """A torus about z of ``radius`` with a round section of ``section`` radius, in mm."""
+    return _write(path, f"torus_{radius:g}_{section:g}")
