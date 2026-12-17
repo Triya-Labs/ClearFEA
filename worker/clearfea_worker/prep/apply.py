@@ -1093,7 +1093,9 @@ def scale(
     3.1's Scale on the units line): the kernel's similarity transform, so planes, cylinders, cones,
     spheres and tori stay what they are and every entity keeps its tag; every length is the factor
     times what it was, every area its square and every volume its cube. What the setup gives in
-    lengths (sizes, positions, displacements) is not scaled with it."""
+    lengths (sizes, positions, displacements) is not scaled with it. Every entity is where no
+    fingerprint of the model before it is, so the step records its factor in topology.json's
+    changes, which the matcher between preparations follows (ScaleChange)."""
     from mesh0_mesher.geometry_kernel import shapes
 
     factor = float(step.factor)
@@ -1109,7 +1111,7 @@ def scale(
         )
     shape = shapes.scaled(_kernel_model(gmsh), factor)
     _from_kernel(gmsh, shape)
-    return {}, {SCALED: factor}
+    return {}, {SCALED: factor, CHANGES: {"step": step.id, "factor": factor}}
 
 
 def scaled_rows(rows: Mapping[str, Sequence[Mapping[str, Any]]], factor: float) -> dict[str, Any]:
@@ -1684,7 +1686,8 @@ def apply(job_dir: Path) -> dict[str, Any]:
             emit("log", level="info", text=imprint_words(imprinted, len(rows["bodies"])))
 
         outcomes: list[dict[str, Any]] = []
-        # What the defeature steps changed, for the matcher between preparations (M20.10i).
+        # What the defeature and scale steps changed, for the matcher between preparations
+        # (M20.10i, M20.14), in the recipe's order.
         changes: list[dict[str, Any]] = []
         failed: StepFailed | None = None
         steps = [s for s in recipe.steps if not isinstance(s, HealStep)]
@@ -1794,7 +1797,8 @@ def apply(job_dir: Path) -> dict[str, Any]:
         "named_selections": selections
         if imprinted is not None and imprinted["status"] == "imprinted"
         else None,
-        # What the defeature steps changed (topology.json's changes): None where none ran.
+        # What the defeature and scale steps changed (topology.json's changes): None where none
+        # ran.
         "changes": changes or None,
     }
     (job_dir / APPLIED).write_text(json.dumps(record), encoding="utf-8")

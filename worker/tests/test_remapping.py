@@ -651,7 +651,7 @@ def holed_block(o: Any) -> None:
     o.cut([(3, block)], [(3, hole)])
 
 
-CHANGED_CASES = ("defeature", "merge-faces", "face-split")
+CHANGED_CASES = ("defeature", "merge-faces", "face-split", "scale")
 
 
 def _top_split(imported: dict[str, Any]) -> dict[str, Any]:
@@ -672,9 +672,9 @@ def _top_split(imported: dict[str, Any]) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def changed_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, Any]]:
     """The holed block with its hole defeatured, the corpus's block with three strip faces
-    merged, and the plate with its top split for a load (M20.14): name -> the import's topology,
-    the preparation's, and the mapping each way."""
-    from tests.test_prepare import _write, plate
+    merged, the plate with its top split for a load, and two bonded blocks scaled by 2
+    (M20.14): name -> the import's topology, the preparation's, and the mapping each way."""
+    from tests.test_prepare import _write, plate, two_blocks
 
     folder = tmp_path_factory.mktemp("changed")
     corpus = Path(__file__).resolve().parents[2] / "verification" / "corpus"
@@ -695,6 +695,10 @@ def changed_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[st
             {"id": "merge-faces-1", "kind": "merge_faces", "maxWidth": 5e-6},
         ),
         "face-split": (_write(folder / "plate.step", plate), _top_split),
+        "scale": (
+            _write(folder / "two-blocks.step", two_blocks),
+            {"id": "scale-1", "kind": "scale", "factor": 2.0},
+        ),
     }
     found: dict[str, dict[str, Any]] = {}
     for name, (step, data) in models.items():
@@ -801,6 +805,23 @@ def test_a_split_face_is_matched_by_its_two_pieces_and_joined_again_when_taken_b
         assert rows(back, "faces")[piece]["by"] == "merged"
         assert rows(back, "faces")[piece]["tags"] == [top["tag"]]
     assert "changes" not in case["prepared"]
+
+
+def test_a_model_scaled_by_two_keeps_every_assignment_by_its_tag_both_ways(
+    changed_cases: dict[str, dict[str, Any]],
+) -> None:
+    # SPEC 19.5's scale case (M20.14): every length doubled, so no entity is where it was; the
+    # record of the factor has the matcher find every body, face and edge by its tag, and the
+    # mapping report lists every assignment as matched.
+    case = changed_cases["scale"]
+    imported, prepared = case["import"], case["prepared"]
+    assert prepared["changes"] == [{"step": "scale-1", "factor": 2.0}]
+    assert prepared["size"] == pytest.approx(2 * imported["size"], rel=1e-12)
+    for mapping in (case["forward"], case["back"]):
+        for kind in ("bodies", "faces", "edges"):
+            assert len(mapping[kind]) == len(imported[kind])
+            assert all(r["status"] == "matched" and r["by"] == "tag" for r in mapping[kind])
+            assert all(r["tags"] == [r["tag"]] for r in mapping[kind])
 
 
 # ---- second read of M20.3d: a look-alike is never taken for an entity --------------------------

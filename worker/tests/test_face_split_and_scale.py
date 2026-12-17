@@ -284,6 +284,20 @@ def test_a_scale_of_two_doubles_every_length_and_keeps_every_tag(
     assert bond["area"] == pytest.approx(4 * bond_was["area"], rel=1e-9)
 
 
+def test_a_scale_records_its_factor_and_a_face_split_records_nothing(
+    prepared: dict[str, dict[str, Any]],
+) -> None:
+    # The matcher between preparations follows the record (ScaleChange); a split face is
+    # matched by its pieces with none.
+    assert prepared["scale"]["topology"]["changes"] == [{"step": "scale-1", "factor": 2.0}]
+    assert prepared["scale-round"]["topology"]["changes"] == [{"step": "scale-1", "factor": 0.5}]
+    assert prepared["scale-then-split"]["topology"]["changes"] == [
+        {"step": "scale-1", "factor": 2.0}
+    ]
+    assert "changes" not in prepared["top"]["topology"]
+    Topology.model_validate(prepared["scale"]["topology"])
+
+
 def test_a_round_body_scaled_stays_round(prepared: dict[str, dict[str, Any]]) -> None:
     topology = prepared["scale-round"]["topology"]
     [side] = [f for f in topology["faces"] if f["gmshType"] == "Cylinder"]

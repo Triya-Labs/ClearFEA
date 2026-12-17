@@ -402,6 +402,25 @@ class Software(BaseModel):
     """
 
 
+class ScaleChange(BaseModel):
+    """
+    One scale step's record (M20.14, ADR-306): every length of the model before it multiplied by the factor about the origin, every area by its square and every volume by its cube, each entity keeping its tag.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    step: Annotated[str, Field(min_length=1)]
+    """
+    The step's id in the recipe.
+    """
+    factor: Annotated[float, Field(gt=0.0)]
+    """
+    The factor every length was multiplied by.
+    """
+
+
 class ChangedEntity(BaseModel):
     """
     An entity as the kernel measured it, in metres: the fingerprint the matcher compares with a topology's.
@@ -716,7 +735,7 @@ class Topology(BaseModel):
     """
     Absent for geometries imported before M20.26, whose bodies are as the file has them and are read so again by every later job.
     """
-    changes: list[StepChanges] | None = None
+    changes: list[StepChanges | ScaleChange] | None = None
     """
-    What the defeature steps of a preparation's recipe changed (SPEC 3.3, 3.8 rule 6; M20.10i, ADR-294), one entry per such step in the recipe's order. The matcher between preparations follows it, back through the steps of the preparation mapped from and forward through the new one's, so that a face a removed hole was cut from, and its body, keep what was assigned to them. Absent for an import's preparation and for a recipe without a defeature step.
+    What the defeature and scale steps of a preparation's recipe changed (SPEC 3.3, 3.8 rule 6; M20.10i, ADR-294; M20.14, ADR-306), one entry per such step in the recipe's order. The matcher between preparations follows it, back through the steps of the preparation mapped from and forward through the new one's, so that a face a removed hole was cut from, and its body, keep what was assigned to them, and every entity of a scaled model is found again. Absent for an import's preparation and for a recipe without a defeature or scale step.
     """

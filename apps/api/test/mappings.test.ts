@@ -30,6 +30,7 @@ import {
 import blocksCase from "@clearfea/spec/fixtures/remapping-blocks.json";
 import defeatureCase from "@clearfea/spec/fixtures/remapping-defeature.json";
 import faceSplitCase from "@clearfea/spec/fixtures/remapping-face-split.json";
+import scaleCase from "@clearfea/spec/fixtures/remapping-scale.json";
 import mergeFacesCase from "@clearfea/spec/fixtures/remapping-merge-faces.json";
 import plateCase from "@clearfea/spec/fixtures/remapping-plate.json";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
@@ -60,6 +61,7 @@ interface ChangedCase {
 const DEFEATURE = defeatureCase as unknown as ChangedCase;
 const MERGE_FACES = mergeFacesCase as unknown as ChangedCase;
 const FACE_SPLIT = faceSplitCase as unknown as ChangedCase;
+const SCALE = scaleCase as unknown as ChangedCase;
 
 const SCRIPTS = import.meta.glob("../scripts/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -575,6 +577,49 @@ describe("mapping reports, through the API", () => {
     expect(again.counts).toEqual({ matched: 6, ambiguous: 0, unmatched: 0 });
     const returned = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, again.id, { basis: again.basis, choices: [] })));
     expect(returned.simulation.spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([[6], [6]]);
+  });
+
+  it("lists every assignment of a model scaled by 2 as matched, by its scale record, and keeps the setup's faces (scale, M20.14)", async () => {
+    const geometryId = await imported(SCALE.import);
+    // Two bonded blocks, 50 and 30 mm long: fixed at x = 0 (face 1), a force on the first's top
+    // (face 6), a pressure on the second's (face 12), a local size on the second's side (face 9).
+    const spec = {
+      ...(fixture as unknown as SimulationSpec),
+      geometryId,
+      bodies: [
+        { tag: 1, material: "steel" },
+        { tag: 2, material: "steel" },
+      ],
+      supports: [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [1] }],
+      loads: [
+        { id: "force-1", type: "force", name: "Force 1", faces: [6], x: null, y: null, z: { value: -1000, unit: "N" } },
+        { id: "pressure-1", type: "pressure", name: "Pressure 1", faces: [12], magnitude: { value: 10, unit: "bar" } },
+      ],
+      mesh: { size: { value: 5, unit: "mm" }, order: 2, local: [{ id: "local-1", name: "Side", scope: "faces", tags: [9], size: { value: 2, unit: "mm" } }] },
+    } as SimulationSpec;
+    const sim = await simulation(geometryId, spec);
+    // Every entity of the scaled model is where none of the model before it was: the topology's
+    // record of the factor is what the matcher followed, and the API stores it as written.
+    expect(SCALE.prepared.changes).toEqual([{ step: "scale-1", factor: 2 }]);
+    const { preparationId: second } = await prepared(geometryId, SCALE.prepared, changedOf(SCALE));
+    const [open] = await reports(sim.id);
+    const read = await report(sim.id, open?.id ?? "");
+    expect(read.counts).toEqual({ matched: 6, ambiguous: 0, unmatched: 0 });
+    for (const key of ["body:1", "body:2", "support:fixed-1:face:1", "load:force-1:face:6", "load:pressure-1:face:12", "localSize:mesh/local-1:face:9"]) {
+      expect(item(read.items, key)).toMatchObject({ status: "matched", by: "tag" });
+    }
+    const moved = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, read.id, { basis: read.basis, choices: [] })));
+    expect(moved.simulation.preparationId).toBe(second);
+    expect(moved.simulation.spec.supports.map((s) => ("faces" in s ? s.faces : []))).toEqual([[1]]);
+    expect(moved.simulation.spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([[6], [12]]);
+    // A length typed into the setup keeps its number (ADR-306 item 6).
+    expect(moved.simulation.spec.mesh.local?.[0]).toMatchObject({ tags: [9], size: { value: 2, unit: "mm" } });
+
+    // The scale taken out again: every entity is found again.
+    await prepared(geometryId, SCALE.import, changedOf(SCALE));
+    const back = (await reports(sim.id)).filter((r) => r.status === "open");
+    const again = await report(sim.id, back[0]?.id ?? "");
+    expect(again.counts).toEqual({ matched: 6, ambiguous: 0, unmatched: 0 });
   });
 
   it("keeps a load on the faces beside merged strips, asks about one on a merged sliver and leaves one on a removed strip unmatched (merge faces, M20.10i)", async () => {
