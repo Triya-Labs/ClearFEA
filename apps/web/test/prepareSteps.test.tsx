@@ -190,9 +190,9 @@ describe("Split by plane (SPEC 3.3: position and normal, keep one or both sides)
 
 // Face 5 is the plate's top (z = 10 mm), face 11 the block's.
 const TOP: BoundingBox = [0, 0, 0.01, 0.1, 0.05, 0.01];
-const withTops = (over: Partial<Topology> = {}) => {
+const withTops = (over: Partial<Topology> = {}): Topology => {
   const t = topology(over);
-  const faces = t.faces.map((f) =>
+  const faces = t.faces.map((f): TopologyFace =>
     f.tag === 5 ? { ...f, bbox: TOP, fingerprint: { centre: [0.05, 0.025, 0.01], size: 5e-3, type: "Plane", neighbours: [1, 2, 3, 4] } } : f,
   );
   return { ...t, faces };
