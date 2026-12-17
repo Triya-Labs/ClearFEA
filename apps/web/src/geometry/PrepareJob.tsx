@@ -21,6 +21,7 @@ import {
   LARGE_VOLUME_WORDS,
   largeChangeWords,
   shareOf,
+  timesText,
 } from "./volumeChange";
 
 export const FINISHED: readonly JobView["status"][] = ["succeeded", "failed", "cancelled", "stopped_at_limit"];
@@ -332,6 +333,8 @@ export function StepOutcome({
   const features: FeatureChange[] = step === undefined ? [] : featureChanges(step);
   const only = several ? undefined : bodies[0];
   const share = only?.share ?? (volumes !== null && volumeAfter !== null ? shareOf(volumes, volumeAfter) : null);
+  // A scale multiplies the volume by its factor cubed (M20.14): said as a number of times.
+  const times = step?.kind === "scale" && volumes !== null && volumeAfter !== null ? timesText(volumes, volumeAfter) : null;
   const featureList = step?.features ?? [];
   const warning = largeChangeWords({
     bodies,
@@ -398,7 +401,7 @@ export function StepOutcome({
             <dt>Volume</dt>
             <dd className={only?.large ? "severity-warning" : undefined}>
               {units.volume(volumes)} before, {units.volume(volumeAfter)} after
-              {share !== null && `, ${changeText(share)}`}
+              {times !== null ? `, ${times}` : share !== null && `, ${changeText(share)}`}
             </dd>
           </>
         )}

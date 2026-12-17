@@ -24,6 +24,7 @@ import pytest
 
 from clearfea_worker.jobs import JobContext, JobFailure
 from clearfea_worker.prep import importing, preparing
+from clearfea_worker.prep import recipe as recipe_module
 from clearfea_worker.prep.recipe import (
     AVAILABLE,
     KINDS,
@@ -187,19 +188,8 @@ def test_version_one_holds_the_eleven_kinds() -> None:
         "scale",
         "leave_loose_faces",
     )
-    assert AVAILABLE == frozenset(
-        {
-            "heal",
-            "split",
-            "imprint",
-            "share_topology",
-            "defeature",
-            "merge_faces",
-            "collapse_edges",
-            "suppress_body",
-            "leave_loose_faces",
-        }
-    )
+    # Every kind of version 1 is applied since M20.14 (ADR-306).
+    assert AVAILABLE == frozenset(KINDS)
 
 
 def test_a_recipe_of_every_available_kind_is_read() -> None:
@@ -278,8 +268,13 @@ def test_heal_is_first_and_once_and_ids_are_unique() -> None:
     assert "'split-1'" in refused(recipe(split(), split()))
 
 
-def test_a_kind_whose_work_has_not_arrived_is_refused_as_not_available_yet() -> None:
+def test_a_kind_whose_work_has_not_arrived_is_refused_as_not_available_yet(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Every kind is available since M20.14; the rule stays for a kind a later version adds.
     later = read_recipe(recipe({"id": "s", "kind": "scale", "factor": 2.0}))
+    check_available(later)
+    monkeypatch.setattr(recipe_module, "AVAILABLE", AVAILABLE - {"scale"})
     with pytest.raises(RecipeRefused) as error:
         check_available(later)
     assert "Step 1 (scale)" in error.value.message
@@ -640,7 +635,7 @@ def test_a_refused_recipe_fails_the_job_before_anything_runs(
             steps["plate"],
             folder / "refused",
             None,
-            recipe({"id": "s", "kind": "scale", "factor": 2.0}),
+            {"version": 2, "steps": [{"id": "s", "kind": "scale", "factor": 2.0}]},
             preview=True,
         )
     assert (failure.value.category, failure.value.cause) == ("platform_fault", "recipe_refused")

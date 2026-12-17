@@ -120,6 +120,8 @@ export const GEOMETRY_PANELS: readonly string[] = [
   "defeature",
   "merge",
   "collapse",
+  // Scale (M20.14), opened from the Geometry panel's units line, never from the ribbon.
+  "scale",
 ];
 
 export function placeOf(item: string, spec: SimulationSpec | null, runHasResults: boolean): Place | null {

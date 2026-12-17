@@ -20,6 +20,7 @@ import type { ApiResult } from "../api/request";
 import { useOwnSettings } from "../layout/SettingsPanel";
 import { utc } from "../setup/RunPanel";
 import { StepOutcome } from "./PrepareJob";
+import { typedLengths } from "./prepSteps";
 import {
   acceptChoices,
   type Choices,
@@ -283,6 +284,7 @@ export function MappingReportPanel({
   onLater,
   onSignedOut,
   applied = null,
+  scale = 1,
 }: {
   simulationId: string;
   simulationName: string;
@@ -302,6 +304,12 @@ export function MappingReportPanel({
    * the preparation current before it current again and keeps the simulation where it is.
    */
   applied?: AppliedInReport | null;
+  /**
+   * The factor the new preparation's scale steps multiply the model by against the simulation's
+   * preparation (ADR-306), 1 for none: the report then names what the setup gives in lengths,
+   * which keeps its numbers (`typedLengths`).
+   */
+  scale?: number;
 }) {
   const [report, setReport] = useState<MappingReportView | null>(null);
   const [topology, setTopology] = useState<Topology | null>(null);
@@ -459,6 +467,7 @@ export function MappingReportPanel({
         {simulationName} is set up on {fromName}. {toName} is newer: this is where each of its references would go there. Nothing
         moves until you accept. The viewer shows {toName}; Show marks an item on it.
       </p>
+      {Math.abs(scale - 1) > 1e-9 && <ScaledSetup scale={scale} toName={toName} fromName={fromName} kept={typedLengths(spec)} />}
       {report === null ? (
         <p className="field-hint">{problem === undefined ? "Reading the report…" : ""}</p>
       ) : (
@@ -522,5 +531,31 @@ export function MappingReportPanel({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * The warning of a mapping report whose new preparation scales the model against the simulation's
+ * (SPEC 3.3's warning that scaling can invalidate the setup; ADR-306 item 6): every reference
+ * follows its faces, but what the setup gives in lengths keeps the numbers typed.
+ */
+function ScaledSetup({ scale, toName, fromName, kept }: { scale: number; toName: string; fromName: string; kept: string[] }) {
+  const factor = Number(scale.toPrecision(6));
+  return (
+    <div className="scale-warning" role="note" aria-label="The model is scaled">
+      <p>
+        {toName} scales the model by {factor} against {fromName}. Supports, loads and other assignments follow their faces, as listed below,
+        {kept.length === 0
+          ? " and nothing this setup gives is typed in lengths."
+          : " but what this setup gives in lengths keeps the numbers you typed. Check each before you run:"}
+      </p>
+      {kept.length > 0 && (
+        <ul>
+          {kept.map((what) => (
+            <li key={what}>{what}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

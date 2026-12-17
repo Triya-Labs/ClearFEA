@@ -67,6 +67,15 @@ export function changeText(share: number): string {
 }
 
 /**
+ * A scale's change of volume as the words write it (M20.14, ADR-306): the factor cubed, as a
+ * number of times, which a percentage ("+1638606 %" for inches to millimetres) would hide.
+ */
+export function timesText(before: number, after: number): string | null {
+  if (!(before > 0) || !(after > 0)) return null;
+  return `${Number((after / before).toPrecision(5))} times as much, the factor cubed`;
+}
+
+/**
  * Each body a defeature step changed, in the order the step gives them, with its change; an empty
  * list for a step that gives none (another kind, or a step from before M20.53).
  */

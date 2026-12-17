@@ -10,9 +10,9 @@ model by their fingerprints (the tag is a hint) and translates the recipe into t
 
 Version 1 holds the ten kinds of ADR-210 reading 6 from the start, and an eleventh since M20.22
 (ADR-243): leave loose faces, which leaves the file's faces in no solid out by the user's choice
-and names no target. Heal, split, imprint and suppress body are applied since M20.3b; a kind
-whose work has not arrived is refused as "not available yet" (`check_available`), so the version
-never changes for it. The engine's kinds that
+and names no target. Heal, split, imprint and suppress body are applied since M20.3b, and every
+kind since M20.14 (ADR-306); a kind whose work has not arrived is refused as "not available yet"
+(`check_available`), so the version never changes for it. The engine's kinds that
 SPEC 4.12 holds back are refused with the block they arrive with.
 
 Pure: no Gmsh, no engine import.
@@ -62,10 +62,10 @@ STEP_MODELS: dict[str, type[BaseModel]] = {
 }
 KINDS: tuple[str, ...] = tuple(STEP_MODELS)
 
-#: The kinds a prepare job applies (M20.3b; share topology since M20.6b). The others are refused
-#: as not available yet, until the task that brings each one: face split and scale (M20.14).
-#: Leave loose faces since M20.22 (ADR-243); defeature, merge faces and collapse edges since
-#: M20.10i (ADR-294).
+#: The kinds a prepare job applies (M20.3b; share topology since M20.6b). A kind not listed is
+#: refused as not available yet, until the task that brings it. Leave loose faces since M20.22
+#: (ADR-243); defeature, merge faces and collapse edges since M20.10i (ADR-294); face split and
+#: scale since M20.14 (ADR-306), which makes every kind of version 1 available.
 AVAILABLE: frozenset[str] = frozenset(
     {
         "heal",
@@ -76,6 +76,8 @@ AVAILABLE: frozenset[str] = frozenset(
         "merge_faces",
         "collapse_edges",
         "suppress_body",
+        "face_split",
+        "scale",
         "leave_loose_faces",
     }
 )
@@ -375,10 +377,11 @@ def _signature(target: RecipeTarget, kind: str) -> dict[str, Any]:
 def to_engine(recipe: PrepRecipe) -> dict[str, Any]:
     """The engine's recipe (``mesh0.prep-recipe`` version 1, in metres) for the steps it has a
     kind for. Heal is the engine's import settings, not a step of its recipe; imprint, suppress
-    body and leave loose faces are the workbench's own steps (ADR-210 reading 5, ADR-243) and have
-    no engine kind. Defeature, merge faces and collapse edges run on the engine's kernel inside
-    the step's child, which names their faces by the kernel's own fingerprints of the model as it
-    stands before them (ADR-294), so they are not translated here."""
+    body, face split, scale and leave loose faces are the workbench's own steps (ADR-210 reading
+    5, ADR-243, ADR-306) and have no engine kind. Defeature, merge faces and collapse edges run
+    on the engine's kernel inside the step's child, which names their faces by the kernel's own
+    fingerprints of the model as it stands before them (ADR-294), so they are not translated
+    here."""
     steps: list[dict[str, Any]] = []
     for step in recipe.steps:
         if isinstance(step, SplitStep):

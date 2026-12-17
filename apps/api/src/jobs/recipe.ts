@@ -11,11 +11,13 @@ import {
   type PrepStep,
   validateCollapseEdgesStep,
   validateDefeatureStep,
+  validateFaceSplitStep,
   validateHealStep,
   validateImprintStep,
   validateLeaveLooseFacesStep,
   validateMergeFacesStep,
   validatePrepRecipe,
+  validateScaleStep,
   validateShareTopologyStep,
   validateSplitStep,
   validateSuppressBodyStep,
@@ -41,7 +43,8 @@ export const RECIPE_KINDS = [
 
 /**
  * The kinds a prepare job applies today, as the adapter's `AVAILABLE` (a worker test holds the two
- * equal). The others are refused as not available yet until the task that brings each one.
+ * equal). A kind not listed is refused as not available yet until the task that brings it; since
+ * M20.14 (ADR-306), which brought face split and scale, every kind of version 1 is listed.
  */
 export const AVAILABLE_KINDS: readonly string[] = [
   "heal",
@@ -52,6 +55,8 @@ export const AVAILABLE_KINDS: readonly string[] = [
   "merge_faces",
   "collapse_edges",
   "suppress_body",
+  "face_split",
+  "scale",
   "leave_loose_faces",
 ];
 
@@ -103,6 +108,8 @@ const STEP_CHECKS: Record<string, (value: unknown) => { ok: true } | { ok: false
   defeature: validateDefeatureStep,
   merge_faces: validateMergeFacesStep,
   collapse_edges: validateCollapseEdgesStep,
+  face_split: validateFaceSplitStep,
+  scale: validateScaleStep,
 };
 
 /** A defeature step names its features one way (ADR-294): by kind and size, or by its faces; as the adapter's `_defeature_fields`. */

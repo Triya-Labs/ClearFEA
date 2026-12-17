@@ -183,13 +183,14 @@ import {
   LeaveLooseFacesPanel,
   MergeFacesPanel,
   SharePanel,
+  ScalePanel,
   SplitPanel,
   type StepPanelProps,
   SuppressedBodyPanel,
   SuppressPanel,
 } from "./geometry/StepPanels";
 import type { AppliedStep } from "./geometry/PrepareJob";
-import { leavesLooseFaces, type StepPreset, suppressedBodies, suppressedOf, sweptBodies } from "./geometry/prepSteps";
+import { leavesLooseFaces, scaledBy, type StepPreset, suppressedBodies, suppressedOf, sweptBodies } from "./geometry/prepSteps";
 import type { Plane } from "./viewer/section";
 import { listMappingReports } from "./api/mappings";
 import { fetchPreparationTopology, listPreparations, makeCurrent, namePreparation } from "./api/preparations";
@@ -277,10 +278,11 @@ const NODE_NAMES: Readonly<Record<string, string>> = {
   defeature: "Defeature",
   merge: "Merge faces",
   collapse: "Collapse edges",
+  scale: "Scale",
 };
 
-/** The Prepare steps whose panels build on the open simulation's preparation (M20.10c, M20.10g, M20.22, M20.10i). */
-const STEP_ITEMS = ["split", "imprint", "share", "suppress", "loose", "defeature", "merge", "collapse"] as const;
+/** The Prepare steps whose panels build on the open simulation's preparation (M20.10c, M20.10g, M20.22, M20.10i, M20.14). */
+const STEP_ITEMS = ["split", "imprint", "share", "suppress", "loose", "defeature", "merge", "collapse", "scale"] as const;
 type StepItem = (typeof STEP_ITEMS)[number];
 const isStepItem = (item: string): item is StepItem => (STEP_ITEMS as readonly string[]).includes(item);
 
@@ -1747,6 +1749,11 @@ function Workbench({
       const found = preparations.find((p) => p.id === id);
       return found === undefined ? otherwise : preparationName(found);
     };
+    // What the preparation's scale steps multiply the model by (ADR-306), 1 for one not listed.
+    const scaleOf = (id: string) => {
+      const found = preparations.find((p) => p.id === id);
+      return found === undefined ? 1 : scaledBy(found);
+    };
     // The step that made the report's preparation, while its report is the first read after it.
     const step = applied !== null && applied.preparationId === reviewSummary.toPreparationId ? applied : null;
     const before = step?.before ?? null;
@@ -1787,6 +1794,7 @@ function Workbench({
         summary={reviewSummary}
         fromName={nameOf(reviewSummary.fromPreparationId, "the preparation it is set up on")}
         toName={nameOf(reviewSummary.toPreparationId, "the new preparation")}
+        scale={scaleOf(reviewSummary.toPreparationId) / scaleOf(reviewSummary.fromPreparationId)}
         onHighlight={(target: Highlight) => {
           setSelection(new Set(target.faces));
           setEdgeSelection(new Set(target.edges));
@@ -1818,7 +1826,7 @@ function Workbench({
   /**
    * A Prepare step's panel (M20.10c): Split by plane, Imprint, Share topology (M20.10g), Suppress
    * body, Leave loose faces out (M20.22), Defeature, Merge faces or Collapse edges (M20.10i, the
-   * last three filled in by a small feature's action), added to the open simulation's preparation, the one the
+   * last three filled in by a small feature's action), Scale (M20.14, from the units line), added to the open simulation's preparation, the one the
    * viewer draws, or with no simulation open to the current preparation (M20.24). An example is
    * read only.
    */
@@ -1878,6 +1886,8 @@ function Workbench({
     if (item === "defeature") return <DefeaturePanel key={presetKey} {...props} preset={preset?.item === "defeature" && !elsewhere ? preset.faces : null} />;
     if (item === "merge") return <MergeFacesPanel key={presetKey} {...props} preset={preset?.item === "merge" ? preset.maxWidth : null} />;
     if (item === "collapse") return <CollapseEdgesPanel key={presetKey} {...props} preset={preset?.item === "collapse" ? preset.maxLength : null} />;
+    // Scale (M20.14), opened from the Geometry panel's units line: the unit the file was read in.
+    if (item === "scale") return <ScalePanel key={key} {...props} readIn={geometry?.confirmedUnit ?? null} />;
     return <SuppressPanel key={key} {...props} />;
   }
 
@@ -3415,6 +3425,8 @@ function Workbench({
             onPreview={setStepPreview}
             healing={uploadHealing}
             onHealingOptions={() => openItem("healing")}
+            onScale={() => (readOnly ? setPrompt("edit") : openItem("scale"))}
+            scaled={stepBase === null ? undefined : { factor: scaledBy(stepBase), preparation: preparationName(stepBase) }}
             onReadOnly={readOnly ? () => setPrompt("edit") : undefined}
           />
           {showGeometry && !readOnly && <TestJobs onSignedOut={signedOut} />}
