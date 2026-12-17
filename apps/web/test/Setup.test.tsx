@@ -2230,7 +2230,7 @@ describe("run", () => {
     "elements across) and generate the mesh again. The Statistics tab at the bottom of the screen gives the reason for each body.";
 
   for (const mode of ["advanced", "simple"] as const) {
-    it(`warns of bodies meshed without proximity capture above Run and in Messages, and runs without a tick, in ${mode} mode (M20.29)`, async () => {
+    it(`warns of bodies meshed without proximity capture above Run and in Messages, and runs once it is ticked, in ${mode} mode (M20.29, M21.8)`, async () => {
       const fetchMock = serve(
         routes([simulation(supported)], {
           "GET /api/profile": {
@@ -2262,10 +2262,12 @@ describe("run", () => {
       await waitFor(() => expect((radio as HTMLInputElement).checked).toBe(true));
       const warnings = within(await settings().findByRole("region", { name: "Warnings" }));
       expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`${THIN_WALLS} Open the mesh`]);
-      // It is not the quality gate's: no box to tick, nothing stops the run.
+      // It is not the quality gate's, and the run waits for its own tick (M21.8, ADR-310).
       expect(settings().queryByRole("region", { name: "Mesh quality warnings" })).toBeNull();
-      expect(settings().queryByRole("checkbox")).toBeNull();
-      expect(settings().queryByLabelText("Before running")).toBeNull();
+      const before = within(settings().getByLabelText("Before running"));
+      expect(before.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+        "Read the Warning before this run under Solver and tick the box to run.",
+      ]);
       // In Messages as a Warning of the pre-run checks, and the mesh's row carries the orange outline.
       const status = within(screen.getByRole("contentinfo", { name: "Status" }));
       await waitFor(() => expect(status.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toBe("Messages: 1 warning"));
@@ -2273,15 +2275,48 @@ describe("run", () => {
       fireEvent.click(status.getByRole("button", { name: /^Messages: / }));
       const row = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" })).getAllByRole("row")[1] as HTMLElement;
       expect(row.textContent).toBe(`Warnings${THIN_WALLS}Pre-run checkGo to object`);
-      // Run starts at once, and asks the API with no acknowledgement.
+      // Run waits for the tick, then asks the API with the Warning's id.
       const button = settings().getByRole("button", { name: "Run" });
+      expect(button).toHaveProperty("disabled", true);
+      fireEvent.click(warnings.getByRole("checkbox", { name: "I have read this Warning and run anyway. The run records it." }));
+      expect(settings().queryByLabelText("Before running")).toBeNull();
       expect(button).toHaveProperty("disabled", false);
       fireEvent.click(button);
       expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
       const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeWarnings: ["m1:proximity"] });
     });
   }
+
+  it("stops a run whose supports leave the part free to move, and lists a Warning of a value out of range (M21.8)", async () => {
+    // Frictionless on the flat face alone holds it along its normal only: the part can still slide.
+    const sliding: SimulationSpec = {
+      ...supported,
+      materials: supported.materials.map((m) => ({ ...m, youngsModulus: { value: 200, unit: "MPa" } })),
+      supports: [{ id: "frictionless-1", type: "frictionless", name: "Base", faces: [3] }],
+    };
+    serve(
+      routes([simulation(sliding)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const before = within(await settings().findByLabelText("Before running"));
+    await waitFor(() =>
+      expect(before.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+        expect.stringMatching(/^The supports do not hold the part in place: it can still slide along x, slide along y and turn about the z axis\. /),
+        "Read the Warning before this run under Solver and tick the box to run.",
+      ]),
+    );
+    const warnings = within(settings().getByRole("region", { name: "Warnings" }));
+    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^Young's modulus of material "Steel" is 200 MPa, outside .* If you meant 200 GPa, change its unit\..* Open Steel$/),
+    ]);
+    // Ticked, the supports still stop it.
+    fireEvent.click(warnings.getByRole("checkbox"));
+    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+  });
 
   it("opens the mesh from the Warning (M20.29)", async () => {
     serve(
@@ -2374,6 +2409,7 @@ describe("run", () => {
                 usage: { seconds: 35, counted: true },
                 files: ["deck.inp", "solver.log"],
                 finishedAt: "2026-10-17T07:00:35.000Z",
+                acknowledgedWarnings: ["Body 1 was meshed without proximity capture."],
               }),
             ],
           },
@@ -2388,6 +2424,11 @@ describe("run", () => {
     expect(record.getByText("30 s")).toBeTruthy();
     expect(record.getByText("(0.5 × the estimated time)")).toBeTruthy();
     expect(record.getByTestId("run-solve-time").textContent).toBe("35 s");
+    // The deck's units and the Warnings acknowledged when it started (M21.8, ADR-310).
+    expect(record.getByTestId("run-deck-units").textContent).toBe("SI (m, kg, s, N, Pa)");
+    expect(within(record.getByTestId("run-acknowledged")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Body 1 was meshed without proximity capture.",
+    ]);
   });
 
   it("runs on the recommended size without naming one, and says when no size has enough memory (M18.4)", async () => {
@@ -3991,6 +4032,49 @@ describe("modal analysis (M6.1)", () => {
     expect(settings().getByText(/in a modal analysis of up to 100 modes/)).toBeTruthy();
     expect(await settings().findByText(/and 4 modes from the/)).toBeTruthy();
     expect(fetchMock.mock.calls.some(([path]) => path === "/api/simulations/s1/estimate?solver=spooles&analysis=modal&modes=4")).toBe(true);
+  });
+
+  it("compares a modal run's rigid-body modes with those its supports leave, as a Warning where they differ (M21.8)", async () => {
+    window.localStorage.clear();
+    const shown = async (rigidModes: NonNullable<SolveResult["rigidModes"]>) => {
+      const result: SolveResult = { nodes: 7108, frequencies: [-0.0021, 0.0008, 64.8335, 129.526], rigidModes, software: { calculix: "2.21" } };
+      serve(
+        routes([simulation(modalSpec)], {
+          "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+          "GET /api/simulations/s1/runs": {
+            status: 200,
+            json: {
+              runs: [
+                run({
+                  spec: { ...modalSpec, solver: "spooles" },
+                  status: "succeeded",
+                  stage: null,
+                  result,
+                  files: ["deck.inp", "solver.log"],
+                  usage: { seconds: 3, counted: true },
+                  finishedAt: "2026-10-16T12:01:00.000Z",
+                }),
+              ],
+            },
+          },
+          "GET /api/runs/r1/log?after=0": { status: 200, json: { text: " Job finished\n", next: 1, more: false } },
+          "GET /api/runs/r1/log?after=1": { status: 200, json: { text: "", next: 1, more: false } },
+        }),
+      );
+      const view = render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+      const note = await screen.findByTestId("rigid-modes");
+      const out = { text: note.textContent, warning: note.className === "rigid-modes-warning" };
+      view.unmount();
+      return out;
+    };
+    expect(await shown({ expected: 2, found: 2 })).toEqual({
+      text: "Rigid-body modes: 2 modes found at or near zero, the 2 the supports leave free.",
+      warning: false,
+    });
+    const differ = await shown({ expected: 0, found: 2 });
+    expect(differ.warning).toBe(true);
+    expect(differ.text).toMatch(/^Rigid-body modes: 2 modes found at or near zero .*, where the supports leave no motion free\. A part of the model moves/);
   });
 
   it("shows a modal run's natural frequencies in display units and notes its rigid-body modes", async () => {

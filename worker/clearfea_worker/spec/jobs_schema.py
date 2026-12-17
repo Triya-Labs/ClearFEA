@@ -585,6 +585,15 @@ class ProjectJobListResponse(BaseModel):
     jobs: list[ProjectJob]
 
 
+class Warning(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    message: str
+
+
 class ErrorResponse(BaseModel):
     """
     Body of any 4xx or 5xx answer: what is wrong and what to do about it.
@@ -597,6 +606,10 @@ class ErrorResponse(BaseModel):
     retry_at: Annotated[str | None, Field(alias="retryAt")] = None
     """
     When trying again can work (UTC, ISO 8601), on a refusal by a server's own rule that says so (M18.2, SPEC 17.14); the same moment as the Retry-After header.
+    """
+    warnings: list[Warning] | None = None
+    """
+    On a run refused for Warnings not acknowledged (HTTP 409; M21.8, ADR-310): each Warning's id, which CreateRunRequest.acknowledgeWarnings names, and its words.
     """
 
 

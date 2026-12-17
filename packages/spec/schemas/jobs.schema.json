@@ -515,6 +515,16 @@
         "retryAt": {
           "type": "string",
           "description": "When trying again can work (UTC, ISO 8601), on a refusal by a server's own rule that says so (M18.2, SPEC 17.14); the same moment as the Retry-After header."
+        },
+        "warnings": {
+          "description": "On a run refused for Warnings not acknowledged (HTTP 409; M21.8, ADR-310): each Warning's id, which CreateRunRequest.acknowledgeWarnings names, and its words.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "message"],
+            "properties": { "id": { "type": "string" }, "message": { "type": "string" } }
+          }
         }
       }
     }

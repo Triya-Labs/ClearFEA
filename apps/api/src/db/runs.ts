@@ -98,7 +98,15 @@ export interface Run {
    * simulation. A copy's job is a no-op job that never ran, so it has no machine size and no usage.
    */
   copiedFrom: RunCopiedFrom | null;
+  /**
+   * The Warnings before the run that its user acknowledged when it started (M21.8, ADR-310;
+   * migration 0063), each with its id and words; empty for a run started with none.
+   */
+  acknowledgedWarnings: AcknowledgedWarning[];
 }
+
+/** A Warning before a run as the run records its acknowledgement (M21.8): its id and words. */
+export type AcknowledgedWarning = { id: string; message: string };
 
 /** The run's raw solver output: what the sweep removes after the retention period (ADR-086). */
 export const RAW_OUTPUT: readonly RunFileName[] = ["results.frd", "results.dat"];
@@ -165,6 +173,8 @@ interface RunRow {
   mesh_repair?: string | null;
   /** 1 when the run's user acknowledged the mesh's quality warnings (migration 0058). */
   mesh_warnings_acknowledged?: number | null;
+  /** The Warnings acknowledged when the run started, JSON (migration 0063). */
+  warnings_acknowledged?: string | null;
   created_at: string;
   finished_at: string | null;
   pinned: number;
@@ -245,6 +255,7 @@ function toRun(row: RunRow): Run {
     keptUntil: null,
     rerunOf: row.rerun_of,
     copiedFrom: row.copied_from === null ? null : (JSON.parse(row.copied_from) as RunCopiedFrom),
+    acknowledgedWarnings: row.warnings_acknowledged == null ? [] : (JSON.parse(row.warnings_acknowledged) as AcknowledgedWarning[]),
   };
 }
 
@@ -343,6 +354,8 @@ export async function createRun(
     fallbackSolver?: Solver | null;
     /** The user acknowledged the warned rows of the mesh's quality gate (M20.9a). */
     warningsAcknowledged?: boolean;
+    /** The Warnings before the run its user acknowledged (M21.8, ADR-310). */
+    acknowledgedWarnings?: readonly AcknowledgedWarning[];
   },
 ): Promise<{ run: Run; job: Job } | null> {
   const id = crypto.randomUUID();
@@ -359,8 +372,8 @@ export async function createRun(
       .prepare(
         // The mesh's versions come from its own job's MeshResult.
         `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, job_id, estimate, rerun_of,
-                           mesh_warnings_acknowledged, software)
-         SELECT ?, ?, ?, ?, meshes.id, ?, ?, ?, ?, ?,
+                           mesh_warnings_acknowledged, warnings_acknowledged, software)
+         SELECT ?, ?, ?, ?, meshes.id, ?, ?, ?, ?, ?, ?,
                 json_object('gmsh', json_extract(jobs.result, '$.software.gmsh'),
                             'occt', json_extract(jobs.result, '$.software.occt'))
            FROM meshes LEFT JOIN jobs ON jobs.id = meshes.job_id
@@ -377,6 +390,7 @@ export async function createRun(
         JSON.stringify(request.estimate),
         request.rerunOf ?? null,
         request.warningsAcknowledged === true ? 1 : null,
+        (request.acknowledgedWarnings ?? []).length === 0 ? null : JSON.stringify(request.acknowledgedWarnings),
         request.meshId,
         space,
         job.id,
