@@ -27,3 +27,24 @@ On the cut y = 0 the radial direction is x; the temperatures and the flux are re
 Temperatures 0.1 percent on both tiers, the radial heat flux 2 percent coarse and 1 percent full (extrapolated from the integration points), the heat flows 0.5 percent coarse and 0.2 percent full.
 
 Measured while the case was written (2026-10-16, CalculiX 2.21, Gmsh 4.15.2, OpenCASCADE 7.8.1). Coarse (5 mm): temperatures within 0.005 %, heat flux −0.03 %, heat flows below 0.01 %. Full (2.5 mm): temperatures below 0.005 %, heat flux +0.02 %, heat flows below 0.01 %.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-14 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-14 Cylinder wall conduction
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm | 2.5 mm |
+| Nodes | 2752 | 16345 |
+| Elements | 1464 | 10127 |
+| A quarter of the way through, r = 45 mm; reference 349.91 K | 349.92 K (+0.004 K) | 349.91 K (0.000 K) |
+| Halfway through, r = 50 mm; reference 55.973 °C | 55.97 °C (-0.003 °C) | 55.972 °C (-0.001 °C) |
+| Three quarters of the way through, r = 55 mm; reference 98.902 °F | 98.902 °F (0.000 °F) | 98.902 °F (0.000 °F) |
+| Radial heat flux halfway through, Q / ((π/2) r L); reference 56289 BTU/(h·ft²) | 56271 BTU/(h·ft²) (-0.03 %) | 56284 BTU/(h·ft²) (-0.01 %) |
+| Heat in through the bore, (π/2) k L ΔT / ln(b/a); reference 278.93 W | 278.93 W (0.00 %) | 278.93 W (0.00 %) |
+| Heat out through the outside; reference -951.74 BTU/h | -951.74 BTU/h (0.00 %) | -951.74 BTU/h (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

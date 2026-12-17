@@ -37,10 +37,33 @@ Measured while the case was written (2026-10-15, CalculiX 2.21, Gmsh 4.15.2): co
 
 With σz = 0 between σr and σθ, the principal stresses are σ1 = σθ and σ3 = σr. The checks read σ1 at the bore (26 MPa) and the outside (16 MPa) in the same box as von Mises, with the same tolerances. Near 45 degrees on the bore, τxy = (σr − σθ) sin θ cos θ = −18 MPa and the tensor shear strain εxy = τxy / 2G = τxy (1 + ν) / E = −117 µε (CalculiX's EXY is half the engineering γxy, ADR-050). They are read on the bore with x and y between 27.5 and 29.1 mm (θ within 1.7 degrees of 45, where sin 2θ ≥ 0.998) and z from 150 to 290 mm (6/β or more from the fixed end), which gives the coarse mesh 25 vertices; same tolerances as the stresses.
 
-σ3 = −p at the bore is not checked. The radial stress rises from −p to 0 across the wall as 1/r², fastest at the bore, and the nodal value there is extrapolated from the integration points of two (coarse) or four (full) quadratic elements through the wall. Measured 2026-10-16 (CalculiX 2.21, Gmsh 4.15.2): −9.507 MPa coarse (−4.9 %), −9.834 MPa full (−1.7 %), converging with the mesh, while σ1 at the same vertices is within 0.07 %. A tolerance wide enough to pass it would say nothing, so the minimum principal stress is checked on V-08 instead.
+σ3 = −p at the bore is not checked. The radial stress rises from −p to 0 across the wall as 1/r², fastest at the bore, and the nodal value there is extrapolated from the integration points of two (coarse) or four (full) quadratic elements through the wall. Measured 2026-10-16 (CalculiX 2.21, Gmsh 4.15.2): −9.507 MPa coarse (−4.9 %), −9.834 MPa full (−1.7 %), converging with the mesh, while σ1 at the same vertices is within 0.07 %. A tolerance wide enough to hold it would say nothing, so the minimum principal stress is checked on V-08 instead.
 
 Measured with the M3.1 checks: coarse, σ1 +0.07 % (bore) and +0.03 % (outside), τxy and εxy −1.85 %; full, +0.02 %, +0.01 % and −0.47 %.
 
 ## Reaction balance
 
 The pressure on the bore adds up to no net force, and so must the reaction of the fixed end. CalculiX leaves out of its reaction total the part of a pressure that lands on nodes the support holds (ADR-029); here those are the bore's nodes on the fixed end's edge, whose loads also add up to nothing by symmetry, so the balance check is unaffected.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-01 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-01 Thick cylinder, internal pressure
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 1 cm | 5 mm |
+| Nodes | 19766 | 114648 |
+| Elements | 11181 | 72088 |
+| Hoop-dominated von Mises stress at the bore; reference 32.187 MPa | 31.814 MPa (-1.16 %) | 32.06 MPa (-0.40 %) |
+| von Mises stress at the outside; reference 16 MPa | 15.916 MPa (-0.52 %) | 15.975 MPa (-0.16 %) |
+| Radial displacement of the bore; reference 0.0058 mm | 0.0057979 mm (-0.04 %) | 0.0057998 mm (0.00 %) |
+| Radial displacement of the outside; reference 0.0048 mm | 0.0047992 mm (-0.02 %) | 0.0047999 mm (0.00 %) |
+| Hoop stress at the bore is σ1; reference 26 MPa | 26.02 MPa (+0.08 %) | 26.001 MPa (+0.01 %) |
+| Hoop stress at the outside is σ1; reference 16 MPa | 16.006 MPa (+0.04 %) | 16.001 MPa (+0.01 %) |
+| Shear stress τxy at 45 degrees on the bore; reference -18 MPa | -17.677 MPa (-1.80 %) | -17.914 MPa (-0.48 %) |
+| Shear strain εxy at 45 degrees on the bore (tensor, γxy / 2); reference -117 µε | -114.9 µε (-1.80 %) | -116.44 µε (-0.48 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

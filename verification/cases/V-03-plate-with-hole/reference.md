@@ -21,5 +21,22 @@ At the end face, 145 mm from the hole's edge, the disturbance from the hole has 
 
 ## Tolerances
 
-- Peak stress: 2 percent on the coarse tier and 1 percent on the full tier. The reference itself is good to about 0.25 percent; the rest allows for the mesh, which with the local size has about 16 elements along the quarter circle of the hole on the coarse tier and 31 on the full tier (the coarse tier came out 0.4 percent high), and for CalculiX's averaging of stresses at nodes, which smooths a peak. Without the local size, the coarse tier's 5 mm mesh gave 267 MPa, 12 percent low (checked once while adding the case).
+- Peak stress: 2 percent on the coarse tier and 1 percent on the full tier. The reference itself is accurate to about 0.25 percent; the rest allows for the mesh, which with the local size has about 16 elements along the quarter circle of the hole on the coarse tier and 31 on the full tier (the coarse tier came out 0.4 percent high), and for CalculiX's averaging of stresses at nodes, which smooths a peak. Without the local size, the coarse tier's 5 mm mesh gave 267 MPa, 12 percent low (checked once while adding the case).
 - End stress: 0.5 percent on both tiers, which allows for the hole's last trace and the six significant digits of the solver's result file.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-03 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-03 Plate with central hole in tension
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm, hole 0.5 mm | 2.5 mm, hole 0.25 mm |
+| Nodes | 8497 | 27842 |
+| Elements | 4242 | 14640 |
+| Peak stress at the side of the hole (Kt sigma, Kt = 3.025); reference 302.5 MPa | 303.79 MPa (+0.43 %) | 303.6 MPa (+0.36 %) |
+| Uniform stress at the pulled end (F / A); reference 100 MPa | 99.995 MPa (-0.01 %) | 99.995 MPa (-0.01 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

@@ -45,7 +45,7 @@ The start page at `/app` is where every session begins. Its title bar holds the 
 
 - **Projects**: your projects and folders, with **Recent** for those you opened last and the **Trash**. Choose a project or folder once to see its details on the right, where you can open, rename, duplicate, move or trash it, or open its **Project page**; double-click a project to open it. Items in the trash can be restored for 30 days and are then removed for good with their files. A duplicate holds the geometries and setups, not the meshes, runs or reports.
 - **Examples**: twelve models set up and solved by ClearFEA, each with a picture of its result, one line on what it shows, its analysis type and how long it takes to solve. Choose one to read its details and **Open** it read-only.
-- **Verification**: every check of the verification cases, with the reference value, ClearFEA's result and the difference between them. Each case opens read-only like an example. [Verification results](VERIFICATION_RESULTS.md) says how they are made.
+- **Verification**: every check of the verification cases, with the reference value, ClearFEA's result and the difference between them. Double-click a case, or choose **Case page** in its details, for its page: what it checks, where its reference values come from, the mesh, date and versions of its stored run, and a table of its results as the mesh is refined. **Open in the workbench** opens it read-only like an example. [Verification results](VERIFICATION_RESULTS.md) says how they are made.
 
 The foot of the side bar shows the solver time you used today and this month and the storage your files take (see [Your work, usage and storage](#16-your-work-usage-and-storage)).
 

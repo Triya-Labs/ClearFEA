@@ -44,3 +44,24 @@ Each check is the mean von Mises over the surface vertices in a strip along the 
 
 - Clamp reaction force and moments: 0.1 percent at both tiers, as the automatic balance check: they follow from equilibrium, and the nodal loads add up to the force and its moment exactly.
 - Stresses: 1 percent coarse, 0.5 percent full, as V-02's bending stresses. The strips add up to 0.1 percent of their own; the coarse tier's first run was within 0.11 percent.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-04 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-04 Remote force and moment on a stub
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 3 mm | 2 mm |
+| Nodes | 39344 | 121004 |
+| Elements | 25530 | 82356 |
+| Clamp carries the axial force; reference -6 kN | -6 kN (0.00 %) | -6 kN (0.00 %) |
+| Clamp's moment about its centre, torque; reference -120 N·m | -120 N·m (0.00 %) | -120 N·m (0.00 %) |
+| Clamp's moment about its centre, bending with the point's lever; reference -127.79 N·m | -127.79 N·m (0.00 %) | -127.79 N·m (0.00 %) |
+| Bending, torsion and tension on top (y = +R); reference 55.811 MPa | 55.883 MPa (+0.13 %) | 55.79 MPa (-0.04 %) |
+| Bending, torsion and tension underneath (y = -R); reference 68.933 MPa | 68.893 MPa (-0.06 %) | 68.892 MPa (-0.06 %) |
+| Torsion and tension on the side (z = +R, no bending); reference 40.114 MPa | 40.148 MPa (+0.08 %) | 40.163 MPa (+0.12 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

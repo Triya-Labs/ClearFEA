@@ -27,3 +27,22 @@ A cantilever of length L, clamped at z = 0, under the line load w(z) = ρ g b (H
 - Base reaction: 0.1 percent at both tiers, as the automatic balance check. The harness integrates the pressure exactly over each surface triangle's wet part; the deck splits the element faces the free surface crosses (ADR-042).
 - Bending stress: 1 percent coarse, 0.5 percent full (measured while the case was written: −0.28 % and −0.51 % at 10 mm, two elements through the thickness; −0.04 % and −0.10 % at 5 mm).
 - Top deflection: 1 percent coarse, 0.5 percent full (measured: −0.01 % at 10 mm, −0.00 % at 5 mm). Unlike V-02, the clamp does not stiffen the strip measurably, since with ν = 0 the root section has no sideways contraction to hold.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-05 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-05 Tank wall, hydrostatic pressure
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 10 mm | 5 mm |
+| Nodes | 10759 | 63582 |
+| Elements | 5798 | 38946 |
+| Base carries the water's push (ρ g b H²/2); reference -78.453 N | -78.453 N (0.00 %) | -78.453 N (0.00 %) |
+| Bending stress on the dry side at z = 100 mm; reference 661.95 kPa | 660.1 kPa (-0.28 %) | 661.69 kPa (-0.04 %) |
+| Bending stress on the dry side at z = 200 mm; reference 196.13 kPa | 195.14 kPa (-0.51 %) | 195.94 kPa (-0.10 %) |
+| Top of the wall moves away from the water; reference 0.094323 mm | 0.094318 mm (-0.01 %) | 0.094322 mm (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

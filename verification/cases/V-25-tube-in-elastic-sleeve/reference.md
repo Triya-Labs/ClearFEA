@@ -35,3 +35,26 @@ The three add up to minus the pressure's resultant on the quarter bore, 2 p a L 
 
 - Stress and displacement: as V-09 (3 and 1 percent coarse and full for stress, 1 and 0.5 percent for displacement), for the same two quadratic elements through the wall.
 - Reactions: 1 percent coarse, 0.5 percent full. Unlike V-09's, they are not fixed by equilibrium alone: how the load splits between the sleeve and the cut planes depends on u(b), so they carry the displacement's tolerance.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-25 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-25 Tube in an elastic sleeve (curved elastic support)
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 1 cm | 5 mm |
+| Nodes | 1980 | 10803 |
+| Elements | 1005 | 6377 |
+| von Mises stress at the bore; reference 26.057 MPa | 25.833 MPa (-0.86 %) | 25.966 MPa (-0.35 %) |
+| von Mises stress at the outside; reference 12.35 MPa | 12.291 MPa (-0.47 %) | 12.329 MPa (-0.17 %) |
+| Radial displacement of the bore; reference 0.0045152 mm | 0.0045144 mm (-0.02 %) | 0.0045151 mm (0.00 %) |
+| Radial displacement of the outside; reference 0.0035688 mm | 0.0035682 mm (-0.02 %) | 0.0035687 mm (0.00 %) |
+| Foundation's push on the outside, x; reference -3.9188 kN | -3.9208 kN (+0.05 %) | -3.9193 kN (+0.01 %) |
+| Foundation's push on the outside, y; reference -14.625 kN | -14.631 kN (+0.04 %) | -14.627 kN (+0.01 %) |
+| Hoop force on the 30° plane, y; reference -25.369 kN | -25.365 kN (-0.02 %) | -25.368 kN (-0.01 %) |
+| Hoop force on the 120° plane, x; reference -25.369 kN | -25.365 kN (-0.02 %) | -25.368 kN (-0.01 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

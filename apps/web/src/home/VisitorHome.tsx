@@ -2,7 +2,8 @@
 // The start page of a visitor who is not signed in (ADR-173 reading 9, M19.6b, ADR-195): where the
 // server serves visitors (capability `visitorExamples`, SPEC 17.15), /app shows the Examples and
 // Verification tabs and Sign in, and nothing that needs an account: no projects, no New area, no
-// usage. Opening an example or a case goes to the read-only workbench at /app/s/<id> (M19.7b).
+// usage. Opening an example goes to the read-only workbench at /app/s/<id> (M19.7b), a
+// verification case to its page at /app/verification/<id> (M21.6), which opens it there in turn.
 // Where the server serves no visitors, /app is the sign-in screen as before.
 
 import { Moon, Sun } from "lucide-react";
@@ -20,21 +21,27 @@ const TABS: readonly { id: LibraryTab; name: string }[] = [
 export function VisitorHome({
   theme,
   onTheme,
+  openOn,
   onOpenExample,
+  onOpenCase,
   onSignedOut,
   signIn,
   statusBar,
 }: {
   theme: Theme;
   onTheme: (next: Theme) => void;
+  /** The tab the page opens on: a case's page goes back to Verification (M21.6). */
+  openOn?: "verification";
   onOpenExample: (id: string) => void;
+  /** Opens a verification case's page (M21.6). */
+  onOpenCase: (id: string) => void;
   /** The server asked for a session after all: the sign-in screen then. */
   onSignedOut: (problem: string) => void;
   /** The title bar's Sign in. */
   signIn: ReactNode;
   statusBar: ReactNode;
 }) {
-  const [tab, setTab] = useState<LibraryTab>("examples");
+  const [tab, setTab] = useState<LibraryTab>(openOn ?? "examples");
   const [chosen, setChosen] = useState<string | null>(null);
   const library = useLibrary(onSignedOut);
 
@@ -94,13 +101,13 @@ export function VisitorHome({
           {tab === "examples" ? (
             <ExamplesTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} />
           ) : (
-            <VerificationTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} />
+            <VerificationTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenCase} />
           )}
         </div>
       </main>
 
       <aside className="pane home-info" aria-label="Details">
-        <LibraryChoice library={library} tab={tab} chosen={chosen} onOpen={onOpenExample} />
+        <LibraryChoice library={library} tab={tab} chosen={chosen} onOpen={onOpenExample} onOpenCase={onOpenCase} />
       </aside>
       {statusBar}
     </div>

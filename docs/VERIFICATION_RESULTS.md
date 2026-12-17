@@ -569,7 +569,7 @@ The two acceptance models of Phase 0 (VERIFICATION.md, Acceptance cases): A, a n
 
 ### A Nozzle with reinforcing pad on a cylindrical shell
 
-Mesh 12 mm, 123317 elements, 248060 nodes; 146 s from upload to result. Reference values: [hand_checks.md](../verification/acceptance/A-nozzle-on-shell/hand_checks.md).
+Mesh 12 mm, 123317 elements, 248060 nodes; 146 s from upload to result. Reference values: [reference.md](../verification/acceptance/A-nozzle-on-shell/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -591,7 +591,7 @@ Mesh 12 mm, 123317 elements, 248060 nodes; 146 s from upload to result. Referenc
 
 ### B Thermal stress in a thick-walled flanged pipe
 
-Mesh 6 mm, 119405 elements, 176853 nodes; 150 s from upload to result. Reference values: [hand_checks.md](../verification/acceptance/B-flanged-pipe-thermal/hand_checks.md).
+Mesh 6 mm, 119405 elements, 176853 nodes; 150 s from upload to result. Reference values: [reference.md](../verification/acceptance/B-flanged-pipe-thermal/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |

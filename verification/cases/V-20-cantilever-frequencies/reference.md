@@ -31,3 +31,26 @@ A bar twice as wide as it is deep bends in y at twice the frequency it bends in 
 The Euler-Bernoulli cantilever's mode shape is φ(x) = cosh βx − cos βx − σ (sinh βx − sin βx), σ = (cosh βL + cos βL) / (sinh βL + sin βL) (Blevins, table 8-1). A run keeps each mode's shape scaled to a largest displacement of 1 and signed so that the largest component where it moves most is positive (ADR-071). For these modes the bar moves most at its tip, so the reference is φ(L/2) / φ(L): 0.3395231 for the first bending modes, in z (mode 1) and in y (mode 2), and −0.7136658 for the second bending mode in z (mode 3), whose mid-span moves against its tip. The run's value is the component's mean over the surface vertices of the top (or side) face from x = 396 to 404 mm; φ curves so little over those 8 mm that the mean differs from φ(L/2) by about 1e-5.
 
 The tolerances are the frequencies': 0.5 percent coarse, 0.3 percent full. The clamped root, which also stops the Poisson contraction there, and shear deformation make the solid bar's shape differ from the beam's by a little: `worker/spikes/modal_check` (SPOOLES) at 4 mm measured −0.18, −0.13 and +0.02 percent for modes 1, 2 and 3 at mid-span, and at 2 mm −0.10, −0.05 and +0.01 percent. A shape scaled or signed the wrong way would be off by its whole size, and a shape read from the wrong mode by tens of percent.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-20 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-20 Cantilever beam frequencies
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 4 mm | 3 mm |
+| Nodes | 19229 | 36937 |
+| Elements | 9781 | 19577 |
+| First bending mode in z, βL = 1.8751; reference 10.192 Hz | 10.203 Hz (+0.10 %) | 10.202 Hz (+0.09 %) |
+| First bending mode in y, βL = 1.8751; reference 20.385 Hz | 20.393 Hz (+0.04 %) | 20.391 Hz (+0.03 %) |
+| Second bending mode in z, βL = 4.6941; reference 3832.4 cpm | 3834.5 cpm (+0.06 %) | 3834.2 cpm (+0.05 %) |
+| Second bending mode in y, βL = 4.6941; reference 127.75 Hz | 127.56 Hz (-0.15 %) | 127.55 Hz (-0.15 %) |
+| Third bending mode in z, βL = 7.8548; reference 178.85 Hz | 178.82 Hz (-0.02 %) | 178.8 Hz (-0.03 %) |
+| First bending mode in z, shape at mid-span; reference 0.33952 1 | 0.3391 1 (-0.12 %) | 0.33939 1 (-0.04 %) |
+| First bending mode in y, shape at mid-span; reference 0.33952 1 | 0.33941 1 (-0.03 %) | 0.33943 1 (-0.03 %) |
+| Second bending mode in z, shape at mid-span; reference -0.71367 1 | -0.71367 1 (0.00 %) | -0.71356 1 (-0.01 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
