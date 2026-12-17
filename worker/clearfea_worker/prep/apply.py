@@ -709,6 +709,10 @@ def defeature(
             "reason": ""
             if row["status"] == "removed"
             else KEPT_WORDS.get(str(row["status"]), str(row["reason"] or row["status"])),
+            # The body it is on (the kernel's bodies are the model's tags, in order) and what
+            # removing it changed that body's volume by, as the engine measured it (M20.53).
+            "body": int(row["body"]),
+            "volumeChange": float(row["volume_delta"]) if row["status"] == "removed" else 0.0,
         }
         for row in report["features"]
     ]
@@ -752,6 +756,16 @@ def defeature(
         "features": listed,
         "removedFeatures": removed_n,
         "keptFeatures": kept_n,
+        # Each body the step changed, with its volume before and after it, so that the preview
+        # can say by how much of its volume each body changes (M20.53, ADR-298).
+        "bodyVolumes": [
+            {
+                "body": int(row["index"]),
+                "volumeBefore": float(row["volume_before"]),
+                "volumeAfter": float(row["volume_after"]),
+            }
+            for row in report["bodies"]
+        ],
         CHANGES: {"step": step.id, **_changes(report["history"])},
     }
 

@@ -167,8 +167,9 @@ def _result(
 def document(result: PrepareResult) -> dict[str, Any]:
     """The job's result as the schema holds it: the display's triangles, Re-detect's bonds
     (M20.13a), a step's interfaces, its count of loose faces left out (ADR-243), and the features
-    and deviation of a defeature, merge faces or collapse edges step (ADR-294) are left out where
-    there are none, the other empty values are null."""
+    and deviation of a defeature, merge faces or collapse edges step (ADR-294), and a defeature's
+    volumes body by body and feature by feature (M20.53, ADR-298) are left out where there are
+    none, the other empty values are null."""
     data = result.model_dump(mode="json", by_alias=True)
     for optional in ("displayTriangles", "bondTolerance", "bonds"):
         if data.get(optional) is None:
@@ -181,9 +182,14 @@ def document(result: PrepareResult) -> dict[str, Any]:
             "removedFeatures",
             "keptFeatures",
             "deviation",
+            "bodyVolumes",
         ):
             if step.get(optional) is None:
                 step.pop(optional, None)
+        for feature in step.get("features") or []:
+            for optional in ("body", "volumeChange"):
+                if feature.get(optional) is None:
+                    feature.pop(optional, None)
     return data
 
 

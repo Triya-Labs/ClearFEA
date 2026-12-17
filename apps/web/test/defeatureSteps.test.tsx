@@ -2,9 +2,11 @@
 // Defeature, Merge faces and Collapse edges (M20.10i, ADR-294; SPEC 3.3, 4.5, 13.3): the steps the
 // panels build, the refusals said before a job is queued, each panel's preview with what it found
 // (each feature removed or kept with its reason, the deviation of merged faces), and the
-// small-feature list's actions, which open a step with its width, length or face filled in.
+// small-feature list's actions, which open a step with its width, length or face filled in. Since
+// M20.53 (ADR-298), each body's change of volume as a percentage, and the mark on a step or a
+// feature that changes a body by more than about 5 %.
 
-import type { BoundingBox, PreparationView, PrepRecipe, RecipeTarget, Topology, TopologyEdge, TopologyFace } from "@clearfea/spec";
+import type { BoundingBox, PreparationView, PrepareResult, PrepRecipe, RecipeTarget, Topology, TopologyEdge, TopologyFace } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModeContext } from "../src/commands/modes";
@@ -22,7 +24,9 @@ import {
   virtualProblem,
   virtualStep,
 } from "../src/geometry/prepSteps";
+import { StepOutcome } from "../src/geometry/PrepareJob";
 import { CollapseEdgesPanel, DefeaturePanel, MergeFacesPanel } from "../src/geometry/StepPanels";
+import { bodyChanges, changeText, featureChanges, LARGE_VOLUME_CHANGE, largeChangeWords } from "../src/geometry/volumeChange";
 
 afterEach(() => {
   cleanup();
@@ -390,5 +394,215 @@ describe("the small-feature list's actions (SPEC 4.5: merge faces, collapse edge
     );
     expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
     expect(screen.getByText(/In Advanced mode each row offers Merge faces, Collapse edges or Defeature\./)).toBeTruthy();
+  });
+});
+
+// --- How much a defeature changes each body (M20.53, ADR-298) ---------------------------------------
+
+describe("each body's change of volume (M20.53: a warning with the percentage, nothing refused)", () => {
+  // A percentage keeps its sign on its number's line: compared here with plain spaces.
+  const plain = (text: string | null) => (text ?? "").replaceAll("\u00a0", " ");
+  it("writes a change with its sign, never a change over 5 % as 5 %", () => {
+    expect(plain(changeText(0.2312))).toBe("+23 %");
+    expect(plain(changeText(1.234))).toBe("+123 %");
+    expect(plain(changeText(0.016))).toBe("+1.6 %");
+    expect(plain(changeText(-0.00033))).toBe("-0.033 %");
+    expect(plain(changeText(0.05))).toBe("+5 %");
+    expect(plain(changeText(0.0504))).toBe("+5.04 %");
+    expect(plain(changeText(0.050001))).toBe("+5.0001 %");
+    expect(plain(changeText(0))).toBe("0 %");
+    expect(plain(changeText(1e-9))).toBe("under 0.001 %");
+    // The number and its sign never part at a line's end.
+    expect(changeText(0.016)).toBe("+1.6\u00a0%");
+    expect(LARGE_VOLUME_CHANGE).toBe(0.05);
+  });
+
+  it("measures each body against its volume before, and each feature against its body's", () => {
+    const step = {
+      bodyVolumes: [
+        { body: 1, volumeBefore: 6e-6, volumeAfter: 7.38e-6 },
+        { body: 2, volumeBefore: 4e-6, volumeAfter: 4.06e-6 },
+      ],
+      features: [
+        { kind: "hole" as const, size: 18 * MM, faces: [3], edges: [], status: "removed" as const, reason: "", body: 1, volumeChange: 1.26e-6 },
+        { kind: "hole" as const, size: 4 * MM, faces: [4], edges: [], status: "removed" as const, reason: "", body: 1, volumeChange: 0.12e-6 },
+        { kind: "hole" as const, size: 4 * MM, faces: [9], edges: [], status: "removed" as const, reason: "", body: 2, volumeChange: 0.06e-6 },
+        { kind: "hole" as const, size: 3 * MM, faces: [10], edges: [], status: "kept" as const, reason: "a face of it is listed to keep", body: 2, volumeChange: 0 },
+      ],
+    };
+    const bodies = bodyChanges(step);
+    expect(bodies.map((b) => [b.body, Number(b.share.toFixed(4)), b.large])).toEqual([
+      [1, 0.23, true],
+      [2, 0.015, false],
+    ]);
+    const features = featureChanges(step);
+    expect(features.map((f) => [f.index, f.body, Number(f.share.toFixed(4)), f.large])).toEqual([
+      [0, 1, 0.21, true],
+      [1, 1, 0.02, false],
+      [2, 2, 0.015, false],
+    ]);
+    // A step of another kind, or from before M20.53, measures none.
+    expect(bodyChanges({})).toEqual([]);
+    expect(featureChanges({ features: step.features.map(({ body, volumeChange, ...rest }) => rest) })).toEqual([]);
+  });
+
+  it("names the bodies and the features that change a body by more than 5 %, and says what to do", () => {
+    const bodyName = (tag: number) => ["", "flange", "block"][tag] ?? `Body ${tag}`;
+    const featureName = (index: number) => `Hole ${index + 1}`;
+    const one = [{ body: 1, volumeBefore: 6e-6, volumeAfter: 7.38e-6, share: 0.23, large: true }];
+    const alone = [{ index: 0, body: 1, share: 0.21, large: true }];
+    expect(plain(largeChangeWords({ bodies: one, features: alone, preview: true, bodyName, featureName, picked: false }))).toBe(
+      "This step would change the volume of flange by +23 %, more than 5 %. Hole 1 alone changes it by +21 %. " +
+        "Check that every feature listed is one to remove: a bore, a slot or a pocket that gives the part its shape is found as readily as a small hole. " +
+        "To keep one, list a face of it under Faces to keep, or enter a smaller size.",
+    );
+    expect(plain(largeChangeWords({ bodies: one, features: alone, preview: false, bodyName, featureName, picked: true }))).toBe(
+      "This step changed the volume of flange by +23 %, more than 5 %. Hole 1 alone changed it by +21 %. If that was not meant, go back to the preparation before.",
+    );
+    expect(plain(largeChangeWords({ bodies: one, features: [], preview: true, bodyName, featureName, picked: true }))).toMatch(
+      /^This step would change the volume of flange by \+23 %, more than 5 %\. Check that every face picked is of a feature to remove: .* Pick fewer faces to keep it\.$/,
+    );
+    const two = [...one, { body: 2, volumeBefore: 4e-6, volumeAfter: 3.6e-6, share: -0.1, large: true }];
+    expect(plain(largeChangeWords({ bodies: two, features: alone, preview: true, bodyName, featureName, picked: false }))).toMatch(
+      /^This step would change the volumes of flange by \+23 % and block by -10 %, each more than 5 %\. Hole 1 alone changes the volume of flange by \+21 %\. /,
+    );
+    // Nothing over 5 %: no words.
+    const small = [{ body: 1, volumeBefore: 7.87e-6, volumeAfter: 8e-6, share: 0.0165, large: false }];
+    expect(largeChangeWords({ bodies: small, features: [], preview: true, bodyName, featureName, picked: false })).toBeNull();
+  });
+
+  // A flange (body 1) with an 18 mm bore and a 4 mm bolt hole; holes up to 20 mm take both.
+  const flange = (bodies = 1) => ({
+    id: "defeature-1",
+    kind: "defeature",
+    removed: { bodies: [1], faces: [3, 4], edges: [] },
+    features: [
+      { kind: "hole", size: 18 * MM, faces: [3], edges: [], status: "removed", reason: "", body: 1, volumeChange: 1.26e-6 },
+      { kind: "hole", size: 4 * MM, faces: [4], edges: [], status: "removed", reason: "", body: 1, volumeChange: 0.12e-6 },
+      ...(bodies > 1 ? [{ kind: "hole", size: 4 * MM, faces: [9], edges: [], status: "removed", reason: "", body: 2, volumeChange: 0.06e-6 }] : []),
+    ],
+    removedFeatures: bodies > 1 ? 3 : 2,
+    keptFeatures: 0,
+    bodyVolumes: [
+      { body: 1, volumeBefore: 6e-6, volumeAfter: 7.38e-6 },
+      ...(bodies > 1 ? [{ body: 2, volumeBefore: 4e-6, volumeAfter: 4.06e-6 }] : []),
+    ],
+  });
+
+  async function previewOf(step: Record<string, unknown>, volumes: [number, number], over: Record<string, unknown> = {}) {
+    const result = outcome(true, step, { bodies: 1, faces: 6, edges: 12 }, volumes[1]);
+    (result.steps[0] as Record<string, unknown>).volumeBefore = volumes[0];
+    stubRoutes(job(true, result), null);
+    render(<DefeaturePanel {...panelProps(over)} />);
+    fireEvent.change(screen.getByLabelText("Largest hole diameter"), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    return screen.findByRole("region", { name: "Preview" });
+  }
+
+  it("marks a step that takes a flange's bore in the preview, naming the hole and the body", async () => {
+    const preview = await previewOf(flange(), [6e-6, 7.38e-6], { labels: new Map([[1, "flange"]]) });
+    expect(plain(preview.textContent)).toMatch(/Volume6000 mm³ before, 7380 mm³ after, \+23 %/);
+    const note = within(preview).getByRole("note", { name: "Large change of volume" });
+    expect(plain(note.textContent)).toBe(
+      "This step would change the volume of flange by +23 %, more than 5 %. Hole 1 (diameter 18 mm) alone changes it by +21 %. " +
+        "Check that every feature listed is one to remove: a bore, a slot or a pocket that gives the part its shape is found as readily as a small hole. " +
+        "To keep one, list a face of it under Faces to keep, or enter a smaller size.",
+    );
+    const rows = within(within(preview).getByRole("table", { name: "Features found" })).getAllByRole("row");
+    expect(rows.map((row) => plain(row.textContent))).toEqual([
+      "FeatureSizeVolumeWould be",
+      "Hole 1diameter 18 mm+21 %, over 5 %removed",
+      "Hole 2diameter 4 mm+2 %removed",
+    ]);
+    expect(rows[1]?.getAttribute("data-volume-change")).toBe("large");
+    expect(rows[1]?.className).toMatch(/check-row-warning/);
+    expect(rows[2]?.getAttribute("data-volume-change")).toBe("small");
+    // Nothing is refused: Apply stays as it was.
+    expect((screen.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("gives each changed body its line where the model has more than one", async () => {
+    const two = topology({
+      bodies: [
+        ...topology().bodies,
+        { tag: 2, name: "block", volume: 4e-6, faces: [9], fingerprint: { centre: [0.06, 0.01, 0.005], size: 4e-6, type: "solid", neighbours: [] } },
+      ],
+    });
+    const result = outcome(true, flange(2), { bodies: 2, faces: 9, edges: 20 }, 11.44e-6);
+    const [first] = result.steps as Record<string, unknown>[];
+    if (first === undefined) throw new Error("No step.");
+    first.volumeBefore = 10e-6;
+    first.before = { bodies: 2, faces: 11, edges: 26 };
+    stubRoutes(job(true, result), null);
+    render(<DefeaturePanel {...panelProps({ topology: two, labels: new Map([[1, "flange"], [2, "block"]]) })} />);
+    fireEvent.change(screen.getByLabelText("Largest hole diameter"), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    expect(plain(preview.textContent)).toMatch(/Volume10000 mm³ before, 11440 mm³ after, \+14 %/);
+    expect(plain(preview.textContent)).toMatch(/Volume of flange6000 mm³ before, 7380 mm³ after, \+23 %/);
+    expect(plain(preview.textContent)).toMatch(/Volume of block4000 mm³ before, 4060 mm³ after, \+1\.5 %/);
+    expect(plain(within(preview).getByRole("note", { name: "Large change of volume" }).textContent)).toMatch(
+      /^This step would change the volume of flange by \+23 %, more than 5 %\. Hole 1 \(diameter 18 mm\) alone changes it by \+21 %\./,
+    );
+    const rows = within(within(preview).getByRole("table", { name: "Features found" })).getAllByRole("row");
+    expect(rows.map((row) => plain(row.textContent))).toEqual([
+      "FeatureSizeVolumeWould be",
+      "Hole 1diameter 18 mm+21 % of flange, over 5 %removed",
+      "Hole 2diameter 4 mm+2 % of flangeremoved",
+      "Hole 3diameter 4 mm+1.5 % of blockremoved",
+    ]);
+  });
+
+  it("states a small change with its percentage and marks nothing", async () => {
+    const step = {
+      id: "defeature-1",
+      kind: "defeature",
+      removed: { bodies: [1], faces: [7], edges: [] },
+      features: [{ kind: "hole", size: 4 * MM, faces: [7], edges: [], status: "removed", reason: "", body: 1, volumeChange: 0.13e-6 }],
+      removedFeatures: 1,
+      keptFeatures: 0,
+      bodyVolumes: [{ body: 1, volumeBefore: 7.87e-6, volumeAfter: 8e-6 }],
+    };
+    const preview = await previewOf(step, [7.87e-6, 8e-6]);
+    expect(plain(preview.textContent)).toMatch(/Volume7870 mm³ before, 8000 mm³ after, \+1\.7 %/);
+    expect(within(preview).queryByRole("note")).toBeNull();
+    const rows = within(within(preview).getByRole("table", { name: "Features found" })).getAllByRole("row");
+    expect(rows.map((row) => plain(row.textContent))).toEqual(["FeatureSizeVolumeWould be", "Hole 1diameter 4 mm+1.7 %removed"]);
+  });
+
+  it("shows the applied step's change in the mapping report, with the way back", () => {
+    const result = outcome(false, flange(), { bodies: 1, faces: 6, edges: 12 }, 7.38e-6) as unknown as PrepareResult;
+    (result.steps[0] as { volumeBefore: number }).volumeBefore = 6e-6;
+    render(
+      <StepOutcome
+        result={result}
+        preview={false}
+        imported={{ bodies: 1, faces: 8, edges: 18 }}
+        onShow={null}
+        bodyLabel={(tag) => (tag === 1 ? "flange" : `Body ${tag}`)}
+      />,
+    );
+    const applied = screen.getByRole("region", { name: "Applied" });
+    expect(plain(applied.textContent)).toMatch(/Volume6000 mm³ before, 7380 mm³ after, \+23 %/);
+    expect(plain(within(applied).getByRole("note", { name: "Large change of volume" }).textContent)).toBe(
+      "This step changed the volume of flange by +23 %, more than 5 %. Hole 1 (diameter 18 mm) alone changed it by +21 %. If that was not meant, go back to the preparation before.",
+    );
+    expect(within(applied).getByRole("columnheader", { name: "Was" })).toBeTruthy();
+  });
+
+  it("keeps a step's outcome from before M20.53 as it was: no percentages it cannot know per body", async () => {
+    const step = {
+      id: "defeature-1",
+      kind: "defeature",
+      removed: { bodies: [1], faces: [7], edges: [] },
+      features: [{ kind: "hole", size: 4 * MM, faces: [7], edges: [], status: "removed", reason: "" }],
+      removedFeatures: 1,
+      keptFeatures: 0,
+    };
+    const preview = await previewOf(step, [7.87e-6, 8e-6]);
+    // The model's own change is still stated, from its volumes.
+    expect(plain(preview.textContent)).toMatch(/Volume7870 mm³ before, 8000 mm³ after, \+1\.7 %/);
+    const rows = within(within(preview).getByRole("table", { name: "Features found" })).getAllByRole("row");
+    expect(rows.map((row) => plain(row.textContent))).toEqual(["FeatureSizeWould be", "Hole 1diameter 4 mmremoved"]);
   });
 });

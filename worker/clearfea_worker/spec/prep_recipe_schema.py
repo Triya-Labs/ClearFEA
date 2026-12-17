@@ -381,9 +381,23 @@ class PrepRemoved(BaseModel):
     edges: list[int]
 
 
+class PrepBodyVolume(BaseModel):
+    """
+    A body a defeature step changed (M20.53, ADR-298): its tag in the model before the step, which a defeature keeps, and its volume before and after the step in cubic metres, as the engine's kernel measures it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    body: Annotated[int, Field(ge=1)]
+    volume_before: Annotated[float, Field(alias="volumeBefore", ge=0.0)]
+    volume_after: Annotated[float, Field(alias="volumeAfter", ge=0.0)]
+
+
 class PrepFeature(BaseModel):
     """
-    A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason.
+    A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason. body and volumeChange: for a feature of a defeature step, the body it is on, by its tag in the model before the step, and how much removing it changed that body's volume, in cubic metres (more than 0 where the body grew, as when a hole is filled; 0 for a feature kept); the changes of a body's features add up to its own (M20.53, ADR-298).
     """
 
     model_config = ConfigDict(
@@ -396,6 +410,8 @@ class PrepFeature(BaseModel):
     edges: list[int]
     status: Literal["removed", "kept"]
     reason: str
+    body: Annotated[int | None, Field(ge=1)] = None
+    volume_change: Annotated[float | None, Field(alias="volumeChange")] = None
 
 
 class FoundBond(BaseModel):
@@ -513,7 +529,7 @@ class PrepareParams(BaseModel):
 
 class PrepStepOutcome(BaseModel):
     """
-    What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres.
+    What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres. bodyVolumes: for defeature, each body the step changed and its volume before and after (M20.53, ADR-298).
     """
 
     model_config = ConfigDict(
@@ -538,6 +554,7 @@ class PrepStepOutcome(BaseModel):
     removed_features: Annotated[int | None, Field(alias="removedFeatures", ge=0)] = None
     kept_features: Annotated[int | None, Field(alias="keptFeatures", ge=0)] = None
     deviation: Annotated[float | None, Field(ge=0.0)] = None
+    body_volumes: Annotated[list[PrepBodyVolume] | None, Field(alias="bodyVolumes")] = None
 
 
 class PrepareResult(BaseModel):
