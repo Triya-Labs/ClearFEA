@@ -24,6 +24,16 @@ export const selectionNouns: Readonly<Record<SelectionEntity, { label: string; o
 /** An item that can be scoped by a saved selection. */
 export type ScopedItem = Support | Load | LocalMeshSize;
 
+/**
+ * What a force acts on (M21.9, ADR-312): vertices when it has a list of points, edges when it has
+ * a list of edges, else faces, as the panel set it, picked or not yet.
+ */
+export function forceScope(load: Extract<Load, { type: "force" }>): "faces" | "edges" | "vertices" {
+  if (load.points !== undefined) return "vertices";
+  if (load.edges !== undefined) return "edges";
+  return "faces";
+}
+
 /** The saved selections of a setup: none in specs saved before M20.10d. */
 export function savedSelections(spec: Pick<SimulationSpec, "selections">): readonly SavedSelection[] {
   return spec.selections ?? [];
@@ -32,12 +42,16 @@ export function savedSelections(spec: Pick<SimulationSpec, "selections">): reado
 /**
  * The entities an item takes, each with the field of the item that holds them: a support its faces
  * (and edges, for a fixed support or a prescribed displacement), a load on faces its faces, a line
- * load its edges (M21.3, ADR-296), heat generation its bodies, a local size its scope's (none for
- * vertices, which are given by where they are). Gravity, a centrifugal load and a temperature
- * change take none.
+ * load its edges (M21.3, ADR-296), a force what it acts on (faces or edges; none on vertices, M21.9,
+ * ADR-312), heat generation its bodies, a local size its scope's (none for vertices, which are given
+ * by where they are). Gravity, acceleration, a centrifugal load and a temperature change take none.
  */
 export function scopesOf(item: ScopedItem): SelectionEntity[] {
   if ("scope" in item) return item.scope === "vertices" ? [] : [item.scope];
+  if (item.type === "force") {
+    const scope = forceScope(item);
+    return scope === "vertices" ? [] : [scope];
+  }
   const out: SelectionEntity[] = [];
   if ("faces" in item) out.push("faces");
   if (item.type === "fixed" || item.type === "displacement" || item.type === "line") out.push("edges");
@@ -51,6 +65,7 @@ export function itemTags(item: ScopedItem, entity: SelectionEntity): readonly nu
   if (entity === "faces" && "faces" in item) return item.faces;
   if (entity === "edges" && (item.type === "fixed" || item.type === "displacement")) return item.edges ?? [];
   if (entity === "edges" && item.type === "line") return item.edges;
+  if (entity === "edges" && item.type === "force") return item.edges ?? [];
   if (entity === "bodies" && "bodies" in item) return item.bodies;
   return [];
 }

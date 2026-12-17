@@ -13,6 +13,7 @@ import pytest
 from docx import Document
 
 from clearfea_worker.report.content import (
+    FREQUENCY_RANGE_NOT_COVERED,
     PREP_STEP_NAMES,
     Figure,
     Paragraph,
@@ -535,6 +536,36 @@ def test_the_rigid_body_mode_words_are_the_run_panels() -> None:  # M21.8, ADR-3
     fixture = Path(__file__).parents[2] / "packages/spec/fixtures/rigid-modes-words.json"
     for case in json.loads(fixture.read_text(encoding="utf-8")):
         assert rigid_modes_words(case["expected"], case.get("found")) == case["text"]
+
+
+def test_a_range_that_may_hold_more_modes_says_so() -> None:  # M21.9, ADR-312
+    params = static_params()
+    params["run"]["spec"] |= {
+        "analysis": "modal",
+        "loads": [],
+        "modes": 3,
+        "frequencyRange": {"lower": {"value": 300, "unit": "Hz"}, "upper": None},
+    }
+    params["run"]["result"] = {
+        "nodes": 1234,
+        "frequencies": [405.2, 1130.0],
+        "frequencyRangeCovered": False,
+        "software": {"calculix": "2.21"},
+    }
+    text = texts(build(params))
+    assert "Frequency range | 300 Hz to none" in text
+    assert FREQUENCY_RANGE_NOT_COVERED in text
+    params["run"]["result"]["frequencyRangeCovered"] = True
+    assert FREQUENCY_RANGE_NOT_COVERED not in texts(build(params))
+
+
+def test_the_range_words_are_the_run_panels() -> None:  # M21.9, ADR-312
+    source = Path(__file__).parents[2] / "packages/spec/src/runWarnings.ts"
+    found = re.search(
+        r'export const FREQUENCY_RANGE_NOT_COVERED =\s*"([^"]*)";',
+        source.read_text(encoding="utf-8"),
+    )
+    assert found is not None and found.group(1) == FREQUENCY_RANGE_NOT_COVERED
 
 
 def test_the_solver_is_the_one_that_solved_the_run() -> None:  # M12.2, ADR-108

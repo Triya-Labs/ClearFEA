@@ -63,6 +63,8 @@ import {
   type RunView,
   SOLVER_LABELS,
   SOLVERS,
+  FREQUENCY_RANGE_NOT_COVERED,
+  outputsOf,
   rigidModesWords,
   runReportNotes,
   runSolverProblem,
@@ -655,7 +657,14 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
           <dd>{components(load.force, units.force, "force")}</dd>
         </Fragment>
       ))}
-      {balance === undefined ? (
+      {!outputsOf(spec).reactions ? (
+        <>
+          <dt>Load balance</dt>
+          <dd className="field-hint">
+            The setup's output requests left the reactions out, so this run has no reactions or balance check.
+          </dd>
+        </>
+      ) : balance === undefined ? (
         <>
           <dt>Load balance</dt>
           <dd className="field-hint">Run again to see reaction moments and the balance of loads and reactions.</dd>
@@ -797,6 +806,11 @@ function ModalFigures({
             </p>
           </fieldset>
         </>
+      )}
+      {result.frequencyRangeCovered === false && (
+        <p className="rigid-modes-warning" role="note" data-testid="frequency-range-not-covered">
+          {FREQUENCY_RANGE_NOT_COVERED}
+        </p>
       )}
       {result.rigidModes !== undefined ? (
         <RigidModes rigid={result.rigidModes} />

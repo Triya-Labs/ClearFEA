@@ -99,3 +99,23 @@ export function untickedWords(count: number): string {
     ? "Read the Warning before this run under Solver and tick the box to run."
     : `Read the ${count} Warnings before this run under Solver and tick the box to run.`;
 }
+
+/**
+ * What Check model says above the Messages pane's list (SPEC 10.5, 13.3; M21.9, ADR-312): how
+ * many things stop a run (those the list holds, and in words those it cannot, such as changes that
+ * cannot be stored), and the Warnings to read and tick first. It is read again as the setup
+ * changes, as the list is.
+ */
+export function checkModelWords({ stops, unlisted, warnings, acknowledged }: { stops: number; unlisted: readonly string[]; warnings: number; acknowledged: boolean }): string {
+  const all = stops + unlisted.length;
+  const warned = warnings === 1 ? "the Warning" : `the ${warnings} Warnings`;
+  const head =
+    all === 0
+      ? warnings === 0
+        ? "Checked before a run: nothing stops it, and nothing needs reading first."
+        : acknowledged
+          ? `Checked before a run: nothing stops it, and ${warned} listed ${warnings === 1 ? "is" : "are"} ticked as read.`
+          : `Checked before a run: nothing stops it once ${warned} listed ${warnings === 1 ? "is" : "are"} read and ticked under Solver.`
+      : `Checked before a run: ${all === 1 ? "one thing stops" : `${all} things stop`} it${stops > 0 ? `, listed below${unlisted.length > 0 ? " and here" : ""}` : ""}.${warnings > 0 && !acknowledged ? ` Read ${warned} too.` : ""}`;
+  return [head, ...unlisted].join(" ");
+}

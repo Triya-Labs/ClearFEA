@@ -639,11 +639,13 @@ def hourglass_notes(spec: "SimulationSpec", mesh: "VolumeMesh") -> list[str]:
     reduced integration held or loaded on edges (ADR-214, M21.3, ADR-296): the deck's comment
     alone reaches no one, and a line load on a body one element across in two directions can
     solve to displacements of no meaning. The report lists them (its Warnings section)."""
+    from .deck import solved_setup
     from .deck.elements import full_integration, hourglass_warnings
 
+    solved = solved_setup(spec)  # suppressed items are not solved (M21.9)
     return [
         f"[ClearFEA] Warning: {warning}\n"
-        for warning in hourglass_warnings(spec, mesh, full_integration(spec))
+        for warning in hourglass_warnings(solved, mesh, full_integration(solved))
     ]
 
 
@@ -651,11 +653,11 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     """Solves a run: deck from the frozen spec and the mesh, CalculiX, results (M1.8), and the
     viewer's surface and field files (M1.9) and the fields at every node for cut planes (M3.4)."""
     from .deck import DeckError, generate_deck
-    from .deck.generator import DEFAULT_SOLVER, SOLVER_NAMES
+    from .deck.generator import DEFAULT_SOLVER, SOLVER_NAMES, frequency_range
     from .meshing.volume import UnsupportedElements, read_volume_mesh
     from .report.labels import SOLVER_LABELS
     from .results import DatError, FrdError, read_results, write_viewer_files
-    from .results.modal import rigid_modes_found
+    from .results.modal import NoModesInRange, rigid_modes_found
     from .solver import run_calculix
     from .spec.simulation_schema import RigidModes, SolveParams
     from .versions import calculix_version
@@ -779,6 +781,10 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     frd, dat = work / "job.frd", work / "job.dat"
     try:
         fields, result = read_results(params.spec, mesh, frd, dat, calculix)
+    except NoModesInRange as error:
+        # The setup's frequency range held none of the modes the solver found (M21.9, ADR-312):
+        # the owner's choice, so the time counts.
+        raise JobFailure("user_fault", "no_frequencies_in_range", str(error)) from None
     except (OSError, FrdError, DatError) as error:
         raise JobFailure("platform_fault", "results_unreadable", str(error)) from None
     context.set_stage("writing result files")
@@ -792,7 +798,10 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     result.solver = solver
     if bonds:
         result.bonds = bonds
-    if rigid and result.frequencies is not None:
+    # A frequency range with a lower bound above zero leaves the rigid-body modes out by design,
+    # so they cannot be counted against the supports (M21.9, ADR-312).
+    lower = frequency_range(params.spec)[0] if params.spec.analysis == "modal" else None
+    if rigid and result.frequencies is not None and not (lower is not None and lower > 0.0):
         # The rigid-body modes the supports leave, against those the solve found (SPEC 2.2.2,
         # 11.1; M21.8, ADR-310).
         result.rigid_modes = RigidModes(

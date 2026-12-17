@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Deck generator: SimulationSpec + volume mesh -> CalculiX input (physics-critical)."""
 
+from .common import solved_setup
 from .generator import (
     DECK_FORMAT,
     EXCHANGE_SET,
@@ -24,5 +25,6 @@ __all__ = [
     "DeckError",
     "generate_deck",
     "only_fixed_supports",
+    "solved_setup",
     "support_set_names",
 ]

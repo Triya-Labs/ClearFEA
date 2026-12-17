@@ -26,6 +26,7 @@ SUPPORT_KINDS: dict[str, str] = {
     "frictionless": "Frictionless support",
     "elastic": "Elastic support",
     "cylindrical": "Cylindrical support",
+    "symmetry": "Symmetry",
 }
 
 LOAD_KINDS: dict[str, str] = {
@@ -37,13 +38,16 @@ LOAD_KINDS: dict[str, str] = {
     "bearing": "Bearing load",
     "line": "Line load",
     "gravity": "Gravity",
+    "acceleration": "Acceleration",
     "centrifugal": "Centrifugal load",
     "temperature": "Temperature change",
     "fixed_temperature": "Fixed temperature",
     "heat_flux": "Heat flux",
+    "heat_flow": "Heat flow",
     "convection": "Convection",
     "radiation": "Radiation",
     "heat_generation": "Heat generation",
+    "insulated": "Perfectly insulated",
 }
 
 #: Section headings, as reportSectionLabels names them, without the options' explanations, in

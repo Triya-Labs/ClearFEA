@@ -315,3 +315,18 @@ describe("motionCount", () => {
     expect(motionCount([])).toBe(0);
   });
 });
+
+describe("symmetry and suppressed supports (M21.9 on M21.8's check)", () => {
+  const symmetry = (id: string, faces: number[]) => ({ id, type: "symmetry", name: id, faces }) as SimulationSpec["supports"][0];
+
+  it("reads a symmetry support as a frictionless one", () => {
+    expect(heldCheck(setup("linear_static", [symmetry("a", [1]), symmetry("b", [3]), symmetry("c", [5])]), oneBlock, oneBlockMesh).messages).toEqual([]);
+    expect(errors(setup("linear_static", [symmetry("sym", [1])])).map((m) => m.id)).toEqual(["supports:free:1"]);
+  });
+
+  it("leaves a suppressed support out, as the solve does", () => {
+    const held = setup("linear_static", [{ ...fixed("fix", [1]), suppressed: true }, plane("sym", [3])]);
+    expect(errors(held).map((m) => m.id)).toEqual(["supports:free:1"]);
+    expect(errors(setup("linear_static", [fixed("fix", [1]), { ...pull("move", [1], 1), suppressed: true }]))).toEqual([]);
+  });
+});

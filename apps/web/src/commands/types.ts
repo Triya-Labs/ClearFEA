@@ -143,6 +143,8 @@ export type WorkbenchContext = {
   onKeyboardMap: () => void;
   /** Opens Model info (M19.12d). */
   onModelInfo: () => void;
+  /** Runs the checks before a run and shows what they find in the Messages pane (SPEC 10.5, 13.3; M21.9). */
+  onCheckModel: () => void;
   /**
    * The Mesh tab's Quality group (M20.9c): why its views cannot be used now (null when they can),
    * whether the elements are coloured by quality, and what each command does.

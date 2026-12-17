@@ -10,6 +10,8 @@ import {
   type ResultComponents,
   type ResultFrame,
   localValues,
+  type Outputs,
+  outputsOf,
   type ResultQuantity,
   ResultQuantityValues,
   type RunView,
@@ -370,19 +372,45 @@ function temperatureStrain(quantity: Quantity): boolean {
   return group === "Mechanical strain" || group === "Thermal strain";
 }
 
+/** True when the output requests kept the field a quantity is drawn from (M21.9, ADR-312): the
+ * stresses and the safety factor with the stress, the strains with the strain, the error
+ * estimate with its own request. */
+function outputKept(quantity: Quantity, asked: Outputs): boolean {
+  switch (QUANTITIES[quantity].group) {
+    case "Stress":
+    case "Safety factor":
+      return asked.stress;
+    case "Strain":
+    case "Mechanical strain":
+    case "Thermal strain":
+      return asked.strain;
+    case "Error estimate":
+      return asked.errorEstimate;
+    default:
+      return true;
+  }
+}
+
 /** The quantities a run has fields for, in menu order: the temperature and heat flux for a
  * thermal run (a thermal run solved before M5.3 has no heat flux; the view says so), and both
  * the structural and those for a thermal stress run (M5.4), without the heat flux when a formula
  * gave its temperatures (M21.14); the mode shape for a modal run (M6.2). The Tresca and maximum
  * shear stress, the equivalent strain and the error estimate only for a run solved since M21.7,
  * whose summary has the Tresca stress, and the mechanical and thermal strain only for such a run
- * whose static step had temperatures (ADR-303). */
+ * whose static step had temperatures (ADR-303). Only those whose fields the setup's output
+ * requests kept (M21.9, ADR-312). */
 export function runQuantities(run: Pick<RunView, "spec" | "result">): Quantity[] {
   if (isModalRun(run)) return ["modeShape"];
-  const kept = run.result?.tresca !== undefined;
+  // A setup with output requests is from M21.9 on, so its run keeps M21.7's fields too.
+  const kept = run.result?.tresca !== undefined || run.spec.outputRequests != null;
   const strains = kept && staticTemperatures(run.spec);
+  const asked = outputsOf(run.spec);
   const all = (Object.keys(QUANTITIES) as Quantity[]).filter(
-    (q) => q !== "modeShape" && (kept || !SINCE_M21_7.includes(q)) && (strains || !temperatureStrain(q)),
+    (q) =>
+      q !== "modeShape" &&
+      (kept || !SINCE_M21_7.includes(q)) &&
+      (strains || !temperatureStrain(q)) &&
+      outputKept(q, asked),
   );
   if (isThermalStressRun(run)) {
     return temperaturesByFormula(run.spec) ? all.filter((q) => q === "temperature" || !THERMAL_QUANTITIES.includes(q)) : all;
@@ -392,7 +420,8 @@ export function runQuantities(run: Pick<RunView, "spec" | "result">): Quantity[]
 
 /**
  * What the result view shows of a run: the chosen quantity when the run has it, else the run's
- * first (von Mises stress, or the temperature of a thermal run); a thermal run has no
+ * first (von Mises stress, the displacement when its output requests left the stress out, or
+ * the temperature of a thermal run); a thermal run has no
  * displacement, so it is always drawn undeformed. A modal run (M6.2) shows a mode shape, of a
  * mode it found (the first when the choice names another), exaggerated or undeformed: its
  * shape has no true scale.
@@ -412,7 +441,9 @@ export function runChoice<
       ? "modeShape"
       : thermal
         ? "temperature"
-        : "vonMises";
+        : quantities.includes("vonMises")
+          ? "vonMises"
+          : "displacement";
   const deformation = thermal ? "undeformed" : modal && choice.deformation === "true" ? "auto" : choice.deformation;
   const modes = run.result?.frequencies?.length ?? 0;
   const mode = modal && !(Number.isInteger(choice.mode) && choice.mode >= 1 && choice.mode <= modes) ? 1 : choice.mode;

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Gravity and centrifugal load: body forces on every element (*DLOAD GRAV and CENTRIF, M2.3).
+"""Gravity, acceleration and centrifugal load: body forces on every element (*DLOAD GRAV and
+CENTRIF, M2.3; acceleration M21.9, ADR-312).
 
 CalculiX turns a body load into nodal forces itself. Its reaction output (RF) at a held node
 is the reaction plus the load applied at that node (manual section 6.11.5), so the result
@@ -11,7 +12,9 @@ result node by node against CalculiX's own on curved tetrahedral meshes, and
 worker/spikes/hex_check on hexahedra.
 
 The acceleration field is a(x) = g + omega^2 * r(x), with r(x) the distance vector from the
-rotation axis to x, at right angles to the axis.
+rotation axis to x, at right angles to the axis. An acceleration of the bodies' frame (M21.9,
+ADR-312) loads them by their inertia, -rho * a: it is written as gravity of -a, added to the
+setup's gravity in g.
 """
 
 import math
@@ -19,7 +22,12 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from ...meshing.volume import NODES_PER_ELEMENT, VolumeMesh
-from ...spec.simulation_schema import CentrifugalLoad, GravityLoad, SimulationSpec
+from ...spec.simulation_schema import (
+    AccelerationLoad,
+    CentrifugalLoad,
+    GravityLoad,
+    SimulationSpec,
+)
 from ..common import DeckError, si
 from ..coordinates import Axes, item_axes, to_global
 from ..elements import CCX_NODE_ORDER, HEX_CCX_EDGES, MAPPINGS, Cells
@@ -193,10 +201,13 @@ class BodyLoad:
         )
 
 
-def gravity_vector(load: GravityLoad, axes: Axes) -> Vector:
+def gravity_vector(load: GravityLoad | AccelerationLoad, axes: Axes) -> Vector:
     """The load's acceleration in m/s^2, in global components, its entered components being
-    along ``axes`` (coordinates.item_axes, M16.1); DeckError when a component is missing."""
-    what = f'Gravity "{load.name}"'
+    along ``axes`` (coordinates.item_axes, M16.1); DeckError when a component is missing. For
+    an acceleration of the frame (M21.9) that is the frame's acceleration, as entered: the
+    gravity it loads the bodies with is its opposite (body_loads)."""
+    kind = "Gravity" if isinstance(load, GravityLoad) else "Acceleration"
+    what = f'{kind} "{load.name}"'
     x, y, z = (
         si(component, "acceleration", f"{what}: {axis} component")
         for axis, component in zip("xyz", (load.x, load.y, load.z), strict=True)
@@ -236,14 +247,16 @@ def rotation(load: CentrifugalLoad) -> Rotation:
 
 
 def body_loads(spec: SimulationSpec) -> tuple[Vector | None, Rotation | None]:
-    """The setup's gravity loads added up (None without any) and its centrifugal load (None
-    without one). DeckError for a second centrifugal load: CalculiX allows one per element set."""
+    """The setup's gravity loads and the opposite of its accelerations (M21.9, ADR-312) added
+    up (None without any) and its centrifugal load (None without one). DeckError for a second
+    centrifugal load: CalculiX allows one per element set."""
     gravity: list[float] | None = None
     spin: Rotation | None = None
     for load in spec.loads:
-        if isinstance(load, GravityLoad):
+        if isinstance(load, (GravityLoad, AccelerationLoad)):
             g = gravity_vector(load, item_axes(spec, load))
-            gravity = [(gravity or [0.0] * 3)[i] + g[i] for i in range(3)]
+            sign = 1.0 if isinstance(load, GravityLoad) else -1.0
+            gravity = [(gravity or [0.0] * 3)[i] + sign * g[i] for i in range(3)]
         elif isinstance(load, CentrifugalLoad):
             if spin is not None:
                 raise DeckError(
@@ -255,7 +268,9 @@ def body_loads(spec: SimulationSpec) -> tuple[Vector | None, Rotation | None]:
 
 
 def densities(
-    spec: SimulationSpec, mesh: VolumeMesh, need: str = "Gravity and centrifugal loads need it"
+    spec: SimulationSpec,
+    mesh: VolumeMesh,
+    need: str = "Gravity, acceleration and centrifugal loads need it",
 ) -> dict[int, float]:
     """Density (kg/m^3) of every body of the mesh; DeckError for a material without one,
     saying what ``need``s it."""
