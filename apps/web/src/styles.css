@@ -667,6 +667,11 @@ input[type="range"] {
   gap: 6px;
 }
 
+/* A formula in x, y and z (M21.14): read as code, its characters counted in its messages. */
+.formula-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 .quantity input {
   flex: 1;
   min-width: 0;

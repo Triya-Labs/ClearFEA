@@ -4,7 +4,11 @@
 // material with both elastic and thermal values, a support, a fixed temperature and convection; the run
 // shows its stresses on the deformed shape and its temperatures, heat flows and heat balance,
 // and the temperature can be drawn from the same result. Since M5.5 the material's conductivity
-// and Young's modulus are also given as tables against temperature, which the run uses.
+// and Young's modulus are also given as tables against temperature, which the run uses. Since
+// M21.14 (ADR-293) the same block runs again with its temperatures given by a formula, T = 20 +
+// 2.5 x (°C, x in mm, 20 °C to 120 °C along the block) in place of the thermal step: a formula that
+// does not read is shown so, the thermal loads are marked until deleted, and the run shows the
+// temperatures it took, with no heat flows, and the run list says what changed.
 //
 // The model is E-01's 40 × 20 × 10 mm block (e2e/block.py). Its top face, z = 10 mm, is held at
 // 120 °C, and its x = 40 mm end is fixed and cooled by convection to 20 °C, the stress-free
@@ -248,5 +252,70 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     const exports = settings.getByRole("region", { name: "Export", exact: true });
     await expect(exports.getByRole("button", { name: "Reactions and loads (CSV)" })).toBeVisible();
     await expect(exports.getByRole("button", { name: "Heat flows (CSV)" })).toBeVisible();
+  });
+
+  await test.step("the temperatures given by a formula instead (M21.14)", async () => {
+    await treeRow(page, "Analysis settings").click();
+    const analysis = settings.getByRole("region", { name: "Analysis settings", exact: true });
+    await expect(analysis.getByRole("radio", { name: "Solved by the thermal step" })).toBeChecked();
+    await page.screenshot({ path: `${OUT}/e04-temperatures-thermal-step.png` });
+    await analysis.getByRole("radio", { name: "Given by a formula" }).check();
+    await expect(analysis.getByText("Enter the temperature formula.")).toBeVisible();
+    await expect(analysis.getByLabel("Unit of x, y and z")).toHaveValue("mm");
+    await expect(analysis.getByLabel("Unit of T")).toHaveValue("°C");
+    const formula = analysis.getByLabel("Temperature formula T(x, y, z)");
+    await formula.fill("20 + 2.5x");
+    await expect(analysis.getByText('Expected an operator before "x" at character 9. Write * for a product.', { exact: true })).toBeVisible();
+    await expect(treeRow(page, "Analysis settings")).toHaveAccessibleName("Analysis settings, has a problem");
+    // The thermal loads have no effect while a formula gives the temperatures.
+    await expect(treeRow(page, "Hot top")).toHaveAccessibleName("Hot top, has a problem");
+    await expect(treeRow(page, "Cooled end")).toHaveAccessibleName("Cooled end, has a problem");
+    await analysis.getByLabel("Unit of T").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${OUT}/e04-formula-problem.png` });
+    await formula.fill("20 + 2.5 * x");
+    await saved(page);
+    await expect(treeRow(page, "Analysis settings")).toHaveAccessibleName("Analysis settings, complete");
+    await analysis.getByLabel("Unit of T").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${OUT}/e04-formula.png` });
+
+    for (const name of ["Hot top", "Cooled end"]) {
+      await treeRow(page, name).click();
+      await settings.getByRole("button", { name: /^Delete / }).click();
+      await saved(page);
+    }
+    await treeRow(page, "Loads").click();
+    const loads = settings.getByRole("region", { name: "Loads", exact: true });
+    await expect(loads.getByRole("button", { name: "Add a pressure" })).toBeVisible();
+    await expect(loads.getByRole("button", { name: "Add a fixed temperature" })).toHaveCount(0);
+    await expect(loads).toContainText("The temperatures come from the formula under Analysis settings");
+    await expect(treeRow(page, "Loads")).toHaveAccessibleName("Loads, complete");
+    await page.screenshot({ path: `${OUT}/e04-formula-loads.png` });
+  });
+
+  await test.step("run on the formula's temperatures", async () => {
+    await treeRow(page, "Solver").click();
+    // The thermal step's run above is Run 1, so the button reads "Run again" and makes Run 2.
+    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run again", exact: true }).click();
+    const results = run.getByLabel("Run results");
+    await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    const thermal = run.getByLabel("Thermal results");
+    // The formula's ends: 20 °C at x = 0 and 120 °C at x = 40 mm, to the result's five digits.
+    await expect(thermal).toContainText(/Highest temperature\s*120 °C at \(40, /);
+    await expect(thermal).toContainText(/Lowest temperature\s*20 °C at \(0, /);
+    await expect(thermal).toContainText("Given by the formula T(x, y, z) = 20 + 2.5 * x");
+    await expect(thermal).toContainText("no heat is solved, so there are no heat flows");
+    await page.getByRole("button", { name: "Go to Results", exact: true }).click();
+    await settings.getByLabel("Quantity").selectOption("temperature");
+    await expect(legend).toContainText("Temperature (°C)");
+    await expect(settings.getByLabel("Quantity").locator("option", { hasText: "Heat flux" })).toHaveCount(0);
+    const exports = settings.getByRole("region", { name: "Export", exact: true });
+    await expect(exports.getByRole("button", { name: "Heat flows (CSV)" })).toHaveCount(0);
+    await thermal.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${OUT}/e04-formula-run.png` });
+
+    await treeRow(page, "Runs").click();
+    const changes = settings.getByLabel("Run 2 changes");
+    await expect(changes).toContainText("Temperatures: the thermal step, now T = 20 + 2.5 * x (°C; x, y, z in mm)");
+    await expect(changes).toContainText('Removed load "Hot top"');
   });
 });

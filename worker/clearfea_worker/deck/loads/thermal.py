@@ -5,11 +5,20 @@ CalculiX's thermal strain is alpha * (T - T_initial) for a constant expansion co
 (manual, *EXPANSION), so writing *INITIAL CONDITIONS, TYPE=TEMPERATURE at 0 and *TEMPERATURE
 at the change in the step gives exactly alpha * change, whatever the absolute temperature was.
 No nodal loads are applied, so reactions need no correction (deck/applied.py).
+
+A thermal stress analysis's temperatures given by a formula (M21.14, ADR-293): each node's
+temperature is the formula's value at the node's position, written node by node under
+*TEMPERATURE in the static step, which then has no thermal step before it.
 """
+
+import math
+from dataclasses import dataclass
 
 from ...meshing.volume import VolumeMesh
 from ...spec.simulation_schema import SimulationSpec, TemperatureLoad
+from ...units import UnitError, from_si, to_si
 from ..common import DeckError, si
+from ..formula import FormulaError, read
 from ..materials import Property, expansion_reference, table
 
 
@@ -81,3 +90,79 @@ def stress_free_temperature(spec: SimulationSpec) -> float:
             "above 0 K."
         )
     return kelvin
+
+
+def by_formula(spec: SimulationSpec) -> bool:
+    """True when the static step of a thermal stress analysis takes its temperatures from a
+    formula instead of a thermal step (M21.14, ADR-293). Another analysis does not read the
+    field."""
+    return spec.analysis == "thermal_stress" and spec.temperature_field is not None
+
+
+@dataclass(frozen=True)
+class FieldTemperatures:
+    """Each node's temperature from the formula (``kelvin[n]`` for node index n), with the
+    formula as entered and the lowest and highest values for the deck's comment lines."""
+
+    expression: str
+    length_unit: str
+    unit: str
+    kelvin: list[float]
+
+    @property
+    def lowest(self) -> float:
+        return min(self.kelvin)
+
+    @property
+    def highest(self) -> float:
+        return max(self.kelvin)
+
+
+def _unit(unit: str, kind: str, what: str) -> None:
+    try:
+        to_si(0.0, unit, kind)
+    except UnitError as error:
+        raise DeckError(f"{what}: {error}") from None
+
+
+def field_temperatures(spec: SimulationSpec, mesh: VolumeMesh) -> FieldTemperatures:
+    """The temperature of every node of ``mesh``, in kelvin, from the setup's temperature field
+    (M21.14, ADR-293): the formula evaluated at the node's undeformed position, in global axes,
+    converted to the formula's length unit, and its value converted from the formula's
+    temperature unit. DeckError when the formula cannot be read, a unit is not of its kind, or
+    at any node the formula gives no finite number or a temperature at or below absolute zero,
+    naming the node and its position."""
+    field = spec.temperature_field
+    if field is None:
+        raise DeckError("The setup gives no temperature formula.")
+    entered = field.formula
+    where = "Enter it under Analysis."
+    if entered.expression.strip(" \t\n\r") == "":
+        raise DeckError(f"The temperature formula is empty. {where}")
+    _unit(entered.length_unit, "length", "The length unit of the temperature formula")
+    _unit(entered.unit, "temperature", "The unit of the temperature formula")
+    try:
+        formula = read(entered.expression)
+    except FormulaError as error:
+        raise DeckError(f"The temperature formula cannot be read. {error} Correct it.") from None
+    p = mesh.positions
+    unit = entered.length_unit
+    kelvin: list[float] = []
+    for n in range(mesh.node_count):
+        x, y, z = (from_si(p[3 * n + i], unit, "length") for i in range(3))
+        place = f"node {n + 1}, (x, y, z) = ({x:.6g}, {y:.6g}, {z:.6g}) {unit}"
+        try:
+            value = formula(x, y, z)
+        except FormulaError as error:
+            raise DeckError(
+                f"The temperature formula gives no temperature at {place}: {error} Change the "
+                "formula so that it gives one at every point of the model."
+            ) from None
+        t = to_si(value, entered.unit, "temperature")
+        if not math.isfinite(t) or t <= 0.0:
+            raise DeckError(
+                f"The temperature formula gives {value:.6g} {entered.unit}, at or below absolute "
+                f"zero, at {place}. Check the formula and its units."
+            )
+        kelvin.append(t)
+    return FieldTemperatures(entered.expression, unit, entered.unit, kelvin)

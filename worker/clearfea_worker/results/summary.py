@@ -27,6 +27,7 @@ from ..deck.constraints import (
 )
 from ..deck.linalg import Vector, cross, norm
 from ..deck.loads import edges_centroid, elastic_springs, faces_centroid, spring_forces
+from ..deck.loads.thermal import by_formula
 from ..deck.loads.tie import tie_forces, ties
 from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
@@ -44,6 +45,7 @@ from .fields import (
     displacement_magnitude,
     heat_flux_magnitude,
     read_fields,
+    read_temperatures,
     read_thermal_fields,
     von_mises_field,
 )
@@ -245,7 +247,9 @@ def read_results(
     factor against yield when every material has a yield strength (ADR-054). A steady-state
     thermal run has temperatures and heat fluxes (M5.1, M5.3); a thermal stress run has those
     of its heat transfer step beside the structural results of its static step (M5.4): each
-    block of the result files is asked for in one step only, so each is read as before. A
+    block of the result files is asked for in one step only, so each is read as before. Where a
+    formula gave a thermal stress run's temperatures (M21.14, ADR-293), its one static step
+    wrote them beside its structural results, and it has no heat flux or heat flows. A
     modal run has its natural frequencies (M6.1, ADR-070) and since M6.2 its mode shapes
     (ADR-071).
 
@@ -269,8 +273,15 @@ def read_results(
     result = summarize(spec, mesh, fields, read_reactions(spec, mesh, dat), calculix)
     if spec.analysis != "thermal_stress":
         return fields, result
-    thermal, flows = _read_thermal(spec, mesh, frd, dat)
     summary = result.model_dump(by_alias=True, exclude_none=True)
+    if by_formula(spec):
+        # Temperatures given by a formula (M21.14, ADR-293): those the static step took, read
+        # back from its result file; no thermal step, so no heat flux or heat flows.
+        thermal = read_temperatures(frd, mesh.node_count)
+        t = thermal.temperature
+        summary["temperature"] = {"min": _at(mesh, t, _argmin(t)), "max": _at(mesh, t, _argmax(t))}
+        return replace(fields, thermal=thermal), SolveResult.model_validate(summary)
+    thermal, flows = _read_thermal(spec, mesh, frd, dat)
     summary.update(_thermal_summary(spec, mesh, thermal, flows))
     return replace(fields, thermal=thermal), SolveResult.model_validate(summary)
 
