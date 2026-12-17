@@ -208,3 +208,82 @@ def test_the_imprint_step_still_refuses_bodies_that_overlap(tmp_path: Path) -> N
         {"id": "imprint-1", "kind": "imprint", "bodies": [], "tolerance": 0.1 * MM},
     )
     assert made.status == "failed" and "overlap" in made.message
+
+
+def _two_blocks(path: Path, gap: float) -> Path:
+    """A 40 x 40 x 20 mm block and a 20 x 20 x 20 mm block over the middle of its top, ``gap``
+    millimetres above it."""
+    import gmsh
+
+    gmsh.initialize(readConfigFiles=False, interruptible=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+        gmsh.model.occ.addBox(0, 0, 0, 40, 40, 20)
+        gmsh.model.occ.addBox(10, 10, 20 + gap, 20, 20, 20)
+        gmsh.model.occ.synchronize()
+        gmsh.write(str(path))
+    finally:
+        gmsh.finalize()
+    return path
+
+
+@pytest.mark.parametrize(
+    ("gap", "applied"),
+    [(0.0, True), (0.05e-3, True), (0.5e-3, False)],
+    ids=["meeting", "a twentieth of a micrometre", "half a micrometre"],
+)
+def test_a_fine_imprint_tolerance_takes_what_the_kernel_joins(
+    tmp_path: Path, gap: float, applied: bool
+) -> None:
+    """At a tolerance of 1 micrometre the step's measure of a moved face is held to the bonds'
+    (a thousandth of 0.1 mm), not to a thousandth of the step's own: the cut kept, with no
+    tolerance, joins faces the kernel's precision apart whatever the tolerance, and a refusal
+    that tells the user to lower the tolerance would never be cured by it. A gap the kernel does
+    not join, inside the tolerance, is still refused."""
+    model = imported(_two_blocks(tmp_path / "blocks.step", gap), tmp_path / "import", imprint=False)
+    (made,) = steps_of(
+        model,
+        tmp_path / "imprint",
+        {"id": "imprint-1", "kind": "imprint", "bodies": [], "tolerance": 1e-3 * MM},
+    )
+    if applied:
+        assert made.status == "applied" and made.interfaces == 1, made.message
+    else:
+        assert made.status == "failed" and "gap" in made.message
+
+
+def _plate_with_blocks_on_its_side(path: Path, blocks: int) -> Path:
+    """A 20 mm plate, 40 mm wide, with ``blocks`` small blocks (8 x 6 x 4 mm) on one long side
+    at scattered heights, each 16 mm along from the last."""
+    import gmsh
+
+    gmsh.initialize(readConfigFiles=False, interruptible=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+        gmsh.model.occ.addBox(0, 0, 0, 16 * blocks + 8, 40, 20)
+        for k in range(blocks):
+            gmsh.model.occ.addBox(4 + 16 * k, 40, 2 + (k * 4.3) % 12, 8, 6, 4)
+        gmsh.model.occ.synchronize()
+        gmsh.write(str(path))
+    finally:
+        gmsh.finalize()
+    return path
+
+
+def test_a_section_crowded_by_many_parts_keeps_tetrahedra(tmp_path: Path) -> None:
+    """Six blocks on the plate's side cut it into six patches at scattered heights. Swept
+    across the plate from that side, its section holds every patch's outline, a fraction of a
+    millimetre apart, and every layer repeats them: 2,704 hexahedra, 1,248 of them warned, where
+    856 tetrahedra mesh it with one warned. A plate four times as long with 24 blocks came to
+    98,000 hexahedra with 411,509 nodes, over every solver's limit, against 9,173 tetrahedra. A
+    body swept through a block's section is held to the line a thin-walled one is (M20.54)."""
+    model = imported(_plate_with_blocks_on_its_side(tmp_path / "plate.step", 6), tmp_path / "in")
+    assert model[1].imprint is not None and model[1].imprint.status == "imprinted"
+    output = automatic(model, tmp_path / "mesh", 10)
+    rows = {b.tag: b for b in output.result.quality.bodies}
+    assert rows[1].sweep is None and rows[1].reason is not None
+    assert rows[1].reason.code == "dense_section", rows[1].reason
+    assert all(rows[tag].sweep is not None for tag in rows if tag != 1)
+    assert (rows[1].warned_elements or 0) * 100 < rows[1].elements

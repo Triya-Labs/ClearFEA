@@ -318,9 +318,15 @@ def imprint(
     # would close by moving a face; the cut that is kept is made with no tolerance, which joins
     # what coincides and moves nothing. A body's volume is held only to the net of a cut gone
     # wrong (IMPORT_VOLUME_RTOL).
+    # Where a face the cut shares lies against the bodies as read is measured as the import
+    # measures it, never more finely than a thousandth of the bonds' tolerance: the cut kept, with
+    # no tolerance, joins faces the kernel's own precision apart (up to about 0.2 micrometres)
+    # whatever the step's tolerance, so a finer measure would refuse bodies that meet as well as
+    # the kernel can tell, and lowering the tolerance, as the refusal says, would never help.
+    measure = max(float(step.tolerance), bond_tolerance(diagonal))
     before = {int(t) for _, t in gmsh.model.getEntities(3)}
     try:
-        _cut_copies(gmsh, targets, float(step.tolerance), float(step.tolerance))
+        _cut_copies(gmsh, targets, float(step.tolerance), measure)
     except _NotCut as not_cut:
         raise StepFailed(_IMPRINT_REFUSED[not_cut.why]) from None
     finally:
@@ -330,7 +336,7 @@ def imprint(
             occ.remove(made, recursive=True)
         occ.synchronize()
     try:
-        images, shared = _cut_copies(gmsh, targets, 0.0, float(step.tolerance))
+        images, shared = _cut_copies(gmsh, targets, 0.0, measure)
     except _NotCut as not_cut:
         raise StepFailed(_IMPRINT_REFUSED[not_cut.why]) from None
     occ.remove([(3, t) for t in targets], recursive=True)

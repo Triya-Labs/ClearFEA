@@ -139,6 +139,12 @@ REASONS = {
     "thin_section_cap": "Parts of it are thinner than {through} elements of the mesh size: "
     "{through} hexahedra across them would make {hexes:,} hexahedra with {nodes:,} nodes, more "
     "than the {limit} a part may have",
+    "dense_section": "Swept through a section that holds every line dividing its faces, which "
+    "every layer repeats, it would have {hexes:,} hexahedra, {many:g} or more times the "
+    "tetrahedra estimated for it at these sizes",
+    "dense_section_cap": "Swept through a section that holds every line dividing its faces, "
+    "which every layer repeats, it would have {hexes:,} hexahedra with {nodes:,} nodes, more than "
+    "the {limit} a part may have",
     "shared": "It shares faces with {others} (share topology), and a body that shares faces is "
     "meshed with tetrahedra: hexahedra and tetrahedra cannot share nodes",
 }
@@ -684,6 +690,8 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
     sweep_report.analyse_brep = analysed_levelled
     #: The one-to-one bodies swept from their section (M20.54): each with its class.
     sectioned: dict[int, str] = {}
+    #: The stacked bodies swept through their levelled section (M20.54).
+    levelled_bodies: set[int] = set()
 
     def from_section(body: int, entry: dict[str, Any], diag: float) -> Any:
         """The body as a stacked candidate swept through the levels of its section, with its two
@@ -749,6 +757,7 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             )
             for b, e in entries.items()
         }
+        levelled_bodies.update(levelled)
         plan, cands = decide(entries, *args, **kwargs)
         for cand in cands:
             body = getattr(cand, "body", None)
@@ -848,10 +857,17 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
     from mesh0_mesher.worker import part_cap
 
     def thin_walls(
-        sw: Any, body: int, width: float, cells: int | None, sizes: tuple[float, float], cap: Any
+        sw: Any,
+        body: int,
+        width: float,
+        cells: int | None,
+        sizes: tuple[float, float],
+        cap: Any,
+        why: str = "thin_section",
     ) -> dict[str, str] | None:
-        """The reason a body whose section its walls' widths held keeps tetrahedra, or None.
-        ``sizes``: the mesh size and the smallest element anything automatic may make."""
+        """The reason a body whose section its walls' widths held, or that is swept through a
+        block's section (``why`` "dense_section"), keeps tetrahedra, or None. ``sizes``: the mesh
+        size and the smallest element anything automatic may make."""
         size, floor = sizes
         hexes = int(sw.elements)
         if hex_sweep.over_cap(sw, cap):
@@ -860,7 +876,7 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             if hexes <= int(cap):
                 held = part_cap.node_cap(int(cap), sw.order, "tetrahedral")
                 limit = f"{held:,} nodes"
-            return reason("thin_section_cap", through=least, hexes=hexes, nodes=nodes, limit=limit)
+            return reason(f"{why}_cap", through=least, hexes=hexes, nodes=nodes, limit=limit)
         asked = float((sw.report.get("tet_estimate") or {}).get("size") or size)
         tets = hex_sweep.tet_estimate(body, tetrahedra_size(asked, width, cells, floor))
         # Elements against elements (M20.52, ADR-297). The estimate is the body's bulk at that
@@ -872,7 +888,7 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
         # bodies whose sweep had 0.4 to 3.8 times their real nodes.
         if hexes < hex_sweep.MANY_TIMES * max(1, tets):
             return None
-        return reason("thin_section", through=least, hexes=hexes, many=hex_sweep.MANY_TIMES)
+        return reason(why, through=least, hexes=hexes, many=hex_sweep.MANY_TIMES)
 
     def short_across(sw: Any, body: int) -> dict[str, int] | None:
         """The elements asked through the thickness and about how many lie across the narrowest
@@ -914,10 +930,16 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
                 # section was held to its walls as a stacked one's is, so it keeps tetrahedra
                 # where that makes its sweep too large, as a stacked one does (M20.54).
                 sw.report["class"] = sectioned[body]
-            if body in capped:
-                width = min(min(capped[body].values()), thinnest_level.get(body, math.inf))
-                why = thin_walls(sw, body, width, cells, (hmax, hmin), cap)
-                if why is None and (short := short_across(sw, body)) is not None:
+            # A body swept through a block's section (M20.54) carries every line that divides its
+            # faces through every layer: many small parts met over one face put their outlines
+            # into the whole section, so it is held to the same line as a thin-walled one.
+            from_block = body in sectioned or body in levelled_bodies
+            if body in capped or from_block:
+                held = min(capped[body].values()) if body in capped else math.inf
+                width = min(held, thinnest_level.get(body, math.inf))
+                words = "thin_section" if body in capped else "dense_section"
+                why = thin_walls(sw, body, width, cells, (hmax, hmin), cap, words)
+                if why is None and body in capped and (short := short_across(sw, body)):
                     sw.report["across"] = short
                 if why is not None:
                     del plan.swept[body]
