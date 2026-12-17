@@ -6,7 +6,15 @@
 // claimed, never a space's other records. The queue's limits count per user,
 // by who queued a job (owner_id), whatever the space.
 
-import type { FailureCategory, HeartbeatAction, JobStatus, JobType, WorkerSoftware } from "@clearfea/spec";
+import {
+  type FailureCategory,
+  type FailureEvidence,
+  type HeartbeatAction,
+  type JobStatus,
+  type JobType,
+  validateFailureEvidence,
+  type WorkerSoftware,
+} from "@clearfea/spec";
 import { useStatement } from "../billing/ledger";
 import { isMetered, type JobUse } from "../billing/usage";
 import type { WaitingJob } from "../extensions";
@@ -30,6 +38,10 @@ export interface Job {
   failureCause: string | null;
   failureMessage: string | null;
   params: Record<string, unknown> | null;
+  /**
+   * A job's summary once it has succeeded; for a failed mesh job, what stopped it, by entity, when
+   * the worker said (SPEC 4.5, M20.9d, ADR-304: read it with failureEvidenceOf); else null.
+   */
   result: unknown;
   /** Versions the claiming worker reported, or null before a claim or when it sent none. */
   software: WorkerSoftware | null;
@@ -559,7 +571,20 @@ export type Completion =
       failureCategory: FailureCategory;
       failureCause: string;
       failureMessage: string | null;
+      /** What stopped a mesh job, by entity (M20.9d), kept in the job's result column. */
+      failureEvidence?: FailureEvidence | null;
     };
+
+/**
+ * What stopped a failed mesh job, by entity (SPEC 4.5, M20.9d, ADR-304): its result column holds
+ * the worker's evidence, which nothing else writes there for a failed job. Undefined for any other
+ * job, and for a mesh job that failed without it (an older worker, a lost job).
+ */
+export function failureEvidenceOf(job: Pick<Job, "type" | "status" | "result">): FailureEvidence | undefined {
+  if (job.type !== "mesh" || job.status !== "failed" || job.result === null) return undefined;
+  const checked = validateFailureEvidence(job.result);
+  return checked.ok ? checked.value : undefined;
+}
 
 /** A job that the given worker holds and may still report on, or null. */
 export async function getClaimedJob(
@@ -604,7 +629,11 @@ export async function completeJob(
     )
     .bind(
       completion.status,
-      succeeded ? JSON.stringify(completion.result ?? null) : null,
+      succeeded
+        ? JSON.stringify(completion.result ?? null)
+        : failed?.failureEvidence
+          ? JSON.stringify(failed.failureEvidence)
+          : null,
       failed?.failureCategory ?? null,
       failed?.failureCause ?? null,
       failed?.failureMessage ?? null,

@@ -12,6 +12,15 @@
 // and file key; the system space, which refuses every signed-in user, the admin included; and a
 // reading of the data-access layer's source that fails on a query that names a space-owned table
 // without asking the policy.
+//
+// M24.2 (SPEC 18.1, ADR-308) takes the suite to the launch: a request that names two records is
+// sent with each of them taken from another user's space, from another space and from the system
+// space, one at a time; every id a route reads from a body or a query string rather than its path
+// is sent as another space's, and a reading of the shared schemas fails on a new one until it is;
+// every read is sent by HEAD too; a worker that holds one job reaches no other job by any route
+// that names one; and an account held to reading (waiting, suspended, or set to be deleted) reads
+// its own work on every route and is refused every other request, queuing nothing and counting no
+// solver time.
 import {
   defaultReportOptions,
   type SimulationSpec,
@@ -20,9 +29,11 @@ import {
   validateCreatedShareLinkResponse,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { useStatement } from "../src/billing/ledger";
+import { deletionHeldMessage, pendingDeletion } from "../src/db/accounts";
 import { createJob, getJob, jobForAdmin } from "../src/db/jobs";
 import { actingSpace, adminCan, can, NO_SPACE, scope, SYSTEM_ACCOUNT_ID, VISITOR_ID } from "../src/db/policy";
 import { getPreparation, listPreparations, preparationHistory } from "../src/db/preparations";
@@ -32,11 +43,11 @@ import { hashShareToken, newShareToken } from "../src/db/shareLinks";
 import { SPACE_OWNED_TABLES } from "../src/db/spaces";
 import { SYSTEM_SPACE_ID } from "../src/db/users";
 import { buildApp } from "../src/buildWorker";
-import { openDefaults } from "../src/extensions";
+import { type Extensions, openDefaults, type Standing } from "../src/extensions";
 import { app } from "../src/index";
 import { jobFiles } from "../src/jobs/files";
 import type { Env } from "../src/env";
-import { SIGNED_OUT_MESSAGE } from "../src/session";
+import { SIGNED_OUT_MESSAGE, STANDING_MESSAGE } from "../src/session";
 import { VISITOR_RATE_LIMITED_MESSAGE } from "../src/session/visitor";
 
 interface Request {
@@ -286,6 +297,8 @@ beforeAll(async () => {
   ).material?.id as string;
   extra.projectId = (await ok("PATCH", { path: "/api/project", json: { unitSystem: "us-in" } })).project?.id as string;
   extra.folderId = (await ok("POST", { path: "/api/folders", json: { name: `${ALICE_MARKER} folder` } }, 201)).folder?.id as string;
+  // Her preparation's own name (M20.10b), which only her preparations' answers could hold (M24.2).
+  await ok("PUT", { path: `/api/geometries/${mine.geometryId}/preparations/${mine.preparedId}/name`, json: { name: `${ALICE_MARKER} halved` } });
   await ok("PUT", { path: `/api/projects/${extra.projectId}/thumbnail`, bytes: png(64, 40) });
   await ok("PUT", { path: "/api/report-branding", json: { companyName: `${ALICE_MARKER} Engineering` } });
   await ok("POST", { path: "/api/report-branding/logo", bytes: png(320, 80) });
@@ -355,17 +368,17 @@ async function aliceSnapshot(): Promise<string> {
   return JSON.stringify({ rows, stored });
 }
 
-/** Strings that must never reach bob: alice's ids, her names and her stored contents. */
+/**
+ * Strings that must never reach bob: alice's ids, her names and her stored contents. Every id of
+ * her records is taken from the records themselves, so that a record added to `Owned` is searched
+ * for without being named here (M24.2: the preparation a recipe made and the mapping report were
+ * not, until then).
+ */
 function aliceSecrets(): string[] {
   return [
     aliceId,
     ALICE_MARKER,
-    mine.geometryId,
-    mine.preparationId,
-    mine.simulationId,
-    mine.meshId,
-    mine.runId,
-    mine.solvingRunId,
+    ...Object.values(mine).filter((value): value is string => typeof value === "string"),
     ...mine.jobIds,
     ...Object.values(extra),
   ];
@@ -549,8 +562,8 @@ const ROUTES: Record<string, Route> = {
 
   "POST /api/simulations": {
     area: "owned",
-    // The geometry is named in the body, not the path.
-    owned: (i) => ({ path: "/api/simulations", json: { name: "Taken", geometryId: i.geometryId } }),
+    // The geometry and its preparation are named in the body, not the path (the preparation since M24.2).
+    owned: (i) => ({ path: "/api/simulations", json: { name: "Taken", geometryId: i.geometryId, preparationId: i.preparationId } }),
   },
   "GET /api/simulations": { area: "account" },
   "GET /api/simulations/:id": { area: "owned", owned: (i) => ({ path: s(i) }) },
@@ -834,6 +847,143 @@ const SWEEP_TIMEOUT_MS = 60_000;
 
 const routesIn = (area: Area) => Object.entries(ROUTES).filter(([, route]) => route.area === area);
 
+// ---------------------------------------------------------------------------------------------
+// One record at a time (M24.2, SPEC 18.1, ADR-308). A request that names two records, in its path
+// or its body, is sent with the user's own records and one of them taken from another space; it
+// must answer exactly as it does when that one is an id nobody owns. And every id a route reads
+// from a body or a query string rather than its path is sent as another space's the same way.
+// ---------------------------------------------------------------------------------------------
+
+/** The records a route's request names: each key of `Ids` whose value, changed, changes the request. */
+function namedKeys(build: (ids: Ids) => Request, ids: Ids): Array<keyof Ids> {
+  const reference = JSON.stringify(build(ids));
+  return (Object.keys(ids) as Array<keyof Ids>).filter((key) => JSON.stringify(build({ ...ids, [key]: crypto.randomUUID() })) !== reference);
+}
+
+/**
+ * Calls every owned route that names two records or more with the user's own ids, each named
+ * record in turn taken from `theirs`, and expects the answer for an id nobody owns there: the same
+ * status (a refusal), the same type and the same words, but for the id the user sent. Returns how
+ * many requests it sent, so that a sweep that sends none fails.
+ */
+async function oneAtATime(cookie: string, own: Ids, theirs: Ids, secrets: string[]): Promise<number> {
+  let sent = 0;
+  for (const [key, route] of routesIn("owned")) {
+    const method = key.split(" ")[0] ?? "";
+    const build = route.owned;
+    if (build === undefined) throw new Error(key);
+    const named = namedKeys(build, own);
+    // A request that names one record was sent above with all of another space's ids.
+    if (named.length < 2) continue;
+    for (const name of named) {
+      const madeUp = crypto.randomUUID();
+      const other = await call(method, build({ ...own, [name]: theirs[name] }), cookie);
+      const nobodys = await call(method, build({ ...own, [name]: madeUp }), cookie);
+      const text = (await textOf(other)).replaceAll(theirs[name], madeUp);
+      const label = `${key}, ${name} of another space`;
+      expect(other.status, `${label}: ${text}`).toBe(nobodys.status);
+      expect(other.status, `${label}: ${text}`).toBeGreaterThanOrEqual(400);
+      expect(text, label).toBe(await textOf(nobodys));
+      expect(other.headers.get("Content-Type"), label).toBe(nobodys.headers.get("Content-Type"));
+      for (const secret of secrets) expect(text.includes(secret), `${label} shows ${secret}`).toBe(false);
+      sent += 1;
+    }
+  }
+  return sent;
+}
+
+/**
+ * Every id a route reads from a request's body or query string rather than its path, but those a
+ * ROUTES entry already sends (`NAMED_OUTSIDE_THE_PATH`): the request with the user's own records
+ * where it needs them and another space's id in that one place. `example` marks the copy of an
+ * example, which needs the catalogue the visitor's checks make.
+ */
+interface Place {
+  method: string;
+  request: (own: Ids, theirs: Ids) => Request;
+  example?: boolean;
+}
+
+const PLACED_STEP = new TextEncoder().encode("ISO-10303-21;\nplaced elsewhere");
+
+const PLACES: Record<string, Place> = {
+  "ProjectCreate.folderId": { method: "POST", request: (_own, theirs) => ({ path: "/api/projects", json: { name: "Placed", folderId: theirs.folderId } }) },
+  "ProjectChange.folderId": { method: "PATCH", request: (own, theirs) => ({ path: `/api/projects/${own.projectId}`, json: { folderId: theirs.folderId } }) },
+  "DuplicateRequest.folderId: a project's copy": {
+    method: "POST",
+    request: (own, theirs) => ({ path: `/api/projects/${own.projectId}/duplicate`, json: { folderId: theirs.folderId } }),
+  },
+  "DuplicateRequest.folderId: a folder's copy": {
+    method: "POST",
+    request: (own, theirs) => ({ path: `/api/folders/${own.folderId}/duplicate`, json: { folderId: theirs.folderId } }),
+  },
+  "DuplicateRequest.folderId: an example's copy": {
+    method: "POST",
+    example: true,
+    request: (_own, theirs) => ({ path: `/api/projects/examples/${EXAMPLE_ID}/copy`, json: { folderId: theirs.folderId } }),
+  },
+  "FolderCreate.parentId": { method: "POST", request: (_own, theirs) => ({ path: "/api/folders", json: { name: "Placed", parentId: theirs.folderId } }) },
+  "FolderChange.parentId": { method: "PATCH", request: (own, theirs) => ({ path: `/api/folders/${own.folderId}`, json: { parentId: theirs.folderId } }) },
+  "ReportOptions.views": {
+    method: "PUT",
+    request: (own, theirs) => ({
+      path: `/api/simulations/${own.simulationId}/report-options`,
+      json: { ...defaultReportOptions("Placed", "si"), views: [theirs.viewId] },
+    }),
+  },
+  "geometries.ts ?projectId: an upload": {
+    method: "POST",
+    request: (_own, theirs) => ({ path: `/api/geometries?name=placed.step&projectId=${theirs.projectId}`, bytes: PLACED_STEP }),
+  },
+  "geometries.ts ?projectId: the list": { method: "GET", request: (_own, theirs) => ({ path: `/api/geometries?projectId=${theirs.projectId}` }) },
+  "simulations.ts ?geometryId": { method: "GET", request: (_own, theirs) => ({ path: `/api/simulations?geometryId=${theirs.geometryId}` }) },
+  "simulations.ts ?projectId": { method: "GET", request: (_own, theirs) => ({ path: `/api/simulations?projectId=${theirs.projectId}` }) },
+};
+
+/**
+ * Sends every place with another space's id and expects the answer for an id nobody owns: the
+ * same status, type and words (a write refused; a list empty as for nobody's), and none of the
+ * other space's strings. Returns how many it sent.
+ */
+async function placedElsewhere(cookie: string, own: Ids, theirs: Ids, secrets: string[], examples: boolean): Promise<number> {
+  let sent = 0;
+  for (const [key, place] of Object.entries(PLACES)) {
+    if ((place.example ?? false) !== examples) continue;
+    const named = (Object.keys(theirs) as Array<keyof Ids>).filter(
+      (name) => JSON.stringify(place.request(own, { ...theirs, [name]: crypto.randomUUID() })) !== JSON.stringify(place.request(own, theirs)),
+    );
+    expect(named, key).toHaveLength(1);
+    const name = named[0] as keyof Ids;
+    const madeUp = crypto.randomUUID();
+    const other = await call(place.method, place.request(own, theirs), cookie);
+    const nobodys = await call(place.method, place.request(own, { ...theirs, [name]: madeUp }), cookie);
+    const text = (await textOf(other)).replaceAll(theirs[name], madeUp);
+    expect(other.status, `${key}: ${text}`).toBe(nobodys.status);
+    if (place.method !== "GET") expect(other.status, `${key}: ${text}`).toBeGreaterThanOrEqual(400);
+    expect(text, key).toBe(await textOf(nobodys));
+    expect(other.headers.get("Content-Type"), key).toBe(nobodys.headers.get("Content-Type"));
+    for (const secret of secrets) expect(text.includes(secret), `${key} shows ${secret}`).toBe(false);
+    sent += 1;
+  }
+  return sent;
+}
+
+/** One of everything of a user's in their own space, made once per user for the checks above. */
+const ownRecords = new Map<string, Promise<Ids>>();
+function ownIds(userId: string): Promise<Ids> {
+  let made = ownRecords.get(userId);
+  if (made === undefined) {
+    made = recordsIn(userId, userId, `own-${userId.slice(0, 8)}`).then((records) => records.ids);
+    ownRecords.set(userId, made);
+  }
+  return made;
+}
+
+/** The places and the one-at-a-time sweep send work only refusals would stop: the queue's limits must not answer first. */
+async function roomInTheQueue(): Promise<void> {
+  await env.DB.prepare("UPDATE settings SET value = 1000 WHERE name IN ('queue_waiting_per_user', 'queue_total_cap')").run();
+}
+
 describe("the isolation sweep", () => {
   it("lists every route the app serves, and only those", () => {
     const served = servedRoutes();
@@ -959,6 +1109,31 @@ describe("bob, signed in", () => {
     }
     expect(await allowlistSnapshot()).toBe(allowlist);
   });
+
+  it("gets the answer for an id nobody owns by HEAD too, from every read given alice's ids (M24.2)", async () => {
+    for (const [key, route] of routesIn("owned").filter(([k]) => k.startsWith("GET "))) {
+      const build = route.owned;
+      if (build === undefined) throw new Error(key);
+      const theirs = await call("HEAD", build(aliceIds()), bob);
+      const nobodys = await call("HEAD", build(nobodysIds()), bob);
+      expect(theirs.status, key).toBe(404);
+      expect(theirs.status, key).toBe(nobodys.status);
+      expect(theirs.headers.get("Content-Type"), key).toBe(nobodys.headers.get("Content-Type"));
+      expect(theirs.headers.get("Content-Length"), key).toBe(nobodys.headers.get("Content-Length"));
+      expect(await textOf(theirs), key).toBe("");
+    }
+  }, SWEEP_TIMEOUT_MS);
+
+  it("gets the answer for an id nobody owns where his own request names one record of alice's among his (M24.2)", async () => {
+    await roomInTheQueue();
+    const own = await ownIds(bobId);
+    expect(await oneAtATime(bob, own, aliceIds(), aliceSecrets())).toBeGreaterThanOrEqual(20);
+  }, SWEEP_TIMEOUT_MS);
+
+  it("gets the answer for an id nobody owns where a body or a query string names one of alice's records (M24.2)", async () => {
+    const own = await ownIds(bobId);
+    expect(await placedElsewhere(bob, own, aliceIds(), aliceSecrets(), false)).toBe(Object.values(PLACES).filter((p) => !p.example).length);
+  }, SWEEP_TIMEOUT_MS);
 
   it("left every row and file of alice's as it was", async () => {
     expect(await aliceSnapshot()).toBe(before);
@@ -1214,6 +1389,13 @@ describe("a record of another space", () => {
     }
   });
 
+  it("is refused to its maker one record at a time among his own, and in every body and query string (M24.2)", async () => {
+    await roomInTheQueue();
+    const own = await ownIds(bobId);
+    expect(await oneAtATime(bob, own, stray.ids, secrets())).toBeGreaterThanOrEqual(20);
+    expect(await placedElsewhere(bob, own, stray.ids, secrets(), false)).toBe(Object.values(PLACES).filter((p) => !p.example).length);
+  }, SWEEP_TIMEOUT_MS);
+
   it("was left as it was, row by row and file by file", async () => {
     expect(await spaceSnapshot(aliceId)).toBe(before);
   });
@@ -1354,6 +1536,19 @@ describe("the system space", () => {
     }
     expect(await env.DB.prepare("SELECT folder_id FROM projects WHERE id = ?").bind(project.id).first()).toEqual({ folder_id: null });
   });
+
+  it("is refused one record at a time among a user's own, the admin's included, and in every body and query string (M24.2)", async () => {
+    await roomInTheQueue();
+    const places = Object.values(PLACES).filter((p) => !p.example).length;
+    for (const [cookie, userId] of [
+      [bob, bobId],
+      [alice, aliceId],
+    ] as const) {
+      const own = await ownIds(userId);
+      expect(await oneAtATime(cookie, own, examples.ids, secrets())).toBeGreaterThanOrEqual(20);
+      expect(await placedElsewhere(cookie, own, examples.ids, secrets(), false)).toBe(places);
+    }
+  }, SWEEP_TIMEOUT_MS);
 
   it("was left as it was, row by row and file by file", async () => {
     expect(await spaceSnapshot(SYSTEM_SPACE_ID)).toBe(before);
@@ -1665,6 +1860,15 @@ describe("a visitor", () => {
     expect((await callBuilt(noVisitors, "POST", copy(EXAMPLE_ID).path)).status).toBe(401);
     const copied = await callBuilt(noVisitors, "POST", copy(EXAMPLE_ID).path, bob);
     expect(copied.status, await textOf(copied.clone())).toBe(201);
+  });
+
+  it("is copied into no folder of another user's space or of the system space: the answer for a folder nobody owns, and nothing made (M24.2)", async () => {
+    const rows = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM projects").first<{ n: number }>())?.n;
+    const count = await rows();
+    const own = await ownIds(bobId);
+    expect(await placedElsewhere(bob, own, aliceIds(), aliceSecrets(), true)).toBe(1);
+    expect(await placedElsewhere(bob, own, example.ids, [MARKER, ...Object.values(example.ids)], true)).toBe(1);
+    expect(await rows()).toBe(count);
   });
 
   it("left the system space and alice's records as they were, row by row and file by file", async () => {
@@ -2005,5 +2209,235 @@ describe("files stored once", () => {
       // No route takes a hash as a parameter.
       expect(text, path).not.toMatch(/["'`][^"'`]*\/:(sha256|hash)\b/);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// M24.2 (SPEC 18.1, ADR-308): the rest of SPEC 18.1's list that the API holds. What follows is
+// added to the checks above, which stand unchanged.
+// ---------------------------------------------------------------------------------------------
+
+describe("ids outside the path", () => {
+  // Every schema a route reads a request with, and every query string it reads an id from.
+  const SCHEMAS = import.meta.glob("../../../packages/spec/schemas/*.schema.json", { query: "?raw", import: "default", eager: true });
+
+  /**
+   * Each id a route reads from a request's body or query string rather than its path, and where
+   * the sweep sends another space's: in the request of a ROUTES entry, which `oneAtATime` sends
+   * one record at a time, in PLACES, or not at all, with the reason. A new one fails the test
+   * below until it is listed here.
+   */
+  const NAMED_OUTSIDE_THE_PATH: Record<string, string> = {
+    "ApplyBondDetectionRequest.jobId": "ROUTES PUT /api/simulations/:id/bonds/detection",
+    "CreateMeshRequest.meshId": "not a record's id: one of the named meshes of the simulation's own saved setup, looked up in that setup alone",
+    "CreateSimulationRequest.geometryId": "ROUTES POST /api/simulations",
+    "CreateSimulationRequest.preparationId": "ROUTES POST /api/simulations",
+    "DuplicateRequest.folderId": "PLACES",
+    "ExampleLoadRequest.runId": "the system account's alone (SYSTEM_CALLS above); a run outside the system space is refused to it (examples.test.ts)",
+    "FolderChange.parentId": "PLACES",
+    "FolderCreate.parentId": "PLACES",
+    "MakeCurrentRequest.preparationId": "ROUTES PUT /api/geometries/:id/preparations/current",
+    "PreparationMapping.fromPreparationId": "not from a request: the mapping file a prepare job of the report's own geometry wrote, read from the report's own folder",
+    "ProjectChange.folderId": "PLACES",
+    "ProjectCreate.folderId": "PLACES",
+    "ReportOptions.views": "PLACES",
+    "SimulationSpec.geometryId": "ROUTES PUT /api/simulations/:id/spec",
+    "geometries.ts ?projectId": "PLACES",
+    "simulations.ts ?geometryId": "PLACES",
+    "simulations.ts ?projectId": "PLACES",
+  };
+
+  it("are each sent as another space's by the sweep, or listed with the reason none is", () => {
+    const definitions = new Map<string, Record<string, unknown>>();
+    for (const text of Object.values(SCHEMAS)) {
+      const schema = JSON.parse(text) as { $defs?: Record<string, { properties?: Record<string, unknown> }> };
+      for (const [name, definition] of Object.entries(schema.$defs ?? {})) definitions.set(name, definition.properties ?? {});
+    }
+    expect(definitions.size).toBeGreaterThan(100);
+    const found = new Set<string>();
+    for (const [path, text] of Object.entries(SOURCES)) {
+      if (!path.startsWith("../src/routes/")) continue;
+      for (const [, name = ""] of text.matchAll(/\bvalidate([A-Z]\w*)\b/g)) {
+        const properties = definitions.get(name);
+        if (properties === undefined) throw new Error(`${path}: validate${name} has no schema definition named ${name}`);
+        // A record's id by its name, or a list of saved views.
+        for (const property of Object.keys(properties)) if (/(Id|Ids)$/.test(property) || property === "views") found.add(`${name}.${property}`);
+      }
+      for (const [, name] of text.matchAll(/\bc\.req\.query\("(\w*Id)"\)/g)) found.add(`${path.slice("../src/routes/".length)} ?${name}`);
+    }
+    expect([...found].sort()).toEqual(Object.keys(NAMED_OUTSIDE_THE_PATH).sort());
+    const mine = aliceIds();
+    for (const [key, where] of Object.entries(NAMED_OUTSIDE_THE_PATH)) {
+      if (where === "PLACES") expect(Object.keys(PLACES).some((place) => place === key || place.startsWith(`${key}:`)), key).toBe(true);
+      if (where.startsWith("ROUTES ")) {
+        const build = ROUTES[where.slice("ROUTES ".length)]?.owned;
+        expect(build, key).toBeDefined();
+        if (build !== undefined) expect(namedKeys(build, mine).length, key).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+});
+
+describe("a worker", () => {
+  // The worker token is the API's one lock for every host (SPEC 17.9's container review, M24.1,
+  // is about what a job's container can reach beside it). Behind it, a worker reaches a job's
+  // files, state and log only while it holds that job.
+  const WORKER = { Authorization: "Bearer test-worker-token" };
+  const STATS = { host: "solver-1", lane: "solve", image: "clearfea-worker:test", exitCode: 0, outOfMemory: false, runMs: 1000, samples: 0 };
+  const requests = (jobId: string): Record<string, Request> => ({
+    "GET /internal/jobs/:id/files/:name": { path: `/internal/jobs/${jobId}/files/mesh.bin?worker=w-bob` },
+    "PUT /internal/jobs/:id/files/:name": { path: `/internal/jobs/${jobId}/files/results.frd?worker=w-bob`, bytes: new TextEncoder().encode("not hers") },
+    "POST /internal/jobs/:id/heartbeat": { path: `/internal/jobs/${jobId}/heartbeat`, json: { workerId: "w-bob", stage: "solving", log: "not hers" } },
+    "POST /internal/jobs/:id/complete": {
+      path: `/internal/jobs/${jobId}/complete`,
+      json: { workerId: "w-bob", status: "succeeded", metering: { billableMs: 1000 } },
+    },
+    "POST /internal/jobs/:id/stats": { path: `/internal/jobs/${jobId}/stats`, json: { workerId: "w-bob", ...STATS } },
+  });
+
+  it("that holds one job reaches no other job, by any route that names a job, and changes nothing of it", async () => {
+    // Bob's solving job, held by w-bob; a job of alice's, held by w-alice.
+    const held = `UPDATE jobs SET status = 'running', claimed_by = ?, claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                         heartbeat_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`;
+    const hers = await createJob(env.DB, aliceId, "noop");
+    await env.DB.batch([env.DB.prepare(held).bind("w-bob", bobs.jobIds[3]), env.DB.prepare(held).bind("w-alice", hers.id)]);
+    const before = await aliceSnapshot();
+    const stats = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM job_stats WHERE worker_id = 'w-bob'").first<{ n: number }>())?.n;
+    const statsBefore = await stats();
+    // Every worker route that names a job is in the list.
+    const naming = routesIn("worker")
+      .map(([key]) => key)
+      .filter((key) => key.includes("/jobs/:id/"));
+    expect(Object.keys(requests("x")).sort()).toEqual(naming.sort());
+    // Its own job's file it reaches: the refusals below are about the job, not the worker.
+    const own = await call("GET", { path: `/internal/jobs/${bobs.jobIds[3]}/files/mesh.bin?worker=w-bob` }, undefined, WORKER);
+    expect([own.status, await textOf(own)]).toEqual([200, "bob-own mesh"]);
+    for (const jobId of [hers.id, ...mine.jobIds, extra.reportJobId, extra.noopJobId]) {
+      const madeUp = crypto.randomUUID();
+      const theirs = requests(jobId);
+      const nobodys = requests(madeUp);
+      for (const [key, request] of Object.entries(theirs)) {
+        const method = key.split(" ")[0] ?? "";
+        const answer = await call(method, request, undefined, WORKER);
+        const unknown = await call(method, nobodys[key] as Request, undefined, WORKER);
+        const text = (await textOf(answer)).replaceAll(jobId, madeUp);
+        expect(answer.status, `${key} ${jobId}: ${text}`).toBe(unknown.status);
+        expect(answer.status, `${key} ${jobId}: ${text}`).toBeGreaterThanOrEqual(400);
+        expect(text, key).toBe(await textOf(unknown));
+        expectNoSecrets(key, text);
+      }
+    }
+    expect(await aliceSnapshot()).toBe(before);
+    expect(await stats()).toBe(statsBefore);
+  });
+});
+
+/** Sends a request to an app built here, as the Worker's main module would be sent it. */
+async function callApp(built: ReturnType<typeof buildApp>, method: string, request: Request, cookie: string): Promise<Response> {
+  const headers: Record<string, string> = { Cookie: cookie };
+  if (request.json !== undefined) headers["Content-Type"] = "application/json";
+  if (request.bytes !== undefined) headers["Content-Type"] = request.type ?? "application/octet-stream";
+  const ctx = createExecutionContext();
+  const body = request.json !== undefined ? JSON.stringify(request.json) : request.bytes;
+  const response = await built.fetch(new Request(`http://localhost${request.path}`, { method, headers, body }), env, ctx);
+  await waitOnExecutionContext(ctx);
+  return response;
+}
+
+/** The open defaults, but for one account whose standing is the one given (SPEC 17.14 `Entitlements.standing`). */
+function withStanding(userId: string, standing: Standing): Extensions {
+  return {
+    ...openDefaults,
+    entitlements: {
+      ...openDefaults.entitlements,
+      standing: async (_env, asked) => (asked === userId ? { standing } : { standing: "active" }),
+    },
+  };
+}
+
+describe("an account held to reading", () => {
+  // SPEC 18.1: an account whose standing is waiting or suspended can read its own data and cannot
+  // queue work; a refused job counts no solver time. And an account set to be deleted is held the
+  // same way (SPEC 14.5, M24.4). Bob is held each way in turn, over every route: each read of his
+  // own answers as it does for him active; every other request but those of his account itself
+  // (`/api/profile`) is refused in the words he is given, and leaves his space, his jobs and his
+  // solver time as they were; his account's own requests are not refused for it.
+  let own: Ids;
+  let active: Map<string, number>;
+
+  /** Every request of bob's own, by route: his records' routes, his account's, and the copy of an example. */
+  const requests = (): Array<[string, Request]> => [
+    ...routesIn("owned").map(([key, route]): [string, Request] => [key, (route.owned as (ids: Ids) => Request)(own)]),
+    ...routesIn("account").map(([key]): [string, Request] => [key, ACCOUNT_CALLS[key] as Request]),
+    ...routesIn("copy").map(([key, route]): [string, Request] => [key, (route.copy as (id: string) => Request)(EXAMPLE_ID)]),
+  ];
+  const isRead = (key: string) => key.startsWith("GET ");
+  const ofTheAccount = (key: string) => key.split(" ")[1]?.startsWith("/api/profile") ?? false;
+
+  const holdings = async () => {
+    const jobs = await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE owner_id = ?").bind(bobId).first<{ n: number }>();
+    const ledger = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(seconds), 0) AS s FROM ledger_entries WHERE owner_id = ?")
+      .bind(bobId)
+      .first<{ n: number; s: number }>();
+    const usage = await textOf(await call("GET", { path: "/api/usage" }, bob));
+    return JSON.stringify({ space: await spaceSnapshot(bobId), jobs, ledger, usage });
+  };
+
+  beforeAll(async () => {
+    await roomInTheQueue();
+    own = await ownIds(bobId);
+    // What each of his reads answers while he is active.
+    active = new Map();
+    for (const [key, request] of requests().filter(([k]) => isRead(k))) active.set(key, (await call("GET", request, bob)).status);
+  });
+
+  /** Sends every request of bob's through `send` and holds the answers to the rule above. */
+  async function heldEverywhere(send: (method: string, request: Request) => Promise<Response>, words: string): Promise<void> {
+    for (const [key, request] of requests().filter(([k]) => isRead(k))) {
+      const response = await send("GET", request);
+      const text = await textOf(response);
+      expect(response.status, `${key}: ${text}`).toBe(active.get(key));
+      expect(text.includes(words), key).toBe(false);
+    }
+    const before = await holdings();
+    const refused = requests().filter(([k]) => !isRead(k) && !ofTheAccount(k));
+    expect(refused.length).toBeGreaterThan(40);
+    for (const [key, request] of refused) {
+      const response = await send(key.split(" ")[0] ?? "", request);
+      expect([response.status, await response.json()], key).toEqual([403, { error: words }]);
+    }
+    expect(await holdings()).toBe(before);
+    // His account's own requests, in ACCOUNT_CALLS's order (a deletion asked for, then taken back).
+    for (const [key, request] of requests().filter(([k]) => !isRead(k) && ofTheAccount(k))) {
+      const response = await send(key.split(" ")[0] ?? "", request);
+      const text = await textOf(response);
+      expect(response.status, `${key}: ${text}`).toBeLessThan(400);
+    }
+  }
+
+  for (const standing of ["waiting", "suspended"] as const) {
+    it(`reads his own on every route and is refused every other request while his standing is ${standing}, queuing nothing`, async () => {
+      const built = buildApp(withStanding(bobId, standing));
+      await heldEverywhere((method, request) => callApp(built, method, request, bob), STANDING_MESSAGE[standing]);
+    }, SWEEP_TIMEOUT_MS);
+  }
+
+  it("reads his own on every route and is refused every other request while his account is set to be deleted, queuing nothing", async () => {
+    const asked = await call("POST", { path: "/api/profile/deletion", json: { confirm: "bob@clearfea.test" } }, bob);
+    expect(asked.status, await textOf(asked.clone())).toBeLessThan(400);
+    const row = await env.DB.prepare("SELECT deletion_requested_at AS at, deletion_requested_by AS by FROM users WHERE id = ?")
+      .bind(bobId)
+      .first<{ at: string | null; by: string | null }>();
+    const deletion = pendingDeletion(row?.at ?? null, row?.by ?? null);
+    if (deletion === null) throw new Error("Bob's deletion was not asked for.");
+    // The last of his account's requests takes the deletion back.
+    await heldEverywhere((method, request) => call(method, request, bob), deletionHeldMessage(deletion));
+    expect(await env.DB.prepare("SELECT deletion_requested_at AS at FROM users WHERE id = ?").bind(bobId).first()).toEqual({ at: null });
+  }, SWEEP_TIMEOUT_MS);
+
+  it("is no hold on another account: alice, active, changes her own as before", async () => {
+    const built = buildApp(withStanding(bobId, "suspended"));
+    const renamed = await callApp(built, "PATCH", { path: `/api/projects/${extra.projectId}`, json: { name: "Still hers" } }, alice);
+    expect(renamed.status, await textOf(renamed.clone())).toBe(200);
   });
 });

@@ -670,9 +670,10 @@ def test_the_loads_of_m21_3_print_their_values() -> None:  # M21.3, ADR-296
     assert "Edge (line load)" in lines
     assert "Edges | 2 edges (tags 3, 4)" in lines
     assert "Force per length | (0, 0, -1.5) N/mm (entered as 0 N/m, 0 N/m, -1500 N/m)" in lines
-    # The units table lists a force per length only where a line load is set up.
-    assert "Force per length | N/mm" in lines
-    assert "Force per length | N/mm" not in texts(build(static_params())).splitlines()
+    # The units table lists a force per length only where a line load is set up, in the report's
+    # units and the solver input's (M21.12, ADR-305).
+    assert "Force per length | N/mm | N/m" in lines
+    assert "Force per length | N/mm | N/m" not in texts(build(static_params())).splitlines()
 
 
 def test_a_line_load_on_reduced_hexahedra_is_warned_of_in_the_report() -> None:

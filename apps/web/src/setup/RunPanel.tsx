@@ -47,6 +47,7 @@ import {
   MIN_STOP_MULTIPLIER,
   meshSizeText,
   type JobWait,
+  type FailureEvidence,
   type MeshGateRule,
   type MeshWarningsHeld,
   WARNED_BODY_SHARE_WORDS,
@@ -197,6 +198,8 @@ export const QUANTITY_GROUPS: readonly QuantityGroup[] = [
 export interface RunBlocker {
   message: string;
   item: string | null;
+  /** What stopped the mesh, where the mesh's elements fail the quality gate (SPEC 4.5, M20.9d). */
+  evidence?: FailureEvidence;
 }
 
 /**

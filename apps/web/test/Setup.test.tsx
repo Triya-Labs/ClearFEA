@@ -4124,6 +4124,8 @@ describe("report options (M7.1)", () => {
         views: ["v2", "v1"],
         titleBlock: { ...defaults.titleBlock, documentNumber: "CF-001" },
         unitSystem: "us-in",
+        // Options saved before M21.12 hold no author text; the panel sends it empty.
+        authorText: { revisions: [], scope: "", assumptions: "", codes: [], conclusion: "" },
       },
     ]);
     expect(sentBranding).toEqual([{ companyName: "Acme Engineering" }]);
@@ -4131,6 +4133,93 @@ describe("report options (M7.1)", () => {
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     // Figures (M7.2) are drawn from a solved run.
     expect(settings().getByText("Run the simulation to draw the figures. They are drawn from its latest solved run.")).toBeTruthy();
+  });
+
+  it("lists the sections in printing order, moves them and saves the author's text (M21.12)", async () => {
+    const sentOptions: { sections: string[]; authorText: Record<string, unknown> }[] = [];
+    serve(
+      routes([simulation()], {
+        "GET /api/simulations/s1/report-options": { status: 200, json: { options: defaults, saved: true, updatedAt: null } },
+        "GET /api/report-branding": { status: 200, json: { branding: { companyName: "", logo: null } } },
+        "GET /api/simulations/s1/views": { status: 200, json: { views: [] } },
+        "PUT /api/simulations/s1/report-options": (init) => {
+          const options = JSON.parse(String(init?.body));
+          sentOptions.push(options);
+          return { status: 200, json: { options, saved: true, updatedAt: "2026-12-17T01:00:00.000Z" } };
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Report, incomplete" }));
+    await settings().findByLabelText("Report title");
+    const listed = () =>
+      within(settings().getByRole("group", { name: "Sections" }))
+        .getAllByRole("checkbox")
+        .map((box) => [box.closest("li")?.textContent, (box as HTMLInputElement).checked]);
+    // Options saved before M21.12 keep their order; each new section is listed where SPEC 12.2
+    // puts it, after the ticked sections before it, and is not ticked.
+    expect(listed().slice(0, 6)).toEqual([
+      ["Project and revision", true],
+      ["Revisions and sign-off", false],
+      ["Scope and objective", false],
+      ["Assumptions", false],
+      ["Codes and standards referenced", false],
+      ["Geometry and units", true],
+    ]);
+    const up = (name: string) => settings().getByRole("button", { name: `Move ${name} up` }) as HTMLButtonElement;
+    const down = (name: string) => settings().getByRole("button", { name: `Move ${name} down` }) as HTMLButtonElement;
+    // Only a ticked section moves, and not past either end.
+    expect(up("Project and revision").disabled).toBe(true);
+    expect(up("Scope and objective").disabled).toBe(true);
+    expect(down("Run warnings").disabled).toBe(true);
+    fireEvent.click(down("Project and revision"));
+    fireEvent.click(settings().getByRole("checkbox", { name: "Scope and objective" }));
+    fireEvent.click(settings().getByRole("checkbox", { name: "Codes and standards referenced" }));
+    fireEvent.click(settings().getByRole("checkbox", { name: "Run warnings" }));
+    fireEvent.click(up("Mesh statistics"));
+    // The author's text: a revision row, the scope's prompts, a code (an empty one is not sent).
+    fireEvent.click(settings().getByRole("button", { name: "Add a revision" }));
+    const row = within(settings().getByRole("group", { name: "Row 1" }));
+    fireEvent.change(row.getByLabelText("Revision"), { target: { value: "A" } });
+    fireEvent.change(row.getByLabelText("Description"), { target: { value: "First issue" } });
+    fireEvent.click(settings().getByRole("button", { name: "Insert the prompts" }));
+    const scope = settings().getByRole("textbox", { name: "Scope and objective" }) as HTMLTextAreaElement;
+    expect(scope.value.split("\n")[0]).toBe("Part or assembly analysed:");
+    // The prompts are not added where they would take the scope past the limit the save holds.
+    const prompts = settings().getByRole("button", { name: "Insert the prompts" }) as HTMLButtonElement;
+    const prompted = scope.value;
+    fireEvent.change(scope, { target: { value: "x".repeat(3900) } });
+    expect(prompts.disabled).toBe(true);
+    fireEvent.change(scope, { target: { value: prompted } });
+    expect(prompts.disabled).toBe(false);
+    fireEvent.click(settings().getByRole("button", { name: "Add a code or standard" }));
+    fireEvent.change(settings().getByLabelText("Code 1"), { target: { value: "EN 13445-3" } });
+    fireEvent.click(settings().getByRole("button", { name: "Add a code or standard" }));
+    fireEvent.change(settings().getByRole("textbox", { name: "Conclusion" }), { target: { value: "Line one.\nLine two." } });
+    fireEvent.click(settings().getByRole("button", { name: "Save report options" }));
+    expect(await settings().findByText("Report options saved.")).toBeTruthy();
+    expect(sentOptions).toHaveLength(1);
+    expect(sentOptions[0]?.sections).toEqual([
+      "geometry",
+      "project",
+      "scope",
+      "codes",
+      "mesh",
+      "materials",
+      "loadsSupports",
+      "solver",
+      "results",
+      "reactions",
+      "extremes",
+    ]);
+    expect(sentOptions[0]?.authorText).toEqual({
+      revisions: [{ revision: "A", date: "", description: "First issue", preparedBy: "", checkedBy: "", approvedBy: "" }],
+      scope: scope.value,
+      assumptions: "",
+      codes: ["EN 13445-3"],
+      conclusion: "Line one.\nLine two.",
+    });
+    expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
   });
 
   it("lists the figures stored for the latest solved run and asks for saved options before drawing (M7.2)", async () => {
@@ -5817,4 +5906,90 @@ describe("preparations in the workbench (M20.10b)", () => {
     render(<App />);
     await waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
   });
+});
+
+describe("what stopped a mesh (SPEC 4.5, M20.9d)", () => {
+  it("stores the selection of what stopped it when the failure arrives with nothing else unsaved", async () => {
+    const { sent, route } = saves();
+    let failed = false;
+    const job = (over: Partial<ProjectJob>): ProjectJob => ({
+      id: "j1",
+      type: "mesh",
+      status: "running",
+      stage: "meshing",
+      label: "bracket.step",
+      geometryId: "g1",
+      simulationId: null,
+      runId: null,
+      meshId: "m1",
+      failureMessage: null,
+      createdAt: "2026-10-27T06:00:00.000Z",
+      finishedAt: null,
+      ...over,
+    });
+    const stopped = job({
+      status: "failed",
+      stage: null,
+      failureMessage: "Body 1 would get about 3,300 elements.",
+      finishedAt: "2026-10-27T06:01:00.000Z",
+      failureEvidence: { situation: "size", bodies: [1], faces: [3, 7], edges: [], actions: ["local_size", "mesh_size"] },
+    });
+    serve(
+      routes([simulation(meshed)], {
+        "PUT /api/simulations/s1/spec": route,
+        "GET /api/simulations/s1/meshes": () => {
+          const was = failed;
+          failed = true;
+          const made = was
+            ? mesh({ status: "failed", problem: "Body 1 would get about 3,300 elements.", nodeCount: null, elementCount: null })
+            : mesh({ status: "meshing", nodeCount: null, elementCount: null });
+          return { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: made }] } };
+        },
+        "GET /api/projects/p1/jobs": () => ({ status: 200, json: { jobs: [failed ? stopped : job({})] } }),
+      }),
+    );
+    render(<App />);
+    expect(await screen.findByRole("button", { name: /^Mesh 1/ })).toBeTruthy();
+    // The job's message pops once the mesh has failed, and its selection is stored with no Enter.
+    await waitFor(() => expect(sent.at(-1)?.selections?.map((s) => [s.name, s.entity, s.tags])).toEqual([["Mesh stopped here", "faces", [3, 7]]]), {
+      timeout: 10_000,
+    });
+    expect(header().queryByText(/Unsaved/)).toBeNull();
+  }, 20_000);
+
+  it("shows a stopped mesh that names a body as that body selected, with the body filter", async () => {
+    const stopped: ProjectJob = {
+      id: "j1",
+      type: "mesh",
+      status: "failed",
+      stage: null,
+      label: "bracket.step",
+      geometryId: "g1",
+      simulationId: null,
+      runId: null,
+      meshId: "m1",
+      failureMessage: "Body 1 would get about 1,200,000 elements.",
+      createdAt: "2026-10-27T06:00:00.000Z",
+      finishedAt: "2026-10-27T06:01:00.000Z",
+      failureEvidence: { situation: "size", bodies: [1], faces: [], edges: [], actions: ["mesh_size"] },
+    };
+    serve(
+      routes([simulation(meshed)], {
+        "GET /api/simulations/s1/meshes": () => ({
+          status: 200,
+          json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ status: "failed", problem: stopped.failureMessage, nodeCount: null, elementCount: null }) }] },
+        }),
+        "GET /api/projects/p1/jobs": () => ({ status: 200, json: { jobs: [stopped] } }),
+      }),
+    );
+    render(<App />);
+    expect(await screen.findByRole("button", { name: /^Mesh 1/ })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("tab", { name: /^Messages, / }));
+    const row = (await screen.findByText(/^Cannot be meshed at the size asked: Body 1/)).closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Show" }));
+    await waitFor(() => expect(scene.bodySelections.at(-1)).toEqual([1]));
+    const filters = within(screen.getByRole("group", { name: "Selection filter" }));
+    expect(filters.getByRole("button", { name: "Body" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(screen.getByRole("contentinfo", { name: "Status" })).getByTestId("status-selection").textContent).toBe("Selected: 1 body");
+  }, 20_000);
 });

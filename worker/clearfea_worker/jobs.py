@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
-from .api import ApiError, ClaimedJob
+from .api import AccessBlocked, ApiError, ClaimedJob
 from .spec.jobs_schema import FailureCategory
 
 if TYPE_CHECKING:
@@ -19,18 +19,28 @@ if TYPE_CHECKING:
     from .deck.loads.tie import Tie
     from .meshing.volume import VolumeMesh
     from .prep.preparing import Imprint
+    from .report.sections import DeckSummary, RunFiles
     from .spec.prep_recipe_schema import PrepareSource
     from .spec.simulation_schema import BondNodes, SimulationSpec
 
 
 class JobFailure(Exception):
-    """A handler's reason for failing a job: who is at fault, a cause code and what to do."""
+    """A handler's reason for failing a job: who is at fault, a cause code and what to do, and
+    for a mesh job what stopped it, by entity (``evidence``, a `FailureEvidence` as JSON; SPEC
+    4.5, M20.9d)."""
 
-    def __init__(self, category: FailureCategory, cause: str, message: str) -> None:
+    def __init__(
+        self,
+        category: FailureCategory,
+        cause: str,
+        message: str,
+        evidence: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(message)
         self.category = category
         self.cause = cause
         self.message = message
+        self.evidence = evidence
 
 
 class JobStopped(Exception):
@@ -557,9 +567,11 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
             stopped=context.cancelled.is_set,
         )
     except MeshFailure as failure:
-        raise JobFailure(failure.category, failure.cause, failure.message) from None
+        raise JobFailure(
+            failure.category, failure.cause, failure.message, _evidence(failure)
+        ) from None
     except PlatformFault as fault:
-        raise JobFailure("platform_fault", fault.cause, fault.message) from None
+        raise JobFailure("platform_fault", fault.cause, fault.message, _evidence(fault)) from None
     except allow.Refused as refused:
         raise JobFailure("platform_fault", "held_back", refused.message) from None
     except child.Stopped:
@@ -572,6 +584,12 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     if output.quality_path is not None and files.offers("quality.bin", "upload"):
         files.upload("quality.bin", output.quality_path)
     return mesh_result_json(output.result)
+
+
+def _evidence(failure: Exception) -> dict[str, Any] | None:
+    """A mesh failure's evidence as the completion sends it (SPEC 4.5, M20.9d), or None."""
+    found = getattr(failure, "evidence", None)
+    return None if found is None else found.as_json()
 
 
 def bond_nodes(tied: list["Tie"]) -> list["BondNodes"]:
@@ -774,19 +792,77 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     return result.model_dump(mode="json", by_alias=True, exclude_none=True)
 
 
+#: Why the report lists a raw output file it was offered but could not download (M21.12).
+UNREADABLE_RUN_FILE = "Could not be read from storage when the report was made"
+
+
+def report_run_files(
+    files: Files, run: dict[str, Any]
+) -> tuple["RunFiles", "DeckSummary | None", str | None]:
+    """The run's stored files for its report (M21.12, ADR-305): each one the API offers is
+    downloaded and hashed, the solver input is read for its keywords and the log kept for its
+    warnings; a large result file or mesh is deleted once hashed. A file the run never stored, or
+    raw output removed after its keeping time, or raw output the store no longer gives, is
+    listed with why it was not read."""
+    from .report.content import report_date
+    from .report.sections import RUN_FILES, RunFiles, StoredFile, hash_file, read_deck_file
+
+    stored = run.get("files") or []
+    removed = (run.get("rawOutput") or {}).get("removedAt")
+    listed: list[StoredFile] = []
+    deck = None
+    log = None
+    for name in RUN_FILES:
+        on_run = name == "mesh.bin" or name in stored
+        if not on_run:
+            listed.append(StoredFile(name, missing="Not stored for this run"))
+            continue
+        if not files.offers(name):
+            if name in ("results.frd", "results.dat") and removed:
+                missing = f"Removed on {report_date(removed)}, after the raw output's keeping time"
+            else:
+                missing = "Not offered to the report job"
+            listed.append(StoredFile(name, missing=missing))
+            continue
+        try:
+            path = files.download(name)
+        except AccessBlocked:
+            raise
+        except ApiError:
+            # The sweep may take the raw output away after the report was asked for; the reason
+            # is said without the error's text, which holds the signed address.
+            if name not in ("results.frd", "results.dat"):
+                raise
+            (files.workdir / name).unlink(missing_ok=True)
+            listed.append(StoredFile(name, missing=UNREADABLE_RUN_FILE))
+            continue
+        size, digest = hash_file(path)
+        listed.append(StoredFile(name, size=size, sha256=digest))
+        if name == "deck.inp":
+            deck = read_deck_file(path)
+        elif name == "solver.log":
+            log = path.read_text(encoding="utf-8", errors="replace")
+        if name in ("results.frd", "mesh.bin", "results.dat"):
+            path.unlink()
+    return RunFiles(listed), deck, log
+
+
 def run_report(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     """Makes a run's Word report (M7.3) from the parameters the API built, the run's figures,
-    the user's logo, the geometry's topology.json and the run's solver log: report.docx, and
-    its PDF printed from it (M7.4): report.pdf."""
+    the user's logo, the geometry's topology.json, the run's solver log and, since M21.12, its
+    solver input and stored files, which it hashes: report.docx, and its PDF printed from it
+    (M7.4): report.pdf."""
     from .report.content import build_report
-    from .report.docx import write_docx
+    from .report.docx import printable, write_docx
     from .report.pdf import PdfError, write_pdf
     from .spec.geometry_schema import Topology
     from .spec.report_schema import ReportJobParams, ReportJobResult
     from .units import UnitError
 
     try:
-        params = ReportJobParams.model_validate(job.params or {})
+        # Text typed into the report options or the setup may hold a character a Word file cannot
+        # (a vertical tab pasted from a word processor): it is taken out, never a reason to fail.
+        params = ReportJobParams.model_validate(printable(job.params or {}))
     except ValidationError as error:
         raise JobFailure("platform_fault", "bad_params", f"Report parameters: {error}") from None
     files = context.require_files()
@@ -795,19 +871,14 @@ def run_report(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         topology = Topology.model_validate_json(files.download("topology.json").read_bytes())
     except ValidationError as error:
         raise JobFailure("platform_fault", "bad_topology", f"topology.json: {error}") from None
-    has_log = "solver.log" in ((job.params or {}).get("run") or {}).get("files", [])
-    log = (
-        files.download("solver.log").read_text(encoding="utf-8", errors="replace")
-        if has_log
-        else None
-    )
+    run_files, deck, log = report_run_files(files, (job.params or {}).get("run") or {})
     for figure in params.figures:
         files.download(figure.file)
     if params.logo is not None:
         files.download("logo")
     context.set_stage("writing the report")
     try:
-        document = build_report(params, topology, log)
+        document = build_report(params, topology, log, deck, run_files)
     except (ValidationError, UnitError, ValueError) as error:
         raise JobFailure(
             "platform_fault", "bad_run", f"The run cannot be reported: {error}"

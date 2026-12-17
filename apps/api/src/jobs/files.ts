@@ -151,10 +151,18 @@ export async function jobFiles(db: D1Database, job: Job): Promise<JobFile[]> {
     const run = params.run as unknown as RunView;
     // The topology of the run's preparation, whose tags the run's setup names (M20.3d), wherever
     // it is stored when the run is a copy's (M20.3e).
-    const records = await filesOfJobRecords(db, job.spaceId, { geometryId: run.spec.geometryId, runId: target });
+    const records = await filesOfJobRecords(db, job.spaceId, { geometryId: run.spec.geometryId, runId: target, meshId: run.meshId });
     const geometry = records.geometry ?? own(job.spaceId, run.spec.geometryId);
     const solved = records.run ?? { id: target, spaceId: job.spaceId, filesAt: null };
     const preparation = await runPreparationFiles(db, job.spaceId, target);
+    // The run's stored files, which the report reads for its analysis settings and hashes for its
+    // appendix and every page's footer (M21.12, ADR-305): the solver input, the raw solver output
+    // while it is kept, and the mesh it was solved on, wherever a copy's are stored (M20.3e).
+    const removed = run.rawOutput?.removedAt != null;
+    const stored = (["deck.inp", "results.dat", "results.frd"] as const).filter(
+      (name) => run.files.includes(name) && !(removed && name !== "deck.inp"),
+    );
+    const mesh = records.mesh ?? { id: run.meshId, spaceId: job.spaceId, filesAt: null };
     return [
       {
         name: "topology.json",
@@ -167,6 +175,8 @@ export async function jobFiles(db: D1Database, job: Job): Promise<JobFile[]> {
       ...(run.files.includes("solver.log")
         ? [{ name: "solver.log", direction: "download", key: runFileKey(solved, "solver.log") } as const]
         : []),
+      ...stored.map((name) => ({ name, direction: "download", key: runFileKey(solved, name) }) as const),
+      { name: "mesh.bin", direction: "download", key: meshFileKey(mesh, "mesh.bin") },
       ...params.figures.map(
         (f) => ({ name: f.file, direction: "download", key: figureKey(job.spaceId, target, f.kind, f.item) }) as const,
       ),

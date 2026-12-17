@@ -15,13 +15,19 @@
 // - The geometry check's notes (M20.38, ADR-268): faces of the file in no solid that the model
 //   leaves out, as an info message that points at Check geometry.
 //
+// - What stopped a mesh (SPEC 4.5, M20.9d, ADR-304): a failed mesh job's message carries the
+//   evidence the worker sent with it, and the pre-run message of a mesh whose elements fail the
+//   quality gate carries the evidence of its failed elements (`failures.ts`). The bodies of the
+//   mesh runs use that asked for hexahedra and kept tetrahedra are an info message with theirs. The Dock shows what
+//   it names under the message, with its actions; App.tsx takes them.
+//
 // Only a job's message is new news: it pops for 5 s (the Dock). A pre-run message follows the
 // user's own edits and is shown in the pane and counted, without popping.
 //
 // A tree row that a warning points at carries the orange outline of SPEC 13.6 (M19.12d, ADR-208):
 // warnedRows says which.
 
-import type { JobType, ProjectJob } from "@clearfea/spec";
+import type { FailureEvidence, JobType, ProjectJob } from "@clearfea/spec";
 import type { RunBlocker } from "../setup/RunPanel";
 import type { ItemStatus } from "../setup/spec";
 
@@ -42,6 +48,8 @@ export type Message = {
   target: MessageTarget;
   /** What "Go to object" opens, in words. */
   object: string;
+  /** What stopped a mesh, for a failed mesh job or a mesh that fails the quality gate (SPEC 4.5). */
+  evidence?: FailureEvidence;
 };
 
 export const JOB_SOURCES: Record<JobType, string> = {
@@ -59,6 +67,9 @@ const PRE_RUN_CHECK = "Pre-run check";
 /** The source of a note of the geometry check (SPEC 3.2). */
 export const GEOMETRY_CHECK = "Geometry check";
 
+/** A note about the mesh runs use, which stops nothing, with what it names (SPEC 4.5, M20.9d): info unless it says otherwise. */
+export type MeshNote = { id: string; text: string; item: string; severity?: "info" | "warning"; evidence?: FailureEvidence };
+
 /** The messages of the pre-run checks and of the project's jobs, errors first. */
 export function messagesOf({
   blockers,
@@ -68,6 +79,7 @@ export function messagesOf({
   meshWarnings = [],
   runWarnings = [],
   geometryNotes = [],
+  meshNotes = [],
 }: {
   /** What stops the open setup from being run now. */
   blockers: readonly RunBlocker[];
@@ -83,6 +95,8 @@ export function messagesOf({
   runWarnings?: readonly { id: string; text: string; item: string }[];
   /** Notes of the geometry check, which stop nothing; each names the panel that says more (M20.38). */
   geometryNotes?: readonly { id: string; text: string; item: string }[];
+  /** Notes about the mesh runs use, which stop nothing, with what they name (SPEC 4.5's second and fourth rows, M20.9d). */
+  meshNotes?: readonly MeshNote[];
 }): Message[] {
   const checks = blockers.flatMap((blocker): Message[] => {
     if (blocker.item === null) return [];
@@ -94,6 +108,7 @@ export function messagesOf({
         source: PRE_RUN_CHECK,
         target: { kind: "item", item: blocker.item },
         object: objectOf(blocker.item),
+        ...(blocker.evidence === undefined ? {} : { evidence: blocker.evidence }),
       },
     ];
   });
@@ -101,7 +116,15 @@ export function messagesOf({
     const what = `${JOB_SOURCES[job.type]} "${job.label}"`;
     const reason = job.failureMessage === null || job.failureMessage === "" ? "" : ` ${job.failureMessage}`;
     const message = (severity: Severity, text: string): Message[] => [
-      { id: `job:${job.id}:${job.status}`, severity, text, source: JOB_SOURCES[job.type], target: { kind: "job", job }, object: job.label },
+      {
+        id: `job:${job.id}:${job.status}`,
+        severity,
+        text,
+        source: JOB_SOURCES[job.type],
+        target: { kind: "job", job },
+        object: job.label,
+        ...(job.failureEvidence === undefined ? {} : { evidence: job.failureEvidence }),
+      },
     ];
     switch (job.status) {
       case "failed":
@@ -144,8 +167,19 @@ export function messagesOf({
       object: objectOf(n.item),
     }),
   );
+  const fromMeshNotes = meshNotes.map(
+    (n): Message => ({
+      id: `mesh-note:${n.id}`,
+      severity: n.severity ?? "info",
+      text: n.text,
+      source: JOB_SOURCES.mesh,
+      target: { kind: "item", item: n.item },
+      object: objectOf(n.item),
+      ...(n.evidence === undefined ? {} : { evidence: n.evidence }),
+    }),
+  );
   const order = (m: Message) => SEVERITIES.indexOf(m.severity);
-  return [...fromJobs, ...checks, ...fromMesh, ...fromRun, ...fromGeometry].sort((a, b) => order(a) - order(b));
+  return [...fromJobs, ...checks, ...fromMesh, ...fromRun, ...fromGeometry, ...fromMeshNotes].sort((a, b) => order(a) - order(b));
 }
 
 /**
