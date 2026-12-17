@@ -5846,8 +5846,9 @@ So only a fold is certain to fail, and a small angle alone does not foretell a f
 | `apps/web/test/legendScale.test.ts`, `gif.test.ts`, `vtu.test.ts`, `resultTables.test.ts`, `resultExport.test.ts` | log ends and edges, the floor and its notes, continuous colours; the GIF read back frame by frame; the bundle's files read back (pvd, vtu per step and per mode, vtp); every CSV's columns and units |
 | `apps/api/test/runs.test.ts`, `exampleCopy.test.ts`, `isolation.test.ts` | 3 + 1: the bundle's four files in a folder named for the run, 409 while solving, a stopped run's deck and log, 404 for a run never started and for another user, 410 after the sweep; a copied example's bundle holds the example's files, which the copy names; the route listed as owned |
 | `verification/harness/tests/test_harness.py` | a run without the `tresca` or `thermalStrain` field: the check fails with the reason in its row, over a face and inside the body, no exception; a field the run holds is read as before |
-| `make test` | `make test-ts`: spec 379, API 941 and web 1690 passed (2 skipped), Biome and tsc clean; `make test-py`: worker 2236 of 2237 passed, the one a tie test that held the step's end to follow the reaction print, where the totals now stand (held to the order instead; its file 28 of 28), verification 416 passed, ruff clean |
+| `make test` (merged with `main` d4c0b7a) | `make test-ts`: spec 384, API 956 and web 1712 passed (2 skipped), Biome and tsc clean; `make test-py`: worker 2295 passed (a tie test now holds the reaction print before the totals, which end the step), verification 417 passed, ruff clean |
 | `make verify` (coarse) | 597 of 597 checks in 51 cases, every run solved with the totals cards |
+| `make e2e` (merged with `main` d4c0b7a) | E-01 to E-17 passed (the guide's picture tests skipped, as on every run); the screens of the pull request taken in the same run |
 
 ### ADR-308: The isolation suite of SPEC 18.1 sends each record a request names from another space one at a time, every id outside a path as another space's, every read by HEAD; a worker reaches only the job it holds; an account held to reading is swept over every route
 
