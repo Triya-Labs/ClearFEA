@@ -250,8 +250,9 @@ const SWEEP_CLASS_NAMES: Record<NonNullable<TopologyBody["sweep"]>["class"], str
 };
 
 /**
- * A body's sweep class in words, with why it has none or why its method is not built yet (SPEC
- * 4.10). One-to-one, stacked and revolved sweeps are built (M20.8a, M20.8b); blocks are not.
+ * A body's sweep class in words, with why it has none (SPEC 4.10). Every class's sweep is built:
+ * one-to-one, stacked and revolved (M20.8a, M20.8b) and blocks (M20.8c), which the mesh's Blocks
+ * setting may turn off.
  */
 export function sweepText(body: Pick<TopologyBody, "sweep">): { class: string; text: string; faces: number[] } {
   const sweep = body.sweep;
@@ -261,7 +262,13 @@ export function sweepText(body: Pick<TopologyBody, "sweep">): { class: string; t
   const name = SWEEP_CLASS_NAMES[sweep.class];
   const summary = capital(sweep.summary);
   if (sweep.class === "none") return { class: name, text: capital(sweep.reason?.text ?? sweep.summary), faces: sweep.reason?.faces ?? [] };
-  if (sweep.class === "blocks") return { class: name, text: `${summary}: this sweep is not available yet, so the body gets tetrahedra.`, faces: [] };
+  if (sweep.class === "blocks") {
+    return {
+      class: name,
+      text: `${summary}: can get 20-node hexahedra in blocks, each swept along its own axis, while the mesh's Blocks setting is on.`,
+      faces: [],
+    };
+  }
   return { class: name, text: `${summary}: can get 20-node hexahedra.`, faces: [] };
 }
 
@@ -409,9 +416,10 @@ export function SweepableBodiesPanel({
     <section className="setup-panel" aria-label="Sweepable bodies">
       <h2 className="pane-title">Sweepable bodies</h2>
       <p className="field-hint">
-        A body is all hexahedra or none: one that can be swept from one end face to the other, through the levels of a stack or
-        round an axis can get 20-node hexahedra with the Automatic method or a swept method; every other body gets tetrahedra, and
-        the mesh says which each got and why. One-to-one, stacked and revolved sweeps are built; block sweeps are not yet.
+        A body is all hexahedra or none: one that can be swept from one end face to the other, through the levels of a stack,
+        round an axis, or in blocks cut at its inside corners can get 20-node hexahedra with the Automatic method or a swept
+        method; every other body gets tetrahedra, and the mesh says which each got and why. Blocks can be turned off in the
+        mesh's settings, under Advanced.
       </p>
       <table className="check-table" aria-label="Bodies and their sweep classes">
         <thead>

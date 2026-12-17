@@ -77,7 +77,7 @@ const CATALOGUE: readonly (readonly [
   ["mesh.method", "prepare", "Mesh", "Method", "Method per body", 2, null, null, "built"],
   ["mesh.sweepable", "prepare", "Mesh", "Method", "Sweepable bodies", 1, null, null, "built"],
   ["mesh.source", "prepare", "Mesh", "Method", "Source and target", 2, null, null, "built"],
-  ["mesh.blocks", "prepare", "Mesh", "Method", "Blocks", 2, 1, null, "greyed"],
+  ["mesh.blocks", "prepare", "Mesh", "Method", "Blocks", 2, null, null, "built"],
   ["mesh.inflation", "prepare", "Mesh", "Method", "Inflation layers", 1, null, "Phase 1", "greyed"],
   ["mesh.shell", "prepare", "Mesh", "Method", "Shell mesh", 1, null, "Code_Aster block", "greyed"],
   ["mesh.quality.report", "prepare", "Mesh", "Quality", "Quality report", 1, null, null, "built"],
@@ -449,6 +449,7 @@ describe("the command registry in the four workspaces", () => {
     "loads.bearing", // M21.3
     "loads.line", // M21.3
     "loads.pressure_formula", // M21.3
+    "mesh.blocks", // M20.8c
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

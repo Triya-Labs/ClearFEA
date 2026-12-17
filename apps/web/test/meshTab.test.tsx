@@ -231,11 +231,18 @@ describe("the levels of the Mesh tab (SPEC 13.3, 4.2)", () => {
   it("shows Settings and Sweepable bodies in Simple mode, and the other Size and Method commands in Advanced only", () => {
     expect(command("mesh.settings").level).toBe(1);
     expect(command("mesh.sweepable").level).toBe(1);
-    for (const id of ["mesh.size.vertex", "mesh.size.divisions", "mesh.size.sphere", "mesh.size.box", "mesh.size.gap", "mesh.method", "mesh.source"]) {
+    for (const id of [
+      "mesh.size.vertex",
+      "mesh.size.divisions",
+      "mesh.size.sphere",
+      "mesh.size.box",
+      "mesh.size.gap",
+      "mesh.method",
+      "mesh.source",
+      "mesh.blocks",
+    ]) {
       expect([id, command(id).level, command(id).kind]).toEqual([id, 2, "action"]);
     }
-    // Blocks is cut 1 and stays greyed (M20.8c).
-    expect(command("mesh.blocks").kind).toBe("greyed");
   });
 
   it("badges a mesh whose L2 or L3 settings differ, and every L2 item, in words", () => {
@@ -249,6 +256,7 @@ describe("the levels of the Mesh tab (SPEC 13.3, 4.2)", () => {
         sizing: { preset: "custom", fineness: 5, growth: 1.3, proximity: false, algorithm: "hxt" },
         method: "tetrahedra",
         throughThickness: 3,
+        blocks: false,
         integration: "full",
       },
     };
@@ -261,6 +269,7 @@ describe("the levels of the Mesh tab (SPEC 13.3, 4.2)", () => {
       "Volume algorithm: HXT.",
       "Method: tetrahedra only.",
       "Elements through the thickness: 3.",
+      "Blocks: off.",
       "Integration of hexahedra: full (C3D20).",
     ]);
     expect(changes.get("gap-1")).toEqual(["Gap refinement is an Advanced mesh size."]);
@@ -294,7 +303,7 @@ describe("the Settings panel", () => {
     expect(fieldValue(within(panel).getByLabelText("Preset"))).toBe("mechanical");
     expect(within(panel).queryByLabelText("Method")).toBeNull();
     expect(panel.textContent).toContain("MethodAutomatic");
-    for (const label of ["Global size", "Minimum size", "Growth", "Curvature capture", "Proximity capture", "Volume algorithm", "Elements through the thickness"]) {
+    for (const label of ["Global size", "Minimum size", "Growth", "Curvature capture", "Proximity capture", "Volume algorithm", "Elements through the thickness", "Blocks"]) {
       expect(within(panel).queryByLabelText(label, { exact: false })).toBeNull();
     }
     expect((within(panel).getByRole("button", { name: "Generate mesh" }) as HTMLButtonElement).disabled).toBe(false);
@@ -328,6 +337,25 @@ describe("the Settings panel", () => {
     // Elements through the thickness cleared is left out, as never set.
     fireEvent.change(within(panel).getByLabelText("Elements through the thickness"), { target: { value: "3" } });
     expect(onChange.mock.lastCall?.[0].mesh.throughThickness).toBe(3);
+    // Blocks is on unless set off (M20.8c), and on again is left out, as never set.
+    const blocks = within(panel).getByLabelText("Blocks") as HTMLInputElement;
+    expect(blocks.checked).toBe(true);
+    expect(blocks.closest(".field")?.textContent).toContain("cut at its inside corners into blocks");
+    fireEvent.click(blocks);
+    expect(onChange.mock.lastCall?.[0].mesh.blocks).toBe(false);
+  });
+
+  it("shows Blocks off as off, and turning it on again leaves the setting out (M20.8c)", () => {
+    const onChange = vi.fn();
+    const spec = newSpec();
+    meshPanel("advanced", { ...spec, mesh: { ...spec.mesh, blocks: false } }, onChange);
+    const blocks = screen.getByLabelText("Blocks") as HTMLInputElement;
+    expect(blocks.checked).toBe(false);
+    expect(blocks.closest(".field")?.textContent).toContain("Bodies with no sweep direction get tetrahedra");
+    fireEvent.click(blocks);
+    const mesh = onChange.mock.lastCall?.[0].mesh;
+    expect(mesh.blocks).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(mesh))).not.toHaveProperty("blocks");
   });
 
   it("says that an entered global size sets the largest element instead of fineness", () => {
@@ -512,13 +540,22 @@ describe("the Method group's panels", () => {
     expect(swept.text).toBe("One-to-one along X: can get 20-node hexahedra.");
     expect(sweepLine(swept)).toBe("One-to-one along X: can get 20-node hexahedra.");
     expect(sweepLine({ class: "None", text: "A face in the way." })).toBe("None. A face in the way.");
-    // Revolved bodies sweep too; only blocks wait for their method.
+    // Revolved bodies sweep too, and since M20.8c blocks, while the mesh's Blocks setting is on.
     expect(sweepText({ sweep: { class: "revolve", analysed: true, summary: "revolve about Z", axis: null, reason: null } }).text).toBe(
       "Revolve about Z: can get 20-node hexahedra.",
     );
-    expect(sweepText({ sweep: { class: "blocks", analysed: true, summary: "blocks along Z", axis: null, reason: null } }).text).toBe(
-      "Blocks along Z: this sweep is not available yet, so the body gets tetrahedra.",
+    const blocks = sweepText({ sweep: { class: "blocks", analysed: true, summary: "2 blocks, 1 cut", axis: null, reason: null } });
+    expect(blocks.text).toBe(
+      "2 blocks, 1 cut: can get 20-node hexahedra in blocks, each swept along its own axis, while the mesh's Blocks setting is on.",
     );
+    expect(sweepLine(blocks)).toBe(`Blocks. ${blocks.text}`);
+    expect(
+      sweptWords({
+        kind: "blocks",
+        layers: 3,
+        blocks: { count: 2, cuts: 1, each: [{ axis: [0, 1, 0], layers: 3, sourceQuads: 40 }, { axis: [1, 0, 0], layers: 2, sourceQuads: 40 }] },
+      }),
+    ).toBe("Swept in 2 blocks (1 plane cut), up to 3 layers a block");
     expect(sweptWords({ layers: 10 })).toBe("Swept, 10 layers");
     expect(sweptWords({ kind: "one_to_one", layers: 10 })).toBe("Swept, 10 layers");
     expect(sweptWords({ kind: "revolve", layers: 36, turn: 360 })).toBe("Revolved sweep, a full turn in 36 layers");
