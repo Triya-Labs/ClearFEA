@@ -1036,7 +1036,7 @@ Added on 2026-12-12 at the maintainer's word (ADR-239). The engine's corpus is a
   - Implements: SPEC 3.3 (defeature by picked faces or by size, with a preview; virtual topology: merge faces and collapse short edges, offered from the small-feature list with the deviation stated), 4.5 (the actions that offer them), 13.3 (Geometry / Prepare, cut 2).
   - Exit: the defeature and merge-faces preparation cases of 19.5; each step's preview counts equal its result's; `make e2e` green.
   - Waits for: M20.10c, M20.3d.
-- [ ] M20.8b **Stacked and revolved sweeps.** cut 1. Group A. Physics-critical (`prep/`).
+- [x] M20.8b **Stacked and revolved sweeps.** cut 1. Group A. Physics-critical (`prep/`). Done 2026-12-16 (ADR-289)
   - Changes: `worker/clearfea_worker/prep/`, `verification/cases/`, `packages/spec/samples/` (the stepped shaft on hexahedra, M19.6c).
   - Implements: SPEC 4.10 (stacked sweep; revolved sweep).
   - Exit: the stepped shaft in torsion on a stacked sweep and the thick cylinder on a revolved sweep, through the full path; the stepped shaft example loaded on hexahedra with its checks passing.

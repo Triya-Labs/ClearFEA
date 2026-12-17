@@ -5,6 +5,7 @@ OpenCASCADE writes millimetres. ``with_length_unit`` rewrites only the unit decl
 the same coordinates can be tested as if the file had been drawn in another unit.
 """
 
+import math
 import re
 from pathlib import Path
 
@@ -161,6 +162,50 @@ def _write(path: Path, build: str) -> Path:
             # A 20 mm rod lying on a plate: a line contact, not a bond.
             occ.addBox(0, 0, 0, 100, 100, 10)
             occ.addCylinder(10, 50, 20, 80, 0, 0, 10)
+        elif build == "chamfered_tube":
+            # A tube along z, 20 and 30 mm in radius and 60 mm long, its outer edge at z = 60
+            # chamfered 3 mm at 45 degrees (M20.8b): a solid of revolution whose section stays off
+            # the axis, a revolved sweep, not a one-to-one one.
+            corners = [(20, 0), (30, 0), (30, 57), (27, 60), (20, 60)]
+            points = [occ.addPoint(x, 0, z) for x, z in corners]
+            lines = [occ.addLine(points[i], points[(i + 1) % 5]) for i in range(5)]
+            section = occ.addPlaneSurface([occ.addCurveLoop(lines)])
+            occ.revolve([(2, section)], 0, 0, 0, 0, 0, 1, 2 * math.pi)
+            # A full turn leaves the section outside the solid, a loose face on the seam.
+            occ.remove([(2, section)], recursive=True)
+        elif build == "cup":
+            # A cup 60 x 40 x 30 mm with 1.5 mm walls and floor, open at the top (M20.8b): its
+            # plane faces lie at three levels along z, a stacked sweep, with walls far thinner
+            # than a mesh size of 10 mm.
+            outside = occ.addBox(0, 0, 0, 60, 40, 30)
+            inside = occ.addBox(1.5, 1.5, 1.5, 57, 37, 30)
+            occ.cut([(3, outside)], [(3, inside)])
+        elif build == "bracket_with_holes":
+            # An L bracket with a hole through each leg, across the extrusion (M20.8b): no
+            # direction sweeps it whole, its sweep class is blocks.
+            bracket, _ = occ.fuse(
+                [(3, occ.addBox(0, 0, 0, 100, 10, 50))], [(3, occ.addBox(0, 0, 0, 10, 80, 50))]
+            )
+            holes = [
+                occ.addCylinder(60, -1, 25, 0, 12, 0, 6),
+                occ.addCylinder(-1, 50, 25, 12, 0, 0, 6),
+            ]
+            occ.cut(bracket, [(3, h) for h in holes])
+        elif build == "thin_floor_pocket":
+            # A 100 x 100 x 10 mm plate with an 80 x 80 mm pocket that leaves a 0.5 mm floor
+            # (M20.8b's second read): a stacked body whose thinnest wall is a level across its axis.
+            plate = occ.addBox(0, 0, 0, 100, 100, 10)
+            pocket = occ.addBox(10, 10, 0.5, 80, 80, 20)
+            occ.cut([(3, plate)], [(3, pocket)])
+        elif build == "slanted_rib":
+            # An 80 x 60 x 5 mm plate with a rib 2 mm thick, 40 mm long and 20 mm tall on top,
+            # turned 30 degrees about z (M20.8b's second read): a stacked body whose section the
+            # rule-built quad meshers cannot take, so Gmsh's quad meshers make it.
+            plate = occ.addBox(0, 0, 0, 80, 60, 5)
+            rib = occ.addBox(-1, -20, 5, 2, 40, 20)
+            occ.rotate([(3, rib)], 0, 0, 0, 0, 0, 1, math.radians(30))
+            occ.translate([(3, rib)], 40, 30, 0)
+            occ.fuse([(3, plate)], [(3, rib)])
         else:
             raise ValueError(build)
         occ.synchronize()
@@ -195,6 +240,18 @@ def wall(path: Path) -> Path:
 
 def l_section(path: Path) -> Path:
     return _write(path, "l_section")
+
+
+def chamfered_tube(path: Path) -> Path:
+    return _write(path, "chamfered_tube")
+
+
+def cup(path: Path) -> Path:
+    return _write(path, "cup")
+
+
+def bracket_with_holes(path: Path) -> Path:
+    return _write(path, "bracket_with_holes")
 
 
 def long_bar(path: Path) -> Path:
@@ -267,3 +324,11 @@ def with_length_unit(text: str, unit: str) -> str:
         out = _MM_UNIT.sub(new, text)
         return out.replace("ENDSEC;\nEND-ISO-10303-21;", extra + "ENDSEC;\nEND-ISO-10303-21;")
     raise ValueError(f"unsupported unit {unit!r}")
+
+
+def thin_floor_pocket(path: Path) -> Path:
+    return _write(path, "thin_floor_pocket")
+
+
+def slanted_rib(path: Path) -> Path:
+    return _write(path, "slanted_rib")

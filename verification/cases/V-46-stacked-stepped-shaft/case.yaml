@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-46: a stepped shaft with a square shoulder, held at its wide end and twisted at its narrow
+# end, meshed by a stacked sweep with 20-node hexahedra written as C3D20R (SPEC 19.5, "stepped
+# shaft in torsion on a stacked sweep"; M20.8b). Reference values and tolerances: reference.md.
+id: V-46
+title: Stepped shaft in torsion, stacked sweep
+analysis: linear_static
+features: [stacked sweep, swept hexahedra, fixed support, remote moment, cylindrical result components]
+geometry:
+  unit: mm # declared in the STEP file and confirmed after upload
+# Each face by its bounding box, in the geometry's unit: 40 mm across from z = 0 to 100 mm,
+# 24 mm across from there to z = 220 mm (geometry.py).
+faces:
+  held-end: { min: [-20, -20, 0], max: [20, 20, 0] }
+  big-surface: { min: [-20, -20, 0], max: [20, 20, 100] }
+  shoulder: { min: [-20, -20, 100], max: [20, 20, 100] }
+  small-surface: { min: [-12, -12, 100], max: [12, 12, 220] }
+  small-end: { min: [-12, -12, 220], max: [12, 12, 220] }
+# The mesh's method is automatic (spec.json): the shaft's plane faces lie at three levels along
+# z and every other face is a cylinder along z, so it is swept as a stack, the source meshed
+# once and carried through both lengths with the shoulder's ring as the interface. The harness
+# checks that body 1 got hexahedra.
+mesh:
+  coarse: { value: 4, unit: mm }
+  full: { value: 3, unit: mm }
+  hexahedra: [1]
+# The held end and the twisted end are both where the closed form holds exactly (reference.md):
+# only the shoulder disturbs it, and that disturbance has died out 20 mm (one radius) away in
+# either length. Stresses and the hoop displacement are read in cylindrical components about
+# cs-1, the shaft's axis (a check's x, y and z are r, θ and z).
+checks:
+  - name: The held end carries the torque
+    quantity: moment.z
+    support: held
+    reference: { value: -100, unit: N·m }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Shear stress τθz at the surface of the narrow length
+    quantity: stress.yz
+    components: { system: cs-1, kind: cylindrical }
+    face: small-surface
+    box: { min: [-13, -13, 140], max: [13, 13, 180] }
+    reference: { value: 36.841, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Shear stress τθz at the surface of the wide length
+    quantity: stress.yz
+    components: { system: cs-1, kind: cylindrical }
+    face: big-surface
+    box: { min: [-21, -21, 20], max: [21, 21, 70] }
+    reference: { value: 7.9577, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: von Mises stress at the surface of the narrow length (√3 τ)
+    quantity: vonMises
+    face: small-surface
+    box: { min: [-13, -13, 140], max: [13, 13, 180] }
+    reference: { value: 63.811, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Hoop displacement uθ of the wide length's surface, 40 to 60 mm from the held end
+    quantity: displacement.y
+    components: { system: cs-1, kind: cylindrical }
+    face: big-surface
+    box: { min: [-21, -21, 40], max: [21, 21, 60] }
+    reference: { value: 0.00517251, unit: mm }
+    tolerance: { coarse: 0.01, full: 0.005 }
