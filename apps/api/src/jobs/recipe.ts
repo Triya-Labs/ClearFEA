@@ -9,9 +9,12 @@ import {
   type HealingOptions,
   type PrepRecipe,
   type PrepStep,
+  validateCollapseEdgesStep,
+  validateDefeatureStep,
   validateHealStep,
   validateImprintStep,
   validateLeaveLooseFacesStep,
+  validateMergeFacesStep,
   validatePrepRecipe,
   validateShareTopologyStep,
   validateSplitStep,
@@ -40,7 +43,20 @@ export const RECIPE_KINDS = [
  * The kinds a prepare job applies today, as the adapter's `AVAILABLE` (a worker test holds the two
  * equal). The others are refused as not available yet until the task that brings each one.
  */
-export const AVAILABLE_KINDS: readonly string[] = ["heal", "split", "imprint", "share_topology", "suppress_body", "leave_loose_faces"];
+export const AVAILABLE_KINDS: readonly string[] = [
+  "heal",
+  "split",
+  "imprint",
+  "share_topology",
+  "defeature",
+  "merge_faces",
+  "collapse_edges",
+  "suppress_body",
+  "leave_loose_faces",
+];
+
+/** What a defeature step's size is of, by its feature (the adapter's `FEATURE_SIZE`). */
+const FEATURE_SIZE: Record<string, string> = { holes: "hole's diameter", fillets: "fillet's radius", chamfers: "chamfer's width" };
 
 /** How a kind reads in a message, as the adapter's `WORDS`. */
 const WORDS: Record<(typeof RECIPE_KINDS)[number], string> = {
@@ -84,7 +100,23 @@ const STEP_CHECKS: Record<string, (value: unknown) => { ok: true } | { ok: false
   share_topology: validateShareTopologyStep,
   suppress_body: validateSuppressBodyStep,
   leave_loose_faces: validateLeaveLooseFacesStep,
+  defeature: validateDefeatureStep,
+  merge_faces: validateMergeFacesStep,
+  collapse_edges: validateCollapseEdgesStep,
 };
+
+/** A defeature step names its features one way (ADR-294): by kind and size, or by its faces; as the adapter's `_defeature_fields`. */
+function defeatureProblem(step: PrepStep): string | null {
+  if (step.kind !== "defeature") return null;
+  if (step.feature === "faces") {
+    if (step.faces.length === 0) return "a defeature of faces lists the faces it removes.";
+    if (step.maxSize !== null) return "a defeature of faces removes the faces listed, so its maxSize is null.";
+    if (step.bodies.length > 0) return "a defeature of faces names no bodies; its faces say where it acts.";
+    return null;
+  }
+  if (step.maxSize === null) return `a defeature of ${step.feature} needs maxSize, the largest ${FEATURE_SIZE[step.feature] ?? "size"} it removes, in metres.`;
+  return null;
+}
 
 /** Where in a step a number that is not finite stands (JSON's 1e999 reads as Infinity), or null. */
 function nonFiniteAt(value: unknown, at: string): string | null {
@@ -107,7 +139,8 @@ function nonFiniteAt(value: unknown, at: string): string | null {
  * Reads a recipe or refuses it, naming what is wrong: an unknown field, another version, an
  * unknown kind or field of a step, a kind not available yet, more than MAX_RECIPE_STEPS steps, a
  * heal step that is not first or comes twice, an id used twice, a normal that is no direction, a
- * second step that leaves the loose faces out (ADR-243).
+ * second step that leaves the loose faces out (ADR-243), a defeature whose size and faces do not
+ * fit its feature (ADR-294).
  */
 export function readRecipe(data: unknown): { recipe: PrepRecipe } | { error: string } {
   if (!isObject(data)) return { error: 'A prep recipe is a JSON object with "version" and "steps".' };
@@ -151,6 +184,8 @@ export function readRecipe(data: unknown): { recipe: PrepRecipe } | { error: str
     if ("normal" in step && Math.hypot(...step.normal) === 0) {
       return { error: `${where(index, step.kind)}: the normal must be a direction, not ${JSON.stringify(step.normal)}.` };
     }
+    const defeature = defeatureProblem(step);
+    if (defeature !== null) return { error: `${where(index, step.kind)}: ${defeature}` };
   }
   const heals = recipe.steps.flatMap((step, index) => (step.kind === "heal" ? [index] : []));
   if (heals.length > 0 && (heals.length > 1 || heals[0] !== 0)) {

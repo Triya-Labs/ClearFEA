@@ -4,7 +4,7 @@
 // the job followed until it finishes, the step's before and after counts and what it would take
 // away, and once applied the new preparation with its own check and the way back to the one before.
 
-import type { JobView, PreparationView, PrepareJobResponse, PrepareResult, PrepRecipe, PrepStepOutcome, Topology } from "@clearfea/spec";
+import type { JobView, PreparationView, PrepareJobResponse, PrepareResult, PrepFeature, PrepRecipe, PrepStepOutcome, Topology } from "@clearfea/spec";
 import { useEffect, useRef, useState } from "react";
 import { fetchPreparationTopology, followPrepareJob, listPreparations, makeCurrent, prepare, prepareResultOf } from "../api/preparations";
 import type { ApiResult } from "../api/request";
@@ -173,6 +173,86 @@ export function stepOf(result: PrepareResult): PrepStepOutcome | undefined {
   return result.steps.find((s) => s.status === "failed") ?? result.steps[result.steps.length - 1];
 }
 
+/** A feature a defeature, merge-faces or collapse-edges step found, in words: one, and many. */
+const FEATURE_WORDS: Readonly<Record<PrepFeature["kind"], [string, string]>> = {
+  hole: ["hole", "holes"],
+  fillet: ["fillet", "fillets"],
+  chamfer: ["chamfer", "chamfers"],
+  faces: ["group of faces", "groups of faces"],
+  strip: ["strip face", "strip faces"],
+  edge: ["short edge", "short edges"],
+};
+
+/** What a feature's size is: a hole's diameter, a fillet's radius, and so on. */
+const FEATURE_SIZE: Readonly<Record<PrepFeature["kind"], string>> = {
+  hole: "diameter",
+  fillet: "radius",
+  chamfer: "width",
+  faces: "size",
+  strip: "width",
+  edge: "length",
+};
+
+const featureCount = (n: number, kind: PrepFeature["kind"]) => `${n} ${FEATURE_WORDS[kind][n === 1 ? 0 : 1]}`;
+
+/**
+ * What a defeature, merge-faces or collapse-edges step found (M20.10i, ADR-294): each feature with
+ * its size and whether it went, the ones kept first with the reason; Show marks one in the viewer
+ * where the step's tags are the viewer's.
+ */
+function FeatureList({
+  step,
+  preview,
+  onShow,
+}: {
+  step: PrepStepOutcome & { features: PrepFeature[] };
+  preview: boolean;
+  onShow: ((target: Target) => void) | null;
+}) {
+  const units = useSizeUnits();
+  const total = (step.removedFeatures ?? 0) + (step.keptFeatures ?? 0);
+  const shown = step.features;
+  return (
+    <details className="field" open={shown.length <= 10}>
+      <summary>Each feature found</summary>
+      <table className="check-table" aria-label="Features found">
+        <thead>
+          <tr>
+            <th scope="col">Feature</th>
+            <th scope="col">Size</th>
+            <th scope="col">{preview ? "Would be" : "Was"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((feature, index) => {
+            const target = { bodies: [], faces: feature.faces, edges: feature.edges };
+            const name = `${FEATURE_WORDS[feature.kind][0][0]?.toUpperCase()}${FEATURE_WORDS[feature.kind][0].slice(1)} ${index + 1}`;
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the list is the step's own, in its order
+              <tr key={index} className="check-row" data-feature-status={feature.status}>
+                <th scope="row">
+                  {onShow !== null && showable(target) ? (
+                    <button type="button" className="link-button" onClick={() => onShow(target)}>
+                      {name}
+                    </button>
+                  ) : (
+                    name
+                  )}
+                </th>
+                <td>
+                  {FEATURE_SIZE[feature.kind]} {units.length(feature.size)}
+                </td>
+                <td>{feature.status === "removed" ? "removed" : `kept: ${feature.reason}`}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {total > shown.length && <p className="field-hint">The first {shown.length} of {total} are listed, those kept first.</p>}
+    </details>
+  );
+}
+
 export function StepOutcome({
   result,
   preview,
@@ -225,6 +305,24 @@ export function StepOutcome({
             <dd>{step.interfaces}</dd>
           </>
         )}
+        {step?.removedFeatures !== undefined && step.features !== undefined && step.features.length > 0 && (
+          <>
+            <dt>{preview ? "Would remove" : "Removed"}</dt>
+            <dd>
+              {featureCount(step.removedFeatures, step.features[0]?.kind ?? "faces")}
+              {(step.keptFeatures ?? 0) > 0 && `; ${step.keptFeatures} kept, each with its reason below`}
+            </dd>
+          </>
+        )}
+        {step?.deviation !== undefined && (
+          <>
+            <dt>Deviation</dt>
+            <dd>
+              At most {units.length(step.deviation)}, where {step.kind === "merge_faces" ? "faces were merged" : "edges were collapsed"}: the
+              mesh may leave the CAD shape by this much there. The surfaces themselves do not change.
+            </dd>
+          </>
+        )}
         {volumeChanged && (
           <>
             <dt>Volume</dt>
@@ -234,6 +332,9 @@ export function StepOutcome({
           </>
         )}
       </dl>
+      {step?.features !== undefined && step.features.length > 0 && (
+        <FeatureList step={step as PrepStepOutcome & { features: PrepFeature[] }} preview={preview} onShow={onShow} />
+      )}
       {target !== null && showable(target) && (
         <p className="field-hint">
           {preview ? "Would take away or replace" : "Took away or replaced"}:{" "}

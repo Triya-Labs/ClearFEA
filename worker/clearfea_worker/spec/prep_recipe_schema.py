@@ -144,7 +144,7 @@ type MaxSize = Annotated[float, Field(gt=0.0)]
 
 class DefeatureStep(BaseModel):
     """
-    Remove fillets, chamfers or holes up to maxSize (metres), or the faces listed (feature faces, maxSize null) (SPEC 3.3). bodies: the bodies it looks in, every body when empty.
+    Remove features before meshing through the engine's defeaturing (SPEC 3.3; M20.10i, ADR-294). feature holes, fillets or chamfers: every hole, fillet or chamfer the engine recognises in the bodies listed (every body when bodies is empty) whose size is at most maxSize (metres: a hole's largest diameter, a fillet's radius, a chamfer's width), except one that holds a face listed in faces, which is kept. feature faces: exactly the faces listed, each connected group of them on one body removed as one feature; maxSize null and bodies empty. Each feature is removed on its own and kept only where its body is still one closed, valid solid (and, for a feature the engine recognised, its volume changed by no more than the feature accounts for); one that cannot be removed is left as it is and its reason said.
     """
 
     model_config = ConfigDict(
@@ -161,7 +161,7 @@ class DefeatureStep(BaseModel):
 
 class MergeFacesStep(BaseModel):
     """
-    Virtual topology (SPEC 3.3): each group of faces is one face for meshing, without changing the CAD shape.
+    Virtual topology (SPEC 3.3; M20.10i, ADR-294): every strip face narrower than maxWidth (metres), a face at least four times longer than it is wide, is taken out of the model's topology, and the faces beside it meet at one of its long edges. No surface changes, so the CAD shape stays: the mesh leaves the surfaces by at most the width bridged, at those edges only (the outcome's deviation).
     """
 
     model_config = ConfigDict(
@@ -170,15 +170,12 @@ class MergeFacesStep(BaseModel):
     )
     id: StepId
     kind: Literal["merge_faces"]
-    groups: Annotated[list[Group], Field(min_length=1)]
-
-
-type MaxLength = Annotated[float, Field(gt=0.0)]
+    max_width: Annotated[float, Field(alias="maxWidth", gt=0.0)]
 
 
 class CollapseEdgesStep(BaseModel):
     """
-    Virtual topology (SPEC 3.3): the edges listed, and every edge shorter than maxLength (metres) when it is given, are collapsed for meshing.
+    Virtual topology (SPEC 3.3; M20.10i, ADR-294): every edge shorter than maxLength (metres) is taken out of the model's topology and its two ends become one vertex. No surface changes: the mesh leaves the model by at most the length bridged, at those vertices only (the outcome's deviation).
     """
 
     model_config = ConfigDict(
@@ -187,8 +184,7 @@ class CollapseEdgesStep(BaseModel):
     )
     id: StepId
     kind: Literal["collapse_edges"]
-    edges: list[RecipeTarget]
-    max_length: Annotated[MaxLength | None, Field(alias="maxLength")]
+    max_length: Annotated[float, Field(alias="maxLength", gt=0.0)]
 
 
 class SuppressBodyStep(BaseModel):
@@ -385,26 +381,21 @@ class PrepRemoved(BaseModel):
     edges: list[int]
 
 
-class PrepStepOutcome(BaseModel):
+class PrepFeature(BaseModel):
     """
-    What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change).
+    A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    id: StepId
-    kind: PrepStepKind
-    status: Literal["applied", "failed", "not_reached"]
-    message: str
-    before: PrepCounts | None
-    after: PrepCounts | None
-    removed: PrepRemoved
-    volume_before: Annotated[float | None, Field(alias="volumeBefore")]
-    volume_after: Annotated[float | None, Field(alias="volumeAfter")]
-    interfaces: Annotated[int | None, Field(ge=0)] = None
-    left_out: Annotated[int | None, Field(alias="leftOut", ge=0)] = None
+    kind: Literal["hole", "fillet", "chamfer", "faces", "strip", "edge"]
+    size: Annotated[float, Field(ge=0.0)]
+    faces: list[int]
+    edges: list[int]
+    status: Literal["removed", "kept"]
+    reason: str
 
 
 class FoundBond(BaseModel):
@@ -518,6 +509,35 @@ class PrepareParams(BaseModel):
     """
     For an applied recipe (M20.3d, ADR-228): the geometry's preparations the new one is mapped from, the ones its simulations are set up on when the job is queued. The job reads the topology of the nth as source-n.json and writes its mapping to the new preparation as mapping-n.json. Absent for a preview and in jobs queued before M20.3d, which map nothing.
     """
+
+
+class PrepStepOutcome(BaseModel):
+    """
+    What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: StepId
+    kind: PrepStepKind
+    status: Literal["applied", "failed", "not_reached"]
+    message: str
+    before: PrepCounts | None
+    after: PrepCounts | None
+    removed: PrepRemoved
+    volume_before: Annotated[float | None, Field(alias="volumeBefore")]
+    volume_after: Annotated[float | None, Field(alias="volumeAfter")]
+    interfaces: Annotated[int | None, Field(ge=0)] = None
+    left_out: Annotated[int | None, Field(alias="leftOut", ge=0)] = None
+    features: Annotated[list[PrepFeature] | None, Field(max_length=200)] = None
+    """
+    At most 200 of them, those kept first.
+    """
+    removed_features: Annotated[int | None, Field(alias="removedFeatures", ge=0)] = None
+    kept_features: Annotated[int | None, Field(alias="keptFeatures", ge=0)] = None
+    deviation: Annotated[float | None, Field(ge=0.0)] = None
 
 
 class PrepareResult(BaseModel):

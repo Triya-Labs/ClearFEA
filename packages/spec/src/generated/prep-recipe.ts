@@ -155,7 +155,7 @@ export interface ShareTopologyStep {
   groups: [[RecipeTarget, RecipeTarget, ...RecipeTarget[]], ...[RecipeTarget, RecipeTarget, ...RecipeTarget[]][]];
 }
 /**
- * Remove fillets, chamfers or holes up to maxSize (metres), or the faces listed (feature faces, maxSize null) (SPEC 3.3). bodies: the bodies it looks in, every body when empty.
+ * Remove features before meshing through the engine's defeaturing (SPEC 3.3; M20.10i, ADR-294). feature holes, fillets or chamfers: every hole, fillet or chamfer the engine recognises in the bodies listed (every body when bodies is empty) whose size is at most maxSize (metres: a hole's largest diameter, a fillet's radius, a chamfer's width), except one that holds a face listed in faces, which is kept. feature faces: exactly the faces listed, each connected group of them on one body removed as one feature; maxSize null and bodies empty. Each feature is removed on its own and kept only where its body is still one closed, valid solid (and, for a feature the engine recognised, its volume changed by no more than the feature accounts for); one that cannot be removed is left as it is and its reason said.
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "DefeatureStep".
@@ -169,7 +169,7 @@ export interface DefeatureStep {
   faces: RecipeTarget[];
 }
 /**
- * Virtual topology (SPEC 3.3): each group of faces is one face for meshing, without changing the CAD shape.
+ * Virtual topology (SPEC 3.3; M20.10i, ADR-294): every strip face narrower than maxWidth (metres), a face at least four times longer than it is wide, is taken out of the model's topology, and the faces beside it meet at one of its long edges. No surface changes, so the CAD shape stays: the mesh leaves the surfaces by at most the width bridged, at those edges only (the outcome's deviation).
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "MergeFacesStep".
@@ -177,13 +177,10 @@ export interface DefeatureStep {
 export interface MergeFacesStep {
   id: StepId;
   kind: "merge_faces";
-  /**
-   * @minItems 1
-   */
-  groups: [[RecipeTarget, RecipeTarget, ...RecipeTarget[]], ...[RecipeTarget, RecipeTarget, ...RecipeTarget[]][]];
+  maxWidth: number;
 }
 /**
- * Virtual topology (SPEC 3.3): the edges listed, and every edge shorter than maxLength (metres) when it is given, are collapsed for meshing.
+ * Virtual topology (SPEC 3.3; M20.10i, ADR-294): every edge shorter than maxLength (metres) is taken out of the model's topology and its two ends become one vertex. No surface changes: the mesh leaves the model by at most the length bridged, at those vertices only (the outcome's deviation).
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "CollapseEdgesStep".
@@ -191,8 +188,7 @@ export interface MergeFacesStep {
 export interface CollapseEdgesStep {
   id: StepId;
   kind: "collapse_edges";
-  edges: RecipeTarget[];
-  maxLength: number | null;
+  maxLength: number;
 }
 /**
  * Suppress bodies (SPEC 3.3): they leave the preparation's model, so no mesh, bond or run holds them; the step itself records them.
@@ -354,7 +350,7 @@ export interface PrepRemoved {
   edges: number[];
 }
 /**
- * What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change).
+ * What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres.
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepStepOutcome".
@@ -371,6 +367,29 @@ export interface PrepStepOutcome {
   volumeAfter: number | null;
   interfaces?: number;
   leftOut?: number;
+  /**
+   * At most 200 of them, those kept first.
+   *
+   * @maxItems 200
+   */
+  features?: PrepFeature[];
+  removedFeatures?: number;
+  keptFeatures?: number;
+  deviation?: number;
+}
+/**
+ * A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepFeature".
+ */
+export interface PrepFeature {
+  kind: "hole" | "fillet" | "chamfer" | "faces" | "strip" | "edge";
+  size: number;
+  faces: number[];
+  edges: number[];
+  status: "removed" | "kept";
+  reason: string;
 }
 /**
  * Result summary of a prepare job: the model the recipe makes (its counts, size and box; the display mesh's triangles when it was stored, not in a preview) and each step's outcome. A preview's counts are the counts of the preparation the same recipe makes.
@@ -516,6 +535,7 @@ export const validateMappingSummary = validator<MappingSummary>(schema, "Mapping
 export const validatePrepCounts = validator<PrepCounts>(schema, "PrepCounts");
 export const validatePrepRemoved = validator<PrepRemoved>(schema, "PrepRemoved");
 export const validatePrepStepOutcome = validator<PrepStepOutcome>(schema, "PrepStepOutcome");
+export const validatePrepFeature = validator<PrepFeature>(schema, "PrepFeature");
 export const validatePrepareResult = validator<PrepareResult>(schema, "PrepareResult");
 export const validateFoundBond = validator<FoundBond>(schema, "FoundBond");
 export const validatePrepareRequest = validator<PrepareRequest>(schema, "PrepareRequest");

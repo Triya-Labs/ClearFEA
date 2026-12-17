@@ -48,6 +48,7 @@ from ..spec.geometry_schema import (
     HealingOptions,
     ImportImprint,
     Kernel,
+    StepChanges,
     Topology,
     TopologyNamedSelection,
     UnitReading,
@@ -73,6 +74,7 @@ _LEFT_OUT_WHEN_NONE = (
     "namedSelections",
     "imprint",
     "leftFor",
+    "changes",
 )
 
 
@@ -435,6 +437,11 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 {"tolerance": bond_tolerance(topo.size), **imprint}
             )
         topo.bonds = detect_bonds(gmsh, topo.faces, ordered, topo.bond_tolerance)
+        # What a preparation's defeature steps changed (M20.10i): the matcher between
+        # preparations follows it.
+        changes = (prepared or {}).get("changes")
+        if changes:
+            topo.changes = [StepChanges.model_validate(c) for c in changes]
     finally:
         gmsh.finalize()
 
