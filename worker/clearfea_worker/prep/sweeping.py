@@ -103,6 +103,17 @@ KINDS = ("one_to_one", "stacked", "revolve")
 #: engine's own checks before this one (nodes off their faces, a face or edge not covered, an
 #: inverted element).
 VOLUME_TOLERANCE = VOLUME_LIMIT
+#: The engine's reasons a one-to-one body keeps tetrahedra where a face of it is divided along
+#: a line no sweep from one end face to the other makes (M20.54, ADR-300): its ends differ, a
+#: wall is split, a wall carries an edge across or inside it. The import's imprint (M20.26,
+#: ADR-253) gives a body those where another body meets it over a part of a face.
+DIVIDED = ("ends_differ", "wall_split", "wall_imprint")
+#: Two faces of a body that meet at an edge are one surface divided when their normals there are
+#: parallel to this (the engine's own reading of a plane divided by a contact,
+#: ``hex_sweep.Owners.dividing_contact``) ...
+COPLANAR = 1.0 - 1e-9
+#: ... and their principal curvatures there the same to this fraction.
+SAME_CURVATURE = 1e-6
 #: Points of the face's own parameters, per direction, sampled for its inscribed width.
 THICKNESS_SAMPLES = 41
 #: Points per boundary edge for the same.
@@ -443,6 +454,78 @@ def picked_ends(
     return turn, None
 
 
+def divided_bodies(bodies: Iterable[int]) -> set[int]:
+    """The bodies with a face that goes on across one of its edges, on the same surface, in
+    another face of the same body: a face divided along a line, which is what the import's
+    imprint leaves where another body meets this one over a part of a face (M20.26), and a file's
+    own split of a face. Two faces go on into each other where, at the middle of the edge they
+    share, their normals are parallel (`COPLANAR`) and their principal curvatures the same
+    (`SAME_CURVATURE`): a plane divided, or a cylinder, a cone or a sphere, but not a fillet
+    running into a plane. Each is given its section along an axis on whose ends every line of it
+    lies (`from_section`). Needs the Gmsh model."""
+    import gmsh
+
+    out: set[int] = set()
+    for body in bodies:
+        faces = {
+            abs(int(t))
+            for _, t in gmsh.model.getBoundary(
+                [(3, int(body))], combined=False, oriented=False, recursive=False
+            )
+        }
+        if any(_goes_on(gmsh, f, faces) for f in sorted(faces)):
+            out.add(int(body))
+    return out
+
+
+def _goes_on(gmsh: Any, face: int, faces: set[int]) -> bool:
+    """Whether ``face`` goes on, across one of its edges, in another of ``faces`` on its surface."""
+    for _, e in gmsh.model.getBoundary(
+        [(2, face)], combined=False, oriented=False, recursive=False
+    ):
+        edge = abs(int(e))
+        beside = {int(g) for g in gmsh.model.getAdjacencies(1, edge)[0]} & faces
+        for other in sorted(beside - {face}):
+            if other > face and _one_surface(gmsh, face, other, edge):
+                return True
+    return False
+
+
+def _one_surface(gmsh: Any, a: int, b: int, edge: int) -> bool:
+    """Whether faces ``a`` and ``b`` meet at ``edge`` as one surface: at the middle of the edge
+    their normals are parallel and their principal curvatures the same."""
+    try:
+        lo, hi = gmsh.model.getParametrizationBounds(1, edge)
+        point = gmsh.model.getValue(1, edge, [0.5 * (float(lo[0]) + float(hi[0]))])
+        rows = []
+        for face in (a, b):
+            uv = gmsh.model.getParametrization(2, face, list(point))
+            normal = np.asarray(gmsh.model.getNormal(face, uv), dtype=float)[:3]
+            k1, k2, _, _ = gmsh.model.getPrincipalCurvatures(face, uv)
+            rows.append((normal, sorted((abs(float(k1[0])), abs(float(k2[0]))))))
+    except Exception:  # an edge or face Gmsh cannot evaluate: not taken as divided
+        return False
+    (na, ka), (nb, kb) = rows
+    size = float(np.linalg.norm(na)) * float(np.linalg.norm(nb))
+    if size <= 0 or abs(float(na @ nb)) < COPLANAR * size:
+        return False
+    return all(
+        abs(x - y) <= SAME_CURVATURE * max(abs(x), abs(y), 1e-300)
+        for x, y in zip(ka, kb, strict=True)
+    )
+
+
+def section_ends(tables: list[tuple[np.ndarray, np.ndarray]]) -> tuple[list[int], list[int]]:
+    """The faces of a body at the first and at the last station of its section (pure):
+    ``tables`` is a stacked candidate's classification table (``hex_stacked.Candidate.tables``),
+    whose third holds, for each face of the section and each station, the dimension and tag of
+    the body's entity it lies on there."""
+    dims, tags = tables[2]
+    first = sorted({int(t) for d, t in zip(dims[:, 0], tags[:, 0], strict=True) if d == 2})
+    last = sorted({int(t) for d, t in zip(dims[:, -1], tags[:, -1], strict=True) if d == 2})
+    return first, last
+
+
 def _inside(points: np.ndarray, loops: list[np.ndarray]) -> np.ndarray:
     """Which of the points (N, 2) lie inside the closed polygons ``loops`` by the even-odd rule:
     inside the outer loop and in no hole (pure)."""
@@ -570,9 +653,59 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
     # (M20.8c); bodies that share faces are kept to tetrahedra before the engine runs (M20.6b).
     hex_sweep._touching_groups = lambda *args, **kwargs: []
 
+    # A body with a plane face divided along a line (the import's imprint, M20.26) is analysed
+    # also as the engine analyses a block beside its neighbours: along an axis on whose ends every
+    # vertex of it lies, with the plane section that holds every line of both ends (M20.54).
+    from mesh0_mesher.worker import hex_stacked, sweep_report
+
+    analysed = sweep_report.GmshModelJob
+
+    class WithSections(analysed):  # type: ignore[misc, valid-type]
+        def __init__(
+            self, rows: dict[str, Any], *args: Any, block_for: Any = None, **kwargs: Any
+        ) -> None:
+            bodies = [int(b["tag"]) for b in rows.get("bodies") or []]
+            more = sorted(set(block_for or []) | divided_bodies(bodies))
+            super().__init__(rows, *args, block_for=more or None, **kwargs)
+
+    sweep_report.GmshModelJob = WithSections
+    # Where no axis has every vertex of such a body at a cap level (another body meets it over a
+    # part of a side face), the block's section is given levels that hold no cap face at those
+    # vertices (`levelled`), in the process that analyses the model: the OCP child is forked
+    # after this, and calls the module's own name.
+    analyse_brep = sweep_report.analyse_brep
+
+    def analysed_levelled(*args: Any, **kwargs: Any) -> Any:
+        from clearfea_worker.prep import levelled
+
+        levelled.patch()
+        return analyse_brep(*args, **kwargs)
+
+    sweep_report.analyse_brep = analysed_levelled
+    #: The one-to-one bodies swept from their section (M20.54): each with its class.
+    sectioned: dict[int, str] = {}
+
+    def from_section(body: int, entry: dict[str, Any], diag: float) -> Any:
+        """The body as a stacked candidate swept through the levels of its section, with its two
+        ends, or None where it has no such section or the section does not sweep."""
+        block = entry.get("block")
+        if not block or block.get("class") not in KINDS:
+            return None
+        try:
+            cand = hex_stacked.Candidate(
+                body,
+                {"class": block["class"], "axis": block["axis"], "section": block["section"]},
+                diag,
+            )
+        except hex_sweep.Refused:
+            return None
+        source, target = section_ends(cand.tables)
+        cand.entry = {**cand.entry, "source_faces": source, "target_faces": target}
+        return cand
+
     topology = hex_sweep.topology
 
-    def turned(body: int, entry: dict[str, Any], *args: Any, **kwargs: Any) -> Any:
+    def turned(body: int, entry: dict[str, Any], diag: float, *args: Any, **kwargs: Any) -> Any:
         picked = ends.get(int(body))
         if picked is not None:
             src, tgt = list(entry["source_faces"]), list(entry["target_faces"])
@@ -582,14 +715,46 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
                 raise hex_sweep.Refused("not_analysed")
             if turn:
                 entry = {**entry, "source_faces": tgt, "target_faces": src}
-        return topology(body, entry, *args, **kwargs)
+        try:
+            return topology(body, entry, diag, *args, **kwargs)
+        except hex_sweep.Refused as refused:
+            # A face divided where another body meets this one (the import's imprint): swept
+            # from the section along the axis on whose ends the dividing lines lie, where one
+            # is, as the engine sweeps a block beside its neighbours (M20.54, ADR-300).
+            cand = from_section(body, entry, diag) if refused.code in DIVIDED else None
+            if cand is None or picked is not None:
+                raise
+            sectioned[int(body)] = str(entry.get("class") or "one_to_one")
+            return cand
 
     hex_sweep.topology = turned
 
     decide = hex_sweep.decide
 
     def decided(entries: dict[int, dict[str, Any]], *args: Any, **kwargs: Any) -> Any:
+        # A stacked body with a vertex between its cap levels along every axis (another body
+        # meets it over a part of a side face) is swept through its levelled section: the
+        # section through its cap levels alone holds no line of that vertex (M20.54).
+        levelled = {
+            int(b): e
+            for b, e in entries.items()
+            if e.get("class") == "stacked"
+            and ((e.get("block") or {}).get("section") or {}).get("levelled")
+        }
+        entries = {
+            b: (
+                {**e, "axis": e["block"]["axis"], "section": e["block"]["section"]}
+                if int(b) in levelled
+                else e
+            )
+            for b, e in entries.items()
+        }
         plan, cands = decide(entries, *args, **kwargs)
+        for cand in cands:
+            body = getattr(cand, "body", None)
+            if body is not None and int(body) in levelled and hasattr(cand, "tables"):
+                source, target = section_ends(cand.tables)
+                cand.entry = {**cand.entry, "source_faces": source, "target_faces": target}
         kept.plan = plan
         for body, row in list(plan.rows.items()):
             if body in refused_ends:
@@ -651,8 +816,6 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
 
     # A stacked or revolved body's section (M20.8b): each face no coarser than the width of the
     # solid it belongs to over the elements through the thickness.
-    from mesh0_mesher.worker import hex_stacked
-
     sizes_for = hex_stacked.sizes_for
     #: Each body whose section the widths held: the faces held, each with the width it was held to.
     capped: dict[int, dict[int, float]] = {}
@@ -746,6 +909,11 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             # to. Where that makes the sweep more than a part may have, or many times the
             # tetrahedra the job would make (refined across the walls as its sizing set asks),
             # the body keeps tetrahedra, and the engine's own note on it goes.
+            if body in sectioned:
+                # A one-to-one body swept from its section is recorded as one-to-one still; its
+                # section was held to its walls as a stacked one's is, so it keeps tetrahedra
+                # where that makes its sweep too large, as a stacked one does (M20.54).
+                sw.report["class"] = sectioned[body]
             if body in capped:
                 width = min(min(capped[body].values()), thinnest_level.get(body, math.inf))
                 why = thin_walls(sw, body, width, cells, (hmax, hmin), cap)
