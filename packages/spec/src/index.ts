@@ -283,8 +283,10 @@ export {
 } from "./runWarnings";
 export {
   isNoScale,
+  keepAsTyped,
   type KeptValue,
   keptAcrossScale,
+  keptKeyOf,
   keptText,
   keptWarning,
   recipeScale,
