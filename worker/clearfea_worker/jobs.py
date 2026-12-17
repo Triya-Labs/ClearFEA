@@ -501,6 +501,8 @@ def mesh_controls(params: Any) -> dict[str, Any]:
                 for m in params.body_methods or []
             ),
             through_thickness=params.through_thickness or DEFAULT_THROUGH_THICKNESS,
+            # Blocks (M20.8c, ADR-309): on unless the setup turns it off.
+            blocks=params.blocks is not False,
         ),
         # Automatic repair (M20.9b); a mesh asked for without it, as before M20.9b, has none.
         "repair": OFF

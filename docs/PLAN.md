@@ -1062,7 +1062,7 @@ Added on 2026-12-12 at the maintainer's word (ADR-239). The engine's corpus is a
   - Implements: SPEC 4.10 (stacked sweep; revolved sweep).
   - Exit: the stepped shaft in torsion on a stacked sweep and the thick cylinder on a revolved sweep, through the full path; the stepped shaft example loaded on hexahedra with its checks passing.
   - Waits for: M20.8a.
-- [ ] M20.8c **Blocks.** cut 1, the first to slip. Group A and the interface lane. Physics-critical (`prep/`).
+- [x] M20.8c **Blocks.** cut 1, the first to slip. Group A and the interface lane. Physics-critical (`prep/`). Done 2026-12-17 (ADR-309)
   - Changes: `worker/clearfea_worker/prep/`, `packages/spec/schemas/simulation.schema.json` (bottleneck: the shared schemas), `apps/web/src/commands/` (Mesh / Method: Blocks), `verification/cases/`.
   - Implements: SPEC 4.10 (blocks: at most 3 cuts in a row and 16 blocks, under a time budget; the model is not cut), 4.2 (Blocks).
   - Exit: the blocks case of 19.5: an L-bracket meshed through blocks, every element face used twice or on a CAD face, results within the tet10 model's own convergence band.

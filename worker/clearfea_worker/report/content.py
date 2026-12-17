@@ -1743,6 +1743,12 @@ def _sweep_kind_words(sweep: MeshBodySweep) -> str:
         return f"Revolved sweep, {turn:.4g} degrees in {sweep.layers} layers {ends}"
     if kind == "stacked":
         return f"Stacked sweep, {sweep.layers} layers {ends}"
+    if kind == "blocks" and sweep.blocks is not None:
+        cuts = sweep.blocks.cuts
+        return (
+            f"Swept in {sweep.blocks.count} blocks ({cuts} plane cut{'' if cuts == 1 else 's'}), "
+            f"up to {sweep.layers} layers a block"
+        )
     return f"Swept, {sweep.layers} layers {ends}"
 
 

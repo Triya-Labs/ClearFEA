@@ -66,7 +66,7 @@ def test_picked_ends_belong_to_a_sweep_of_one_body() -> None:
         )
     )
     assert methods.ends() == {1: (4, None)}
-    assert methods.config() == {"throughThickness": 2, "ends": {"1": [4, None]}}
+    assert methods.config() == {"throughThickness": 2, "ends": {"1": [4, None]}, "blocks": True}
 
 
 def test_only_the_bodies_kept_to_tetrahedra_are_named_to_the_engine() -> None:
@@ -98,6 +98,154 @@ def test_never_fewer_layers_than_elements_through_the_thickness() -> None:
     assert sweeping.thickness_size(0.01, 0.012, 2) == pytest.approx(0.006)
     assert sweeping.thickness_size(0.004, 0.012, 2) == 0.004
     assert sweeping.thickness_size(0.004, 0.0, 2) == 0.004
+
+
+def test_each_interval_of_a_block_gets_the_elements_through_the_thickness() -> None:
+    # A block from 0 to 10 along its axis, divided by the lattice at 4 (another block's line),
+    # then from 10 to 60: one layer from 0 to 4 and one from 4 to 10 already make two.
+    spans = [(0.0, 4.0, 1), (4.0, 10.0, 1), (10.0, 60.0, 5)]
+    assert sweeping.spans_at_least(spans, [0.0, 10.0, 60.0], 1e-9, 2) == spans
+    # Three asked: each span of the thin interval gets its share by length, rounded up.
+    assert sweeping.spans_at_least(spans, [0.0, 10.0, 60.0], 1e-9, 3) == [
+        (0.0, 4.0, 2),
+        (4.0, 10.0, 2),
+        (10.0, 60.0, 5),
+    ]
+    # A thin block of one span: one layer becomes two.
+    assert sweeping.spans_at_least([(0.0, 8.0, 1)], [0.0, 8.0], 1e-9, 2) == [(0.0, 8.0, 2)]
+
+
+def test_a_hole_in_a_block_gets_rings_as_deep_as_its_elements_round_it_allow() -> None:
+    # A hole of radius 5 in a square of half side 15, its border cut in 9 elements a side (the
+    # lattice's lines, far finer than a mesh size of 10, which fits one ring).
+    side = np.linspace(-15.0, 15.0, 10)[:-1]
+    around = (
+        [(x, -15.0) for x in side]
+        + [(15.0, y) for y in side]
+        + [(-x, 15.0) for x in side]
+        + [(-15.0, -y) for y in side]
+    )
+    rings = sweeping.hole_rings(1, 5.0, (0.0, 0.0), around)
+    angles = np.arctan2([p[1] for p in around], [p[0] for p in around])
+
+    def deepest(n: int) -> float:
+        out = 0.0
+        for k, p in enumerate(around):
+            gap = min(
+                abs((angles[(k + d) % len(around)] - angles[k] + np.pi) % (2 * np.pi) - np.pi)
+                for d in (-1, 1)
+            )
+            out = max(out, (np.hypot(*p) - 5.0) / n / (5.0 * gap))
+        return out
+
+    # Deep enough, and not deeper than it needs: the elements on the circle are longest at the
+    # middle of a side, shortest towards a corner, where the rings are deepest.
+    assert rings > 1
+    assert deepest(rings) <= sweeping.RING_ASPECT
+    assert deepest(rings - 1) > sweeping.RING_ASPECT
+    # The engine's own count stands where it is more; nothing for a point or an empty border.
+    assert sweeping.hole_rings(50, 5.0, (0.0, 0.0), around) == 50
+    assert sweeping.hole_rings(2, 0.0, (0.0, 0.0), around) == 2
+    assert sweeping.hole_rings(2, 5.0, (0.0, 0.0), []) == 2
+
+
+def test_a_block_s_layers_are_held_to_its_section_s_shortest_edge() -> None:
+    # A section whose shortest edge is 0.4 (beside a hole): a block 9 thick in two layers would
+    # have layers 4.5 high, over 11 times that edge; a one-to-one sweep holds its layers to 8.
+    square = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 0.4], [0.0, 0.4]])
+    assert sweeping.shortest_edge(square, np.array([[0, 1, 2, 3]])) == pytest.approx(0.4)
+    assert sweeping.shortest_edge(square, np.zeros((0, 4), dtype=np.int64)) == 0.0
+    spans = [(0.0, 9.0, 2)]
+    assert sweeping.spans_for_shortest(spans, 0.4, 4.5, 8.0, 4) == [(0.0, 9.0, 3)]
+    # As far as four times the layers, as for a one-to-one sweep (hex_sweep.layer_count).
+    assert sweeping.spans_for_shortest(spans, 0.01, 4.5, 8.0, 4) == [(0.0, 9.0, 8)]
+    # Four times the span's own count at the element size, not the lattice's: a count this rule
+    # raised in an earlier round of the lattice is not raised four times again.
+    assert sweeping.spans_for_shortest([(0.0, 9.0, 8)], 0.01, 4.5, 8.0, 4) == [(0.0, 9.0, 8)]
+    # Never fewer than the lattice gave, and nothing without a section.
+    assert sweeping.spans_for_shortest([(0.0, 1.0, 5)], 0.4, 4.5, 8.0, 4) == [(0.0, 1.0, 5)]
+    assert sweeping.spans_for_shortest(spans, 0.0, 4.5, 8.0, 4) == spans
+
+
+def test_long_hexahedra_are_counted_by_the_gate_s_aspect_ratio() -> None:
+    long = CUBE * [11.0, 1.0, 1.0]
+    nodes = np.vstack([hex20(CUBE), hex20(long), hex20(CUBE * [9.9, 1.0, 1.0])])
+    hexes = np.arange(60).reshape(3, 20)
+    assert sweeping.long_hexahedra(nodes, hexes, 10.0) == 1
+    assert sweeping.long_hexahedra(nodes, hexes[:0], 10.0) == 0
+
+
+def _l_bracket(path: Path, holes: list[tuple[str, float, float, float]]) -> Path:
+    """An L of 9 mm plate 47 mm wide (a base 90 mm along x, an upright 110 mm up z), with round
+    holes through the base ("base", x, y, radius) or the upright ("upright", y, z, radius)."""
+    import gmsh
+
+    gmsh.initialize(readConfigFiles=False, interruptible=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+        gmsh.model.add(path.stem)
+        occ = gmsh.model.occ
+        body, _ = occ.fuse(
+            [(3, occ.addBox(0, 0, 0, 90, 47, 9))], [(3, occ.addBox(0, 0, 0, 9, 47, 110))]
+        )
+        tools = [
+            occ.addCylinder(a, b, -1, 0, 0, 11, r)
+            if leg == "base"
+            else occ.addCylinder(-1, a, b, 11, 0, 0, r)
+            for leg, a, b, r in holes
+        ]
+        occ.cut(body, [(3, t) for t in tools])
+        occ.synchronize()
+        gmsh.write(str(path))
+    finally:
+        gmsh.finalize()
+    return path
+
+
+def _defaults(model: tuple[Path, Topology], out: Path) -> Any:
+    step, topology = model
+    return meshing.mesh_preparation(
+        step,
+        topology,
+        out,
+        scaling=topology.scaling,
+        size=None,
+        sizing=Sizing(),
+        unit="mm",
+        order=2,
+        methods=Methods(automatic=True),
+    )
+
+
+def test_an_l_bracket_with_holes_off_its_lattice_lines_is_meshed_in_blocks_with_none_warned(
+    tmp_path: Path,
+) -> None:
+    # Second read of M20.8c: holes off the middle of their legs put lines into the lattice that
+    # make the elements round them 0.3 mm across under layers 4.5 mm high (aspect ratio 14, 6
+    # elements warned where the body's tetrahedra have none), until a block's layers are held to
+    # its section's shortest edge as every other sweep's are.
+    step = _l_bracket(
+        tmp_path / "offset.step", [("base", 61.3, 17.9, 4.2), ("upright", 31.7, 77.1, 3.3)]
+    )
+    (body,) = rows_of(_defaults(_imported(step, tmp_path), tmp_path / "mesh")).values()
+    assert body.element == "C3D20" and body.sweep is not None and body.sweep.kind == "blocks"
+    assert body.warned_elements == 0
+
+
+def test_a_pin_hole_s_lines_through_the_other_block_keep_the_body_on_tetrahedra(
+    tmp_path: Path,
+) -> None:
+    # A 0.5 mm pin hole: its lines run through the upright's block as a strip 0.5 mm wide with
+    # elements 4.7 mm long (aspect ratio 19; at the head of PR 349, 536 of 1,668 hexahedra
+    # warned, 104 over 30, where the tetrahedra have one).
+    step = _l_bracket(
+        tmp_path / "pin.step", [("base", 55.0, 23.5, 0.25), ("upright", 23.5, 70.0, 4.0)]
+    )
+    made = _defaults(_imported(step, tmp_path), tmp_path / "mesh")
+    (body,) = rows_of(made).values()
+    assert body.element == "C3D10" and body.reason is not None
+    assert body.reason.code == "blocks_aspect" and "more than 10 times" in body.reason.text
 
 
 def hex20(corners: np.ndarray) -> np.ndarray:
@@ -149,7 +297,7 @@ def test_each_body_s_row_says_what_it_got() -> None:
     rows = {
         1: {"tag": 1, "method": "sweep", "sweep": sweep},
         2: {"tag": 2, "method": "tet", "reason": {"code": "chosen", "text": "-"}},
-        3: {"tag": 3, "method": "tet", "reason": sweeping.reason("not_available", cls="blocks")},
+        3: {"tag": 3, "method": "tet", "reason": sweeping.reason("blocks_off")},
     }
     entries = sweeping.body_rows(mesh, rows)
     assert entries == [
@@ -159,7 +307,17 @@ def test_each_body_s_row_says_what_it_got() -> None:
     ]
     line = sweeping.summary_line(entries)
     assert line is not None
-    assert "body 1 (stacked, 20, 5 layers)" in line and "blocks" in line
+    assert "body 1 (stacked, 20, 5 layers)" in line and "Blocks is off" in line
+    # A body meshed in blocks names its blocks and cuts (M20.8c).
+    blocks = {
+        "tag": 1,
+        "element": "C3D20",
+        "elements": 160,
+        "sweep": {"layers": 3, "kind": "blocks", "blocks": {"count": 2, "cuts": 1, "each": []}},
+    }
+    assert "body 1 (in blocks, 160, 2 blocks, 1 cut, up to 3 layers)" in (
+        sweeping.summary_line([blocks]) or ""
+    )
     # A sweep recorded without its kind was one-to-one (M20.8a).
     plain = {"tag": 1, "element": "C3D20", "elements": 20, "sweep": {"layers": 5}}
     assert "body 1 (one-to-one, 20, 5 layers)" in (sweeping.summary_line([plain]) or "")
@@ -301,6 +459,88 @@ def test_a_swept_body_bonded_to_a_tetrahedral_one(
     # The other body was never asked: no reason, nothing chosen.
     assert rows[2].element == "C3D10" and rows[2].reason is None and rows[2].sweep is None
     assert output.result.quality.gate.verdict == "pass"
+
+
+def test_warned_sweeps_are_the_automatic_method_s_and_tetrahedra_kept_only_where_clean() -> None:
+    methods = Methods(automatic=True, bodies=(BodyChoice((3,), "swept"),))
+    rows = [
+        {"tag": 1, "element": "C3D20", "elements": 400, "warnedElements": 6},
+        {"tag": 2, "element": "C3D20", "elements": 200, "warnedElements": 0},
+        {"tag": 3, "element": "C3D20", "elements": 100, "warnedElements": 9},
+        {"tag": 4, "element": "C3D10", "elements": 900, "warnedElements": 4},
+    ]
+    # Body 3's own swept method keeps its hexahedra; body 4 has none.
+    assert sweeping.warned_sweeps(methods, rows) == [1]
+    tets = [{"tag": 1, "element": "C3D10", "elements": 3000, "warnedElements": 0}]
+    kept = sweeping.cleaner(rows, tets, [1])
+    assert kept == {1: sweeping.reason("warned_sweep", warned=6, elements=400)}
+    assert "6 of its 400 hexahedra were warned" in kept[1]["text"]
+    # Tetrahedra with an element warned too: the hexahedra stay.
+    assert sweeping.cleaner(rows, [{**tets[0], "warnedElements": 1}], [1]) == {}
+    # The switch is the maintainer's: hexahedra are kept until he says otherwise (ADR-309).
+    assert sweeping.AUTOMATIC_KEEPS == "hexahedra"
+
+
+def test_the_cleaner_choice_meshes_again_and_keeps_tetrahedra_only_where_they_are_clean(
+    blocks: tuple[Path, Topology], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    step, topology = blocks
+    swept = mesh(blocks, tmp_path / "swept", Methods(automatic=True)).result
+    tets = mesh(blocks, tmp_path / "tets", Methods()).result
+    # Body 1 swept has 3 warned, its tetrahedra none; body 2 swept has 2, its tetrahedra 5.
+    warned = {("C3D20", 1): 3, ("C3D20", 2): 2, ("C3D10", 1): 0, ("C3D10", 2): 5}
+    calls: list[tuple[int, ...]] = []
+
+    def made(
+        model: Path, reference: Topology, job_dir: Path, out_dir: Path, job: Any, *rest: Any
+    ) -> Any:
+        asked = job["methods"].asked((1, 2))
+        on_tets = tuple(t for t in (1, 2) if asked[t] == "tetrahedra")
+        calls.append(on_tets)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("mesh.bin", "display.bin", "quality.bin"):
+            (out_dir / name).write_text(repr(on_tets))
+        bodies = []
+        for t in (1, 2):
+            row = next(b for b in (tets if t in on_tets else swept).quality.bodies if b.tag == t)
+            chosen = True if t in on_tets else None
+            bodies.append(
+                row.model_copy(
+                    update={"warned_elements": warned[(row.element, t)], "chosen": chosen}
+                )
+            )
+        return swept.model_copy(
+            update={"quality": swept.quality.model_copy(update={"bodies": bodies})}
+        )
+
+    monkeypatch.setattr(meshing, "_made", made)
+    out = tmp_path / "out"
+
+    def run() -> Any:
+        calls.clear()
+        return meshing.mesh_preparation(
+            step,
+            topology,
+            out,
+            scaling=topology.scaling,
+            size=10 * MM,
+            unit="mm",
+            order=2,
+            methods=Methods(automatic=True),
+        )
+
+    # As built: the sweep is kept, warned, and the job is meshed once.
+    assert rows_of(run())[1].element == "C3D20" and calls == [()]
+    monkeypatch.setattr(sweeping, "AUTOMATIC_KEEPS", "cleaner")
+    rows = rows_of(made_out := run())
+    # Once as asked, once with both warned sweeps on tetrahedra, once with body 1 alone, whose
+    # tetrahedra are clean; body 2's are worse, so it keeps its hexahedra.
+    assert calls == [(), (1, 2), (1,)]
+    assert rows[1].element == "C3D10" and rows[1].chosen is None
+    assert rows[1].reason is not None and rows[1].reason.code == "warned_sweep"
+    assert rows[2].element == "C3D20" and rows[2].reason is None
+    assert made_out.mesh_path.read_text() == "(1,)"
+    assert not (tmp_path / "out" / "engine-tetrahedra").exists()
 
 
 def test_the_same_sweep_gives_the_same_mesh(blocks: tuple[Path, Topology], tmp_path: Path) -> None:
@@ -713,12 +953,100 @@ def test_a_section_with_fewer_quads_across_than_asked_is_swept_and_says_so(tmp_p
     assert body.sweep.kind == "stacked"
 
 
-def test_a_blocks_body_keeps_tetrahedra_until_its_method_is_built(tmp_path: Path) -> None:
-    bracket = _imported(bracket_with_holes(tmp_path / "bracket.step"), tmp_path)
-    (body,) = rows_of(mesh(bracket, tmp_path / "out", Methods(automatic=True))).values()
+@pytest.mark.parametrize("part", ["H03_l_bracket_holes_both_legs", "H04_t_bracket"])
+def test_the_elements_beside_the_holes_of_a_bracket_in_blocks_are_not_thin(
+    part: str, tmp_path: Path
+) -> None:
+    # Corpus H03 and H04 at a new simulation's defaults: the holes' cells take the lattice's
+    # lines, and with the engine's single ring their elements were ten times as deep as long round
+    # the hole (aspect ratio 10.2, warned on 4 and 8 hexahedra) where tetrahedra came out clean.
+    step, topology = _imported(CORPUS / "H" / f"{part}.step", tmp_path)
+    made = meshing.mesh_preparation(
+        step,
+        topology,
+        tmp_path / "mesh",
+        scaling=topology.scaling,
+        size=None,
+        sizing=Sizing(),
+        unit="mm",
+        order=2,
+        methods=Methods(automatic=True),
+    )
+    (body,) = rows_of(made).values()
+    assert body.element == "C3D20" and body.sweep is not None and body.sweep.kind == "blocks"
+    quality = made.result.quality
+    assert quality.gate.verdict == "pass", [r for r in quality.gate.rules if r.count]
+    assert body.warned_elements == 0
+
+
+@pytest.fixture(scope="module")
+def bracket(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Topology]:
+    root = tmp_path_factory.mktemp("sweep-bracket")
+    return _imported(bracket_with_holes(root / "bracket.step"), root)
+
+
+def test_a_body_with_no_sweep_direction_is_meshed_in_blocks_the_same_each_time(
+    bracket: tuple[Path, Topology], tmp_path: Path
+) -> None:
+    # An L bracket with a hole through each leg, across the extrusion: no direction sweeps it
+    # whole, one cut at its inner corner leaves two blocks that each sweep (M20.8c, ADR-309).
+    (entry,) = bracket[1].bodies
+    assert entry.sweep is not None and entry.sweep.class_ == "blocks"
+    made = [mesh(bracket, tmp_path / f"run-{k}", Methods(automatic=True)) for k in (1, 2)]
+    (body,) = rows_of(made[0]).values()
+    assert body.element == "C3D20" and body.reason is None and body.sweep is not None
+    sweep = body.sweep
+    assert sweep.kind == "blocks" and sweep.blocks is not None
+    assert (sweep.blocks.count, sweep.blocks.cuts) == (2, 1)
+    assert (sweep.source_faces, sweep.target_faces) == ([], [])
+    # Each leg is 10 mm thick and swept through it at a 10 mm size: two layers all the same.
+    assert [b.layers for b in sweep.blocks.each] == [2, 2]
+    assert sweep.layers == 2
+    assert sweep.source_quads == sum(b.source_quads for b in sweep.blocks.each)
+    assert sorted(tuple(abs(x) for x in b.axis) for b in sweep.blocks.each) == [
+        (0.0, 1.0, 0.0),
+        (1.0, 0.0, 0.0),
+    ]
+    assert abs(sweep.volume_error) <= 1e-4  # plane faces and round holes, far inside the limit
+    volume = read_volume_mesh(made[0].mesh_path)
+    assert volume.element_type(1) is C3D20
+    # One conformal mesh: every hexahedron face is used twice, or once on a face of the body.
+    hexes = np.asarray(volume.elements, dtype=np.int64).reshape(-1, 20)
+    local = np.asarray(C3D20.faces)
+    keys, counts = np.unique(
+        np.sort(hexes[:, local].reshape(-1, 4), axis=1), axis=0, return_counts=True
+    )
+    on_cad = {
+        tuple(sorted(int(n) for n in hexes[e, local[f]]))
+        for entries in volume.faces.values()
+        for e, f in entries
+    }
+    assert counts.max() == 2
+    assert {tuple(int(n) for n in k) for k in keys[counts == 1]} == on_cad
+    assert made[0].result.quality.gate.verdict == "pass"
+    assert made[0].mesh_path.read_bytes() == made[1].mesh_path.read_bytes()
+    assert made[0].result == made[1].result
+    reported = mesh_result_json(made[0].result)["quality"]["bodies"][0]["sweep"]
+    assert reported["kind"] == "blocks" and reported["blocks"]["count"] == 2
+    assert None not in reported.values()
+
+
+def test_blocks_off_keeps_the_body_on_tetrahedra_and_says_why(
+    bracket: tuple[Path, Topology], tmp_path: Path
+) -> None:
+    off = mesh(bracket, tmp_path / "off", Methods(automatic=True, blocks=False))
+    (body,) = rows_of(off).values()
     assert body.element == "C3D10" and body.reason is not None
-    assert body.reason.code == "not_available"
-    assert "blocks" in body.reason.text and "not available yet" in body.reason.text
+    assert body.reason.code == "blocks_off" and "Blocks is off" in body.reason.text
+
+
+def test_a_body_meshed_in_blocks_has_no_end_face_to_pick(
+    bracket: tuple[Path, Topology], tmp_path: Path
+) -> None:
+    picked = Methods(bodies=(BodyChoice((1,), "swept", source=3),))
+    (body,) = rows_of(mesh(bracket, tmp_path / "picked", picked)).values()
+    assert body.element == "C3D10" and body.reason is not None
+    assert body.reason.code == "blocks_ends" and "face 3" in body.reason.text
 
 
 def test_the_mesh_job_s_parameters_become_the_method_set() -> None:
@@ -734,6 +1062,7 @@ def test_the_mesh_job_s_parameters_become_the_method_set() -> None:
 
     assert controls() is None
     assert controls(method="automatic") == Methods(automatic=True)
+    assert controls(method="automatic", blocks=False) == Methods(automatic=True, blocks=False)
     assert controls(
         bodyMethods=[
             {"tags": [2], "method": "swept", "source": 7},
