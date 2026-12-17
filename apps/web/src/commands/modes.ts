@@ -142,6 +142,7 @@ export function meshAdvancedChanges(mesh: MeshSettings): string[] {
   if (mesh.throughThickness != null && mesh.throughThickness !== DEFAULT_THROUGH_THICKNESS) {
     out.push(`Elements through the thickness: ${mesh.throughThickness}.`);
   }
+  if (mesh.blocks === false) out.push("Blocks: off.");
   if (mesh.integration === "full") out.push("Integration of hexahedra: full (C3D20).");
   return out;
 }

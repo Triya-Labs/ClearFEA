@@ -81,14 +81,14 @@ describe("the hourglass Warning of a line load", () => {
     expect(hourglassWarnings(spec(loads), TOPOLOGY, null, label)).toEqual([]);
   });
 
-  it("stops nothing: in Messages it is a warning that opens the mesh", () => {
+  it("in Messages is a Warning that opens the mesh", () => {
     const [w] = hourglassWarnings(spec([line("q1", "Top", [7])]), TOPOLOGY, quality("C3D20", "C3D10"), label);
     const messages = messagesOf({
       blockers: [],
       statuses: new Map(),
       jobs: [],
       objectOf: () => "Mesh 1",
-      meshWarnings: w === undefined ? [] : [{ id: "m1:hourglass:q1:1", text: w.text, item: "mesh" }],
+      checks: w === undefined ? [] : [{ id: "m1:hourglass:q1:1", text: w.text, item: "mesh" }],
     });
     expect(messages.map((m) => [m.severity, m.text, m.target])).toEqual([["warning", w?.text, { kind: "item", item: "mesh" }]]);
   });

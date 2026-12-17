@@ -52,6 +52,8 @@ export interface MeshSizingSet {
   method?: "automatic";
   bodyMethods?: BodyMethodParams[];
   throughThickness?: number;
+  /** Blocks off (M20.8c, ADR-309): present only when off, so a mesh with blocks is asked for as before. */
+  blocks?: false;
   /** Automatic repair (M20.9b): present unless repair is off, as meshRepairSet writes it. */
   repair?: MeshRepairParams;
 }
@@ -135,11 +137,14 @@ export function meshRepairSet(mesh: MeshSettings): Pick<MeshSizingSet, "repair">
 /**
  * The method set a mesh made with these settings uses (SPEC 4.1, 4.2, 4.10; M20.8a): automatic
  * when the mesh's method is, each complete per-body method (bodies picked; tags sorted; a source
- * or target only when picked), and the elements through the thickness, filled with its default,
- * whenever a body may be swept. Nothing when every body gets tetrahedra, so such a mesh is asked
- * for, compared and hashed exactly as before M20.8a.
+ * or target only when picked), the elements through the thickness, filled with its default,
+ * whenever a body may be swept, and Blocks only when it is off (M20.8c, ADR-309). Nothing when
+ * every body gets tetrahedra, so such a mesh is asked for, compared and hashed exactly as before
+ * M20.8a.
  */
-export function meshMethodSet(mesh: MeshSettings): Pick<MeshSizingSet, "method" | "bodyMethods" | "throughThickness"> {
+export function meshMethodSet(
+  mesh: MeshSettings,
+): Pick<MeshSizingSet, "method" | "bodyMethods" | "throughThickness" | "blocks"> {
   const automatic = mesh.method === "automatic";
   const bodyMethods = (mesh.bodyMethods ?? []).flatMap((item): BodyMethodParams[] =>
     item.tags.length === 0
@@ -158,6 +163,7 @@ export function meshMethodSet(mesh: MeshSettings): Pick<MeshSizingSet, "method" 
     ...(automatic ? { method: "automatic" as const } : {}),
     ...(bodyMethods.length > 0 ? { bodyMethods } : {}),
     throughThickness: mesh.throughThickness ?? DEFAULT_THROUGH_THICKNESS,
+    ...(mesh.blocks === false ? { blocks: false as const } : {}),
   };
 }
 

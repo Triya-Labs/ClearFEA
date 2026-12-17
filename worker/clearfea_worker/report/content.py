@@ -147,6 +147,10 @@ class ReportDocument:
 #: How many distinct solver warnings the report lists; the rest are counted.
 MAX_WARNINGS = 50
 
+#: The most modes a modal run solves: the schema's maximum of SimulationSpec.modes, MAX_MODES of
+#: packages/spec/src/estimator.ts (the rigid-mode words' fixture holds the two equal).
+MOST_MODES = 100
+
 NOT_ENTERED = "(not entered)"
 VARIES_WITH_TEMPERATURE = "Varies with temperature (table below)"
 
@@ -1161,6 +1165,8 @@ class _Builder:
                 ),
                 Paragraph(
                     "Bodies that no support holds have rigid-body modes at or near zero frequency."
+                    if r.rigid_modes is None
+                    else rigid_modes_words(r.rigid_modes.expected, r.rigid_modes.found)
                 ),
             ]
         rows: list[list[str]] = []
@@ -1461,15 +1467,25 @@ class _Builder:
         return out
 
     def warnings(self) -> list[Block]:
-        ours = self.hourglass()
-        blocks: list[Block] = (
-            [
+        # The Warnings before the run that its user acknowledged when it started, in the words
+        # the run recorded (SPEC 1.4, 10.5; M21.8, ADR-310), then the deck's own that are not
+        # among them.
+        acknowledged = list(self.run.acknowledged_warnings or [])
+        ours = [w for w in self.hourglass() if w not in acknowledged]
+        blocks: list[Block] = []
+        if acknowledged:
+            blocks += [
+                Paragraph(
+                    "The run's user acknowledged these Warnings before it started "
+                    f"({len(acknowledged)}):"
+                ),
+                *[Paragraph(line, "note") for line in acknowledged],
+            ]
+        if ours:
+            blocks += [
                 Paragraph(f"ClearFEA warns of this run's setup ({len(ours)}):"),
                 *[Paragraph(line, "note") for line in ours],
             ]
-            if ours
-            else []
-        )
         if self.log is None:
             return [
                 *blocks,
@@ -1562,6 +1578,57 @@ REPAIR_OPERATORS = {
     "patch_remesh": "Re-mesh the patch, surface held",
     "finer_remesh": "Re-mesh with a finer local size",
 }
+
+
+def rigid_modes_words(expected: int, found: int | None) -> str:
+    """What a modal run's rigid-body modes say (SPEC 2.2.2, 11.1; M21.8, ADR-310): the count the
+    supports leave free against the modes found at or near zero, in the words the Run panel shows
+    (packages/spec/src/runWarnings.ts, ``rigidModesWords``). Numbers only."""
+
+    def modes(n: int) -> str:
+        return "1 mode" if n == 1 else f"{n} modes"
+
+    free = (
+        "the supports leave no motion free"
+        if expected == 0
+        else f"the supports leave {expected} free"
+    )
+    if found is None:
+        # A run solves at most MOST_MODES modes: where the supports leave that many free, no
+        # more can be asked for.
+        ask = (
+            "Ask for more modes to compare them."
+            if expected < MOST_MODES
+            else f"A run solves at most {MOST_MODES} modes, so they cannot be compared."
+        )
+        return (
+            f"Rigid-body modes: {free}, and no more modes than that were solved, so no elastic "
+            f"mode above them shows where they end. {ask}"
+        )
+    if found == expected:
+        if expected == 0:
+            return "Rigid-body modes: none found, and the supports leave no motion free."
+        return (
+            f"Rigid-body modes: {modes(found)} found at or near zero, the {expected} the "
+            "supports leave free."
+        )
+    if found > expected:
+        return (
+            f"Rigid-body modes: {modes(found)} found at or near zero (each under a thousandth of "
+            f"the next mode's frequency), where {free}. A part of the model moves without "
+            f"deforming in {modes(found - expected)} more than the supports explain: look for a "
+            "body no support or bond holds, bodies joined only along a line or at a point, or an "
+            "elastic support too soft to hold it."
+        )
+    lowest = (
+        "the lowest mode is not under a tenth of mode 2's frequency"
+        if expected == 1
+        else f"the lowest {expected} are not all under a tenth of mode {expected + 1}'s frequency"
+    )
+    return (
+        f"Rigid-body modes: {modes(found)} found at or near zero, where {free}, but {lowest}. "
+        "Compare the lowest mode shapes with the supports and bonds."
+    )
 
 
 def repair_summary(repair: MeshRepairRecord) -> str:
@@ -1676,6 +1743,12 @@ def _sweep_kind_words(sweep: MeshBodySweep) -> str:
         return f"Revolved sweep, {turn:.4g} degrees in {sweep.layers} layers {ends}"
     if kind == "stacked":
         return f"Stacked sweep, {sweep.layers} layers {ends}"
+    if kind == "blocks" and sweep.blocks is not None:
+        cuts = sweep.blocks.cuts
+        return (
+            f"Swept in {sweep.blocks.count} blocks ({cuts} plane cut{'' if cuts == 1 else 's'}), "
+            f"up to {sweep.layers} layers a block"
+        )
     return f"Swept, {sweep.layers} layers {ends}"
 
 

@@ -906,11 +906,31 @@ describe("the method set (M20.8a, ADR-234)", () => {
       method: "tetrahedra",
       bodyMethods: [{ id: "m", name: "Block", tags: [1], method: "tetrahedra" }],
       throughThickness: 3,
+      blocks: false,
     });
     const mesh = await meshOf(await requestMesh(id));
     expect(await column(mesh.id)).toBeNull();
     const job = await claim();
-    for (const key of ["method", "bodyMethods", "throughThickness"]) expect(job.params).not.toHaveProperty(key);
+    for (const key of ["method", "bodyMethods", "throughThickness", "blocks"]) expect(job.params).not.toHaveProperty(key);
+  });
+
+  it("asks for Blocks off in the job and stores it with the mesh, which is another mesh than one with Blocks on (M20.8c)", async () => {
+    const id = await simulation({ value: 4, unit: "mm" }, { method: "automatic", blocks: false });
+    const response = await requestMesh(id);
+    expect(response.status).toBe(201);
+    const mesh = await meshOf(response);
+    const set = { method: "automatic", throughThickness: 2, blocks: false };
+    expect(mesh).toMatchObject(set);
+    expect(JSON.parse((await column(mesh.id)) ?? "null")).toEqual(set);
+    expect((await runMesh()).params).toMatchObject(set);
+    // Blocks on is left out of the set, the job and the record, as before M20.8c, and is another mesh.
+    await saveMesh(id, { size: { value: 4, unit: "mm" }, method: "automatic", blocks: true });
+    const on = await requestMesh(id);
+    expect(on.status).toBe(201);
+    const other = await meshOf(on);
+    expect(other.id).not.toBe(mesh.id);
+    expect(other).not.toHaveProperty("blocks");
+    expect(JSON.parse((await column(other.id)) ?? "null")).toEqual({ method: "automatic", throughThickness: 2 });
   });
 
   it("refuses a picked face that is not one of the body's", async () => {

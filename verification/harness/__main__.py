@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from clearfea_worker.meshing.volume import read_volume_mesh
 from clearfea_worker.units import from_si
 
 from .binfiles import Surface, read_fields, read_mesh_positions, read_surface
@@ -269,6 +270,44 @@ def swept_row(expected: list[int], mesh: dict[str, Any]) -> Row:
     )
 
 
+def conformity_row(data: bytes) -> Row:
+    """The row that holds a block case's mesh to SPEC 19.5's conformity (M20.8c): every face of
+    every element is used by two elements, or lies on a face of the CAD model, so that blocks
+    that meet share their nodes and no face hangs inside a body. ``data``: the run's mesh.bin."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "mesh.bin"
+        path.write_bytes(data)
+        mesh = read_volume_mesh(path)
+    seen: dict[tuple[int, ...], int] = {}
+    corners: dict[tuple[int, int], tuple[int, ...]] = {}
+    start = 0
+    for tag, (first, count) in sorted(mesh.bodies.items(), key=lambda item: item[1][0]):
+        kind = mesh.element_type(tag)
+        for e in range(first, first + count):
+            nodes = mesh.elements[start : start + kind.nodes]
+            start += kind.nodes
+            for f, local in enumerate(kind.faces):
+                key = tuple(sorted(nodes[k] for k in local))
+                corners[(e, f)] = key
+                seen[key] = seen.get(key, 0) + 1
+    on_cad = {corners[pair] for entries in mesh.faces.values() for pair in entries}
+    twice = sum(1 for n in seen.values() if n == 2)
+    more = sum(1 for n in seen.values() if n > 2)
+    loose = sum(1 for key, n in seen.items() if n == 1 and key not in on_cad)
+    once = sum(1 for key, n in seen.items() if n == 1 and key in on_cad)
+    computed = f"{twice:,} used twice, {once:,} on CAD faces"
+    if loose or more:
+        computed += f"; {loose:,} once inside the body, {more:,} more than twice"
+    return Row(
+        "Element faces used twice or on a CAD face",
+        f"all {len(seen):,}",
+        computed,
+        "",
+        "exact",
+        loose == 0 and more == 0,
+    )
+
+
 def run_request(mesh: dict[str, Any]) -> dict[str, Any]:
     """The body of a run on ``mesh``: a mesh whose quality gate warns (M20.9a, SPEC 4.11) is run
     with its warnings acknowledged, as a user who has read them would; the API asks for that, and
@@ -277,6 +316,39 @@ def run_request(mesh: dict[str, Any]) -> dict[str, Any]:
     fails with the API's words."""
     gate = (mesh.get("quality") or {}).get("gate") or {}
     return {"acknowledgeMeshWarnings": True} if gate.get("verdict") == "warn" else {}
+
+
+def warnings_of(error: ApiError) -> list[dict[str, str]]:
+    """The Warnings before a run that the API listed when it held the run for them (M21.8,
+    ADR-310): a 409 whose answer has ``warnings``, each with its id and words; none otherwise."""
+    if error.status != 409 or not error.body:
+        return []
+    try:
+        answer = json.loads(error.body)
+    except ValueError:
+        return []
+    listed = answer.get("warnings") if isinstance(answer, dict) else None
+    return [w for w in listed or [] if isinstance(w, dict) and isinstance(w.get("id"), str)]
+
+
+def start_run(api: Client, simulation_id: str, mesh: dict[str, Any]) -> dict[str, Any]:
+    """Starts a run of the simulation on ``mesh`` and gives the API's run. A setup with Warnings
+    before its run (SPEC 1.4 and 10.5, M21.8, ADR-310: a value outside its usual range, a mesh's
+    Warning) is held until they are acknowledged. The cases are set up as their references give
+    them, some on purpose outside those ranges (V-07's soft material, V-29's 1000 g), so the
+    harness acknowledges the Warnings the API listed, once, as a user who has read them would, and
+    the run records their words. Any other refusal fails the case with the API's words."""
+    path = f"/api/simulations/{simulation_id}/runs"
+    body = run_request(mesh)
+    try:
+        return api.json("POST", path, body)["run"]
+    except ApiError as error:
+        warnings = warnings_of(error)
+        if not warnings:
+            raise
+    return api.json("POST", path, {**body, "acknowledgeWarnings": [w["id"] for w in warnings]})[
+        "run"
+    ]
 
 
 #: A prepare job's states before it ends.
@@ -401,12 +473,14 @@ def run_case(
     if case.mesh.get("hexahedra"):
         outcome.rows.append(swept_row(case.mesh["hexahedra"], mesh))
 
-    run = api.json("POST", f"/api/simulations/{sid}/runs", run_request(mesh))["run"]
+    run = start_run(api, sid, mesh)
     run = api.wait(f"/api/runs/{run['id']}", "run", {"solving"}, timeout)
     outcome.software = run["software"]
     if run["status"] != "succeeded":
         raise CaseError(f"The run failed: {run['problem']}")
     rid = run["id"]
+    if case.mesh.get("conformal"):
+        outcome.rows.append(conformity_row(api.bytes(f"/api/runs/{rid}/mesh")))
     surface = read_surface(api.bytes(f"/api/runs/{rid}/surface"))
     fields = read_fields(api.bytes(f"/api/runs/{rid}/fields"), len(surface.positions))
     log = api.bytes(f"/api/runs/{rid}/files/solver.log").decode("utf-8", "replace")

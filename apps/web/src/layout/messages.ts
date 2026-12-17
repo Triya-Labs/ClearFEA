@@ -76,7 +76,7 @@ export function messagesOf({
   statuses,
   jobs,
   objectOf,
-  meshWarnings = [],
+  checks = [],
   runWarnings = [],
   geometryNotes = [],
   meshNotes = [],
@@ -89,8 +89,11 @@ export function messagesOf({
   jobs: readonly ProjectJob[];
   /** A tree node's name. */
   objectOf: (item: string) => string;
-  /** Warnings about the mesh the next run would use, which stop nothing; each names the tree node it concerns (M20.29). */
-  meshWarnings?: readonly { id: string; text: string; item: string }[];
+  /**
+   * The Warnings and notes before the next run, each naming the tree node it concerns (M20.29;
+   * M21.8, ADR-310): a Warning unless it says it is a note.
+   */
+  checks?: readonly { id: string; text: string; item: string; severity?: "warning" | "info" }[];
   /** Warnings the last run reported about the setup, each with the tree node it concerns (M20.13b). */
   runWarnings?: readonly { id: string; text: string; item: string }[];
   /** Notes of the geometry check, which stop nothing; each names the panel that says more (M20.38). */
@@ -98,7 +101,7 @@ export function messagesOf({
   /** Notes about the mesh runs use, which stop nothing, with what they name (SPEC 4.5's second and fourth rows, M20.9d). */
   meshNotes?: readonly MeshNote[];
 }): Message[] {
-  const checks = blockers.flatMap((blocker): Message[] => {
+  const fromBlockers = blockers.flatMap((blocker): Message[] => {
     if (blocker.item === null) return [];
     return [
       {
@@ -137,10 +140,10 @@ export function messagesOf({
         return [];
     }
   });
-  const fromMesh = meshWarnings.map(
+  const fromChecks = checks.map(
     (w): Message => ({
-      id: `mesh:${w.id}`,
-      severity: "warning",
+      id: `pre-run:${w.id}`,
+      severity: w.severity ?? "warning",
       text: w.text,
       source: PRE_RUN_CHECK,
       target: { kind: "item", item: w.item },
@@ -179,7 +182,7 @@ export function messagesOf({
     }),
   );
   const order = (m: Message) => SEVERITIES.indexOf(m.severity);
-  return [...fromJobs, ...checks, ...fromMesh, ...fromRun, ...fromGeometry, ...fromMeshNotes].sort((a, b) => order(a) - order(b));
+  return [...fromJobs, ...fromBlockers, ...fromChecks, ...fromRun, ...fromGeometry, ...fromMeshNotes].sort((a, b) => order(a) - order(b));
 }
 
 /**

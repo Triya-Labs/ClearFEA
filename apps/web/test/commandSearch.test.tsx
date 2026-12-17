@@ -111,7 +111,7 @@ describe("searching the registry", () => {
     expect(ids("iges")).toEqual(["geometry.iges"]);
     expect(greyedTag(iges)).toBe("planned");
     expect(iges.planned).toBe("Phase 1");
-    expect(greyedTag(command("mesh.blocks"))).toBe("not available yet");
+    expect(greyedTag(command("supports.symmetry"))).toBe("not available yet");
     expect(greyedTag(command("mesh.generate"))).toBeNull();
     // Every planned entry is found by the word "planned".
     const planned = COMMANDS.filter((entry) => entry.planned !== null).map((entry) => entry.id);
@@ -214,7 +214,7 @@ describe("choosing a command", () => {
       start: null,
       reason: "IGES is planned: Phase 1.",
     });
-    expect(choiceOf(command("mesh.blocks"), "results", workbench(), null).reason).toBe("Blocks is not available yet.");
+    expect(choiceOf(command("supports.symmetry"), "results", workbench(), null).reason).toBe("Symmetry is not available yet.");
   });
 
   it("starts every built command of every workspace that its context offers, as its ribbon button does", () => {
