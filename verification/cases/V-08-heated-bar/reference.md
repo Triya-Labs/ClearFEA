@@ -61,4 +61,4 @@ The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's st
 | Mechanical strain across the width is nu alpha dT; reference 175.5 µε | 175.5 µε (0.00 %) | 175.5 µε (0.00 %) |
 | Other rows of the case | pass | pass |
 
-Versions: clearfea 0.0.0+8b4d692-dirty, deckFormat 6, calculix 2.21, gmsh 4.15.2, occt 7.8.1
+Versions: clearfea 0.0.0+60398b6, deckFormat 6, calculix 2.21, gmsh 4.15.2, occt 7.8.1

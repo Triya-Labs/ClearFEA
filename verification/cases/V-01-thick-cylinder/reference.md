@@ -73,4 +73,4 @@ The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's st
 | Equivalent strain at the bore is von Mises over 3G; reference 139.48 µε | 137.86 µε (-1.16 %) | 138.93 µε (-0.40 %) |
 | Other rows of the case | pass | pass |
 
-Versions: clearfea 0.0.0+8b4d692-dirty, deckFormat 6, calculix 2.21, gmsh 4.15.2, occt 7.8.1
+Versions: clearfea 0.0.0+60398b6, deckFormat 6, calculix 2.21, gmsh 4.15.2, occt 7.8.1
