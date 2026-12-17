@@ -1749,6 +1749,11 @@ function Workbench({
       const found = preparations.find((p) => p.id === id);
       return found === undefined ? otherwise : preparationName(found);
     };
+    // What the preparation's scale steps multiply the model by (ADR-306), 1 for one not listed.
+    const scaleOf = (id: string) => {
+      const found = preparations.find((p) => p.id === id);
+      return found === undefined ? 1 : scaledBy(found);
+    };
     // The step that made the report's preparation, while its report is the first read after it.
     const step = applied !== null && applied.preparationId === reviewSummary.toPreparationId ? applied : null;
     const before = step?.before ?? null;
@@ -1789,6 +1794,7 @@ function Workbench({
         summary={reviewSummary}
         fromName={nameOf(reviewSummary.fromPreparationId, "the preparation it is set up on")}
         toName={nameOf(reviewSummary.toPreparationId, "the new preparation")}
+        scale={scaleOf(reviewSummary.toPreparationId) / scaleOf(reviewSummary.fromPreparationId)}
         onHighlight={(target: Highlight) => {
           setSelection(new Set(target.faces));
           setEdgeSelection(new Set(target.edges));

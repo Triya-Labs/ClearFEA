@@ -365,6 +365,11 @@ def _scaled(item: Entity, factor: float, power: int) -> Entity:
     )
 
 
+def _scale_of(changes: Sequence[Mapping[str, Any]]) -> float:
+    """The factor the scale records of ``changes`` multiply every length by, 1 for none."""
+    return math.prod(float(step["factor"]) for step in changes if "factor" in step)
+
+
 def follow_changes(
     old: Mapping[int, Entity],
     kind: str,
@@ -565,12 +570,25 @@ def map_preparations(
 ) -> dict[str, Any]:
     """The mapping from preparation ``old`` to ``new`` (PreparationMapping), both topology.json:
     bodies first, then faces on the bodies' images, then edges on the faces' images."""
-    diagonal = max(float(old.get("size") or 0.0), float(new.get("size") or 0.0)) or 1.0
-    before, after = entities(old), entities(new)
-    as_stored = {kind: dict(before[kind]) for kind in KINDS}
     # What defeature steps changed, followed first (M20.10i), and what scale steps scaled (M20.14):
     # back through the old preparation's, forward through the new one's.
     back, forward = old.get("changes") or [], new.get("changes") or []
+    # Entities are compared where the new preparation has them, so the old preparation's size is
+    # taken there too, through the scale records: a model scaled by 0.001 is compared at a
+    # thousandth of its old size, not at a tolerance a thousand times its own (second read of
+    # M20.14: a face cut after a scale down was left unmatched).
+    ratio = _scale_of(forward) / _scale_of(back)
+    diagonal = max(float(old.get("size") or 0.0) * ratio, float(new.get("size") or 0.0)) or 1.0
+    before, after = entities(old), entities(new)
+    # An entity as the old preparation holds it, for the second look below, put where the new
+    # preparation's scale has it: unscaled, a model scaled down is a speck at the origin whose
+    # faces add nothing to an area, and were taken for pieces of a face they never were.
+    as_stored = {
+        kind: {t: _scaled(e, ratio, SIZE_POWER[kind]) for t, e in before[kind].items()}
+        if ratio != 1.0
+        else dict(before[kind])
+        for kind in KINDS
+    }
     gone: dict[str, frozenset[int]] = {kind: frozenset() for kind in KINDS}
     if back or forward:
         for kind in KINDS:

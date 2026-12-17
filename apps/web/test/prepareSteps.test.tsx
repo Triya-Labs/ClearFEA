@@ -5,7 +5,7 @@
 // queued, each panel's preview and apply through M20.3c's routes, the plane the viewer is given,
 // and a suppressed body's row with the suppressed mark, which no mesh or run holds.
 
-import { emptySimulationSpec, type PreparationView, type BoundingBox, type PrepRecipe, type RecipeTarget, type Topology, type TopologyBody, type TopologyFace } from "@clearfea/spec";
+import { emptySimulationSpec, type PreparationView, type SimulationSpec, type BoundingBox, type PrepRecipe, type RecipeTarget, type Topology, type TopologyBody, type TopologyFace } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModeContext } from "../src/commands/modes";
@@ -38,6 +38,7 @@ import {
   type SuppressedBody,
   suppressProblem,
   suppressStep,
+  typedLengths,
   unitFactor,
 } from "../src/geometry/prepSteps";
 import { ImprintPanel, LeaveLooseFacesPanel, ScalePanel, SplitPanel, SuppressedBodyPanel, SuppressPanel } from "../src/geometry/StepPanels";
@@ -249,6 +250,45 @@ describe("Scale (SPEC 3.3 Transform: scale; 3.1's Scale from the units line; M20
     expect(scaleProblem(1 / SCALE_LIMIT, t)).toBeNull();
     expect(scaleStep(2, t)).toEqual({ kind: "scale", factor: 2 });
     expect(scaleStep(1, t)).toBeNull();
+  });
+
+  it("names what a setup gives in lengths, which a scale leaves with the numbers typed (second read)", () => {
+    const empty = emptySimulationSpec("g1", topology());
+    expect(typedLengths({ ...empty, mesh: { ...empty.mesh, size: null } })).toEqual([]);
+    const q = (value: number) => ({ value, unit: "mm" });
+    const point = { x: q(0), y: q(0), z: q(100) };
+    const spec = {
+      ...empty,
+      supports: [
+        { id: "fixed-1", type: "fixed", name: "Clamp", faces: [1] },
+        { id: "displacement-1", type: "displacement", name: "Pulled end", faces: [2], x: q(0.1), y: null, z: null },
+      ],
+      loads: [
+        { id: "force-1", type: "force", name: "Push", faces: [3], x: null, y: null, z: { value: -10, unit: "N" } },
+        { id: "remote-1", type: "remote", name: "Arm", faces: [4], point, force: point, moment: point },
+        { id: "water", type: "hydrostatic", name: "Water", faces: [5], fluidDensity: { value: 1000, unit: "kg/m³" }, gravity: point, freeSurface: point },
+        { id: "spin", type: "centrifugal", name: "Spin", angularVelocity: { value: 100, unit: "rad/s" }, axisPoint: point, axisDirection: [0, 0, 1] },
+        { id: "formula-1", type: "pressure_formula", name: "Depth", faces: [6], formula: { text: "1000*9.81*(0.4-z)", unit: "Pa" } },
+      ],
+      coordinateSystems: [{ id: "cs-1", type: "cartesian", name: "Hub", origin: point, xDirection: [1, 0, 0], xyDirection: [0, 1, 0] }],
+      mesh: {
+        ...empty.mesh,
+        size: q(5),
+        local: [{ id: "local-1", name: "Fillet", scope: "faces", tags: [1], size: q(1) }],
+        regions: [{ id: "region-1", name: "Hot spot", shape: "sphere", centre: point, radius: q(5), size: q(1) }],
+      },
+    } as unknown as SimulationSpec;
+    expect(typedLengths(spec)).toEqual([
+      "Pulled end: its displacements",
+      "Arm: its point",
+      "Water: its free surface",
+      "Spin: the point on its axis",
+      "Depth: its formula in x, y and z",
+      "Hub: its origin",
+      "Mesh 1: its element size",
+      "Fillet: its size",
+      "Hot spot: its place and size",
+    ]);
   });
 
   it("finds the factor from the unit the file was drawn in, from the units table, every pair within the limits", () => {

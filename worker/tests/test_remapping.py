@@ -453,6 +453,63 @@ def test_a_scale_after_a_defeature_is_followed_in_order() -> None:
     assert faces[3]["status"] == "unmatched"
 
 
+def scaled_topology(topology: dict[str, Any], factor: float, step: str) -> dict[str, Any]:
+    """A topology.json as a scale step by ``factor`` about the origin leaves it, with its record."""
+    power = {"bodies": 3, "faces": 2, "edges": 1}
+    measure = {"bodies": "volume", "faces": "area", "edges": "length"}
+
+    def one(row: dict[str, Any], kind: str) -> dict[str, Any]:
+        out = dict(row)
+        if row.get(measure[kind]) is not None:
+            out[measure[kind]] = row[measure[kind]] * factor ** power[kind]
+        for key in ("bbox", "centroid"):
+            if row.get(key) is not None:
+                out[key] = [v * factor for v in row[key]]
+        if row.get("radius") is not None:
+            out["radius"] = row["radius"] * factor
+        fp = row.get("fingerprint")
+        if fp is not None:
+            out["fingerprint"] = {
+                **fp,
+                "centre": [c * factor for c in fp["centre"]],
+                "size": fp["size"] * factor ** power[kind],
+            }
+        return out
+
+    return {
+        **topology,
+        "size": topology["size"] * factor,
+        "bbox": [v * factor for v in topology["bbox"]],
+        **{kind: [one(r, kind) for r in topology.get(kind) or []] for kind in power},
+        "changes": [*(topology.get("changes") or []), {"step": step, "factor": factor}],
+    }
+
+
+@pytest.mark.parametrize("factor", [0.001, 1 / 25.4, 25.4, 1000.0])
+def test_a_scale_before_a_split_changes_no_row_of_the_mapping(factor: float) -> None:
+    # Second read of M20.14: the matcher's tolerances are fractions of the diagonal, which was the
+    # larger of the two preparations' sizes; after a scale down that is the old model's, a
+    # thousand times the new one's, and the faces the split cut were left unmatched. Compared where
+    # the new preparation has its entities, the old size is followed through the scale record.
+    case = json.loads((FIXTURES / "remapping-plate.json").read_text())
+    split = scaled_topology(case["split"], factor, "scale-1")
+    assert map_preparations(case["import"], split, "import") == case["split-mapping"]
+    assert map_preparations(split, case["import"], "split") == case["merge-mapping"]
+
+
+@pytest.mark.parametrize("factor", [0.001, 1 / 25.4, 25.4, 1000.0])
+def test_a_defeature_record_is_followed_across_a_scale_either_way(factor: float) -> None:
+    # The defeature's own record is at the size of the model it changed, a thousand times the
+    # scaled one's or a thousandth of it: followed back (the defeatured block onto the import
+    # scaled) and forward (the import onto the defeatured block scaled), every row is the
+    # unscaled fixture's.
+    case = json.loads((FIXTURES / "remapping-defeature.json").read_text())
+    imported = scaled_topology(case["import"], factor, "scale-1")
+    assert map_preparations(case["prepared"], imported, "prepared") == case["back"]
+    prepared = scaled_topology(case["prepared"], factor, "scale-2")
+    assert map_preparations(case["import"], prepared, "import") == case["forward"]
+
+
 def _matched(tag: int, by: str, tags: list[int]) -> dict[str, Any]:
     return {"tag": tag, "status": "matched", "by": by, "tags": tags, "candidates": []}
 

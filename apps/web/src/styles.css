@@ -839,6 +839,15 @@ input[type="range"] {
   font-size: var(--text-sm);
 }
 
+.scale-warning p {
+  margin: 0;
+}
+
+.scale-warning ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
 /* A face set to follow in two bonds (SPEC 7.1 UX item 3, M20.27): the Error that stops the run. */
 .bond-failed .bond-mark {
   color: var(--error);

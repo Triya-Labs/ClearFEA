@@ -756,6 +756,36 @@ export function scaleStep(factor: number | null, topology: Pick<Topology, "bodie
   return { kind: "scale", factor };
 }
 
+/**
+ * What a setup gives in lengths or at positions, each as the user named it, in the setup's order
+ * (ADR-306 item 6). A scale between two preparations leaves every one with the numbers typed, so
+ * the mapping report of a preparation scaled against the simulation's names them (second read of
+ * M20.14: a remote point or a free surface typed on a model read in the wrong unit was run 10 to
+ * 170 times wrong after the scale, with every reference of the report matched).
+ */
+export function typedLengths(spec: SimulationSpec): string[] {
+  const out: string[] = [];
+  for (const support of spec.supports) {
+    if (support.type === "displacement") out.push(`${support.name}: its displacements`);
+  }
+  for (const load of spec.loads) {
+    if (load.type === "remote") out.push(`${load.name}: its point`);
+    else if (load.type === "hydrostatic") out.push(`${load.name}: its free surface`);
+    else if (load.type === "centrifugal") out.push(`${load.name}: the point on its axis`);
+    else if (load.type === "pressure_formula") out.push(`${load.name}: its formula in x, y and z`);
+  }
+  if (spec.temperatureField?.type === "formula") out.push("The temperatures by formula: the formula in x, y and z");
+  for (const system of spec.coordinateSystems ?? []) out.push(`${system.name}: its origin`);
+  for (const line of spec.classificationLines ?? []) out.push(`${line.name}: its two ends`);
+  for (const mesh of namedMeshes(spec)) {
+    if (mesh.size !== null && mesh.size !== undefined) out.push(`${mesh.name}: its element size`);
+    for (const local of mesh.local ?? []) out.push(`${local.name}: its size${local.scope === "vertices" ? " and its vertices' positions" : ""}`);
+    for (const region of mesh.regions ?? []) out.push(`${region.name}: its place and size`);
+  }
+  if (spec.bondDetection !== undefined) out.push("Bond detection: its tolerance");
+  return out;
+}
+
 /** The factor every earlier scale step of the preparation's recipe multiplies the model by, 1 for none. */
 export function scaledBy(preparation: Pick<PreparationView, "recipe">): number {
   return stepsOf(preparation).reduce((factor, step) => (step.kind === "scale" ? factor * step.factor : factor), 1);
