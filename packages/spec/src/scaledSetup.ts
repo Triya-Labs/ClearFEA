@@ -29,7 +29,7 @@
 import { readFormula } from "./formula";
 import type { FormulaNode } from "./formula";
 import type { AxisPoint, Formula, MeshSettings, Quantity, SimulationSpec, Support } from "./generated/simulation";
-import { namedMeshes } from "./simulation";
+import { loadsTaken, namedMeshes, solvesStress, temperaturesByFormula } from "./simulation";
 
 /** A factor this close to 1 is no scale: nothing is scaled or recorded. */
 const SAME = 1e-9;
@@ -240,12 +240,27 @@ function itemOf(key: string): string {
 }
 
 /**
+ * True when the setup's analysis reads the kept value: a displacement in a stress analysis (a modal
+ * one refuses a moving displacement itself), a load the analysis takes, the temperatures by formula
+ * in a thermal stress analysis. The record keeps the rest, so switching the analysis back asks again.
+ */
+function readByAnalysis(spec: SimulationSpec, key: string): boolean {
+  const [kind, id] = key.split(":");
+  if (kind === "support") return solvesStress(spec);
+  if (kind === "load") {
+    const load = spec.loads.find((l) => l.id === id);
+    return load !== undefined && loadsTaken(spec.analysis, temperaturesByFormula(spec)).includes(load.type);
+  }
+  return temperaturesByFormula(spec);
+}
+
+/**
  * The Warnings before a run on the values still as they were carried across a scale (ADR-311 item
- * 6): each names its value and the factor, so a value scaled again is asked about again, and a run
- * acknowledges them as it acknowledges every Warning.
+ * 6), those the analysis reads: each names its value and the factor, so a value scaled again is
+ * asked about again, and a run acknowledges them as it acknowledges every Warning.
  */
 export function scaledSetupChecks(spec: SimulationSpec): { item: string; id: string; severity: "warning"; message: string }[] {
-  return keptAcrossScale(spec).map((kept) => ({
+  return keptAcrossScale(spec).filter((kept) => readByAnalysis(spec, kept.key)).map((kept) => ({
     item: itemOf(kept.key),
     id: `scaled:${kept.key}:${shown(kept.factor)}`,
     severity: "warning" as const,

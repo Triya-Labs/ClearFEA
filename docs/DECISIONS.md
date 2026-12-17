@@ -5906,6 +5906,8 @@ So only a fold is certain to fail, and a small angle alone does not foretell a f
 | The bonds' detection tolerance | not carried | The setup takes the new preparation's own candidates at its tolerance, as every re-mapping has since M20.13a; the report says so when the bonds had been found again |
 | Pressures, forces, moments, loads per length, bearing loads, accelerations, densities, angular velocities, foundation stiffnesses, temperatures, heat loads, materials, directions, counts, angles and fineness | physical quantities, or no length | Kept, without a word but one line of the report: their number does not depend on the model's size |
 
+   A test holds the table to the schema (`packages/spec/test/scaledSetup.test.ts`, "every typed value of the setup is sorted for a scale"): it reads every value with a unit, and every plain number, from `simulation.schema.json`, so a field added later fails until it is sorted here and in `scaleSetup` (since the second reading).
+
    A formula is never rewritten, not even when the factor is the ratio of two units of the table: changing its length unit would keep the field where it was on the material but would also change a gradient such as ρ·g, and which of the two the user meant cannot be told from the text.
 
 2. **The factor is the new preparation's scale over the old one's.** Each preparation's factor is the product of its recipe's scale steps (`recipeScale`, `packages/spec/src/scaledSetup.ts`), so going back, scaling twice and a split after a scale all give the factor between the two models; the accept route reads both preparations' recipes. A factor within 1e-9 of 1 changes nothing. Every scale is about the origin, so a place p of the old model is the place factor × p of the new one exactly.
@@ -5916,7 +5918,7 @@ So only a fold is certain to fail, and a small angle alone does not foretell a f
 
 5. **What is kept is recorded in the setup** (`SimulationSpec.scaledSetup.kept`: each value's key, its value as carried and the factor the model has been scaled by since it was typed). Across a second scale, a value still as carried has its factor multiplied, a value typed or changed since starts at the new scale's factor, and one whose factor comes back to 1 (the model scaled back to the size it was typed on) is right again and leaves the record. A run's frozen setup leaves the record out (`runSpec`), and whether a run's setup is the simulation's ignores it (`sameSpec`).
 
-6. **A kept value asks for an acknowledgement before a run while it is exactly the value carried** (`keptAcrossScale`): retyped or changed, or its item gone, it no longer counts; otherwise each run asks again, as a mesh's warnings do. A Warning ticked by habit protects nobody, so nothing else is asked.
+6. **A kept value asks for an acknowledgement before a run while it is exactly the value carried and the analysis reads it** (`keptAcrossScale`, `scaledSetupChecks`): retyped or changed, or its item gone, it no longer counts; a value the analysis does not read (the temperatures by formula after a switch to a static analysis, any load of a modal one) is not asked about, and stays recorded for a switch back; otherwise each run asks again, as a mesh's warnings do, and the Warning's id carries the factor, so a value scaled again is asked about again. A Warning ticked by habit protects nobody, so nothing else is asked.
 
 7. **The Scale panel's note** says that the places and sizes typed on the model are scaled when the report is accepted, and the displacements and formulas kept for a check before a run.
 
