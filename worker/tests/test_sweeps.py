@@ -362,6 +362,88 @@ def test_a_swept_body_bonded_to_a_tetrahedral_one(
     assert output.result.quality.gate.verdict == "pass"
 
 
+def test_warned_sweeps_are_the_automatic_method_s_and_tetrahedra_kept_only_where_clean() -> None:
+    methods = Methods(automatic=True, bodies=(BodyChoice((3,), "swept"),))
+    rows = [
+        {"tag": 1, "element": "C3D20", "elements": 400, "warnedElements": 6},
+        {"tag": 2, "element": "C3D20", "elements": 200, "warnedElements": 0},
+        {"tag": 3, "element": "C3D20", "elements": 100, "warnedElements": 9},
+        {"tag": 4, "element": "C3D10", "elements": 900, "warnedElements": 4},
+    ]
+    # Body 3's own swept method keeps its hexahedra; body 4 has none.
+    assert sweeping.warned_sweeps(methods, rows) == [1]
+    tets = [{"tag": 1, "element": "C3D10", "elements": 3000, "warnedElements": 0}]
+    kept = sweeping.cleaner(rows, tets, [1])
+    assert kept == {1: sweeping.reason("warned_sweep", warned=6, elements=400)}
+    assert "6 of its 400 hexahedra were warned" in kept[1]["text"]
+    # Tetrahedra with an element warned too: the hexahedra stay.
+    assert sweeping.cleaner(rows, [{**tets[0], "warnedElements": 1}], [1]) == {}
+    # The switch is the maintainer's: hexahedra are kept until he says otherwise (ADR-309).
+    assert sweeping.AUTOMATIC_KEEPS == "hexahedra"
+
+
+def test_the_cleaner_choice_meshes_again_and_keeps_tetrahedra_only_where_they_are_clean(
+    blocks: tuple[Path, Topology], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    step, topology = blocks
+    swept = mesh(blocks, tmp_path / "swept", Methods(automatic=True)).result
+    tets = mesh(blocks, tmp_path / "tets", Methods()).result
+    # Body 1 swept has 3 warned, its tetrahedra none; body 2 swept has 2, its tetrahedra 5.
+    warned = {("C3D20", 1): 3, ("C3D20", 2): 2, ("C3D10", 1): 0, ("C3D10", 2): 5}
+    calls: list[tuple[int, ...]] = []
+
+    def made(
+        model: Path, reference: Topology, job_dir: Path, out_dir: Path, job: Any, *rest: Any
+    ) -> Any:
+        asked = job["methods"].asked((1, 2))
+        on_tets = tuple(t for t in (1, 2) if asked[t] == "tetrahedra")
+        calls.append(on_tets)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("mesh.bin", "display.bin", "quality.bin"):
+            (out_dir / name).write_text(repr(on_tets))
+        bodies = []
+        for t in (1, 2):
+            row = next(b for b in (tets if t in on_tets else swept).quality.bodies if b.tag == t)
+            chosen = True if t in on_tets else None
+            bodies.append(
+                row.model_copy(
+                    update={"warned_elements": warned[(row.element, t)], "chosen": chosen}
+                )
+            )
+        return swept.model_copy(
+            update={"quality": swept.quality.model_copy(update={"bodies": bodies})}
+        )
+
+    monkeypatch.setattr(meshing, "_made", made)
+    out = tmp_path / "out"
+
+    def run() -> Any:
+        calls.clear()
+        return meshing.mesh_preparation(
+            step,
+            topology,
+            out,
+            scaling=topology.scaling,
+            size=10 * MM,
+            unit="mm",
+            order=2,
+            methods=Methods(automatic=True),
+        )
+
+    # As built: the sweep is kept, warned, and the job is meshed once.
+    assert rows_of(run())[1].element == "C3D20" and calls == [()]
+    monkeypatch.setattr(sweeping, "AUTOMATIC_KEEPS", "cleaner")
+    rows = rows_of(made_out := run())
+    # Once as asked, once with both warned sweeps on tetrahedra, once with body 1 alone, whose
+    # tetrahedra are clean; body 2's are worse, so it keeps its hexahedra.
+    assert calls == [(), (1, 2), (1,)]
+    assert rows[1].element == "C3D10" and rows[1].chosen is None
+    assert rows[1].reason is not None and rows[1].reason.code == "warned_sweep"
+    assert rows[2].element == "C3D20" and rows[2].reason is None
+    assert made_out.mesh_path.read_text() == "(1,)"
+    assert not (tmp_path / "out" / "engine-tetrahedra").exists()
+
+
 def test_the_same_sweep_gives_the_same_mesh(blocks: tuple[Path, Topology], tmp_path: Path) -> None:
     made = [mesh(blocks, tmp_path / f"run-{k}", Methods(automatic=True)) for k in (1, 2)]
     assert made[0].mesh_path.read_bytes() == made[1].mesh_path.read_bytes()

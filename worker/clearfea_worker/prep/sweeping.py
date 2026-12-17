@@ -136,6 +136,9 @@ REASONS = {
     "but Blocks is off for this mesh",
     "blocks_ends": "The face picked as its {end} ({face}) cannot be an end face: the body is "
     "meshed in blocks, each swept along an axis of its own, which have no end faces to pick",
+    "warned_sweep": "Swept by the Automatic method, {warned:,} of its {elements:,} hexahedra "
+    "were warned by the quality gate, and meshed with tetrahedra it has none warned, so it keeps "
+    "the tetrahedra (a swept method for the body keeps the hexahedra)",
     "source_not_end": "The face picked as its {end} ({face}) is not an end face of the sweep the "
     "analysis found, whose end faces are {ends}",
     "no_ends": "The face picked as its {end} ({face}) cannot be an end face: the sweep the "
@@ -309,6 +312,48 @@ def shared_rows(
 def reason(code: str, **values: Any) -> dict[str, str]:
     text = REASONS[code].format(**values)
     return {"code": code, "text": text + "."}
+
+
+#: What the Automatic method keeps of a body it swept whose hexahedra the quality gate warns of
+#: where the body's tetrahedra come out clean (ADR-309; the maintainer's to decide, so one
+#: switch): "hexahedra" keeps the sweep, and a run asks for the warning's tick as SPEC 4.3 says,
+#: as every sweep has since M20.8a; "cleaner" has the mesh job mesh again with those bodies on
+#: tetrahedra and keep each that comes out with no element warned so, with the reason
+#: (`warned_sweeps`, `cleaner`, meshing's `_cleaner`). A body's own swept method keeps its
+#: hexahedra either way.
+AUTOMATIC_KEEPS = "hexahedra"
+
+
+def warned_sweeps(methods: Methods, rows: list[dict[str, Any]]) -> list[int]:
+    """The bodies the Automatic method swept (not a body's own swept method) with an element the
+    quality gate warns of (pure). ``rows``: the mesh summary's body rows, as JSON."""
+    asked = methods.asked(int(r["tag"]) for r in rows)
+    return sorted(
+        int(r["tag"])
+        for r in rows
+        if asked.get(int(r["tag"])) == "automatic"
+        and r.get("element") == "C3D20"
+        and int(r.get("warnedElements") or 0) > 0
+    )
+
+
+def cleaner(
+    swept: list[dict[str, Any]], tetrahedra: list[dict[str, Any]], tags: Iterable[int]
+) -> dict[int, dict[str, str]]:
+    """Of ``tags``, swept with warned hexahedra in the mesh whose rows are ``swept``, each whose
+    tetrahedra, in the mesh whose rows are ``tetrahedra``, have no element warned, with the reason
+    it keeps them (pure)."""
+    hexes = {int(r["tag"]): r for r in swept}
+    tets = {int(r["tag"]): r for r in tetrahedra}
+    out: dict[int, dict[str, str]] = {}
+    for tag in sorted(tags):
+        was, now = hexes.get(tag), tets.get(tag)
+        if was is None or now is None or now.get("element") == "C3D20":
+            continue
+        if now.get("warnedElements") == 0:
+            warned, elements = int(was.get("warnedElements") or 0), int(was["elements"])
+            out[tag] = reason("warned_sweep", warned=warned, elements=elements)
+    return out
 
 
 def linear_rows(methods: Methods, tags: Iterable[int]) -> list[dict[str, Any]]:
