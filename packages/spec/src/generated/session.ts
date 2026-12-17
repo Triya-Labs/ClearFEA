@@ -41,6 +41,19 @@ export interface SessionUser {
    * What a waiting or suspended account is told, in the server's words. Absent for an active account.
    */
   standingMessage?: string;
+  /**
+   * Present only while the account is set to be deleted (SPEC 14.5; M24.14, ADR-302), so that the workbench says so under its title bar from the first page it opens, with the date and who asked, and the way to cancel. The profile's AccountDeletion (profile.schema.json) is the same deletion, with when it was asked for.
+   */
+  deletion?: {
+    /**
+     * When the grace period of 30 days ends; the first daily sweep after it deletes the account.
+     */
+    deleteAfter: string;
+    /**
+     * Who asked: the user, from their Profile page, or an admin of the server, from the dashboard's Users tab, in the user's place (M24.13, ADR-299).
+     */
+    requestedBy: "user" | "admin";
+  };
 }
 /**
  * Answer to POST /api/session and GET /api/session when signed in (HTTP 200). Not signed in is HTTP 401 with an ErrorResponse.

@@ -348,4 +348,18 @@ describe("a case's page", () => {
     expect(await screen.findByText(/The stored run's mesh and versions could not be read\. The run could not be read\./)).toBeTruthy();
     expect(screen.getByRole("table", { name: "ClearFEA's result" })).toBeTruthy();
   });
+
+  it("carries the line under the title bar of an account set to be deleted (M24.14, ADR-302)", async () => {
+    const deletion = { deleteAfter: "2027-01-15T10:00:00.000Z", requestedBy: "user" };
+    serve({ "GET /api/session": { status: 200, body: { user: { ...alice, deletion } } } });
+    open();
+    const line = await screen.findByRole("status", { name: "Account set to be deleted" });
+    expect(line.textContent).toMatch(/^Your account is set to be deleted after 2027-01-15 10:00 UTC, as you asked\. You can read your work but not change it\./);
+    cleanup();
+
+    serve({});
+    open();
+    expect(await screen.findByRole("heading", { level: 1, name: "V-01 Thick cylinder, internal pressure" })).toBeTruthy();
+    expect(screen.queryByRole("status", { name: "Account set to be deleted" })).toBeNull();
+  });
 });

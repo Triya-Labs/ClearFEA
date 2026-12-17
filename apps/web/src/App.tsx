@@ -83,6 +83,7 @@ import { KeyboardMap } from "./layout/KeyboardMap";
 import { MeshExport } from "./layout/MeshExport";
 import { ModelInfo } from "./layout/ModelInfo";
 import { AdvancedNote } from "./layout/AdvancedNote";
+import { DeletionNotice, sessionDeletion } from "./layout/DeletionNotice";
 import { ModeSwitch } from "./layout/ModeSwitch";
 import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
 import { countsOf, type MeshNote, type Message, messagesOf, warnedRows } from "./layout/messages";
@@ -470,6 +471,14 @@ export function App() {
     setProfileOpen(false);
     setUsageOpen(true);
   };
+  const openProfile = () => {
+    setAdminOpen(false);
+    setUsageOpen(false);
+    setProfileOpen(true);
+  };
+  // The line under the title bar of an account set to be deleted (SPEC 14.5, M24.14, ADR-302), on
+  // every page with a title bar, from the session's user; the Profile page keeps it up to date.
+  const notice = user?.deletion === undefined ? undefined : <DeletionNotice deletion={user.deletion} onProfile={openProfile} />;
   // The title bar's user menu (SPEC 13.1, M19.2c), on the home and in the workbench; a visitor
   // reading an example has Sign in in its place (M19.7b).
   const userMenu =
@@ -483,11 +492,7 @@ export function App() {
       user={user}
       onSignOut={leave}
       onUsage={openUsage}
-      onProfile={() => {
-        setAdminOpen(false);
-        setUsageOpen(false);
-        setProfileOpen(true);
-      }}
+      onProfile={openProfile}
       onAdmin={
         user.admin
           ? () => {
@@ -547,10 +552,21 @@ export function App() {
           onClose={() => setProfileOpen(false)}
           onSignedOut={signedOut}
           onChanged={(profile) => {
-            setSession((now) => (now.kind === "signedIn" ? { ...now, user: { ...now.user, name: profile.name } } : now));
+            setSession((now) =>
+              now.kind === "signedIn" ? { ...now, user: { ...now.user, name: profile.name, deletion: sessionDeletion(profile.deletion) } } : now,
+            );
             setUserMode(profile.interfaceMode);
             setDefaultUnitSystem(profile.defaultUnitSystem);
             setFirstRun(profile.firstRunSeenAt === null ? "pending" : "seen");
+          }}
+          onDeletionRead={(deletion) => {
+            const read = sessionDeletion(deletion);
+            setSession((now) =>
+              now.kind !== "signedIn" ||
+              (now.user.deletion?.deleteAfter === read?.deleteAfter && now.user.deletion?.requestedBy === read?.requestedBy)
+                ? now
+                : { ...now, user: { ...now.user, deletion: read } },
+            );
           }}
         />
       )}
@@ -571,6 +587,7 @@ export function App() {
         userMenu={userMenu}
         statusBar={<StatusBar />}
         overlays={overlays}
+        notice={notice}
       />
     );
   }
@@ -598,6 +615,7 @@ export function App() {
           setStartNew(true);
         }}
         userMenu={userMenu}
+        notice={notice}
         overlays={overlays}
       />
     );
@@ -623,6 +641,7 @@ export function App() {
           setStartNew(true);
         }}
         userMenu={userMenu}
+        notice={notice}
         overlays={overlays}
       />
     );
@@ -643,6 +662,7 @@ export function App() {
         onHome={() => navigate(WORKBENCH_PATH)}
         onSignedOut={signedOut}
         userMenu={userMenu}
+        notice={notice}
         statusBar={<StatusBar />}
         overlays={overlays}
       />
@@ -658,6 +678,7 @@ export function App() {
       onSignedOut={signedOut}
       statusBar={<StatusBar />}
       userMenu={userMenu}
+      notice={notice}
       startNew={startNew}
       defaultUnitSystem={defaultUnitSystem}
       onUsage={openUsage}
@@ -735,6 +756,7 @@ function Workbench({
   onProjectPage,
   onNewProject,
   userMenu,
+  notice,
   overlays,
 }: {
   projectId: string;
@@ -760,6 +782,8 @@ function Workbench({
   onNewProject: () => void;
   /** The title bar's user menu. */
   userMenu: ReactNode;
+  /** The line under the title bar, while the account is set to be deleted (M24.14). */
+  notice?: ReactNode;
   overlays: ReactNode;
 }) {
   const [geometry, setGeometry] = useState<GeometryView | null>(null);
@@ -3250,6 +3274,7 @@ function Workbench({
           ) : undefined
         }
       />
+      {notice}
       <Ribbon
         {...commandContext}
         workspace={workspace}

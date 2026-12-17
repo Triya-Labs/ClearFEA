@@ -109,13 +109,15 @@ body {
 
 /* Desktop only: the minimum supported width is a laptop screen. The header and ribbon span the
    top; tree, viewer and settings share the middle; the dock and the status bar run along the
-   bottom (SPEC 13.1, M19.2c). */
+   bottom (SPEC 13.1, M19.2c). The line under the header is there only while the account has
+   something to be told (`.account-notice`, M24.14). */
 .shell {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr) 360px;
-  grid-template-rows: 48px auto minmax(0, 1fr) auto 30px;
+  grid-template-rows: 48px auto auto minmax(0, 1fr) auto 30px;
   grid-template-areas:
     "header header header"
+    "notice notice notice"
     "ribbon ribbon ribbon"
     "tree viewer settings"
     "dock dock dock"
@@ -135,6 +137,29 @@ body {
 
 .shell-no-tree.shell-no-settings {
   grid-template-columns: 0 minmax(0, 1fr) 0;
+}
+
+/* The line under the title bar while the account is set to be deleted (SPEC 14.5, M24.14,
+   ADR-302): on the start page, the project page and the workbench, in the grid's notice row,
+   which takes no room without it. */
+.account-notice {
+  grid-area: notice;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, var(--pane));
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.account-notice svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
 }
 
 .pane {
@@ -348,6 +373,12 @@ button.danger-button:hover:not(:disabled) {
 
 .link-button:hover:not(:disabled) {
   background: none;
+  text-decoration: underline;
+}
+
+/* The account notice's link to the Profile page (M24.14), underlined as words in a sentence. */
+.account-notice .link-button {
+  font-size: inherit;
   text-decoration: underline;
 }
 
@@ -1942,7 +1973,8 @@ fieldset.field {
 
 /* New messages pop over the status bar for 5 s, then fold into its count. */
 .message-pop {
-  grid-area: 3 / 1 / 4 / 4;
+  grid-row: viewer;
+  grid-column: 1 / -1;
   align-self: end;
   justify-self: end;
   z-index: 30;
@@ -3399,7 +3431,7 @@ fieldset.field {
 
 /* The Usage page (M8.1, M18.4) and the pages drawn like it: over the tree, viewer and settings, under the header and ribbon. */
 .sheet-page {
-  grid-row: 3;
+  grid-row: viewer;
   grid-column: 1 / -1;
   z-index: 10;
   padding: 20px 28px;
@@ -4605,10 +4637,11 @@ details > summary {
 /* The viewer alone on the screen (F11): everything else steps aside until it is pressed again. */
 .shell.shell-viewer-full {
   grid-template-columns: 0 minmax(0, 1fr) 0;
-  grid-template-rows: 0 0 minmax(0, 1fr) 0 0;
+  grid-template-rows: 0 0 0 minmax(0, 1fr) 0 0;
 }
 
 .shell-viewer-full > .app-header,
+.shell-viewer-full > .account-notice,
 .shell-viewer-full > .ribbon,
 .shell-viewer-full > .pane-tree,
 .shell-viewer-full > .pane-settings,
