@@ -40,6 +40,10 @@ ELEMENTS_BAND = 0.10
 #: allowance (a runner's speed varies from run to run).
 TIME_FACTOR = 3.0
 TIME_ALLOWANCE_S = 60.0
+#: A deck's solve that reaches CalculiX's time limit on one side is only listed when the other side
+#: took at least this share of the limit (writing the deck and CalculiX together): the families'
+#: rule for a part at its time limit (ADR-263, `robustness.NEAR_LIMIT`), on the pilot share.
+SOLVE_NEAR_LIMIT = 2 / 3
 #: The engine alone meshes on several threads, so its figure moves a little from run to run (47
 #: and 48 of 62 on two machines, the engine's own record): it fails only below this many fewer.
 FIGURE_ALLOWANCE = 2
@@ -52,6 +56,10 @@ RULES = [
     f"{TIME_ALLOWANCE_S:.0f} s",
     "a corpus part that finished inside the light lane and no longer does",
     f"a pilot figure (engine alone) more than {FIGURE_ALLOWANCE} models below its baseline",
+    "a pilot model whose deck from ClearFEA's generator CalculiX solved and no longer does, or "
+    "that ends otherwise for another cause (a deck that reaches CalculiX's time limit on one side "
+    f"and took {SOLVE_NEAR_LIMIT:.0%} of it or more on the other is listed, not held: the "
+    "runner's clock), or whose mesh is made and whose deck this run did not solve",
     "a row that is not in the baseline, or a baseline row a full run no longer has",
     "a row better than its baseline, until the baseline is written again from a run that shows it",
 ]
@@ -62,8 +70,8 @@ def stage_record(stage: corpus.Stage | None) -> str | None:
 
 
 def record(row: corpus.Row) -> dict[str, Any]:
-    """What the baseline keeps of a row."""
-    return {
+    """What the baseline keeps of a row; a pilot row also its deck's solve (M20.12)."""
+    kept = {
         "part": row.part,
         "import": row.imported.outcome,
         "bodies": row.bodies,
@@ -75,6 +83,22 @@ def record(row: corpus.Row) -> dict[str, Any]:
         "verdict": row.verdict or None,
         "seconds": row.seconds,
     }
+    if row.solved is not None:
+        kept["solve"] = row.solved.outcome
+        kept["solveSeconds"] = row.solved.seconds
+    return kept
+
+
+def at_the_clock(was: dict[str, Any], now: dict[str, Any]) -> bool:
+    """A solve that changed between ending and CalculiX's time limit, where the side that ended
+    took SOLVE_NEAR_LIMIT of the limit or more: the runner's speed, listed and not held, as the
+    families hold their parts at a time limit (ADR-263). A quick solve that now reaches the limit
+    is held."""
+    a, b = was.get("solve"), now.get("solve")
+    if a == b or {a, b} != {"ok", "time limit"}:
+        return False
+    ended = was if a == "ok" else now
+    return (ended.get("solveSeconds") or 0.0) >= SOLVE_NEAR_LIMIT * corpus.SOLVE_LIMIT_S
 
 
 def light_cell(full: corpus.Row, light: corpus.Row | None) -> str:
@@ -111,6 +135,18 @@ def compare_row(key: str, now: dict[str, Any], was: dict[str, Any] | None) -> tu
             better.append(f"{key}: {stage} ok, was {a}")
         else:
             worse.append(f"{key}: {stage} {b}, was {a}")
+    a, b = was.get("solve"), now.get("solve")
+    if a is not None and b is None and now.get("mesh") == "ok":
+        # The mesh is made and its deck was not solved: a run without the stage (--no-solve, a
+        # workflow that leaves it out) would otherwise drop the whole share without a finding.
+        worse.append(f"{key}: deck not solved in this run, was {a}")
+    if a is not None and b is not None and a != b and not at_the_clock(was, now):
+        if a == "ok":
+            worse.append(f"{key}: deck {b}, was solved")
+        elif b == "ok":
+            better.append(f"{key}: deck solved, was {a}")
+        else:
+            worse.append(f"{key}: deck {b}, was {a}")
     if now.get("import") == "ok" and was.get("import") == "ok":
         counts = [(n, was.get(n), now.get(n)) for n in ("bodies", "faces", "edges")]
         changed = [f"{n} {b} (was {a})" for n, a, b in counts if a != b]
@@ -152,6 +188,18 @@ def compare_section(
         gone = [key for key in section if key not in records]
         worse += [f"{key}: in the baseline, not in this run" for key in gone]
     return worse, better
+
+
+def solve_notes(records: dict[str, dict[str, Any]], section: dict[str, Any] | None) -> list[str]:
+    """The pilot rows whose deck's solve changed only at CalculiX's time limit (listed)."""
+    notes = []
+    for key, now in records.items():
+        was = (section or {}).get(key) or {}
+        if at_the_clock(was, now):
+            notes.append(
+                f"{key}: deck {now.get('solve')} this run, {was.get('solve')} in the baseline"
+            )
+    return notes
 
 
 def compare_figure(now: dict[str, Any], was: dict[str, Any] | None) -> tuple[list, list, list]:
@@ -266,12 +314,12 @@ def main(argv: list[str] | None = None) -> int:
             written[name] = records
             whole = not document.get("narrowed")
             w, b = compare_section(records, baseline.get(name), whole)
-            n = []
+            n = solve_notes(records, baseline.get(name))
             title = "Engine corpus" if name == "corpus" else "Pilot models"
             sections.append(
                 (
                     f"{title}, through the adapter",
-                    f"{document['summary']}\n\n{corpus.table(rows, cells)}",
+                    f"{corpus.totals(rows)}\n\n{corpus.table(rows, cells)}",
                 )
             )
         else:
@@ -310,7 +358,10 @@ def main(argv: list[str] | None = None) -> int:
         listed = "\n".join(f"- {x}" for x in better)
         findings.append(("Better than the baseline (write it again to record)", listed))
     if notes:
-        findings.append(("Notes (the engine alone, not held)", "\n".join(f"- {x}" for x in notes)))
+        listed = "\n".join(f"- {x}" for x in notes)
+        findings.append(
+            ("Notes (the engine alone, and solves at the time limit: not held)", listed)
+        )
     if worse:
         verdict = f"{len(worse)} rows worse than the baseline"
     elif better:

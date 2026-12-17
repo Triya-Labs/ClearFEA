@@ -8,6 +8,8 @@ No engine job, no download and no CalculiX run here: `make corpus` and `make pil
 
 import hashlib
 import json
+import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -318,3 +320,156 @@ def test_a_better_row_fails_until_the_baseline_is_written_again(tmp_path):
     assert baseline.main([str(full), "--baseline", str(file)]) == 1
     assert baseline.main([str(full), "--baseline", str(file), "--write"]) == 0
     assert baseline.main([str(full), "--baseline", str(file)]) == 0
+
+
+# ---- the pilot share through ClearFEA's deck generator (M20.12) ----------------------------------
+
+
+def check_topology(**changes):
+    topology = {
+        "bodies": [{"tag": 1}, {"tag": 2}],
+        "faces": [
+            {"tag": 1, "bbox": [0, 0, 0.0, 1, 1, 0.0]},  # the floor, wholly in the band
+            {"tag": 2, "bbox": [0, 0, 0.0, 1, 0, 1.0]},  # a wall, reaching into it
+            {"tag": 3, "bbox": [0, 0, 1.0, 1, 1, 1.0]},
+        ],
+        "bonds": [{"faces": [5, 3], "bodies": [1, 2]}],
+        "bondTolerance": 1e-4,
+    }
+    return topology | changes
+
+
+def test_the_check_holds_the_lowest_faces_weighs_the_model_and_ties_its_bonds():
+    from clearfea_worker.spec.simulation_schema import SimulationSpec
+
+    spec = corpus.check_setup(check_topology())
+    SimulationSpec.model_validate(spec)
+    assert spec["supports"][0]["faces"] == [1]
+    assert [b["tag"] for b in spec["bodies"]] == [1, 2]
+    assert spec["loads"][0]["type"] == "gravity" and spec["loads"][0]["z"]["value"] == -1
+    assert spec["bonds"] == [{"faces": [3, 5], "status": "detected"}]
+    assert spec["bondDetection"]["tolerance"] == {"value": 1e-4, "unit": "m"}
+    assert spec["solver"] == corpus.SOLVER
+    # Where no face lies wholly in the lowest 2 %, every face reaching into it is held.
+    curved = check_topology(
+        faces=[{"tag": 7, "bbox": [0, 0, 0, 1, 1, 0.5]}, {"tag": 8, "bbox": [0, 0, 0.4, 1, 1, 1]}]
+    )
+    assert corpus.check_setup(curved)["supports"][0]["faces"] == [7]
+    single = corpus.check_setup(check_topology(bonds=[]))
+    assert "bonds" not in single and "bondDetection" not in single
+
+
+def test_calculix_s_answer_is_read_for_errors_and_its_displacements(tmp_path):
+    assert corpus.ccx_answer(tmp_path, "*ERROR in e_c3d: nonpositive jacobian", 0, 1.0).startswith(
+        "*ERROR in e_c3d"
+    )
+    assert corpus.ccx_answer(tmp_path, "", 0, 1.0) == "no displacements in the results file"
+    assert corpus.ccx_answer(tmp_path, "", -9, 1.0).startswith("exit code -9")
+
+
+def pilot_row(solved, **changes):
+    return adapter_row(set="pilot", part="m", file="m.step", solved=solved, **changes)
+
+
+def test_a_pilot_row_keeps_its_solve_and_the_table_counts_the_share():
+    rows = [
+        pilot_row(corpus.Stage("ok", "45,000 nodes, SPOOLES", seconds=20.0)),
+        pilot_row(corpus.Stage("refused: over the node cap", "500,000 nodes", seconds=1.0)),
+    ]
+    text = corpus.table(rows)
+    assert "| Deck solved | Time s |" in text.splitlines()[0]
+    # The row's time is the jobs' (6.5 s), the solve's its own: the baseline's time rule holds the
+    # jobs alone, as before the stage.
+    assert "| ok, 20 s | 6.5 |" in text
+    assert "| refused: over the node cap, 1 s (500,000 nodes) |" in text
+    assert rows[0].seconds == adapter_row().seconds == 6.5
+    assert baseline.record(rows[0])["seconds"] == 6.5
+    assert "1 solved by CalculiX from ClearFEA's deck generator" in corpus.totals(rows)
+    assert baseline.record(rows[0])["solve"] == "ok"
+    assert "solve" not in baseline.record(adapter_row())
+    again = corpus.row_from(json.loads(json.dumps(corpus.asdict(rows[0]))))
+    assert again == rows[0]
+
+
+def test_a_pilot_solve_is_held_and_its_time_limit_only_listed():
+    def findings(now, was):
+        return worse_better(pilot_row(corpus.Stage(now)), pilot_row(corpus.Stage(was)))
+
+    assert findings("ok", "ok") == ([], [])
+    assert findings("fault: calculix", "ok") == (["k: deck fault: calculix, was solved"], [])
+    assert findings("ok", "refused: setup_invalid") == (
+        [],
+        ["k: deck solved, was refused: setup_invalid"],
+    )
+    assert findings("fault: calculix", "refused: setup_invalid")[0] == [
+        "k: deck fault: calculix, was refused: setup_invalid"
+    ]
+    # At the time limit on one side and near it on the other: listed, not held.
+    near = pilot_row(corpus.Stage("ok", seconds=250.0))
+    assert worse_better(pilot_row(corpus.Stage("time limit", seconds=601.0)), near) == ([], [])
+    records = {"k": baseline.record(pilot_row(corpus.Stage("time limit", seconds=601.0)))}
+    section = {"k": baseline.record(near)}
+    assert baseline.solve_notes(records, section) == [
+        "k: deck time limit this run, ok in the baseline"
+    ]
+    # A quick solve that now reaches the limit is held (the second read of M20.12).
+    assert findings("time limit", "ok") == (["k: deck time limit, was solved"], [])
+    # A baseline written before the stage holds nothing of it.
+    assert worse_better(pilot_row(corpus.Stage("ok")), adapter_row()) == ([], [])
+
+
+def test_a_quick_solve_that_now_reaches_the_time_limit_is_held():
+    # The baseline solved this deck in 12 s; the run reaches 300 s twice. Nothing near the
+    # runner's clock: held, as the families hold such a change unless the other side took two
+    # thirds of the limit or more (ADR-263).
+    was = pilot_row(corpus.Stage("ok", "40,000 nodes, SPOOLES", seconds=12.0))
+    now = pilot_row(corpus.Stage("time limit", "CalculiX did not finish", seconds=601.0))
+    assert worse_better(now, was) == (["k: deck time limit, was solved"], [])
+
+
+def test_a_crash_then_a_time_limit_is_a_fault(tmp_path, monkeypatch):
+    # The first solver ends without an answer and without *ERROR (a crash, exit -11); the other
+    # reaches the limit. A fault, never a time limit, which the baseline may only list.
+    (tmp_path / "check.json").write_text(
+        json.dumps(
+            {
+                "nodes": 40000,
+                "diagonal": 1.0,
+                "solvers": ["spooles", "iterative_cholesky"],
+                "names": ["SPOOLES", "ITERATIVE CHOLESKY"],
+                "setup": {},
+            }
+        )
+    )
+    (tmp_path / "job.inp").write_text("*HEADING\n")
+    import clearfea_worker.deck as deck
+    import clearfea_worker.meshing.volume as volume
+    import clearfea_worker.spec.simulation_schema as schema
+
+    monkeypatch.setattr(deck, "generate_deck", lambda spec, mesh: "*HEADING\n")
+    monkeypatch.setattr(volume, "read_volume_mesh", lambda path: None)
+    monkeypatch.setattr(schema.SimulationSpec, "model_validate", classmethod(lambda c, d: d))
+    monkeypatch.setattr(corpus, "find_ccx", lambda: "ccx")
+    calls = []
+
+    def run(*args, **kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            return SimpleNamespace(returncode=-11, stdout="", stderr="Segmentation fault")
+        raise subprocess.TimeoutExpired("ccx", kwargs["timeout"])
+
+    monkeypatch.setattr(corpus.subprocess, "run", run)
+    stage = corpus.solve_check_deck(tmp_path, 300.0)
+    assert stage.outcome == "fault: calculix", stage
+    assert "exit code -11" in stage.message and "did not finish" in stage.message
+
+
+def test_a_pilot_run_without_its_solve_stage_is_worse():
+    # --no-solve (or a workflow that drops the stage): every pilot row's solve is None and the
+    # whole share would be gone without a finding.
+    was = pilot_row(corpus.Stage("ok", "40,000 nodes, SPOOLES", seconds=12.0))
+    now = pilot_row(None)
+    assert worse_better(now, was) == (["k: deck not solved in this run, was ok"], [])
+    # A model whose mesh is not made has no deck: said by the mesh's own finding.
+    unmeshed = pilot_row(None, meshed=corpus.Stage("time limit"), elements=None, verdict="")
+    assert worse_better(unmeshed, was)[0] == ["k: mesh time limit, was ok"]

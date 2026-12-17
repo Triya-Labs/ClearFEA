@@ -31,12 +31,14 @@ from harness.cases import (
     distance_integral,
     evaluate,
     evaluate_inside,
+    first_setup,
     frequency_error,
     heat_flow,
     load_case,
     name_edges,
     name_faces,
     reaction,
+    split_step,
     unexpected_warnings,
     volume_and_moment,
 )
@@ -676,6 +678,96 @@ def test_every_acceptance_model_is_complete(folder: Path) -> None:
     items = case.spec["supports"] + case.spec["loads"]
     faces = {f for item in items for f in item.get("faces", [])}
     assert faces <= set(case.faces)
+
+
+SWEPT_SHELL = ACCEPTANCE / "A-nozzle-on-shell" / "swept-shell"
+
+
+def test_the_swept_shell_variant_is_case_a_split_twice() -> None:
+    # M20.12: case A's model, loads and checks, on five bodies of a split preparation, the two
+    # outer lengths of shell swept; the pressure covers every inside face that case A's did.
+    for name in ("case.yaml", "spec.json", "geometry.py"):
+        assert (SWEPT_SHELL / name).is_file(), f"the swept-shell variant has no {name}"
+    a, swept = load_case(ACCEPTANCE / "A-nozzle-on-shell"), load_case(SWEPT_SHELL)
+    assert swept.preparation is not None
+    assert swept.preparation["bodies"] == 5 and len(swept.preparation["split"]) == 2
+    assert [s["point"] for s in swept.preparation["split"]] == [[0.2, 0, 0], [-0.2, 0, 0]]
+    assert swept.mesh["hexahedra"] == [3, 5]
+    items = swept.spec["supports"] + swept.spec["loads"]
+    assert {f for item in items for f in item.get("faces", [])} <= set(swept.faces)
+    assert [(c.quantity, c.reference, c.tolerance) for c in swept.checks] == [
+        (c.quantity, c.reference, c.tolerance) for c in a.checks
+    ]
+    assert [x["id"] for x in swept.spec["loads"]] == [x["id"] for x in a.spec["loads"]]
+
+
+def test_a_split_preparation_must_give_its_steps_and_bodies(tmp_path: Path) -> None:
+    folder = tmp_path / "X-split"
+    shutil.copytree(SWEPT_SHELL, folder)
+    text = (folder / "case.yaml").read_text()
+    for broken in (
+        text.replace("  bodies: 5\n", ""),
+        text.replace("normal: [1, 0, 0] }\n  bodies", "normal: [0, 0, 0] }\n  bodies"),
+        text.replace("point: [200, 0, 0]", "point: [200, 0]"),
+    ):
+        assert broken != text
+        (folder / "case.yaml").write_text(broken)
+        with pytest.raises(CaseError, match="split preparation"):
+            load_case(folder)
+
+
+def split_topology() -> dict:
+    # Two bodies side by side along x, each a unit cube of two faces' boxes, in metres.
+    def body(tag: int, x0: float) -> dict:
+        return {
+            "tag": tag,
+            "faces": [2 * tag - 1, 2 * tag],
+            "fingerprint": {"centre": [x0 + 0.5, 0.5, 0.5], "size": [1, 1, 1], "volume": 1},
+        }
+
+    faces = [
+        {"tag": 1, "bbox": [0, 0, 0, 1, 1, 0]},
+        {"tag": 2, "bbox": [0, 0, 1, 1, 1, 1]},
+        {"tag": 3, "bbox": [2, 0, 0, 3, 1, 0]},
+        {"tag": 4, "bbox": [2, 0, 1, 3, 1, 1]},
+    ]
+    return {"bodies": [body(1, 0), body(2, 2)], "faces": faces}
+
+
+def test_a_split_step_names_the_body_its_point_lies_in() -> None:
+    case = load_case(SWEPT_SHELL)
+    assert case.preparation is not None
+    case.preparation["split"] = [
+        {"inside": [2.5, 0.5, 0.5], "point": [2.4, 0, 0], "normal": [1, 0, 0]}
+    ]
+    step = split_step(case, 0, split_topology())
+    assert step == {
+        "id": "split-1",
+        "kind": "split",
+        "body": {
+            "tag": 2,
+            "fingerprint": {"centre": [2.5, 0.5, 0.5], "size": [1, 1, 1], "type": "solid"},
+        },
+        "point": [2.4, 0, 0],
+        "normal": [1, 0, 0],
+        "keep": "both",
+    }
+    for outside in ([1.5, 0.5, 0.5], [0.5, 0.5, 2]):
+        case.preparation["split"][0]["inside"] = outside
+        with pytest.raises(CaseError, match="inside one body"):
+            split_step(case, 0, split_topology())
+
+
+def test_the_first_setup_of_a_split_case_holds_nothing_yet() -> None:
+    # The import's bodies, each of the case's material, at the tier's size; the supports and
+    # loads come once the split preparation's faces are named.
+    case = load_case(SWEPT_SHELL)
+    spec = first_setup(case, split_topology(), "g-1", "coarse")
+    assert spec["geometryId"] == "g-1"
+    assert spec["bodies"] == [{"tag": 1, "material": "steel"}, {"tag": 2, "material": "steel"}]
+    assert spec["supports"] == [] and spec["loads"] == []
+    assert spec["mesh"] == {"size": {"value": 30, "unit": "mm"}}
+    assert case.spec["loads"], "the case's own setup is left as it was"
 
 
 def by_name(case: Case) -> dict[str, Check]:
