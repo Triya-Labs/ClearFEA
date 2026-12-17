@@ -117,8 +117,8 @@ export function advancedChanges(spec: SimulationSpec): ReadonlyMap<string, reado
     if (entry.level > 1) add(support.id, `${entry.name} is an Advanced support.`);
   }
   for (const load of spec.loads) {
-    const entry = command(`loads.${load.type}`);
-    if (entry.level > 1) add(load.id, `${entry.name} is an Advanced load.`);
+    // Perfectly insulated has no command and is L1 (loadLevel).
+    if (loadLevel(load.type) > 1) add(load.id, `${command(`loads.${load.type}`).name} is an Advanced load.`);
   }
   for (const mesh of namedMeshes(spec)) {
     if ((mesh.order ?? 2) !== 2) add(mesh.id, "Element order: Linear.");

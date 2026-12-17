@@ -160,6 +160,27 @@ describe("advanced settings changed", () => {
     expect(advancedChanges({ ...changed, supports: base.supports, loads: base.loads, mesh: base.mesh, solver: "pastix" }).size).toBe(0);
   });
 
+  it("takes perfectly insulated faces, which no command adds, as L1, heat flow as L2, and names output requests and a frequency range (M21.9)", () => {
+    const thermal: SimulationSpec = {
+      ...base,
+      analysis: "steady_thermal",
+      supports: [],
+      loads: [
+        { id: "heater", type: "heat_flow", name: "Heater", faces: [1], flow: { value: 25, unit: "W" } },
+        { id: "sides", type: "insulated", name: "Sides", faces: [2, 3] },
+      ],
+    };
+    // Heat flow is L2 (SPEC 13.3); perfectly insulated is L1 and has no command.
+    expect(Object.fromEntries(advancedChanges(thermal))).toEqual({ heater: ["Heat flow is an Advanced load."] });
+    expect(Object.fromEntries(advancedChanges({ ...base, outputRequests: { strain: false, errorEstimate: false } }))).toEqual({
+      outputs: ["Left out of the results: strain, error estimate."],
+    });
+    const range = { lower: { value: 10, unit: "Hz" }, upper: null };
+    expect(Object.fromEntries(advancedChanges({ ...base, analysis: "modal", modes: 6, loads: [], solver: "spooles", frequencyRange: range }))).toEqual({
+      analysis: ["Frequency range: on."],
+    });
+  });
+
   it("takes the solver a modal setup gets without asking as its default", () => {
     const modal: SimulationSpec = { ...base, analysis: "modal", modes: 6, loads: [], solver: "spooles" };
     expect(defaultSolver(modal)).toBe("spooles");
