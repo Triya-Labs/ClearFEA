@@ -970,17 +970,21 @@ class _Builder:
     def _footer_hash(self) -> list[Block]:
         """What the footer's content hash is, said where every report has it, since the appendix
         that lists the hashed files may be left out (M21.12)."""
-        from .sections import FOOTER_HASH_CHARACTERS, HASHED_FILES
+        from .sections import FOOTER_HASH_CHARACTERS
 
-        if self.files.content_hash() is None:
+        # The files hashed in, as the manifest names them: a run from before a file was stored
+        # has fewer than the three.
+        names = [line.split("  ", 1)[1] for line in self.files.manifest().splitlines()]
+        if not names:
             return []
+        listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
         return [
             Paragraph(
                 f"Every page's footer carries the run's id and the first {FOOTER_HASH_CHARACTERS} "
                 "characters of its content hash: the SHA-256 of the lines the sha256sum program "
-                f"writes for the run's {', '.join(HASHED_FILES[:-1])} and {HASHED_FILES[-1]}, in "
-                "that order, each line ending in a line feed. These are the files the run keeps "
-                "as long as it is there, so every report of the run carries the same hash."
+                f"writes for the run's {listed}, in that order, each line ending in a line feed. "
+                "These are files the run keeps as long as it is there, so every report of the run "
+                "carries the same hash."
             )
         ]
 

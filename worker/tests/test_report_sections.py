@@ -467,6 +467,10 @@ def test_the_solver_section_says_what_the_footer_s_hash_is_without_the_appendix(
     ) in text
     no_files = build(full(sections=sections), files=RunFiles())
     assert "content hash" not in section(no_files, "Solver settings and versions")
+    # A run that stored only some of the three names those it stored.
+    some = RunFiles([f for f in stored_files().files if f.name != "deck.inp"])
+    text = section(build(full(sections=sections), files=some), "Solver settings and versions")
+    assert "writes for the run's mesh.bin and solver.log, in that order" in text
 
 
 def test_no_verdict_word_in_the_new_sections() -> None:
