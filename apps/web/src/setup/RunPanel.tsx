@@ -592,25 +592,15 @@ function percent(ratio: number): string {
 
 /**
  * What a structural run solved since M21.7 adds to its figures (SPEC 11.1, 2.2.1; ADR-303): the
- * largest von Mises stress at the integration points, where CalculiX computes it, and how far the
- * nodal largest is from it; the largest Tresca stress and equivalent strain; and CalculiX's error
- * estimate, its largest and at the largest von Mises stress. Nothing for a run solved before.
+ * largest Tresca stress and equivalent strain, and CalculiX's error estimate, its largest and at
+ * the largest von Mises stress. The largest von Mises stress at the integration points, where
+ * CalculiX computes it, and how far the nodal largest is from it, is a second line of the largest
+ * von Mises stress's row, so that no long name widens the list's first column in a narrow panel.
+ * Nothing for a run solved before.
  */
 function PointFigures({ result, units }: { result: SolveResult; units: ResultUnits }) {
-  const points = result.integrationPoints;
   return (
     <>
-      {points && (
-        <>
-          <dt>Largest von Mises stress at the integration points</dt>
-          <dd>
-            {figure(points.vonMises.value, units.pressure, "pressure")}{" "}
-            <span className="field-hint">
-              {at(points.vonMises.position, units.length)}; the nodal largest is {signedPercent(points.difference)} from it
-            </span>
-          </dd>
-        </>
-      )}
       {result.tresca && (
         <>
           <dt>Largest Tresca stress</dt>
@@ -1287,6 +1277,16 @@ export function RunResults({
               <dd>
                 {figure(result.vonMises.max.value, units.pressure, "pressure")}{" "}
                 <span className="field-hint">{at(result.vonMises.max.position, units.length)}</span>
+                {result.integrationPoints && (
+                  <>
+                    <br />
+                    <span className="field-hint">
+                      {figure(result.integrationPoints.vonMises.value, units.pressure, "pressure")} at the integration
+                      points, {at(result.integrationPoints.vonMises.position, units.length)}; the nodal largest is{" "}
+                      {signedPercent(result.integrationPoints.difference)} from it
+                    </span>
+                  </>
+                )}
               </dd>
               <dt>Smallest von Mises stress</dt>
               <dd>{figure(result.vonMises.min.value, units.pressure, "pressure")}</dd>

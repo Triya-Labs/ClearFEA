@@ -2650,8 +2650,9 @@ describe("run", () => {
     expect(legend.textContent).toContain("Largest in the model: 200 MPa at the integration points, 240 MPa at the nodes (+20.0 %)");
     expect(legend.textContent).toContain("Warning: more than 10 % apart; refine the mesh where the stress peaks");
     const figures = within(settings().getByLabelText("Run results"));
-    expect(figures.getByText("Largest von Mises stress at the integration points").nextElementSibling?.textContent).toBe(
-      "200 MPa at (0, 0, 1) mm; the nodal largest is +20.0 % from it",
+    // The largest at the integration points is the second line of the largest von Mises stress.
+    expect(figures.getByText("Largest von Mises stress").nextElementSibling?.textContent).toMatch(
+      / mm200 MPa at the integration points, at \(0, 0, 1\) mm; the nodal largest is \+20\.0 % from it$/,
     );
     expect(figures.getByText("Largest Tresca stress").nextElementSibling?.textContent).toBe("260 MPa at (0, 0, 0) mm");
     expect(figures.getByText("Largest equivalent strain").nextElementSibling?.textContent).toMatch(/^0\.0012 /);
