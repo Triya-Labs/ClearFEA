@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from ..deck.cases import has_load_cases
 from ..deck.common import DeckError, outputs, solved_setup
 from ..deck.coordinates import system_axes
 from ..deck.elements import line_load_hourglass
@@ -795,9 +796,53 @@ class _Builder:
             rows += self.load_rows(load)
             blocks.append(Table(load.name, ["Item", "Value"], rows, [1, 2]))
             blocks.extend(self.figure("load", load.id))
+        blocks += self.load_cases()
         if not blocks:
             blocks.append(Paragraph("The setup has no supports or loads."))
         return blocks
+
+    def load_cases(self) -> list[Block]:
+        """SPEC 12.2 section 11's load-case and combination table (SPEC 9.1; M21.4, ADR-317):
+        each load case's loads, then each combination's factors. Nothing for a run without."""
+        if not has_load_cases(self.spec):
+            return []
+        names = {load.id: load.name for load in self.spec.loads}
+        cases = self.spec.load_cases or []
+        case_names = {c.id: c.name for c in cases}
+        blocks: list[Block] = [
+            Heading("Load cases and combinations"),
+            Table(
+                "Load cases, each solved as a static step of its own",
+                ["Step", "Load case", "Loads"],
+                [
+                    [str(k + 1), c.name, ", ".join(names.get(i, i) for i in c.loads) or "None"]
+                    for k, c in enumerate(cases)
+                ],
+                [0.6, 1.6, 3],
+            ),
+        ]
+        combinations = self.spec.combinations or []
+        if combinations:
+            blocks.append(
+                Table(
+                    "Combinations, worked out from the load cases' results after the solve",
+                    ["Combination", "Load cases and factors"],
+                    [[c.name, combination_words(c.terms, case_names)] for c in combinations],
+                    [1.6, 3.6],
+                )
+            )
+        return blocks
+
+    def result_sets(self) -> list[tuple[str | None, SolveResult]]:
+        """The results the report prints one after another: each load case's and combination's
+        of a run of load cases, under its name (M21.4, ADR-317), else the run's one result."""
+        sets = self.result.result_sets or []
+        if not sets:
+            return [(None, self.result)]
+        return [
+            (f'{"Load case" if s.kind == "loadCase" else "Combination"} "{s.name}"', s.result)
+            for s in sets
+        ]
 
     def coordinate_systems(self) -> list[Block]:
         """The setup's local coordinate systems (M16.1): origin and axes in global axes."""
@@ -1068,7 +1113,9 @@ class _Builder:
         ):
             blocks += self.heat_balance(r)
         if self.spec.analysis != "steady_thermal":
-            blocks += self.force_balance(r)
+            # A run of load cases has each load case's and combination's (M21.4, ADR-317).
+            for label, result in self.result_sets():
+                blocks += self.force_balance(result, label)
         return blocks
 
     def heat_balance(self, r: SolveResult) -> list[Block]:
@@ -1104,10 +1151,13 @@ class _Builder:
             blocks.append(Paragraph("This run was solved before heat balances were recorded."))
         return blocks
 
-    def force_balance(self, r: SolveResult) -> list[Block]:
+    def force_balance(self, r: SolveResult, label: str | None = None) -> list[Block]:
+        """The reactions, the applied loads and their balance; of one load case or combination
+        when `label` names it (M21.4)."""
         names = {s.id: s.name for s in self.spec.supports}
         load_names = {load.id: load.name for load in self.spec.loads}
-        blocks: list[Block] = [Heading("Reactions")]
+        of = "" if label is None else f": {label}"
+        blocks: list[Block] = [Heading(f"Reactions{of}")]
         f = self.head
         force_scale = 0.0 if r.balance is None else r.balance.force_scale
         moment_scale = 0.0 if r.balance is None else r.balance.moment_scale
@@ -1170,7 +1220,7 @@ class _Builder:
                 )
             )
         if r.balance is not None:
-            blocks.append(Heading("Balance check"))
+            blocks.append(Heading(f"Balance check{of}"))
             blocks += self.balance(r.balance)
         elif not outputs(self.spec).reactions:
             # The output requests left the reactions out (M21.9, ADR-312).
@@ -1209,7 +1259,26 @@ class _Builder:
         ]
 
     def extremes(self) -> list[Block]:
-        r = self.result
+        if self.spec.analysis == "modal":
+            return self.set_extremes(self.result, None)
+        # A run of load cases has each load case's and combination's (SPEC 12.2 section 15).
+        blocks: list[Block] = []
+        said: set[str] = set()
+        for label, result in self.result_sets():
+            if label is not None:
+                blocks.append(Heading(label))
+            for block in self.set_extremes(result, label):
+                # What a paragraph explains is said once, under the first load case.
+                if isinstance(block, Paragraph):
+                    if block.text in said:
+                        continue
+                    said.add(block.text)
+                blocks.append(block)
+        return blocks
+
+    def set_extremes(self, r: SolveResult, label: str | None) -> list[Block]:
+        """The smallest and largest values of one result: the run's, or one load case's or
+        combination's (M21.4)."""
         if self.spec.analysis == "modal":
             frequencies = r.frequencies or []
             return [
@@ -1261,7 +1330,8 @@ class _Builder:
             add("Safety factor against yield", "ratio", r.safety_factor.min, None)
         blocks: list[Block] = [
             Table(
-                "Smallest and largest values at the nodes",
+                "Smallest and largest values at the nodes"
+                + ("" if label is None else f", {label}"),
                 ["Quantity", "Minimum", "Where", "Maximum", "Where"],
                 rows,
                 [2, 1.3, 2.2, 1.3, 2.2],
@@ -1289,13 +1359,12 @@ class _Builder:
                     "the part."
                 )
             )
-        return blocks + self.integration_points()
+        return blocks + self.integration_points(r)
 
-    def integration_points(self) -> list[Block]:
+    def integration_points(self, r: SolveResult) -> list[Block]:
         """The largest stresses where CalculiX computes them, beside the nodal ones, the warning
-        on their difference, and the error estimate (SPEC 11.1, 2.2.1; M21.7, ADR-303). Nothing
-        for a run solved before M21.7."""
-        r = self.result
+        on their difference, and the error estimate (SPEC 11.1, 2.2.1; M21.7, ADR-303), of one
+        result (M21.4). Nothing for a run solved before M21.7."""
         points = r.integration_points
         blocks: list[Block] = []
         if points is not None:
@@ -1404,6 +1473,15 @@ class _Builder:
                 "are worked out from each row's tensor."
             )
         ]
+        first = (self.result.result_sets or [None])[0]
+        if first is not None:
+            # A run of load cases (M21.4, ADR-317): the browser reads the lines on the first set.
+            blocks.append(
+                Paragraph(
+                    f'The lines are read on the run\'s first load case, "{first.name}". Linearize '
+                    "in the results reads them on the load case or combination shown."
+                )
+            )
         for line in params.lines:
             blocks += self.line_blocks(line)
         return blocks
@@ -1679,6 +1757,18 @@ FREQUENCY_RANGE_NOT_COVERED = (
     "lowest modes asked for and keeps those inside the range, and the highest it found lies "
     "below the range's upper bound. Ask for more modes to find them all."
 )
+
+
+def combination_words(terms: list, cases: dict[str, str]) -> str:
+    """A combination's terms in words, with its load cases' names: "1.35 × Dead + 1.5 × Live",
+    as the browser words them (packages/spec's loadCases.ts, ``combinationWords``)."""
+    out = ""
+    for k, term in enumerate(terms):
+        name = cases.get(term.load_case, term.load_case)
+        size = format_number(abs(term.factor))
+        sign = ("−" if k == 0 else " − ") if term.factor < 0 else ("" if k == 0 else " + ")
+        out += f"{sign}{size} × {name}"
+    return out or "No load case"
 
 
 def rigid_modes_words(expected: int, found: int | None) -> str:
