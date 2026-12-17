@@ -641,7 +641,7 @@ def appendix(b: "_Builder") -> list[Block]:
             rows.append([stored.name, "", stored.missing or "Not read"])
     if rows:
         blocks.append(
-            Table("Run files and their SHA-256", ["File", "Size", "SHA-256"], rows, [1.3, 1.3, 5])
+            Table("Run files and their SHA-256", ["File", "Size", "SHA-256"], rows, [1.0, 1.1, 5.6])
         )
     blocks.append(
         Table(

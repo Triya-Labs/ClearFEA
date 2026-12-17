@@ -1233,10 +1233,23 @@ fieldset.field {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   margin: 0;
+  min-width: 0;
   padding: 4px 8px 6px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 2px 8px;
+}
+
+.report-revision .field,
+.report-code .field {
+  min-width: 0;
+}
+
+.report-revision input,
+.report-code input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .report-revision > legend {
