@@ -79,6 +79,7 @@ export interface StepPanelProps {
 }
 
 const labelOf = (labels: ReadonlyMap<number, string>) => (tag: number) => labels.get(tag) ?? `Body ${tag}`;
+const NO_LABELS: ReadonlyMap<number, string> = new Map();
 
 /**
  * Preview and Apply of one step (SPEC 13.7: a preparation step's panel always has Preview before
@@ -92,7 +93,8 @@ function StepActions({
   doing,
   showRemoved = true,
 }: {
-  props: Pick<StepPanelProps, "geometryId" | "topology" | "base" | "onShow" | "onSignedOut" | "onMade" | "onCurrentChange">;
+  props: Pick<StepPanelProps, "geometryId" | "topology" | "base" | "onShow" | "onSignedOut" | "onMade" | "onCurrentChange"> &
+    Partial<Pick<StepPanelProps, "labels">>;
   /** The whole recipe of the new preparation; null while the step has a problem. */
   recipe: PrepRecipe | null;
   problem: string | null;
@@ -101,9 +103,9 @@ function StepActions({
   /** Whether what the step takes away carries the viewer's tags: only when the step is added last. */
   showRemoved?: boolean;
 }) {
-  const { geometryId, topology, base, onShow, onSignedOut, onMade, onCurrentChange } = props;
+  const { geometryId, topology, base, labels = NO_LABELS, onShow, onSignedOut, onMade, onCurrentChange } = props;
   const imported = { bodies: topology.bodies.length, faces: topology.faces.length, edges: topology.edges?.length ?? 0 };
-  const job = usePrepareJob(geometryId, { onSignedOut, onMade, onCurrentChange, imported });
+  const job = usePrepareJob(geometryId, { onSignedOut, onMade, onCurrentChange, imported, labels });
   const { asked, result, running, busy } = job;
   // A changed choice makes an earlier preview stale.
   const recipeKey = recipe === null ? null : JSON.stringify(recipe);
@@ -144,6 +146,7 @@ function StepActions({
           // The step's removed entities carry the tags of the model before it: the preparation the
           // viewer draws, since the step is added last to its recipe.
           onShow={showRemoved ? onShow : null}
+          bodyLabel={labelOf(labels)}
         />
       )}
       {job.made !== null && (

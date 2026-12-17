@@ -350,7 +350,7 @@ export interface PrepRemoved {
   edges: number[];
 }
 /**
- * What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres.
+ * What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres. bodyVolumes: for defeature, each body the step changed and its volume before and after (M20.53, ADR-298).
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepStepOutcome".
@@ -376,9 +376,10 @@ export interface PrepStepOutcome {
   removedFeatures?: number;
   keptFeatures?: number;
   deviation?: number;
+  bodyVolumes?: PrepBodyVolume[];
 }
 /**
- * A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason.
+ * A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason. body and volumeChange: for a feature of a defeature step, the body it is on, by its tag in the model before the step, and how much removing it changed that body's volume, in cubic metres (more than 0 where the body grew, as when a hole is filled; 0 for a feature kept); the changes of a body's features add up to its own (M20.53, ADR-298).
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepFeature".
@@ -390,6 +391,19 @@ export interface PrepFeature {
   edges: number[];
   status: "removed" | "kept";
   reason: string;
+  body?: number;
+  volumeChange?: number;
+}
+/**
+ * A body a defeature step changed (M20.53, ADR-298): its tag in the model before the step, which a defeature keeps, and its volume before and after the step in cubic metres, as the engine's kernel measures it.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepBodyVolume".
+ */
+export interface PrepBodyVolume {
+  body: number;
+  volumeBefore: number;
+  volumeAfter: number;
 }
 /**
  * Result summary of a prepare job: the model the recipe makes (its counts, size and box; the display mesh's triangles when it was stored, not in a preview) and each step's outcome. A preview's counts are the counts of the preparation the same recipe makes.
@@ -535,6 +549,7 @@ export const validateMappingSummary = validator<MappingSummary>(schema, "Mapping
 export const validatePrepCounts = validator<PrepCounts>(schema, "PrepCounts");
 export const validatePrepRemoved = validator<PrepRemoved>(schema, "PrepRemoved");
 export const validatePrepStepOutcome = validator<PrepStepOutcome>(schema, "PrepStepOutcome");
+export const validatePrepBodyVolume = validator<PrepBodyVolume>(schema, "PrepBodyVolume");
 export const validatePrepFeature = validator<PrepFeature>(schema, "PrepFeature");
 export const validatePrepareResult = validator<PrepareResult>(schema, "PrepareResult");
 export const validateFoundBond = validator<FoundBond>(schema, "FoundBond");

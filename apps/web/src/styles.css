@@ -782,6 +782,20 @@ input[type="range"] {
   font-size: var(--text-sm);
 }
 
+/* A feature of a step's list keeps its name on one line beside the columns M20.53 added. */
+.check-table .feature-name {
+  white-space: nowrap;
+}
+
+/* A defeature that changes a body's volume by more than about 5 % (M20.53, ADR-298): marked, never refused. */
+.volume-warning {
+  margin: 6px 0;
+  padding: 4px 6px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  font-size: var(--text-sm);
+}
+
 /* A face set to follow in two bonds (SPEC 7.1 UX item 3, M20.27): the Error that stops the run. */
 .bond-failed .bond-mark {
   color: var(--error);
