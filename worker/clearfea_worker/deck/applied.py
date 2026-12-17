@@ -3,11 +3,11 @@
 
 Physics-critical. CalculiX's RF at a held node is the reaction plus the load applied at that
 node (manual section 6.11.5), so the result reader subtracts the loads this module computes:
-forces on faces, remote loads, hydrostatic pressures, pressures by formula, bearing loads and
-line loads (M21.3) exactly as the deck writes them (*CLOAD), and uniform pressures
-(loads/pressure.py) and gravity and centrifugal loads (loads/body.py) the way CalculiX
-integrates them. The same nodal loads, added up over the whole mesh, give each load's total
-force and moment for the balance check (M3.2, ADR-051).
+forces on faces, edges and vertices (M21.9), remote loads, hydrostatic pressures, pressures by
+formula, bearing loads and line loads (M21.3) exactly as the deck writes them (*CLOAD), and
+uniform pressures (loads/pressure.py) and gravity, acceleration (M21.9) and centrifugal loads
+(loads/body.py) the way CalculiX integrates them. The same nodal loads, added up over the whole
+mesh, give each load's total force and moment for the balance check (M3.2, ADR-051).
 """
 
 from collections.abc import Iterable
@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
+    AccelerationLoad,
     BearingLoad,
     CentrifugalLoad,
     ForceLoad,
@@ -160,9 +161,13 @@ def load_resultants(spec: SimulationSpec, mesh: VolumeMesh) -> list[Resultant]:
             out.append(_nodal_resultant(mesh, pressure_nodal_loads(mesh, pressures, full)))
         elif (nodal := nodal_loads(spec, mesh, load)) is not None:
             out.append(_nodal_resultant(mesh, nodal))
-        elif isinstance(load, (GravityLoad, CentrifugalLoad)):
+        elif isinstance(load, (GravityLoad, AccelerationLoad, CentrifugalLoad)):
             if isinstance(load, GravityLoad):
                 field = BodyLoad(gravity_vector(load, item_axes(spec, load)))
+            elif isinstance(load, AccelerationLoad):
+                # The bodies' inertia: gravity of the frame's acceleration's opposite (M21.9).
+                a = gravity_vector(load, item_axes(spec, load))
+                field = BodyLoad((0.0 - a[0], 0.0 - a[1], 0.0 - a[2]))
             else:
                 r = rotation(load)
                 field = BodyLoad((0.0, 0.0, 0.0), r.omega**2, r.point, r.axis)

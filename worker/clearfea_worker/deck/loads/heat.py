@@ -4,14 +4,19 @@ M5.2, ADR-064 and ADR-065). Physics-critical.
 
 A fixed temperature holds every node on its faces, corner and mid-edge, at one absolute
 temperature: CalculiX's degree of freedom 11 under *BOUNDARY in a *HEAT TRANSFER step. Faces
-with no thermal load are insulated (no heat crosses them), which is CalculiX's default.
+with no thermal load are insulated (no heat crosses them), which is CalculiX's default; a
+perfectly insulated item (M21.9, ADR-312) names such faces, writes nothing, and is refused where
+another thermal load acts on one of them.
 
 The other thermal loads act on element faces and element sets, as CalculiX distributes them:
 a heat flux is *DFLUX with the face label Sn (positive into the body), heat generation is
 *DFLUX with BF on a body's element set (per unit of volume), convection is *FILM with Fn
 (coefficient and sink temperature) and radiation to surroundings at one temperature is
 *RADIATE with Rn (emissivity and sink temperature; every face sees only the surroundings).
-Each was checked with ccx 2.21 on a meshed bar against its closed form before use.
+Each was checked with ccx 2.21 on a meshed bar against its closed form before use. A heat flow
+(M21.9, ADR-312) is a total heat in watts written as a heat flux: the heat over the faces' area
+as CalculiX integrates a face load on them (face_load_area), so the heat CalculiX applies is the
+entered heat to rounding (worker/spikes/heat_check).
 
 Since M20.5b (ADR-217) the same on the 8-node faces of 20-node hexahedra: the element faces
 carry the hexahedron's CalculiX face number (``pressure_faces``) and a fixed temperature holds
@@ -21,21 +26,31 @@ face (e_c3d_th.f), which the result reader repeats for the heat flows (results/h
 worker/spikes/hex_check solves each on hexahedra against its closed form.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from ...meshing.volume import VolumeMesh
 from ...spec.simulation_schema import (
     ConvectionLoad,
     FixedTemperatureLoad,
+    HeatFlowLoad,
     HeatFluxLoad,
     HeatGenerationLoad,
+    InsulatedLoad,
     RadiationLoad,
     SimulationSpec,
 )
 from ..common import DeckError, si
+from ..elements import LOCAL_FACE, Cells, full_integration
+from ..faces import QUAD_RULE, QUAD_RULE_2, quad_nodes, quad_shape
+from ..linalg import cross, norm
 from ..materials import Property, positive, table
 from .fixed import fixed_support_nodes
-from .pressure import pressure_faces
+from .force import _triangle_nodes, _triangle_shape
+from .pressure import _LOCAL_FACE, _RULE, pressure_faces
+
+#: CalculiX's one-point rule for a distributed load on a three-node triangle: (L1, L2, weight).
+CENTROID: tuple[tuple[float, float, float], ...] = ((1 / 3, 1 / 3, 1.0),)
 
 
 @dataclass(frozen=True)
@@ -112,40 +127,70 @@ def conductivities(spec: SimulationSpec, mesh: VolumeMesh) -> dict[str, Property
     return out
 
 
-#: The face loads of a steady-state thermal analysis other than a fixed temperature (M5.2).
-type FaceHeatLoad = HeatFluxLoad | ConvectionLoad | RadiationLoad
+#: The face loads of a steady-state thermal analysis other than a fixed temperature (M5.2): the
+#: heat flow (M21.9) is written as a heat flux.
+type FaceHeatLoad = HeatFluxLoad | HeatFlowLoad | ConvectionLoad | RadiationLoad
 
-#: What each face load is called in messages.
+#: What each face load is called in messages, and the perfectly insulated item (M21.9), which
+#: writes nothing.
 FACE_LOAD_KINDS: dict[type, str] = {
     HeatFluxLoad: "Heat flux",
+    HeatFlowLoad: "Heat flow",
     ConvectionLoad: "Convection",
     RadiationLoad: "Radiation",
+    InsulatedLoad: "Perfectly insulated",
 }
+
+#: The face loads that add up where they meet, as the heat flux CalculiX is given.
+_ADDED = (HeatFluxLoad, HeatFlowLoad)
 
 
 def face_heat_loads(spec: SimulationSpec) -> list[FaceHeatLoad]:
-    """The heat fluxes, convections and radiations of the setup, in spec order."""
-    return [x for x in spec.loads if isinstance(x, HeatFluxLoad | ConvectionLoad | RadiationLoad)]
+    """The heat fluxes, heat flows, convections and radiations of the setup, in spec order."""
+    return [
+        x
+        for x in spec.loads
+        if isinstance(x, HeatFluxLoad | HeatFlowLoad | ConvectionLoad | RadiationLoad)
+    ]
+
+
+def insulated(spec: SimulationSpec) -> list[InsulatedLoad]:
+    """The setup's perfectly insulated items (M21.9, ADR-312), in spec order."""
+    return [x for x in spec.loads if isinstance(x, InsulatedLoad)]
 
 
 def check_face_heat_loads(spec: SimulationSpec) -> None:
     """DeckError for a face that a fixed temperature holds and another thermal load also acts
     on (the fixed temperature sets the temperature there, so the load would have no effect),
-    and for a face with two convections or two radiations (CalculiX keeps one of them without
-    saying which)."""
+    for a face with two convections or two radiations (CalculiX keeps one of them without
+    saying which), and for a face a perfectly insulated item names and any other thermal load
+    acts on, so heat crosses it (M21.9)."""
     held = {f: x for x in spec.loads if isinstance(x, FixedTemperatureLoad) for f in x.faces}
+    sealed = {f: x for x in insulated(spec) for f in x.faces}
+    for face, item in sealed.items():
+        if face in held:
+            raise DeckError(
+                f'Perfectly insulated "{item.name}" names face {face}, which fixed temperature '
+                f'"{held[face].name}" holds, so heat crosses it. Remove the face from one of them.'
+            )
     seen: dict[tuple[type, int], FaceHeatLoad] = {}
     for load in face_heat_loads(spec):
         kind = FACE_LOAD_KINDS[type(load)]
         for face in load.faces:
+            if face in sealed:
+                raise DeckError(
+                    f'Perfectly insulated "{sealed[face].name}" names face {face}, which '
+                    f'{kind.lower()} "{load.name}" acts on, so heat crosses it. Remove the face '
+                    "from one of them."
+                )
             if face in held:
                 raise DeckError(
                     f'{kind} "{load.name}" acts on face {face}, which fixed temperature '
                     f'"{held[face].name}" holds, so it would have no effect. Remove the face '
                     "from one of them."
                 )
-            if isinstance(load, HeatFluxLoad):
-                continue  # fluxes on the same face add up
+            if isinstance(load, _ADDED):
+                continue  # fluxes and heat flows on the same face add up
             other = seen.setdefault((type(load), face), load)
             if other is not load:
                 raise DeckError(
@@ -166,16 +211,79 @@ def _ambient(load: ConvectionLoad | RadiationLoad, kind: str) -> float:
     return kelvin
 
 
-def element_face_fluxes(spec: SimulationSpec, mesh: VolumeMesh) -> dict[tuple[int, int], float]:
+def face_load_area(
+    mesh: VolumeMesh, pairs: list[tuple[int, int]], full: Collection[int] = frozenset()
+) -> float:
+    """The area (m²) of the (0-based element, CalculiX face number) ``pairs`` as CalculiX
+    integrates a face load on them: three points on a six-node triangle, the centroid on a
+    three-node one, 2 x 2 Gauss points on the 8-node face of a C3D20R and 3 x 3 on a C3D20's
+    (``full`` names the bodies written as C3D20), as results/heat.py integrates a heat flux's
+    heat flow. A uniform flux q on the faces then applies q times this area."""
+    cells = Cells(mesh)
+    p = mesh.positions
+    triangle = [
+        (w, _triangle_shape(mesh.order, l1, l2)[1])
+        for l1, l2, w in (_RULE if mesh.order == 2 else CENTROID)
+    ]
+    quads = {
+        rule: [(w, quad_shape(xi, eta)[1]) for xi, eta, w in rule]
+        for rule in (QUAD_RULE, QUAD_RULE_2)
+    }
+    area = 0.0
+    for element, face in pairs:
+        if cells.mapping(element).quadrilateral:
+            ids = quad_nodes(cells, element, LOCAL_FACE[cells.kind(element).code][face])
+            rule = quads[QUAD_RULE if cells.body(element) in full else QUAD_RULE_2]
+            scale = 1.0  # the reference square's area, 4, is what the weights add up to
+        else:
+            base = cells.start(element)
+            ids = [mesh.elements[base + k] for k in _triangle_nodes(mesh.order, _LOCAL_FACE[face])]
+            rule = triangle
+            scale = 0.5  # the reference triangle's area; its weights add up to one
+        xyz = [(p[3 * n], p[3 * n + 1], p[3 * n + 2]) for n in ids]
+        for w, d in rule:
+            t1 = [sum(d[k][0] * xyz[k][i] for k in range(len(ids))) for i in range(3)]
+            t2 = [sum(d[k][1] * xyz[k][i] for k in range(len(ids))) for i in range(3)]
+            area += scale * w * norm(cross(t1, t2))
+    return area
+
+
+def heat_flow_flux(
+    mesh: VolumeMesh, load: HeatFlowLoad, full: Collection[int] = frozenset()
+) -> tuple[float, float, float]:
+    """A heat flow's heat (W, positive into the body), the uniform heat flux (W/m²) that
+    applies it on its faces as CalculiX integrates them, and that area (m², face_load_area).
+    DeckError when it has no value or its faces no area in the mesh."""
+    heat = si(load.flow, "heatFlow", f'Heat flow "{load.name}"')
+    area = face_load_area(mesh, pressure_faces(mesh, load.faces), full)
+    if not area > 0.0:
+        raise DeckError(
+            f'Heat flow "{load.name}": its faces have no area in the mesh. Mesh the simulation '
+            "again."
+        )
+    return heat, heat / area, area
+
+
+def element_face_fluxes(
+    spec: SimulationSpec, mesh: VolumeMesh, full: Collection[int] | None = None
+) -> dict[tuple[int, int], float]:
     """The heat flux (W/m², positive into the body) on each (0-based element, CalculiX face
-    number) of every heat flux load, fluxes on the same element face added up (conduction with
-    fixed conductivity is linear), in key order. DeckError when a load has no flux."""
+    number) of every heat flux and heat flow load (M21.9: its heat over its faces' area,
+    heat_flow_flux), fluxes on the same element face added up (conduction with fixed
+    conductivity is linear), in key order. ``full`` names the bodies written as C3D20,
+    elements.full_integration(spec) unless given. DeckError when a load has no value."""
+    if full is None:
+        full = full_integration(spec)
     flux: dict[tuple[int, int], float] = {}
     for load in spec.loads:
         if isinstance(load, HeatFluxLoad):
             value = si(load.flux, "heatFlux", f'Heat flux "{load.name}"')
-            for key in pressure_faces(mesh, load.faces):
-                flux[key] = flux.get(key, 0.0) + value
+        elif isinstance(load, HeatFlowLoad):
+            value = heat_flow_flux(mesh, load, full)[1]
+        else:
+            continue
+        for key in pressure_faces(mesh, load.faces):
+            flux[key] = flux.get(key, 0.0) + value
     return dict(sorted(flux.items()))
 
 

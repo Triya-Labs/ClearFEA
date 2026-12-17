@@ -10,6 +10,7 @@ import {
   type MeshView,
   type ProjectJob,
   elementLimitProblem,
+  FREQUENCY_RANGE_NOT_COVERED,
   ITERATIVE_ACCURACY_NOTE,
   materialLibrary,
   maxElements,
@@ -2318,6 +2319,35 @@ describe("run", () => {
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
   });
 
+  it("lists the same checks in Messages from Solve's Check model, with what stops a run above them, and queues nothing (M21.9)", async () => {
+    const sliding: SimulationSpec = {
+      ...supported,
+      materials: supported.materials.map((m) => ({ ...m, youngsModulus: { value: 200, unit: "MPa" } })),
+      supports: [{ id: "frictionless-1", type: "frictionless", name: "Base", faces: [3] }],
+    };
+    const fetchMock = serve(
+      routes([simulation(sliding)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+      }),
+    );
+    render(<App />);
+    await screen.findByRole("button", { name: /^Solver,/ });
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: /^Solve/ }));
+    const ribbon = within(screen.getByRole("toolbar", { name: "Ribbon" }));
+    // The supports' check reads the display mesh, which arrives after the setup.
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toBe("Messages: 2 warnings"));
+    fireEvent.click(within(ribbon.getByRole("group", { name: "Check commands" })).getByRole("button", { name: "Check model" }));
+    const pane = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("tabpanel"));
+    expect(pane.getByRole("status").textContent).toBe("Checked before a run: one thing stops it, listed below. Read the Warning too.");
+    const rows = within(pane.getByRole("table", { name: "Messages" })).getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/^WarningsThe supports do not hold the part in place: .*Pre-run checkGo to object$/),
+      expect.stringMatching(/^WarningsYoung's modulus of material "Steel" is 200 MPa, outside .*Pre-run checkGo to object$/),
+    ]);
+    // Nothing was queued and no run was asked for.
+    expect(fetchMock.mock.calls.some(([path, init]) => init?.method === "POST" && String(path).includes("/runs"))).toBe(false);
+  });
+
   it("opens the mesh from the Warning (M20.29)", async () => {
     serve(
       routes([simulation(supported)], {
@@ -3473,9 +3503,11 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(within(settings().getByRole("region", { name: "Thermal conditions" })).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Add a fixed temperature",
       "Add a heat flux",
+      "Add a heat flow",
       "Add convection",
       "Add radiation",
       "Add heat generation",
+      "Add perfectly insulated faces",
     ]);
     fireEvent.click(settings().getByRole("button", { name: "Add a fixed temperature" }));
     expect(tree().getByRole("button", { name: "Fixed temperature 1, incomplete" })).toBeTruthy();
@@ -4032,6 +4064,47 @@ describe("modal analysis (M6.1)", () => {
     expect(settings().getByText(/in a modal analysis of up to 100 modes/)).toBeTruthy();
     expect(await settings().findByText(/and 4 modes from the/)).toBeTruthy();
     expect(fetchMock.mock.calls.some(([path]) => path === "/api/simulations/s1/estimate?solver=spooles&analysis=modal&modes=4")).toBe(true);
+  });
+
+  it("says where a modal run's frequency range may hold more modes than it found (M21.9)", async () => {
+    window.localStorage.clear();
+    const shown = async (frequencyRangeCovered: boolean | undefined) => {
+      const result: SolveResult = { nodes: 7108, frequencies: [64.8335, 129.526], frequencyRangeCovered, software: { calculix: "2.21" } };
+      const spec = { ...modalSpec, solver: "spooles" as const, frequencyRange: { lower: { value: 50, unit: "Hz" }, upper: null } };
+      serve(
+        routes([simulation(modalSpec)], {
+          "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+          "GET /api/simulations/s1/runs": {
+            status: 200,
+            json: {
+              runs: [
+                run({
+                  spec,
+                  status: "succeeded",
+                  stage: null,
+                  result,
+                  files: ["deck.inp", "solver.log"],
+                  usage: { seconds: 3, counted: true },
+                  finishedAt: "2026-10-16T12:01:00.000Z",
+                }),
+              ],
+            },
+          },
+          "GET /api/runs/r1/log?after=0": { status: 200, json: { text: " Job finished\n", next: 1, more: false } },
+          "GET /api/runs/r1/log?after=1": { status: 200, json: { text: "", next: 1, more: false } },
+        }),
+      );
+      const view = render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+      await screen.findByRole("table", { name: "Natural frequencies" });
+      const note = screen.queryByTestId("frequency-range-not-covered");
+      const out = note === null ? null : { text: note.textContent, warning: note.className === "rigid-modes-warning" };
+      view.unmount();
+      return out;
+    };
+    expect(await shown(false)).toEqual({ text: FREQUENCY_RANGE_NOT_COVERED, warning: true });
+    expect(await shown(true)).toBeNull();
+    expect(await shown(undefined)).toBeNull();
   });
 
   it("compares a modal run's rigid-body modes with those its supports leave, as a Warning where they differ (M21.8)", async () => {
@@ -5346,14 +5419,16 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     tab("Supports");
     expect(ribbon().getByRole("button", { name: "Fixed" })).toBeTruthy();
     expect(ribbon().queryByRole("button", { name: "Elastic support" })).toBeNull();
-    expect(ribbon().queryByRole("button", { name: "Symmetry" })).toBeNull();
+    // Symmetry is an L1 support (SPEC 8.1; M21.9).
+    expect(ribbon().getByRole("button", { name: "Symmetry" })).toBeTruthy();
     tab("Loads");
     expect(ribbon().getByRole("button", { name: "Force" })).toBeTruthy();
     expect(ribbon().queryByRole("button", { name: "Remote force and moment" })).toBeNull();
     expect(ribbon().queryByRole("group", { name: "Cases commands" })).toBeNull();
     go("Solve");
     expect(ribbon().queryByRole("group", { name: "Solver commands" })).toBeNull();
-    expect(ribbon().queryByRole("group", { name: "Check commands" })).toBeNull();
+    // Check model is L1 (SPEC 13.3), built since M21.9.
+    expect(within(ribbon().getByRole("group", { name: "Check commands" })).getByRole("button", { name: "Check model" })).toBeTruthy();
     // The Loads group's panel offers the L1 loads only.
     fireEvent.click(tree().getByRole("button", { name: /^Loads,/ }));
     const adds = within(await settings().findByRole("region", { name: "Loads" })).getAllByRole("button").map((b) => b.textContent);

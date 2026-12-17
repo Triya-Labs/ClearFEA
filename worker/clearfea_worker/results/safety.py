@@ -66,9 +66,9 @@ def safety_factor_field(
     spec: SimulationSpec, mesh: VolumeMesh, fields: NodalFields
 ) -> array | None:
     """The safety factor against yield of every node, or None when a material of the setup has
-    no yield strength."""
+    no yield strength or the output requests asked for no stress (M21.9)."""
     strengths = yield_strengths(spec)
-    if strengths is None:
+    if strengths is None or fields.stress is None:
         return None
     node_strength = node_yield_strengths(mesh, strengths)
     mises = von_mises_field(fields)

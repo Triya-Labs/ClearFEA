@@ -13,6 +13,7 @@ import {
   runChecks,
   type SimulationSpec,
   sanityChecks,
+  scaleSetup,
   shortNumber,
   unacknowledged,
   validateSimulationSpec,
@@ -162,6 +163,18 @@ describe("load magnitudes and unit pitfalls (SPEC 9.3, 6.5)", () => {
     expect(words(gravity(9.81, "mm/s²"))[0]).toContain("If you meant 9.81 m/s², change the components' unit.");
     expect(ids(gravity(9.81, "m/s²"))).toEqual([]);
     expect(ids(gravity(9810, "mm/s²"))).toEqual([]);
+  });
+
+  it("holds an acceleration to gravity's range, and checks no suppressed load (M21.9)", () => {
+    const frame = (value: number, unit: string, suppressed?: true): SimulationSpec => ({
+      ...withMaterial(spec(), { density: { value: 7850, unit: "kg/m³" } }),
+      loads: [{ id: "a", type: "acceleration", name: "Frame", x: { value, unit }, y: null, z: null, ...(suppressed ? { suppressed } : {}) }],
+    });
+    expect(words(frame(9810, "m/s²"))).toEqual([
+      'Load "Frame" is an acceleration of 9,810 m/s², 1,000 times standard gravity, outside a hundredth to 500 times it. If you meant 9,810 mm/s², change the components\' unit.',
+    ]);
+    expect(ids(frame(150, "g"))).toEqual([]);
+    expect(ids(frame(9810, "m/s²", true))).toEqual([]);
   });
 
   it("warns of a centrifugal load whose thin-ring stress at the model's edge is above the yield strength, naming rpm", () => {
@@ -322,6 +335,20 @@ describe("the Warnings a run is held to (SPEC 1.4, M21.8)", () => {
     // The same in the browser and the server: FNV-1a of the words' code units.
     expect(wordsFingerprint("")).toBe("811c9dc5");
     expect(wordsFingerprint("a")).toBe("e40c292c");
+  });
+
+  it("asks about no value a scale kept of a suppressed support (M20.55 with M21.9)", () => {
+    const pulled: SimulationSpec = {
+      ...spec(),
+      supports: [
+        { id: "fixed", type: "fixed", name: "Clamp", faces: [1] },
+        { id: "pulled", type: "displacement", name: "Pulled", faces: [3], x: { value: 0.2, unit: "mm" }, y: "free", z: "free" },
+      ],
+    };
+    const scaled = scaleSetup(pulled, 25.4).spec;
+    expect(ids(runChecks({ spec: scaled, topology, held: null, mesh: null }))).toEqual(["scaled:support:pulled:displacement:25.4@…"]);
+    const suppressed = { ...scaled, supports: scaled.supports.map((x) => (x.id === "pulled" ? { ...x, suppressed: true } : x)) } as SimulationSpec;
+    expect(ids(runChecks({ spec: suppressed, topology, held: null, mesh: null }))).toEqual([]);
   });
 
   it("says no verdict", () => {

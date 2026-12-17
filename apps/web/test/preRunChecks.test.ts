@@ -3,7 +3,7 @@
 // that says the run waits for it, and the deck's units in the run record.
 import { emptySimulationSpec, type RunCheck, type Topology } from "@clearfea/spec";
 import { describe, expect, it } from "vitest";
-import { acknowledgementKey, untickedWords, warningsOf } from "../src/setup/preRunChecks";
+import { acknowledgementKey, checkModelWords, untickedWords, warningsOf } from "../src/setup/preRunChecks";
 import { deckUnits } from "../src/setup/RunPanel";
 
 const warning = (id: string, message: string): RunCheck => ({ item: "mesh", id, severity: "warning", message });
@@ -36,5 +36,25 @@ describe("the deck's units in the run record", () => {
     expect(deckUnits({ ...spec, analysis: "modal" })).toBe("SI (m, kg, s, N, Pa)");
     expect(deckUnits({ ...spec, analysis: "steady_thermal" })).toBe("SI (m, kg, s, N, Pa, K, W)");
     expect(deckUnits({ ...spec, analysis: "thermal_stress" })).toBe("SI (m, kg, s, N, Pa, K, W)");
+  });
+});
+
+describe("what Check model says above the Messages pane's list (SPEC 10.5, 13.3; M21.9)", () => {
+  const words = (stops: number, warnings: number, acknowledged = false, unlisted: string[] = []) =>
+    checkModelWords({ stops, unlisted, warnings, acknowledged });
+
+  it("says nothing stops a run, and what to read first", () => {
+    expect(words(0, 0)).toBe("Checked before a run: nothing stops it, and nothing needs reading first.");
+    expect(words(0, 1)).toBe("Checked before a run: nothing stops it once the Warning listed is read and ticked under Solver.");
+    expect(words(0, 3)).toBe("Checked before a run: nothing stops it once the 3 Warnings listed are read and ticked under Solver.");
+    expect(words(0, 2, true)).toBe("Checked before a run: nothing stops it, and the 2 Warnings listed are ticked as read.");
+  });
+
+  it("counts what stops it, and says in words what the list cannot hold", () => {
+    expect(words(1, 0)).toBe("Checked before a run: one thing stops it, listed below.");
+    expect(words(2, 1)).toBe("Checked before a run: 2 things stop it, listed below. Read the Warning too.");
+    expect(words(2, 1, true)).toBe("Checked before a run: 2 things stop it, listed below.");
+    expect(words(0, 0, false, ["Changes are not saved."])).toBe("Checked before a run: one thing stops it. Changes are not saved.");
+    expect(words(1, 0, false, ["Changes are not saved."])).toBe("Checked before a run: 2 things stop it, listed below and here. Changes are not saved.");
   });
 });

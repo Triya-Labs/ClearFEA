@@ -753,6 +753,17 @@ input[type="range"] {
   width: 100%;
 }
 
+/* The Supports and Loads worksheets (M21.9): a suppressed item's row is greyed. */
+.setup-worksheet td {
+  font-size: 0.9em;
+  vertical-align: top;
+}
+
+.setup-worksheet-suppressed th,
+.setup-worksheet-suppressed td {
+  color: var(--muted);
+}
+
 .bond-list {
   list-style: none;
   margin: 0 0 8px;
@@ -2004,6 +2015,19 @@ fieldset.field {
 .dock-empty {
   margin: 8px 0;
   color: var(--muted);
+}
+
+/* What Check model found (SPEC 10.5, 13.3; M21.9). */
+.dock-checked {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.dock-checked svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 .dock-messages {

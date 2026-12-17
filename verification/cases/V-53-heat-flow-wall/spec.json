@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "analysis": "steady_thermal",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "thermalConductivity": { "value": 45, "unit": "W/(m·K)" }
+    }
+  ],
+  "supports": [],
+  "loads": [
+    {
+      "id": "heater",
+      "type": "heat_flow",
+      "name": "Heater",
+      "faces": ["hot"],
+      "flow": { "value": 0.54, "unit": "kW" }
+    },
+    {
+      "id": "cold",
+      "type": "fixed_temperature",
+      "name": "Cold face",
+      "faces": ["cold"],
+      "temperature": { "value": 20, "unit": "°C" }
+    },
+    {
+      "id": "sides",
+      "type": "insulated",
+      "name": "Sides",
+      "faces": ["side", "far-side", "floor", "roof"]
+    }
+  ],
+  "mesh": { "size": { "value": 10, "unit": "mm" } }
+}

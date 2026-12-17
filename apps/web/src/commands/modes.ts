@@ -23,6 +23,8 @@ import {
   type InterfaceMode,
   type MeshSettings,
   namedMeshes,
+  type Outputs,
+  outputsOf,
   runSolvers,
   SOLVER_LABELS,
   type SimulationSpec,
@@ -72,9 +74,12 @@ export function supportLevel(type: SupportType): Level {
   return command(`supports.${type}`).level;
 }
 
-/** The level of a load: its command's in the registry (SPEC 13.3, 9.1). */
+/**
+ * The level of a load: its command's in the registry (SPEC 13.3, 9.1). Perfectly insulated has no
+ * command (13.3 does not name it); SPEC 8.1 marks it L1 (M21.9, ADR-312).
+ */
 export function loadLevel(type: LoadType): Level {
-  return command(`loads.${type}`).level;
+  return type === "insulated" ? 1 : command(`loads.${type}`).level;
 }
 
 /**
@@ -84,6 +89,14 @@ export function loadLevel(type: LoadType): Level {
 export function defaultSolver(spec: Pick<SimulationSpec, "analysis" | "modes">): Solver {
   return runSolvers(specRunKind(spec))[0] ?? "pastix";
 }
+
+/** The output requests in words, for Simple mode's "advanced settings changed" (M21.9). */
+const OUTPUT_WORDS: Readonly<Record<keyof Outputs, string>> = {
+  stress: "stress",
+  strain: "strain",
+  reactions: "reactions",
+  errorEstimate: "error estimate",
+};
 
 /** The level of the equation solver's field (SPEC 10.1, 2.3). */
 export const SOLVER_LEVEL: Level = 2;
@@ -104,8 +117,8 @@ export function advancedChanges(spec: SimulationSpec): ReadonlyMap<string, reado
     if (entry.level > 1) add(support.id, `${entry.name} is an Advanced support.`);
   }
   for (const load of spec.loads) {
-    const entry = command(`loads.${load.type}`);
-    if (entry.level > 1) add(load.id, `${entry.name} is an Advanced load.`);
+    // Perfectly insulated has no command and is L1 (loadLevel).
+    if (loadLevel(load.type) > 1) add(load.id, `${command(`loads.${load.type}`).name} is an Advanced load.`);
   }
   for (const mesh of namedMeshes(spec)) {
     if ((mesh.order ?? 2) !== 2) add(mesh.id, "Element order: Linear.");
@@ -118,6 +131,11 @@ export function advancedChanges(spec: SimulationSpec): ReadonlyMap<string, reado
   }
   const solver = specSolver(spec);
   if (solver !== defaultSolver(spec)) add("control", `Equation solver: ${SOLVER_LABELS[solver]}.`);
+  // Output requests and the frequency range are L2 settings (SPEC 2.2.1, 2.2.2; M21.9).
+  const asked = outputsOf(spec);
+  const left = (Object.keys(OUTPUT_WORDS) as (keyof Outputs)[]).filter((key) => !asked[key]);
+  if (spec.outputRequests != null && left.length > 0) add("outputs", `Left out of the results: ${left.map((key) => OUTPUT_WORDS[key]).join(", ")}.`);
+  if (spec.analysis === "modal" && spec.frequencyRange != null) add("analysis", "Frequency range: on.");
   return changes;
 }
 

@@ -230,7 +230,7 @@ describe("pre-run validation", () => {
     expect(preRunProblems(s, topology)).toEqual([
       {
         item: "steel",
-        message: 'Material "Structural steel" has no density, which gravity and centrifugal loads need. Enter it.',
+        message: 'Material "Structural steel" has no density, which gravity, acceleration and centrifugal loads need. Enter it.',
       },
       { item: "force-1", message: 'Load "Push" has no faces. Select the faces it acts on and add them to it.' },
       { item: "force-1", message: 'Load "Push" has no value for its x component. Enter one (0 for none).' },

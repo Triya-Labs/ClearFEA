@@ -508,6 +508,27 @@ def test_applied_load_adds_forces_weight_and_spin() -> None:
     assert gross == pytest.approx(1000 + mass * 9.80665 + mass * omega2 * 0.2, rel=2e-3)
 
 
+def test_applied_load_takes_an_acceleration_as_gravity_the_other_way_and_skips_suppressed() -> None:
+    # M21.9 (ADR-312): the frame's acceleration loads the bodies against it, a force on edges or
+    # vertices adds its components, and a suppressed load adds nothing.
+    surface = box_surface((0, 0, 0), (0.1, 0.1, 0.1))
+    mass = 2700 * 0.001
+
+    def xyz(x: float, y: float, z: float, unit: str) -> dict:
+        return {a: {"value": v, "unit": unit} for a, v in zip("xyz", (x, y, z), strict=True)}
+
+    spec = body_spec(
+        [
+            {"type": "acceleration", **xyz(2, 0, 0, "m/s²")},
+            {"type": "force", "edges": [1], **xyz(0, 10, 0, "N")},
+            {"type": "force", "points": [xyz(0, 0, 0, "mm")], **xyz(0, 0, 5, "N")},
+            {"type": "force", "suppressed": True, "faces": [1], **xyz(1, 0, 0, "kN")},
+        ]
+    )
+    total, _ = applied_load(spec, surface)
+    assert total == pytest.approx([-2 * mass, 10, 5], rel=1e-9, abs=1e-9)
+
+
 def test_a_temperature_change_applies_no_load() -> None:
     surface = box_surface((0, 0, 0), (0.1, 0.1, 0.1))
     spec = body_spec([{"type": "temperature", "change": {"value": 50, "unit": "°C"}}])
@@ -864,6 +885,41 @@ def test_v50_references_are_a_quarter_of_p0_cos_theta_each() -> None:
         assert checks[name].reference == pytest.approx(stress, rel=1e-5)
 
 
+def test_v53_references_are_the_heat_flows_linear_profile() -> None:
+    # M21.9: q = Q / A into x = 0, T(x) = Tc + q (L - x) / k.
+    checks = by_name(load_case(CASES / "V-53-heat-flow-wall"))
+    q = 540 / 0.0036
+
+    def temperature(x: float) -> float:
+        return 293.15 + q * (0.04 - x) / 45
+
+    assert checks["Heated face, Tc + Q L / (k A)"].reference == pytest.approx(temperature(0))
+    assert checks["A quarter of the way through"].reference == pytest.approx(temperature(0.01))
+    assert checks["Halfway through"].reference == pytest.approx(temperature(0.02))
+    assert checks["Heat flux along x, Q / A"].reference == pytest.approx(q)
+    assert checks["Heat out through the cold face, − Q"].reference == pytest.approx(-540, rel=1e-9)
+
+
+def test_v54_references_are_bending_and_tension_from_the_loads_solved() -> None:
+    # M21.9: 300 lbf on the end's top edge bends the bar, 1 kip on its four corners pulls it, the
+    # frame's 150 g along x pushes its inertia back, and the suppressed force adds nothing.
+    case = load_case(CASES / "V-54-edge-and-vertex-forces")
+    psi, lbf = 6894.757293168361, 4.4482216152605
+    inertia = 0.2836 * 150  # lbf/in³: a pound at one g weighs a pound-force
+    bending, tension = 300 * 5 * 0.5 * 12, 1000.0 - inertia * 5
+    checks = by_name(case)
+    assert checks["Bending and tension on top at mid-length"].reference == pytest.approx(
+        (bending + tension) * psi
+    )
+    assert checks["Bending and tension underneath at mid-length"].reference == pytest.approx(
+        (bending - tension) * psi
+    )
+    assert [load["id"] for load in case.spec["loads"] if load.get("suppressed")] == ["not-solved"]
+    assert checks["Clamp carries the edge force's 300 lbf"].reference == pytest.approx(300 * lbf)
+    [along_x] = [c for c in case.checks if c.quantity == "reaction.x"]
+    assert along_x.reference == pytest.approx(-(1000 - inertia * 10) * lbf)
+
+
 def test_v51_references_are_the_line_loads_total_at_the_end() -> None:
     case = load_case(CASES / "V-51-line-load-cantilever")
     inch, lbf = 0.0254, 4.4482216152605
@@ -1106,6 +1162,18 @@ def test_applied_heat_is_flux_times_area_and_generation_times_volume() -> None:
     }
     # float32 positions in surface.bin.
     assert applied_heat(spec, s) == {"q": pytest.approx(2000 * area, rel=1e-6)}
+    # A heat flow (M21.9) is the heat as entered; a suppressed load brings none.
+    spec["loads"] += [
+        {"id": "Q", "type": "heat_flow", "faces": [7], "flow": {"value": 0.5, "unit": "kW"}},
+        {
+            "id": "off",
+            "type": "heat_flux",
+            "suppressed": True,
+            "faces": [7],
+            "flux": {"value": 1, "unit": "W/m²"},
+        },
+    ]
+    assert applied_heat(spec, s) == {"q": pytest.approx(2000 * area, rel=1e-6), "Q": 500.0}
 
 
 def test_thermal_cases_check_heat_flux_and_heat_flows_against_closed_forms() -> None:

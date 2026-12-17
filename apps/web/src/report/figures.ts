@@ -252,11 +252,26 @@ export function loadArrows(
           ? pointingAt([centroid[0] ?? 0, centroid[1] ?? 0, centroid[2] ?? 0], scaled(outward, -1))
           : { origin: [centroid[0] ?? 0, centroid[1] ?? 0, centroid[2] ?? 0], direction: outward, length: long };
       });
+  /** The middle of the longest of the edges, where an arrow on edges points (M21.3, M21.9). */
+  const edgeMiddle = (tags: readonly number[]): Vector | null => {
+    const edges = (topology.edges ?? []).filter((e) => tags.includes(e.tag));
+    const longest = edges.reduce<(typeof edges)[number] | null>((a, e) => (a === null || e.length > a.length ? e : a), null);
+    if (longest === null) return null;
+    const k = 3 * Math.floor(longest.points.length / 6);
+    return [longest.points[k] ?? 0, longest.points[k + 1] ?? 0, longest.points[k + 2] ?? 0];
+  };
   switch (load.type) {
     case "force":
     case "bearing": {
       const force = vectorOf([load.x, load.y, load.z], "force");
-      const at = centroidOf(load.faces);
+      // A force on edges points at the middle of the longest, on vertices at the first (M21.9).
+      const first = load.type === "force" ? load.points?.[0] : undefined;
+      const at =
+        load.type === "force" && first !== undefined
+          ? vectorOf([first.x, first.y, first.z], "length")
+          : load.type === "force" && load.edges !== undefined
+            ? edgeMiddle(load.edges)
+            : centroidOf(load.faces);
       return force === null || at === null || length(force) === 0 ? [] : [pointingAt(at, force)];
     }
     case "line": {
@@ -272,7 +287,9 @@ export function loadArrows(
       const point = vectorOf([load.point.x, load.point.y, load.point.z], "length");
       return force === null || point === null || length(force) === 0 ? [] : [pointingAt(point, force)];
     }
-    case "gravity": {
+    case "gravity":
+    case "acceleration": {
+      // An acceleration's arrow is the frame's acceleration, as entered (M21.9).
       const g = vectorOf([load.x, load.y, load.z], "acceleration");
       return g === null || length(g) === 0 ? [] : [pointingAt(plus(middle, scaled(unit(g), long / 2)), g)];
     }
@@ -287,6 +304,8 @@ export function loadArrows(
       return load.magnitude === null || load.magnitude.value === 0 ? [] : intoFaces(load.faces, load.magnitude.value > 0);
     case "heat_flux":
       return load.flux === null || load.flux.value === 0 ? [] : intoFaces(load.faces, load.flux.value > 0);
+    case "heat_flow":
+      return load.flow === null || load.flow.value === 0 ? [] : intoFaces(load.faces, load.flow.value > 0);
     case "hydrostatic":
       return intoFaces(load.faces, true);
     default:

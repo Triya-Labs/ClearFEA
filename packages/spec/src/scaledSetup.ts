@@ -10,8 +10,8 @@
  *
  * So, when a report across a scale is accepted, the setup's values are sorted three ways:
  * - places on the model are scaled with it: a remote load's point, a free surface's point, a point
- *   on a centrifugal load's axis, a coordinate system's origin, a classification line's ends, a
- *   local size's vertices and a region's centre, radius and extents;
+ *   on a centrifugal load's axis, the vertices a force acts on, a coordinate system's origin, a
+ *   classification line's ends, a local size's vertices and a region's centre, radius and extents;
  * - sizes that follow the model are scaled with it, and the report says so: each mesh's element
  *   size and minimum size, each local size and each region's element size;
  * - what cannot be scaled safely is kept as typed and recorded in the setup's `scaledSetup`: a
@@ -322,6 +322,11 @@ export function scaleSetup(spec: SimulationSpec, factor: number): ScaledSetup {
         return { ...load, freeSurface: point(`load:${load.id}:freeSurface`, load.name, "the point on its free surface", load.freeSurface) };
       case "centrifugal":
         return { ...load, axisPoint: point(`load:${load.id}:axisPoint`, load.name, "the point on its axis", load.axisPoint) };
+      case "force":
+        // A force on vertices names them by their positions (M21.9, ADR-312), which move with the model.
+        return load.points === undefined
+          ? load
+          : { ...load, points: load.points.map((p, k) => point(`load:${load.id}:vertex:${k}`, load.name, `the position of its vertex ${k + 1}`, p)) };
       default:
         return load;
     }

@@ -125,6 +125,7 @@ import {
   Workflow,
   Wrench,
   ZoomIn,
+  ShieldOff,
 } from "lucide-react";
 import type { MeshControlAdd } from "../setup/meshControls";
 import type { LoadType, SupportType } from "../setup/spec";
@@ -154,6 +155,7 @@ export const SUPPORT_ICONS: Record<SupportType, LucideIcon> = {
   fixed: Lock,
   displacement: MoveRight,
   frictionless: ArrowRightLeft,
+  symmetry: FlipHorizontal2,
   elastic: Waves,
   cylindrical: Cylinder,
 };
@@ -167,13 +169,16 @@ export const LOAD_ICONS: Record<LoadType, LucideIcon> = {
   bearing: CircleDot,
   line: MoveHorizontal,
   gravity: Weight,
+  acceleration: Gauge,
   centrifugal: RotateCw,
   temperature: Thermometer,
   fixed_temperature: ThermometerSun,
   heat_flux: Sun,
+  heat_flow: Heater,
   convection: Wind,
   radiation: Radiation,
   heat_generation: Flame,
+  insulated: ShieldOff,
 };
 
 /** The supports under the names of SPEC 13.3, in its order; the kinds' own names are the tooltips. */
@@ -181,6 +186,7 @@ const SUPPORT_NAMES: Record<SupportType, string> = {
   fixed: "Fixed",
   displacement: "Displacement",
   frictionless: "Frictionless",
+  symmetry: "Symmetry",
   elastic: "Elastic support",
   cylindrical: "Cylindrical",
 };
@@ -197,13 +203,17 @@ const LOAD_NAMES: Record<LoadType, string> = {
   bearing: "Bearing load",
   line: "Line load",
   gravity: "Gravity",
+  acceleration: "Acceleration",
   centrifugal: "Rotational velocity",
   temperature: "Thermal condition",
   fixed_temperature: "Temperature",
   convection: "Convection",
   heat_flux: "Heat flux",
+  heat_flow: "Heat flow",
   heat_generation: "Heat generation",
   radiation: "Radiation",
+  // Listed in the panels, not on the ribbon: 13.3 does not name it (SPEC 8.1, M21.9, ADR-312).
+  insulated: "Perfectly insulated",
 };
 
 /** The supports SPEC 13.3 marks L2; the others are L1. */
@@ -219,13 +229,16 @@ const LOAD_GROUPS: Record<LoadType, "Structural" | "Body" | "Thermal"> = {
   bearing: "Structural",
   line: "Structural",
   gravity: "Body",
+  acceleration: "Body",
   centrifugal: "Body",
   temperature: "Body",
   fixed_temperature: "Thermal",
   heat_flux: "Thermal",
+  heat_flow: "Thermal",
   convection: "Thermal",
   radiation: "Thermal",
   heat_generation: "Thermal",
+  insulated: "Thermal",
 };
 
 const LOAD_LEVELS: Partial<Record<LoadType, Level>> = {
@@ -234,14 +247,17 @@ const LOAD_LEVELS: Partial<Record<LoadType, Level>> = {
   pressure_formula: 2,
   bearing: 2,
   line: 2,
+  acceleration: 2,
   centrifugal: 2,
+  heat_flow: 2,
   radiation: 2,
   heat_generation: 2,
 };
 
 /** What a load is put on, as its tooltip ends. */
 function loadTarget(type: LoadType): string {
-  if (type === "gravity" || type === "centrifugal" || type === "temperature") return " on every body";
+  if (type === "gravity" || type === "acceleration" || type === "centrifugal" || type === "temperature") return " on every body";
+  if (type === "force") return " on the faces, edges or vertices selected in the viewer";
   if (type === "line") return " along the edges selected in the viewer";
   return type === "heat_generation" ? " in the bodies you tick" : " on the faces selected in the viewer";
 }
@@ -979,8 +995,6 @@ const PREPARE: readonly WorkbenchCommand[] = [
 const MATERIALS = at("model", "Materials", "Materials");
 const CONTACT = at("model", "Connections", "Contact");
 const SUPPORTS = at("model", "Supports", "Structural");
-const LOADS_BODY = at("model", "Loads", "Body");
-const LOADS_THERMAL = at("model", "Loads", "Thermal");
 const LOADS_CASES = at("model", "Loads", "Cases");
 const ANALYSIS = at("model", "Analysis", "Type");
 
@@ -1011,7 +1025,7 @@ const MODEL: readonly WorkbenchCommand[] = [
   support("fixed"),
   support("displacement"),
   support("frictionless"),
-  notYet(SUPPORTS, { id: "supports.symmetry", name: "Symmetry", icon: FlipHorizontal2, state: withSupports }),
+  support("symmetry"),
   support("elastic"),
   support("cylindrical"),
   planned(SUPPORTS, { id: "supports.remote", name: "Remote displacement", icon: Anchor, block: "rest of nonlinear", state: withSupports }),
@@ -1024,13 +1038,13 @@ const MODEL: readonly WorkbenchCommand[] = [
   load("line"),
   load("pressure_formula"),
   load("gravity"),
-  notYet(LOADS_BODY, { id: "loads.acceleration", name: "Acceleration", icon: Gauge, level: 2, state: withLoad("gravity") }),
+  load("acceleration"),
   load("centrifugal"),
   load("temperature"),
   load("fixed_temperature"),
   load("convection"),
   load("heat_flux"),
-  notYet(LOADS_THERMAL, { id: "loads.heat_flow", name: "Heat flow", icon: Heater, level: 2, state: withLoad("heat_flux") }),
+  load("heat_flow"),
   load("heat_generation"),
   load("radiation"),
   notYet(LOADS_CASES, {
@@ -1053,7 +1067,21 @@ const MODEL: readonly WorkbenchCommand[] = [
     ...ANALYSIS,
     item: "analysis",
   }),
-  notYet(ANALYSIS, { id: "analysis.outputs", name: "Output requests", icon: FileOutput, level: 2 }),
+  door({
+    // What a static step writes and its run keeps (SPEC 2.2.1, 2.1's node after Solver; M21.9).
+    id: "analysis.outputs",
+    name: "Output requests",
+    tooltip: "Which results a static run keeps: stress, strain, reactions and the error estimate",
+    icon: FileOutput,
+    level: 2,
+    ...ANALYSIS,
+    item: "outputs",
+    // Only the analyses with a static step write what it chooses.
+    state: (context) => ({
+      ...opens("outputs")(context),
+      hidden: context.analysis === "modal" || context.analysis === "steady_thermal",
+    }),
+  }),
   planned(ANALYSIS, { id: "analysis.large", name: "Large deflection", icon: Spline, block: "first nonlinear slice" }),
   planned(ANALYSIS, { id: "analysis.buckling", name: "Buckling", icon: FoldVertical, block: "rest of nonlinear" }),
 ];
@@ -1062,7 +1090,18 @@ const SOLVE_TAB = { workspace: "solve", tab: "Solve" } as const;
 
 /** The commands of Solve, in the order of SPEC 13.3. */
 const SOLVE: readonly WorkbenchCommand[] = [
-  notYet(at("solve", "Solve", "Check"), { id: "solve.check", name: "Check model", full: "Check model (the pre-run checklist)", icon: ListChecks }),
+  command({
+    // SPEC 10.5's checklist, which also runs when Run is pressed: what it finds is listed in the
+    // Messages pane, and nothing is queued (M21.9, ADR-312).
+    id: "solve.check",
+    name: "Check model",
+    tooltip: "Run the checks before a run and list what they find in Messages; draws no solver time",
+    icon: ListChecks,
+    level: 1,
+    ...at("solve", "Solve", "Check"),
+    state: afterSetup,
+    run: ({ onCheckModel }) => onCheckModel(),
+  }),
   estimate,
   runCommand,
   door({

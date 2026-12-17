@@ -5,7 +5,8 @@ Each thermal load's heat flow into the body is worked out node by node, the way 
 applies it (each was checked against ccx 2.21's nodal heat flows, RFL, at free nodes, to its
 printed digits):
 
-- a heat flux and, at the solved temperatures, a convection and a radiation: the local heat
+- a heat flux, a heat flow (M21.9: the heat flux the deck wrote for it, loads/heat.py) and, at
+  the solved temperatures, a convection and a radiation: the local heat
   flow into the body times each node's shape function, integrated over the element faces with
   CalculiX's rule for a distributed load on a triangle (three points for a six-node face, as
   for a pressure, loads/pressure.py; one point, the centroid, for a three-node face) and, on
@@ -15,6 +16,7 @@ printed digits):
 - a heat generation: its power per volume times each node's shape function, integrated over
   the elements of its bodies with the rule of a body load (loads/body.py: 2 x 2 x 2 points for
   C3D20R and 3 x 3 x 3 for C3D20, e_c3d_th.f's mint3d);
+- a perfectly insulated item (M21.9): none, as no heat crosses its faces;
 - a fixed temperature: CalculiX's RFL at the nodes it holds, which is the heat the fixed
   temperature supplies plus every load's heat applied there (an edge it shares with a heat flux
   or a convection, a heat generation in the elements around it), so those are taken back out,
@@ -51,7 +53,13 @@ from ..deck.linalg import cross, norm
 from ..deck.loads import pressure_faces
 from ..deck.loads.body import BodyLoad, body_load_resultant, body_nodal_forces
 from ..deck.loads.force import _triangle_nodes, _triangle_shape
-from ..deck.loads.heat import conductivities, convections, fixed_temperatures, radiations
+from ..deck.loads.heat import (
+    conductivities,
+    convections,
+    fixed_temperatures,
+    heat_flow_flux,
+    radiations,
+)
 from ..deck.loads.pressure import _LOCAL_FACE, _RULE
 from ..deck.loads.tie import tie_heat, ties
 from ..deck.materials import Table
@@ -59,20 +67,24 @@ from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
     ConvectionLoad,
     FixedTemperatureLoad,
+    HeatFlowLoad,
     HeatFluxLoad,
     HeatGenerationLoad,
+    InsulatedLoad,
     RadiationLoad,
     SimulationSpec,
 )
 from .dat import read_node_heat_flows, read_node_temperatures
 
-#: The thermal loads, which have a heat flow.
+#: The thermal loads, which have a heat flow: a perfectly insulated item's is zero (M21.9).
 THERMAL_LOADS = (
     FixedTemperatureLoad,
     HeatFluxLoad,
+    HeatFlowLoad,
     ConvectionLoad,
     RadiationLoad,
     HeatGenerationLoad,
+    InsulatedLoad,
 )
 
 #: CalculiX's one-point rule for a distributed load on a three-node triangle: (L1, L2, weight).
@@ -179,10 +191,15 @@ def read_heat_flows(
     tied = {e[0].node for t in heat_ties for e in t.equations}
     flows: dict[int, HeatFlow] = {}
     for k, load in enumerate(loads):
-        if isinstance(load, HeatFluxLoad):
-            value = si(load.flux, "heatFlux", f'Heat flux "{load.name}"')
+        if isinstance(load, HeatFluxLoad | HeatFlowLoad):
+            if isinstance(load, HeatFluxLoad):
+                value = si(load.flux, "heatFlux", f'Heat flux "{load.name}"')
+            else:
+                value = heat_flow_flux(mesh, load, full)[1]
             pairs = pressure_faces(mesh, load.faces)
             flows[k] = _face_flows(mesh, pairs, lambda _t, q=value: q, at, full)
+        elif isinstance(load, InsulatedLoad):
+            flows[k] = HeatFlow(0.0, {}, 0.0)
         elif isinstance(load, ConvectionLoad):
             item = films[id(load)]
             flows[k] = _face_flows(

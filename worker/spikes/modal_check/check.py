@@ -9,7 +9,10 @@ checks what the platform path cannot see exactly: the frequency step and its sol
 of density and stiffness through to the eigenvalues, how the reader turns them into hertz, and
 the six rigid-body modes of a free body. Since M6.2 (ADR-071) it also checks the cantilever's
 mode shapes the reader keeps, scaled to a largest displacement of 1, at mid-span against the
-beam's.
+beam's. Since M21.9 (ADR-312) it solves the cantilever and the free bar again with a frequency
+range and checks that the run keeps the modes inside it, numbered from 1, with the frequencies
+and shapes the run without a range found for them, and that a range with no mode inside fails
+the way the run says.
 
     cd worker && uv run python spikes/modal_check/check.py [--out DIR] [--size MM]
 
@@ -30,6 +33,7 @@ from clearfea_worker.geometry.importer import import_geometry
 from clearfea_worker.meshing.mesher import mesh_geometry
 from clearfea_worker.meshing.volume import read_volume_mesh
 from clearfea_worker.results import read_results
+from clearfea_worker.results.modal import NoModesInRange
 from clearfea_worker.spec.geometry_schema import Topology
 from clearfea_worker.spec.simulation_schema import SimulationSpec
 
@@ -69,29 +73,34 @@ def write_bar(path: Path, length: float = L) -> Path:
     return path
 
 
-def spec(supports: list[dict], modes: int) -> SimulationSpec:
-    return SimulationSpec.model_validate(
-        {
-            "version": 1,
-            "analysis": "modal",
-            "geometryId": "check",
-            "bodies": [{"tag": 1, "material": "steel"}],
-            "materials": [
-                {
-                    "id": "steel",
-                    "name": "Steel",
-                    "model": "isotropic_elastic",
-                    "youngsModulus": {"value": E / 1e9, "unit": "GPa"},
-                    "poissonsRatio": NU,
-                    "density": {"value": RHO / 1000, "unit": "g/cm³"},
-                }
-            ],
-            "supports": supports,
-            "loads": [],
-            "mesh": {"size": {"value": 4, "unit": "mm"}},
-            "modes": modes,
-        }
-    )
+def spec(
+    supports: list[dict], modes: int, hertz: tuple[float | None, float | None] | None = None
+) -> SimulationSpec:
+    """The bar's modal setup; ``hertz`` a frequency range's lower and upper bounds (M21.9)."""
+    setup = {
+        "version": 1,
+        "analysis": "modal",
+        "geometryId": "check",
+        "bodies": [{"tag": 1, "material": "steel"}],
+        "materials": [
+            {
+                "id": "steel",
+                "name": "Steel",
+                "model": "isotropic_elastic",
+                "youngsModulus": {"value": E / 1e9, "unit": "GPa"},
+                "poissonsRatio": NU,
+                "density": {"value": RHO / 1000, "unit": "g/cm³"},
+            }
+        ],
+        "supports": supports,
+        "loads": [],
+        "mesh": {"size": {"value": 4, "unit": "mm"}},
+        "modes": modes,
+    }
+    if hertz is not None:
+        lower, upper = (None if f is None else {"value": f, "unit": "Hz"} for f in hertz)
+        setup["frequencyRange"] = {"lower": lower, "upper": upper}
+    return SimulationSpec.model_validate(setup)
 
 
 def cantilever_shape(beta_l: float, x: float) -> float:
@@ -113,13 +122,18 @@ def mid_span(mesh, shape, axis: int) -> float:  # type: ignore[no-untyped-def]
     return sum(shape[3 * n + axis] for n in near) / len(near)
 
 
-def solve(setup: SimulationSpec, mesh, work: Path):  # type: ignore[no-untyped-def]
+def solve(setup: SimulationSpec, mesh, work: Path, warned: str = ""):  # type: ignore[no-untyped-def]
+    """Solves the setup; a CalculiX warning fails the check unless it holds ``warned``."""
     work.mkdir(exist_ok=True)
     (work / "job.inp").write_text(generate_deck(setup, mesh, solver="SPOOLES"))
     run = subprocess.run(["ccx", "-i", "job"], cwd=work, capture_output=True, text=True)
     if run.returncode != 0 or "*ERROR" in run.stdout:
         raise RuntimeError(f"CalculiX failed:\n{run.stdout[-2000:]}")
-    warnings = [line for line in run.stdout.splitlines() if "WARNING" in line]
+    warnings = [
+        line
+        for line in run.stdout.splitlines()
+        if "WARNING" in line and not (warned and warned in line)
+    ]
     if warnings:
         raise RuntimeError(f"CalculiX warned: {warnings[:3]}")
     fields, result = read_results(setup, mesh, work / "job.frd", work / "job.dat", "check")
@@ -145,6 +159,11 @@ def main() -> int:
             f"  {'ok  ' if ok else 'FAIL'} {name}: {value:.6g} Hz against {reference:.6g} Hz "
             f"({100 * error:+.3f} %, tolerance {100 * tolerance:g} %)"
         )
+
+    def same(name: str, ok: bool) -> None:
+        nonlocal failed
+        failed |= not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {name}")
 
     bar = write_bar(root / "bar.step")
     import_geometry(bar, root / "import", None)
@@ -186,6 +205,38 @@ def main() -> int:
             f"{'xyz'[axis]}: {value:.6g} against {reference:.6g} "
             f"({100 * error:+.3f} %, tolerance {100 * TOLERANCE:g} %)"
         )
+    # A frequency range (M21.9, ADR-312): CalculiX finds the 5 lowest modes, and the
+    # three of them between 15 and 150 Hz are kept, numbered from 1, with the frequencies and
+    # shapes the run without a range found for its modes 2 to 4.
+    full, full_shapes = f, shapes
+    f, shapes = solve(spec(fixed, 5, (15.0, 150.0)), mesh, root / "cantilever-range")
+    print(f"cantilever, 15 to 150 Hz: {', '.join(f'{x:.5g}' for x in f)}")
+    same(f"{len(f)} modes kept, those of 2 to 4", len(f) == 3)
+    for k, value in enumerate(f[:3]):
+        report(f"cantilever in range, mode {k + 1}", value, full[k + 1], 1e-6)
+        shape = max(
+            abs(a - b) for a, b in zip(shapes.shapes[k], full_shapes.shapes[k + 1], strict=True)
+        )
+        flipped = max(
+            abs(a + b) for a, b in zip(shapes.shapes[k], full_shapes.shapes[k + 1], strict=True)
+        )
+        same(
+            f"cantilever in range, mode {k + 1}'s shape is mode {k + 2}'s",
+            min(shape, flipped) <= 1e-4,
+        )
+    # None inside: the one mode found, the lowest, lies below 30 to 40 Hz,
+    # and CalculiX warns that it may not have found every frequency there.
+    try:
+        solve(
+            spec(fixed, 1, (30.0, 40.0)),
+            mesh,
+            root / "cantilever-none",
+            warned="not all frequencies in the requested interval",
+        )
+        same("no mode in 30 to 40 Hz fails the run", False)
+    except NoModesInRange as error:
+        print(f"  ({error})")
+        same("no mode in 30 to 40 Hz fails the run", "Ask for more modes" in str(error))
     both = [*fixed, {"id": "tip", "type": "fixed", "name": "Tip", "faces": [tip_face]}]
     f, _ = solve(spec(both, 3), mesh, root / "clamped")
     print(f"clamped-clamped: {', '.join(f'{x:.5g}' for x in f)}")
@@ -202,6 +253,16 @@ def main() -> int:
     print(f"  {'ok  ' if ok else 'FAIL'} free: largest rigid-body mode {rigid:.3g} Hz")
     report("free mode 7", f[6], beam(CLAMPED[0], H), TOLERANCE)
     report("free mode 8", f[7], beam(CLAMPED[0], B), TOLERANCE)
+    # An upper bound alone (M21.9): the lowest 8 are found and those below it kept, the six
+    # rigid-body modes too.
+    upper = (f[6] + f[7]) / 2
+    ranged, _ = solve(spec([], 8, (None, upper)), mesh, root / "free-range")
+    print(f"free, up to {upper:.4g} Hz: {', '.join(f'{x:.5g}' for x in ranged)}")
+    same(
+        f"free up to {upper:.4g} Hz: {len(ranged)} modes kept, the rigid ones and mode 7",
+        len(ranged) == 7,
+    )
+    report("free in range, mode 7", ranged[-1], f[6], 1e-6)
     print("FAILED" if failed else "all checks passed")
     return 1 if failed else 0
 

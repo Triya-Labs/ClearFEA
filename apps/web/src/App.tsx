@@ -103,11 +103,12 @@ import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
 import { bondRows, coarserWarning, followingTwice, lastRunBonds, pinkFace, unmatchedWarning } from "./setup/bonds";
-import { acknowledgementKey, heldOf, untickedWords, useCheckDisplay, warningsOf } from "./setup/preRunChecks";
+import { acknowledgementKey, checkModelWords, heldOf, untickedWords, useCheckDisplay, warningsOf } from "./setup/preRunChecks";
 import type { RunWarning } from "./setup/RunChecks";
 import { useRedetect } from "./setup/useRedetect";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
-import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, SupportPanel } from "./setup/ItemPanels";
+import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, OutputRequestsPanel, SupportPanel, Worksheet } from "./setup/ItemPanels";
+import { worksheetRows } from "./setup/worksheet";
 import { MaterialChooser } from "./setup/MaterialLibrary";
 import { BodyMethodPanel, DivisionsPanel, GapPanel, RegionPanel, SweepableBodiesPanel } from "./setup/MeshControlPanels";
 import { LocalSizePanel, MeshesPanel, MeshPanel } from "./setup/MeshPanel";
@@ -842,6 +843,9 @@ function Workbench({
   const [findAsked, setFindAsked] = useState(0);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockTab, setDockTab] = useState<DockTab>("messages");
+  // The simulation whose checks Check model was asked for (M21.9): what they find heads the
+  // Messages pane while it stays open.
+  const [checkAsked, setCheckAsked] = useState<string | null>(null);
   // The mesh's quality view in the viewer (M20.9c, ADR-245), null while it is off.
   const [qualityView, setQualityView] = useState<QualityView | null>(null);
   // The healing options the next upload takes (SPEC 3.1, M20.10a), and those a check row's action
@@ -1604,7 +1608,10 @@ function Workbench({
         ? addMaterial(spec)
         : group === "supports"
           ? addSupport(spec, (type ?? "fixed") as SupportType, faces)
-          : addLoad(spec, (type ?? "pressure") as LoadType, faces, edges, units);
+          : addLoad(spec, (type ?? "pressure") as LoadType, faces, edges, units, {
+              picking: filter === "edges" || filter === "vertices" ? filter : "faces",
+              points: pickedPoints(),
+            });
     edit(added.spec);
     openItem(added.id, added.spec);
     if (group === "loads" && type === "line") setFilter("edges");
@@ -2301,6 +2308,9 @@ function Workbench({
     if (selected === "analysis") {
       return <AnalysisPanel spec={spec} status={status} onChange={change} />;
     }
+    if (selected === "outputs") {
+      return <OutputRequestsPanel spec={spec} status={status} onChange={change} />;
+    }
     if (selected === "coordinates") {
       return (
         <CoordinateSystemsPanel
@@ -2396,6 +2406,7 @@ function Workbench({
     if (GROUPS.includes(selected)) {
       const group = selected as Group;
       return (
+        <>
         <GroupPanel
           group={group}
           status={status}
@@ -2408,6 +2419,14 @@ function Workbench({
             <MaterialChooser list={materials.list} onAdd={addFrom} onDelete={materials.remove} />
           )}
         </GroupPanel>
+        {group !== "materials" && (
+          <Worksheet
+            title={group === "supports" ? "Supports worksheet" : spec.analysis === "steady_thermal" ? "Thermal conditions worksheet" : "Loads worksheet"}
+            rows={worksheetRows(spec, group)}
+            onOpen={select}
+          />
+        )}
+        </>
       );
     }
     const material = spec.materials.find((m) => m.id === selected);
@@ -2452,6 +2471,8 @@ function Workbench({
           selection={selection}
           edgeSelection={edgeSelection}
           edgesAvailable={setup.kind === "open" && setup.topology.edges !== undefined}
+          pickedPoints={pickedPoints()}
+          onPickChange={setFilter}
           onChange={change}
         />
       );
@@ -2861,6 +2882,24 @@ function Workbench({
     meshNotes: meshNotes(),
   });
   const pop = usePoppedMessages(messages, projectJobs.jobs !== null);
+
+  /**
+   * What Check model found (SPEC 10.5, 13.3; M21.9, ADR-312), read from the same checks as the
+   * list and the Run button, while the simulation it was asked for is open; null otherwise.
+   */
+  function checkedWords(): string | null {
+    if (setup.kind !== "open" || checkAsked !== setup.id) return null;
+    const warned = warningsOf(preRunChecks()).length;
+    const ticked = checksAcknowledged();
+    // The line asking for the tick is said here as the Warnings to read.
+    const stops = runBlockers().filter((b) => !(warned > 0 && !ticked && b.item === null && b.message === untickedWords(warned)));
+    return checkModelWords({
+      stops: stops.filter((b) => b.item !== null).length,
+      unlisted: stops.filter((b) => b.item === null).map((b) => b.message),
+      warnings: warned,
+      acknowledged: ticked,
+    });
+  }
 
   /** "Go to object": opens the tree node a message names, or what its job worked on. */
   function goTo(message: Message) {
@@ -3275,6 +3314,14 @@ function Workbench({
     tools: viewerTools,
     onKeyboardMap: () => setKeyboardMapOpen(true),
     onModelInfo: () => setModelInfoOpen(true),
+    onCheckModel: () => {
+      if (setup.kind !== "open") return;
+      // The checks run as the setup changes; the command shows what they find (SPEC 10.5).
+      setCheckAsked(setup.id);
+      pop.dismiss();
+      setDockTab("messages");
+      setDockOpen(true);
+    },
     meshExport: { unavailable: meshExportUnavailable, open: () => setMeshExportOpen(true) },
   };
   keyContext.current = { context: commandContext, mode };
@@ -3502,6 +3549,7 @@ function Workbench({
           />
         }
         qualityBadge={qualityMesh?.quality ?? null}
+        checked={checkedWords()}
       />
       {!(dockOpen && dockTab === "messages") && (
         <MessagePop

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-54: V-02's square cantilever in inches, clamped at x = 0, with a force on the edge where its
+# free end meets its top, a force on the four corners of its free end and its frame accelerating
+# along it (M21.9, ADR-312: SPEC 9.1's force on an edge and on a vertex, and Acceleration). A
+# fourth load, a force on the free end's face, is suppressed, and the setup's output requests
+# leave the strain out. Reference values and their derivation: reference.md.
+id: V-54
+title: Cantilever, forces on an edge and on vertices, accelerating
+analysis: linear_static
+features: [force on edges, force on vertices, acceleration, suppressed load, output requests, fixed support, mixed input units]
+geometry:
+  unit: in # declared in the STEP file and confirmed after upload
+# Each face and edge by its bounding box, in the geometry's unit.
+faces:
+  clamped-end: { min: [0, 0, 0], max: [0, 1, 1] }
+  free-end: { min: [10, 0, 0], max: [10, 1, 1] }
+  top: { min: [0, 1, 0], max: [10, 1, 1] }
+  bottom: { min: [0, 0, 0], max: [10, 0, 1] }
+edges:
+  end-top: { min: [10, 1, 0], max: [10, 1, 1] }
+mesh:
+  coarse: { value: 5, unit: mm } # about 7,000 elements, five through the depth
+  full: { value: 2.5, unit: mm } # about 51,000 elements
+checks:
+  - name: Bending and tension on top at mid-length
+    quantity: vonMises
+    face: top
+    box: { min: [4.75, 1, 0], max: [5.25, 1, 1] }
+    reference: { value: 9787.3, unit: psi }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Bending and tension underneath at mid-length
+    quantity: vonMises
+    face: bottom
+    box: { min: [4.75, 0, 0], max: [5.25, 0, 1] }
+    reference: { value: 8212.7, unit: psi }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Clamp carries the edge force's 300 lbf
+    quantity: reaction.y
+    support: clamp
+    reference: { value: 300, unit: lbf }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Clamp carries the vertex force's 1 kip less the bar's inertia, and nothing of the suppressed force
+    quantity: reaction.x
+    support: clamp
+    reference: { value: -574.6, unit: lbf }
+    tolerance: { coarse: 0.001, full: 0.001 }
