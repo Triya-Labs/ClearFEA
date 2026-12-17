@@ -989,7 +989,7 @@ class GapRefinement(BaseModel):
 
 type MeshMethod = Literal["automatic", "tetrahedra"]
 """
-How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept along an axis or turned about one, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one, stacked and revolved sweeps are built (M20.8b, ADR-289), and a body whose sweep class is blocks gets tetrahedra with the reason that its method is not available yet (ADR-210 reading 9). tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
+How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept along an axis or turned about one, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one, stacked and revolved sweeps are built (M20.8b, ADR-289), and since M20.8c (ADR-309) a body with no sweep direction that plane cuts leave in sweepable blocks is meshed in those blocks, unless the mesh's blocks setting is false. tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
 """
 
 
@@ -1466,36 +1466,21 @@ class Across(BaseModel):
     got: Annotated[int, Field(ge=1)]
 
 
-class MeshBodySweep(BaseModel):
+class MeshBlock(BaseModel):
     """
-    How a swept body was built (SPEC 4.10; M20.8a, M20.8b): the kind of sweep, its end faces (a one-to-one body's two ends; a stacked body's caps that face against and along its axis; a partial turn's two plane ends; none for a full turn), the layers between them, the quad mesh of its source face or section (the rung of the source ladder that made it, its quads, and its smallest and median corner scaled Jacobian, which must reach 0.35 and 0.85), its volume against the CAD body's (relative), and its quadratic hexahedra given straight edges because they would be invalid curved.
+    One block of a body meshed in blocks (M20.8c, ADR-309): the axis it is swept along, its layers and the quads of its section.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    source_faces: Annotated[list[int], Field(alias="sourceFaces")]
-    target_faces: Annotated[list[int], Field(alias="targetFaces")]
+    axis: Annotated[list[float], Field(max_length=3, min_length=3)]
+    """
+    A unit vector along the block's sweep.
+    """
     layers: Annotated[int, Field(ge=1)]
     source_quads: Annotated[int, Field(alias="sourceQuads", ge=1)]
-    source_method: Annotated[str, Field(alias="sourceMethod")]
-    source_jacobian_min: Annotated[float, Field(alias="sourceJacobianMin")]
-    source_jacobian_median: Annotated[float, Field(alias="sourceJacobianMedian")]
-    volume_error: Annotated[float, Field(alias="volumeError")]
-    straightened: Annotated[int, Field(ge=0)]
-    kind: Literal["one_to_one", "stacked", "revolve"] | None = None
-    """
-    The kind of sweep (M20.8b, ADR-289): one_to_one, a source face carried along the axis to the other end; stacked, the body's plane section carried along the axis through its cap levels, with hexahedra where the body is solid; revolve, the section turned about the axis. Absent for meshes made before M20.8b, which were one-to-one.
-    """
-    turn: Annotated[float | None, Field(gt=0.0, le=360.0)] = None
-    """
-    The angle a revolved sweep turns through, in degrees: 360 for a full turn (M20.8b); absent for the other kinds.
-    """
-    across: Across | None = None
-    """
-    Where a stacked or revolved body's section has fewer elements across its narrowest walls than the elements through the thickness asked (M20.8b, ADR-289): the count asked and about how many its section's quad mesh has, the swept mesh being kept. Absent where the count was met, for a one-to-one body, and for meshes made before.
-    """
 
 
 class Reason(BaseModel):
@@ -1522,48 +1507,6 @@ class Proximity(BaseModel):
     )
     code: Literal["narrow_gaps_left_out", "proximity_off"]
     text: str
-
-
-class MeshBody(BaseModel):
-    """
-    How one body was meshed (SPEC 4.5, 4.10; M20.8a): its element type and count, and, for a body that asked for hexahedra (the mesh's automatic method or its own swept method) and got tetrahedra, why, in words, with a code for programs. Nothing falls back silently.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    tag: int
-    element: Literal["C3D4", "C3D10", "C3D20"]
-    """
-    C3D4, C3D10, or C3D20 for the 20-node hexahedron, which the solver input writes as C3D20R or C3D20 by the integration scheme.
-    """
-    elements: Annotated[int, Field(ge=1)]
-    nodes: Annotated[int | None, Field(ge=1)] = None
-    """
-    The body's nodes: every node of its elements, those it shares with another body included (M20.50, ADR-292). A run counts the nodes of the bodies of 20-node hexahedra by the solver memory and time they were measured to need (estimator.json's hexahedralNodes). Absent for meshes made before M20.50: a run then counts every node of a mesh with hexahedra as hexahedral.
-    """
-    warned_elements: Annotated[int | None, Field(alias="warnedElements", ge=0)] = None
-    """
-    The body's elements on a warn row of the quality gate and on no fail row (SPEC 4.3; M20.36, ADR-266), counted as MeshGate.warnedElements counts the mesh's. A run waits for the acknowledgement when more than 5 percent of one body's elements are warned, as when more than 0.2 percent of the mesh's are. Absent for meshes made before M20.36.
-    """
-    volume_error: Annotated[float | None, Field(alias="volumeError")] = None
-    """
-    How far the body's meshed volume is from its geometry's: (meshed - geometry) / geometry, the meshed volume being its elements' own, curved edges included (M20.39, ADR-269). A mesh job refuses a mesh with a body more than 0.5 percent off. Absent for meshes made before M20.39.
-    """
-    reason: Reason | None = None
-    """
-    Why a body that asked for hexahedra got tetrahedra; absent for a swept body and for a body that asked for none.
-    """
-    chosen: Literal[True] | None = None
-    """
-    True when tetrahedra were chosen for the body, not a fallback.
-    """
-    sweep: MeshBodySweep | None = None
-    proximity: Proximity | None = None
-    """
-    What proximity capture left out on this body so that it stays under the per-body limit of elements (M20.25, ADR-248): narrow_gaps_left_out, the gaps narrower than the minimum size; proximity_off, proximity capture off on the body (thin walls). In words, with a code for programs; absent when proximity capture sized the body as set, and for meshes made before M20.25.
-    """
 
 
 class Software(BaseModel):
@@ -2790,6 +2733,10 @@ class MeshSettings(BaseModel):
     """
     Elements through the thickness of a swept body, at least (SPEC 4.10, M20.8a): the layers along the sweep are never fewer than this, and the source's element size is never larger than its end face's width over this many, the width being the diameter of the largest circle inside the face, so a thin plate, a uniform thin wall or a ring gets them where the element size alone would give fewer; a thin flange beside a thicker part of the same end face is not refined by it. Edge divisions on a linking edge set the layers exactly. Absent means 2.
     """
+    blocks: bool | None = None
+    """
+    Whether a body with no sweep direction may be cut into sweepable blocks (SPEC 4.2's Blocks, 4.10; M20.8c, ADR-309): true, the plane cuts the engine finds at straight concave edges leave blocks that are each swept and share their nodes where they meet, the model not being cut; false, such a body gets tetrahedra with that reason. It acts on the bodies the method or a body's own method asks to sweep. Absent means true.
+    """
     integration: HexIntegration | None = None
     """
     The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
@@ -2993,6 +2940,10 @@ class MeshParams(BaseModel):
     """
     Elements through the thickness of a swept body, at least (M20.8a); present whenever a body may be swept.
     """
+    blocks: Literal[False] | None = None
+    """
+    false when the mesh's Blocks setting is off (M20.8c, ADR-309); left out when it is on, so a mesh with blocks is asked for with the keys of before.
+    """
     repair: MeshRepairParams | None = None
     """
     Automatic repair and its target (M20.9b); left out when repair is off, so a mesh without repair is asked for exactly as before M20.9b.
@@ -3034,6 +2985,20 @@ class MeshRepairRecord(BaseModel):
     locked_faces: Annotated[int | None, Field(alias="lockedFaces", ge=0)] = None
     without: MeshRepairGate | None = None
     notes: list[str]
+
+
+class MeshBodyBlocks(BaseModel):
+    """
+    How a body was meshed in blocks (SPEC 4.10; M20.8c, ADR-309): how many blocks, the plane cuts that made them, and each block, in the engine's order. The model is not cut: the blocks share their nodes on the faces between them.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    count: Annotated[int, Field(ge=2)]
+    cuts: Annotated[int, Field(ge=1)]
+    each: list[MeshBlock]
 
 
 class SolveParams(BaseModel):
@@ -3250,6 +3215,84 @@ class AcceptMappingResponse(BaseModel):
     simulation: SimulationView
 
 
+class MeshBodySweep(BaseModel):
+    """
+    How a swept body was built (SPEC 4.10; M20.8a, M20.8b): the kind of sweep, its end faces (a one-to-one body's two ends; a stacked body's caps that face against and along its axis; a partial turn's two plane ends; none for a full turn), the layers between them, the quad mesh of its source face or section (the rung of the source ladder that made it, its quads, and its smallest and median corner scaled Jacobian, which must reach 0.35 and 0.85), its volume against the CAD body's (relative), and its quadratic hexahedra given straight edges because they would be invalid curved.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    source_faces: Annotated[list[int], Field(alias="sourceFaces")]
+    target_faces: Annotated[list[int], Field(alias="targetFaces")]
+    layers: Annotated[int, Field(ge=1)]
+    source_quads: Annotated[int, Field(alias="sourceQuads", ge=1)]
+    source_method: Annotated[str, Field(alias="sourceMethod")]
+    source_jacobian_min: Annotated[float, Field(alias="sourceJacobianMin")]
+    source_jacobian_median: Annotated[float, Field(alias="sourceJacobianMedian")]
+    volume_error: Annotated[float, Field(alias="volumeError")]
+    straightened: Annotated[int, Field(ge=0)]
+    kind: Literal["one_to_one", "stacked", "revolve", "blocks"] | None = None
+    """
+    The kind of sweep (M20.8b, ADR-289; M20.8c, ADR-309): one_to_one, a source face carried along the axis to the other end; stacked, the body's plane section carried along the axis through its cap levels, with hexahedra where the body is solid; revolve, the section turned about the axis; blocks, the body cut by plane cuts into blocks that are each swept along an axis of their own and share their nodes on the faces between them (the model is not cut). Absent for meshes made before M20.8b, which were one-to-one.
+    """
+    turn: Annotated[float | None, Field(gt=0.0, le=360.0)] = None
+    """
+    The angle a revolved sweep turns through, in degrees: 360 for a full turn (M20.8b); absent for the other kinds.
+    """
+    across: Across | None = None
+    """
+    Where a stacked or revolved body's section has fewer elements across its narrowest walls than the elements through the thickness asked (M20.8b, ADR-289): the count asked and about how many its section's quad mesh has, the swept mesh being kept. Absent where the count was met, for a one-to-one body, and for meshes made before.
+    """
+    blocks: MeshBodyBlocks | None = None
+    """
+    The blocks of a body meshed in blocks (M20.8c, ADR-309); layers is then the most of any block, sourceQuads all of theirs together, and the body has no end faces. Absent for the other kinds.
+    """
+
+
+class MeshBody(BaseModel):
+    """
+    How one body was meshed (SPEC 4.5, 4.10; M20.8a): its element type and count, and, for a body that asked for hexahedra (the mesh's automatic method or its own swept method) and got tetrahedra, why, in words, with a code for programs. Nothing falls back silently.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tag: int
+    element: Literal["C3D4", "C3D10", "C3D20"]
+    """
+    C3D4, C3D10, or C3D20 for the 20-node hexahedron, which the solver input writes as C3D20R or C3D20 by the integration scheme.
+    """
+    elements: Annotated[int, Field(ge=1)]
+    nodes: Annotated[int | None, Field(ge=1)] = None
+    """
+    The body's nodes: every node of its elements, those it shares with another body included (M20.50, ADR-292). A run counts the nodes of the bodies of 20-node hexahedra by the solver memory and time they were measured to need (estimator.json's hexahedralNodes). Absent for meshes made before M20.50: a run then counts every node of a mesh with hexahedra as hexahedral.
+    """
+    warned_elements: Annotated[int | None, Field(alias="warnedElements", ge=0)] = None
+    """
+    The body's elements on a warn row of the quality gate and on no fail row (SPEC 4.3; M20.36, ADR-266), counted as MeshGate.warnedElements counts the mesh's. A run waits for the acknowledgement when more than 5 percent of one body's elements are warned, as when more than 0.2 percent of the mesh's are. Absent for meshes made before M20.36.
+    """
+    volume_error: Annotated[float | None, Field(alias="volumeError")] = None
+    """
+    How far the body's meshed volume is from its geometry's: (meshed - geometry) / geometry, the meshed volume being its elements' own, curved edges included (M20.39, ADR-269). A mesh job refuses a mesh with a body more than 0.5 percent off. Absent for meshes made before M20.39.
+    """
+    reason: Reason | None = None
+    """
+    Why a body that asked for hexahedra got tetrahedra; absent for a swept body and for a body that asked for none.
+    """
+    chosen: Literal[True] | None = None
+    """
+    True when tetrahedra were chosen for the body, not a fallback.
+    """
+    sweep: MeshBodySweep | None = None
+    proximity: Proximity | None = None
+    """
+    What proximity capture left out on this body so that it stays under the per-body limit of elements (M20.25, ADR-248): narrow_gaps_left_out, the gaps narrower than the minimum size; proximity_off, proximity capture off on the body (thin walls). In words, with a code for programs; absent when proximity capture sized the body as set, and for meshes made before M20.25.
+    """
+
+
 class MeshQuality(BaseModel):
     """
     Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0; a hexahedron, which has no gamma, is measured by Gmsh's signed inverse condition number (SICN), 1 for a cube (M20.8a). jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
@@ -3388,6 +3431,10 @@ class MeshView(BaseModel):
     through_thickness: Annotated[int | None, Field(alias="throughThickness", ge=1, le=20)] = None
     """
     Present when a body may have been swept (M20.8a).
+    """
+    blocks: Literal[False] | None = None
+    """
+    false when the mesh was made with Blocks off (M20.8c, ADR-309); absent when on, and for a mesh made before, whose bodies of the blocks class got tetrahedra.
     """
     repair: MeshRepairParams | None = None
     """

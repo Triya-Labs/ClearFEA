@@ -646,6 +646,8 @@ function madeWithValue(mesh: MeshMadeWith): Record<string, unknown> {
     ...(mesh.method === undefined ? {} : { method: mesh.method }),
     ...(mesh.bodyMethods === undefined ? {} : { bodyMethods: mesh.bodyMethods.map((m) => JSON.parse(canonicalJson(m))) }),
     ...(mesh.throughThickness === undefined ? {} : { throughThickness: mesh.throughThickness }),
+    // Blocks off (M20.8c), in the form meshMethodSet writes it; absent when on.
+    ...(mesh.blocks === undefined ? {} : { blocks: mesh.blocks }),
     // Automatic repair (M20.9b), in the form meshRepairSet writes it; absent when repair is off.
     ...(mesh.repair === undefined
       ? {}

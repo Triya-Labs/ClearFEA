@@ -174,6 +174,7 @@ describe("the method set (M20.8a)", () => {
       { size: mm(5), bodyMethods: [{ id: "m1", name: "Kept", tags: [2], method: "tetrahedra" as const }] },
       { size: mm(5), throughThickness: 3 },
       { size: mm(5), integration: "full" as const },
+      { size: mm(5), blocks: false },
     ]) {
       s.mesh = mesh;
       expect(meshMethodSet(s.mesh)).toEqual({});
@@ -183,6 +184,13 @@ describe("the method set (M20.8a)", () => {
 
   it("writes the method, each complete body method and the elements through the thickness", () => {
     expect(meshMethodSet({ size: mm(5), method: "automatic" })).toEqual({ method: "automatic", throughThickness: 2 });
+    // Blocks (M20.8c) is written only when off, so a mesh with it on is asked for as before.
+    expect(meshMethodSet({ size: mm(5), method: "automatic", blocks: true })).toEqual({ method: "automatic", throughThickness: 2 });
+    expect(meshMethodSet({ size: mm(5), method: "automatic", blocks: false })).toEqual({
+      method: "automatic",
+      throughThickness: 2,
+      blocks: false,
+    });
     expect(
       meshMethodSet({
         size: mm(5),
@@ -211,10 +219,14 @@ describe("the method set (M20.8a)", () => {
       { size: mm(5) },
       { size: mm(5), method: "automatic" as const, throughThickness: 3 },
       { size: mm(5), method: "automatic" as const, bodyMethods: [{ id: "m1", name: "Kept", tags: [1], method: "tetrahedra" as const }] },
+      { size: mm(5), method: "automatic" as const, blocks: false },
     ]) {
       expect(sameMeshSettings({ mesh }, made)).toBe(false);
     }
     expect(sameMeshSettings({ mesh: { size: mm(5), method: "automatic", integration: "full" } }, made)).toBe(true);
+    expect(sameMeshSettings({ mesh: { size: mm(5), method: "automatic", blocks: true } }, made)).toBe(true);
+    const text = (mesh: SimulationSpec["mesh"]) => meshSettingsText({ geometryId: "g1", scaling: 0.001, ...meshMadeWith({ mesh }) });
+    expect(text({ size: mm(5), method: "automatic", blocks: false })).not.toBe(text({ size: mm(5), method: "automatic" }));
   });
 
   it("names a body method without bodies before a run", () => {

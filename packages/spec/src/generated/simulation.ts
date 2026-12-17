@@ -172,7 +172,7 @@ export type MeshAlgorithm = "automatic" | "delaunay" | "frontal" | "hxt";
  */
 export type MeshRegionShape = "sphere" | "box";
 /**
- * How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept along an axis or turned about one, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one, stacked and revolved sweeps are built (M20.8b, ADR-289), and a body whose sweep class is blocks gets tetrahedra with the reason that its method is not available yet (ADR-210 reading 9). tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
+ * How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept along an axis or turned about one, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one, stacked and revolved sweeps are built (M20.8b, ADR-289), and since M20.8c (ADR-309) a body with no sweep direction that plane cuts leave in sweepable blocks is meshed in those blocks, unless the mesh's blocks setting is false. tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshMethod".
@@ -1439,6 +1439,10 @@ export interface MeshSettings {
    */
   throughThickness?: number;
   /**
+   * Whether a body with no sweep direction may be cut into sweepable blocks (SPEC 4.2's Blocks, 4.10; M20.8c, ADR-309): true, the plane cuts the engine finds at straight concave edges leave blocks that are each swept and share their nodes where they meet, the model not being cut; false, such a body gets tetrahedra with that reason. It acts on the bodies the method or a body's own method asks to sweep. Absent means true.
+   */
+  blocks?: boolean;
+  /**
    * The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
    */
   integration?: "reduced" | "full";
@@ -1628,6 +1632,10 @@ export interface MeshSettings1 {
    */
   throughThickness?: number;
   /**
+   * Whether a body with no sweep direction may be cut into sweepable blocks (SPEC 4.2's Blocks, 4.10; M20.8c, ADR-309): true, the plane cuts the engine finds at straight concave edges leave blocks that are each swept and share their nodes where they meet, the model not being cut; false, such a body gets tetrahedra with that reason. It acts on the bodies the method or a body's own method asks to sweep. Absent means true.
+   */
+  blocks?: boolean;
+  /**
    * The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
    */
   integration?: "reduced" | "full";
@@ -1795,6 +1803,10 @@ export interface MeshParams {
    * Elements through the thickness of a swept body, at least (M20.8a); present whenever a body may be swept.
    */
   throughThickness?: number;
+  /**
+   * false when the mesh's Blocks setting is off (M20.8c, ADR-309); left out when it is on, so a mesh with blocks is asked for with the keys of before.
+   */
+  blocks?: false;
   repair?: MeshRepairParams;
 }
 /**
@@ -2095,9 +2107,9 @@ export interface MeshBodySweep {
   volumeError: number;
   straightened: number;
   /**
-   * The kind of sweep (M20.8b, ADR-289): one_to_one, a source face carried along the axis to the other end; stacked, the body's plane section carried along the axis through its cap levels, with hexahedra where the body is solid; revolve, the section turned about the axis. Absent for meshes made before M20.8b, which were one-to-one.
+   * The kind of sweep (M20.8b, ADR-289; M20.8c, ADR-309): one_to_one, a source face carried along the axis to the other end; stacked, the body's plane section carried along the axis through its cap levels, with hexahedra where the body is solid; revolve, the section turned about the axis; blocks, the body cut by plane cuts into blocks that are each swept along an axis of their own and share their nodes on the faces between them (the model is not cut). Absent for meshes made before M20.8b, which were one-to-one.
    */
-  kind?: "one_to_one" | "stacked" | "revolve";
+  kind?: "one_to_one" | "stacked" | "revolve" | "blocks";
   /**
    * The angle a revolved sweep turns through, in degrees: 360 for a full turn (M20.8b); absent for the other kinds.
    */
@@ -2109,6 +2121,32 @@ export interface MeshBodySweep {
     asked: number;
     got: number;
   };
+  blocks?: MeshBodyBlocks;
+}
+/**
+ * The blocks of a body meshed in blocks (M20.8c, ADR-309); layers is then the most of any block, sourceQuads all of theirs together, and the body has no end faces. Absent for the other kinds.
+ */
+export interface MeshBodyBlocks {
+  count: number;
+  cuts: number;
+  each: MeshBlock[];
+}
+/**
+ * One block of a body meshed in blocks (M20.8c, ADR-309): the axis it is swept along, its layers and the quads of its section.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshBlock".
+ */
+export interface MeshBlock {
+  /**
+   * A unit vector along the block's sweep.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  axis: [number, number, number];
+  layers: number;
+  sourceQuads: number;
 }
 /**
  * What automatic repair did (SPEC 4.11's record; M20.9b); absent for meshes made before it.
@@ -2196,6 +2234,17 @@ export interface MeshGate1 {
    */
   warnedElements: number;
   rules: MeshGateRule[];
+}
+/**
+ * How a body was meshed in blocks (SPEC 4.10; M20.8c, ADR-309): how many blocks, the plane cuts that made them, and each block, in the engine's order. The model is not cut: the blocks share their nodes on the faces between them.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshBodyBlocks".
+ */
+export interface MeshBodyBlocks1 {
+  count: number;
+  cuts: number;
+  each: MeshBlock[];
 }
 /**
  * Result summary of a succeeded mesh job.
@@ -2290,6 +2339,10 @@ export interface MeshView {
    * Present when a body may have been swept (M20.8a).
    */
   throughThickness?: number;
+  /**
+   * false when the mesh was made with Blocks off (M20.8c, ADR-309); absent when on, and for a mesh made before, whose bodies of the blocks class got tetrahedra.
+   */
+  blocks?: false;
   repair?: MeshRepairParams2;
 }
 /**
@@ -3493,6 +3546,8 @@ export const validateMeshMetricName = validator<MeshMetricName>(schema, "MeshMet
 export const validateMeshMetric = validator<MeshMetric>(schema, "MeshMetric");
 export const validateMeshCurving = validator<MeshCurving>(schema, "MeshCurving");
 export const validateMeshBodySweep = validator<MeshBodySweep>(schema, "MeshBodySweep");
+export const validateMeshBodyBlocks = validator<MeshBodyBlocks>(schema, "MeshBodyBlocks");
+export const validateMeshBlock = validator<MeshBlock>(schema, "MeshBlock");
 export const validateMeshBody = validator<MeshBody>(schema, "MeshBody");
 export const validateMeshResult = validator<MeshResult>(schema, "MeshResult");
 export const MeshStatusValues = ["meshing", "ready", "failed"] as const satisfies readonly MeshStatus[];

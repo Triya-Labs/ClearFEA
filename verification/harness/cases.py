@@ -234,6 +234,8 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
     swept = raw["mesh"].get("hexahedra", [])
     if not isinstance(swept, list) or not all(isinstance(t, int) for t in swept):
         raise CaseError(f"{folder.name}: mesh.hexahedra lists the body tags swept with hexahedra.")
+    if not isinstance(raw["mesh"].get("conformal", False), bool):
+        raise CaseError(f"{folder.name}: mesh.conformal is true or false.")
     local_ids = {item["id"] for item in spec.get("mesh", {}).get("local", [])}
     for local_id, tiers in raw["mesh"].get("local", {}).items():
         if local_id not in local_ids:

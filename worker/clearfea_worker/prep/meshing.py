@@ -67,9 +67,9 @@ from ..meshing.mesher import (
     no_extent,
 )
 from ..spec.geometry_schema import Topology
-from ..spec.simulation_schema import MeshResult
+from ..spec.simulation_schema import MeshResult, Reason
 from ..units import from_si
-from . import allow, child, counting, evidence, importing, repairing, volumes
+from . import allow, child, counting, evidence, importing, repairing, sweeping, volumes
 from .counting import WHOLE_MODEL
 from .finish import document
 from .mesh_engine import (
@@ -1382,6 +1382,10 @@ def _mesh_preparation(
         "methods": methods,
     }
     result = _made(model, reference, job_dir, out_dir, job, repair, on_event, stopped)
+    if methods is not None and sweeping.AUTOMATIC_KEEPS == "cleaner":
+        result = _cleaner(
+            model, reference, job_dir, out_dir, job, repair, on_event, stopped, result
+        )
     names = {b.tag: b.name for b in reference.bodies if b.name}
     again_at: float | None = None
     if (finer := finer_linear_angle(_rows(result), sizes, sizing, order)) is not None:
@@ -1474,6 +1478,72 @@ def _made(
         result = _never_worse(result, without, out_dir, alone / "files", on_event)
         shutil.rmtree(alone, ignore_errors=True)
     return result
+
+
+def _cleaner(
+    model: Path,
+    reference: Topology,
+    job_dir: Path,
+    out_dir: Path,
+    job: dict[str, Any],
+    repair: Repair,
+    on_event: Events,
+    stopped: Callable[[], bool],
+    result: MeshResult,
+) -> MeshResult:
+    """With `sweeping.AUTOMATIC_KEEPS` "cleaner" (ADR-309): the mesh with each body the Automatic
+    method swept with warned hexahedra on tetrahedra where those come out with no element warned,
+    with the reason, and every other body as it was. The job is meshed again with all of them on
+    tetrahedra to compare, and a third time when only some keep them."""
+    methods: Methods = job["methods"]
+    warned = sweeping.warned_sweeps(methods, _rows(result))
+    if not warned:
+        return result
+    again = job_dir.parent / f"{job_dir.name}-tetrahedra"
+    shutil.rmtree(again, ignore_errors=True)
+    on_event(
+        {
+            "event": "log",
+            "level": "info",
+            "text": f"Swept hexahedra warned on {_bodies_words(warned)}: meshing again with "
+            "tetrahedra there to compare",
+        }
+    )
+    tets_job = {**job, "methods": methods.with_tetrahedra(warned)}
+    other = _made(model, reference, again, again / "files", tets_job, repair, on_event, stopped)
+    kept = sweeping.cleaner(_rows(result), _rows(other), warned)
+    if not kept:
+        shutil.rmtree(again, ignore_errors=True)
+        on_event({"event": "log", "level": "info", "text": "The swept hexahedra are kept"})
+        return result
+    if set(kept) != set(warned):
+        # Some keep their hexahedra: the job once more with only the others on tetrahedra.
+        shutil.rmtree(again, ignore_errors=True)
+        tets_job = {**job, "methods": methods.with_tetrahedra(kept)}
+        other = _made(model, reference, again, again / "files", tets_job, repair, on_event, stopped)
+    for name in ("mesh.bin", "display.bin", "quality.bin"):
+        if (again / "files" / name).exists():
+            shutil.copyfile(again / "files" / name, out_dir / name)
+    shutil.rmtree(again, ignore_errors=True)
+    on_event(
+        {
+            "event": "log",
+            "level": "info",
+            "text": f"Tetrahedra kept on {_bodies_words(sorted(kept))}, which they mesh with no "
+            "element warned",
+        }
+    )
+    bodies = [
+        b.model_copy(update={"reason": Reason.model_validate(kept[b.tag]), "chosen": None})
+        if b.tag in kept
+        else b
+        for b in other.quality.bodies or []
+    ]
+    return other.model_copy(update={"quality": other.quality.model_copy(update={"bodies": bodies})})
+
+
+def _bodies_words(tags: list[int]) -> str:
+    return f"body {tags[0]}" if len(tags) == 1 else "bodies " + ", ".join(map(str, tags))
 
 
 #: The share of the volume limit a linear mesh meshed again aims its farthest body at (ADR-272):

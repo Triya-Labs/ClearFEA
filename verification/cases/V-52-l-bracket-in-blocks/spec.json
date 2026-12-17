@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case value)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3
+    }
+  ],
+  "supports": [{ "id": "held", "type": "fixed", "name": "Held top", "faces": ["upright-top"] }],
+  "loads": [
+    {
+      "id": "end-load",
+      "type": "force",
+      "name": "Load on the end of the base",
+      "faces": ["base-end"],
+      "x": { "value": 0, "unit": "N" },
+      "y": { "value": 0, "unit": "N" },
+      "z": { "value": -1000, "unit": "N" }
+    }
+  ],
+  "mesh": { "size": { "value": 5, "unit": "mm" }, "method": "automatic" }
+}
