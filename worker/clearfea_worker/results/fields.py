@@ -31,11 +31,13 @@ HEAT_FLUX = ("F1", "F2", "F3")
 @dataclass(frozen=True)
 class ThermalFields:
     """``temperature[n]``: the temperature of node n in kelvin (M5.1), and since M5.3
-    ``heat_flux[3 n + i]``: component i of its heat flux in W/m², both as CalculiX wrote them."""
+    ``heat_flux[3 n + i]``: component i of its heat flux in W/m², both as CalculiX wrote them.
+    A thermal stress run whose temperatures a formula gave (M21.14, ADR-293) has the
+    temperatures of its static step and no heat flux (None)."""
 
     node_count: int
     temperature: array
-    heat_flux: array
+    heat_flux: array | None
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,17 @@ def read_thermal_fields(frd: Path, node_count: int) -> ThermalFields:
     if not all(math.isfinite(v) for v in (*temperature, *heat_flux)):
         raise FrdError("The result file holds values that are not finite numbers.")
     return ThermalFields(node_count, temperature, heat_flux)
+
+
+def read_temperatures(frd: Path, node_count: int) -> ThermalFields:
+    """The temperature of every node from the ``.frd`` file of a static step that was given
+    them (NT, M21.14): a thermal stress run whose temperatures a formula gave, which has no
+    heat flux."""
+    blocks = read_nodal_blocks(frd, node_count, {"NDTEMP"})
+    temperature = _ordered(blocks["NDTEMP"], ("T",))
+    if not all(math.isfinite(v) for v in temperature):
+        raise FrdError("The result file holds values that are not finite numbers.")
+    return ThermalFields(node_count, temperature, None)
 
 
 def von_mises(sxx: float, syy: float, szz: float, sxy: float, syz: float, szx: float) -> float:
@@ -145,6 +158,7 @@ def displacement_magnitude(fields: NodalFields) -> array:
 
 def heat_flux_magnitude(fields: ThermalFields) -> array:
     q = fields.heat_flux
+    assert q is not None  # read_thermal_fields always reads it
     return array(
         "d",
         (

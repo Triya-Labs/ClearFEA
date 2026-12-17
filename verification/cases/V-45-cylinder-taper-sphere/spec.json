@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "analysis": "thermal_stress",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "le11" }],
+  "materials": [
+    {
+      "id": "le11",
+      "name": "NAFEMS LE11 values",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 210, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "thermalExpansion": { "value": 2.3e-4, "unit": "1/°C" }
+    }
+  ],
+  "supports": [
+    { "id": "plane-y", "type": "frictionless", "name": "Plane y = 0, uy = 0 (symmetry)", "faces": ["cut-y"] },
+    { "id": "plane-x", "type": "frictionless", "name": "Plane x = 0, ux = 0 (symmetry)", "faces": ["cut-x"] },
+    { "id": "bottom", "type": "frictionless", "name": "Bottom z = 0, uz = 0 (symmetry)", "faces": ["bottom"] },
+    { "id": "top", "type": "frictionless", "name": "Top face, uz = 0", "faces": ["top"] }
+  ],
+  "loads": [],
+  "temperatureField": {
+    "type": "formula",
+    "formula": {
+      "expression": "32 + 1.8 * (sqrt(x^2 + y^2) + z) / 1000",
+      "lengthUnit": "mm",
+      "unit": "°F"
+    }
+  },
+  "stressFreeTemperature": { "value": 273.15, "unit": "K" },
+  "mesh": { "size": { "value": 100, "unit": "mm" } }
+}

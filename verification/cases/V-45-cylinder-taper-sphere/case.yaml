@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-45: NAFEMS LE11, a hollow solid of revolution (cylinder, taper and sphere) loaded by the
+# temperature field T = r + z (°C, r and z in metres), given by a formula (M21.14, ADR-293).
+# Reference value, the model's choices and the convergence table: reference.md.
+id: V-45
+title: NAFEMS LE11, cylinder, taper and sphere under a temperature field
+analysis: thermal_stress
+features: [thermal stress analysis, temperature field by formula, frictionless support, stress-free temperature, published benchmark, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  bottom: { min: [0, 0, 0], max: [1400, 1400, 0] }
+  top: { min: [0, 0, 1790], max: [1000, 1000, 1790] }
+  cut-y: { min: [707.1, 0, 0], max: [1400, 0, 1790] }
+  cut-x: { min: [0, 707.1, 0], max: [0, 1400, 1790] }
+mesh:
+  coarse: { value: 100, unit: mm }
+  full: { value: 50, unit: mm }
+# The meshes of the convergence table (reference.md), coarsest first:
+# python -m harness.convergence V-45.
+convergence:
+  - { size: { value: 200, unit: mm } }
+  - { size: { value: 100, unit: mm } }
+  - { size: { value: 50, unit: mm } }
+  - { size: { value: 35, unit: mm } }
+checks:
+  - name: Axial stress σzz at point A, the inner corner of the bottom (NAFEMS target -105 MPa)
+    quantity: stress.zz
+    face: bottom
+    box: { min: [1000, 0, 0], max: [1000, 0, 0] }
+    reference: { value: -105, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  # The formula's field where the solver took it: T = r + z exactly at the nodes (reference.md).
+  - name: Temperature at point A, r + z = 1 °C
+    quantity: temperature
+    face: bottom
+    box: { min: [1000, 0, 0], max: [1000, 0, 0] }
+    reference: { value: 1, unit: °C }
+    tolerance: { coarse: 0.00001, full: 0.00001 }
+  - name: Temperature at the top's inner corner, r + z = 2.4971 °C
+    quantity: temperature
+    face: top
+    box: { min: [707.1, 0, 1790], max: [707.1, 0, 1790] }
+    reference: { value: 2.4971, unit: °C }
+    tolerance: { coarse: 0.00001, full: 0.00001 }

@@ -1,0 +1,80 @@
+** ClearFEA solver input, deck format 5. Generated from the simulation's
+** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa, K, W).
+** Geometry 00000000-0000-4000-8000-000000000005
+*HEADING
+ClearFEA thermal stress analysis
+** 14 nodes, 2 C3D10 elements
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 0.01, 0.0, 0.0
+3, 0.0, 0.01, 0.0
+4, 0.0, 0.0, 0.01
+5, 0.01, 0.01, 0.01
+6, 0.005, 0.0, 0.0
+7, 0.005, 0.005, 0.0
+8, 0.0, 0.005, 0.0
+9, 0.0, 0.0, 0.005
+10, 0.0, 0.005, 0.005
+11, 0.005, 0.0, 0.005
+12, 0.01, 0.005, 0.005
+13, 0.005, 0.005, 0.01
+14, 0.005, 0.01, 0.005
+** Body 1
+*ELEMENT, TYPE=C3D10, ELSET=B1
+1, 1, 2, 3, 4, 6, 7, 8, 9, 11, 10
+2, 2, 3, 4, 5, 7, 10, 11, 12, 14, 13
+** Fixed support fixed-1 "Base", faces 2
+*NSET, NSET=S1
+1, 2, 3, 6, 7, 8
+*NSET, NSET=RALL
+1, 2, 3, 6, 7, 8
+** Material steel "Steel (US units)"
+*MATERIAL, NAME=M2
+*ELASTIC
+199947961501.88248, 0.29
+** Density 0.284 lb/in³
+*DENSITY
+7861.092937697686
+** Thermal expansion 6.5 µin/(in·°F)
+*EXPANSION
+1.17e-05
+*SOLID SECTION, ELSET=B1, MATERIAL=M2
+** Pressure p-1 "Inside", faces 4: 150.0 psi = 1034213.5939752542 Pa
+** Gravity g-1 "Weight": (0.0 m/s², 0.0 m/s², -1.0 g) = (0.0, 0.0, -9.80665) m/s^2
+** Temperatures by formula: T(x, y, z) = 68 + 0.2 * sqrt(x^2 + y^2) + 0.1 * z (°F, x, y and z
+** in mm, global axes), each node's from its position, 293.15000000000003 K to
+** 295.27690395819235 K; every node starts at the stress-free temperature 68.0 °F =
+** 293.15000000000003 K
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 293.15000000000003
+*STEP
+*STATIC, SOLVER=PASTIX
+*BOUNDARY
+S1, 1, 3
+*DLOAD
+1, P2, 1034213.5939752542
+2, P3, 1034213.5939752542
+*DLOAD
+B1, GRAV, 9.80665, 0.0, 0.0, -1.0
+*TEMPERATURE
+1, 293.15000000000003
+2, 294.2611111111111
+3, 294.2611111111111
+4, 293.7055555555556
+5, 295.27690395819235
+6, 293.7055555555556
+7, 293.9356742013184
+8, 293.7055555555556
+9, 293.4277777777778
+10, 293.98333333333335
+11, 293.98333333333335
+12, 294.6700377652777
+13, 294.49122975687396
+14, 294.6700377652777
+*NODE FILE
+U, NT
+*EL FILE
+S, E
+*NODE PRINT, NSET=RALL, GLOBAL=YES
+RF
+*END STEP

@@ -220,6 +220,11 @@ export const STATES: readonly RibbonState[] = [
   },
   { name: "Steady-state thermal", element: ribbon({ selected: "materials", analysis: "steady_thermal" }) },
   { name: "Thermal stress", element: ribbon({ selected: "mesh", analysis: "thermal_stress" }) },
+  // M21.14: with its temperatures given by a formula it takes no thermal load.
+  {
+    name: "Thermal stress, temperatures given by a formula",
+    element: ribbon({ selected: "analysis", analysis: "thermal_stress", temperaturesByFormula: true }),
+  },
   { name: "Modal", element: ribbon({ selected: "control", analysis: "modal" }) },
   { name: "Results of a static run", workspaces: RESULTS, element: results(run("linear_static", staticResult)) },
   {
