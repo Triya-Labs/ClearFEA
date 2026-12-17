@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Prepare group's steps (M20.10c; SPEC 3.3, 3.8 rules 2 to 4, 13.3 Geometry / Prepare): Split
-// by plane, Imprint, Share topology (M20.10g) and Suppress body, and a suppressed body's own panel. Each panel builds one
+// by plane, Imprint, Share topology (M20.10g), Suppress body, Defeature, Merge faces and Collapse
+// edges (M20.10i), and a suppressed body's own panel. Each panel builds one
 // step on the preparation the open simulation is on (what the viewer draws), previews it with its
 // before and after counts and what it would take away, and applies it as a new preparation, which
 // opens the mapping report of every simulation it touches (M20.10b) and can be undone by going back.
@@ -20,6 +21,10 @@ import { type AppliedStep, MadePreparation, StepOutcome, usePrepareJob } from ".
 import {
   AXIS_NORMALS,
   canPrepare,
+  DEFEATURE_SIZE,
+  type DefeatureFeature,
+  defeatureProblem,
+  defeatureStep,
   IMPRINT_TOLERANCE,
   imprintProblem,
   imprintStep,
@@ -40,6 +45,10 @@ import {
   suppressProblem,
   suppressStep,
   type Vector,
+  VIRTUAL_LIMIT,
+  type VirtualKind,
+  virtualProblem,
+  virtualStep,
 } from "./prepSteps";
 import { preparationName } from "./preparations";
 
@@ -54,6 +63,8 @@ export interface StepPanelProps {
   labels: ReadonlyMap<number, string>;
   /** The bodies selected in the viewer, or holding a selected face. */
   picked: readonly number[];
+  /** The faces selected in the viewer (Defeature's picked faces); empty while `elsewhere` is set. */
+  pickedFaces?: readonly number[];
   /**
    * What the viewer shows when it is not the model the step is added to (no simulation open, the
    * current preparation not the first; M20.10g, M20.24): the bodies are then chosen by name, and
@@ -529,6 +540,248 @@ export function SharePanel({
       />
     </section>
   );
+}
+
+/** "Face 3, Face 7 and Face 8". */
+function faceNames(tags: readonly number[]): string {
+  const words = tags.map((tag) => `Face ${tag}`);
+  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/** A list of faces taken from the viewer's selection, with Show and Clear. */
+function FacesChoice({
+  legend,
+  hint,
+  value,
+  pickedFaces,
+  elsewhere,
+  onChange,
+  onShow,
+  use,
+}: {
+  legend: string;
+  hint: string;
+  value: readonly number[];
+  pickedFaces: readonly number[];
+  elsewhere: string | null;
+  onChange: (tags: number[]) => void;
+  onShow: (target: Target) => void;
+  /** The selection button's words. */
+  use: string;
+}) {
+  const same = pickedFaces.length === value.length && pickedFaces.every((tag) => value.includes(tag));
+  return (
+    <WithHelp topic="defeature" label={legend}>
+      <fieldset className="field">
+        <legend>{legend}</legend>
+        <span className="field-hint">{hint}</span>
+        <p className="field-hint" data-faces={value.join(",")}>
+          {value.length === 0 ? "None." : `${faceNames(value)}.`}{" "}
+          {value.length > 0 && (
+            <button type="button" className="link-button" onClick={() => onShow({ bodies: [], faces: [...value], edges: [] })}>
+              Show
+            </button>
+          )}
+        </p>
+        {elsewhere !== null && <p className="field-hint">Faces are picked in the viewer, which shows {elsewhere}: open a simulation on this preparation to pick them.</p>}
+        <div className="field-actions">
+          <button type="button" disabled={pickedFaces.length === 0 || same} onClick={() => onChange([...pickedFaces].sort((a, b) => a - b))}>
+            {use}
+          </button>
+          <button type="button" disabled={value.length === 0} onClick={() => onChange([])}>
+            Clear
+          </button>
+        </div>
+      </fieldset>
+    </WithHelp>
+  );
+}
+
+/**
+ * Defeature (SPEC 3.3; M20.10i, ADR-294): holes, fillets or chamfers up to a size, in the bodies
+ * chosen, or the faces picked in the viewer, removed through the engine's defeaturing. The preview
+ * lists each feature found, removed or kept with the reason, and the volume before and after.
+ * Advanced mode (L2).
+ */
+export function DefeaturePanel({
+  preset = null,
+  ...props
+}: StepPanelProps & {
+  /** Faces to remove, from the small-feature list's Remove (SPEC 4.5). */
+  preset?: readonly number[] | null;
+}) {
+  const { topology, base, labels, picked, elsewhere = null, onShow } = props;
+  const pickedFaces = elsewhere === null ? (props.pickedFaces ?? []).filter((tag) => topology.faces.some((f) => f.tag === tag)) : [];
+  const id = useId();
+  const label = labelOf(labels);
+  const [feature, setFeature] = useState<DefeatureFeature>(preset === null ? "holes" : "faces");
+  const [size, setSize] = useState<Quantity | null>(null);
+  const [bodies, setBodies] = useState<number[]>([]);
+  const [removed, setRemoved] = useState<number[]>(() => [...(preset ?? [])].sort((a, b) => a - b));
+  const [kept, setKept] = useState<number[]>([]);
+  const bySize = feature !== "faces";
+  const choice = {
+    feature,
+    maxSize: bySize && size !== null ? toSi(size.value, size.unit, "length") : null,
+    bodies: bySize ? bodies : [],
+    faces: bySize ? kept : removed,
+  };
+  const problem = defeatureProblem(choice, topology, label);
+  const step = defeatureStep(choice, topology);
+  return (
+    <section className="setup-panel" aria-label="Defeature">
+      <h2 className="pane-title">Defeature</h2>
+      <p className="field-hint">
+        Removes features that do not matter to the result but would force small elements: holes, fillets or chamfers up to a size, or
+        the faces you pick. Each is removed on its own and kept, with the reason, where its body would not stay one closed solid.
+      </p>
+      <OnPreparation base={base} elsewhere={elsewhere} choose={bySize ? "the bodies" : undefined} />
+      {canPrepare(topology) ? (
+        <>
+          <WithHelp topic="defeature" label="Remove">
+            <div className="field">
+              <label htmlFor={`${id}-feature`}>Remove</label>
+              <select
+                id={`${id}-feature`}
+                value={feature}
+                onChange={(event) => {
+                  setFeature(event.target.value as DefeatureFeature);
+                  setSize(null);
+                }}
+              >
+                <option value="holes">Holes up to a diameter</option>
+                <option value="fillets">Fillets up to a radius</option>
+                <option value="chamfers">Chamfers up to a width</option>
+                <option value="faces">The faces picked</option>
+              </select>
+            </div>
+          </WithHelp>
+          {bySize ? (
+            <>
+              <QuantityField
+                key={feature}
+                help="defeature"
+                label={DEFEATURE_SIZE[feature]}
+                kind="length"
+                positive
+                value={size}
+                hint={
+                  feature === "holes"
+                    ? "A hole is a ring of cylinder or cone faces about one axis, through the body or with its bottom."
+                    : feature === "fillets"
+                      ? "A fillet is a round of one radius, tangent to the faces on both sides."
+                      : "A chamfer is a flat bevel between two faces."
+                }
+                onChange={setSize}
+              />
+              <BodiesChoice
+                topology={topology}
+                labels={labels}
+                picked={picked}
+                value={bodies}
+                onChange={setBodies}
+                legend="Bodies"
+                hint="With none ticked, every body."
+                help="defeature"
+              />
+              <FacesChoice
+                legend="Faces to keep"
+                hint="A feature that holds one of these faces is kept, for example a hole a bolt goes through."
+                value={kept}
+                pickedFaces={pickedFaces}
+                elsewhere={elsewhere}
+                onChange={setKept}
+                onShow={onShow}
+                use="Keep the selected faces"
+              />
+            </>
+          ) : (
+            <FacesChoice
+              legend="Faces to remove"
+              hint="The faces of the feature, for example a hole's wall and its bottom: the faces around them grow over the gap. Faces that touch are removed together."
+              value={removed}
+              pickedFaces={pickedFaces}
+              elsewhere={elsewhere}
+              onChange={setRemoved}
+              onShow={onShow}
+              use="Use the selected faces"
+            />
+          )}
+        </>
+      ) : (
+        <p className="field-hint">{NO_FINGERPRINTS}</p>
+      )}
+      <StepActions
+        props={props}
+        recipe={recipeOf(base, step)}
+        problem={canPrepare(topology) ? problem : null}
+        doing="the defeaturing"
+        showRemoved={elsewhere === null}
+      />
+    </section>
+  );
+}
+
+/**
+ * Merge faces and Collapse edges (SPEC 3.3, virtual topology; M20.10i, ADR-294): strip faces
+ * narrower than a width, or edges shorter than a length, taken out of the model's topology, so the
+ * mesh is not forced small there. No surface changes; the deviation that leaves is stated.
+ * Offered from the small-feature list with the width or length filled in (4.5). Advanced mode (L2).
+ */
+function VirtualPanel({ kind, preset = null, ...props }: StepPanelProps & { kind: VirtualKind; preset?: number | null }) {
+  const { topology, base, elsewhere = null } = props;
+  const unit = useSystemUnit("length");
+  const units = useSizeUnits();
+  const [limit, setLimit] = useState<Quantity | null>(() =>
+    preset === null ? null : { value: Number(fromSi(preset, unit, "length").toPrecision(6)), unit },
+  );
+  const metres = limit === null ? null : toSi(limit.value, limit.unit, "length");
+  const problem = virtualProblem(kind, metres, topology);
+  const step = virtualStep(kind, metres, topology);
+  const merge = kind === "merge_faces";
+  const name = merge ? "Merge faces" : "Collapse edges";
+  return (
+    <section className="setup-panel" aria-label={name}>
+      <h2 className="pane-title">{name}</h2>
+      <p className="field-hint">
+        {merge
+          ? "Takes every strip face narrower than the width out of the model's topology: the faces beside it meet at one of its long edges, so the mesh is not forced small there."
+          : "Takes every edge shorter than the length out of the model's topology: its two ends become one point, so the mesh is not forced small there."}{" "}
+        No surface changes; the preview states how far the mesh may leave the CAD shape where something was taken out.
+      </p>
+      <OnPreparation base={base} elsewhere={elsewhere} />
+      {canPrepare(topology) ? (
+        <QuantityField
+          help="defeature"
+          label={merge ? "Largest width" : "Longest edge"}
+          kind="length"
+          positive
+          value={limit}
+          hint={`${merge ? "A strip face is one at least four times longer than it is wide." : "An edge where a face closes in a point is never collapsed."} Under ${units.length(VIRTUAL_LIMIT * topology.size)}, 0.1 % of the model's size.`}
+          onChange={setLimit}
+        />
+      ) : (
+        <p className="field-hint">{NO_FINGERPRINTS}</p>
+      )}
+      <StepActions
+        props={props}
+        recipe={recipeOf(base, step)}
+        problem={canPrepare(topology) ? problem : null}
+        doing={merge ? "the merge" : "the collapse"}
+        showRemoved={elsewhere === null}
+      />
+    </section>
+  );
+}
+
+/** Merge faces (SPEC 3.3, virtual topology): strip faces narrower than a width. */
+export function MergeFacesPanel(props: StepPanelProps & { preset?: number | null }) {
+  return <VirtualPanel kind="merge_faces" {...props} />;
+}
+
+/** Collapse edges (SPEC 3.3, virtual topology): edges shorter than a length. */
+export function CollapseEdgesPanel(props: StepPanelProps & { preset?: number | null }) {
+  return <VirtualPanel kind="collapse_edges" {...props} />;
 }
 
 /** Suppress body (SPEC 3.3): bodies taken out of the model, so no mesh, bond or run holds them. */

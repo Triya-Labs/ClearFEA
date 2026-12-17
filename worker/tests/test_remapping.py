@@ -293,6 +293,116 @@ def test_the_fingerprint_rule_is_the_engines() -> None:
         assert status in ("kept", "remapped") and [tag] == row["tags"]
 
 
+# ---- what a defeature step changed (M20.10i, ADR-294) -------------------------------------------
+
+
+def recorded(item: dict[str, Any]) -> dict[str, Any]:
+    """An entity of a hand topology as a step's record names it."""
+    fp = item["fingerprint"]
+    box = item.get("bbox") or [*fp["centre"], *fp["centre"]]
+    return {"type": fp["type"], "centre": fp["centre"], "size": fp["size"], "bbox": box}
+
+
+def holed(item: dict[str, Any], size: float, centre: list[float]) -> dict[str, Any]:
+    """``item`` with a hole cut from it: smaller, its centre moved."""
+    key = "volume" if "volume" in item else "area"
+    return {
+        **item,
+        key: size,
+        **({"centroid": centre} if key == "area" else {}),
+        "fingerprint": {**item["fingerprint"], "centre": centre, "size": size},
+    }
+
+
+#: The strip with a hole cut from it near x = 1.5 (its wall a small cylinder), and its block.
+HOLED_STRIP = holed(STRIP, 1.9, [0.97, 0.5, 0.0])
+WALL = face(3, (1.4, 0.4, 0, 1.6, 0.6, 0.05), [1], kind="Cylinder", centre=[1.5, 0.5, 0.025])
+HOLED_BLOCK = {**holed(BLOCK, 1.95, [0.98, 0.5, 0.5]), "faces": [1, 2, 3]}
+
+
+def defeatured(step: str = "defeature-1") -> dict[str, Any]:
+    """The record of the step that took the hole out of HOLED_BLOCK."""
+    return {
+        "step": step,
+        "bodies": [{"was": recorded(HOLED_BLOCK), "became": [recorded(BLOCK)]}],
+        "faces": [
+            {"was": recorded(HOLED_STRIP), "became": [recorded(STRIP)]},
+            {"was": recorded(WALL), "became": []},
+        ],
+        "edges": [],
+    }
+
+
+def test_a_face_a_hole_was_cut_from_is_the_face_filled_in() -> None:
+    before = topology([HOLED_BLOCK], [HOLED_STRIP, SIDE, WALL])
+    after = topology([BLOCK], [STRIP, SIDE])
+    # Without the step's record, the body and the face are too far from what they were.
+    plain = map_preparations(before, after, "p1")
+    assert rows(plain, "bodies")[1]["status"] == "unmatched"
+    assert rows(plain, "faces")[1]["status"] == "unmatched"
+    mapping = map_preparations(before, {**after, "changes": [defeatured()]}, "p1")
+    assert rows(mapping, "bodies")[1] == _matched(1, "tag", [1])
+    faces = rows(mapping, "faces")
+    assert faces[1] == _matched(1, "tag", [1]) and faces[2] == _matched(2, "tag", [2])
+    assert faces[3]["status"] == "unmatched"
+
+
+def test_taken_back_the_filled_face_is_the_face_with_the_hole() -> None:
+    before = {**topology([BLOCK], [STRIP, SIDE]), "changes": [defeatured()]}
+    after = topology([HOLED_BLOCK], [HOLED_STRIP, SIDE, WALL])
+    mapping = map_preparations(before, after, "p2")
+    assert rows(mapping, "bodies")[1] == _matched(1, "tag", [1])
+    assert rows(mapping, "faces")[1] == _matched(1, "tag", [1])
+    # From one defeatured preparation to another of the same step, everything stays.
+    same = map_preparations(before, before, "p2")
+    assert all(r["by"] == "tag" for k in ("bodies", "faces") for r in same[k])
+
+
+def test_a_removed_face_is_never_taken_for_a_look_alike() -> None:
+    # A face of the wall's size within the tolerance of its centre is left in the new model.
+    shift = 0.4 * CENTRE_TOL * 3.0
+    alike = {**WALL, "tag": 4, "centroid": [1.5 + shift, 0.5, 0.025]}
+    alike["fingerprint"] = {**WALL["fingerprint"], "centre": alike["centroid"]}
+    before = topology([HOLED_BLOCK], [HOLED_STRIP, SIDE, WALL])
+    after = topology([{**BLOCK, "faces": [1, 2, 4]}], [STRIP, SIDE, alike])
+    assert rows(map_preparations(before, after, "p1"), "faces")[3]["status"] == "matched"
+    changed = map_preparations(before, {**after, "changes": [defeatured()]}, "p1")
+    assert rows(changed, "faces")[3]["status"] == "unmatched"
+
+
+def test_a_record_that_fits_two_entities_is_followed_by_neither() -> None:
+    # Two bodies touching over the strip, each with a face of its own there; the step filled the
+    # first body's face. The second body's face, at the same place, must not follow it.
+    other = {**SIDE, "tag": 9, "bodies": [2]}
+    twin = {**HOLED_STRIP, "tag": 8, "bodies": [2]}
+    second = body(2, [1.0, 0.5, -0.5], 2.0, [8, 9])
+    before = topology([HOLED_BLOCK, second], [HOLED_STRIP, SIDE, WALL, twin, other])
+    after = topology([BLOCK, second], [STRIP, SIDE, twin, other])
+    faces = rows(map_preparations(before, {**after, "changes": [defeatured()]}, "p1"), "faces")
+    assert faces[8] == _matched(8, "tag", [8])
+    assert faces[1]["status"] == "unmatched"
+
+
+def test_faces_a_step_joined_are_left_to_the_merges() -> None:
+    before = topology([{**BLOCK, "faces": [2, 5, 6]}], [SIDE, LEFT, RIGHT])
+    after = topology([BLOCK], [STRIP, SIDE])
+    joined = {
+        "step": "defeature-1",
+        "bodies": [],
+        "faces": [
+            {"was": recorded(LEFT), "became": [recorded(STRIP)]},
+            {"was": recorded(RIGHT), "became": [recorded(STRIP)]},
+        ],
+        "edges": [],
+    }
+    faces = rows(map_preparations(before, {**after, "changes": [joined]}, "p1"), "faces")
+    assert faces[5] == _matched(5, "merged", [1]) and faces[6] == _matched(6, "merged", [1])
+
+
+def _matched(tag: int, by: str, tags: list[int]) -> dict[str, Any]:
+    return {"tag": tag, "status": "matched", "by": by, "tags": tags, "candidates": []}
+
+
 def test_counted_counts_each_kind_by_status() -> None:
     before = topology([BLOCK], [STRIP, SIDE])
     after = topology([{**BLOCK, "faces": [2]}], [SIDE])
@@ -475,6 +585,124 @@ def test_two_blocks_keep_their_contact_through_a_split(
     assert all(len(i) == 1 for i in images)
     assert sorted(i[0] for i in images) in [sorted(b["faces"]) for b in case["split"]["bonds"]]
     assert all(r["status"] == "matched" for k in ("bodies", "faces", "edges") for r in split[k])
+
+
+# ---- the defeature and merge-faces cases of SPEC 19.5 (M20.10i, ADR-294) ------------------------
+
+
+def holed_block(o: Any) -> None:
+    # A 40 x 20 x 10 mm block with a 4 mm hole through it at (30, 10).
+    block = o.addBox(0, 0, 0, 40, 20, 10)
+    hole = o.addCylinder(30, 10, -1, 0, 0, 12, 2)
+    o.cut([(3, block)], [(3, hole)])
+
+
+CHANGED_CASES = ("defeature", "merge-faces")
+
+
+@pytest.fixture(scope="module")
+def changed_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, Any]]:
+    """The holed block with its hole defeatured, and the corpus's block with three strip faces
+    merged: name -> the import's topology, the preparation's, and the mapping each way."""
+    from tests.test_prepare import _write
+
+    folder = tmp_path_factory.mktemp("changed")
+    corpus = Path(__file__).resolve().parents[2] / "verification" / "corpus"
+    models = {
+        "defeature": (
+            _write(folder / "holed.step", holed_block),
+            {
+                "id": "defeature-1",
+                "kind": "defeature",
+                "feature": "holes",
+                "maxSize": 0.005,
+                "bodies": [],
+                "faces": [],
+            },
+        ),
+        "merge-faces": (
+            corpus / "G" / "G03_block_strip_faces.step",
+            {"id": "merge-faces-1", "kind": "merge_faces", "maxWidth": 5e-6},
+        ),
+    }
+    found: dict[str, dict[str, Any]] = {}
+    for name, (step, data) in models.items():
+        importing.import_geometry(step, folder / name / "import", None)
+        imported = json.loads((folder / name / "import" / "topology.json").read_text())
+        preparing.prepare_geometry(
+            step, folder / name / "prepared", None, {"version": 1, "steps": [data]}, preview=False
+        )
+        prepared = json.loads((folder / name / "prepared" / "topology.json").read_text())
+        found[name] = {
+            "import": imported,
+            "prepared": prepared,
+            "forward": map_preparations(imported, prepared, "import"),
+            "back": map_preparations(prepared, imported, "prepared"),
+        }
+        if os.environ.get("CLEARFEA_WRITE_FIXTURES") == "1":
+            (FIXTURES / f"remapping-{name}.json").write_text(
+                json.dumps(found[name], separators=(",", ":")) + "\n"
+            )
+    return found
+
+
+@pytest.mark.parametrize("name", CHANGED_CASES)
+def test_the_changed_fixtures_are_the_matchers_mappings(name: str) -> None:
+    case = json.loads((FIXTURES / f"remapping-{name}.json").read_text())
+    assert map_preparations(case["import"], case["prepared"], "import") == case["forward"]
+    assert map_preparations(case["prepared"], case["import"], "prepared") == case["back"]
+
+
+@pytest.mark.parametrize("name", CHANGED_CASES)
+def test_the_engine_changes_the_models_as_the_fixtures_say(
+    name: str, changed_cases: dict[str, dict[str, Any]]
+) -> None:
+    stored = json.loads((FIXTURES / f"remapping-{name}.json").read_text())
+    made = changed_cases[name]
+    for key in ("forward", "back"):
+        assert counted(made[key]) == counted(stored[key])
+        assert made[key] == stored[key]
+
+
+def test_a_defeatured_hole_takes_only_its_own_wall_and_edges_away(
+    changed_cases: dict[str, dict[str, Any]],
+) -> None:
+    case = changed_cases["defeature"]
+    imported, prepared = case["import"], case["prepared"]
+    forward, back = case["forward"], case["back"]
+    [wall] = [f for f in imported["faces"] if f["type"] == "cylinder"]
+    # The hole's wall and its three edges (two circles and the seam) go; the body, and every
+    # other face and edge, the top and the bottom it was cut from among them, are matched.
+    assert [r["tag"] for r in forward["faces"] if r["status"] != "matched"] == [wall["tag"]]
+    assert len([r for r in forward["edges"] if r["status"] != "matched"]) == 3
+    assert rows(forward, "bodies")[1]["status"] == "matched"
+    faces = {f["tag"]: f for f in prepared["faces"]}
+    for row in forward["faces"]:
+        old = next(f for f in imported["faces"] if f["tag"] == row["tag"])
+        if row["status"] == "matched" and abs(old["centroid"][2] - 0.005) > 1e-9:
+            # The top and the bottom: now whole 40 x 20 mm faces.
+            [tag] = row["tags"]
+            assert faces[tag]["area"] == pytest.approx(800e-6, rel=1e-9)
+    # Taken back, everything of the defeatured block is found again.
+    assert all(r["status"] == "matched" for k in ("bodies", "faces", "edges") for r in back[k])
+    assert len(prepared.get("changes") or []) == 1
+
+
+def test_merged_strips_go_and_the_faces_beside_them_stay(
+    changed_cases: dict[str, dict[str, Any]],
+) -> None:
+    case = changed_cases["merge-faces"]
+    forward, back = case["forward"], case["back"]
+    strips = sorted(f["tag"] for f in case["import"]["smallFeatures"] if f["kind"] != "short_edge")
+    # The step and the chamfer strip go; the tangent sliver is joined to the nose's cylinder.
+    gone = [r["tag"] for r in forward["faces"] if r["status"] == "unmatched"]
+    merged = [r["tag"] for r in forward["faces"] if r["by"] == "merged"]
+    assert sorted(gone + [t for t in merged if t in strips]) == strips
+    assert all(r["status"] != "ambiguous" for k in ("bodies", "faces", "edges") for r in forward[k])
+    assert rows(forward, "bodies")[1]["by"] == "tag"
+    # Virtual topology records no changes: the faces beside the strips moved by microns.
+    assert "changes" not in case["prepared"]
+    assert all(r["status"] == "matched" for k in ("bodies", "faces", "edges") for r in back[k])
 
 
 # ---- second read of M20.3d: a look-alike is never taken for an entity --------------------------

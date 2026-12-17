@@ -317,7 +317,46 @@
         "imprint": {
           "description": "Absent for geometries imported before M20.26, whose bodies are as the file has them and are read so again by every later job.",
           "$ref": "#/$defs/ImportImprint"
+        },
+        "changes": {
+          "description": "What the defeature steps of a preparation's recipe changed (SPEC 3.3, 3.8 rule 6; M20.10i, ADR-294), one entry per such step in the recipe's order. The matcher between preparations follows it, back through the steps of the preparation mapped from and forward through the new one's, so that a face a removed hole was cut from, and its body, keep what was assigned to them. Absent for an import's preparation and for a recipe without a defeature step.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/StepChanges" }
         }
+      }
+    },
+    "StepChanges": {
+      "description": "One defeature step's record of the model before it and after it: every body, face and edge it removed or changed, as the engine's kernel tracked it. An entity not listed was left exactly as it was.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step", "bodies", "faces", "edges"],
+      "properties": {
+        "step": { "description": "The step's id in the recipe.", "type": "string", "minLength": 1 },
+        "bodies": { "type": "array", "items": { "$ref": "#/$defs/EntityChange" } },
+        "faces": { "type": "array", "items": { "$ref": "#/$defs/EntityChange" } },
+        "edges": { "type": "array", "items": { "$ref": "#/$defs/EntityChange" } }
+      }
+    },
+    "EntityChange": {
+      "description": "An entity of the model before the step and what it became after it: none where the step removed it, one where it changed (a face a hole was cut from, filled in), more where the step cut it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["was", "became"],
+      "properties": {
+        "was": { "$ref": "#/$defs/ChangedEntity" },
+        "became": { "type": "array", "items": { "$ref": "#/$defs/ChangedEntity" } }
+      }
+    },
+    "ChangedEntity": {
+      "description": "An entity as the kernel measured it, in metres: the fingerprint the matcher compares with a topology's.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "centre", "size", "bbox"],
+      "properties": {
+        "type": { "description": "solid for a body; for a face its surface type and for an edge its curve type, in Gmsh's names.", "type": "string", "minLength": 1 },
+        "centre": { "$ref": "#/$defs/Vector3" },
+        "size": { "description": "Volume, area or length.", "type": "number", "minimum": 0 },
+        "bbox": { "$ref": "#/$defs/BoundingBox" }
       }
     },
     "ImportImprint": {

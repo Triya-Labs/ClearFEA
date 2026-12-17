@@ -9,12 +9,27 @@
 // - Split by plane: a body, a plane through a point with a normal, and the side or sides kept;
 //   Imprint: the bodies (every body when none is named) and the tolerance, 0.1 mm unless the user
 //   sets another (3.3); Suppress body: the bodies taken out of the model; Share topology (M20.10g):
-//   groups of bodies meshed with common nodes on the faces where they meet (3.3, 7.1);
+//   groups of bodies meshed with common nodes on the faces where they meet (3.3, 7.1); Defeature
+//   (M20.10i): holes, fillets or chamfers up to a size, or faces picked, removed; Merge faces and
+//   Collapse edges: strip faces narrower than a width, or edges shorter than a length, taken out of
+//   the topology, offered from the small-feature list (4.5);
 // - each is checked before it is queued, with the worker's own refusals said first in words;
 // - a preparation's suppressed bodies, read from its recipe for the tree's suppressed rows (13.6),
 //   and the recipe that brings one back.
 
-import { namedMeshes, type PreparationView, type PrepRecipe, type PrepStep, type RecipeTarget, type SimulationSpec, type Topology, type TopologyBody } from "@clearfea/spec";
+import {
+  type DefeatureStep,
+  namedMeshes,
+  type PreparationView,
+  type PrepRecipe,
+  type PrepStep,
+  type RecipeTarget,
+  type SimulationSpec,
+  type SmallFeature,
+  type Topology,
+  type TopologyBody,
+  type TopologyFace,
+} from "@clearfea/spec";
 
 export type Vector = [number, number, number];
 
@@ -388,6 +403,166 @@ export function shareStep(
   if (targets.some((group) => group.some((t) => t === null))) return null;
   type Group = [RecipeTarget, RecipeTarget, ...RecipeTarget[]];
   return { kind: "share_topology", groups: targets as [Group, ...Group[]] };
+}
+
+// --- Defeature, Merge faces and Collapse edges (SPEC 3.3, 4.5; M20.10i, ADR-294) ----------------
+
+/** A face as a step's target: its fingerprint, which finds it, and its tag as a hint; null without a fingerprint. */
+export function faceTarget(face: Pick<TopologyFace, "tag" | "fingerprint">): RecipeTarget | null {
+  const print = face.fingerprint;
+  if (print === undefined) return null;
+  return { tag: face.tag, fingerprint: { centre: [...print.centre], size: print.size, type: print.type } };
+}
+
+/** What Defeature removes: the holes, fillets or chamfers up to a size, or the faces picked. */
+export type DefeatureFeature = DefeatureStep["feature"];
+
+/** The size a defeature by size is given, in words, for each feature it recognises. */
+export const DEFEATURE_SIZE: Readonly<Record<Exclude<DefeatureFeature, "faces">, string>> = {
+  holes: "Largest hole diameter",
+  fillets: "Largest fillet radius",
+  chamfers: "Largest chamfer width",
+};
+
+/** What Defeature is given: the feature, its largest size (metres), the bodies (none for every body) and the faces. */
+export interface DefeatureChoice {
+  feature: DefeatureFeature;
+  /** For holes, fillets and chamfers: the largest one removed, in metres. */
+  maxSize: number | null;
+  /** For holes, fillets and chamfers: the bodies it acts on, none for every body. */
+  bodies: readonly number[];
+  /** For picked faces, the faces removed; for the others, faces whose feature is kept. */
+  faces: readonly number[];
+}
+
+/** The bodies a defeature acts on: those of its faces when it removes picked faces, else those chosen, else every body. */
+function defeatureBodies(choice: DefeatureChoice, topology: Pick<Topology, "bodies" | "faces">): number[] {
+  if (choice.feature === "faces") {
+    return [...new Set(topology.faces.filter((f) => choice.faces.includes(f.tag)).flatMap((f) => f.bodies))].sort((a, b) => a - b);
+  }
+  return choice.bodies.length === 0 ? topology.bodies.map((b) => b.tag) : [...choice.bodies];
+}
+
+/**
+ * Why the defeature cannot be queued, or null, said before a job is queued as the worker would
+ * refuse it: a size missing or not positive, no face picked, a face the step cannot name, or a body
+ * that shares a face with another (ADR-238 item 1: defeaturing it would give it faces of its own
+ * again).
+ */
+export function defeatureProblem(choice: DefeatureChoice, topology: Pick<Topology, "bodies" | "faces">, label: (tag: number) => string): string | null {
+  if (!canPrepare(topology)) return NO_FINGERPRINTS;
+  if (choice.feature === "faces") {
+    if (choice.faces.length === 0) return "Select the faces of the feature in the viewer, for example a hole's wall and its bottom, then press Use the selected faces.";
+  } else if (choice.maxSize === null || !(choice.maxSize > 0)) {
+    return `Enter the ${DEFEATURE_SIZE[choice.feature].toLowerCase()}, greater than 0: every ${choice.feature.slice(0, -1)} up to that size is removed.`;
+  }
+  const named = topology.faces.filter((f) => choice.faces.includes(f.tag));
+  if (named.length !== choice.faces.length || named.some((f) => f.fingerprint === undefined)) return NO_FINGERPRINTS;
+  const sharing = sharesFace(topology, defeatureBodies(choice, topology));
+  if (sharing !== null) return sharedRefusal(sharing, "Defeaturing", label);
+  return null;
+}
+
+/** The defeature step of the choice, or null while defeatureProblem has a problem with it. */
+export function defeatureStep(choice: DefeatureChoice, topology: Pick<Topology, "bodies" | "faces">): NewStep | null {
+  if (defeatureProblem(choice, topology, String) !== null) return null;
+  const faces = topology.faces.filter((f) => choice.faces.includes(f.tag)).map(faceTarget);
+  const bodies = choice.feature === "faces" ? [] : topology.bodies.filter((b) => choice.bodies.includes(b.tag)).map(bodyTarget);
+  if (faces.some((t) => t === null) || bodies.some((t) => t === null)) return null;
+  return {
+    kind: "defeature",
+    feature: choice.feature,
+    maxSize: choice.feature === "faces" ? null : choice.maxSize,
+    bodies: bodies as RecipeTarget[],
+    faces: faces as RecipeTarget[],
+  };
+}
+
+/**
+ * The largest width or length Merge faces and Collapse edges take, as a share of the model's
+ * diagonal (ADR-294): they are for features far smaller than the mesh; a larger one is a feature
+ * to remove with Defeature. It is the mesh job's own check of a mesh against the preparation
+ * (the worker's `mesh_finish.BOX_TOLERANCE`): a merged edge's nodes lie off it by up to the
+ * deviation, and a larger one would make a preparation no mesh can be made of.
+ */
+export const VIRTUAL_LIMIT = 0.001;
+
+/** Merge faces takes a width, Collapse edges a length. */
+export type VirtualKind = "merge_faces" | "collapse_edges";
+
+/** Why Merge faces or Collapse edges cannot be queued with this width or length (metres), or null. */
+export function virtualProblem(kind: VirtualKind, limit: number | null, topology: Pick<Topology, "bodies" | "size">): string | null {
+  if (!canPrepare(topology)) return NO_FINGERPRINTS;
+  const what = kind === "merge_faces" ? "width" : "length";
+  if (limit === null || !(limit > 0)) {
+    return kind === "merge_faces"
+      ? "Enter the largest width of a strip face to merge, greater than 0."
+      : "Enter the length of the longest edge to collapse, greater than 0.";
+  }
+  if (limit >= VIRTUAL_LIMIT * topology.size) {
+    return `The ${what} is too large for this model: it must be under 0.1 % of the model's size (the diagonal of its box). Merging faces and collapsing edges are for features far smaller than the mesh; remove a larger feature with Defeature.`;
+  }
+  return null;
+}
+
+/** The Merge faces or Collapse edges step, or null while virtualProblem has a problem with it. */
+export function virtualStep(kind: VirtualKind, limit: number | null, topology: Pick<Topology, "bodies" | "size">): NewStep | null {
+  if (virtualProblem(kind, limit, topology) !== null || limit === null) return null;
+  return kind === "merge_faces" ? { kind, maxWidth: limit } : { kind, maxLength: limit };
+}
+
+/**
+ * A face's width as a strip, twice its area over its perimeter, in metres: exactly the width of a
+ * long rectangle, as the engine first judges a strip; null when the topology lists no edge of it.
+ */
+export function stripWidth(topology: Pick<Topology, "faces" | "edges">, tag: number): number | null {
+  const face = topology.faces.find((f) => f.tag === tag);
+  const perimeter = (topology.edges ?? []).filter((e) => e.faces.includes(tag)).reduce((sum, e) => sum + e.length, 0);
+  if (face === undefined || !(perimeter > 0)) return null;
+  return (2 * face.area) / perimeter;
+}
+
+/**
+ * A round width or length a little above a feature's own size (1, 2 or 5 times a power of ten, at
+ * least `margin` times it), for the small-feature list's actions; null when that is not under
+ * 0.1 % of the model's size, where Merge faces and Collapse edges refuse it.
+ */
+export function limitAbove(value: number, topology: Pick<Topology, "size">, margin = 2): number | null {
+  if (!(value > 0)) return null;
+  const wanted = value * margin;
+  const power = 10 ** Math.floor(Math.log10(wanted));
+  const round = [1, 2, 5, 10].map((m) => Number((m * power).toPrecision(12))).find((v) => v >= wanted * (1 - 1e-12)) ?? 10 * power;
+  return round < VIRTUAL_LIMIT * topology.size ? round : null;
+}
+
+/** What the small-feature list's action opens: a step panel with its width, length or faces filled in. */
+export type StepPreset =
+  | { item: "merge"; maxWidth: number }
+  | { item: "collapse"; maxLength: number }
+  | { item: "defeature"; faces: number[] };
+
+/**
+ * The actions a small feature offers (SPEC 4.5: merge faces, collapse edges, defeature, or accept):
+ * a short edge is collapsed; a small or sliver face is merged where it is a strip narrow enough
+ * for Merge faces, and can always be removed by Defeature with the face picked. A tiny body offers
+ * none: it is accepted, or suppressed.
+ */
+export function featureActions(
+  feature: Pick<SmallFeature, "kind" | "tag" | "value">,
+  topology: Pick<Topology, "faces" | "edges" | "size">,
+): { name: string; preset: StepPreset }[] {
+  if (feature.kind === "short_edge") {
+    const length = topology.edges?.find((e) => e.tag === feature.tag)?.length ?? feature.value;
+    const limit = limitAbove(length, topology, 1.5);
+    return limit === null ? [] : [{ name: "Collapse", preset: { item: "collapse", maxLength: limit } }];
+  }
+  if (feature.kind === "small_face" || feature.kind === "sliver_face") {
+    const width = stripWidth(topology, feature.tag);
+    const limit = width === null ? null : limitAbove(width, topology);
+    const remove = { name: "Remove", preset: { item: "defeature" as const, faces: [feature.tag] } };
+    return limit === null ? [remove] : [{ name: "Merge", preset: { item: "merge", maxWidth: limit } }, remove];
+  }
+  return [];
 }
 
 // --- Suppressed bodies (SPEC 3.3 "suppress", 13.6 the suppressed mark) ---------------------------

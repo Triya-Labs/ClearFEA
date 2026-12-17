@@ -28,6 +28,8 @@ import {
   validateMappingReportResponse,
 } from "@clearfea/spec";
 import blocksCase from "@clearfea/spec/fixtures/remapping-blocks.json";
+import defeatureCase from "@clearfea/spec/fixtures/remapping-defeature.json";
+import mergeFacesCase from "@clearfea/spec/fixtures/remapping-merge-faces.json";
 import plateCase from "@clearfea/spec/fixtures/remapping-plate.json";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { applyD1Migrations } from "cloudflare:test";
@@ -46,6 +48,16 @@ interface Case {
 }
 const PLATE = plateCase as unknown as Case;
 const BLOCKS = blocksCase as unknown as Case;
+
+/** A case of M20.10i: the import, the preparation a step made of it, and the mapping each way. */
+interface ChangedCase {
+  import: Topology;
+  prepared: Topology;
+  forward: PreparationMapping;
+  back: PreparationMapping;
+}
+const DEFEATURE = defeatureCase as unknown as ChangedCase;
+const MERGE_FACES = mergeFacesCase as unknown as ChangedCase;
 
 const SCRIPTS = import.meta.glob("../scripts/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -308,6 +320,9 @@ describe("mapping reports, through the API", () => {
     return { preparationId: done.preparationId, sources };
   }
 
+  /** The mapping between a changed case's two topologies, whichever way the source is. */
+  const changedOf = (c: ChangedCase) => (source: Topology) => (JSON.stringify(source) === JSON.stringify(c.import) ? c.forward : c.back);
+
   /** The mapping between two of a case's topologies, whichever way the source is. */
   const mappingOf = (c: Case) => (source: Topology) =>
     JSON.stringify(source) === JSON.stringify(c.import) ? c["split-mapping"] : c["merge-mapping"];
@@ -481,6 +496,71 @@ describe("mapping reports, through the API", () => {
     expect(spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([[6], [3]]);
     expect(spec.mesh.local?.[0]?.tags).toEqual([6]);
     expect(spec.mesh.divisions?.[0]?.tags).toEqual([9]);
+  });
+
+  it("carries a load on the face a hole was cut from to the face filled in, and back (defeature, M20.10i)", async () => {
+    const geometryId = await imported(DEFEATURE.import);
+    // The 40 x 20 x 10 mm block: fixed at x = 0 (face 1), a pressure on the top it has the hole
+    // in (face 3), a local size on the hole's wall (face 7).
+    const spec = {
+      ...(fixture as unknown as SimulationSpec),
+      geometryId,
+      bodies: [{ tag: 1, material: "steel" }],
+      supports: [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [1] }],
+      loads: [{ id: "pressure-1", type: "pressure", name: "Pressure 1", faces: [3], magnitude: { value: 10, unit: "bar" } }],
+      mesh: { size: { value: 2, unit: "mm" }, order: 2, local: [{ id: "local-1", name: "Hole", scope: "faces", tags: [7], size: { value: 0.5, unit: "mm" } }] },
+    } as SimulationSpec;
+    const sim = await simulation(geometryId, spec);
+    const { preparationId: second } = await prepared(geometryId, DEFEATURE.prepared, changedOf(DEFEATURE));
+    const [open] = await reports(sim.id);
+    const read = await report(sim.id, open?.id ?? "");
+    expect(read.counts).toEqual({ matched: 3, ambiguous: 0, unmatched: 1 });
+    expect(item(read.items, "body:1")).toMatchObject({ status: "matched", tags: [1] });
+    expect(item(read.items, "support:fixed-1:face:1")).toMatchObject({ status: "matched", by: "tag", tags: [1] });
+    expect(item(read.items, "load:pressure-1:face:3")).toMatchObject({ status: "matched", by: "fingerprint", tags: [5] });
+    expect(item(read.items, "localSize:mesh/local-1:face:7")).toMatchObject({ status: "unmatched", tags: [] });
+    const moved = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, read.id, { basis: read.basis, choices: [] })));
+    expect(moved.simulation.preparationId).toBe(second);
+    expect(moved.simulation.spec.bodies).toEqual([{ tag: 1, material: "steel" }]);
+    expect(moved.simulation.spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([[5]]);
+    expect(moved.simulation.spec.mesh.local?.[0]?.tags).toEqual([]);
+
+    // The step taken out again: the pressure goes back to the face with the hole.
+    const { preparationId: third } = await prepared(geometryId, DEFEATURE.import, changedOf(DEFEATURE));
+    const back = (await reports(sim.id)).filter((r) => r.status === "open");
+    const again = await report(sim.id, back[0]?.id ?? "");
+    expect(again.counts.unmatched).toBe(0);
+    const returned = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, again.id, { basis: again.basis, choices: [] })));
+    expect(returned.simulation.preparationId).toBe(third);
+    expect(returned.simulation.spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([[3]]);
+  });
+
+  it("keeps a load on the faces beside merged strips, asks about one on a merged sliver and leaves one on a removed strip unmatched (merge faces, M20.10i)", async () => {
+    const geometryId = await imported(MERGE_FACES.import);
+    // The corpus's block with three strips: a pressure on the top right (face 4), a force on the
+    // 4 micron sliver of the nose (face 8) and one on the 2 micron step (face 5).
+    const spec = {
+      ...(fixture as unknown as SimulationSpec),
+      geometryId,
+      bodies: [{ tag: 1, material: "steel" }],
+      supports: [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [1] }],
+      loads: [
+        { id: "pressure-1", type: "pressure", name: "Pressure 1", faces: [4], magnitude: { value: 10, unit: "bar" } },
+        { id: "force-1", type: "force", name: "Force 1", faces: [8], x: { value: 10, unit: "N" }, y: null, z: null },
+        { id: "force-2", type: "force", name: "Force 2", faces: [5], x: null, y: null, z: { value: -10, unit: "N" } },
+      ],
+      mesh: { size: { value: 3, unit: "mm" }, order: 2 },
+    } as SimulationSpec;
+    const sim = await simulation(geometryId, spec);
+    await prepared(geometryId, MERGE_FACES.prepared, changedOf(MERGE_FACES));
+    const [open] = await reports(sim.id);
+    const read = await report(sim.id, open?.id ?? "");
+    expect(item(read.items, "load:pressure-1:face:4")).toMatchObject({ status: "matched", by: "fingerprint", tags: [3] });
+    // The sliver was joined with the nose face the force does not name: a total force would
+    // spread over both, so the user chooses (M20.3d's rule).
+    expect(item(read.items, "load:force-1:face:8")).toMatchObject({ status: "ambiguous", candidates: [6] });
+    expect(item(read.items, "load:force-2:face:5")).toMatchObject({ status: "unmatched", tags: [] });
+    expect(read.counts).toEqual({ matched: 3, ambiguous: 1, unmatched: 1 });
   });
 
   it("keeps a simulation where it is when asked, and supersedes the other reports of one that moves", async () => {

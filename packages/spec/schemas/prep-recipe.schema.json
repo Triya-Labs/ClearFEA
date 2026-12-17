@@ -99,7 +99,7 @@
       }
     },
     "DefeatureStep": {
-      "description": "Remove fillets, chamfers or holes up to maxSize (metres), or the faces listed (feature faces, maxSize null) (SPEC 3.3). bodies: the bodies it looks in, every body when empty.",
+      "description": "Remove features before meshing through the engine's defeaturing (SPEC 3.3; M20.10i, ADR-294). feature holes, fillets or chamfers: every hole, fillet or chamfer the engine recognises in the bodies listed (every body when bodies is empty) whose size is at most maxSize (metres: a hole's largest diameter, a fillet's radius, a chamfer's width), except one that holds a face listed in faces, which is kept. feature faces: exactly the faces listed, each connected group of them on one body removed as one feature; maxSize null and bodies empty. Each feature is removed on its own and kept only where its body is still one closed, valid solid (and, for a feature the engine recognised, its volume changed by no more than the feature accounts for); one that cannot be removed is left as it is and its reason said.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "feature", "maxSize", "bodies", "faces"],
@@ -113,30 +113,25 @@
       }
     },
     "MergeFacesStep": {
-      "description": "Virtual topology (SPEC 3.3): each group of faces is one face for meshing, without changing the CAD shape.",
+      "description": "Virtual topology (SPEC 3.3; M20.10i, ADR-294): every strip face narrower than maxWidth (metres), a face at least four times longer than it is wide, is taken out of the model's topology, and the faces beside it meet at one of its long edges. No surface changes, so the CAD shape stays: the mesh leaves the surfaces by at most the width bridged, at those edges only (the outcome's deviation).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "groups"],
+      "required": ["id", "kind", "maxWidth"],
       "properties": {
         "id": { "$ref": "#/$defs/StepId" },
         "kind": { "const": "merge_faces" },
-        "groups": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/RecipeTarget" } }
-        }
+        "maxWidth": { "type": "number", "exclusiveMinimum": 0 }
       }
     },
     "CollapseEdgesStep": {
-      "description": "Virtual topology (SPEC 3.3): the edges listed, and every edge shorter than maxLength (metres) when it is given, are collapsed for meshing.",
+      "description": "Virtual topology (SPEC 3.3; M20.10i, ADR-294): every edge shorter than maxLength (metres) is taken out of the model's topology and its two ends become one vertex. No surface changes: the mesh leaves the model by at most the length bridged, at those vertices only (the outcome's deviation).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "edges", "maxLength"],
+      "required": ["id", "kind", "maxLength"],
       "properties": {
         "id": { "$ref": "#/$defs/StepId" },
         "kind": { "const": "collapse_edges" },
-        "edges": { "type": "array", "items": { "$ref": "#/$defs/RecipeTarget" } },
-        "maxLength": { "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "null" }] }
+        "maxLength": { "type": "number", "exclusiveMinimum": 0 }
       }
     },
     "SuppressBodyStep": {
@@ -319,7 +314,7 @@
       }
     },
     "PrepStepOutcome": {
-      "description": "What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change).",
+      "description": "What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "status", "message", "before", "after", "removed", "volumeBefore", "volumeAfter"],
@@ -334,7 +329,30 @@
         "volumeBefore": { "type": ["number", "null"] },
         "volumeAfter": { "type": ["number", "null"] },
         "interfaces": { "type": "integer", "minimum": 0 },
-        "leftOut": { "type": "integer", "minimum": 0 }
+        "leftOut": { "type": "integer", "minimum": 0 },
+        "features": {
+          "description": "At most 200 of them, those kept first.",
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/PrepFeature" }
+        },
+        "removedFeatures": { "type": "integer", "minimum": 0 },
+        "keptFeatures": { "type": "integer", "minimum": 0 },
+        "deviation": { "type": "number", "minimum": 0 }
+      }
+    },
+    "PrepFeature": {
+      "description": "A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "size", "faces", "edges", "status", "reason"],
+      "properties": {
+        "kind": { "enum": ["hole", "fillet", "chamfer", "faces", "strip", "edge"] },
+        "size": { "type": "number", "minimum": 0 },
+        "faces": { "type": "array", "items": { "type": "integer" } },
+        "edges": { "type": "array", "items": { "type": "integer" } },
+        "status": { "enum": ["removed", "kept"] },
+        "reason": { "type": "string" }
       }
     },
     "PrepareResult": {
