@@ -376,8 +376,12 @@ def test_a_pilot_row_keeps_its_solve_and_the_table_counts_the_share():
     ]
     text = corpus.table(rows)
     assert "| Deck solved | Time s |" in text.splitlines()[0]
-    assert "| ok | 26.5 |" in text
-    assert "| refused: over the node cap (500,000 nodes) |" in text
+    # The row's time is the jobs' (6.5 s), the solve's its own: the baseline's time rule holds the
+    # jobs alone, as before the stage.
+    assert "| ok, 20 s | 6.5 |" in text
+    assert "| refused: over the node cap, 1 s (500,000 nodes) |" in text
+    assert rows[0].seconds == adapter_row().seconds == 6.5
+    assert baseline.record(rows[0])["seconds"] == 6.5
     assert "1 solved by CalculiX from ClearFEA's deck generator" in corpus.totals(rows)
     assert baseline.record(rows[0])["solve"] == "ok"
     assert "solve" not in baseline.record(adapter_row())

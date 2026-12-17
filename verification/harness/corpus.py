@@ -141,7 +141,9 @@ class Row:
 
     @property
     def seconds(self) -> float:
-        stages = (self.imported, self.prepared, self.meshed, self.solved)
+        """The jobs' time: import, preparation and mesh. A pilot row's deck and its solve keep
+        their own time in the solve stage, so the baseline's time rule holds the jobs alone."""
+        stages = (self.imported, self.prepared, self.meshed)
         return round(sum(s.seconds or 0.0 for s in stages if s is not None), 1)
 
 
@@ -375,11 +377,11 @@ DIRECT_MEMORY_GB = 4.0
 
 
 def write_check_deck(mesh_bin: Path, topology: dict[str, Any], folder: Path) -> Stage:
-    """One pilot model's deck from ClearFEA's generator, written into ``folder`` (``job.inp``,
-    with ``check.json``: its nodes, the model's diagonal and the solvers in the order they are
-    tried) for ``solve_decks``: ``deck written``, ``refused: over the node cap`` (the quick
-    check's, before anything is written) or ``refused: setup_invalid`` (the generator refuses the
-    setup, as a solve job does)."""
+    """One pilot model's deck from ClearFEA's generator, written into ``folder`` (``job.inp``, with
+    ``check.json``: its nodes, the model's diagonal, the solvers in the order they are tried and
+    the setup; and the mesh, for the other solver's deck) for ``solve_decks``: ``deck written``,
+    ``refused: over the node cap`` (the quick check's, before anything is written) or
+    ``refused: setup_invalid`` (the generator refuses the setup, as a solve job does)."""
     from clearfea_worker.deck import DeckError, generate_deck
     from clearfea_worker.deck.generator import SOLVER_NAMES
     from clearfea_worker.meshing.volume import UnsupportedElements, read_volume_mesh
@@ -403,7 +405,8 @@ def write_check_deck(mesh_bin: Path, topology: dict[str, Any], folder: Path) -> 
         DIRECT_MEMORY_GB
     )
     solvers = ["spooles", SOLVER] if direct else [SOLVER, "spooles"]
-    spec = SimulationSpec.model_validate({**check_setup(topology), "solver": solvers[0]})
+    setup = check_setup(topology)
+    spec = SimulationSpec.model_validate({**setup, "solver": solvers[0]})
     try:
         deck = generate_deck(spec, mesh)
     except (DeckError, UnsupportedElements) as error:
@@ -414,7 +417,14 @@ def write_check_deck(mesh_bin: Path, topology: dict[str, Any], folder: Path) -> 
     diagonal = sum((b - a) ** 2 for a, b in zip(lows, highs, strict=True)) ** 0.5
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "job.inp").write_text(deck, encoding="utf-8")
-    facts = {"nodes": nodes, "diagonal": diagonal, "solvers": [SOLVER_NAMES[s] for s in solvers]}
+    shutil.copyfile(mesh_bin, folder / "mesh.bin")
+    facts = {
+        "nodes": nodes,
+        "diagonal": diagonal,
+        "solvers": solvers,
+        "names": [SOLVER_NAMES[s] for s in solvers],
+        "setup": setup,
+    }
     (folder / "check.json").write_text(json.dumps(facts))
     return Stage(WRITTEN, f"{nodes:,} nodes")
 
@@ -423,19 +433,22 @@ def solve_check_deck(folder: Path, limit_s: float) -> Stage:
     """CalculiX on the deck ``write_check_deck`` wrote into ``folder``, one thread, each solver
     stopped at ``limit_s``: the first solver, then the other only when the first gave no answer
     (its time limit, or an end without one *ERROR of CalculiX), as the engine pilot's quick check
-    does. The other solver is named by the step's line alone, the one line ``generate_deck``'s
-    ``solver`` changes. ``ok``, ``time limit`` or ``fault: calculix`` with CalculiX's words."""
+    does. The other solver's deck is written by ``generate_deck`` too, from the same setup and
+    mesh: no deck is edited here. ``ok``, ``time limit`` or ``fault: calculix`` with CalculiX's
+    words."""
+    from clearfea_worker.deck import generate_deck
+    from clearfea_worker.meshing.volume import read_volume_mesh
     from clearfea_worker.solver import solver_command, solver_environment
+    from clearfea_worker.spec.simulation_schema import SimulationSpec
 
     facts = json.loads((folder / "check.json").read_text())
     deck = folder / "job.inp"
-    text = deck.read_text(encoding="utf-8")
-    first, *others = facts["solvers"]
-    why = ""
-    for n, solver in enumerate([first, *others]):
+    why, timed = "", []
+    for n, (key, solver) in enumerate(zip(facts["solvers"], facts["names"], strict=True)):
         if n:
-            text = text.replace(f", SOLVER={first}\n", f", SOLVER={solver}\n")
-            deck.write_text(text, encoding="utf-8")
+            spec = SimulationSpec.model_validate({**facts["setup"], "solver": key})
+            mesh = read_volume_mesh(folder / "mesh.bin")
+            deck.write_text(generate_deck(spec, mesh), encoding="utf-8")
         for stale in ("job.frd", "job.dat"):
             (folder / stale).unlink(missing_ok=True)
         try:
@@ -449,7 +462,8 @@ def solve_check_deck(folder: Path, limit_s: float) -> Stage:
                 env=solver_environment(dict(os.environ)),
             )
         except subprocess.TimeoutExpired:
-            why = f"CalculiX ({solver}) did not finish in {limit_s:.0f} s"
+            timed.append(solver)
+            why = f"CalculiX did not finish in {limit_s:.0f} s with {' or '.join(timed)}"
             continue
         log = proc.stdout + proc.stderr
         found = ccx_answer(folder, log, proc.returncode, facts["diagonal"])
@@ -459,7 +473,7 @@ def solve_check_deck(folder: Path, limit_s: float) -> Stage:
         why = f"{solver}: {found}"
         if answered:
             return Stage("fault: calculix", why)
-    if why.endswith(f"did not finish in {limit_s:.0f} s"):
+    if timed and why.startswith("CalculiX did not finish"):
         return Stage("time limit", f"{why} ({facts['nodes']:,} nodes)")
     return Stage("fault: calculix", why)
 
@@ -565,13 +579,14 @@ def totals(rows: list[Row]) -> str:
 
 
 def solve_cell(stage: Stage | None) -> str:
-    """The table's cell of a pilot row's solve stage: the outcome, and for a refusal or a fault
-    the first words of why."""
+    """The table's cell of a pilot row's solve stage: the outcome, its time (the deck's writing
+    and CalculiX's), and for a refusal or a fault the first words of why."""
     if stage is None:
         return ""
+    took = f", {stage.seconds:.0f} s" if stage.seconds is not None else ""
     if stage.ok or not stage.message:
-        return stage.outcome
-    return f"{stage.outcome} ({stage.message[:80]})"
+        return f"{stage.outcome}{took}"
+    return f"{stage.outcome}{took} ({stage.message[:80]})"
 
 
 def row_from(data: dict[str, Any]) -> Row:

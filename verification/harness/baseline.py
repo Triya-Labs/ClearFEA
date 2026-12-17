@@ -303,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
             sections.append(
                 (
                     f"{title}, through the adapter",
-                    f"{document['summary']}\n\n{corpus.table(rows, cells)}",
+                    f"{corpus.totals(rows)}\n\n{corpus.table(rows, cells)}",
                 )
             )
         else:
