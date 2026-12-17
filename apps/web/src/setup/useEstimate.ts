@@ -150,7 +150,15 @@ export function sizedBodies(mesh: MeshSettings, topology: Pick<Topology, "bodies
   const order = mesh.order ?? 2;
   const asked = new Map<number, string>();
   for (const body of topology.bodies) asked.set(body.tag, mesh.method === "automatic" ? "automatic" : "tetrahedra");
-  for (const choice of mesh.bodyMethods ?? []) for (const tag of choice.tags) if (asked.has(tag)) asked.set(tag, choice.method);
+  // A body with an end face picked (M20.8a's source or target).
+  const picked = new Set<number>();
+  for (const choice of mesh.bodyMethods ?? []) {
+    for (const tag of choice.tags) {
+      if (!asked.has(tag)) continue;
+      asked.set(tag, choice.method);
+      if (choice.source != null || choice.target != null) picked.add(tag);
+    }
+  }
   // A body that shares a face with another (share topology, M20.6b) is meshed with tetrahedra
   // whatever its method (worker/clearfea_worker/prep/sweeping.py, sharing).
   const sharing = new Set<number>();
@@ -158,10 +166,15 @@ export function sizedBodies(mesh: MeshSettings, topology: Pick<Topology, "bodies
   return topology.bodies.map((body) => {
     const area = topology.faces.reduce((sum, face) => (face.bodies.includes(body.tag) ? sum + face.area : sum), 0);
     const method = asked.get(body.tag);
-    // One-to-one (M20.8a), stacked and revolved (M20.8b) bodies sweep; a blocks body, or one with
-    // no class, that asks for hexahedra gets tetrahedra.
+    // One-to-one (M20.8a), stacked and revolved (M20.8b) bodies sweep, and blocks bodies (M20.8c)
+    // while the mesh's Blocks setting is on and no end face of theirs is picked, since blocks have
+    // none; one with no class that asks for hexahedra gets tetrahedra.
     const kind = body.sweep?.class;
-    const sweeps = kind === "one_to_one" || kind === "stacked" || kind === "revolve";
+    const sweeps =
+      kind === "one_to_one" ||
+      kind === "stacked" ||
+      kind === "revolve" ||
+      (kind === "blocks" && mesh.blocks !== false && !picked.has(body.tag));
     const swept = order === 2 && method !== "tetrahedra" && sweeps && !sharing.has(body.tag);
     return { tag: body.tag, volume: body.volume, area, swept };
   });

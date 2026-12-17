@@ -131,7 +131,7 @@ export function MethodField({
       ? "Every body gets tetrahedra, unless a method per body asks for swept hexahedra."
       : order === 1
         ? "With first-order elements every body gets tetrahedra: hexahedra are second order only."
-        : "Every body that can be swept (from one end face to the other, through the levels of a stack or round an axis) is swept with 20-node hexahedra where its sweep holds; every other body gets tetrahedra, with the reason in the mesh's summary.";
+        : "Every body that can be swept (from one end face to the other, through the levels of a stack, round an axis, or in blocks cut at its inside corners) is swept with 20-node hexahedra where its sweep holds; every other body gets tetrahedra, with the reason in the mesh's summary.";
   return (
     <WithHelp topic="meshMethod" label="Method">
       <div className="field">
@@ -290,8 +290,27 @@ const INTEGRATION_NAMES: Record<HexIntegration, string> = {
 /** The method's L2 and L3 settings (SPEC 4.2, 4.10), under the panel's Advanced. */
 export function AdvancedMethod({ mesh, onChange }: { mesh: MeshSettings; onChange: (changes: Partial<MeshSettings>) => void }) {
   const id = useId();
+  const blocks = mesh.blocks !== false;
   return (
     <>
+      <WithHelp topic="meshMethod" label="Blocks">
+        <div className="field" data-testid="mesh-blocks">
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={blocks}
+              // Absent means on (M20.8c, ADR-309), so turning it back on leaves the settings as before.
+              onChange={(event) => onChange({ blocks: event.target.checked ? undefined : false })}
+            />
+            Blocks
+          </label>
+          <span className="field-hint">
+            {blocks
+              ? "A body with no sweep direction, such as an L-bracket, is cut at its inside corners into blocks that are each swept with hexahedra and share their nodes where they meet. The model itself is not cut."
+              : "Bodies with no sweep direction get tetrahedra, with that reason in the mesh's summary."}
+          </span>
+        </div>
+      </WithHelp>
       <NumberField
         help="meshMethod"
         label="Elements through the thickness"

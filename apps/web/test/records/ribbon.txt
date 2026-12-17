@@ -57,7 +57,7 @@ workspace Prepare
       command "Method per body" | tooltip "Start the setup first." | icon lucide-shapes | disabled
       command "Sweepable bodies" | tooltip "Start the setup first." | icon lucide-cylinder | disabled
       command "Source and target" | tooltip "Start the setup first." | icon lucide-arrow-right-to-line | disabled
-      command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
+      command "Blocks" | tooltip "Start the setup first." | icon lucide-blocks | disabled
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
@@ -283,7 +283,7 @@ workspace Prepare
       command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
       command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
       command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
-      command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
+      command "Blocks" | tooltip "Let a body with no sweep direction be cut into blocks that are each swept with hexahedra" | icon lucide-blocks
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
@@ -531,7 +531,7 @@ workspace Prepare
       command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
       command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
       command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
-      command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
+      command "Blocks" | tooltip "Let a body with no sweep direction be cut into blocks that are each swept with hexahedra" | icon lucide-blocks
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
@@ -779,7 +779,7 @@ workspace Prepare
       command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
       command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
       command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
-      command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
+      command "Blocks" | tooltip "Let a body with no sweep direction be cut into blocks that are each swept with hexahedra" | icon lucide-blocks
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
@@ -1011,7 +1011,7 @@ workspace Prepare
       command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
       command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
       command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
-      command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
+      command "Blocks" | tooltip "Let a body with no sweep direction be cut into blocks that are each swept with hexahedra" | icon lucide-blocks
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
@@ -1265,7 +1265,7 @@ workspace Prepare
       command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
       command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
       command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
-      command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
+      command "Blocks" | tooltip "Let a body with no sweep direction be cut into blocks that are each swept with hexahedra" | icon lucide-blocks
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
@@ -1512,7 +1512,7 @@ workspace Prepare
       command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
       command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
       command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
-      command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
+      command "Blocks" | tooltip "Let a body with no sweep direction be cut into blocks that are each swept with hexahedra" | icon lucide-blocks
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")

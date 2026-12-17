@@ -548,10 +548,13 @@ const meshEstimate = command({
 
 /** Scrolls the estimate card of the panel just opened into view, once it is drawn. */
 export function showEstimateCard(): void {
+  showMeshField("estimate-before-generate");
+}
+
+/** Scrolls a part of the mesh's panel just opened into view, by its test id, once it is drawn. */
+function showMeshField(testId: string): void {
   if (typeof window === "undefined") return;
-  window.requestAnimationFrame(() =>
-    document.querySelector('[data-testid="estimate-before-generate"]')?.scrollIntoView?.({ block: "nearest" }),
-  );
+  window.requestAnimationFrame(() => document.querySelector(`[data-testid="${testId}"]`)?.scrollIntoView?.({ block: "nearest" }));
 }
 
 const meshGenerate = command({
@@ -738,6 +741,27 @@ const meshMethods: WorkbenchCommand[] = [
   }),
   meshControl("mesh.source", "Source and target", "Pick the end faces a body is swept from and to", ArrowRightToLine, "Method", "source"),
 ];
+
+/**
+ * Mesh / Method / Blocks (SPEC 4.2, 4.10, 13.3; M20.8c, ADR-309): the mesh-wide setting that lets
+ * a body with no sweep direction be cut into sweepable blocks. It is a field of the mesh's panel,
+ * under Advanced, so the command opens that panel and brings the field into view.
+ */
+const meshBlocks = command({
+  id: "mesh.blocks",
+  name: "Blocks",
+  tooltip: "Let a body with no sweep direction be cut into blocks that are each swept with hexahedra",
+  icon: Blocks,
+  level: 2,
+  workspace: "prepare",
+  tab: "Mesh",
+  group: "Method",
+  state: afterSetup,
+  run: ({ onOpen }) => {
+    onOpen("mesh");
+    showMeshField("mesh-blocks");
+  },
+});
 
 const materials: WorkbenchCommand[] = [
   command({
@@ -945,7 +969,7 @@ const PREPARE: readonly WorkbenchCommand[] = [
   ...meshSizes,
   ...meshMoreSizes,
   ...meshMethods,
-  notYet(MESH_METHOD, { id: "mesh.blocks", name: "Blocks", icon: Blocks, level: 2, cut: 1 }),
+  meshBlocks,
   planned(MESH_METHOD, { id: "mesh.inflation", name: "Inflation layers", icon: Rows3, block: "Phase 1" }),
   planned(MESH_METHOD, { id: "mesh.shell", name: "Shell mesh", icon: Shell, block: "Code_Aster block" }),
   ...meshQuality,
