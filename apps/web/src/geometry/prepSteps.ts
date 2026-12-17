@@ -24,11 +24,15 @@ import {
   type PrepRecipe,
   type PrepStep,
   type RecipeTarget,
+  keptText,
+  recipeScale,
   type SimulationSpec,
   type SmallFeature,
+  scaleSetup,
   type Topology,
   type TopologyBody,
   type TopologyFace,
+  type TypedLength,
 } from "@clearfea/spec";
 
 export type Vector = [number, number, number];
@@ -756,37 +760,49 @@ export function scaleStep(factor: number | null, topology: Pick<Topology, "bodie
   return { kind: "scale", factor };
 }
 
+/** A number as the report shows it: at most six significant figures, no trailing zeros. */
+const reportNumber = (value: number) => String(Number(value.toPrecision(6)));
+
 /**
- * What a setup gives in lengths or at positions, each as the user named it, in the setup's order
- * (ADR-306 item 6). A scale between two preparations leaves every one with the numbers typed, so
- * the mapping report of a preparation scaled against the simulation's names them (second read of
- * M20.14: a remote point or a free surface typed on a model read in the wrong unit was run 10 to
- * 170 times wrong after the scale, with every reference of the report matched).
+ * A length or a point as the report shows it: "12.7 mm", or "(254, 0, 12.7) mm" when every
+ * coordinate is in one unit, else each with its own ("(254 mm, 1 in, not entered)").
  */
-export function typedLengths(spec: SimulationSpec): string[] {
-  const out: string[] = [];
-  for (const support of spec.supports) {
-    if (support.type === "displacement") out.push(`${support.name}: its displacements`);
+export function lengthText(value: TypedLength): string {
+  if ("value" in value) return `${reportNumber(value.value)} ${value.unit}`;
+  const parts = [value.x, value.y, value.z];
+  const units = new Set(parts.map((q) => q?.unit ?? null));
+  const [only] = [...units];
+  if (units.size === 1 && only !== null && only !== undefined) {
+    return `(${parts.map((q) => reportNumber(q?.value ?? 0)).join(", ")}) ${only}`;
   }
-  for (const load of spec.loads) {
-    if (load.type === "remote") out.push(`${load.name}: its point`);
-    else if (load.type === "hydrostatic") out.push(`${load.name}: its free surface`);
-    else if (load.type === "centrifugal") out.push(`${load.name}: the point on its axis`);
-    else if (load.type === "pressure_formula") out.push(`${load.name}: its formula in x, y and z`);
-  }
-  if (spec.temperatureField?.type === "formula") out.push("The temperatures by formula: the formula in x, y and z");
-  for (const system of spec.coordinateSystems ?? []) out.push(`${system.name}: its origin`);
-  for (const line of spec.classificationLines ?? []) out.push(`${line.name}: its two ends`);
-  for (const mesh of namedMeshes(spec)) {
-    if (mesh.size !== null && mesh.size !== undefined) out.push(`${mesh.name}: its element size`);
-    for (const local of mesh.local ?? []) out.push(`${local.name}: its size${local.scope === "vertices" ? " and its vertices' positions" : ""}`);
-    for (const region of mesh.regions ?? []) out.push(`${region.name}: its place and size`);
-  }
-  if (spec.bondDetection !== undefined) out.push("Bond detection: its tolerance");
-  return out;
+  return `(${parts.map((q) => (q === null ? "not entered" : `${reportNumber(q.value)} ${q.unit}`)).join(", ")})`;
+}
+
+/** What accepting a report across a scale does to the setup's values, each a line of the report. */
+export interface CarriedSetup {
+  /** Places on the model, scaled with it: "Arm: its point, (254, 0, 0) mm becomes (6451.6, 0, 0) mm". */
+  places: string[];
+  /** Element sizes, scaled so the mesh follows the model. */
+  sizes: string[];
+  /** Values kept as typed, which a run asks to be checked while they are unchanged: "Pulled end: its displacement, x 0.1 mm". */
+  kept: string[];
+}
+
+/**
+ * The setup carried across a scale of `factor` in words (M20.55, ADR-311): what the API's accept
+ * does, by the same function (`scaleSetup` of @clearfea/spec), so the report shows it before.
+ */
+export function carriedAcrossScale(spec: SimulationSpec, factor: number): CarriedSetup {
+  const { scaled, kept } = scaleSetup(spec, factor);
+  const line = (v: (typeof scaled)[number]) => `${v.name}: ${v.what}, ${lengthText(v.was)} becomes ${lengthText(v.becomes)}`;
+  return {
+    places: scaled.filter((v) => v.kind === "place").map(line),
+    sizes: scaled.filter((v) => v.kind === "size").map(line),
+    kept: kept.map((k) => `${k.name}: ${k.what}, ${keptText(k.value)}`),
+  };
 }
 
 /** The factor every earlier scale step of the preparation's recipe multiplies the model by, 1 for none. */
 export function scaledBy(preparation: Pick<PreparationView, "recipe">): number {
-  return stepsOf(preparation).reduce((factor, step) => (step.kind === "scale" ? factor * step.factor : factor), 1);
+  return recipeScale(preparation.recipe);
 }

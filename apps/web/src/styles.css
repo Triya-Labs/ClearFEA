@@ -823,6 +823,16 @@ input[type="range"] {
   font-size: var(--text-sm);
 }
 
+/* A modal run whose rigid-body modes found differ from those its supports leave (SPEC 2.2.2,
+   M21.8): the orange of SPEC 13.6. */
+.rigid-modes-warning {
+  margin: 6px 0;
+  padding: 4px 6px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  font-size: var(--text-sm);
+}
+
 /* A feature of a step's list keeps its name on one line beside the columns M20.53 added. */
 .check-table .feature-name {
   white-space: nowrap;
@@ -846,6 +856,12 @@ input[type="range"] {
 .scale-warning ul {
   margin: 2px 0 0;
   padding-left: 18px;
+}
+
+/* The mapping report's note on a scale (M20.55): its lists set apart from each other. */
+.scale-warning > section,
+.scale-warning > section + p {
+  margin-top: 6px;
 }
 
 /* A face set to follow in two bonds (SPEC 7.1 UX item 3, M20.27): the Error that stops the run. */

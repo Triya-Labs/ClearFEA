@@ -1066,6 +1066,28 @@
         "fingerprints": {
           "description": "The fingerprint of every body, face and edge the setup names, beside its tag (SPEC 3.4 rule 1; M20.3d, ADR-228), taken from the topology of the simulation's preparation whenever the setup is saved. Absent in specs saved before M20.3d: such a setup's references get their fingerprints from its preparation's topology when they are read, and it opens unchanged. Tags stay the references within a preparation; the fingerprints are what a reference is when the model changes.",
           "$ref": "#/$defs/SpecFingerprints"
+        },
+        "scaledSetup": {
+          "description": "The values the setup kept as typed when it was carried onto a preparation that scales the model (M20.55, ADR-311). Accepting a mapping report across a scale scales the setup's places and sizes on the model with it and keeps these: a prescribed displacement's components, and a formula in x, y and z (key support:<id>:displacement, load:<id>:formula or temperatureField:formula), each with the factor the model has been scaled by since it was typed and its value as it was carried. A run is asked for an acknowledgement while one is still exactly that value; one changed since, or gone, no longer counts. Absent when nothing was kept. A run's frozen spec leaves it out.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kept"],
+          "properties": {
+            "kept": {
+              "type": "array",
+              "maxItems": 1000,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["key", "factor", "value"],
+                "properties": {
+                  "key": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "factor": { "description": "Every length of the model is this many times what it was when the value was typed.", "type": "number", "exclusiveMinimum": 0 },
+                  "value": { "description": "The value as it was carried: the support's x, y and z components, or the formula.", "type": "object" }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -1992,6 +2014,16 @@
           "type": "array",
           "items": { "type": "number" }
         },
+        "rigidModes": {
+          "description": "A modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8, ADR-310). Absent for other runs and for modal runs solved before M21.8.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["expected"],
+          "properties": {
+            "expected": { "description": "The motions the supports leave free, as the deck generator counts them on the mesh: six for each piece of bodies bonded together that nothing holds.", "type": "integer", "minimum": 0 },
+            "found": { "description": "The modes solved that are rigid-body modes: the largest count k whose k lowest frequencies are all under a thousandth of mode k + 1's. Absent where no more modes were solved than expected, with no elastic mode above them to measure them by.", "type": "integer", "minimum": 0 }
+          }
+        },
         "reactions": { "description": "One entry per support, in spec order.", "type": "array", "items": { "$ref": "#/$defs/SupportReaction" } },
         "bonds": { "description": "How each tied bond's nodes were tied, in the order of the spec's bonds (M20.13a); for a thermal stress run, the static step's ties. Absent for runs solved before M20.13a and for a setup without bonds.", "type": "array", "items": { "$ref": "#/$defs/BondNodes" } },
         "loads": { "description": "One entry per load, in spec order. Absent for runs solved before M3.2.", "type": "array", "items": { "$ref": "#/$defs/LoadTotal" } },
@@ -2189,6 +2221,13 @@
         "acknowledgeMeshWarnings": {
           "description": "The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.3, 4.11; M20.9a). A mesh whose verdict is warn with more than 0.2 percent of its elements warned, or more than 5 percent of one body's, or several bodies that were not counted one by one, is refused without it, and the run records it; on any other mesh it is taken and not recorded (M20.35, M20.36).",
           "const": true
+        },
+        "acknowledgeWarnings": {
+          "description": "The ids of the Warnings before a run that the user has read and runs with anyway (SPEC 1.4, 10.5; M21.8, ADR-310): the supports' rigid-body modes in a modal analysis, the sanity ranges and unit pitfall guards on materials and loads, bodies meshed without proximity capture, a line load on hexahedra with reduced integration and bodies that cross each other. A run with a Warning whose id is not listed is refused with the Warnings' ids and words (ErrorResponse.warnings); the run records the words of those it had. Ids of Warnings the run does not have are taken and not recorded.",
+          "type": "array",
+          "maxItems": 500,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
         }
       }
     },
@@ -2273,6 +2312,12 @@
         "copiedFrom": {
           "description": "For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.",
           "oneOf": [{ "$ref": "#/$defs/RunCopiedFrom" }, { "type": "null" }]
+        },
+        "acknowledgedWarnings": {
+          "description": "The words of the Warnings before a run that its user acknowledged when it started (SPEC 1.4; M21.8, ADR-310), in the order the Solver panel listed them; a rerun carries its run's. Absent for a run started with none, and for runs started before M21.8. The mesh quality gate's acknowledgement is mesh.warningsAcknowledged.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
         }
       }
     },

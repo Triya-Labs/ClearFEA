@@ -268,26 +268,14 @@ _MOTIONS = (
 )
 
 
-def free_motions(
+def _free_space(
     mesh: VolumeMesh,
     held: dict[int, Hold],
-    springs: Sequence[Spring] = (),
-    nodes: Collection[int] | None = None,
-    axes: Mapping[int, Cylinder] | None = None,
-) -> list[str]:
-    """Rigid-body motions of the part that no support resists, in words; empty when held.
-
-    A rigid-body motion u(p) = t + w × (p - c) is resisted at a node held along q when
-    q·u = t·q + w·((p - c) × q) is not zero. Summing the outer products of the rows
-    (q, (p - c) × q / R) over every held direction gives a 6x6 matrix whose eigenvectors with
-    a (relative) zero eigenvalue are the free motions. c is the centre of the bounding box of
-    the nodes and R half its diagonal, so the translation and rotation parts are comparable. A
-    grounded spring of an elastic support resists motion along its direction like a hold.
-    ``nodes`` limits the check to the nodes of some bodies (one group of bonded bodies, M4.4);
-    None looks at the whole mesh. ``axes`` are the cylinders of cylindrical supports' faces (face
-    tag -> cylinder): a free motion that is no basic one but a slide along or a turn about one
-    of them is named so (M21.2, ADR-291), since such a support alone leaves exactly those free.
-    """
+    springs: Sequence[Spring],
+    nodes: Collection[int] | None,
+) -> tuple[list[list[float]], list[float], float]:
+    """The free_motions of the part as a basis of the free space in (t, R·w), with the centre c
+    and the radius R they are measured by (see free_motions)."""
     p = mesh.positions
     if nodes is None:
         lo = [min(p[i::3]) for i in range(3)]
@@ -312,8 +300,34 @@ def free_motions(
     values, vectors = symmetric_eigen(matrix)
     largest = values[-1]
     if largest <= 0.0:
-        return list(_MOTIONS)
+        return [[1.0 if i == k else 0.0 for i in range(6)] for k in range(6)], centre, radius
     free = [v for value, v in zip(values, vectors, strict=True) if value < RIGID * largest]
+    return free, centre, radius
+
+
+def free_motions(
+    mesh: VolumeMesh,
+    held: dict[int, Hold],
+    springs: Sequence[Spring] = (),
+    nodes: Collection[int] | None = None,
+    axes: Mapping[int, Cylinder] | None = None,
+) -> list[str]:
+    """Rigid-body motions of the part that no support resists, in words; empty when held.
+
+    A rigid-body motion u(p) = t + w × (p - c) is resisted at a node held along q when
+    q·u = t·q + w·((p - c) × q) is not zero. Summing the outer products of the rows
+    (q, (p - c) × q / R) over every held direction gives a 6x6 matrix whose eigenvectors with
+    a (relative) zero eigenvalue are the free motions. c is the centre of the bounding box of
+    the nodes and R half its diagonal, so the translation and rotation parts are comparable. A
+    grounded spring of an elastic support resists motion along its direction like a hold.
+    ``nodes`` limits the check to the nodes of some bodies (one group of bonded bodies, M4.4);
+    None looks at the whole mesh. ``axes`` are the cylinders of cylindrical supports' faces (face
+    tag -> cylinder): a free motion that is no basic one but a slide along or a turn about one
+    of them is named so (M21.2, ADR-291), since such a support alone leaves exactly those free.
+    """
+    free, centre, radius = _free_space(mesh, held, springs, nodes)
+    if len(free) == 6:
+        return list(_MOTIONS)
     if not free:
         return []
     # Name each of the six basic motions that lies (almost) wholly in the free space, then each
@@ -427,6 +441,22 @@ def check_held(
             "this without a warning and give meaningless displacements. Add supports on each "
             "free body, or keep a bond that joins it to a held body."
         )
+
+
+def rigid_body_modes(
+    mesh: VolumeMesh,
+    held: dict[int, Hold],
+    springs: Sequence[Spring] = (),
+    groups: Sequence[Sequence[int]] | None = None,
+) -> int:
+    """How many rigid-body modes a modal analysis of the model has (SPEC 2.2.2; M21.8,
+    ADR-310): the motions the supports leave free, counted as check_held finds them, in each
+    group of bodies joined into one piece (six for a group nothing holds)."""
+    # The dimension of the free space, not the number of motions free_motions names: it names
+    # the motions that are no basic one and no cylinder's together ("move in 2 other ways").
+    if groups is None or len(groups) < 2:
+        return len(_free_space(mesh, held, springs, None)[0])
+    return sum(len(_free_space(mesh, held, springs, body_nodes(mesh, g))[0]) for g in groups)
 
 
 def share_reaction(

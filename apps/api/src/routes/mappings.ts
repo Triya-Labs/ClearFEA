@@ -15,6 +15,7 @@ import {
   type MappingReportResponse,
   type MappingReportView,
   type PreparationMapping,
+  recipeScale,
   type Topology,
   validateAcceptMappingRequest,
   validatePreparationMapping,
@@ -30,7 +31,7 @@ import {
   type MappingReport,
   storeReportItems,
 } from "../db/mappings";
-import type { PreparationFile } from "../db/preparations";
+import { getPreparation, type PreparationFile } from "../db/preparations";
 import { preparationFileKey } from "../db/storedFiles";
 import { getSimulation, type Simulation } from "../db/simulations";
 import { type Choices, choiceProblem, countItems, type Remapped, remap } from "../remap";
@@ -64,6 +65,17 @@ async function mappingOf(env: Env, report: MappingReport): Promise<{ mapping: Pr
   const topology = validateTopology(await topologyObject.json());
   if (!mapping.ok || !topology.ok || mapping.value.fromPreparationId !== report.fromPreparationId) return null;
   return { mapping: mapping.value, topology: topology.value };
+}
+
+/**
+ * The factor the report's new preparation scales the model by against the one it is mapped from
+ * (M20.55, ADR-311): each one's scale steps multiplied, the new over the old; null when either
+ * cannot be read.
+ */
+async function scaleOf(db: D1Database, userId: string, report: MappingReport): Promise<number | null> {
+  const [from, to] = await Promise.all([getPreparation(db, userId, report.fromPreparationId), getPreparation(db, userId, report.toPreparationId)]);
+  if (from === null || to === null) return null;
+  return recipeScale(to.recipe) / recipeScale(from.recipe);
 }
 
 /**
@@ -150,12 +162,14 @@ mappings.post("/:id/mappings/:reportId/accept", refusesInTrash("simulation"), as
   }
   const choices: Choices = new Map(request.choices.map((choice) => [choice.key, choice.tag]));
   if (choices.size !== request.choices.length) return c.json({ error: "Each item takes one choice: an item's key is given twice." }, 400);
-  const read = await mappingOf(c.env, report);
-  if (read === null) return c.json({ error: MISSING }, 500);
+  const [read, scale] = await Promise.all([mappingOf(c.env, report), scaleOf(c.env.DB, c.var.userId, report)]);
+  if (read === null || scale === null) return c.json({ error: MISSING }, 500);
   const asRead = remap(simulation.spec, read.mapping, read.topology);
   const problem = choiceProblem(asRead.items, choices);
   if (problem !== null) return c.json({ error: problem }, 400);
-  const moved: Remapped = remap(simulation.spec, read.mapping, read.topology, choices);
+  // Across a scale step the setup's places and sizes are scaled with the model and what cannot be
+  // scaled is kept and recorded for the run's check (ADR-311); the browser listed both before.
+  const moved: Remapped = remap(simulation.spec, read.mapping, read.topology, choices, scale);
   const problems = checkSimulationSpec(moved.spec, read.topology);
   if (problems.length > 0) {
     return c.json({ error: `The re-mapped setup cannot be saved: ${problems.join(" ")} Keep the simulation where it is instead.` }, 409);

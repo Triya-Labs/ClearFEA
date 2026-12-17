@@ -17,7 +17,9 @@
 // joined face a pressure would cover more), and while an assignment keeps some of its references,
 // each one lost is ambiguous with nothing to choose but leaving it out (a force on what is left
 // would carry its whole total). A saved selection (M20.10d, ADR-231) is an item as an assignment
-// is, and an item it scopes follows it. Pure: no storage.
+// is, and an item it scopes follows it. Across a scale step (M20.55, ADR-311) the setup's places
+// and sizes on the model are scaled with it and what cannot be scaled safely is kept and recorded
+// (`scaleSetup`, packages/spec/src/scaledSetup.ts). Pure: no storage.
 
 import {
   type Bond,
@@ -26,13 +28,16 @@ import {
   bondKey,
   type EntityMatch,
   type GapRefinement,
+  type KeptValue,
   type Load,
   type MappingItem,
   type MeshSettings,
   type PreparationMapping,
   type SavedSelection,
+  type ScaledValue,
   type ScopedItem,
   type SelectionEntity,
+  scaleSetup,
   scopingOf,
   selectionFits,
   type SimulationSpec,
@@ -59,6 +64,10 @@ const UNMATCHED: Resolved = { status: "unmatched", by: null, tags: [], candidate
 export interface Remapped {
   items: MappingItem[];
   spec: SimulationSpec;
+  /** The places and sizes scaled with the model, as they were and become (none without a scale). */
+  scaled: ScaledValue[];
+  /** The values kept as typed across the scale, which a run asks to be acknowledged. */
+  kept: KeptValue[];
 }
 
 /** An answer to every ambiguous item, by its key: one of its candidates, or null to leave it out. */
@@ -94,9 +103,17 @@ function unique<T>(values: readonly T[]): T[] {
 
 /**
  * Works out the report and the setup on the new preparation. `topology` is the new preparation's;
- * `choices` answers the ambiguous items (absent: none answered, each left out of the setup).
+ * `choices` answers the ambiguous items (absent: none answered, each left out of the setup);
+ * `scale` is the factor the new preparation's model is of the old one's (its scale steps' product
+ * over the old one's, `recipeScale`), 1 when neither scales it or both alike.
  */
-export function remap(spec: SimulationSpec, mapping: PreparationMapping, topology: Topology, choices: Choices = new Map()): Remapped {
+export function remap(
+  spec: SimulationSpec,
+  mapping: PreparationMapping,
+  topology: Topology,
+  choices: Choices = new Map(),
+  scale = 1,
+): Remapped {
   const found = rows(mapping);
   const joined = mergedSources(mapping);
   const items: MappingItem[] = [];
@@ -289,7 +306,7 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
               by: "position",
               tags: [],
               candidates: [],
-              note: "A vertex is a point in space and stays where it is; meshing says if the model has no vertex there.",
+              note: "A vertex is a point in space, not a reference: it keeps its place on the model, scaled with it where the new preparation scales the model; meshing says if the model has no vertex there.",
             });
           });
         }
@@ -413,7 +430,8 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
     ...(bonds !== undefined && { bonds }),
     ...(selections !== undefined && { selections }),
   };
-  return { items, spec: withFingerprints(withSelections(moved), topology) };
+  const carried = scaleSetup(moved, scale);
+  return { items, spec: withFingerprints(withSelections(carried.spec), topology), scaled: carried.scaled, kept: carried.kept };
 }
 
 /** The report's items by status. */
