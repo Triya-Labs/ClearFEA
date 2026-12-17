@@ -516,6 +516,21 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
       if (displacementAxes.some((axis) => load.freeSurface[axis] === null)) {
         add(load.id, `Load "${load.name}" has no complete point on the free surface. Enter x, y and z.`);
       }
+    } else if (load.type === "pressure_formula") {
+      // A pressure by formula (M21.3, ADR-296), in the deck generator's words.
+      if (/^[ \t\n\r]*$/.test(load.formula.expression)) {
+        add(load.id, `Load "${load.name}" has no formula. Enter the pressure as a formula.`);
+      } else {
+        const problem = formulaProblem(load.formula.expression);
+        if (problem !== null) add(load.id, `The formula of load "${load.name}" cannot be read. ${problem} Correct it.`);
+      }
+    } else if (load.type === "bearing" || load.type === "line") {
+      for (const axis of displacementAxes) {
+        if (load[axis] === null) add(load.id, `Load "${load.name}" has no value for its ${axis} component. Enter one (0 for none).`);
+      }
+      if (load.type === "line" && load.edges.length === 0) {
+        add(load.id, `Load "${load.name}" has no edges. Select the edges it acts on and add them to it.`);
+      }
     } else if (load.type === "temperature") {
       if (load.change === null) add(load.id, `Load "${load.name}" has no temperature change. Enter it (negative for cooling).`);
     } else if (load.type === "centrifugal") {

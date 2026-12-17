@@ -31,15 +31,16 @@ export function savedSelections(spec: Pick<SimulationSpec, "selections">): reado
 
 /**
  * The entities an item takes, each with the field of the item that holds them: a support its faces
- * (and edges, for a fixed support or a prescribed displacement), a load on faces its faces, heat
- * generation its bodies, a local size its scope's (none for vertices, which are given by where they
- * are). Gravity, a centrifugal load and a temperature change take none.
+ * (and edges, for a fixed support or a prescribed displacement), a load on faces its faces, a line
+ * load its edges (M21.3, ADR-296), heat generation its bodies, a local size its scope's (none for
+ * vertices, which are given by where they are). Gravity, a centrifugal load and a temperature
+ * change take none.
  */
 export function scopesOf(item: ScopedItem): SelectionEntity[] {
   if ("scope" in item) return item.scope === "vertices" ? [] : [item.scope];
   const out: SelectionEntity[] = [];
   if ("faces" in item) out.push("faces");
-  if (item.type === "fixed" || item.type === "displacement") out.push("edges");
+  if (item.type === "fixed" || item.type === "displacement" || item.type === "line") out.push("edges");
   if ("bodies" in item) out.push("bodies");
   return out;
 }
@@ -49,6 +50,7 @@ export function itemTags(item: ScopedItem, entity: SelectionEntity): readonly nu
   if ("scope" in item) return item.scope === entity ? item.tags : [];
   if (entity === "faces" && "faces" in item) return item.faces;
   if (entity === "edges" && (item.type === "fixed" || item.type === "displacement")) return item.edges ?? [];
+  if (entity === "edges" && item.type === "line") return item.edges;
   if (entity === "bodies" && "bodies" in item) return item.bodies;
   return [];
 }

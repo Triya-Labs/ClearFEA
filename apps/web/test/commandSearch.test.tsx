@@ -80,7 +80,7 @@ describe("searching the registry", () => {
     expect(ids("generate")).toEqual(["mesh.generate", "report.open"]);
     expect(ids("fixed")[0]).toBe("supports.fixed");
     // "Pressure by formula" begins with the word typed; "Hydrostatic pressure" only holds it.
-    expect(ids("pressure").slice(0, 3)).toEqual(["loads.pressure", "loads.formula", "loads.hydrostatic"]);
+    expect(ids("pressure").slice(0, 3)).toEqual(["loads.pressure", "loads.pressure_formula", "loads.hydrostatic"]);
   });
 
   it("finds a command by words of its tooltip that its name does not hold", () => {

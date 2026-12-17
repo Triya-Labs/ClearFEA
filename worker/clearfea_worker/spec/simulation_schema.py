@@ -681,6 +681,63 @@ class HydrostaticLoad(BaseModel):
     """
 
 
+class BearingLoad(BaseModel):
+    """
+    A force on cylindrical faces carried as a bearing's pressure (SPEC 9.1; M21.3, ADR-296): a pressure p0 cos θ normal to the faces on the half of them the force pushes on and none on the other half, where θ is the angle round the faces' axis from the force's direction and p0 makes the pressure add up to the force. The axis is found from the mesh as a cylindrical support's is (ADR-291), so the faces must lie on one cylinder; on a bore the pressure pushes away from the axis, on a shaft towards it. The force must be at right angles to the axis: a bearing load carries no axial force. Each component is a force quantity in the x, y and z directions of the global axes, or of its coordinateSystem, null until entered.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["bearing"]
+    name: ItemName
+    selection: SelectionRef | None = None
+    faces: FaceTags
+    x: OptionalQuantity
+    y: OptionalQuantity
+    z: OptionalQuantity
+    coordinate_system: Annotated[CoordinateSystemRef | None, Field(alias="coordinateSystem")] = None
+
+
+class LineLoad(BaseModel):
+    """
+    A force per unit length along edges (SPEC 9.1's line pressure; M21.3, ADR-296), the same at every point of them, in the x, y and z directions of the global axes or of its coordinateSystem; each component a forcePerLength quantity, null until entered. Consistent nodal loads along the edges' mesh segments, which add up to the force per length times the edges' length. edges are edge tags of the geometry, empty until picked.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["line"]
+    name: ItemName
+    selection: SelectionRef | None = None
+    edges: list[int]
+    x: OptionalQuantity
+    y: OptionalQuantity
+    z: OptionalQuantity
+    coordinate_system: Annotated[CoordinateSystemRef | None, Field(alias="coordinateSystem")] = None
+
+
+class PressureFormulaLoad(BaseModel):
+    """
+    A pressure normal to each face that varies with the position (SPEC 9.1's spatially varying pressure; M21.3, ADR-296): a formula p(x, y, z) whose unit is a pressure unit, evaluated on the undeformed faces in global axes. A positive value pushes on the face towards the body, a negative one pulls, as a uniform pressure does. Consistent nodal loads in the deck; where the formula changes sign inside an element face, the face is split so that the change is followed closely, as a hydrostatic pressure's free surface is.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["pressure_formula"]
+    name: ItemName
+    selection: SelectionRef | None = None
+    faces: FaceTags
+    formula: Formula
+
+
 type LocalMeshScope = Literal["faces", "edges", "bodies", "vertices"]
 """
 What a local mesh size applies to: faces, edges or bodies of the geometry, by their topology.json tags, or vertices of the geometry, by where they are (M20.4c, ADR-226; topology.json lists no vertices).
@@ -2368,6 +2425,9 @@ type Load = (
     | ForceLoad
     | RemoteLoad
     | HydrostaticLoad
+    | PressureFormulaLoad
+    | BearingLoad
+    | LineLoad
     | GravityLoad
     | CentrifugalLoad
     | TemperatureLoad

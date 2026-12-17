@@ -8,6 +8,7 @@
 import {
   type AnalysisType,
   analysisKinds,
+  type BearingLoad,
   type CentrifugalLoad,
   type CylindricalComponent,
   cylindricalDirections,
@@ -18,10 +19,12 @@ import {
   type GravityLoad,
   type HydrostaticLoad,
   type IsotropicMaterial,
+  type LineLoad,
   type Load,
   loadHasFaces,
   loadKinds,
   loadsTaken,
+  type PressureFormulaLoad,
   type PressureLoad,
   type Quantity,
   type RemoteLoad,
@@ -83,6 +86,9 @@ const loadAdds: { type: LoadType; label: string }[] = [
   { type: "force", label: "Add a force" },
   { type: "remote", label: "Add a remote force and moment" },
   { type: "hydrostatic", label: "Add a hydrostatic pressure" },
+  { type: "pressure_formula", label: "Add a pressure by formula" },
+  { type: "bearing", label: "Add a bearing load" },
+  { type: "line", label: "Add a line load" },
   { type: "gravity", label: "Add gravity" },
   { type: "centrifugal", label: "Add a centrifugal load" },
   { type: "temperature", label: "Add a temperature change" },
@@ -389,8 +395,8 @@ export function GroupPanel({
           </p>
         ) : (
           <p className="field-hint">
-            Select faces in the viewer first to give a new pressure, force, remote load or hydrostatic pressure those faces. Gravity, a centrifugal load and
-            a temperature change act on every body.
+            Select faces in the viewer first to give a new pressure, force, remote load, hydrostatic pressure, pressure by formula or bearing load
+            those faces, and edges to give a new line load those edges. Gravity, a centrifugal load and a temperature change act on every body.
           </p>
         ))}
       {adds === null ? (
@@ -808,6 +814,12 @@ const loadHints: Record<LoadType, string> = {
     "A force and a moment acting at a reference point, carried to the faces they are attached to. The faces stay free to deform, and the force also turns them about the point when it is off their centre. Enter 0 for a component it does not have.",
   hydrostatic:
     "The pressure of a still fluid on the faces: fluid density × gravity × depth below the free surface, and nothing above it. The fluid is outside the body and pushes on the faces towards it. Gravity here acts on the fluid only; add gravity under Loads for the part's own weight.",
+  pressure_formula:
+    "A pressure that varies over the faces, p(x, y, z) of the position in the global axes on the undeformed faces, normal to each face: positive pushes on the face towards the body, negative pulls. Where it changes sign or falls to zero inside an element face, the face is split so that the change is followed. Water up to z = h in metres, for example, is max(0, 9.81 * (h - z)) in kPa with x, y and z in m.",
+  bearing:
+    "A force carried by cylindrical faces as a pin or shaft carries it: a pressure p0 cos θ normal to the faces on the half the force pushes on and none on the other half, adding up to the force. On a hole it pushes outwards, on a shaft inwards. The axis is found from the mesh, and the force must be at right angles to it. Select every face of the hole or shaft: a round face is often two halves.",
+  line:
+    "A force per unit length along edges, the same at every point, along the axes, global or of a coordinate system: the total is the force per length × the edges' length. The stresses right at the edges are not meaningful, since the force is on a line; read them a little away. Enter 0 for a component it does not have.",
   gravity:
     "The acceleration of gravity along the axes, global or of a coordinate system, acting on every body through its density; the weight points along it. For gravity downwards along z, enter z = -1 g.",
   centrifugal:
@@ -829,6 +841,42 @@ const loadHints: Record<LoadType, string> = {
 function PressureFields({ load, set }: { load: PressureLoad; set: (changes: Partial<PressureLoad>) => void }) {
   return (
     <QuantityField help="load" label="Magnitude" kind="pressure" value={load.magnitude} onChange={(magnitude) => set({ magnitude })} />
+  );
+}
+
+/** What the three components of a load on the panel are (M21.3 adds a bearing load's and a line load's). */
+const COMPONENT_LEGENDS = {
+  force: "Force",
+  gravity: "Acceleration of gravity",
+  bearing: "Force carried by the faces",
+  line: "Force per length",
+} as const;
+
+/**
+ * A pressure by formula's formula and its two units (M21.3, ADR-296), as the temperature formula
+ * of a thermal stress analysis is entered (M21.14).
+ */
+function PressureFormulaFields({ load, set }: { load: PressureFormulaLoad; set: (changes: Partial<PressureFormulaLoad>) => void }) {
+  const formula = load.formula;
+  return (
+    <>
+      <FormulaField
+        help="load"
+        label="Pressure formula p(x, y, z)"
+        value={formula.expression}
+        example="max(0, 9.81 * (2 - z))"
+        hint="Numbers, x, y, z and pi with + - * / ^ and parentheses, and sqrt, abs, exp, ln, log10, sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, min and max; angles in radians."
+        onChange={(expression) => set({ formula: { ...formula, expression } })}
+      />
+      <UnitField
+        help="load"
+        label="Unit of x, y and z"
+        kind="length"
+        value={formula.lengthUnit}
+        onChange={(lengthUnit) => set({ formula: { ...formula, lengthUnit } })}
+      />
+      <UnitField help="load" label="Unit of p" kind="pressure" value={formula.unit} onChange={(unit) => set({ formula: { ...formula, unit } })} />
+    </>
   );
 }
 
@@ -934,17 +982,23 @@ export function LoadPanel({
   load,
   status,
   selection,
+  edgeSelection = new Set(),
+  edgesAvailable = true,
   onChange,
 }: {
   spec: SimulationSpec;
   load: Load;
   status: ItemStatus | undefined;
   selection: ReadonlySet<number>;
+  /** Edges selected in the viewer, for a line load (M21.3, ADR-296). */
+  edgeSelection?: ReadonlySet<number>;
+  /** False for a geometry imported before edges could be picked. */
+  edgesAvailable?: boolean;
   onChange: (spec: SimulationSpec) => void;
 }) {
   const set = (changes: Partial<Load>) => onChange(updateLoad(spec, { ...load, ...changes } as Load));
-  // Faces or bodies from a saved selection (M20.10d, ADR-231).
-  const scoping = (entity: "faces" | "bodies") =>
+  // Faces, edges or bodies from a saved selection (M20.10d, ADR-231).
+  const scoping = (entity: "faces" | "edges" | "bodies") =>
     scopingOf(spec, entity, "selection" in load ? load : {}, (id) => onChange(updateLoad(spec, scopeItem(spec, load, id))));
   const title = loadKinds[load.type];
   return (
@@ -956,15 +1010,28 @@ export function LoadPanel({
       {loadHasFaces(load) && (
         <FacesField faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />
       )}
+      {load.type === "line" &&
+        (edgesAvailable ? (
+          <TagsField
+            tags={load.edges}
+            selection={edgeSelection}
+            onChange={(edges) => set({ edges } as Partial<Load>)}
+            noun={{ label: "Edges", one: "edge", many: "edges" }}
+            scoping={scoping("edges")}
+          />
+        ) : (
+          <p className="field-hint">This geometry was imported before edges could be picked. Upload the STEP file again to load its edges.</p>
+        ))}
       {load.type === "heat_generation" && (
         <BodiesField bodies={spec.bodies} tags={load.bodies} onChange={(bodies) => set({ bodies })} scoping={scoping("bodies")} />
       )}
       {load.type === "pressure" && <PressureFields load={load} set={set} />}
-      {(load.type === "force" || load.type === "gravity") && (
+      {load.type === "pressure_formula" && <PressureFormulaFields load={load} set={set} />}
+      {(load.type === "force" || load.type === "gravity" || load.type === "bearing" || load.type === "line") && (
         <ComponentsField
-          legend={`${load.type === "force" ? "Force" : "Acceleration of gravity"} (${load.coordinateSystem ? "the system's axes" : "global axes"})`}
-          kind={load.type === "force" ? "force" : "acceleration"}
-          values={load as ForceLoad | GravityLoad}
+          legend={`${COMPONENT_LEGENDS[load.type]} (${load.coordinateSystem ? "the system's axes" : "global axes"})`}
+          kind={load.type === "gravity" ? "acceleration" : load.type === "line" ? "forcePerLength" : "force"}
+          values={load as ForceLoad | GravityLoad | BearingLoad | LineLoad}
           onChange={(axis, value) => set({ [axis]: value } as Partial<Load>)}
         />
       )}
@@ -1025,7 +1092,11 @@ export function LoadPanel({
       {load.type === "heat_generation" && (
         <QuantityField help="thermal" label="Heat per volume" kind="heatGeneration" value={load.power} onChange={(power) => set({ power })} />
       )}
-      {(load.type === "force" || load.type === "gravity" || load.type === "remote") && (
+      {(load.type === "force" ||
+        load.type === "gravity" ||
+        load.type === "remote" ||
+        load.type === "bearing" ||
+        load.type === "line") && (
         <AxesField spec={spec} value={load.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Load>)} />
       )}
       <Remove what={title.toLowerCase()} onRemove={() => onChange(removeItem(spec, load.id))} />

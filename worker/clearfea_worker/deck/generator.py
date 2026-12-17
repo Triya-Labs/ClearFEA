@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
+    BearingLoad,
     CentrifugalLoad,
     ConvectionLoad,
     CylindricalSupport,
@@ -28,7 +29,9 @@ from ..spec.simulation_schema import (
     HeatFluxLoad,
     HeatGenerationLoad,
     HydrostaticLoad,
+    LineLoad,
     PrescribedDisplacement,
+    PressureFormulaLoad,
     PressureLoad,
     PropertyTable,
     Quantity,
@@ -63,6 +66,7 @@ from .elements import (
 from .linalg import Vector, dot, norm
 from .loads import (
     Spring,
+    bearing_nodal_loads,
     body_loads,
     densities,
     elastic_springs,
@@ -71,6 +75,7 @@ from .loads import (
     fixed_support_nodes,
     force_vector,
     hydrostatic_values,
+    line_vector,
     remote_vectors,
     support_nodes,
 )
@@ -87,6 +92,7 @@ from .loads.heat import (
     heat_generation,
     radiations,
 )
+from .loads.line import edge_node_weights
 from .loads.thermal import (
     FieldTemperatures,
     by_formula,
@@ -231,6 +237,13 @@ def _check_support_edges(
         return
     if support.faces:
         _check_faces(mesh, support.faces, what)
+    _check_edges(mesh, edges, what)
+
+
+def _check_edges(mesh: VolumeMesh, edges: list[int], what: str) -> None:
+    """Edges of a support (ADR-105) or of a line load (M21.3): listed once each, in the mesh."""
+    if not edges:
+        raise DeckError(f"{what} has no edges. Select at least one edge for it.")
     if len(set(edges)) != len(edges):
         raise DeckError(f"{what} lists an edge more than once. List each edge once.")
     unknown = sorted(set(edges) - set(mesh.edges))
@@ -301,7 +314,8 @@ def _vector(v: Iterable[float]) -> str:
 
 
 def _axes_note(
-    spec: SimulationSpec, item: ForceLoad | GravityLoad | RemoteLoad | PrescribedDisplacement
+    spec: SimulationSpec,
+    item: ForceLoad | GravityLoad | RemoteLoad | PrescribedDisplacement | BearingLoad | LineLoad,
 ) -> str:
     """For a deck comment: the coordinate system ``item``'s components are along (M16.1), with
     its axes in global components; empty for the global axes."""
@@ -934,6 +948,8 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     for item in (*spec.supports, *structural):
         if isinstance(item, (FixedSupport, PrescribedDisplacement)):
             _check_support_edges(mesh, item, f"{item.name}")
+        elif isinstance(item, LineLoad):
+            _check_edges(mesh, item.edges, f"{item.name}")
         elif not isinstance(item, (GravityLoad, CentrifugalLoad, TemperatureLoad)):
             _check_faces(mesh, item.faces, f"{item.name}")
     bodies = _materials(spec, mesh)
@@ -1232,6 +1248,51 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
             out.append(
                 f"** free surface through ({_entered(s.x, s.y, s.z)}) = ({_vector(surface)}) m,"
                 + " pressure written as nodal loads"
+            )
+        elif isinstance(load, PressureFormulaLoad):
+            f = load.formula
+            # CalculiX reads 132 characters of a line, and a formula may be 500: wrapped as a
+            # Warning is.
+            note = (
+                f'Pressure by formula {load.id} "{_label(load.name)}", faces '
+                + ", ".join(str(t) for t in load.faces)
+                + f": p(x, y, z) = {_label(f.expression)} ({f.unit}, x, y and z in "
+                + f"{f.length_unit}, global axes), on the undeformed faces, positive towards "
+                + "the body, written as nodal loads"
+            )
+            out.extend(f"** {line}" for line in textwrap.wrap(note, 90))
+        elif isinstance(load, BearingLoad):
+            bearing = bearing_nodal_loads(mesh, load, item_axes(spec, load))
+            c = bearing.cylinder
+            note = (
+                f'Bearing load {load.id} "{_label(load.name)}", faces '
+                + ", ".join(str(t) for t in load.faces)
+                + _axes_note(spec, load)
+                + f": ({_entered(load.x, load.y, load.z)}) = ({_vector(bearing.force)}) N"
+                + f" on a {'bore' if bearing.bore else 'shaft'} of radius {_number(c.radius)} m"
+                + f" about the axis through ({_vector(c.point)}) m along ({_vector(c.axis)});"
+                + f" peak pressure {_number(bearing.peak)} Pa, p0 cos(theta) on the half the"
+                + " force pushes on, written as nodal loads;"
+                + (
+                    f" {_number(bearing.axial)} N along the axis left out (round-off);"
+                    if bearing.axial != 0.0
+                    else ""
+                )
+                + f" across the force {_number(bearing.sideways)} N"
+            )
+            out.extend(f"** {line}" for line in textwrap.wrap(note, 90))
+        elif isinstance(load, LineLoad):
+            q = line_vector(load, item_axes(spec, load))
+            length = sum(edge_node_weights(mesh, load.edges).values())
+            out.append(
+                f'** Line load {load.id} "{_label(load.name)}", edges '
+                + ", ".join(str(t) for t in load.edges)
+                + _axes_note(spec, load)
+                + f": ({_entered(load.x, load.y, load.z)}) = ({_vector(q)}) N/m"
+            )
+            out.append(
+                f"** along {_number(length)} m of edges, a total of"
+                + f" ({_vector(c * length for c in q)}) N, written as nodal loads"
             )
         elif isinstance(load, GravityLoad):
             g = gravity_vector(load, item_axes(spec, load))

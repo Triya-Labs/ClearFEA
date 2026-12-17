@@ -252,6 +252,8 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
   const loads = spec.loads.map((load): Load => {
     if ("faces" in load) return { ...load, faces: scoped(load, "faces") ?? many("load", load.id, load.name, null, "face", load.faces) };
     if ("bodies" in load) return { ...load, bodies: scoped(load, "bodies") ?? many("load", load.id, load.name, null, "body", load.bodies) };
+    // A line load's edges (M21.3, ADR-296).
+    if ("edges" in load) return { ...load, edges: scoped(load, "edges") ?? many("load", load.id, load.name, null, "edge", load.edges) };
     return load;
   });
 
