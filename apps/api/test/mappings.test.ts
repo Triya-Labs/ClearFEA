@@ -62,6 +62,8 @@ const DEFEATURE = defeatureCase as unknown as ChangedCase;
 const MERGE_FACES = mergeFacesCase as unknown as ChangedCase;
 const FACE_SPLIT = faceSplitCase as unknown as ChangedCase;
 const SCALE = scaleCase as unknown as ChangedCase;
+/** The scale step the scale case's preparation was made by (`SCALE.prepared.changes`). */
+const SCALE_STEP = { id: "scale-1", kind: "scale", factor: 2 };
 
 const SCRIPTS = import.meta.glob("../scripts/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -299,9 +301,10 @@ describe("mapping reports, through the API", () => {
     geometryId: string,
     topology: Topology,
     mappingFrom: (source: Topology) => PreparationMapping,
+    steps: unknown[] = [],
   ): Promise<{ preparationId: string; sources: string[] }> {
     const queued = await json<{ job: { id: string } }>(
-      await call("POST", `/api/geometries/${geometryId}/preparations`, { json: { recipe: { version: 1, steps: [] } }, cookie: alice }),
+      await call("POST", `/api/geometries/${geometryId}/preparations`, { json: { recipe: { version: 1, steps } }, cookie: alice }),
       201,
     );
     const job = await claim("prepare");
@@ -601,7 +604,7 @@ describe("mapping reports, through the API", () => {
     // Every entity of the scaled model is where none of the model before it was: the topology's
     // record of the factor is what the matcher followed, and the API stores it as written.
     expect(SCALE.prepared.changes).toEqual([{ step: "scale-1", factor: 2 }]);
-    const { preparationId: second } = await prepared(geometryId, SCALE.prepared, changedOf(SCALE));
+    const { preparationId: second } = await prepared(geometryId, SCALE.prepared, changedOf(SCALE), [SCALE_STEP]);
     const [open] = await reports(sim.id);
     const read = await report(sim.id, open?.id ?? "");
     expect(read.counts).toEqual({ matched: 6, ambiguous: 0, unmatched: 0 });
@@ -612,14 +615,78 @@ describe("mapping reports, through the API", () => {
     expect(moved.simulation.preparationId).toBe(second);
     expect(moved.simulation.spec.supports.map((s) => ("faces" in s ? s.faces : []))).toEqual([[1]]);
     expect(moved.simulation.spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([[6], [12]]);
-    // A length typed into the setup keeps its number (ADR-306 item 6).
-    expect(moved.simulation.spec.mesh.local?.[0]).toMatchObject({ tags: [9], size: { value: 2, unit: "mm" } });
+    // A size on the model follows it (M20.55, ADR-311; ADR-306 item 6 had kept its number).
+    expect(moved.simulation.spec.mesh).toMatchObject({ size: { value: 10, unit: "mm" } });
+    expect(moved.simulation.spec.mesh.local?.[0]).toMatchObject({ tags: [9], size: { value: 4, unit: "mm" } });
 
     // The scale taken out again: every entity is found again.
     await prepared(geometryId, SCALE.import, changedOf(SCALE));
     const back = (await reports(sim.id)).filter((r) => r.status === "open");
     const again = await report(sim.id, back[0]?.id ?? "");
     expect(again.counts).toEqual({ matched: 6, ambiguous: 0, unmatched: 0 });
+  });
+
+  it("scales the setup's places and sizes with a model scaled by 2, keeps and records a displacement and a formula, and gives them back (M20.55)", async () => {
+    const geometryId = await imported(SCALE.import);
+    // The two bonded blocks of the scale case, set up with a value of each kind a scale meets: a
+    // remote load's point at the far end, a free surface, a coordinate system's origin, mesh sizes
+    // (places and sizes, scaled), a displacement and a pressure by formula in z (kept).
+    const at = (x: number, y: number, z: number) => ({ x: mm(x), y: mm(y), z: mm(z) });
+    const spec = {
+      ...(fixture as unknown as SimulationSpec),
+      geometryId,
+      bodies: [
+        { tag: 1, material: "steel" },
+        { tag: 2, material: "steel" },
+      ],
+      supports: [
+        { id: "fixed-1", type: "fixed", name: "Clamp", faces: [1] },
+        { id: "moved-1", type: "displacement", name: "Pulled end", faces: [8], x: mm(0.1), y: "free", z: "free" },
+      ],
+      loads: [
+        { id: "remote-1", type: "remote", name: "Arm", faces: [6], point: at(80, 10, 10), force: { x: null, y: null, z: { value: -100, unit: "N" } }, moment: { x: null, y: null, z: null } },
+        { id: "water-1", type: "hydrostatic", name: "Water", faces: [4], fluidDensity: { value: 1000, unit: "kg/m³" }, gravity: { x: null, y: null, z: { value: -1, unit: "g" } }, freeSurface: { x: null, y: null, z: mm(20) } },
+        { id: "depth-1", type: "pressure_formula", name: "Depth", faces: [12], formula: { expression: "1e5 * (0.02 - z)", lengthUnit: "m", unit: "Pa" } },
+      ],
+      coordinateSystems: [{ id: "cs-1", type: "cartesian", name: "End", origin: at(80, 10, 10), xDirection: { x: 1, y: 0, z: 0 }, xyDirection: { x: 0, y: 1, z: 0 } }],
+      mesh: { size: mm(5), order: 2, local: [{ id: "local-1", name: "Side", scope: "faces", tags: [9], size: mm(2) }] },
+    } as SimulationSpec;
+    const sim = await simulation(geometryId, spec);
+    const { preparationId: second } = await prepared(geometryId, SCALE.prepared, changedOf(SCALE), [SCALE_STEP]);
+    const [open] = await reports(sim.id);
+    const read = await report(sim.id, open?.id ?? "");
+    // The report's items are the references, as before: the values are listed by the browser.
+    expect(read.counts).toEqual({ matched: 8, ambiguous: 0, unmatched: 0 });
+    const moved = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, read.id, { basis: read.basis, choices: [] })));
+    expect(moved.simulation.preparationId).toBe(second);
+    const now = moved.simulation.spec;
+    const load = (id: string) => now.loads.find((l) => l.id === id) as unknown as Record<string, unknown>;
+    expect(load("remote-1")).toMatchObject({ faces: [6], point: at(160, 20, 20), force: { z: { value: -100, unit: "N" } } });
+    expect(load("water-1")).toMatchObject({ freeSurface: { x: null, y: null, z: mm(40) }, fluidDensity: { value: 1000, unit: "kg/m³" } });
+    expect(now.coordinateSystems?.[0]?.origin).toEqual(at(160, 20, 20));
+    expect(now.mesh).toMatchObject({ size: mm(10), local: [{ tags: [9], size: mm(4) }] });
+    // Kept as typed, and recorded for the run's acknowledgement.
+    expect(now.supports[1]).toMatchObject({ x: mm(0.1) });
+    expect(load("depth-1")).toMatchObject({ formula: { expression: "1e5 * (0.02 - z)", lengthUnit: "m", unit: "Pa" } });
+    expect(now.scaledSetup).toEqual({
+      kept: [
+        { key: "support:moved-1:displacement", factor: 2, value: { x: mm(0.1), y: "free", z: "free" } },
+        { key: "load:depth-1:formula", factor: 2, value: { expression: "1e5 * (0.02 - z)", lengthUnit: "m", unit: "Pa" } },
+      ],
+    });
+    // Stored so: read again, the setup is the same.
+    expect((await getSimulation(sim.id)).spec.scaledSetup).toEqual(now.scaledSetup);
+
+    // The scale taken out again: every value is as typed, and nothing is left to check.
+    await prepared(geometryId, SCALE.import, changedOf(SCALE));
+    const back = (await reports(sim.id)).filter((r) => r.status === "open");
+    const again = await report(sim.id, back[0]?.id ?? "");
+    const returned = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, again.id, { basis: again.basis, choices: [] })));
+    const home = returned.simulation.spec;
+    expect(home.scaledSetup).toBeUndefined();
+    expect(home.loads.find((l) => l.id === "remote-1")).toMatchObject({ point: at(80, 10, 10) });
+    expect(home.coordinateSystems?.[0]?.origin).toEqual(at(80, 10, 10));
+    expect(home.mesh).toMatchObject({ size: mm(5), local: [{ size: mm(2) }] });
   });
 
   it("keeps a load on the faces beside merged strips, asks about one on a merged sliver and leaves one on a removed strip unmatched (merge faces, M20.10i)", async () => {

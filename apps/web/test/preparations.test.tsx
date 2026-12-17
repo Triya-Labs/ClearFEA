@@ -312,33 +312,49 @@ describe("the mapping report (SPEC 3.4 rule 3, 3.8 rule 6)", () => {
     );
   }
 
-  it("names what the setup gives in lengths when the new preparation scales the model, and nothing when it does not (second read of M20.14)", async () => {
+  it("lists the places and sizes a scale moves, as they were and become, and what it keeps; nothing when the model is not scaled (M20.55)", async () => {
     stubReport();
     const remote = {
       ...spec,
+      supports: [...spec.supports, { id: "moved-1", type: "displacement", name: "Pulled end", faces: [2], x: { value: 0.1, unit: "mm" }, y: "free", z: "free" }],
       loads: [
         {
           id: "remote-1",
           type: "remote",
           name: "Arm",
           faces: [3],
-          point: { x: { value: 250, unit: "mm" }, y: null, z: null },
+          point: { x: { value: 254, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } },
           force: { x: null, y: null, z: null },
           moment: { x: null, y: null, z: null },
         },
       ],
+      mesh: { ...spec.mesh, size: { value: 25.4, unit: "mm" } },
     } as unknown as SimulationSpec;
     dialog({ spec: remote, scale: 1 / 25.4 });
     const box = await screen.findByRole("dialog", { name: "Mapping report" });
     const note = within(box).getByRole("note", { name: "The model is scaled" });
     expect(note.textContent).toMatch(/Preparation 2 · Split by plane scales the model by 0.0393701 against Preparation 1 · As imported\./);
-    expect(note.textContent).toMatch(/keeps the numbers you typed\. Check each before you run:/);
-    expect([...note.querySelectorAll("li")].map((li) => li.textContent)).toContain("Arm: its point");
+    expect(note.textContent).toMatch(/Accepting scales what this setup gives on the model with it:/);
+    const lines = (name: string) => [...within(note).getByRole("region", { name }).querySelectorAll("li")].map((li) => li.textContent);
+    expect(lines("Places scaled")).toEqual(["Arm: its point, (254, 0, 0) mm becomes (10, 0, 0) mm"]);
+    expect(lines("Sizes scaled")).toEqual(["Mesh 1: its element size, 25.4 mm becomes 1 mm"]);
+    expect(lines("Kept as typed")).toEqual(["Pulled end: its displacement, x 0.1 mm, y free, z free"]);
+    expect(note.textContent).toMatch(/Pressures, forces, moments, loads per length, accelerations, temperatures and materials keep their values/);
     cleanup();
     stubReport();
     dialog({ spec: remote });
     await screen.findByRole("dialog", { name: "Mapping report" });
     expect(screen.queryByRole("note", { name: "The model is scaled" })).toBeNull();
+  });
+
+  it("says when a scaled setup gives nothing in lengths, and that bonds found again become the new preparation's", async () => {
+    stubReport();
+    const plain = { ...spec, mesh: { ...spec.mesh, size: null, local: [] }, bondDetection: { tolerance: { value: 0.1, unit: "mm" }, preparationId: "p1", redetected: true } } as unknown as SimulationSpec;
+    dialog({ spec: plain, scale: 25.4 });
+    const note = await screen.findByRole("note", { name: "The model is scaled" });
+    expect(note.textContent).toMatch(/This setup gives no place or size on the model in lengths\./);
+    expect(within(note).queryByRole("region", { name: "Kept as typed" })).toBeNull();
+    expect(note.textContent).toMatch(/The bonds you found with Re-detect become Preparation 2 · Split by plane's own candidates/);
   });
 
   it("shows the three groups, needs a click on the ambiguous item, then accepts with its choice", async () => {
