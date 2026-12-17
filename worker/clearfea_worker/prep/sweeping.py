@@ -56,7 +56,8 @@ the engine and holds it to SPEC 4.10's rules where the engine does less:
   it as across any other. A one-to-one body is swept as ADR-234 says.
 - *Checks before a swept body is kept* (SPEC 4.10): the engine measures every boundary node
   against its CAD entity, checks that a stacked or revolved mesh covers every face and edge of the
-  body, and refuses an inverted element; ClearFEA adds the body's volume against the CAD body's,
+  body, and refuses an inverted element; ClearFEA adds that the mesh is closed (`open_faces`: no
+  face of a hexahedron open inside the body, M20.52), the body's volume against the CAD body's,
   held to the limit every finished mesh is held to (`VOLUME_LIMIT`, ADR-269; M20.52, ADR-297), and
   the quality gate's Jacobian ratio (`jacobian_ratio`, SPEC 4.3's fail line) on the elements as
   built with straight edges, which no straightening can improve. A body that fails gets
@@ -115,6 +116,8 @@ REASONS = {
     "analysis found, whose end faces are {ends}",
     "no_ends": "The face picked as its {end} ({face}) cannot be an end face: the sweep the "
     "analysis found turns the body a full turn about its axis, which has no end faces",
+    "open": "The swept mesh is not closed: {count:,} faces of its hexahedra are open inside the "
+    "body or are not where its boundary is",
     "volume": "The swept mesh's volume differs from the body's by {error:.2g} %, more than the "
     "{limit:g} % any mesh may",
     "gate": "{count:,} swept elements would fail the mesh quality limits even with straight edges "
@@ -306,6 +309,39 @@ def volume_off(error: float | None) -> dict[str, str] | None:
     if error is None or abs(error) <= VOLUME_TOLERANCE:
         return None
     return reason("volume", error=100 * abs(error), limit=100 * VOLUME_TOLERANCE)
+
+
+#: The six faces of a hexahedron by its corners, Gmsh's node order.
+HEX_FACES = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
+
+
+def open_faces(hexes: np.ndarray, quads: np.ndarray) -> int:
+    """How many faces leave a swept body's mesh open (pure): faces of its hexahedra that one
+    hexahedron alone has and that are not among ``quads``, the corners of the quadrilaterals on
+    the body's own faces; quadrilaterals that are not the face of exactly one hexahedron; and faces
+    that three hexahedra or more have. 0 for a closed, conformal mesh, whatever its volume: a
+    hexahedron missing inside the body, or a layer or a column of them missing, is not (M20.52's
+    second reading: a missing hexahedron inside a body is seen by no other check, and misses the
+    volume by less than the volume line on any body of more than 200 elements)."""
+    if not len(hexes):
+        return len(quads)
+
+    def rows(faces: np.ndarray) -> np.ndarray:
+        faces = np.ascontiguousarray(np.sort(faces.astype(np.int64), axis=1))
+        return faces.view(np.dtype((np.void, faces.dtype.itemsize * 4))).ravel()
+
+    faces, counts = np.unique(
+        rows(hexes[:, :8][:, np.asarray(HEX_FACES)].reshape(-1, 4)), return_counts=True
+    )
+    walls, times = np.unique(rows(np.asarray(quads)[:, :4]), return_counts=True)
+    _, seen = np.unique(np.concatenate([faces[counts == 1], walls]), return_counts=True)
+    return int((counts > 2).sum() + (times > 1).sum() + (seen == 1).sum())
+
+
+def body_quads(sw: Any) -> np.ndarray:
+    """The corners of every quadrilateral the engine put on a face of a swept body."""
+    quads = [conn[:, :4] for dim, _, _, conn in sw.elements_by_entity if dim == 2 and len(conn)]
+    return np.concatenate(quads) if quads else np.zeros((0, 4), dtype=np.int64)
 
 
 def tetrahedra_size(size: float, width: float, cells_across: int | None, floor: float) -> float:
@@ -728,7 +764,11 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
                     continue
             if getattr(sw, "xyz", None) is None or getattr(sw, "hexes", None) is None:
                 continue  # counted only, not built (an estimate, or over the cap: the job stops)
-            row = volume_off(sw.report.get("volume_error"))
+            row: dict[str, str] | None = None
+            if count := open_faces(sw.hexes, body_quads(sw)):
+                row = reason("open", count=count)
+            if row is None:
+                row = volume_off(sw.report.get("volume_error"))
             if row is None and sw.order == 2:
                 ratio = jacobian_ratio(sw.xyz, sw.hexes)
                 failing = int((ratio < JACOBIAN_FAIL).sum())

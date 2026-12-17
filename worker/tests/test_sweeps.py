@@ -540,6 +540,44 @@ def test_a_swept_body_is_held_to_the_volume_every_mesh_is_held_to() -> None:
         assert off is not None and off["code"] == "volume"
 
 
+def _block(n: int) -> tuple[np.ndarray, np.ndarray]:
+    """An n x n x n block of 8-node hexahedra in Gmsh's node order, and the quadrilaterals on its
+    six sides."""
+    at = np.arange((n + 1) ** 3).reshape(n + 1, n + 1, n + 1)  # [z, y, x]
+    hexes = []
+    for k in range(n):
+        for j in range(n):
+            for i in range(n):
+                bottom = [at[k, j, i], at[k, j, i + 1], at[k, j + 1, i + 1], at[k, j + 1, i]]
+                top = [
+                    at[k + 1, j, i],
+                    at[k + 1, j, i + 1],
+                    at[k + 1, j + 1, i + 1],
+                    at[k + 1, j + 1, i],
+                ]
+                hexes.append(bottom + top)
+    faces = np.asarray(hexes)[:, np.asarray(sweeping.HEX_FACES)].reshape(-1, 4)
+    key = [tuple(sorted(f)) for f in faces.tolist()]
+    once = [f for f, k in zip(faces.tolist(), key, strict=True) if key.count(k) == 1]
+    return np.asarray(hexes), np.asarray(once)
+
+
+def test_a_swept_mesh_must_be_closed_whatever_its_volume() -> None:
+    # A hexahedron missing inside a body leaves its mesh open where no other check looks: every
+    # node is on its face, every face is covered, no element is inverted, and the volume is short
+    # by one element, under the volume line on any body of more than 200 of them (M20.52's second
+    # reading). A layer or a column missing, or two hexahedra on one face, are open too.
+    hexes, quads = _block(3)
+    assert len(hexes) == 27 and len(quads) == 54
+    assert sweeping.open_faces(hexes, quads) == 0
+    assert sweeping.open_faces(hexes[np.arange(27) != 13], quads) == 6  # the middle one
+    # the bottom layer: its 9 quads below and 12 on the sides, and the 9 faces open above it
+    assert sweeping.open_faces(hexes[9:], quads) == 9 + 12 + 9
+    assert sweeping.open_faces(np.concatenate([hexes, hexes[:1]]), quads) > 0
+    assert sweeping.open_faces(hexes, quads[1:]) == 1
+    assert sweeping.open_faces(hexes[:0], quads) == 54
+
+
 @pytest.mark.parametrize(
     "model",
     [lambda path: pin(path, 2, 60), lambda path: torus(path, 50, 6)],
