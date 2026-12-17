@@ -434,8 +434,8 @@ def solve_check_deck(folder: Path, limit_s: float) -> Stage:
     stopped at ``limit_s``: the first solver, then the other only when the first gave no answer
     (its time limit, or an end without one *ERROR of CalculiX), as the engine pilot's quick check
     does. The other solver's deck is written by ``generate_deck`` too, from the same setup and
-    mesh: no deck is edited here. ``ok``, ``time limit`` or ``fault: calculix`` with CalculiX's
-    words."""
+    mesh: no deck is edited here. ``ok``, ``time limit`` (every solver reached ``limit_s``) or
+    ``fault: calculix`` with CalculiX's words (a crash on one solver among them)."""
     from clearfea_worker.deck import generate_deck
     from clearfea_worker.meshing.volume import read_volume_mesh
     from clearfea_worker.solver import solver_command, solver_environment
@@ -443,7 +443,7 @@ def solve_check_deck(folder: Path, limit_s: float) -> Stage:
 
     facts = json.loads((folder / "check.json").read_text())
     deck = folder / "job.inp"
-    why, timed = "", []
+    why, timed, ended = "", [], []
     for n, (key, solver) in enumerate(zip(facts["solvers"], facts["names"], strict=True)):
         if n:
             spec = SimulationSpec.model_validate({**facts["setup"], "solver": key})
@@ -473,9 +473,14 @@ def solve_check_deck(folder: Path, limit_s: float) -> Stage:
         why = f"{solver}: {found}"
         if answered:
             return Stage("fault: calculix", why)
-    if timed and why.startswith("CalculiX did not finish"):
+        ended.append(why)
+    if len(timed) == len(facts["solvers"]):
+        # Every solver reached the limit: the deck may solve on a faster machine.
         return Stage("time limit", f"{why} ({facts['nodes']:,} nodes)")
-    return Stage("fault: calculix", why)
+    # A solver that ended without an answer (a crash) is the deck's fault even where the other
+    # then reached the limit: never a time limit, which the baseline may only list.
+    late = f"CalculiX did not finish in {limit_s:.0f} s with {' or '.join(timed)}"
+    return Stage("fault: calculix", "; ".join([*ended, *([late] if timed else [])]))
 
 
 def solve_decks(rows: list[Row], decks: Path, limit_s: float, then: Any = None) -> None:

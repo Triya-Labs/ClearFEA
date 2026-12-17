@@ -8,6 +8,8 @@ No engine job, no download and no CalculiX run here: `make corpus` and `make pil
 
 import hashlib
 import json
+import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -402,11 +404,72 @@ def test_a_pilot_solve_is_held_and_its_time_limit_only_listed():
     assert findings("fault: calculix", "refused: setup_invalid")[0] == [
         "k: deck fault: calculix, was refused: setup_invalid"
     ]
-    assert findings("time limit", "ok") == ([], [])
-    records = {"k": baseline.record(pilot_row(corpus.Stage("time limit")))}
-    section = {"k": baseline.record(pilot_row(corpus.Stage("ok")))}
+    # At the time limit on one side and near it on the other: listed, not held.
+    near = pilot_row(corpus.Stage("ok", seconds=250.0))
+    assert worse_better(pilot_row(corpus.Stage("time limit", seconds=601.0)), near) == ([], [])
+    records = {"k": baseline.record(pilot_row(corpus.Stage("time limit", seconds=601.0)))}
+    section = {"k": baseline.record(near)}
     assert baseline.solve_notes(records, section) == [
         "k: deck time limit this run, ok in the baseline"
     ]
+    # A quick solve that now reaches the limit is held (the second read of M20.12).
+    assert findings("time limit", "ok") == (["k: deck time limit, was solved"], [])
     # A baseline written before the stage holds nothing of it.
     assert worse_better(pilot_row(corpus.Stage("ok")), adapter_row()) == ([], [])
+
+
+def test_a_quick_solve_that_now_reaches_the_time_limit_is_held():
+    # The baseline solved this deck in 12 s; the run reaches 300 s twice. Nothing near the
+    # runner's clock: held, as the families hold such a change unless the other side took two
+    # thirds of the limit or more (ADR-263).
+    was = pilot_row(corpus.Stage("ok", "40,000 nodes, SPOOLES", seconds=12.0))
+    now = pilot_row(corpus.Stage("time limit", "CalculiX did not finish", seconds=601.0))
+    assert worse_better(now, was) == (["k: deck time limit, was solved"], [])
+
+
+def test_a_crash_then_a_time_limit_is_a_fault(tmp_path, monkeypatch):
+    # The first solver ends without an answer and without *ERROR (a crash, exit -11); the other
+    # reaches the limit. A fault, never a time limit, which the baseline may only list.
+    (tmp_path / "check.json").write_text(
+        json.dumps(
+            {
+                "nodes": 40000,
+                "diagonal": 1.0,
+                "solvers": ["spooles", "iterative_cholesky"],
+                "names": ["SPOOLES", "ITERATIVE CHOLESKY"],
+                "setup": {},
+            }
+        )
+    )
+    (tmp_path / "job.inp").write_text("*HEADING\n")
+    import clearfea_worker.deck as deck
+    import clearfea_worker.meshing.volume as volume
+    import clearfea_worker.spec.simulation_schema as schema
+
+    monkeypatch.setattr(deck, "generate_deck", lambda spec, mesh: "*HEADING\n")
+    monkeypatch.setattr(volume, "read_volume_mesh", lambda path: None)
+    monkeypatch.setattr(schema.SimulationSpec, "model_validate", classmethod(lambda c, d: d))
+    monkeypatch.setattr(corpus, "find_ccx", lambda: "ccx")
+    calls = []
+
+    def run(*args, **kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            return SimpleNamespace(returncode=-11, stdout="", stderr="Segmentation fault")
+        raise subprocess.TimeoutExpired("ccx", kwargs["timeout"])
+
+    monkeypatch.setattr(corpus.subprocess, "run", run)
+    stage = corpus.solve_check_deck(tmp_path, 300.0)
+    assert stage.outcome == "fault: calculix", stage
+    assert "exit code -11" in stage.message and "did not finish" in stage.message
+
+
+def test_a_pilot_run_without_its_solve_stage_is_worse():
+    # --no-solve (or a workflow that drops the stage): every pilot row's solve is None and the
+    # whole share would be gone without a finding.
+    was = pilot_row(corpus.Stage("ok", "40,000 nodes, SPOOLES", seconds=12.0))
+    now = pilot_row(None)
+    assert worse_better(now, was) == (["k: deck not solved in this run, was ok"], [])
+    # A model whose mesh is not made has no deck: said by the mesh's own finding.
+    unmeshed = pilot_row(None, meshed=corpus.Stage("time limit"), elements=None, verdict="")
+    assert worse_better(unmeshed, was)[0] == ["k: mesh time limit, was ok"]

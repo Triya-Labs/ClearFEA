@@ -9,7 +9,7 @@
   "a row that takes more than 3 times its baseline time plus 60 s",
   "a corpus part that finished inside the light lane and no longer does",
   "a pilot figure (engine alone) more than 2 models below its baseline",
-  "a pilot model whose deck from ClearFEA's generator CalculiX solved and no longer does, or that ends otherwise for another cause (a deck that reaches CalculiX's time limit on one side only is listed, not held: the runner's clock)",
+  "a pilot model whose deck from ClearFEA's generator CalculiX solved and no longer does, or that ends otherwise for another cause (a deck that reaches CalculiX's time limit on one side and took 67% of it or more on the other is listed, not held: the runner's clock), or whose mesh is made and whose deck this run did not solve",
   "a row that is not in the baseline, or a baseline row a full run no longer has",
   "a row better than its baseline, until the baseline is written again from a run that shows it"
  ],
@@ -742,7 +742,8 @@
    "elements": 190799,
    "verdict": "warn",
    "seconds": 388.1,
-   "solve": "time limit"
+   "solve": "time limit",
+   "solveSeconds": 604.4
   },
   "krc_actuator.step": {
    "part": "krc_actuator",
@@ -767,7 +768,8 @@
    "elements": 324366,
    "verdict": "warn",
    "seconds": 173.2,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.4
   },
   "knight.step": {
    "part": "knight",
@@ -780,7 +782,8 @@
    "elements": 94085,
    "verdict": "warn",
    "seconds": 81.7,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 95.5
   },
   "foxtrot_abstract_pca.step": {
    "part": "foxtrot_abstract_pca",
@@ -793,7 +796,8 @@
    "elements": 54072,
    "verdict": "pass",
    "seconds": 18.3,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 26.1
   },
   "foxtrot_cube_hole.step": {
    "part": "foxtrot_cube_hole",
@@ -806,7 +810,8 @@
    "elements": 21669,
    "verdict": "pass",
    "seconds": 10.0,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 27.5
   },
   "heatsink_w50_l100.step": {
    "part": "heatsink_w50_l100",
@@ -819,7 +824,8 @@
    "elements": 70244,
    "verdict": "warn",
    "seconds": 24.2,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 33.2
   },
   "gt2_pulley_20t.step": {
    "part": "gt2_pulley_20t",
@@ -832,7 +838,8 @@
    "elements": 16267,
    "verdict": "pass",
    "seconds": 16.5,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 20.8
   },
   "chess_bishop.step": {
    "part": "chess_bishop",
@@ -857,7 +864,8 @@
    "elements": 88015,
    "verdict": "warn",
    "seconds": 31.6,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 214.9
   },
   "chess_pawn.step": {
    "part": "chess_pawn",
@@ -870,7 +878,8 @@
    "elements": 69246,
    "verdict": "warn",
    "seconds": 43.5,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 72.3
   },
   "chess_rook.step": {
    "part": "chess_rook",
@@ -883,7 +892,8 @@
    "elements": 37437,
    "verdict": "warn",
    "seconds": 21.4,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 54.2
   },
   "foxtrot_cuboid.step": {
    "part": "foxtrot_cuboid",
@@ -896,7 +906,8 @@
    "elements": 18822,
    "verdict": "pass",
    "seconds": 9.7,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 16.1
   },
   "so101_base.step": {
    "part": "so101_base",
@@ -909,7 +920,8 @@
    "elements": 92123,
    "verdict": "warn",
    "seconds": 259.4,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 382.7
   },
   "so101_base_motor_holder.step": {
    "part": "so101_base_motor_holder",
@@ -922,7 +934,8 @@
    "elements": 736119,
    "verdict": "warn",
    "seconds": 134.4,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.8
   },
   "so101_moving_jaw.step": {
    "part": "so101_moving_jaw",
@@ -935,7 +948,8 @@
    "elements": 285566,
    "verdict": "warn",
    "seconds": 180.5,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.3
   },
   "so101_wrist_roll_follower.step": {
    "part": "so101_wrist_roll_follower",
@@ -948,7 +962,8 @@
    "elements": 372721,
    "verdict": "warn",
    "seconds": 251.0,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.5
   },
   "so101_handle.step": {
    "part": "so101_handle",
@@ -961,7 +976,8 @@
    "elements": 49050,
    "verdict": "warn",
    "seconds": 72.5,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 83.2
   },
   "so101_trigger.step": {
    "part": "so101_trigger",
@@ -974,7 +990,8 @@
    "elements": 52092,
    "verdict": "fail",
    "seconds": 51.6,
-   "solve": "fault: calculix"
+   "solve": "fault: calculix",
+   "solveSeconds": 6.9
   },
   "so101_wrist_roll_leader.step": {
    "part": "so101_wrist_roll_leader",
@@ -987,7 +1004,8 @@
    "elements": 261544,
    "verdict": "warn",
    "seconds": 70.8,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.4
   },
   "so101_motor_holder_base.step": {
    "part": "so101_motor_holder_base",
@@ -1000,7 +1018,8 @@
    "elements": 65873,
    "verdict": "warn",
    "seconds": 136.3,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 53.7
   },
   "so101_motor_holder_wrist.step": {
    "part": "so101_motor_holder_wrist",
@@ -1013,7 +1032,8 @@
    "elements": 902488,
    "verdict": "warn",
    "seconds": 162.7,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 1.1
   },
   "so101_rotation_pitch.step": {
    "part": "so101_rotation_pitch",
@@ -1026,7 +1046,8 @@
    "elements": 331848,
    "verdict": "warn",
    "seconds": 83.9,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.4
   },
   "so101_assembly.step": {
    "part": "so101_assembly",
@@ -1051,7 +1072,8 @@
    "elements": 32744,
    "verdict": "warn",
    "seconds": 16.3,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 18.5
   },
   "so101_under_arm.step": {
    "part": "so101_under_arm",
@@ -1064,7 +1086,8 @@
    "elements": 262424,
    "verdict": "warn",
    "seconds": 108.0,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.3
   },
   "so101_upper_arm.step": {
    "part": "so101_upper_arm",
@@ -1077,7 +1100,8 @@
    "elements": 531772,
    "verdict": "warn",
    "seconds": 125.5,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.6
   },
   "so101_waveshare_plate.step": {
    "part": "so101_waveshare_plate",
@@ -1090,7 +1114,8 @@
    "elements": 9599,
    "verdict": "warn",
    "seconds": 12.7,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 2.8
   },
   "so101_wrist_roll_pitch.step": {
    "part": "so101_wrist_roll_pitch",
@@ -1127,7 +1152,8 @@
    "elements": 74543,
    "verdict": "warn",
    "seconds": 22.9,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 156.1
   },
   "so_d405_holder.step": {
    "part": "so_d405_holder",
@@ -1140,7 +1166,8 @@
    "elements": 503485,
    "verdict": "warn",
    "seconds": 197.0,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.6
   },
   "so_plug_camera_mount.step": {
    "part": "so_plug_camera_mount",
@@ -1153,7 +1180,8 @@
    "elements": 701354,
    "verdict": "warn",
    "seconds": 123.3,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.8
   },
   "odri_pulley_center.step": {
    "part": "odri_pulley_center",
@@ -1166,7 +1194,8 @@
    "elements": 100819,
    "verdict": "warn",
    "seconds": 26.5,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 142.5
   },
   "odri_pulley_motor.step": {
    "part": "odri_pulley_motor",
@@ -1179,7 +1208,8 @@
    "elements": 26357,
    "verdict": "warn",
    "seconds": 14.5,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 21.5
   },
   "odri_biped_6dof.step": {
    "part": "odri_biped_6dof",
@@ -1204,7 +1234,8 @@
    "elements": 187420,
    "verdict": "warn",
    "seconds": 71.1,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 195.2
   },
   "odri_lower_leg_base.step": {
    "part": "odri_lower_leg_base",
@@ -1217,7 +1248,8 @@
    "elements": 264416,
    "verdict": "warn",
    "seconds": 173.5,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.4
   },
   "odri_lower_leg_fork.step": {
    "part": "odri_lower_leg_fork",
@@ -1230,7 +1262,8 @@
    "elements": 34229,
    "verdict": "warn",
    "seconds": 37.7,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 25.1
   },
   "fc_duct_circular_reduction.step": {
    "part": "fc_duct_circular_reduction",
@@ -1243,7 +1276,8 @@
    "elements": 15171,
    "verdict": "warn",
    "seconds": 63.4,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 13.9
   },
   "fc_duct_circular_bend_reduction.step": {
    "part": "fc_duct_circular_bend_reduction",
@@ -1256,7 +1290,8 @@
    "elements": 12567,
    "verdict": "warn",
    "seconds": 135.7,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 11.1
   },
   "fc_duct_chamfered_rect_bend.step": {
    "part": "fc_duct_chamfered_rect_bend",
@@ -1269,7 +1304,8 @@
    "elements": 20509,
    "verdict": "warn",
    "seconds": 77.2,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 26.2
   },
   "fc_duct_extended_rect_bend.step": {
    "part": "fc_duct_extended_rect_bend",
@@ -1294,7 +1330,8 @@
    "elements": 7852,
    "verdict": "warn",
    "seconds": 334.8,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 8.4
   },
   "fc_duct_rect_reduction.step": {
    "part": "fc_duct_rect_reduction",
@@ -1307,7 +1344,8 @@
    "elements": 1221452,
    "verdict": "warn",
    "seconds": 181.4,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 1.6
   },
   "fc_duct_rect_circular_bend.step": {
    "part": "fc_duct_rect_circular_bend",
@@ -1320,7 +1358,8 @@
    "elements": 126509,
    "verdict": "warn",
    "seconds": 25.9,
-   "solve": "refused: setup_invalid"
+   "solve": "refused: setup_invalid",
+   "solveSeconds": 0.7
   },
   "fc_duct_square_round_transition.step": {
    "part": "fc_duct_square_round_transition",
@@ -1345,7 +1384,8 @@
    "elements": 10237,
    "verdict": "warn",
    "seconds": 11.3,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 5.4
   },
   "fc_flange_dn15_stamped.step": {
    "part": "fc_flange_dn15_stamped",
@@ -1358,7 +1398,8 @@
    "elements": 190977,
    "verdict": "warn",
    "seconds": 35.2,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 293.0
   },
   "fc_pvc_elbow_32.step": {
    "part": "fc_pvc_elbow_32",
@@ -1371,7 +1412,8 @@
    "elements": 144464,
    "verdict": "warn",
    "seconds": 27.9,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 136.5
   },
   "fc_pvc_tee_32.step": {
    "part": "fc_pvc_tee_32",
@@ -1384,7 +1426,8 @@
    "elements": 88229,
    "verdict": "warn",
    "seconds": 24.2,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 78.7
   },
   "fc_water_tank_500l_flat.step": {
    "part": "fc_water_tank_500l_flat",
@@ -1397,7 +1440,8 @@
    "elements": 17879,
    "verdict": "warn",
    "seconds": 11.4,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 22.2
   },
   "fc_water_tank_500l.step": {
    "part": "fc_water_tank_500l",
@@ -1410,7 +1454,8 @@
    "elements": 244957,
    "verdict": "warn",
    "seconds": 36.0,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 203.2
   },
   "fc_racor.step": {
    "part": "fc_racor",
@@ -1423,7 +1468,8 @@
    "elements": 566629,
    "verdict": "warn",
    "seconds": 104.5,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.6
   },
   "fc_corner_bracket_2020.step": {
    "part": "fc_corner_bracket_2020",
@@ -1436,7 +1482,8 @@
    "elements": 13779,
    "verdict": "pass",
    "seconds": 13.3,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 9.3
   },
   "fc_kfl08.step": {
    "part": "fc_kfl08",
@@ -1449,7 +1496,8 @@
    "elements": 803547,
    "verdict": "warn",
    "seconds": 696.1,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 1.1
   },
   "fc_kp08.step": {
    "part": "fc_kp08",
@@ -1462,7 +1510,8 @@
    "elements": 567552,
    "verdict": "warn",
    "seconds": 635.2,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.7
   },
   "fc_shf08.step": {
    "part": "fc_shf08",
@@ -1475,7 +1524,8 @@
    "elements": 36103,
    "verdict": "warn",
    "seconds": 15.5,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 24.2
   },
   "fc_sk08.step": {
    "part": "fc_sk08",
@@ -1488,7 +1538,8 @@
    "elements": 107794,
    "verdict": "warn",
    "seconds": 21.6,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 161.1
   },
   "fc_blower_50.step": {
    "part": "fc_blower_50",
@@ -1501,7 +1552,8 @@
    "elements": 379510,
    "verdict": "warn",
    "seconds": 106.7,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.5
   },
   "fc_fan_40.step": {
    "part": "fc_fan_40",
@@ -1514,7 +1566,8 @@
    "elements": 17001,
    "verdict": "warn",
    "seconds": 308.0,
-   "solve": "ok"
+   "solve": "ok",
+   "solveSeconds": 5.4
   },
   "fc_fan_50.step": {
    "part": "fc_fan_50",
@@ -1527,7 +1580,8 @@
    "elements": 396681,
    "verdict": "warn",
    "seconds": 119.3,
-   "solve": "refused: over the node cap"
+   "solve": "refused: over the node cap",
+   "solveSeconds": 0.5
   }
  },
  "pilot_engine": {

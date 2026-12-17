@@ -44,11 +44,12 @@ Both swept meshes are inside the standard lane's limits (SPEC 10.4: an estimate 
 less) and under PaStiX's element limit as hexahedra count against it (M20.50). Case A's own
 12 mm tet10 mesh is not: its estimate of 442 s is the heavy lane's. Each swept length is 3,770
 hexahedra, 290 quads on its end ring (two through the wall, the circle's divisions held to the
-wall's element size) in 13 layers along its 400 mm. Every check is met on all four runs: 49 of
-49 at the coarse tier (the run also held V-39, whose shared faces go through the same code that
-applies the split steps), 35 of 35 at the full. The coarse tier was run again on the branch with
-`main` c41a7c5 merged in (the checks before a run of M21.8 among it): 49 of 49, every value the
-same.
+wall's element size) in 13 layers along its 400 mm. Every check is met on all four runs: the
+variant's own 17 of 17 on each tier, beside case A's 15 of 15 (the coarse run's 49 of 49 also
+counts V-39's 14, whose shared faces go through the same code that applies the split steps, and
+the ledger's 3; the full run's 35 of 35, the ledger's 3). The coarse tier was run again on the
+branch with `main` c41a7c5 merged in (the checks before a run of M21.8 among it): the variant's
+17 of 17 again, every value the same.
 
 ## Compared with tet10 and the hand values
 
