@@ -6,7 +6,7 @@ import schema from "../../schemas/admin.schema.json";
 import { validator } from "../validate";
 
 /**
- * Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189), a grant of solver time (ADR-191) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
+ * Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189), a grant of solver time (ADR-191), allowlist changes and an account's deletion asked for or taken back (ADR-299); taken and not demanded for a settings change and the pause switch. When given it holds some text.
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "AdminReason".
@@ -73,6 +73,52 @@ export interface AdminUser {
    * How they sign in (M19.13b, SPEC 16.2 Users, ADR-191): the sign-in library's provider of each account linked to them (google today), password for a seeded local test user, and token for the two accounts the server's own token signs in (the verification account and the system account). Empty for a user who has none of these. Sorted.
    */
   signIn: string[];
+  deletion?: AdminUserDeletion;
+}
+/**
+ * Present only when the account's deletion was asked for (M24.4, ADR-278; M24.13, ADR-299), until the sweep has begun it and after.
+ */
+export interface AdminUserDeletion {
+  /**
+   * When it was asked for.
+   */
+  requestedAt: string;
+  /**
+   * When the grace period of 30 days ends: requestedAt and 30 days.
+   */
+  deleteAfter: string;
+  /**
+   * Who asked: the user, from their Profile page, or an admin, from this tab; the event log names which admin, with the reason.
+   */
+  requestedBy: "user" | "admin";
+  /**
+   * When the daily sweep began the deletion; null while it may still be cancelled.
+   */
+  deletedAt: string | null;
+}
+/**
+ * Where an account's deletion stands, on the Users tab (M24.13, ADR-299). Until `deleteAfter` the user may cancel it, and an admin may cancel it when an admin asked for it; the first daily sweep after it begins the deletion (`deletedAt`), which nobody can take back.
+ *
+ * This interface was referenced by `Admin`'s JSON-Schema
+ * via the `definition` "AdminUserDeletion".
+ */
+export interface AdminUserDeletion1 {
+  /**
+   * When it was asked for.
+   */
+  requestedAt: string;
+  /**
+   * When the grace period of 30 days ends: requestedAt and 30 days.
+   */
+  deleteAfter: string;
+  /**
+   * Who asked: the user, from their Profile page, or an admin, from this tab; the event log names which admin, with the reason.
+   */
+  requestedBy: "user" | "admin";
+  /**
+   * When the daily sweep began the deletion; null while it may still be cancelled.
+   */
+  deletedAt: string | null;
 }
 /**
  * A machine size the live site can run on AWS (M10.6, ADR-099).
@@ -581,6 +627,25 @@ export interface AdminStorageResponse {
   users: AdminStorageUser[];
 }
 /**
+ * Body of POST /api/admin/users/{id}/deletion (M24.13, SPEC 14.5, 16.1 item 2, ADR-299): an admin sets another user's account to be deleted in the user's place, for a person who asked the server's operator and cannot sign in to ask themselves. The same deletion as the user's own request: 30 days held to reading, which the user may cancel, then the daily sweep. `confirm` is the address the account signs in with (its login for a local test user), typed again, so that no stray request deletes an account; the reason is demanded (ADR-186 item 5). Answered with the AdminResponse.
+ *
+ * This interface was referenced by `Admin`'s JSON-Schema
+ * via the `definition` "AdminAccountDeletionRequest".
+ */
+export interface AdminAccountDeletionRequest {
+  confirm: string;
+  reason: AdminReason;
+}
+/**
+ * Body of DELETE /api/admin/users/{id}/deletion (M24.13, ADR-299): an admin takes back a deletion an admin asked for, before the sweep begins it, never one the user asked for themselves; the reason is demanded (ADR-186 item 5). Answered with the AdminResponse.
+ *
+ * This interface was referenced by `Admin`'s JSON-Schema
+ * via the `definition` "AdminDeletionCancelRequest".
+ */
+export interface AdminDeletionCancelRequest {
+  reason: AdminReason;
+}
+/**
  * Body of DELETE /api/admin/allowed/{email}: the reason, which is demanded (ADR-186 item 5).
  *
  * This interface was referenced by `Admin`'s JSON-Schema
@@ -790,6 +855,7 @@ export interface CostsResponse {
 
 export const validateAllowedEmail = validator<AllowedEmail>(schema, "AllowedEmail");
 export const validateAdminUser = validator<AdminUser>(schema, "AdminUser");
+export const validateAdminUserDeletion = validator<AdminUserDeletion>(schema, "AdminUserDeletion");
 export const validateCloudMachineSize = validator<CloudMachineSize>(schema, "CloudMachineSize");
 export const validateMachineStart = validator<MachineStart>(schema, "MachineStart");
 export const validateSolverHost = validator<SolverHost>(schema, "SolverHost");
@@ -814,6 +880,8 @@ export const validateJobActionRequest = validator<JobActionRequest>(schema, "Job
 export const validateGrantTimeRequest = validator<GrantTimeRequest>(schema, "GrantTimeRequest");
 export const validateAdminStorageUser = validator<AdminStorageUser>(schema, "AdminStorageUser");
 export const validateAdminStorageResponse = validator<AdminStorageResponse>(schema, "AdminStorageResponse");
+export const validateAdminAccountDeletionRequest = validator<AdminAccountDeletionRequest>(schema, "AdminAccountDeletionRequest");
+export const validateAdminDeletionCancelRequest = validator<AdminDeletionCancelRequest>(schema, "AdminDeletionCancelRequest");
 export const validateRemoveAllowedRequest = validator<RemoveAllowedRequest>(schema, "RemoveAllowedRequest");
 export const validateSetQueuePausedRequest = validator<SetQueuePausedRequest>(schema, "SetQueuePausedRequest");
 export const validateSwitchCloudSizeRequest = validator<SwitchCloudSizeRequest>(schema, "SwitchCloudSizeRequest");

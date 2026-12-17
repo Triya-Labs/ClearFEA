@@ -50,7 +50,7 @@ profile.use("*", requireAccountHolder);
 export const MAX_PICTURE_BYTES = 1000 * 1000;
 
 function profileView(row: ProfileRow, env: SessionEnv["Bindings"]): UserProfile {
-  const deletion = pendingDeletion(row.deletionRequestedAt);
+  const deletion = pendingDeletion(row.deletionRequestedAt, row.deletionRequestedBy);
   return {
     id: row.id,
     login: row.login,

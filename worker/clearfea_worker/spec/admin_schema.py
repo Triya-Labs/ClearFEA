@@ -32,45 +32,30 @@ class AllowedEmail(BaseModel):
 type SignInItem = Annotated[str, Field(min_length=1)]
 
 
-class AdminUser(BaseModel):
+class AdminUserDeletion(BaseModel):
+    """
+    Where an account's deletion stands, on the Users tab (M24.13, ADR-299). Until `deleteAfter` the user may cancel it, and an admin may cancel it when an admin asked for it; the first daily sweep after it begins the deletion (`deletedAt`), which nobody can take back.
+    """
+
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    id: str
-    name: str
-    email: str | None
+    requested_at: Annotated[str, Field(alias="requestedAt")]
     """
-    Null for a seeded local test user without one.
+    When it was asked for.
     """
-    created_at: Annotated[str, Field(alias="createdAt")]
-    last_sign_in: Annotated[str | None, Field(alias="lastSignIn")]
+    delete_after: Annotated[str, Field(alias="deleteAfter")]
     """
-    When their latest Google session started, or null.
+    When the grace period of 30 days ends: requestedAt and 30 days.
     """
-    machine_seconds_this_month: Annotated[int, Field(alias="machineSecondsThisMonth", ge=0)]
+    requested_by: Annotated[Literal["user", "admin"], Field(alias="requestedBy")]
     """
-    Seconds their jobs that finished this calendar month (UTC) held a slot, rounded up per job.
+    Who asked: the user, from their Profile page, or an admin, from this tab; the event log names which admin, with the reason.
     """
-    jobs_this_month: Annotated[int, Field(alias="jobsThisMonth", ge=0)]
+    deleted_at: Annotated[str | None, Field(alias="deletedAt")]
     """
-    Their jobs that finished this calendar month (UTC), whatever the outcome.
-    """
-    failed_jobs_this_month: Annotated[int, Field(alias="failedJobsThisMonth", ge=0)]
-    """
-    Of those, the ones that failed, whoever's fault.
-    """
-    allowed: bool
-    """
-    True when their address may sign in now: the address ADMIN_EMAIL names, or on the allowlist.
-    """
-    role: Literal["user", "admin"]
-    """
-    Their role (M19.9, SPEC 16.1 item 1, ADR-186): an admin reaches this dashboard. No route changes it; ADMIN_EMAIL makes the first admin at that address's sign-in while no user holds the role.
-    """
-    sign_in: Annotated[list[SignInItem], Field(alias="signIn")]
-    """
-    How they sign in (M19.13b, SPEC 16.2 Users, ADR-191): the sign-in library's provider of each account linked to them (google today), password for a seeded local test user, and token for the two accounts the server's own token signs in (the verification account and the system account). Empty for a user who has none of these. Sorted.
+    When the daily sweep began the deletion; null while it may still be cancelled.
     """
 
 
@@ -173,33 +158,6 @@ class SolverMachines(BaseModel):
     starts: list[MachineStart]
     """
     The latest starts, newest first, at most 10.
-    """
-
-
-class AdminResponse(BaseModel):
-    """
-    Answer to GET /api/admin and to adding or removing an address.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    admin_email: Annotated[str, Field(alias="adminEmail")]
-    """
-    The address the API's configuration names (ADMIN_EMAIL), lower case, or empty when none is set. It may always sign in, and it makes the first admin at its sign-in while no user holds the admin role (ADR-186); the role, not this address, decides who is an admin.
-    """
-    allowed: list[AllowedEmail]
-    users: list[AdminUser]
-    machines: Literal["cloud", "vps", "local"]
-    """
-    Where jobs run: cloud machines started on AWS (MACHINES=cloud), the always-on solver host (MACHINES=vps, M12.4, ADR-120) or the local worker, which simulates every size and ignores the cloud size list.
-    """
-    cloud_sizes: Annotated[list[CloudMachineSize], Field(alias="cloudSizes")]
-    solver_machines: Annotated[SolverMachines, Field(alias="solverMachines")]
-    solver_host: Annotated[SolverHost | None, Field(alias="solverHost")]
-    """
-    The solver host that checked in last; null when none ever has.
     """
 
 
@@ -459,7 +417,7 @@ class AdminAlert(BaseModel):
 
 type AdminReason = Annotated[str, Field(max_length=500, min_length=1, pattern="\\S")]
 """
-Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189), a grant of solver time (ADR-191) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
+Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189), a grant of solver time (ADR-191), allowlist changes and an account's deletion asked for or taken back (ADR-299); taken and not demanded for a settings change and the pause switch. When given it holds some text.
 """
 
 
@@ -517,6 +475,31 @@ class AdminStorageResponse(BaseModel):
     measured_at: Annotated[str, Field(alias="measuredAt")]
     complete: bool
     users: list[AdminStorageUser]
+
+
+class AdminAccountDeletionRequest(BaseModel):
+    """
+    Body of POST /api/admin/users/{id}/deletion (M24.13, SPEC 14.5, 16.1 item 2, ADR-299): an admin sets another user's account to be deleted in the user's place, for a person who asked the server's operator and cannot sign in to ask themselves. The same deletion as the user's own request: 30 days held to reading, which the user may cancel, then the daily sweep. `confirm` is the address the account signs in with (its login for a local test user), typed again, so that no stray request deletes an account; the reason is demanded (ADR-186 item 5). Answered with the AdminResponse.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    confirm: Annotated[str, Field(max_length=320, min_length=1)]
+    reason: AdminReason
+
+
+class AdminDeletionCancelRequest(BaseModel):
+    """
+    Body of DELETE /api/admin/users/{id}/deletion (M24.13, ADR-299): an admin takes back a deletion an admin asked for, before the sweep begins it, never one the user asked for themselves; the reason is demanded (ADR-186 item 5). Answered with the AdminResponse.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    reason: AdminReason
 
 
 class RemoveAllowedRequest(BaseModel):
@@ -766,6 +749,79 @@ class CostsResponse(BaseModel):
     by_type: Annotated[list[CostsJobType], Field(alias="byType")]
     """
     Job types with any job in the month, the most machine time first.
+    """
+
+
+class AdminUser(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    name: str
+    email: str | None
+    """
+    Null for a seeded local test user without one.
+    """
+    created_at: Annotated[str, Field(alias="createdAt")]
+    last_sign_in: Annotated[str | None, Field(alias="lastSignIn")]
+    """
+    When their latest Google session started, or null.
+    """
+    machine_seconds_this_month: Annotated[int, Field(alias="machineSecondsThisMonth", ge=0)]
+    """
+    Seconds their jobs that finished this calendar month (UTC) held a slot, rounded up per job.
+    """
+    jobs_this_month: Annotated[int, Field(alias="jobsThisMonth", ge=0)]
+    """
+    Their jobs that finished this calendar month (UTC), whatever the outcome.
+    """
+    failed_jobs_this_month: Annotated[int, Field(alias="failedJobsThisMonth", ge=0)]
+    """
+    Of those, the ones that failed, whoever's fault.
+    """
+    allowed: bool
+    """
+    True when their address may sign in now: the address ADMIN_EMAIL names, or on the allowlist.
+    """
+    role: Literal["user", "admin"]
+    """
+    Their role (M19.9, SPEC 16.1 item 1, ADR-186): an admin reaches this dashboard. No route changes it; ADMIN_EMAIL makes the first admin at that address's sign-in while no user holds the role.
+    """
+    sign_in: Annotated[list[SignInItem], Field(alias="signIn")]
+    """
+    How they sign in (M19.13b, SPEC 16.2 Users, ADR-191): the sign-in library's provider of each account linked to them (google today), password for a seeded local test user, and token for the two accounts the server's own token signs in (the verification account and the system account). Empty for a user who has none of these. Sorted.
+    """
+    deletion: AdminUserDeletion | None = None
+    """
+    Present only when the account's deletion was asked for (M24.4, ADR-278; M24.13, ADR-299), until the sweep has begun it and after.
+    """
+
+
+class AdminResponse(BaseModel):
+    """
+    Answer to GET /api/admin and to adding or removing an address.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    admin_email: Annotated[str, Field(alias="adminEmail")]
+    """
+    The address the API's configuration names (ADMIN_EMAIL), lower case, or empty when none is set. It may always sign in, and it makes the first admin at its sign-in while no user holds the admin role (ADR-186); the role, not this address, decides who is an admin.
+    """
+    allowed: list[AllowedEmail]
+    users: list[AdminUser]
+    machines: Literal["cloud", "vps", "local"]
+    """
+    Where jobs run: cloud machines started on AWS (MACHINES=cloud), the always-on solver host (MACHINES=vps, M12.4, ADR-120) or the local worker, which simulates every size and ignores the cloud size list.
+    """
+    cloud_sizes: Annotated[list[CloudMachineSize], Field(alias="cloudSizes")]
+    solver_machines: Annotated[SolverMachines, Field(alias="solverMachines")]
+    solver_host: Annotated[SolverHost | None, Field(alias="solverHost")]
+    """
+    The solver host that checked in last; null when none ever has.
     """
 
 
