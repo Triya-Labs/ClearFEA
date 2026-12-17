@@ -531,6 +531,15 @@ export function App() {
             setDefaultUnitSystem(profile.defaultUnitSystem);
             setFirstRun(profile.firstRunSeenAt === null ? "pending" : "seen");
           }}
+          onDeletionRead={(deletion) => {
+            const read = sessionDeletion(deletion);
+            setSession((now) =>
+              now.kind !== "signedIn" ||
+              (now.user.deletion?.deleteAfter === read?.deleteAfter && now.user.deletion?.requestedBy === read?.requestedBy)
+                ? now
+                : { ...now, user: { ...now.user, deletion: read } },
+            );
+          }}
         />
       )}
     </>

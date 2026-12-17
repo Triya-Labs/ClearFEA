@@ -5,8 +5,8 @@
 // files since M24.4, and the deletion of their account with its 30 days to cancel (M24.4, ADR-278).
 // Drawn over the page, as the Usage and admin pages are.
 
-import type { DefaultTitleBlock, InterfaceMode, ReportBranding, SignInSessionListResponse, UserProfile } from "@clearfea/spec";
-import { useCallback, useEffect, useId, useState } from "react";
+import type { AccountDeletion, DefaultTitleBlock, InterfaceMode, ReportBranding, SignInSessionListResponse, UserProfile } from "@clearfea/spec";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   cancelDeletion,
   DATA_ARCHIVE_PATH,
@@ -101,11 +101,18 @@ export function ProfilePage({
   onClose,
   onSignedOut,
   onChanged,
+  onDeletionRead,
 }: {
   onClose: () => void;
   onSignedOut: (notice?: string) => void;
   /** Called with the profile after a save, so the status bar shows the new name. */
   onChanged: (profile: UserProfile) => void;
+  /**
+   * Called with the account's deletion as the page reads it when it opens, so that the line under
+   * the title bar (M24.14) follows a deletion asked for or cancelled since the session was read: by
+   * an admin, or in another browser.
+   */
+  onDeletionRead?: (deletion: AccountDeletion | undefined) => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -116,6 +123,9 @@ export function ProfilePage({
   const [logoOutcome, setLogoOutcome] = useState<Outcome>(null);
   const [refreshed, setRefreshed] = useState(0);
   const unitsId = useId();
+  // A ref, so that a new callback from each render of the parent does not read the profile again.
+  const deletionRead = useRef(onDeletionRead);
+  deletionRead.current = onDeletionRead;
 
   const signedOutOn = useCallback(
     <T,>(result: ApiResult<T>): boolean => {
@@ -134,6 +144,7 @@ export function ProfilePage({
       if (branding.kind !== "ok") return setLoaded({ kind: "failed", problem: branding.problem });
       setLoaded({ kind: "ok", profile: profile.value, branding: branding.value });
       setDraft(draftOf(profile.value, branding.value));
+      deletionRead.current?.(profile.value.deletion);
     });
     return () => {
       current = false;

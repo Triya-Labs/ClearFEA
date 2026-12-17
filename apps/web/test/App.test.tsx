@@ -1712,5 +1712,28 @@ describe("profile page (M15.4)", () => {
       expect(await section.findByText(/^Your account will be deleted after 2027-01-15 10:00 UTC$/)).toBeTruthy();
       expect(notice()?.textContent).toMatch(/^Your account is set to be deleted after 2027-01-15 10:00 UTC, as you asked\. You can read your work but not change it\./);
     });
+
+    it("follows, when the Profile page opens, a deletion asked for or cancelled since the session was read", async () => {
+      const deletion = { requestedAt: "2026-12-16T10:00:00.000Z", deleteAfter: "2027-01-15T10:00:00.000Z", requestedBy: "admin" };
+      // Asked for by an admin after sign-in: the session says nothing, the profile says it.
+      serve({ ...profileRoutes, "GET /api/session": signedIn, "GET /api/profile": { status: 200, body: { profile: { ...google, deletion } } } });
+      const first = render(<App />);
+      fireEvent.click(await userMenuItem("Profile"));
+      await screen.findByRole("region", { name: "Delete your account" });
+      expect((await screen.findByRole("status", { name: "Account set to be deleted" })).textContent).toMatch(/^An admin of this server set your account/);
+      first.unmount();
+
+      // Cancelled in another browser: the session still says it, the profile does not.
+      serve({
+        ...profileRoutes,
+        "GET /api/session": { status: 200, body: { user: { ...alice, deletion: { deleteAfter: deletion.deleteAfter, requestedBy: "admin" } } } },
+        "GET /api/profile": { status: 200, body: { profile: google } },
+      });
+      render(<App />);
+      expect(await screen.findByRole("status", { name: "Account set to be deleted" })).toBeTruthy();
+      fireEvent.click(await userMenuItem("Profile"));
+      await screen.findByRole("region", { name: "Delete your account" });
+      await waitFor(() => expect(notice()).toBeNull());
+    });
   });
 });

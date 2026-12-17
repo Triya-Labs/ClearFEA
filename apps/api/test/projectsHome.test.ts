@@ -105,8 +105,11 @@ describe("the database", () => {
 
   beforeAll(async () => {
     await env.DB.batch(env.TEST_SEED.flatMap((file) => file.queries).map((sql) => env.DB.prepare(sql)));
-    alicesProject = (await userProject(env.DB, ALICE))?.id ?? "";
-    bobsProject = (await userProject(env.DB, BOB))?.id ?? "";
+    const alices = await userProject(env.DB, ALICE);
+    const bobs = await userProject(env.DB, BOB);
+    if (alices === null || bobs === null) throw new Error("A seeded user's project was not made.");
+    alicesProject = alices.id;
+    bobsProject = bobs.id;
     bobsFolder = crypto.randomUUID();
     await env.DB.prepare("INSERT INTO folders (id, owner_id, name) VALUES (?, ?, 'Pumps')").bind(bobsFolder, BOB).run();
     alicesGeometry = crypto.randomUUID();
