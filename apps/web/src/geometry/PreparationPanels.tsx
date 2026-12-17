@@ -20,7 +20,7 @@ import type { ApiResult } from "../api/request";
 import { useOwnSettings } from "../layout/SettingsPanel";
 import { utc } from "../setup/RunPanel";
 import { StepOutcome } from "./PrepareJob";
-import { typedLengths } from "./prepSteps";
+import { carriedAcrossScale, type CarriedSetup } from "./prepSteps";
 import {
   acceptChoices,
   type Choices,
@@ -306,8 +306,8 @@ export function MappingReportPanel({
   applied?: AppliedInReport | null;
   /**
    * The factor the new preparation's scale steps multiply the model by against the simulation's
-   * preparation (ADR-306), 1 for none: the report then names what the setup gives in lengths,
-   * which keeps its numbers (`typedLengths`).
+   * preparation (ADR-306), 1 for none: the report then lists the setup's places and sizes, which
+   * accepting scales with the model, and what it keeps as typed (`carriedAcrossScale`, ADR-311).
    */
   scale?: number;
 }) {
@@ -467,7 +467,15 @@ export function MappingReportPanel({
         {simulationName} is set up on {fromName}. {toName} is newer: this is where each of its references would go there. Nothing
         moves until you accept. The viewer shows {toName}; Show marks an item on it.
       </p>
-      {Math.abs(scale - 1) > 1e-9 && <ScaledSetup scale={scale} toName={toName} fromName={fromName} kept={typedLengths(spec)} />}
+      {Math.abs(scale - 1) > 1e-9 && (
+        <ScaledSetup
+          scale={scale}
+          toName={toName}
+          fromName={fromName}
+          carried={carriedAcrossScale(spec, scale)}
+          redetected={spec.bondDetection?.redetected === true}
+        />
+      )}
       {report === null ? (
         <p className="field-hint">{problem === undefined ? "Reading the report…" : ""}</p>
       ) : (
@@ -535,27 +543,66 @@ export function MappingReportPanel({
 }
 
 /**
- * The warning of a mapping report whose new preparation scales the model against the simulation's
- * (SPEC 3.3's warning that scaling can invalidate the setup; ADR-306 item 6): every reference
- * follows its faces, but what the setup gives in lengths keeps the numbers typed.
+ * What a mapping report whose new preparation scales the model against the simulation's does to the
+ * setup's values (SPEC 3.3's warning that scaling can invalidate the setup; M20.55, ADR-311): every
+ * reference follows its faces, the places and sizes on the model are scaled with it when the report
+ * is accepted, each listed as it was and as it becomes, and what cannot be scaled safely is kept as
+ * typed and named, for the check before a run.
  */
-function ScaledSetup({ scale, toName, fromName, kept }: { scale: number; toName: string; fromName: string; kept: string[] }) {
+function ScaledSetup({
+  scale,
+  toName,
+  fromName,
+  carried,
+  redetected,
+}: {
+  scale: number;
+  toName: string;
+  fromName: string;
+  carried: CarriedSetup;
+  redetected: boolean;
+}) {
   const factor = Number(scale.toPrecision(6));
+  const list = (lines: string[]) => (
+    <ul>
+      {lines.map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+  );
   return (
     <div className="scale-warning" role="note" aria-label="The model is scaled">
       <p>
-        {toName} scales the model by {factor} against {fromName}. Supports, loads and other assignments follow their faces, as listed below,
-        {kept.length === 0
-          ? " and nothing this setup gives is typed in lengths."
-          : " but what this setup gives in lengths keeps the numbers you typed. Check each before you run:"}
+        {toName} scales the model by {factor} against {fromName}. Supports, loads and other assignments follow their faces, as listed
+        below.
+        {carried.places.length + carried.sizes.length === 0 ? " This setup gives no place or size on the model in lengths." : " Accepting scales what this setup gives on the model with it:"}
       </p>
-      {kept.length > 0 && (
-        <ul>
-          {kept.map((what) => (
-            <li key={what}>{what}</li>
-          ))}
-        </ul>
+      {carried.places.length > 0 && (
+        <section aria-label="Places scaled">
+          <p>Places on the model:</p>
+          {list(carried.places)}
+        </section>
       )}
+      {carried.sizes.length > 0 && (
+        <section aria-label="Sizes scaled">
+          <p>Element sizes, so that the mesh follows the model:</p>
+          {list(carried.sizes)}
+        </section>
+      )}
+      {carried.kept.length > 0 && (
+        <section aria-label="Kept as typed">
+          <p>
+            Kept as you typed them, since scaling cannot tell a motion or a formula's physics from a place on the model. Check each: until
+            you change it or keep it as typed, a run asks you to confirm it.
+          </p>
+          {list(carried.kept)}
+        </section>
+      )}
+      <p>
+        Pressures, forces, moments, loads per length, accelerations, temperatures and materials keep their values: they do not depend on
+        the model's size.
+        {redetected ? ` The bonds you found with Re-detect become ${toName}'s own candidates: use Re-detect again for another tolerance.` : ""}
+      </p>
     </div>
   );
 }

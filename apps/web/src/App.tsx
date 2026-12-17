@@ -21,6 +21,7 @@ import {
   DEFAULT_SOLVER,
   DEFAULT_STOP_MULTIPLIER,
   elementLimitProblem,
+  keepAsTyped,
   meshCounts,
   gateRows,
   meshGateProblem,
@@ -2211,6 +2212,7 @@ function Workbench({
           warnings={runLines()}
           warningsAcknowledged={checksAcknowledged()}
           onAcknowledgeWarnings={(yes) => setAcknowledgedChecks(yes ? acknowledgementKey(preRunChecks()) : null)}
+          onKeepWarning={readOnly ? undefined : (key) => change(keepAsTyped(spec, key))}
           onOpen={select}
           estimate={estimate}
           beforeGenerate={settingsEstimate(namedMeshOf(spec, chosenMeshId(spec)))}
