@@ -52,6 +52,9 @@ RULES = [
     f"{TIME_ALLOWANCE_S:.0f} s",
     "a corpus part that finished inside the light lane and no longer does",
     f"a pilot figure (engine alone) more than {FIGURE_ALLOWANCE} models below its baseline",
+    "a pilot model whose deck from ClearFEA's generator CalculiX solved and no longer does, or "
+    "that ends otherwise for another cause (a deck that reaches CalculiX's time limit on one side "
+    "only is listed, not held: the runner's clock)",
     "a row that is not in the baseline, or a baseline row a full run no longer has",
     "a row better than its baseline, until the baseline is written again from a run that shows it",
 ]
@@ -62,8 +65,8 @@ def stage_record(stage: corpus.Stage | None) -> str | None:
 
 
 def record(row: corpus.Row) -> dict[str, Any]:
-    """What the baseline keeps of a row."""
-    return {
+    """What the baseline keeps of a row; a pilot row also its deck's solve (M20.12)."""
+    kept = {
         "part": row.part,
         "import": row.imported.outcome,
         "bodies": row.bodies,
@@ -75,6 +78,15 @@ def record(row: corpus.Row) -> dict[str, Any]:
         "verdict": row.verdict or None,
         "seconds": row.seconds,
     }
+    if row.solved is not None:
+        kept["solve"] = row.solved.outcome
+    return kept
+
+
+def at_the_clock(was: str | None, now: str | None) -> bool:
+    """A solve that changed between ending and CalculiX's time limit: the runner's speed, listed
+    and not held, as the families hold their parts at a time limit (ADR-263)."""
+    return was != now and "time limit" in (was, now) and {was, now} <= {"ok", "time limit"}
 
 
 def light_cell(full: corpus.Row, light: corpus.Row | None) -> str:
@@ -111,6 +123,14 @@ def compare_row(key: str, now: dict[str, Any], was: dict[str, Any] | None) -> tu
             better.append(f"{key}: {stage} ok, was {a}")
         else:
             worse.append(f"{key}: {stage} {b}, was {a}")
+    a, b = was.get("solve"), now.get("solve")
+    if a is not None and b is not None and a != b and not at_the_clock(a, b):
+        if a == "ok":
+            worse.append(f"{key}: deck {b}, was solved")
+        elif b == "ok":
+            better.append(f"{key}: deck solved, was {a}")
+        else:
+            worse.append(f"{key}: deck {b}, was {a}")
     if now.get("import") == "ok" and was.get("import") == "ok":
         counts = [(n, was.get(n), now.get(n)) for n in ("bodies", "faces", "edges")]
         changed = [f"{n} {b} (was {a})" for n, a, b in counts if a != b]
@@ -152,6 +172,18 @@ def compare_section(
         gone = [key for key in section if key not in records]
         worse += [f"{key}: in the baseline, not in this run" for key in gone]
     return worse, better
+
+
+def solve_notes(records: dict[str, dict[str, Any]], section: dict[str, Any] | None) -> list[str]:
+    """The pilot rows whose deck's solve changed only at CalculiX's time limit (listed)."""
+    notes = []
+    for key, now in records.items():
+        was = (section or {}).get(key) or {}
+        if at_the_clock(was.get("solve"), now.get("solve")):
+            notes.append(
+                f"{key}: deck {now.get('solve')} this run, {was.get('solve')} in the baseline"
+            )
+    return notes
 
 
 def compare_figure(now: dict[str, Any], was: dict[str, Any] | None) -> tuple[list, list, list]:
@@ -266,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
             written[name] = records
             whole = not document.get("narrowed")
             w, b = compare_section(records, baseline.get(name), whole)
-            n = []
+            n = solve_notes(records, baseline.get(name))
             title = "Engine corpus" if name == "corpus" else "Pilot models"
             sections.append(
                 (
@@ -310,7 +342,10 @@ def main(argv: list[str] | None = None) -> int:
         listed = "\n".join(f"- {x}" for x in better)
         findings.append(("Better than the baseline (write it again to record)", listed))
     if notes:
-        findings.append(("Notes (the engine alone, not held)", "\n".join(f"- {x}" for x in notes)))
+        listed = "\n".join(f"- {x}" for x in notes)
+        findings.append(
+            ("Notes (the engine alone, and solves at the time limit: not held)", listed)
+        )
     if worse:
         verdict = f"{len(worse)} rows worse than the baseline"
     elif better:

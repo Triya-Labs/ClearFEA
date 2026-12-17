@@ -108,7 +108,10 @@ class Case:
     step: Path | None = None
     #: A preparation applied after the import (M20.6b): ``shareTopology``, groups of the import's
     #: body tags; ``sharedFaces``, the faces of two bodies the preparation must hold; ``equations``,
-    #: the *EQUATION lines the run's deck must hold. None for a case meshed as imported.
+    #: the *EQUATION lines the run's deck must hold. Or (M20.12) ``split``, bodies split by planes
+    #: in turn, each step a body named by a point ``inside`` its bounding box, the plane's
+    #: ``point`` (both in metres here) and ``normal``, both sides kept; ``bodies``, how many the
+    #: preparation must hold. None for a case meshed as imported.
     preparation: dict[str, Any] | None = None
     #: The meshes of the case's convergence table (M21.13), coarsest first: each a global size
     #: and, by id, the sizes of the spec's local sizes and regions it changes. Empty for a case
@@ -328,7 +331,9 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
         for name, box in raw.get("edges", {}).items()
     }
     preparation = raw.get("preparation")
-    if preparation is not None:
+    if isinstance(preparation, dict) and "split" in preparation:
+        preparation = _split_preparation(preparation, unit, folder)
+    elif preparation is not None:
         groups = preparation.get("shareTopology")
         if (
             not isinstance(groups, list)
@@ -359,6 +364,48 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
         preparation=preparation,
         convergence=_convergence(raw.get("convergence", []), local_ids, region_ids, folder),
     )
+
+
+def _split_preparation(raw: dict[str, Any], unit: str, folder: Path) -> dict[str, Any]:
+    """A preparation of split steps (M20.12): its points in metres, checked."""
+    steps = raw.get("split")
+
+    def vector(value: Any) -> bool:
+        return (
+            isinstance(value, list)
+            and len(value) == 3
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
+        )
+
+    if (
+        not isinstance(steps, list)
+        or not steps
+        or not all(
+            isinstance(step, dict)
+            and set(step) == {"inside", "point", "normal"}
+            and all(vector(step[k]) for k in step)
+            and any(step["normal"])
+            for step in steps
+        )
+        or not isinstance(raw.get("bodies"), int)
+        or set(raw) != {"split", "bodies"}
+    ):
+        raise CaseError(
+            f"{folder.name}: a split preparation gives split (steps of inside, point and normal, "
+            "each three numbers, the points in the geometry's unit) and bodies (a whole number), "
+            "and nothing else."
+        )
+    return {
+        "split": [
+            {
+                "inside": [to_si(v, unit, "length") for v in step["inside"]],
+                "point": [to_si(v, unit, "length") for v in step["point"]],
+                "normal": [float(v) for v in step["normal"]],
+            }
+            for step in steps
+        ],
+        "bodies": raw["bodies"],
+    }
 
 
 def _convergence(
@@ -419,6 +466,45 @@ def share_recipe(case: Case, topology: dict[str, Any]) -> dict[str, Any]:
 
     groups = [[target(t) for t in group] for group in case.preparation["shareTopology"]]
     return {"version": 1, "steps": [{"id": "share", "kind": "share_topology", "groups": groups}]}
+
+
+def split_step(case: Case, n: int, topology: dict[str, Any]) -> dict[str, Any]:
+    """Step ``n`` of a case's split preparation (M20.12) as a prep recipe step, on ``topology``,
+    the preparation it is applied to: the body whose bounding box (its faces') holds the step's
+    point ``inside``, named by its fingerprint with its tag as a hint (SPEC 3.8 rule 3), split by
+    the step's plane, both sides kept."""
+    assert case.preparation is not None
+    given = case.preparation["split"][n]
+    slack = to_si(FACE_MATCH, case.unit, "length")
+    boxes = {face["tag"]: face["bbox"] for face in topology["faces"]}
+    found = []
+    for body in topology["bodies"]:
+        held = [boxes[t] for t in body["faces"]]
+        lo = [min(b[i] for b in held) for i in range(3)]
+        hi = [max(b[3 + i] for b in held) for i in range(3)]
+        if all(lo[i] - slack <= given["inside"][i] <= hi[i] + slack for i in range(3)):
+            found.append(body)
+    if len(found) != 1 or not found[0].get("fingerprint"):
+        raise CaseError(
+            f"{case.id}: split step {n + 1}'s point should lie inside one body's box, found "
+            f"bodies {[b['tag'] for b in found]}."
+        )
+    fingerprint = found[0]["fingerprint"]
+    return {
+        "id": f"split-{n + 1}",
+        "kind": "split",
+        "body": {
+            "tag": found[0]["tag"],
+            "fingerprint": {
+                "centre": fingerprint["centre"],
+                "size": fingerprint["size"],
+                "type": "solid",
+            },
+        },
+        "point": given["point"],
+        "normal": given["normal"],
+        "keep": "both",
+    }
 
 
 def name_faces(case: Case, topology: dict[str, Any]) -> dict[str, int]:
@@ -524,6 +610,22 @@ def build_spec(
             if isinstance(item.get(end), str):
                 item[end] = _tags(case, item, [item[end]], tags)[0]
     spec["mesh"]["size"] = dict(case.mesh[tier])
+    return spec
+
+
+def first_setup(
+    case: Case, topology: dict[str, Any], geometry_id: str, tier: str
+) -> dict[str, Any]:
+    """The setup a case with a split preparation (M20.12) starts from on its import, as a user
+    starts one: every body of the import in the spec's first material, nothing held or loaded,
+    the tier's global size. Its faces and bodies are named on the split preparation once the
+    simulation is moved onto it (build_spec)."""
+    spec = copy.deepcopy(case.spec)
+    material = spec["bodies"][0]["material"]
+    spec["geometryId"] = geometry_id
+    spec["bodies"] = [{"tag": b["tag"], "material": material} for b in topology["bodies"]]
+    spec["supports"], spec["loads"] = [], []
+    spec["mesh"] = {"size": dict(case.mesh[tier])}
     return spec
 
 

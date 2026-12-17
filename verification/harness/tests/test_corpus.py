@@ -318,3 +318,91 @@ def test_a_better_row_fails_until_the_baseline_is_written_again(tmp_path):
     assert baseline.main([str(full), "--baseline", str(file)]) == 1
     assert baseline.main([str(full), "--baseline", str(file), "--write"]) == 0
     assert baseline.main([str(full), "--baseline", str(file)]) == 0
+
+
+# ---- the pilot share through ClearFEA's deck generator (M20.12) ----------------------------------
+
+
+def check_topology(**changes):
+    topology = {
+        "bodies": [{"tag": 1}, {"tag": 2}],
+        "faces": [
+            {"tag": 1, "bbox": [0, 0, 0.0, 1, 1, 0.0]},  # the floor, wholly in the band
+            {"tag": 2, "bbox": [0, 0, 0.0, 1, 0, 1.0]},  # a wall, reaching into it
+            {"tag": 3, "bbox": [0, 0, 1.0, 1, 1, 1.0]},
+        ],
+        "bonds": [{"faces": [5, 3], "bodies": [1, 2]}],
+        "bondTolerance": 1e-4,
+    }
+    return topology | changes
+
+
+def test_the_check_holds_the_lowest_faces_weighs_the_model_and_ties_its_bonds():
+    from clearfea_worker.spec.simulation_schema import SimulationSpec
+
+    spec = corpus.check_setup(check_topology())
+    SimulationSpec.model_validate(spec)
+    assert spec["supports"][0]["faces"] == [1]
+    assert [b["tag"] for b in spec["bodies"]] == [1, 2]
+    assert spec["loads"][0]["type"] == "gravity" and spec["loads"][0]["z"]["value"] == -1
+    assert spec["bonds"] == [{"faces": [3, 5], "status": "detected"}]
+    assert spec["bondDetection"]["tolerance"] == {"value": 1e-4, "unit": "m"}
+    assert spec["solver"] == corpus.SOLVER
+    # Where no face lies wholly in the lowest 2 %, every face reaching into it is held.
+    curved = check_topology(
+        faces=[{"tag": 7, "bbox": [0, 0, 0, 1, 1, 0.5]}, {"tag": 8, "bbox": [0, 0, 0.4, 1, 1, 1]}]
+    )
+    assert corpus.check_setup(curved)["supports"][0]["faces"] == [7]
+    single = corpus.check_setup(check_topology(bonds=[]))
+    assert "bonds" not in single and "bondDetection" not in single
+
+
+def test_calculix_s_answer_is_read_for_errors_and_its_displacements(tmp_path):
+    assert corpus.ccx_answer(tmp_path, "*ERROR in e_c3d: nonpositive jacobian", 0, 1.0).startswith(
+        "*ERROR in e_c3d"
+    )
+    assert corpus.ccx_answer(tmp_path, "", 0, 1.0) == "no displacements in the results file"
+    assert corpus.ccx_answer(tmp_path, "", -9, 1.0).startswith("exit code -9")
+
+
+def pilot_row(solved, **changes):
+    return adapter_row(set="pilot", part="m", file="m.step", solved=solved, **changes)
+
+
+def test_a_pilot_row_keeps_its_solve_and_the_table_counts_the_share():
+    rows = [
+        pilot_row(corpus.Stage("ok", "45,000 nodes, SPOOLES", seconds=20.0)),
+        pilot_row(corpus.Stage("refused: over the node cap", "500,000 nodes", seconds=1.0)),
+    ]
+    text = corpus.table(rows)
+    assert "| Deck solved | Time s |" in text.splitlines()[0]
+    assert "| ok | 26.5 |" in text
+    assert "| refused: over the node cap (500,000 nodes) |" in text
+    assert "1 solved by CalculiX from ClearFEA's deck generator" in corpus.totals(rows)
+    assert baseline.record(rows[0])["solve"] == "ok"
+    assert "solve" not in baseline.record(adapter_row())
+    again = corpus.row_from(json.loads(json.dumps(corpus.asdict(rows[0]))))
+    assert again == rows[0]
+
+
+def test_a_pilot_solve_is_held_and_its_time_limit_only_listed():
+    def findings(now, was):
+        return worse_better(pilot_row(corpus.Stage(now)), pilot_row(corpus.Stage(was)))
+
+    assert findings("ok", "ok") == ([], [])
+    assert findings("fault: calculix", "ok") == (["k: deck fault: calculix, was solved"], [])
+    assert findings("ok", "refused: setup_invalid") == (
+        [],
+        ["k: deck solved, was refused: setup_invalid"],
+    )
+    assert findings("fault: calculix", "refused: setup_invalid")[0] == [
+        "k: deck fault: calculix, was refused: setup_invalid"
+    ]
+    assert findings("time limit", "ok") == ([], [])
+    records = {"k": baseline.record(pilot_row(corpus.Stage("time limit")))}
+    section = {"k": baseline.record(pilot_row(corpus.Stage("ok")))}
+    assert baseline.solve_notes(records, section) == [
+        "k: deck time limit this run, ok in the baseline"
+    ]
+    # A baseline written before the stage holds nothing of it.
+    assert worse_better(pilot_row(corpus.Stage("ok")), adapter_row()) == ([], [])
