@@ -1293,7 +1293,7 @@ The workbench has no public library. Publishing a user's project as a public, co
 
 ### 14.5 Data export and deletion
 
-Self-service export of everything a user owns (as built for records, M15.4: a JSON download; extended at launch to include the files: STEP, recipes, setup JSON, decks, viewer results, reports) and self-service account deletion with a 30-day grace period, after which private projects and files are purged. This satisfies access, portability and erasure requests within about a month ([GDPR.eu checklist](https://gdpr.eu/checklist/)).
+Self-service export of everything a user owns (as built for records, M15.4: a JSON download; extended at launch to include the files: STEP, recipes, setup JSON, decks, viewer results, reports) and self-service account deletion with a 30-day grace period, after which private projects and files are purged. An admin may ask for the same deletion in the place of a user who cannot sign in, with a reason that is logged; the user can still cancel it until the period ends (ADR-299). This satisfies access, portability and erasure requests within about a month ([GDPR.eu checklist](https://gdpr.eu/checklist/)).
 
 ### 14.6 Teams (Phase 1, platform block)
 
@@ -1399,7 +1399,7 @@ The prototype has a working dashboard (M13: Overview, Jobs and runs, Users, Even
 ### 16.1 Changes for launch
 
 1. **A role, not an environment variable.** A `role` on the user record (user, admin) replaces the `ADMIN_EMAIL` check; `ADMIN_EMAIL` remains only to make the first admin.
-2. **Everything is logged, with a reason where it affects a user.** Cancel, re-queue, reclassify, grant, allowlist changes and settings changes each write an audit event with who, when, what and the stated reason.
+2. **Everything is logged, with a reason where it affects a user.** Cancel, re-queue, reclassify, grant, allowlist changes, an account's deletion asked for or cancelled, and settings changes each write an audit event with who, when, what and the stated reason.
 3. **Numbers only.** The dashboard shows sizes, counts, timings, logs, errors and usage. It has no control that opens a project's geometry, setup or results (18.2).
 4. **Solver-time wording.** The Costs tab and every table follow the vocabulary rule; hosting costs entered by the admin stay as a private note for that server.
 
@@ -1409,7 +1409,7 @@ The prototype has a working dashboard (M13: Overview, Jobs and runs, Users, Even
 |---|---|
 | Overview | Alerts (no host, host silent, disk low, repeated platform failures, out of memory, queue paused), running and waiting jobs per lane, active users today, the pause switch |
 | Jobs and runs | Every job with user, state, lane, slot, host, tries, time, memory, log. Actions: cancel, re-queue, reclassify a failure with a reason |
-| Users | Sign-in provider, first and last sign-in, solver time used, runs and failure rate, storage. Actions: allowlist, grant time |
+| Users | Sign-in provider, first and last sign-in, solver time used, runs and failure rate, storage, where an account's deletion stands. Actions: allowlist, grant time, ask for an account's deletion in its user's place and cancel one an admin asked for (14.5, ADR-299) |
 | Events | The audit and event log with kind, level, user and time filters |
 | Settings | Every row of `settings` in its unit, each change an audited action |
 | Costs | The month's fixed costs as entered by the admin, solver hours, runs |
