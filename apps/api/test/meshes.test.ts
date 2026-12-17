@@ -388,7 +388,7 @@ describe("a finished mesh job", () => {
     });
     const view = await call("GET", `/api/jobs/${job.id}`, { cookie: alice });
     expect(await view.json()).toMatchObject({ job: { id: job.id, status: "failed", failureEvidence: evidence } });
-    const { id: projectId } = await userProject(env.DB, aliceId);
+    const projectId = (await userProject(env.DB, aliceId))?.id;
     const listed = (await (await call("GET", `/api/projects/${projectId}/jobs`, { cookie: alice })).json()) as {
       jobs: { id: string; meshId?: string; failureEvidence?: unknown }[];
     };
