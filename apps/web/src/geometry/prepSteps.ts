@@ -24,6 +24,7 @@ import {
   type PrepRecipe,
   type PrepStep,
   type RecipeTarget,
+  keptText,
   recipeScale,
   type SimulationSpec,
   type SmallFeature,
@@ -775,25 +776,6 @@ export function lengthText(value: TypedLength): string {
     return `(${parts.map((q) => reportNumber(q?.value ?? 0)).join(", ")}) ${only}`;
   }
   return `(${parts.map((q) => (q === null ? "not entered" : `${reportNumber(q.value)} ${q.unit}`)).join(", ")})`;
-}
-
-/**
- * A value kept across a scale in words, so the user can check it without opening it: a
- * displacement's components ("x 0.1 mm, y free"; one not entered is left out) or a formula with the
- * unit its x, y and z are in.
- */
-export function keptText(value: Record<string, unknown>): string {
-  if (typeof value.expression === "string") return `${value.expression}, with x, y and z in ${String(value.lengthUnit)}`;
-  const parts: string[] = [];
-  for (const axis of ["x", "y", "z"] as const) {
-    const c = value[axis];
-    if (c === "free") parts.push(`${axis} free`);
-    else if (c !== null && typeof c === "object" && "value" in c) {
-      const q = c as { value: number; unit: string };
-      parts.push(`${axis} ${reportNumber(q.value)} ${q.unit}`);
-    }
-  }
-  return parts.join(", ");
 }
 
 /** What accepting a report across a scale does to the setup's values, each a line of the report. */

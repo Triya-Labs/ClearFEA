@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
 import {
   checkSimulationSpec,
   keptAcrossScale,
+  keptText,
   recipeScale,
   runSpec,
   type SimulationSpec,
   scaledNumber,
+  scaledSetupChecks,
   scaleSetup,
   validateSimulationSpec,
 } from "../src";
@@ -282,3 +284,52 @@ describe("a setup carried across a scale", () => {
     expect(runSpec(spec).scaledSetup).toBeUndefined();
   });
 });
+
+describe("the Warnings before a run on what a scale kept (ADR-311 item 6)", () => {
+  it("names each kept value with its value and the factor, as long as it is the value carried", () => {
+    const { spec } = scaleSetup(setup(), 25.4);
+    expect(scaledSetupChecks(spec)).toEqual([
+      {
+        item: "moved",
+        id: "scaled:support:moved:displacement:25.4",
+        severity: "warning",
+        message:
+          "Pulled: its displacement (x 0.2 mm, y free, z 0 mm) was typed before the model was scaled by 25.4, and is kept as typed. Check that it is right for the scaled model, or type it again.",
+      },
+      {
+        item: "depth",
+        id: "scaled:load:depth:formula:25.4",
+        severity: "warning",
+        message:
+          "Depth: its formula in x, y and z (9810 * (0.08 - z), with x, y and z in m) was typed before the model was scaled by 25.4, and is kept as typed. Check that it is right for the scaled model, or type it again.",
+      },
+    ]);
+    // Typed again: no Warning for it. Scaled again: a new id, so an acknowledgement of the first scale does not stand.
+    const retyped = { ...spec, supports: spec.supports.map((s) => (s.id === "moved" ? { ...s, x: mm(5) } : s)) } as SimulationSpec;
+    expect(scaledSetupChecks(retyped).map((c) => c.id)).toEqual(["scaled:load:depth:formula:25.4"]);
+    expect(scaledSetupChecks(scaleSetup(retyped, 2).spec).map((c) => c.id)).toEqual([
+      "scaled:support:moved:displacement:2",
+      "scaled:load:depth:formula:50.8",
+    ]);
+    // Scaled back to the size it was typed on: nothing to ask.
+    expect(scaledSetupChecks(scaleSetup(spec, 1 / 25.4).spec)).toEqual([]);
+    expect(scaledSetupChecks(setup())).toEqual([]);
+  });
+
+  it("puts the temperatures by formula under the analysis", () => {
+    const thermal = {
+      ...setup(),
+      analysis: "thermal_stress",
+      temperatureField: { type: "formula", formula: { expression: "20 + 0.5 * x", lengthUnit: "mm", unit: "°C" } },
+    } as SimulationSpec;
+    const check = scaledSetupChecks(scaleSetup(thermal, 2).spec).find((c) => c.id.startsWith("scaled:temperatureField"));
+    expect(check?.item).toBe("analysis");
+    expect(check?.message).toMatch(/^The temperatures by formula: its formula in x, y and z \(20 \+ 0\.5 \* x, with x, y and z in mm\)/);
+  });
+
+  it("says a value in words", () => {
+    expect(keptText({ x: mm(0.1), y: "free", z: null })).toBe("x 0.1 mm, y free");
+    expect(keptText({ expression: "2 * x", lengthUnit: "in", unit: "psi" })).toBe("2 * x, with x, y and z in in");
+  });
+});
+

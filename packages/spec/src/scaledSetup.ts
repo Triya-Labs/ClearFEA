@@ -203,6 +203,56 @@ export function keptAcrossScale(spec: SimulationSpec): KeptValue[] {
   });
 }
 
+/** A number as the report and the checks before a run show it: six significant figures. */
+const shown = (value: number) => String(Number(value.toPrecision(6)));
+
+/**
+ * A value kept across a scale in words, so that it can be checked without opening it: a
+ * displacement's components ("x 0.1 mm, y free, z free"; one not entered is left out), or a formula
+ * with the unit its x, y and z are in.
+ */
+export function keptText(value: Record<string, unknown>): string {
+  if (typeof value.expression === "string") return `${value.expression}, with x, y and z in ${String(value.lengthUnit)}`;
+  const parts: string[] = [];
+  for (const axis of ["x", "y", "z"] as const) {
+    const c = value[axis];
+    if (c === "free") parts.push(`${axis} free`);
+    else if (c !== null && typeof c === "object" && "value" in c && "unit" in c) {
+      const q = c as Quantity;
+      parts.push(`${axis} ${shown(q.value)} ${q.unit}`);
+    }
+  }
+  return parts.join(", ");
+}
+
+/** The words of the Warning before a run on a value kept across a scale (ADR-311 item 6). */
+export function keptWarning(kept: KeptValue): string {
+  return (
+    `${kept.name}: ${kept.what} (${keptText(kept.value)}) was typed before the model was scaled by ${shown(kept.factor)}, ` +
+    "and is kept as typed. Check that it is right for the scaled model, or type it again."
+  );
+}
+
+/** The tree item a kept value is about: its support or load, or the analysis for the temperatures by formula. */
+function itemOf(key: string): string {
+  const [kind, id] = key.split(":");
+  return (kind === "support" || kind === "load") && id !== undefined ? id : "analysis";
+}
+
+/**
+ * The Warnings before a run on the values still as they were carried across a scale (ADR-311 item
+ * 6): each names its value and the factor, so a value scaled again is asked about again, and a run
+ * acknowledges them as it acknowledges every Warning.
+ */
+export function scaledSetupChecks(spec: SimulationSpec): { item: string; id: string; severity: "warning"; message: string }[] {
+  return keptAcrossScale(spec).map((kept) => ({
+    item: itemOf(kept.key),
+    id: `scaled:${kept.key}:${shown(kept.factor)}`,
+    severity: "warning" as const,
+    message: keptWarning(kept),
+  }));
+}
+
 /**
  * The setup carried across a scale of `factor` (the new preparation's scale over the old one's):
  * its places and sizes scaled, what cannot be scaled kept and recorded, and both listed. A factor
