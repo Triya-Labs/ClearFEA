@@ -1191,6 +1191,28 @@
         "fingerprints": {
           "description": "The fingerprint of every body, face and edge the setup names, beside its tag (SPEC 3.4 rule 1; M20.3d, ADR-228), taken from the topology of the simulation's preparation whenever the setup is saved. Absent in specs saved before M20.3d: such a setup's references get their fingerprints from its preparation's topology when they are read, and it opens unchanged. Tags stay the references within a preparation; the fingerprints are what a reference is when the model changes.",
           "$ref": "#/$defs/SpecFingerprints"
+        },
+        "scaledSetup": {
+          "description": "The values the setup kept as typed when it was carried onto a preparation that scales the model (M20.55, ADR-311). Accepting a mapping report across a scale scales the setup's places and sizes on the model with it and keeps these: a prescribed displacement's components, and a formula in x, y and z (key support:<id>:displacement, load:<id>:formula or temperatureField:formula), each with the factor the model has been scaled by since it was typed and its value as it was carried. A run is asked for an acknowledgement while one is still exactly that value; one changed since, or gone, no longer counts. Absent when nothing was kept. A run's frozen spec leaves it out.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kept"],
+          "properties": {
+            "kept": {
+              "type": "array",
+              "maxItems": 1000,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["key", "factor", "value"],
+                "properties": {
+                  "key": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "factor": { "description": "Every length of the model is this many times what it was when the value was typed.", "type": "number", "exclusiveMinimum": 0 },
+                  "value": { "description": "The value as it was carried: the support's x, y and z components, or the formula.", "type": "object" }
+                }
+              }
+            }
+          }
         }
       }
     },

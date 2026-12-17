@@ -17,6 +17,7 @@
 import type { AxisPoint, IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec } from "./generated/simulation";
 import { MAX_MODES } from "./estimator";
 import type { HeldCheck } from "./heldMotions";
+import { scaledSetupChecks } from "./scaledSetup";
 import { bodyLabels, hasBodyLoad, isModal, loadsTaken, propertyTable, solvedSetup, solvesStress, solvesTemperature, staticTemperatures, supportKinds, temperaturesByFormula, usesTable } from "./simulation";
 import { unitsTable } from "./units";
 
@@ -629,7 +630,8 @@ export function millimetres(metres: number): string {
 
 /**
  * Every Warning and note before a run of the setup, in the order the Solver panel lists them: the
- * supports' (heldCheck's warnings and info), the sanity ranges, then the mesh's (only for the mesh
+ * supports' (heldCheck's warnings and info), the sanity ranges, the values a scale of the model
+ * kept as typed (M20.55, ADR-311 item 6: `scaledSetupChecks`), then the mesh's (only for the mesh
  * the run would use; null leaves them out): bodies meshed without proximity capture, line loads on
  * hexahedra with reduced integration, bodies that cross each other. Ids name what is warned about,
  * and the mesh's carry its id, so an acknowledgement is of this mesh.
@@ -659,6 +661,7 @@ export function runChecks({
     if (m.severity !== "error") out.push(setupCheck({ item: m.item, id: m.id, severity: m.severity, message: m.message }));
   }
   out.push(...sanityChecks(spec, topology).map(setupCheck));
+  out.push(...scaledSetupChecks(spec).map(setupCheck));
   if (mesh !== null) {
     const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map(label));
     if (thin !== null) out.push({ item: "mesh", id: `${mesh.id}:proximity`, severity: "warning", message: thin });

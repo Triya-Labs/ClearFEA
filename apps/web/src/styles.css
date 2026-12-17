@@ -869,6 +869,12 @@ input[type="range"] {
   padding-left: 18px;
 }
 
+/* The mapping report's note on a scale (M20.55): its lists set apart from each other. */
+.scale-warning > section,
+.scale-warning > section + p {
+  margin-top: 6px;
+}
+
 /* A face set to follow in two bonds (SPEC 7.1 UX item 3, M20.27): the Error that stops the run. */
 .bond-failed .bond-mark {
   color: var(--error);

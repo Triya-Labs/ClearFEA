@@ -11,6 +11,7 @@ import {
   type Topology,
   type WorkerSoftware,
   type ClaimResponse,
+  keepAsTyped,
   validateClaimResponse,
   validateRunResponse,
   validateSimulationResponse,
@@ -302,6 +303,64 @@ describe("a Warning before a run (M21.8, ADR-310)", () => {
     expect(second.warning).not.toBe(first.warning);
     expect((await startRun(second.id, { acknowledgeWarnings: [first.warning] })).status).toBe(409);
     expect((await startRun(second.id, { acknowledgeWarnings: [second.warning] })).status).toBe(201);
+  });
+});
+
+describe("a value a scale of the model kept as typed (M20.55, ADR-311 item 6)", () => {
+  const PULLED = { x: { value: 0.1, unit: "mm" }, y: "free", z: "free" } as const;
+  const keptDisplacement = (spec: SimulationSpec) => {
+    spec.supports.push({ id: "pulled", type: "displacement", name: "Pulled", faces: [2], ...PULLED } as SimulationSpec["supports"][number]);
+    spec.scaledSetup = { kept: [{ key: "support:pulled:displacement", factor: 25.4, value: { ...PULLED } }] };
+  };
+  const WORDS =
+    "Pulled: its displacement (x 0.1 mm, y free, z free) was typed before the model was scaled by 25.4, and is kept as typed. " +
+    "Check that it is right for the scaled model: change it if it is not, or keep it as typed if it is.";
+  const ID = `scaled:support:pulled:displacement:25.4@${wordsFingerprint(WORDS)}`;
+
+  it("holds every run until it is acknowledged, while the value is the one carried", async () => {
+    const id = await meshed(keptDisplacement);
+    const held = await startRun(id);
+    expect(held.status).toBe(409);
+    const { warnings } = (await held.json()) as { warnings: { id: string; message: string }[] };
+    expect(warnings).toEqual([{ id: ID, message: WORDS }]);
+    const started = await startRun(id, { acknowledgeWarnings: [ID] });
+    expect(started.status, await started.clone().text()).toBe(201);
+    expect((await runOf(started)).acknowledgedWarnings).toEqual([WORDS]);
+    // The next run asks again: an acknowledgement is a run's.
+    await env.DB.prepare("UPDATE runs SET status = 'succeeded'").run();
+    expect((await startRun(id)).status).toBe(409);
+  });
+
+  it("asks nothing once the value is changed", async () => {
+    const id = await meshed(keptDisplacement);
+    const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    const spec = read.value.simulation.spec;
+    const retyped = {
+      ...spec,
+      supports: spec.supports.map((s) => (s.id === "pulled" ? { ...s, x: { value: 2.54, unit: "mm" } } : s)),
+    } as SimulationSpec;
+    const saved = await call("PUT", `/api/simulations/${id}/spec`, { json: retyped, cookie: alice });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    const started = await startRun(id);
+    expect(started.status, await started.clone().text()).toBe(201);
+    expect((await runOf(started)).acknowledgedWarnings).toBeUndefined();
+  });
+
+  it("asks nothing once the value is kept as typed, and the value is the one carried", async () => {
+    const id = await meshed(keptDisplacement);
+    const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    const kept = keepAsTyped(read.value.simulation.spec, "support:pulled:displacement");
+    const saved = await call("PUT", `/api/simulations/${id}/spec`, { json: kept, cookie: alice });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    const started = await startRun(id);
+    expect(started.status, await started.clone().text()).toBe(201);
+    expect((await runOf(started)).acknowledgedWarnings).toBeUndefined();
+    const after = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!after.ok) throw new Error(after.errors.join(" "));
+    expect(after.value.simulation.spec.scaledSetup).toBeUndefined();
+    expect(after.value.simulation.spec.supports.find((s) => s.id === "pulled")).toMatchObject(PULLED);
   });
 });
 

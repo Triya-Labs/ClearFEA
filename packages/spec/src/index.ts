@@ -286,3 +286,19 @@ export {
   unacknowledged,
   wordsFingerprint,
 } from "./runWarnings";
+export {
+  isNoScale,
+  keepAsTyped,
+  type KeptValue,
+  keptAcrossScale,
+  keptKeyOf,
+  keptText,
+  keptWarning,
+  recipeScale,
+  type ScaledSetup,
+  scaledNumber,
+  scaledSetupChecks,
+  type ScaledValue,
+  scaleSetup,
+  type TypedLength,
+} from "./scaledSetup";

@@ -1395,6 +1395,7 @@ export function SimulationControlPanel({
   warnings = [],
   warningsAcknowledged = false,
   onAcknowledgeWarnings = () => {},
+  onKeepWarning,
   onOpen,
   estimate,
   beforeGenerate = null,
@@ -1426,6 +1427,8 @@ export function SimulationControlPanel({
   /** True once the user ticked the box for the Warnings as they are now. */
   warningsAcknowledged?: boolean;
   onAcknowledgeWarnings?: (yes: boolean) => void;
+  /** Keeps a value a scale of the model kept as typed (ADR-311 item 6), by its record's key, which ends its Warning; absent where the setup cannot be changed. */
+  onKeepWarning?: ((key: string) => void) | undefined;
   /** Opens a tree item, from a line of the blocker list. */
   onOpen: (item: string) => void;
   /** The estimate for the mesh runs use. */
@@ -1473,7 +1476,13 @@ export function SimulationControlPanel({
         </details>
       )}
       {meshWarnings !== null && <MeshWarningsBox warnings={meshWarnings} />}
-      <RunChecks lines={warnings} acknowledged={warningsAcknowledged} onAcknowledge={onAcknowledgeWarnings} onOpen={onOpen} />
+      <RunChecks
+        lines={warnings}
+        acknowledged={warningsAcknowledged}
+        onAcknowledge={onAcknowledgeWarnings}
+        onOpen={onOpen}
+        onKeep={onKeepWarning}
+      />
       <button
         type="button"
         onClick={() => factor !== null && onRun(factor)}

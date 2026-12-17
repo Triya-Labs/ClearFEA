@@ -1234,7 +1234,8 @@ export function sameSpec(run: SimulationSpec, current: SimulationSpec): boolean 
   // Nor are the saved selections and which of them scopes an item (ADR-231): the items hold the
   // selections' tags, which are what is solved.
   // Nor are the classification lines (ADR-286): they are read on a run's results, never solved,
-  // and a run's frozen setup never carries them.
+  // and a run's frozen setup never carries them. Nor is the record of values kept across a scale
+  // (ADR-311): it asks for a run's acknowledgement and is no part of what is solved.
   const unscoped = <T,>(item: T): T => {
     const { selection: _selection, ...rest } = item as T & { selection?: string };
     return rest as T;
@@ -1244,6 +1245,7 @@ export function sameSpec(run: SimulationSpec, current: SimulationSpec): boolean 
     fingerprints: _fingerprints,
     selections: _selections,
     classificationLines: _lines,
+    scaledSetup: _scaled,
     ...spec
   }: SimulationSpec): SimulationSpec => ({
     ...spec,
