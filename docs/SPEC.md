@@ -169,7 +169,7 @@ ClearFEA is not in a race with other open FEA projects. FieldCraft from tangency
 
 ### 1.4 Validation philosophy
 
-Validation runs at three moments: on edit (field-level, immediate), on tree-node save (node-level, status mark), and pre-run (model-level checklist, Section 10.5). Pre-run checks are free and never draw solver time. A failed check produces a Messages-pane entry with severity (Error blocks the run, Warning allows it with an acknowledgement, Info is silent).
+Validation runs at three moments: on edit (field-level, immediate), on tree-node save (node-level, status mark), and pre-run (model-level checklist, Section 10.5). Pre-run checks are free and never draw solver time. A failed check produces a Messages-pane entry with severity (Error blocks the run, Warning allows it with an acknowledgement, Info is silent). The Warnings before a run are acknowledged with one tick for all of them, which asks again when one is added or its words change, and the run records the words of each (ADR-310).
 
 ### 1.5 Non-goals per phase
 
@@ -801,11 +801,12 @@ Ansys's per-component "Free / 0 / value" pattern is adopted (SimScale's checkbox
 
 | Check | Severity | Reason |
 |---|---|---|
-| Node both `*TIE` slave (or MPC dependent) and SPC in the same DOF | Error (SPC-first resolution offered) | CalculiX dependency rule ([CalculiX *TIE](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node251.html)) |
+| Node both `*TIE` slave (or MPC dependent) and SPC in the same DOF | Info: resolved SPC-first, the node held in the directions the support holds and tied in the others (ADR-310) | CalculiX dependency rule ([CalculiX *TIE](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node251.html)) |
+| Two supports asking one node for motions that do not agree | Error naming the two supports and the point (ADR-310) | the deck could hold only one of them |
 | Two `*TRANSFORM` systems on the same node (cylindrical support meeting a symmetry face on a shared edge) | Error with the conflicting nodes highlighted | "last transform wins" silently in CalculiX |
 | Radiation with °C inputs | Info (auto-converted) | absolute temperatures required |
 | Structural model with no support | Error (unless modal free-free) | – |
-| Fewer than 6 rigid-body DOFs removed per connected component | Warning before run; confirmed by the rigid-mode count after a modal pre-check (10.5) | under-constraint is the most common solve failure |
+| Fewer than 6 rigid-body DOFs removed per connected component | Error before the run in a static or thermal stress analysis, naming the motions left free; in a modal analysis a Warning (Info for a model with no support), and the rigid-mode count compared after the solve (2.2.2; ADR-310) | under-constraint is the most common solve failure |
 | Displacement non-zero in a modal simulation | Error | Ansys rule for remote displacement |
 | Heat sink absent in a thermal model | Error | unbounded |
 
@@ -915,8 +916,8 @@ Runs on Submit and draws no solver time; results appear in the Messages pane; Er
 | 2 | Every unsuppressed body has a material with the properties required by the analysis (6.4) | Error |
 | 3 | Static: ≥1 support and ≥1 load; thermal: ≥1 sink | Error |
 | 4 | Free-body check: each connected component (bodies linked by ties/contacts/couplings) has supports | Error ("unconstrained body") |
-| 5 | Rigid-body DOF count per component (cheap count); optional "constraint pre-check" that runs `*FREQUENCY` with 6 modes in a Quick slot and flags near-zero frequencies | Warning / Info |
-| 6 | SPC on a tie-slave or coupling node; same node slave in two ties; two transforms on a node; contact slave face used twice | Error |
+| 5 | Rigid-body DOF count per component, from the supports on the preparation's faces as the deck holds them (ADR-310; no pre-check job) | Error in a static or thermal stress analysis; Warning or Info in a modal one |
+| 6 | Two supports asking one node for different motions (two transforms on a node among them); same node slave in two ties; contact slave face used twice | Error; a support on a tie-slave node is Info, resolved SPC-first (ADR-310) |
 | 7 | Remote point not set; bolt pretension face inside a bonded tie | Error |
 | 8 | Radiation in °C (auto-convert); film coefficient unit sanity | Info / Warning |
 | 9 | Unit sanity on materials and loads (6.4, 9.3) | Warning |
