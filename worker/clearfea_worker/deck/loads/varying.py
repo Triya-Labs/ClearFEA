@@ -18,8 +18,18 @@ crosses them; every other piece takes the rule. A piece's value is sampled at it
 edges' midpoints and, on a square, its centre, and it changes sign where those samples are not
 all positive, all zero or all negative: a piece that only touches the zero line at a corner or
 along an edge is split too, which changes nothing but the work, since the rule is exact on each
-of its pieces where it was on the whole. A kink where the value keeps its sign (abs(x - 1) + 2)
-is integrated by the rule at the element faces' size.
+of its pieces where it was on the whole.
+
+The samples do not see a kink where the value keeps its sign (abs(x - 1) + 2, or a gas pressure
+above a liquid's, p_gas + max(0, rho g (h - z))), nor a load that changes faster than the rule
+follows (a bump, a step or a wave narrower than an element face). So each element face whose
+value keeps one sign is also integrated by the rule on its four quarters, and where the two
+differ by more than AGREE of the larger of the face's largest nodal load and FLOOR of the
+largest nodal load of any element face, the quarters are taken and each is held to its own
+quarters in turn, down to SPLITS levels. Where they agree the whole face's rule is kept, so a
+load the rule integrates exactly (a polynomial on a flat face) is written as without the check.
+A load narrower than the distance between the quarters' rule points can still pass between them
+unseen: the mesh has to be fine enough to see it.
 """
 
 from collections.abc import Callable, Iterator
@@ -32,6 +42,13 @@ from .force import _TRIANGLE_RULE, _triangle_nodes, _triangle_shape
 
 #: How many times a piece whose value changes sign is split into four, at most.
 SPLITS = 6
+#: A whole element face's rule is kept when the rule on its quarters gives every nodal load
+#: within this fraction of the larger of the face's largest nodal load and FLOOR of the largest
+#: of any element face; else the face is cut in four (to SPLITS levels).
+AGREE = 1e-3
+#: Below this fraction of the largest nodal load of the whole load, a face's own loads are too
+#: small for a disagreement on it to matter: a narrow bump's tails are not cut again.
+FLOOR = 1e-3
 
 #: The load's value at a point (m): its sign decides where a face is split.
 Value = Callable[[Vector], float]
@@ -45,6 +62,23 @@ _WHOLE: _Piece = ((1.0, 0.0), (0.0, 1.0), (0.0, 0.0))
 #: A piece of the reference square: its lower and upper (xi, eta) corners.
 _Square = tuple[tuple[float, float], tuple[float, float]]
 _WHOLE_SQUARE: _Square = ((-1.0, -1.0), (1.0, 1.0))
+
+
+def _agree(whole: list[list[float]], quarters: list[list[list[float]]], floor: float) -> bool:
+    """Whether the nodal loads of a piece by the rule (``whole``) are those of the rule on its
+    quarters, added up, to AGREE of the largest of either or of ``floor``."""
+    finer = [[sum(q[k][i] for q in quarters) for i in range(3)] for k in range(len(whole))]
+    largest = max(
+        floor,
+        max(abs(c) for row in whole for c in row),
+        max(abs(c) for row in finer for c in row),
+    )
+    worst = max(
+        abs(a - b)
+        for row, other in zip(whole, finer, strict=True)
+        for a, b in zip(row, other, strict=True)
+    )
+    return worst <= AGREE * largest
 
 
 def _sign(v: float) -> int:
@@ -102,15 +136,24 @@ class _Face:
             for i in range(3):
                 row[i] += f[i]
 
-    def integrate(self, whole: object) -> None:
-        """Adds the nodal loads of the whole face, split where its value changes sign."""
-        pieces = [(whole, 0)]
+    def integrate(self, whole: object, loads: list[list[float]], floor: float) -> None:
+        """Adds the nodal loads of the whole face (``loads``, the rule's on it), split where its
+        value changes sign and where the rule on a piece's quarters does not agree with the rule
+        on the piece to AGREE of the larger of its largest nodal load and ``floor`` (N)."""
+        # (piece, level, its loads by the rule if known, whether to hold it to its quarters)
+        pieces: list[tuple[object, int, list[list[float]] | None, bool]] = [(whole, 0, loads, True)]
         while pieces:
-            piece, level = pieces.pop()
-            if level == SPLITS or _one_sign(self.samples(piece)):
-                self.add(self.rule(piece))
-            else:
-                pieces.extend((part, level + 1) for part in self.split(piece))
+            piece, level, known, check = pieces.pop()
+            if level < SPLITS and not _one_sign(self.samples(piece)):
+                pieces.extend((part, level + 1, None, False) for part in self.split(piece))
+                continue
+            found = self.rule(piece) if known is None else known
+            if check and level < SPLITS:
+                parts = [(part, self.rule(part)) for part in self.split(piece)]
+                if not _agree(found, [quarter for _, quarter in parts], floor):
+                    pieces.extend((part, level + 1, quarter, True) for part, quarter in parts)
+                    continue
+            self.add(found)
 
 
 class _Triangle(_Face):
@@ -231,9 +274,14 @@ def varying_nodal_loads(
     """Nodal forces (N) of ``traction`` over ``faces``, 0-based node -> force, in node order;
     the faces must exist. ``value`` is the load's value at a point, whose sign decides where an
     element face is split."""
+    every = list(_faces(mesh, faces, value, traction))
+    # The rule on each whole element face first: its largest nodal load anywhere is what a
+    # disagreement on a face whose own loads are small is measured against.
+    wholes = [face.rule(whole) for _, face, whole in every]
+    largest = max((abs(c) for rows in wholes for row in rows for c in row), default=0.0)
     loads: dict[int, list[float]] = {}
-    for ids, face, whole in _faces(mesh, faces, value, traction):
-        face.integrate(whole)
+    for (ids, face, whole), rule in zip(every, wholes, strict=True):
+        face.integrate(whole, rule, FLOOR * largest)
         for node, f in zip(ids, face.loads, strict=True):
             t = loads.setdefault(node, [0.0, 0.0, 0.0])
             for i in range(3):

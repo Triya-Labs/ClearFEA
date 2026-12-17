@@ -9,6 +9,7 @@ import pytest
 
 from clearfea_worker.deck import DeckError, generate_deck
 from clearfea_worker.deck.applied import applied_nodal_loads, load_resultants
+from clearfea_worker.deck.loads import varying
 from clearfea_worker.deck.loads.force import face_node_weights
 from clearfea_worker.deck.loads.hydrostatic import hydrostatic_nodal_loads
 from clearfea_worker.deck.loads.pressure_formula import pressure_formula_nodal_loads
@@ -253,14 +254,50 @@ def test_refuses_a_pressure_by_formula_it_cannot_write(change: dict, message: st
     assert message in str(error.value)
 
 
-def test_a_formula_with_a_kink_where_it_keeps_its_sign_takes_the_rule_on_the_whole_face() -> None:
-    # abs(x - 0.005) + 1 keeps its sign: the face is not split, and the force is the seven-point
-    # rule's, close to (not exactly) the integral of the kinked pressure.
+def test_a_formula_with_a_kink_where_it_keeps_its_sign_is_followed_by_the_quarters() -> None:
+    # abs(x - 0.005) + 100 keeps its sign, so the samples see no kink; the rule on the face's
+    # quarters does not agree with the rule on the whole face (the seven-point rule alone is
+    # 2.4 percent off here), so the quarters are taken, and theirs, down to where they agree.
     mesh = two_tets(order=2)
     loads = nodal(mesh, formula([2], "1e5*abs(x - 0.005) + 100"))
     force, _ = resultant(mesh, loads, (0.0, 0.0, 0.0))
     # Integral over the triangle x, y >= 0, x + y <= A of |x - A/2|: A³/8 (by symmetry of the
     # strips), plus 100 times the area.
     exact = 1e5 * A**3 / 8 + 100 * A * A / 2
-    assert force[2] == pytest.approx(exact, rel=0.05)
-    assert math.isfinite(force[2])
+    assert force[2] == pytest.approx(exact, rel=1e-4)
+
+
+def test_a_gas_pressure_above_a_liquids_is_followed_across_the_liquids_surface() -> None:
+    # p_gas + max(0, rho g (h - y)): the kink at the surface keeps the pressure's sign.
+    mesh = two_tets(order=2)
+    loads = nodal(mesh, formula([2], "2e4 + max(0, 1e5*(0.0031 - y))"))
+    force, _ = resultant(mesh, loads, (0.0, 0.0, 0.0))
+    # The integral of (h - y)(A - y) for y from 0 to h, h = 3.1 mm, and the gas's over the face.
+    exact = 1e5 * (0.0031 * A * 0.0031 - (0.0031 + A) * 0.0031**2 / 2 + 0.0031**3 / 3)
+    exact += 2e4 * A * A / 2
+    assert force[2] == pytest.approx(exact, rel=1e-4)
+
+
+def test_a_load_narrower_than_an_element_face_is_found_by_the_quarters() -> None:
+    # A pad of radius 1 mm on a 10 mm face, between the samples and the rule's points: the rule
+    # on the whole face sees only the 1 kPa beside it (the pad's 157 N lost); the rule on the
+    # quarters sees part of the pad, and the pieces are cut down to where they agree.
+    mesh = hex_block((1, 1, 1), (0.01, 0.01, 0.01))
+    pad = "1e8 * max(0, 1 - ((x - 2.8)^2 + (y - 2.8)^2) / 1)"
+    loads = nodal(mesh, formula([6], f"1e3 + {pad}", length="mm"))
+    force, _ = resultant(mesh, loads, (0.0, 0.0, 0.0))
+    # A paraboloid of height 1e8 Pa over a disc of 1 mm: half its cylinder, and 1 kPa on 1 cm².
+    exact = 1e8 * math.pi * 1e-6 / 2 + 1e3 * 1e-4
+    assert -force[2] == pytest.approx(exact, rel=5e-3)
+
+
+def test_a_load_the_rule_takes_exactly_is_written_as_without_the_quarters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A linear pressure on flat faces: the quarters agree with the whole face, whose rule is
+    # kept, so the nodal loads are bit for bit those of the rule alone.
+    mesh = hex_block((2, 2, 2))
+    data = formula([2, 4, 6], "1e5 * (1 + 30*x - 20*y + 10*z)")
+    checked = nodal(mesh, data)
+    monkeypatch.setattr(varying, "AGREE", math.inf)
+    assert nodal(mesh, data) == checked
