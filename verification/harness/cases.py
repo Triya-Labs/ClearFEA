@@ -140,6 +140,14 @@ QUANTITIES = {
     **{f"principal.{k}": "pressure" for k in (1, 2, 3)},
     **{f"strain.{c}": "strain" for c in TENSOR},
     "safetyFactor": "ratio",
+    # Since M21.7 (ADR-303): the Tresca and maximum shear stress, the equivalent strain, the
+    # error estimate, and a static step with temperatures' mechanical and thermal strain.
+    "tresca": "pressure",
+    "maxShear": "pressure",
+    "equivalentStrain": "strain",
+    "stressError": "fraction",
+    **{f"mechanicalStrain.{c}": "strain" for c in TENSOR},
+    **{f"thermalStrain.{c}": "strain" for c in TENSOR},
     "displacement": "length",
     "displacement.x": "length",
     "displacement.y": "length",
@@ -157,8 +165,21 @@ QUANTITIES = {
 DIRECTED = tuple(
     [f"stress.{c}" for c in TENSOR]
     + [f"strain.{c}" for c in TENSOR]
+    + [f"mechanicalStrain.{c}" for c in TENSOR]
+    + [f"thermalStrain.{c}" for c in TENSOR]
     + [f"displacement.{c}" for c in "xyz"]
     + [f"heatFlux.{c}" for c in "xyz"]
+)
+
+#: Quantities that are a field of one value per node, read as they are.
+SCALARS = (
+    "vonMises",
+    "safetyFactor",
+    "temperature",
+    "tresca",
+    "maxShear",
+    "equivalentStrain",
+    "stressError",
 )
 
 #: Quantities read from one support's reaction in the run's result, not from the fields.
@@ -542,13 +563,13 @@ def _value(
         return _in_frame(quantity, fields[field][v], components.rows(p))
     if quantity.startswith("modeShape."):
         return fields[f"mode{mode}"][v]["xyz".index(quantity[-1])]
-    if quantity in ("vonMises", "safetyFactor", "temperature"):
+    if quantity in SCALARS:
         return fields[quantity][v][0]
     field, _, part = quantity.partition(".")
     if field == "heatFlux":
         q = fields["heatFlux"][v]
         return math.sqrt(sum(c * c for c in q)) if not part else q["xyz".index(part)]
-    if field in ("stress", "strain"):
+    if field in ("stress", "strain", "mechanicalStrain", "thermalStrain"):
         return fields[field][v][TENSOR.index(part)]
     if field == "principal":
         return fields["principalStress"][v][int(part) - 1]

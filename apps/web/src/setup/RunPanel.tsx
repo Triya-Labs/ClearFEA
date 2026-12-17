@@ -98,11 +98,13 @@ import {
   isModalRun,
   isThermalRun,
   isThermalStressRun,
+  pointWarning,
   QUANTITIES,
   type Quantity,
   type QuantityGroup,
   runQuantities,
   SAFETY_FACTOR_CAP,
+  signedPercent,
 } from "../viewer/resultFields";
 import { Notes } from "./ItemPanels";
 import { WithHelp } from "./help";
@@ -178,7 +180,10 @@ export const QUANTITY_GROUPS: readonly QuantityGroup[] = [
   "Displacement",
   "Stress",
   "Strain",
+  "Mechanical strain",
+  "Thermal strain",
   "Safety factor",
+  "Error estimate",
   "Temperature",
   "Heat flux",
   "Mode shape",
@@ -583,6 +588,54 @@ function components(values: readonly number[], unit: string, kind: string): stri
 /** A fraction as a percentage to two figures. */
 function percent(ratio: number): string {
   return `${Number((100 * ratio).toPrecision(2))} %`;
+}
+
+/**
+ * What a structural run solved since M21.7 adds to its figures (SPEC 11.1, 2.2.1; ADR-303): the
+ * largest Tresca stress and equivalent strain, and CalculiX's error estimate at the largest von
+ * Mises stress, with its largest beside it (second reading: the largest is wherever the stress is
+ * small or changes sign, whatever the mesh). The largest von Mises stress at the integration points, where
+ * CalculiX computes it, and how far the nodal largest is from it, is a second line of the largest
+ * von Mises stress's row, so that no long name widens the list's first column in a narrow panel.
+ * Nothing for a run solved before.
+ */
+function PointFigures({ result, units }: { result: SolveResult; units: ResultUnits }) {
+  return (
+    <>
+      {result.tresca && (
+        <>
+          <dt>Largest Tresca stress</dt>
+          <dd>
+            {figure(result.tresca.max.value, units.pressure, "pressure")}{" "}
+            <span className="field-hint">{at(result.tresca.max.position, units.length)}</span>
+          </dd>
+        </>
+      )}
+      {result.equivalentStrain && (
+        <>
+          <dt>Largest equivalent strain</dt>
+          <dd>
+            {figure(result.equivalentStrain.max.value, units.strain, "strain")}{" "}
+            <span className="field-hint">{at(result.equivalentStrain.max.position, units.length)}</span>
+          </dd>
+        </>
+      )}
+      {result.stressError && (
+        <>
+          <dt>Error estimate</dt>
+          <dd>
+            {figure(result.stressError.atPeak, units.fraction, "fraction")} at the largest von Mises stress
+            <br />
+            <span className="field-hint">
+              CalculiX's estimate, from how much the stress changes across the elements there; the largest,{" "}
+              {figure(result.stressError.max.value, units.fraction, "fraction")} {at(result.stressError.max.position, units.length)},
+              is where the stress is small or changes sign
+            </span>
+          </dd>
+        </>
+      )}
+    </>
+  );
 }
 
 /** Reactions per support, totals per load and their balance (ADR-051). Numbers only. */
@@ -1229,11 +1282,22 @@ export function RunResults({
               <dd>
                 {figure(result.vonMises.max.value, units.pressure, "pressure")}{" "}
                 <span className="field-hint">{at(result.vonMises.max.position, units.length)}</span>
+                {result.integrationPoints && (
+                  <>
+                    <br />
+                    <span className="field-hint">
+                      {figure(result.integrationPoints.vonMises.value, units.pressure, "pressure")} at the integration
+                      points, {at(result.integrationPoints.vonMises.position, units.length)}; the nodal largest is{" "}
+                      {signedPercent(result.integrationPoints.difference)} from it
+                    </span>
+                  </>
+                )}
               </dd>
               <dt>Smallest von Mises stress</dt>
               <dd>{figure(result.vonMises.min.value, units.pressure, "pressure")}</dd>
             </>
           )}
+          <PointFigures result={result} units={units} />
           <dt>Smallest safety factor against yield</dt>
           <dd>
             {result.safetyFactor ? (
@@ -1247,6 +1311,11 @@ export function RunResults({
           </dd>
           <Reactions result={result} spec={run.spec} units={units} />
         </dl>
+      )}
+      {!thermal && !modal && pointWarning(result) !== null && (
+        <p className="points-warning" role="note" aria-label="Integration-point warning">
+          <strong>Warning.</strong> {pointWarning(result)}
+        </p>
       )}
       {thermalStress && (
         <ThermalFigures result={result} spec={run.spec} units={units} label="Thermal results" />

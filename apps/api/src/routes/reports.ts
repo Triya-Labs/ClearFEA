@@ -3,11 +3,14 @@
 // job: the run's record, the simulation's saved report options, the user's company name and logo,
 // the run's figures (drawn in the browser first, ADR-011), the standing statements and notes
 // filled from the run (ADR-073) and, since M21.1 (ADR-286), the simulation's classification lines
-// as the browser linearised them on the run, sent with the request. The worker lays them out and
-// stores report.docx and report.pdf under the job.
+// as the browser linearised them on the run, sent with the request, and, since M21.12 (ADR-305),
+// the author's own text and the STEP file's hash. The report job reads the run's solver input and
+// hashes its files itself (jobs/files.ts grants them). The worker lays them out and stores
+// report.docx and report.pdf under the job.
 // Shapes: packages/spec/schemas/report.schema.json.
 
 import {
+  authorTextOf,
   defaultReportOptions,
   isUnitSystem,
   type ReportJobParams,
@@ -94,11 +97,17 @@ async function reportParams(db: D1Database, userId: string, run: Run, sent: Repo
     unitSystem: reportUnitSystem(options.unitSystem, projectSystem),
     sections: options.sections,
     titleBlock: options.titleBlock,
+    authorText: authorTextOf(options),
     companyName: branding.companyName,
     logo: branding.logo,
     projectName: project.name,
     simulationName: simulation.name,
-    geometry: { name: geometry.name, unit: geometry.confirmedUnit },
+    // The STEP file's own hash goes into the appendix's run manifest (M21.12, ADR-305).
+    geometry: {
+      name: geometry.name,
+      unit: geometry.confirmedUnit,
+      sha256: geometry.sha256 !== null && /^[0-9a-f]{64}$/.test(geometry.sha256) ? geometry.sha256 : null,
+    },
     run: runView(run) as unknown as Record<string, unknown>,
     meshQuality: (mesh?.quality ?? null) as Record<string, unknown> | null,
     figures: shown.map((f, i) => ({

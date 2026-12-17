@@ -75,3 +75,24 @@ checks:
     box: { min: [27.5, 27.5, 150], max: [29.1, 29.1, 290] }
     reference: { value: -117.0, unit: µε }
     tolerance: { coarse: 0.03, full: 0.01 }
+# Tresca, maximum shear and equivalent strain (M21.7, ADR-303), read where the M3.1 checks read.
+# The Tresca stress at the bore holds σ3 = −p, which converges slowly there (reference.md), so
+# it takes the stresses' tolerances.
+  - name: Tresca stress at the bore is σθ − σr
+    quantity: tresca
+    face: bore
+    box: { min: [-41, -41, 215], max: [41, 41, 235] }
+    reference: { value: 36.0, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Maximum shear stress at the outside is σθ / 2
+    quantity: maxShear
+    face: outside
+    box: { min: [-61, -61, 215], max: [61, 61, 235] }
+    reference: { value: 8.0, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Equivalent strain at the bore is von Mises over 3G
+    quantity: equivalentStrain
+    face: bore
+    box: { min: [-41, -41, 215], max: [41, 41, 235] }
+    reference: { value: 139.477, unit: µε }
+    tolerance: { coarse: 0.03, full: 0.01 }

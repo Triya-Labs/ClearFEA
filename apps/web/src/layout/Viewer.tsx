@@ -53,6 +53,7 @@ import type {
   ResultFrame,
   RunView,
   SavedView,
+  SolveResult,
   Topology,
   TopologyBody,
   TopologyEdge,
@@ -166,6 +167,7 @@ import {
   deformedPositions,
   componentLabel,
   extremeVertices,
+  FIELDS_SINCE_M21_7,
   frameValues,
   legendSettings,
   isDirected,
@@ -179,6 +181,7 @@ import {
   type ResultFields,
   ResultFieldsError,
   parseResultFields,
+  pointNotes,
   quantityValues,
   range,
   resultFrame,
@@ -493,6 +496,10 @@ export type Contour = {
   drawn: { min: number; max: number };
   /** The values the bands span, in SI: the fixed range, or the values drawn (M17.3). */
   span: { min: number; max: number };
+  /** What the contour says about its values (SPEC 11.1; M21.7, ADR-303): that they are
+   * nodal-averaged, and the largest over the model at the integration points beside the largest
+   * at the nodes, with the warning on their difference. */
+  about: string[];
 };
 
 /**
@@ -504,10 +511,15 @@ export type Contour = {
 export function contourOf(
   shape: Shape,
   results: ResultFields,
-  display: Pick<ResultDisplay, "quantity" | "units" | "legend"> & { local?: LocalComponents | null },
+  display: Pick<ResultDisplay, "quantity" | "units" | "legend"> & {
+    local?: LocalComponents | null;
+    /** The run's summary, whose integration-point maxima the legend shows beside the nodal ones
+     * (M21.7); null or left out for none. */
+    result?: SolveResult | null;
+  },
   cut: CutValues | null = null,
 ): Contour | string {
-  const { kind, field: name, components, component, smallestRed = false } = QUANTITIES[display.quantity];
+  const { kind, field: name, components, component, smallestRed = false, averaged = false } = QUANTITIES[display.quantity];
   const local = display.local != null && isDirected(display.quantity) ? display.local : null;
   const label = componentLabel(display.quantity, local?.components ?? null, local?.name ?? null);
   const field = results.fields.get(name);
@@ -522,6 +534,12 @@ export function contourOf(
   }
   if (!field && name === "displacement") {
     return "This run has no displacement. A steady-state thermal analysis solves temperatures only; show the temperature instead.";
+  }
+  if (!field && (name === "mechanicalStrain" || name === "thermalStrain")) {
+    return "This run has no mechanical or thermal strain. Only a static step with temperatures has them (a thermal stress analysis, or a linear static one with a temperature load), and runs solved before ClearFEA kept them have none. Run such a simulation again to see them.";
+  }
+  if (!field && FIELDS_SINCE_M21_7.includes(name)) {
+    return "This run was solved before ClearFEA kept the Tresca and maximum shear stress, the equivalent strain and the error estimate, so it has none of them. Run the simulation again to see them.";
   }
   if (!field) {
     // Runs solved before M3.1 kept displacement and von Mises stress only.
@@ -548,6 +566,10 @@ export function contourOf(
   const band = (v: number) => (smallestRed ? 1 - bandCoordinate(v, min, max) : bandCoordinate(v, min, max));
   const coordinates = values.map(band);
   const unit = display.units[kind] ?? "";
+  const about = [
+    ...(averaged ? ["Nodal-averaged: extrapolated from the integration points"] : []),
+    ...pointNotes(display.quantity, display.result, (v) => withUnit(shortNumber(fromSi(v, unit, kind)), unit)),
+  ];
   return {
     mesh: shape.mesh,
     coordinates,
@@ -567,6 +589,7 @@ export function contourOf(
     fixed: legend.range,
     drawn,
     span: { min, max },
+    about,
   };
 }
 
@@ -681,7 +704,7 @@ export function legendOf(contour: Contour): LegendContent {
     colour: contour.colours[contour.smallestRed ? bands - 1 - k : k] ?? "",
     text: `${shortNumber(contour.edges[k] ?? 0)} to ${shortNumber(contour.edges[k + 1] ?? 0)}`,
   }));
-  const notes: string[] = [];
+  const notes: string[] = [...contour.about];
   if (contour.cap !== null) notes.push(`Factors of ${contour.cap} and more are shown as ${contour.cap}`);
   if (contour.fixed !== null) {
     const { min, max } = contour.drawn;
@@ -2161,6 +2184,7 @@ export function Viewer({
   const components = result?.components ?? null;
   const legendChoice = result?.legend ?? null;
   const runSpec = result?.run.spec;
+  const runResult = result?.run.result ?? null;
   // The run's coordinate system its components are shown in (M16.2), or why it cannot be.
   const local = useMemo(() => (runSpec === undefined ? null : localOf(runSpec, components)), [components, runSpec]);
   // A modal run (M6.2) draws the shape of one mode, which is also what deforms it.
@@ -2234,8 +2258,13 @@ export function Viewer({
     if (typeof shape === "string") return shape;
     if (typeof drawn === "string") return drawn;
     if (typeof local === "string" && isDirected(quantity)) return local;
-    return contourOf(shape, drawn, { quantity, units, legend: legendChoice, local: typeof local === "string" ? null : local }, cutValues);
-  }, [model, shape, drawn, quantity, units, cutValues, local, legendChoice]);
+    return contourOf(
+      shape,
+      drawn,
+      { quantity, units, legend: legendChoice, local: typeof local === "string" ? null : local, result: runResult },
+      cutValues,
+    );
+  }, [model, shape, drawn, quantity, units, cutValues, local, legendChoice, runResult]);
   const nodeDisplacement = volume?.fields.get(modal ? quantityField : "displacement");
   const sectionShape = useMemo(() => {
     if (section === null || !volume?.mesh || contour === null || typeof contour === "string") return null;

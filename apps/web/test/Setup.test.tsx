@@ -2614,6 +2614,74 @@ describe("run", () => {
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
   });
 
+  it("shows a run solved since M21.7 its stresses at the integration points, Tresca, equivalent strain and error estimate", async () => {
+    const finished = finishedRun();
+    const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+    const first = listed.runs[0] as RunView;
+    const at = (value: number) => ({ value, element: 12, point: 3, body: 1, position: [0, 0, 0.001] as [number, number, number] });
+    const result: SolveResult = {
+      ...(first.result as SolveResult),
+      tresca: { max: { value: 2.6e8, node: 40, position: [0, 0, 0] } },
+      equivalentStrain: { max: { value: 1.2e-3, node: 40, position: [0, 0, 0] } },
+      stressError: { max: { value: 0.18, node: 41, position: [0.01, 0, 0] }, atPeak: 0.12 },
+      // The nodal largest von Mises stress, 240 MPa, is 20 % above the largest at the points.
+      integrationPoints: {
+        points: 16_000,
+        vonMises: at(2e8),
+        tresca: at(2.2e8),
+        principal1: at(2.1e8),
+        principal3: at(-3e7),
+        difference: 0.2,
+        warned: true,
+      },
+    };
+    serve(
+      routes([simulation(supported)], {
+        ...finished,
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [{ ...first, result }] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    // The legend says its stresses are nodal-averaged, gives the largest at the integration points
+    // beside the nodal one, and warns on their difference (SPEC 11.1).
+    const legend = await screen.findByLabelText("Legend");
+    expect(legend.textContent).toContain("Nodal-averaged: extrapolated from the integration points");
+    expect(legend.textContent).toContain("Largest in the model: 200 MPa at the integration points, 240 MPa at the nodes (+20.0 %)");
+    expect(legend.textContent).toContain("Warning: more than 10 % apart; refine the mesh where the stress peaks");
+    const figures = within(settings().getByLabelText("Run results"));
+    // The largest at the integration points is the second line of the largest von Mises stress.
+    expect(figures.getByText("Largest von Mises stress").nextElementSibling?.textContent).toMatch(
+      / mm200 MPa at the integration points, at \(0, 0, 1\) mm; the nodal largest is \+20\.0 % from it$/,
+    );
+    expect(figures.getByText("Largest Tresca stress").nextElementSibling?.textContent).toBe("260 MPa at (0, 0, 0) mm");
+    expect(figures.getByText("Largest equivalent strain").nextElementSibling?.textContent).toMatch(/^0\.0012 /);
+    expect(figures.getByText("Error estimate").nextElementSibling?.textContent).toBe(
+      "12 % at the largest von Mises stressCalculiX's estimate, from how much the stress changes across the elements there; the largest, 18 % at (10, 0, 0) mm, is where the stress is small or changes sign",
+    );
+    const warning = settings().getByRole("note", { name: "Integration-point warning" });
+    expect(warning.textContent).toBe(
+      "Warning. The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %. The nodal value is extrapolated from points inside the elements, so the two differ where the stress changes steeply: at a concentration, but also where it changes evenly through a few elements, as in bending through a thin wall, where the nodal value is the better one. Refine the mesh where the stress peaks (for a swept body, more elements through the thickness) and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.",
+    );
+    // The quantities it adds: Tresca and maximum shear with the stresses, the equivalent strain
+    // with the strains, the error estimate on its own; no mechanical or thermal strain, since its
+    // static step had no temperatures.
+    const quantity = settings().getByLabelText("Quantity");
+    expect([...quantity.querySelectorAll("optgroup")].map((g) => g.label)).toEqual([
+      "Displacement",
+      "Stress",
+      "Strain",
+      "Safety factor",
+      "Error estimate",
+    ]);
+    const stresses = [...quantity.querySelectorAll("optgroup[label=Stress] option")].map((o) => o.textContent);
+    expect(stresses.slice(0, 3)).toEqual(["Von Mises stress", "Tresca stress (stress intensity)", "Maximum shear stress"]);
+    expect([...quantity.querySelectorAll("optgroup[label=Strain] option")].map((o) => o.textContent).at(-1)).toBe(
+      "Equivalent strain (von Mises, ν′ = 0.5)",
+    );
+    expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
+  });
+
   it("asks to run again for reaction moments and the balance on a run solved before them", async () => {
     serve(routes([simulation(supported)], finishedRun(true)));
     render(<App />);
@@ -4052,6 +4120,8 @@ describe("report options (M7.1)", () => {
         views: ["v2", "v1"],
         titleBlock: { ...defaults.titleBlock, documentNumber: "CF-001" },
         unitSystem: "us-in",
+        // Options saved before M21.12 hold no author text; the panel sends it empty.
+        authorText: { revisions: [], scope: "", assumptions: "", codes: [], conclusion: "" },
       },
     ]);
     expect(sentBranding).toEqual([{ companyName: "Acme Engineering" }]);
@@ -4059,6 +4129,93 @@ describe("report options (M7.1)", () => {
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     // Figures (M7.2) are drawn from a solved run.
     expect(settings().getByText("Run the simulation to draw the figures. They are drawn from its latest solved run.")).toBeTruthy();
+  });
+
+  it("lists the sections in printing order, moves them and saves the author's text (M21.12)", async () => {
+    const sentOptions: { sections: string[]; authorText: Record<string, unknown> }[] = [];
+    serve(
+      routes([simulation()], {
+        "GET /api/simulations/s1/report-options": { status: 200, json: { options: defaults, saved: true, updatedAt: null } },
+        "GET /api/report-branding": { status: 200, json: { branding: { companyName: "", logo: null } } },
+        "GET /api/simulations/s1/views": { status: 200, json: { views: [] } },
+        "PUT /api/simulations/s1/report-options": (init) => {
+          const options = JSON.parse(String(init?.body));
+          sentOptions.push(options);
+          return { status: 200, json: { options, saved: true, updatedAt: "2026-12-17T01:00:00.000Z" } };
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Report, incomplete" }));
+    await settings().findByLabelText("Report title");
+    const listed = () =>
+      within(settings().getByRole("group", { name: "Sections" }))
+        .getAllByRole("checkbox")
+        .map((box) => [box.closest("li")?.textContent, (box as HTMLInputElement).checked]);
+    // Options saved before M21.12 keep their order; each new section is listed where SPEC 12.2
+    // puts it, after the ticked sections before it, and is not ticked.
+    expect(listed().slice(0, 6)).toEqual([
+      ["Project and revision", true],
+      ["Revisions and sign-off", false],
+      ["Scope and objective", false],
+      ["Assumptions", false],
+      ["Codes and standards referenced", false],
+      ["Geometry and units", true],
+    ]);
+    const up = (name: string) => settings().getByRole("button", { name: `Move ${name} up` }) as HTMLButtonElement;
+    const down = (name: string) => settings().getByRole("button", { name: `Move ${name} down` }) as HTMLButtonElement;
+    // Only a ticked section moves, and not past either end.
+    expect(up("Project and revision").disabled).toBe(true);
+    expect(up("Scope and objective").disabled).toBe(true);
+    expect(down("Run warnings").disabled).toBe(true);
+    fireEvent.click(down("Project and revision"));
+    fireEvent.click(settings().getByRole("checkbox", { name: "Scope and objective" }));
+    fireEvent.click(settings().getByRole("checkbox", { name: "Codes and standards referenced" }));
+    fireEvent.click(settings().getByRole("checkbox", { name: "Run warnings" }));
+    fireEvent.click(up("Mesh statistics"));
+    // The author's text: a revision row, the scope's prompts, a code (an empty one is not sent).
+    fireEvent.click(settings().getByRole("button", { name: "Add a revision" }));
+    const row = within(settings().getByRole("group", { name: "Row 1" }));
+    fireEvent.change(row.getByLabelText("Revision"), { target: { value: "A" } });
+    fireEvent.change(row.getByLabelText("Description"), { target: { value: "First issue" } });
+    fireEvent.click(settings().getByRole("button", { name: "Insert the prompts" }));
+    const scope = settings().getByRole("textbox", { name: "Scope and objective" }) as HTMLTextAreaElement;
+    expect(scope.value.split("\n")[0]).toBe("Part or assembly analysed:");
+    // The prompts are not added where they would take the scope past the limit the save holds.
+    const prompts = settings().getByRole("button", { name: "Insert the prompts" }) as HTMLButtonElement;
+    const prompted = scope.value;
+    fireEvent.change(scope, { target: { value: "x".repeat(3900) } });
+    expect(prompts.disabled).toBe(true);
+    fireEvent.change(scope, { target: { value: prompted } });
+    expect(prompts.disabled).toBe(false);
+    fireEvent.click(settings().getByRole("button", { name: "Add a code or standard" }));
+    fireEvent.change(settings().getByLabelText("Code 1"), { target: { value: "EN 13445-3" } });
+    fireEvent.click(settings().getByRole("button", { name: "Add a code or standard" }));
+    fireEvent.change(settings().getByRole("textbox", { name: "Conclusion" }), { target: { value: "Line one.\nLine two." } });
+    fireEvent.click(settings().getByRole("button", { name: "Save report options" }));
+    expect(await settings().findByText("Report options saved.")).toBeTruthy();
+    expect(sentOptions).toHaveLength(1);
+    expect(sentOptions[0]?.sections).toEqual([
+      "geometry",
+      "project",
+      "scope",
+      "codes",
+      "mesh",
+      "materials",
+      "loadsSupports",
+      "solver",
+      "results",
+      "reactions",
+      "extremes",
+    ]);
+    expect(sentOptions[0]?.authorText).toEqual({
+      revisions: [{ revision: "A", date: "", description: "First issue", preparedBy: "", checkedBy: "", approvedBy: "" }],
+      scope: scope.value,
+      assumptions: "",
+      codes: ["EN 13445-3"],
+      conclusion: "Line one.\nLine two.",
+    });
+    expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
   });
 
   it("lists the figures stored for the latest solved run and asks for saved options before drawing (M7.2)", async () => {

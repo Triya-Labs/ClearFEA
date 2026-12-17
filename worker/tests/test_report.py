@@ -327,6 +327,56 @@ def test_balance_and_extremes_are_numbers_only() -> None:
         assert re.search(rf"\b{word}\b", text) is None, word
 
 
+def test_integration_points_and_error_estimate(  # M21.7, ADR-303
+) -> None:
+    params = static_params()
+    result = params["run"]["result"]
+    assert "integrationPoints" not in result and "stressError" not in result
+    # A run solved before M21.7 has neither section.
+    before = texts(build(static_params()))
+    assert "Largest stresses at the integration points" not in before
+    assert "error estimate" not in before
+
+    def at(value: float) -> dict[str, Any]:
+        return {"value": value, "element": 6, "point": 3, "body": 1, "position": [0.001, 0, 0]}
+
+    result["tresca"] = {"max": {"value": 13e6, "node": 2, "position": [0, 0.02, 0]}}
+    result["equivalentStrain"] = {"max": {"value": 4e-5, "node": 2, "position": [0, 0.02, 0]}}
+    result["stressError"] = {
+        "max": {"value": 0.08, "node": 1, "position": [0, 0, 0]},
+        "atPeak": 0.05,
+    }
+    result["integrationPoints"] = {
+        "points": 1600,
+        "vonMises": at(10e6),
+        "tresca": at(11e6),
+        "principal1": at(9e6),
+        "principal3": at(-1.5e6),
+        "difference": 0.2,
+        "warned": True,
+    }
+    text = texts(build(params))
+    assert "Tresca stress (stress intensity) |  |  | 13 MPa | node 3 at (0, 20, 0) mm" in text
+    assert "Equivalent strain (von Mises, ν′ = 0.5) |  |  | " in text
+    # The error estimate's largest is no row of the extremes: it is large wherever the stress is
+    # small, whatever the mesh (second reading of M21.7).
+    assert "Error estimate |" not in text
+    assert "Von Mises stress, largest | 10 MPa | element 7, point 3 | Block | (1, 0, 0) mm" in text
+    assert "Minimum principal stress σ3, smallest | -1.5 MPa | element 7, point 3" in text
+    assert "CalculiX computes stresses at the 1,600 integration points" in text
+    assert "The largest nodal von Mises stress, 12 MPa, is 20 % above the largest" in text
+    assert "Warning: the two differ by more than 10 %. The nodal value is extrapolated" in text
+    assert "as in bending through a thin wall, where the nodal value is the better one" in text
+    assert "It is 5 % at the node of the largest von Mises stress." in text
+    assert "(its largest in the model is 8 %)" in text
+    assert "by an empirical relationship of each element type" in text
+    assert "The equivalent strain is the square root of two thirds of e':e'" in text
+    for word in ("PASS", "FAIL", "compliant", "acceptable", "OK"):
+        assert re.search(rf"\b{word}\b", text) is None, word
+    result["integrationPoints"]["warned"] = False
+    assert "Warning: the two differ" not in texts(build(params))
+
+
 def test_figures_follow_their_items() -> None:
     document = build(static_params())
     figures = document.figures()
@@ -620,9 +670,10 @@ def test_the_loads_of_m21_3_print_their_values() -> None:  # M21.3, ADR-296
     assert "Edge (line load)" in lines
     assert "Edges | 2 edges (tags 3, 4)" in lines
     assert "Force per length | (0, 0, -1.5) N/mm (entered as 0 N/m, 0 N/m, -1500 N/m)" in lines
-    # The units table lists a force per length only where a line load is set up.
-    assert "Force per length | N/mm" in lines
-    assert "Force per length | N/mm" not in texts(build(static_params())).splitlines()
+    # The units table lists a force per length only where a line load is set up, in the report's
+    # units and the solver input's (M21.12, ADR-305).
+    assert "Force per length | N/mm | N/m" in lines
+    assert "Force per length | N/mm | N/m" not in texts(build(static_params())).splitlines()
 
 
 def test_a_line_load_on_reduced_hexahedra_is_warned_of_in_the_report() -> None:

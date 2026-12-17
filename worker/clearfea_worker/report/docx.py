@@ -4,11 +4,14 @@
 A4 portrait in one column, so the PDF of M7.4 can follow it page for page: a cover with the logo,
 company name, title and title block; then numbered sections with numbered tables and figures; the
 title, document number and revision in every page header after the cover and "Page n of N" in
-every footer. Only python-docx's own default template is used, with Arial text.
+every footer, with the run's id and the start of its content hash under it (M21.12). Only
+python-docx's own default template is used, with Arial text.
 """
 
+import re
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -184,6 +187,32 @@ def _header_footer(section, document: ReportDocument) -> None:
     footer.add_run(" of ").font.size = Pt(8)
     _field(footer, "NUMPAGES")
     _rule(footer, "top")
+    if document.footer:
+        # The run's id and the start of its content hash on every page (SPEC 12.4; M21.12,
+        # ADR-305), so a printed page can be matched to the stored run.
+        run_line = section.footer.add_paragraph()
+        run_line.paragraph_format.space_before = Pt(2)
+        stamp = run_line.add_run(document.footer)
+        stamp.font.size = Pt(7)
+        stamp.font.color.rgb = DARK
+
+
+#: Characters an XML 1.0 document, and so a Word file, cannot hold (python-docx refuses them): the
+#: control characters but tab, line feed and carriage return, U+FFFE, U+FFFF and lone surrogates.
+_NOT_IN_XML = re.compile("[\x00-\x08\x0e-\x1f\ufffe\uffff\ud800-\udfff]")
+
+
+def printable(value: Any) -> Any:
+    """`value` (the report job's parameters as JSON) with every text a Word file can hold: a
+    vertical tab or form feed becomes a line break, as a word processor means it, and every other
+    character XML cannot hold is left out (M21.12 second read)."""
+    if isinstance(value, str):
+        return _NOT_IN_XML.sub("", value.replace("\v", "\n").replace("\f", "\n"))
+    if isinstance(value, list):
+        return [printable(item) for item in value]
+    if isinstance(value, dict):
+        return {key: printable(item) for key, item in value.items()}
+    return value
 
 
 def _field(paragraph: DocxParagraph, code: str) -> None:
