@@ -188,7 +188,17 @@ def test_version_one_holds_the_eleven_kinds() -> None:
         "leave_loose_faces",
     )
     assert AVAILABLE == frozenset(
-        {"heal", "split", "imprint", "share_topology", "suppress_body", "leave_loose_faces"}
+        {
+            "heal",
+            "split",
+            "imprint",
+            "share_topology",
+            "defeature",
+            "merge_faces",
+            "collapse_edges",
+            "suppress_body",
+            "leave_loose_faces",
+        }
     )
 
 

@@ -20,6 +20,7 @@ export const HELP_TOPICS = {
   selections: "saved-selections",
   prepare: "split-imprint-and-suppress",
   share: "share-topology",
+  defeature: "defeature-merge-faces-and-collapse-edges",
   mesh: "7-prepare-mesh",
   meshSettings: "mesh-settings",
   meshSize: "mesh-sizes",

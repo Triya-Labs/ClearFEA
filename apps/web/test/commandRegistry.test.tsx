@@ -51,9 +51,9 @@ const CATALOGUE: readonly (readonly [
   ["geometry.imprint", "prepare", "Geometry", "Prepare", "Imprint", 1, null, null, "built"],
   ["geometry.share", "prepare", "Geometry", "Prepare", "Share topology", 2, null, null, "built"],
   ["geometry.suppress", "prepare", "Geometry", "Prepare", "Suppress body", 1, null, null, "built"],
-  ["geometry.defeature", "prepare", "Geometry", "Prepare", "Defeature", 2, 2, null, "greyed"],
-  ["geometry.merge", "prepare", "Geometry", "Prepare", "Merge faces", 2, 2, null, "greyed"],
-  ["geometry.collapse", "prepare", "Geometry", "Prepare", "Collapse edges", 2, 2, null, "greyed"],
+  ["geometry.defeature", "prepare", "Geometry", "Prepare", "Defeature", 2, null, null, "built"],
+  ["geometry.merge", "prepare", "Geometry", "Prepare", "Merge faces", 2, null, null, "built"],
+  ["geometry.collapse", "prepare", "Geometry", "Prepare", "Collapse edges", 2, null, null, "built"],
   ["geometry.preparations", "prepare", "Geometry", "Prepare", "Preparations", 1, null, null, "built"],
   ["geometry.midsurface", "prepare", "Geometry", "Prepare", "Mid-surface", 1, null, "Code_Aster block", "greyed"],
   ["geometry.fasteners", "prepare", "Geometry", "Prepare", "Fasteners", 1, null, "nonlinear block", "greyed"],
@@ -422,6 +422,9 @@ describe("the command registry in the four workspaces", () => {
     "geometry.split", // M20.10c
     "geometry.imprint", // M20.10c
     "geometry.suppress", // M20.10c
+    "geometry.defeature", // M20.10i
+    "geometry.merge", // M20.10i
+    "geometry.collapse", // M20.10i
     "mesh.size.vertex", // M20.10f
     "mesh.size.divisions", // M20.10f
     "mesh.size.sphere", // M20.10f

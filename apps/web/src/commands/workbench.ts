@@ -462,6 +462,35 @@ const share = geometryPanel(
   "Prepare",
   2,
 );
+// Defeature and virtual topology (M20.10i, SPEC 3.3, 4.5): features removed, strip faces merged
+// and short edges collapsed, each a step previewed and applied as a new preparation; L2.
+const defeature = geometryPanel(
+  "geometry.defeature",
+  "defeature",
+  "Defeature",
+  "Remove holes, fillets or chamfers up to a size, or the faces you pick, so they force no small elements",
+  Eraser,
+  "Prepare",
+  2,
+);
+const mergeFaces = geometryPanel(
+  "geometry.merge",
+  "merge",
+  "Merge faces",
+  "Take strip faces narrower than a width out of the mesh's way, without changing the CAD shape",
+  Combine,
+  "Prepare",
+  2,
+);
+const collapseEdges = geometryPanel(
+  "geometry.collapse",
+  "collapse",
+  "Collapse edges",
+  "Take edges shorter than a length out of the mesh's way, without changing the CAD shape",
+  Minimize2,
+  "Prepare",
+  2,
+);
 const suppress = geometryPanel(
   "geometry.suppress",
   "suppress",
@@ -887,9 +916,9 @@ const PREPARE: readonly WorkbenchCommand[] = [
   imprint,
   share,
   suppress,
-  notYet(GEOMETRY_PREPARE, { id: "geometry.defeature", name: "Defeature", icon: Eraser, level: 2, cut: 2 }),
-  notYet(GEOMETRY_PREPARE, { id: "geometry.merge", name: "Merge faces", icon: Combine, level: 2, cut: 2 }),
-  notYet(GEOMETRY_PREPARE, { id: "geometry.collapse", name: "Collapse edges", icon: Minimize2, level: 2, cut: 2 }),
+  defeature,
+  mergeFaces,
+  collapseEdges,
   preparationsCommand,
   planned(GEOMETRY_PREPARE, { id: "geometry.midsurface", name: "Mid-surface", icon: Layers3, block: "Code_Aster block" }),
   planned(GEOMETRY_PREPARE, { id: "geometry.fasteners", name: "Fasteners", icon: Wrench, block: "nonlinear block" }),
