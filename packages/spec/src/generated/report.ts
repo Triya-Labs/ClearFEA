@@ -6,23 +6,31 @@ import schema from "../../schemas/report.schema.json";
 import { validator } from "../validate";
 
 /**
- * A section the report can print, from DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, the linearisation tables of the simulation's classification lines (SPEC 12.2 section 17; M21.1, ADR-286), run warnings. The standing statements (M7.5) are always printed and are not a section.
+ * A section the report can print. The first eleven are DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, the linearisation tables of the simulation's classification lines (SPEC 12.2 section 17; M21.1, ADR-286), run warnings. The other eight are SPEC 12.2's sections 2, 3, 4, 5, 10, 12, 19 and 20 (M21.12, ADR-305): the revision table and sign-off lines, scope and objective, assumptions, codes and standards referenced, connections, analysis settings, conclusion and the appendix. The values are listed in SPEC 12.2's order, which is the order a report prints them in until its author moves them. The standing statements (M7.5) are always printed and are not a section.
  *
  * This interface was referenced by `Report`'s JSON-Schema
  * via the `definition` "ReportSection".
  */
 export type ReportSection =
   | "project"
+  | "revisions"
+  | "scope"
+  | "assumptions"
+  | "codes"
   | "geometry"
   | "materials"
   | "mesh"
+  | "connections"
   | "loadsSupports"
+  | "analysisSettings"
   | "solver"
-  | "results"
+  | "warnings"
   | "reactions"
   | "extremes"
+  | "results"
   | "linearisation"
-  | "warnings";
+  | "conclusion"
+  | "appendix";
 /**
  * One line of the title block or the company name, printed as typed; may be empty.
  *
@@ -30,6 +38,13 @@ export type ReportSection =
  * via the `definition` "ReportText".
  */
 export type ReportText = string;
+/**
+ * A passage the author writes for the report (scope, assumptions, conclusion; M21.12, ADR-305), printed as typed, each line a paragraph of its own (empty lines are left out); may be empty.
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportLongText".
+ */
+export type ReportLongText = string;
 /**
  * What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286).
  *
@@ -77,6 +92,39 @@ export interface Report {
   [k: string]: unknown;
 }
 /**
+ * A row of the report's revision table (SPEC 12.2 section 2; M21.12, ADR-305), printed as typed: the revision, its date, what it changed, and who prepared, checked and approved it.
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportRevision".
+ */
+export interface ReportRevision {
+  revision: ReportText;
+  date: ReportText;
+  description: ReportText;
+  preparedBy: ReportText;
+  checkedBy: ReportText;
+  approvedBy: ReportText;
+}
+/**
+ * What the report's author writes for it beyond the title block (SPEC 12.2 sections 2, 3, 4, 5 and 19; M21.12, ADR-305): the revision rows, the scope and objective, the author's own assumptions (printed after those ClearFEA lists from the model), the codes and standards referenced (each named as the author types it, listed for reference only) and the conclusion. Printed as typed; a section whose text is empty prints what the model gives it or is left out.
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportAuthorText".
+ */
+export interface ReportAuthorText {
+  /**
+   * @maxItems 30
+   */
+  revisions: ReportRevision[];
+  scope: ReportLongText;
+  assumptions: ReportLongText;
+  /**
+   * @maxItems 30
+   */
+  codes: string[];
+  conclusion: ReportLongText;
+}
+/**
  * The title block printed on the cover and in every page header. Empty fields are left out.
  *
  * This interface was referenced by `Report`'s JSON-Schema
@@ -91,7 +139,7 @@ export interface TitleBlock {
   approvedBy: ReportText;
 }
 /**
- * Body of PUT /api/simulations/:id/report-options. Sections are printed in the order of ReportSection whatever order they are listed in; views (ids of the simulation's saved views, ADR-055) are drawn as result plots in the order listed.
+ * Body of PUT /api/simulations/:id/report-options. Sections are printed in the order they are listed in (M21.12, ADR-305; options saved before list them in the order of ReportSection then); views (ids of the simulation's saved views, ADR-055) are drawn as result plots in the order listed.
  *
  * This interface was referenced by `Report`'s JSON-Schema
  * via the `definition` "ReportOptions".
@@ -104,6 +152,23 @@ export interface ReportOptions {
    * Id of the unit system in packages/spec/units.json that every value of the report prints in (M7.6, ADR-076), whatever the browser's result view shows. Starts as the project's unit system; an id the table no longer lists is answered as the project's.
    */
   unitSystem: string;
+  authorText?: ReportAuthorText1;
+}
+/**
+ * The author's own text (M21.12, ADR-305). Absent from options saved before, which read as none.
+ */
+export interface ReportAuthorText1 {
+  /**
+   * @maxItems 30
+   */
+  revisions: ReportRevision[];
+  scope: ReportLongText;
+  assumptions: ReportLongText;
+  /**
+   * @maxItems 30
+   */
+  codes: string[];
+  conclusion: ReportLongText;
 }
 /**
  * Answer to GET and PUT /api/simulations/:id/report-options. Until options are saved the answer holds the defaults (every section, no views, the simulation's name as the title, the project's unit system) with saved false. Views deleted since are left out.
@@ -226,7 +291,7 @@ export interface ReportJobText {
   text: string;
 }
 /**
- * The geometry a report's run uses: its uploaded file's name and the length unit confirmed for it. Its bodies and size come from topology.json.
+ * The geometry a report's run uses: its uploaded file's name, the length unit confirmed for it and, since M21.12 (ADR-305), the SHA-256 of the file as uploaded, which the appendix prints (null for a geometry stored before files were hashed). Its bodies and size come from topology.json.
  *
  * This interface was referenced by `Report`'s JSON-Schema
  * via the `definition` "ReportGeometry".
@@ -234,9 +299,10 @@ export interface ReportJobText {
 export interface ReportGeometry {
   name: string;
   unit: string | null;
+  sha256?: string | null;
 }
 /**
- * Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the topology.json of the run's preparation (found by the API from the run, M20.3d) and the run's solver.log, and uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.
+ * Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the topology.json of the run's preparation (found by the API from the run, M20.3d), the run's solver.log and, since M21.12 (ADR-305), the run's deck.inp, results.frd and results.dat while they are stored and its mesh's mesh.bin, which it reads for the analysis settings and hashes for the appendix and every page's footer; it uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.
  *
  * This interface was referenced by `Report`'s JSON-Schema
  * via the `definition` "ReportJobParams".
@@ -299,6 +365,7 @@ export interface ReportJobParams {
    * @maxItems 100
    */
   unsentLines?: string[];
+  authorText?: ReportAuthorText2;
 }
 /**
  * The preparation the run's mesh was made from, for the mesh section's preparation notes (SPEC 12.2, M20.9b); absent for a mesh of no preparation and in jobs queued before M20.9b.
@@ -545,6 +612,22 @@ export interface ReportLineRatio {
   ratio: number;
 }
 /**
+ * The author's own text from the report options (M21.12, ADR-305). Absent in jobs queued before M21.12 and for options that hold none.
+ */
+export interface ReportAuthorText2 {
+  /**
+   * @maxItems 30
+   */
+  revisions: ReportRevision[];
+  scope: ReportLongText;
+  assumptions: ReportLongText;
+  /**
+   * @maxItems 30
+   */
+  codes: string[];
+  conclusion: ReportLongText;
+}
+/**
  * Body of POST /api/runs/:id/report (M21.1, ADR-286), optional: the simulation's classification lines linearised in the browser on the run, which the linearisation section prints; without it the section names the setup's lines and says their tables were not made.
  *
  * This interface was referenced by `Report`'s JSON-Schema
@@ -616,9 +699,12 @@ export interface RunReportResponse {
   wait?: {};
 }
 
-export const ReportSectionValues = ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "linearisation", "warnings"] as const satisfies readonly ReportSection[];
+export const ReportSectionValues = ["project", "revisions", "scope", "assumptions", "codes", "geometry", "materials", "mesh", "connections", "loadsSupports", "analysisSettings", "solver", "warnings", "reactions", "extremes", "results", "linearisation", "conclusion", "appendix"] as const satisfies readonly ReportSection[];
 export const validateReportSection = validator<ReportSection>(schema, "ReportSection");
 export const validateReportText = validator<ReportText>(schema, "ReportText");
+export const validateReportLongText = validator<ReportLongText>(schema, "ReportLongText");
+export const validateReportRevision = validator<ReportRevision>(schema, "ReportRevision");
+export const validateReportAuthorText = validator<ReportAuthorText>(schema, "ReportAuthorText");
 export const validateTitleBlock = validator<TitleBlock>(schema, "TitleBlock");
 export const validateReportOptions = validator<ReportOptions>(schema, "ReportOptions");
 export const validateReportOptionsResponse = validator<ReportOptionsResponse>(schema, "ReportOptionsResponse");

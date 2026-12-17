@@ -156,7 +156,7 @@ describe("report options", () => {
     expect(await options(response)).toEqual({ options: defaultReportOptions("Bracket", "metric-mm"), saved: false, updatedAt: null });
   });
 
-  it("are saved with sections in printing order and views as picked", async () => {
+  it("are saved with sections and views in the order picked", async () => {
     const front = await saveView("Front");
     const iso = await saveView("Iso");
     const sent: ReportOptions = {
@@ -169,7 +169,12 @@ describe("report options", () => {
     expect(response.status).toBe(200);
     const answer = await options(response);
     expect(answer.saved).toBe(true);
-    expect(answer.options).toEqual({ ...sent, sections: ["project", "results", "warnings"] });
+    // In the order sent, since M21.12 (ADR-305), and with no author text when none is sent.
+    expect(answer.options).toEqual({
+      ...sent,
+      sections: ["warnings", "project", "results"],
+      authorText: { revisions: [], scope: "", assumptions: "", codes: [], conclusion: "" },
+    });
     expect(await options(await call("GET", optionsPath(), { cookie: alice }))).toEqual(answer);
   });
 

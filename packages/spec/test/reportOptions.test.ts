@@ -1,8 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Report options (M7.1, ADR-074): defaults, printing order and the schema's limits.
+// Report options (M7.1, ADR-074): defaults, printing order and the schema's limits; the sections
+// in the author's order and the author's own text (M21.12, ADR-305).
 import { describe, expect, it } from "vitest";
 import { ReportSectionValues, validateReportBranding, validateReportOptions } from "../src/generated/report";
-import { defaultReportOptions, orderedReportOptions, reportSectionLabels } from "../src/reportOptions";
+import {
+  authorTextOf,
+  chosenInOrder,
+  defaultReportOptions,
+  emptyAuthorText,
+  emptyRevision,
+  moveSection,
+  reportSectionLabels,
+  sectionList,
+  storedReportOptions,
+} from "../src/reportOptions";
 
 describe("report options", () => {
   it("start with every section, no views, the simulation's name as the title and the given unit system", () => {
@@ -18,11 +29,82 @@ describe("report options", () => {
     expect(validateReportOptions(defaultReportOptions("x".repeat(300), "metric-mm")).ok).toBe(true);
   });
 
-  it("put sections in printing order and keep the views' order", () => {
-    const options = { ...defaultReportOptions("A", "metric-mm"), sections: ["warnings", "project", "mesh"] as const, views: ["b", "a"] };
-    const ordered = orderedReportOptions({ ...options, sections: [...options.sections] });
-    expect(ordered.sections).toEqual(["project", "mesh", "warnings"]);
-    expect(ordered.views).toEqual(["b", "a"]);
+  it("keep the sections in the order given, each once, and the views' order", () => {
+    const options = { ...defaultReportOptions("A", "metric-mm"), sections: ["warnings", "project", "mesh", "project"] as const, views: ["b", "a"] };
+    const stored = storedReportOptions({ ...options, sections: [...options.sections] });
+    expect(stored.sections).toEqual(["warnings", "project", "mesh"]);
+    expect(stored.views).toEqual(["b", "a"]);
+  });
+
+  it("list every section in SPEC 12.2's order by default, with no author text", () => {
+    const options = defaultReportOptions("A", "metric-mm");
+    expect(options.sections.slice(0, 5)).toEqual(["project", "revisions", "scope", "assumptions", "codes"]);
+    expect(options.sections.slice(-2)).toEqual(["conclusion", "appendix"]);
+    expect(options.authorText).toEqual(emptyAuthorText());
+  });
+
+  it("read options saved before the author's text as holding none, and store them with none", () => {
+    const { authorText: _, ...before } = defaultReportOptions("A", "metric-mm");
+    expect(validateReportOptions(before).ok).toBe(true);
+    expect(authorTextOf(before)).toEqual(emptyAuthorText());
+    expect(storedReportOptions(before).authorText).toEqual(emptyAuthorText());
+  });
+
+  it("list the sections not chosen where SPEC 12.2 puts them, after the chosen ones before them", () => {
+    // Options saved before M21.12 hold the old eleven in the old order: the new ones fall in place.
+    const old = ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "linearisation", "warnings"] as const;
+    expect(sectionList(old)).toEqual([
+      "project",
+      "revisions",
+      "scope",
+      "assumptions",
+      "codes",
+      "geometry",
+      "materials",
+      "mesh",
+      "connections",
+      "loadsSupports",
+      "analysisSettings",
+      "solver",
+      "results",
+      "reactions",
+      "extremes",
+      "linearisation",
+      "warnings",
+      "conclusion",
+      "appendix",
+    ]);
+    // Moved by the author, the chosen ones keep their order and every section is listed once.
+    const moved = sectionList(["warnings", "project"]);
+    expect(moved.slice(0, 2)).toEqual(["warnings", "project"]);
+    expect(moved).toHaveLength(ReportSectionValues.length);
+    expect(new Set(moved).size).toBe(ReportSectionValues.length);
+    expect(sectionList([])).toEqual([...ReportSectionValues]);
+  });
+
+  it("move a section up or down among them all, and store the chosen ones in that order", () => {
+    const list = sectionList(defaultReportOptions("A", "si").sections);
+    const down = moveSection(list, 0, 1);
+    expect(down.slice(0, 2)).toEqual(["revisions", "project"]);
+    expect(moveSection(list, 0, -1)).toEqual(list);
+    expect(moveSection(list, list.length - 1, 1)).toEqual(list);
+    expect(chosenInOrder(down, new Set(["project", "conclusion", "revisions"]))).toEqual(["revisions", "project", "conclusion"]);
+  });
+
+  it("take the author's text within its limits", () => {
+    const options = defaultReportOptions("A", "metric-mm");
+    const text = {
+      revisions: [{ ...emptyRevision(), revision: "A", date: "2026-12-17", description: "First issue" }],
+      scope: "The bracket under its lifting load.",
+      assumptions: "The weld is as strong as the plate.",
+      codes: ["EN 1993-1-1"],
+      conclusion: "Stresses are listed in section 14.",
+    };
+    expect(validateReportOptions({ ...options, authorText: text }).ok).toBe(true);
+    expect(validateReportOptions({ ...options, authorText: { ...text, scope: "x".repeat(4001) } }).ok).toBe(false);
+    expect(validateReportOptions({ ...options, authorText: { ...text, codes: [""] } }).ok).toBe(false);
+    expect(validateReportOptions({ ...options, authorText: { ...text, codes: Array(31).fill("EN 13445-3") } }).ok).toBe(false);
+    expect(validateReportOptions({ ...options, authorText: { ...text, revisions: Array(31).fill(emptyRevision()) } }).ok).toBe(false);
   });
 
   it("name every section, without verdict wording", () => {

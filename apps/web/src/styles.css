@@ -1213,6 +1213,75 @@ fieldset.field {
   background: #fff;
 }
 
+/* Report panel (M21.12): the sections in printing order, each with Up and Down; revision rows
+   and codes the author adds. */
+.report-sections {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.report-sections li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.report-sections li .checkbox {
+  flex: 1;
+}
+
+.report-move {
+  padding: 1px 3px;
+  line-height: 0;
+}
+
+.report-revision {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin: 0;
+  min-width: 0;
+  padding: 4px 8px 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2px 8px;
+}
+
+.report-revision .field,
+.report-code .field {
+  min-width: 0;
+}
+
+.report-revision input,
+.report-code input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.report-revision > legend {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.report-revision > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.report-code {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.report-code .field {
+  flex: 1;
+}
+
 .report-figures {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

@@ -4120,6 +4120,8 @@ describe("report options (M7.1)", () => {
         views: ["v2", "v1"],
         titleBlock: { ...defaults.titleBlock, documentNumber: "CF-001" },
         unitSystem: "us-in",
+        // Options saved before M21.12 hold no author text; the panel sends it empty.
+        authorText: { revisions: [], scope: "", assumptions: "", codes: [], conclusion: "" },
       },
     ]);
     expect(sentBranding).toEqual([{ companyName: "Acme Engineering" }]);
@@ -4127,6 +4129,93 @@ describe("report options (M7.1)", () => {
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     // Figures (M7.2) are drawn from a solved run.
     expect(settings().getByText("Run the simulation to draw the figures. They are drawn from its latest solved run.")).toBeTruthy();
+  });
+
+  it("lists the sections in printing order, moves them and saves the author's text (M21.12)", async () => {
+    const sentOptions: { sections: string[]; authorText: Record<string, unknown> }[] = [];
+    serve(
+      routes([simulation()], {
+        "GET /api/simulations/s1/report-options": { status: 200, json: { options: defaults, saved: true, updatedAt: null } },
+        "GET /api/report-branding": { status: 200, json: { branding: { companyName: "", logo: null } } },
+        "GET /api/simulations/s1/views": { status: 200, json: { views: [] } },
+        "PUT /api/simulations/s1/report-options": (init) => {
+          const options = JSON.parse(String(init?.body));
+          sentOptions.push(options);
+          return { status: 200, json: { options, saved: true, updatedAt: "2026-12-17T01:00:00.000Z" } };
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Report, incomplete" }));
+    await settings().findByLabelText("Report title");
+    const listed = () =>
+      within(settings().getByRole("group", { name: "Sections" }))
+        .getAllByRole("checkbox")
+        .map((box) => [box.closest("li")?.textContent, (box as HTMLInputElement).checked]);
+    // Options saved before M21.12 keep their order; each new section is listed where SPEC 12.2
+    // puts it, after the ticked sections before it, and is not ticked.
+    expect(listed().slice(0, 6)).toEqual([
+      ["Project and revision", true],
+      ["Revisions and sign-off", false],
+      ["Scope and objective", false],
+      ["Assumptions", false],
+      ["Codes and standards referenced", false],
+      ["Geometry and units", true],
+    ]);
+    const up = (name: string) => settings().getByRole("button", { name: `Move ${name} up` }) as HTMLButtonElement;
+    const down = (name: string) => settings().getByRole("button", { name: `Move ${name} down` }) as HTMLButtonElement;
+    // Only a ticked section moves, and not past either end.
+    expect(up("Project and revision").disabled).toBe(true);
+    expect(up("Scope and objective").disabled).toBe(true);
+    expect(down("Run warnings").disabled).toBe(true);
+    fireEvent.click(down("Project and revision"));
+    fireEvent.click(settings().getByRole("checkbox", { name: "Scope and objective" }));
+    fireEvent.click(settings().getByRole("checkbox", { name: "Codes and standards referenced" }));
+    fireEvent.click(settings().getByRole("checkbox", { name: "Run warnings" }));
+    fireEvent.click(up("Mesh statistics"));
+    // The author's text: a revision row, the scope's prompts, a code (an empty one is not sent).
+    fireEvent.click(settings().getByRole("button", { name: "Add a revision" }));
+    const row = within(settings().getByRole("group", { name: "Row 1" }));
+    fireEvent.change(row.getByLabelText("Revision"), { target: { value: "A" } });
+    fireEvent.change(row.getByLabelText("Description"), { target: { value: "First issue" } });
+    fireEvent.click(settings().getByRole("button", { name: "Insert the prompts" }));
+    const scope = settings().getByRole("textbox", { name: "Scope and objective" }) as HTMLTextAreaElement;
+    expect(scope.value.split("\n")[0]).toBe("Part or assembly analysed:");
+    // The prompts are not added where they would take the scope past the limit the save holds.
+    const prompts = settings().getByRole("button", { name: "Insert the prompts" }) as HTMLButtonElement;
+    const prompted = scope.value;
+    fireEvent.change(scope, { target: { value: "x".repeat(3900) } });
+    expect(prompts.disabled).toBe(true);
+    fireEvent.change(scope, { target: { value: prompted } });
+    expect(prompts.disabled).toBe(false);
+    fireEvent.click(settings().getByRole("button", { name: "Add a code or standard" }));
+    fireEvent.change(settings().getByLabelText("Code 1"), { target: { value: "EN 13445-3" } });
+    fireEvent.click(settings().getByRole("button", { name: "Add a code or standard" }));
+    fireEvent.change(settings().getByRole("textbox", { name: "Conclusion" }), { target: { value: "Line one.\nLine two." } });
+    fireEvent.click(settings().getByRole("button", { name: "Save report options" }));
+    expect(await settings().findByText("Report options saved.")).toBeTruthy();
+    expect(sentOptions).toHaveLength(1);
+    expect(sentOptions[0]?.sections).toEqual([
+      "geometry",
+      "project",
+      "scope",
+      "codes",
+      "mesh",
+      "materials",
+      "loadsSupports",
+      "solver",
+      "results",
+      "reactions",
+      "extremes",
+    ]);
+    expect(sentOptions[0]?.authorText).toEqual({
+      revisions: [{ revision: "A", date: "", description: "First issue", preparedBy: "", checkedBy: "", approvedBy: "" }],
+      scope: scope.value,
+      assumptions: "",
+      codes: ["EN 13445-3"],
+      conclusion: "Line one.\nLine two.",
+    });
+    expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
   });
 
   it("lists the figures stored for the latest solved run and asks for saved options before drawing (M7.2)", async () => {
