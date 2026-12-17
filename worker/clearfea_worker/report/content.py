@@ -14,6 +14,7 @@ from datetime import datetime
 
 from ..deck.common import DeckError
 from ..deck.coordinates import system_axes
+from ..deck.elements import line_load_hourglass
 from ..deck.loads.thermal import by_formula
 from ..spec.geometry_schema import Topology
 from ..spec.report_schema import (
@@ -1286,15 +1287,53 @@ class _Builder:
         blocks += self.figure("line", line.id) if ("line", line.id) in self.figures else []
         return blocks
 
+    def hourglass(self) -> list[str]:
+        """The Warning the deck writes for each line load on edges of a body of 20-node
+        hexahedra with reduced integration (M21.3, ADR-296; `deck/elements.py`), found from the
+        run's setup, its mesh's bodies and the topology: the edges' faces' bodies."""
+        if self.topology is None or self.params.mesh_quality is None:
+            return []
+        if _value(self.spec.mesh.integration) == "full":
+            return []
+        quality = MeshQuality.model_validate(self.params.mesh_quality)
+        hexahedral = {b.tag for b in quality.bodies or [] if _value(b.element) == "C3D20"}
+        edge_faces = {edge.tag: edge.faces or [] for edge in self.topology.edges or []}
+        out = []
+        for load in self.spec.loads:
+            if not isinstance(load, LineLoad):
+                continue
+            bodies = {
+                body
+                for edge in load.edges
+                for face in edge_faces.get(edge, [])
+                for body in self.face_bodies.get(face, [])
+            }
+            for body in sorted(bodies & hexahedral):
+                out.append(
+                    line_load_hourglass(load.name, self.body_labels.get(body, f"body {body}"))
+                )
+        return out
+
     def warnings(self) -> list[Block]:
+        ours = self.hourglass()
+        blocks: list[Block] = (
+            [
+                Paragraph(f"ClearFEA warns of this run's setup ({len(ours)}):"),
+                *[Paragraph(line, "note") for line in ours],
+            ]
+            if ours
+            else []
+        )
         if self.log is None:
             return [
-                Paragraph("The run's solver log is not available, so its warnings are not listed.")
+                *blocks,
+                Paragraph("The run's solver log is not available, so its warnings are not listed."),
             ]
         found = solver_warnings(self.log)
         if not found:
-            return [Paragraph("CalculiX printed no warnings for this run.")]
+            return [*blocks, Paragraph("CalculiX printed no warnings for this run.")]
         return [
+            *blocks,
             Paragraph(f"CalculiX printed these warnings while it solved the run ({len(found)}):"),
             *[Paragraph(line, "note") for line in found],
         ]

@@ -625,6 +625,61 @@ def test_the_loads_of_m21_3_print_their_values() -> None:  # M21.3, ADR-296
     assert "Force per length | N/mm" not in texts(build(static_params())).splitlines()
 
 
+def test_a_line_load_on_reduced_hexahedra_is_warned_of_in_the_report() -> None:
+    """M21.3's second reading: a line load on a body of C3D20R one element across in two
+    directions solves to displacements of no meaning, which the deck's comment alone told no
+    one. The report's warnings section says it, in the deck's words, for the run's own setup;
+    full integration or tetrahedra take it away."""
+    params = static_params()
+    spec = params["run"]["spec"]
+    spec["loads"] = [
+        {
+            "id": "q",
+            "type": "line",
+            "name": "Edge",
+            "edges": [3],
+            "x": {"value": 0, "unit": "N/m"},
+            "y": {"value": 0, "unit": "N/m"},
+            "z": {"value": -1500, "unit": "N/m"},
+        },
+    ]
+    params["meshQuality"] = {
+        **params["meshQuality"],
+        "bodies": [{"tag": 1, "element": "C3D20", "elements": 2}],
+    }
+    shape = topology().model_dump(by_alias=True, exclude_unset=True)
+    shape["edges"] = [
+        {
+            "tag": 3,
+            "length": 0.04,
+            "bbox": [0, 0, 0, 0.04, 0, 0],
+            "faces": [1, 2],
+            "points": [0, 0, 0, 0.04, 0, 0],
+        },
+    ]
+    edged = Topology.model_validate(shape)
+
+    def warned(p: dict[str, Any]) -> list[str]:
+        report = build_report(ReportJobParams.model_validate(p), edged, "")
+        return [line for line in texts(report).splitlines() if "hourglass" in line]
+
+    assert warned(params) == [
+        'Line load "Edge" acts on edges of Block, which is meshed with 20-node hexahedra with '
+        "reduced integration (C3D20R). Loaded on a line, they can deform in hourglass patterns "
+        "that carry no stress, and where the body is one element across in two directions the "
+        "results can be meaningless. Set Elements through the thickness to 2 or more, set "
+        "Integration of hexahedra to Full (C3D20), or mesh that body with tetrahedra."
+    ]
+    lines = texts(build_report(ReportJobParams.model_validate(params), edged, "")).splitlines()
+    assert "ClearFEA warns of this run's setup (1):" in lines
+    assert "CalculiX printed no warnings for this run." in lines
+    spec["mesh"]["integration"] = "full"
+    assert warned(params) == []
+    del spec["mesh"]["integration"]
+    params["meshQuality"]["bodies"] = [{"tag": 1, "element": "C3D10", "elements": 2}]
+    assert warned(params) == []
+
+
 def gated(verdict: str, acknowledged: bool = False) -> dict[str, Any]:  # M20.9a, ADR-232
     params = static_params()
     warned = 3 if verdict == "warn" else 0

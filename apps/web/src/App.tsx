@@ -87,6 +87,7 @@ import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
 import { bondRows, coarserWarning, followingTwice, lastRunBonds, pinkFace, unmatchedWarning } from "./setup/bonds";
+import { hourglassWarnings } from "./setup/hourglass";
 import { bodiesWithoutProximity, thinWallWarning } from "./setup/thinWalls";
 import { useRedetect } from "./setup/useRedetect";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
@@ -2623,13 +2624,21 @@ function Workbench({
 
   /**
    * Warnings about the mesh the next run would use, which stop nothing (M20.29, ADR-254): its
-   * bodies meshed without proximity capture (M20.25), whose thin walls may have one element across.
-   * Only for the mesh a run would be made on now: ready, and made with the settings as they are.
+   * bodies meshed without proximity capture (M20.25), whose thin walls may have one element across,
+   * and each line load on edges of a body of 20-node hexahedra with reduced integration (M21.3,
+   * ADR-296), whose cures are the mesh's settings. Only for the mesh a run would be made on now:
+   * ready, and made with the settings as they are.
    */
   function meshRunWarnings(): { id: string; text: string; item: string }[] {
     if (setup.kind !== "open" || mesh === null || mesh.status !== "ready" || !meshIsCurrent(setup.spec, mesh)) return [];
-    const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map((tag) => bodyLabels.get(tag) ?? `Body ${tag}`));
-    return thin === null ? [] : [{ id: `${mesh.id}:proximity`, text: thin, item: "mesh" }];
+    const label = (tag: number) => bodyLabels.get(tag) ?? `Body ${tag}`;
+    const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map(label));
+    const hourglass = hourglassWarnings(setup.spec, setup.topology, mesh.quality, label).map((w) => ({
+      id: `${mesh.id}:hourglass:${w.load}:${w.body}`,
+      text: w.text,
+      item: "mesh",
+    }));
+    return [...(thin === null ? [] : [{ id: `${mesh.id}:proximity`, text: thin, item: "mesh" }]), ...hourglass];
   }
 
   /** The geometry check's note on faces of the file the model leaves out (M20.38, ADR-268). */

@@ -4,14 +4,16 @@
 *HEADING
 ClearFEA linear static analysis
 ** 81 nodes, 8 C3D20R elements
-** Warning: Line load "Top edges" acts on edges of body 1, which is meshed with C3D20R
-** elements (20-node hexahedra with reduced integration). Loaded on a line, they can deform
-** in hourglass patterns that carry no stress: check the deformed shape near the edges, or
-** spread the load over a face instead.
-** Warning: Line load "Side edge" acts on edges of body 1, which is meshed with C3D20R
-** elements (20-node hexahedra with reduced integration). Loaded on a line, they can deform
-** in hourglass patterns that carry no stress: check the deformed shape near the edges, or
-** spread the load over a face instead.
+** Warning: Line load "Top edges" acts on edges of body 1, which is meshed with 20-node
+** hexahedra with reduced integration (C3D20R). Loaded on a line, they can deform in
+** hourglass patterns that carry no stress, and where the body is one element across in two
+** directions the results can be meaningless. Set Elements through the thickness to 2 or
+** more, set Integration of hexahedra to Full (C3D20), or mesh that body with tetrahedra.
+** Warning: Line load "Side edge" acts on edges of body 1, which is meshed with 20-node
+** hexahedra with reduced integration (C3D20R). Loaded on a line, they can deform in
+** hourglass patterns that carry no stress, and where the body is one element across in two
+** directions the results can be meaningless. Set Elements through the thickness to 2 or
+** more, set Integration of hexahedra to Full (C3D20), or mesh that body with tetrahedra.
 *NODE, NSET=NALL
 1, 0.0, 0.0, 0.0
 2, 0.01, 0.0, 0.0

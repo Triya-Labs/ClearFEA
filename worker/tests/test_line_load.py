@@ -163,8 +163,29 @@ def test_the_deck_names_the_line_load_its_length_and_total() -> None:
 def test_a_line_load_on_a_reduced_hexahedral_body_warns_of_hourglassing() -> None:
     spec = spec_with([line([4], (0.0, -10.0, 0.0))])
     warnings = hourglass_warnings(spec, hex_block())
-    assert any('Line load "Edge load" acts on edges of body 1' in w for w in warnings)
+    # The words say what can go wrong and what to change (the second reading of M21.3: a body
+    # one element across in two directions solved to displacements of no meaning).
+    assert warnings == [
+        'Line load "Edge load" acts on edges of body 1, which is meshed with 20-node hexahedra '
+        "with reduced integration (C3D20R). Loaded on a line, they can deform in hourglass "
+        "patterns that carry no stress, and where the body is one element across in two "
+        "directions the results can be meaningless. Set Elements through the thickness to 2 or "
+        "more, set Integration of hexahedra to Full (C3D20), or mesh that body with tetrahedra."
+    ]
+    assert hourglass_warnings(spec, hex_block(), {1}) == []
     assert hourglass_warnings(spec, two_tets(order=2)) == []
+
+
+def test_the_runs_log_carries_the_hourglass_warning() -> None:
+    """The deck's comment reaches no one; the run's log does (M21.3's second reading)."""
+    from clearfea_worker.jobs import hourglass_notes
+
+    spec = spec_with([line([4], (0.0, -10.0, 0.0))])
+    [note] = hourglass_notes(spec, hex_block())
+    assert note == f"[ClearFEA] Warning: {hourglass_warnings(spec, hex_block())[0]}\n"
+    full = spec.model_copy(update={"mesh": spec.mesh.model_copy(update={"integration": "full"})})
+    assert hourglass_notes(full, hex_block()) == []
+    assert hourglass_notes(spec, two_tets(order=2)) == []
 
 
 @pytest.mark.parametrize(

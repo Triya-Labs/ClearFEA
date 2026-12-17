@@ -309,6 +309,21 @@ def element_name(mesh: VolumeMesh, body: int, full: Collection[int] = frozenset(
     return HEX_FULL if body in full else HEX_REDUCED
 
 
+def line_load_hourglass(load: str, body: str) -> str:
+    """The Warning for a line load on edges of a body of C3D20R elements (M21.3, ADR-296), in
+    the words the web app's Messages pane uses too (`apps/web/src/setup/hourglass.ts`): on a
+    body one element across in two directions the reduced hexahedra's zero-energy modes are
+    free under it and the solve can give displacements of no meaning, which nothing else
+    stops."""
+    return (
+        f'Line load "{load}" acts on edges of {body}, which is meshed with 20-node hexahedra with '
+        "reduced integration (C3D20R). Loaded on a line, they can deform in hourglass patterns "
+        "that carry no stress, and where the body is one element across in two directions the "
+        "results can be meaningless. Set Elements through the thickness to 2 or more, set "
+        "Integration of hexahedra to Full (C3D20), or mesh that body with tetrahedra."
+    )
+
+
 def hourglass_warnings(
     spec: SimulationSpec, mesh: VolumeMesh, full: Collection[int] = frozenset()
 ) -> list[str]:
@@ -345,10 +360,5 @@ def hourglass_warnings(
         loaded = {n for tag in load.edges for n in mesh.edges.get(tag, [])}
         for body in reduced:
             if loaded & nodes[body]:
-                out.append(
-                    f'Line load "{load.name}" acts on edges of body {body}, which is meshed with '
-                    "C3D20R elements (20-node hexahedra with reduced integration). Loaded on a "
-                    "line, they can deform in hourglass patterns that carry no stress: check the "
-                    "deformed shape near the edges, or spread the load over a face instead."
-                )
+                out.append(line_load_hourglass(load.name, f"body {body}"))
     return out
