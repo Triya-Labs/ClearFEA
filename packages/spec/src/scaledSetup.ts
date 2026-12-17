@@ -229,8 +229,32 @@ export function keptText(value: Record<string, unknown>): string {
 export function keptWarning(kept: KeptValue): string {
   return (
     `${kept.name}: ${kept.what} (${keptText(kept.value)}) was typed before the model was scaled by ${shown(kept.factor)}, ` +
-    "and is kept as typed. Check that it is right for the scaled model, or type it again."
+    "and is kept as typed. Check that it is right for the scaled model: change it if it is not, or keep it as typed if it is."
   );
+}
+
+/**
+ * The record's key of the kept value a Warning before a run is about, read from the Warning's id
+ * (`scaled:<key>:<factor>`, with or without the fingerprint of its words), or null for any other
+ * Warning.
+ */
+export function keptKeyOf(checkId: string): string | null {
+  if (!checkId.startsWith("scaled:")) return null;
+  const at = checkId.lastIndexOf("@");
+  const bare = checkId.slice("scaled:".length, at === -1 ? undefined : at);
+  const cut = bare.lastIndexOf(":");
+  return cut > 0 ? bare.slice(0, cut) : null;
+}
+
+/**
+ * The setup with a kept value confirmed as right for the scaled model (ADR-311 item 6): its entry
+ * leaves the record, so no run asks about it again unless a later scale keeps it again. The value
+ * itself, and every other entry, is as it was.
+ */
+export function keepAsTyped(spec: SimulationSpec, key: string): SimulationSpec {
+  const kept = (spec.scaledSetup?.kept ?? []).filter((entry) => entry.key !== key);
+  const { scaledSetup: _record, ...rest } = spec;
+  return { ...rest, ...(kept.length > 0 && { scaledSetup: { kept } }) } as SimulationSpec;
 }
 
 /** The tree item a kept value is about: its support or load, or the analysis for the temperatures by formula. */

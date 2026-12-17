@@ -593,7 +593,7 @@ function ScaledSetup({
         <section aria-label="Kept as typed">
           <p>
             Kept as you typed them, since scaling cannot tell a motion or a formula's physics from a place on the model. Check each: until
-            you change it, a run asks you to confirm it.
+            you change it or keep it as typed, a run asks you to confirm it.
           </p>
           {list(carried.kept)}
         </section>

@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 import simulationSchema from "../schemas/simulation.schema.json";
 import {
   checkSimulationSpec,
+  keepAsTyped,
   keptAcrossScale,
+  keptKeyOf,
   keptText,
   recipeScale,
   runSpec,
@@ -295,14 +297,14 @@ describe("the Warnings before a run on what a scale kept (ADR-311 item 6)", () =
         id: "scaled:support:moved:displacement:25.4",
         severity: "warning",
         message:
-          "Pulled: its displacement (x 0.2 mm, y free, z 0 mm) was typed before the model was scaled by 25.4, and is kept as typed. Check that it is right for the scaled model, or type it again.",
+          "Pulled: its displacement (x 0.2 mm, y free, z 0 mm) was typed before the model was scaled by 25.4, and is kept as typed. Check that it is right for the scaled model: change it if it is not, or keep it as typed if it is.",
       },
       {
         item: "depth",
         id: "scaled:load:depth:formula:25.4",
         severity: "warning",
         message:
-          "Depth: its formula in x, y and z (9810 * (0.08 - z), with x, y and z in m) was typed before the model was scaled by 25.4, and is kept as typed. Check that it is right for the scaled model, or type it again.",
+          "Depth: its formula in x, y and z (9810 * (0.08 - z), with x, y and z in m) was typed before the model was scaled by 25.4, and is kept as typed. Check that it is right for the scaled model: change it if it is not, or keep it as typed if it is.",
       },
     ]);
     // Typed again: no Warning for it. Scaled again: a new id, so an acknowledgement of the first scale does not stand.
@@ -315,6 +317,29 @@ describe("the Warnings before a run on what a scale kept (ADR-311 item 6)", () =
     // Scaled back to the size it was typed on: nothing to ask.
     expect(scaledSetupChecks(scaleSetup(spec, 1 / 25.4).spec)).toEqual([]);
     expect(scaledSetupChecks(setup())).toEqual([]);
+  });
+
+  it("asks again for the same value typed again, and ends once the user keeps it as typed", () => {
+    const { spec } = scaleSetup(setup(), 25.4);
+    const withX = (s: SimulationSpec, x: unknown) => ({ ...s, supports: s.supports.map((p) => (p.id === "moved" ? { ...p, x } : p)) }) as SimulationSpec;
+    const ids = (s: SimulationSpec) => scaledSetupChecks(s).map((c) => c.id);
+    // The same number typed again cannot be told from the value carried, nor one changed and typed back.
+    expect(ids(withX(spec, mm(0.2)))).toEqual(["scaled:support:moved:displacement:25.4", "scaled:load:depth:formula:25.4"]);
+    expect(ids(withX(withX(spec, mm(0.3)), mm(0.2)))).toEqual(["scaled:support:moved:displacement:25.4", "scaled:load:depth:formula:25.4"]);
+    // Kept as typed: that Warning ends, the other stands, and the value is the value carried.
+    const [moved] = scaledSetupChecks(spec);
+    expect(keptKeyOf(`${moved?.id}@0a1b2c3d`)).toBe("support:moved:displacement");
+    expect(keptKeyOf(moved?.id ?? "")).toBe("support:moved:displacement");
+    expect(keptKeyOf("m1:proximity")).toBeNull();
+    const kept = keepAsTyped(spec, "support:moved:displacement");
+    expect(ids(kept)).toEqual(["scaled:load:depth:formula:25.4"]);
+    expect(kept.supports).toEqual(spec.supports);
+    const both = keepAsTyped(kept, "load:depth:formula");
+    expect(ids(both)).toEqual([]);
+    expect(both.scaledSetup).toBeUndefined();
+    expect(validateSimulationSpec(both).ok).toBe(validateSimulationSpec(spec).ok);
+    // A later scale keeps it again, asked about at that scale's factor alone.
+    expect(ids(scaleSetup(both, 2).spec)).toEqual(["scaled:support:moved:displacement:2", "scaled:load:depth:formula:2"]);
   });
 
   it("puts the temperatures by formula under the analysis", () => {
