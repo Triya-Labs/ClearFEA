@@ -642,6 +642,41 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     });
   });
 
+  // A refused step (SPEC 13.8, 17.14 rule 3; M22.4, ADR-327): the API's words as they come, the
+  // time it gives to try again on the person's own clock, and Preview and Apply left pressable.
+  it("a refused Apply shows the API's words and when to try again, and Apply stays pressable (M22.4)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 18, 13, 55));
+    const at = new Date(2026, 11, 18, 14, 5);
+    const words = "This server's own rule holds new preparations for a while. <b>Wait</b>.";
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const key = `${init?.method ?? "GET"} ${String(input)}`;
+        asked.push(key);
+        if (key === "GET /api/geometries/g1/preparations") return Response.json({ preparations: [FIRST], currentPreparationId: null });
+        if (key === "POST /api/geometries/g1/preparations") return Response.json({ error: words, retryAt: at.toISOString() }, { status: 429 });
+        throw new Error(`Unexpected request ${key}`);
+      }),
+    );
+    try {
+      render(<SuppressPanel {...panelProps({ picked: [2] })} />);
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toBe(words);
+      expect(alert.querySelector("b")).toBeNull();
+      expect(screen.getByTestId("refusal-retry").textContent).toBe(
+        `Try again from ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} (your time), in 10 minutes.`,
+      );
+      expect((screen.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(false);
+      expect(asked.filter((key) => key === "POST /api/geometries/g1/preparations")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Leave loose faces out: previews the faces it leaves out, the model unchanged, and applies a new preparation (M20.22)", async () => {
     const step = { id: "leave-loose-faces-1", kind: "leave_loose_faces", removed: { bodies: [], faces: [], edges: [] }, leftOut: 3 };
     const after = { bodies: 2, faces: 12, edges: 24 };

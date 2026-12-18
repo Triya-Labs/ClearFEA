@@ -1761,6 +1761,107 @@ describe("mesh reuse (M2.10)", () => {
   });
 });
 
+// A refused job's words and when to try again (SPEC 13.8, 17.14 rule 3; M22.4, ADR-327): the
+// API's words as they come, the time it gives on the person's own clock, and the button left
+// pressable, for Run and Generate as the workbench sends them. Only the clock is held still, at a
+// moment of the clock the tests run on, so the words hold in any time zone.
+describe("a refused Run or Generate (M22.4)", () => {
+  const NOW = new Date(2026, 11, 18, 13, 52, 30);
+  const AT = new Date(2026, 11, 18, 14, 5);
+  const at = AT.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  // A server's own words, naming a time of their own and holding what looks like markup: shown as
+  // they come, never read for a time.
+  const WORDS = "This server starts one run every 15 minutes for each account (18:00 UTC is the next). <i>Wait</i> a little.";
+  // This repository's own daily limit, which gives no time but in its words.
+  const DAILY = "You have started 20 runs today, the most one account may start in a day. Runs can be started again after midnight UTC.";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The refusal's words in the open panel: exactly as sent, as the panel's alert. */
+  async function refusalShown(words: string) {
+    const shown = await settings().findByText(words);
+    expect(shown.getAttribute("role")).toBe("alert");
+    expect(shown.textContent).toBe(words);
+    expect(shown.querySelector("i")).toBeNull();
+  }
+
+  function runRefused(reply: Reply) {
+    const asked: unknown[] = [];
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "POST /api/simulations/s1/runs": (init) => {
+          asked.push(init?.body);
+          return reply;
+        },
+      }),
+    );
+    return asked;
+  }
+
+  it("Run with a time ahead: the words, then the time on the person's clock and in minutes, and Run stays pressable", async () => {
+    const asked = runRefused({ status: 429, json: { error: WORDS, retryAt: AT.toISOString() } });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const button = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.click(button);
+    await refusalShown(WORDS);
+    expect(settings().getByTestId("refusal-retry").textContent).toBe(`Try again from ${at} (your time), in 13 minutes.`);
+    // Nothing is held back for the time: the API decides again.
+    const again = settings().getByRole("button", { name: "Run" });
+    expect(again).toHaveProperty("disabled", false);
+    fireEvent.click(again);
+    await waitFor(() => expect(asked).toHaveLength(2));
+  });
+
+  it("Run without a time: the words alone", async () => {
+    runRefused({ status: 429, json: { error: DAILY } });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const button = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.click(button);
+    await refusalShown(DAILY);
+    expect(settings().queryByTestId("refusal-retry")).toBeNull();
+    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", false);
+  });
+
+  it("Generate with a time passed: the words, and that the time has come; Generate stays pressable", async () => {
+    vi.setSystemTime(new Date(2026, 11, 18, 14, 20));
+    serve(
+      routes([simulation(meshed)], {
+        "POST /api/simulations/s1/mesh": { status: 403, json: { error: WORDS, retryAt: AT.toISOString() } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Generate mesh" }));
+    await refusalShown(WORDS);
+    expect(settings().getByTestId("refusal-retry").textContent).toBe(`Try again now: the time it gave, ${at} (your time), has come.`);
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", false);
+  });
+
+  it("Generate with a time ahead: the time, kept to the mesh it was asked for", async () => {
+    serve(
+      routes([simulation(meshed)], {
+        "POST /api/simulations/s1/mesh": { status: 429, json: { error: WORDS, retryAt: AT.toISOString() } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Generate mesh" }));
+    await refusalShown(WORDS);
+    expect(settings().getByTestId("refusal-retry").textContent).toBe(`Try again from ${at} (your time), in 13 minutes.`);
+  });
+});
+
 function run(overrides: Partial<RunView> = {}): RunView {
   return {
     id: "r1",

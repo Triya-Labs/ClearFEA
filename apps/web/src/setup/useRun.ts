@@ -4,11 +4,12 @@
 // shown run's solver log every couple of seconds; a solving run can be cancelled (M8.2). Since
 // M8.6 a run's pin can change, and a finished run can be solved again with its own frozen setup.
 // Since M11.2 (ADR-112) a solving run is checked through the shared polling hook, which backs off
-// while nothing changes. The shown run is the one picked, or the latest.
+// while nothing changes. The shown run is the one picked, or the latest. A refused request keeps
+// the API's words and the time it gives to try again (M22.4).
 
 import type { JobWait, RunView } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiResult } from "../api/request";
+import { type ApiResult, type Refusal, refusalOf } from "../api/request";
 import { cancelRun, followRun, getRunLog, listRuns, rerunRun, startRun } from "../api/runs";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 
@@ -29,7 +30,7 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
   const [state, setState] = useState<RunState>({ kind: "none" });
   const [log, setLog] = useState({ runId: "", text: "", next: 0 });
   const [requesting, setRequesting] = useState(false);
-  const [requestProblem, setRequestProblem] = useState<string>();
+  const [requestProblem, setRequestProblem] = useState<Refusal>();
   const [wait, setWait] = useState<JobWait | null>(null);
   /** The run picked to be shown; null shows the latest. */
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -134,20 +135,22 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
     return { changed, retryAfter: nextWait?.retryAfter };
   });
 
+  /** Asks for a new run; true once the API made it, false when it refused or could not be asked. */
   const start = useCallback(
     async (machineSize?: string, stopMultiplier?: number, acknowledgeMeshWarnings = false, acknowledgeWarnings: readonly string[] = []) => {
-    if (simulationId === null) return;
+    if (simulationId === null) return false;
     setRequesting(true);
     const result = await startRun(simulationId, machineSize, stopMultiplier, acknowledgeMeshWarnings, acknowledgeWarnings);
     setRequesting(false);
-    const problem = failed(result);
-    if (problem !== null || result.kind !== "ok") {
-      setRequestProblem(problem ?? undefined);
-      return;
+    failed(result);
+    if (result.kind !== "ok") {
+      setRequestProblem(refusalOf(result) ?? undefined);
+      return false;
     }
     setRequestProblem(undefined);
     setPickedId(null);
     setState((was) => ({ kind: "loaded", runs: withRun(was.kind === "loaded" ? was.runs : [], result.value) }));
+    return true;
     },
     [simulationId, failed],
   );
@@ -157,9 +160,9 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
     setRequesting(true);
     const result = await cancelRun(id);
     setRequesting(false);
-    const problem = failed(result);
-    if (problem !== null || result.kind !== "ok") {
-      setRequestProblem(problem ?? undefined);
+    failed(result);
+    if (result.kind !== "ok") {
+      setRequestProblem(refusalOf(result) ?? undefined);
       return;
     }
     setRequestProblem(undefined);
@@ -172,9 +175,9 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
       setRequesting(true);
       const result = await rerunRun(id);
       setRequesting(false);
-      const problem = failed(result);
-      if (problem !== null || result.kind !== "ok") {
-        setRequestProblem(problem ?? undefined);
+      failed(result);
+      if (result.kind !== "ok") {
+        setRequestProblem(refusalOf(result) ?? undefined);
         return;
       }
       setRequestProblem(undefined);
