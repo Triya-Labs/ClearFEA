@@ -1901,6 +1901,7 @@ PREP_STEP_NAMES = {
     "face_split": "Split faces",
     "scale": "Scale",
     "leave_loose_faces": "Leave loose faces out",
+    "fix_interferences": "Fix interferences",
 }
 
 

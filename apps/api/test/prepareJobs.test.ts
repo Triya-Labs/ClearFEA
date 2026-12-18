@@ -643,6 +643,8 @@ describe("prepare jobs and the preparations history, through the API", () => {
       [{ version: 1, steps: Array.from({ length: 101 }, (_, i) => ({ ...step, id: `s${i}` })) }, /100/],
       [{ version: 1, steps: [LEAVE_LOOSE_STEP, { ...LEAVE_LOOSE_STEP, id: "again" }] }, /left out once \(Step 2 is a second\)/],
       [{ version: 1, steps: [{ ...LEAVE_LOOSE_STEP, faces: [] }] }, /^Step 1 \(leave_loose_faces\): .*faces/],
+      [{ version: 1, steps: [{ id: "a", kind: "fix_interferences" }] }, /^Step 1 \(fix_interferences\): .*bodies/],
+      [{ version: 1, steps: [{ id: "a", kind: "fix_interferences", bodies: [], tolerance: 1e-4 }] }, /^Step 1 \(fix_interferences\): .*tolerance/],
     ];
     for (const [recipe, message] of cases) {
       const response = await preview(geometryId, recipe);
@@ -691,6 +693,38 @@ describe("prepare jobs and the preparations history, through the API", () => {
     const row = await env.DB.prepare("SELECT params FROM jobs WHERE id = ?").bind(queued.job.id).first<{ params: string }>();
     expect(JSON.parse(row?.params ?? "null").recipe).toEqual(recipe);
     await finishPrepare({ status: "succeeded", result: prepareResult(true) });
+  });
+
+  it("queues a fix of interferences as the worker reads it, and keeps the overlaps and volumes its outcome states (M22.13)", async () => {
+    const geometryId = await ready();
+    const body = { tag: 2, fingerprint: { centre: [0.02, 0.01, 0.014], size: 2e-6, type: "solid" } };
+    const recipe = { version: 1, steps: [{ id: "fix-interferences-1", kind: "fix_interferences", bodies: [] }, { id: "fix-interferences-2", kind: "fix_interferences", bodies: [body] }] };
+    const queued = answer(await json(await preview(geometryId, recipe), 201));
+    const row = await env.DB.prepare("SELECT params FROM jobs WHERE id = ?").bind(queued.job.id).first<{ params: string }>();
+    expect(JSON.parse(row?.params ?? "null").recipe).toEqual(recipe);
+    // E-17's blocks: the larger, 8000 mm^3, gives up the 200 mm^3 the smaller fills.
+    const step = {
+      id: "fix-interferences-1",
+      kind: "fix_interferences",
+      status: "applied",
+      message: "",
+      before: { bodies: 2, faces: 12, edges: 24 },
+      after: { bodies: 2, faces: 21, edges: 44 },
+      removed: { bodies: [1, 2], faces: [6, 7, 8, 9, 10], edges: [] },
+      volumeBefore: 1e-5,
+      volumeAfter: 9.8e-6,
+      interfaces: 5,
+      overlaps: [{ larger: 1, smaller: 2, volume: 2e-7 }],
+      bodyVolumes: [
+        { body: 1, volumeBefore: 8e-6, volumeAfter: 7.8e-6 },
+        { body: 2, volumeBefore: 2e-6, volumeAfter: 2e-6 },
+      ],
+    };
+    const result = { ...prepareResult(true), steps: [step] };
+    await finishPrepare({ status: "succeeded", result });
+    const done = answer(await json(await call("GET", `/api/geometries/${geometryId}/prepare-jobs/${queued.job.id}`, { cookie: alice })));
+    expect(done.job.status).toBe("succeeded");
+    expect((done.result as PrepareResult | null)?.steps[0]).toEqual(step);
   });
 
   it("carries the import's healing options into a recipe that has no heal step, and leaves one that has its own", async () => {

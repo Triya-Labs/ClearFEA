@@ -24,7 +24,10 @@ step's options), and then each step is applied in order:
   every entity keeping its tag;
 - leave loose faces (M20.22, ADR-243): the faces of the file in no solid, which the model as read
   already lacks, are left out by the user's choice; the model is unchanged, and the step fails
-  when the file has no such face. The check of the preparation then blocks on them no more.
+  when the file has no such face. The check of the preparation then blocks on them no more;
+- fix interferences (M22.13, ADR-333): where two bodies overlap, the smaller subtracted from the
+  larger on the engine's kernel, then the two imprinted on each other as the Imprint step does,
+  so they meet face to face and are bonded; the check of the preparation finds no interference.
 
 Before the steps, a geometry imported since M20.26 has its touching bodies imprinted (SPEC 3.3,
 7.1; ADR-253): `imprint_base` cuts the bodies as read by each other within the import's detection
@@ -63,6 +66,7 @@ from ..spec.prep_recipe_schema import (
     CollapseEdgesStep,
     DefeatureStep,
     FaceSplitStep,
+    FixInterferencesStep,
     HealStep,
     ImprintStep,
     LeaveLooseFacesStep,
@@ -1131,6 +1135,276 @@ def scaled_rows(rows: Mapping[str, Sequence[Mapping[str, Any]]], factor: float) 
     }
 
 
+# ---- fix interferences, through the engine's kernel (M22.13, ADR-333) ---------------------------
+
+#: Two bodies overlap where the volume they share is over this line, the geometry check's own (the
+#: engine's interference detection, `geometry_io.detect_interference`): this fraction of the cube
+#: of the model's diagonal, or of the smaller body's volume, whichever is larger. So the step fixes
+#: exactly the pairs the check's interference row lists, an interference fit within the bond
+#: tolerance among them (SPEC 3.2's "any overlap"), and finds the same row empty after it.
+OVERLAP_OF_DIAGONAL = 1e-12
+OVERLAP_OF_BODY = 1e-6
+
+
+def _overlap_line(diagonal: float, a: float, b: float) -> float:
+    return max(OVERLAP_OF_DIAGONAL * diagonal**3, OVERLAP_OF_BODY * min(a, b))
+
+
+def _boolean(kind: str, body: Any, tools: Sequence[Any]) -> Any:
+    """The kernel's cut of ``body`` by ``tools`` together, or its common part with them (the
+    general fuse's Boolean, its arguments kept): built, or a platform fault."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
+
+    from mesh0_mesher.geometry_kernel import _ocp as K
+
+    operation = BRepAlgoAPI_Cut() if kind == "cut" else BRepAlgoAPI_Common()
+    arguments, others = K.List_TopoDS_Shape(), K.List_TopoDS_Shape()
+    arguments.Append(body)
+    for tool in tools:
+        others.Append(tool)
+    operation.SetArguments(arguments)
+    operation.SetTools(others)
+    operation.SetRunParallel(False)
+    operation.Build()
+    if not operation.IsDone():
+        raise StepFailed(
+            "The kernel could not subtract the overlapping bodies from each other. Check the "
+            "geometry (Check geometry), or remove the overlap in your CAD system."
+        )
+    return operation
+
+
+def _shared_volume(a: Any, b: Any) -> float:
+    """The volume two of the kernel's bodies share, 0 where their boxes are apart."""
+    from mesh0_mesher.geometry_kernel import shapes
+
+    box_a, box_b = shapes.bbox(a), shapes.bbox(b)
+    if any(box_a[i] >= box_b[i + 3] or box_b[i] >= box_a[i + 3] for i in range(3)):
+        return 0.0
+    common = _boolean("common", a, [b]).Shape()
+    if not shapes.count(common, "body"):
+        return 0.0
+    return float(shapes.mass_properties(common, 3)["mass"])
+
+
+def _listed_bodies(tags: Sequence[int]) -> str:
+    named = [str(t) for t in tags]
+    if len(named) == 1:
+        return f"body {named[0]}"
+    return f"bodies {', '.join(named[:-1])} and {named[-1]}"
+
+
+def _cut_changes(body: Any, cut: Any, solid: Any) -> dict[str, list[Any]]:
+    """What subtracting the smaller bodies changed of one larger body, from the kernel's history
+    of the cut (StepChanges): the body itself, and each of its faces and edges that the cut
+    trimmed (one entity), divided (several) or took away (none). Those of the smaller bodies are
+    not the larger's and are not listed: they stay as they were. An entity that came out with
+    the same geometry, to 1e-9, is left out, as a defeature's record leaves it (ADR-294)."""
+    from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import defeature as kernel
+    from mesh0_mesher.geometry_kernel import shapes
+
+    def entity(kind: str, sub: Any) -> dict[str, Any]:
+        print_ = kernel.fingerprint(kind, sub)
+        return {
+            "type": "solid" if kind == "body" else str(print_["type"]),
+            "centre": [float(c) for c in print_["centroid"]],
+            "size": float(print_["size"]),
+            "bbox": [float(v) for v in print_["bbox"]],
+        }
+
+    record: dict[str, list[Any]] = {
+        "bodies": [{"was": entity("body", body), "became": [entity("body", solid)]}],
+        "faces": [],
+        "edges": [],
+    }
+    for kind, plural in (("face", "faces"), ("edge", "edges")):
+        present = K.shape_map()
+        K.TopExp.MapShapes_s(solid, shapes.KINDS[kind], present)
+        for sub in shapes.subshapes(body, kind):
+            if present.Contains(sub):
+                continue
+            seen = K.shape_map()
+            now = []
+            for image in cut.Modified(sub):
+                if present.Contains(image) and not seen.Contains(image):
+                    seen.Add(image)
+                    now.append(image)
+            was = entity(kind, sub)
+            became = [entity(kind, s) for s in now]
+            if len(became) == 1:
+                c = became[0]
+                if (
+                    c["type"] == was["type"]
+                    and math.dist(c["centre"], was["centre"]) <= 1e-9 * max(1.0, abs(was["size"]))
+                    and abs(c["size"] - was["size"]) <= 1e-9 * max(abs(was["size"]), 1e-300)
+                ):
+                    continue
+            record[plural].append({"was": was, "became": became})
+    return record
+
+
+def fix_interferences(
+    gmsh: Any,
+    step: FixInterferencesStep,
+    rows: dict[str, list[dict[str, Any]]],
+    diagonal: float,
+    engine: Any = None,
+) -> tuple[dict[int, int], dict[str, Any]]:
+    """Where two of the bodies overlap, the smaller subtracted from the larger (SPEC 3.2), on the
+    engine's kernel: each larger body is cut by every smaller body it overlaps at once, the
+    smaller as they were, so the bodies fill the space they filled, each part of it once. The
+    larger by volume; of two the same to the hand-over's 1e-9, the one of the lower tag. Then the
+    bodies of the pairs are cut by each other with no tolerance, as the Imprint step cuts them,
+    so where they now meet each has a face of its own matching the other's, and the mesh job
+    bonds them as touching bodies (ADR-059). The bodies of the pairs come after the others once
+    the step is done, as an imprint of some of the bodies leaves them; the smaller keep their
+    volumes, their faces cut only where the imprint divides them; the larger keep every face the
+    cut did not reach, and the step records what it trimmed or divided of them in topology.json's
+    changes, which the matcher between preparations follows.
+
+    Fails where no two of the bodies overlap, where a body would be left in pieces or emptied,
+    and where a body of a pair shares a face with another (share topology, an earlier step)."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepTools import BRepTools_ReShape
+
+    from mesh0_mesher.geometry_kernel import shapes
+
+    occ = gmsh.model.occ
+    if step.bodies:
+        targets = sorted(
+            dict.fromkeys(_resolve(t, rows["bodies"], diagonal, "body") for t in step.bodies)
+        )
+        if len(targets) < 2:
+            raise StepFailed(
+                "Fix interferences needs two bodies or more: choose the bodies that overlap each "
+                "other, or none to fix every body."
+            )
+    else:
+        targets = sorted(int(b["tag"]) for b in rows["bodies"])
+        if len(targets) < 2:
+            raise StepFailed("The model has one body: there is no other body for it to overlap.")
+    shape = _kernel_model(gmsh)
+    kernel_bodies = _kernel_entities(shape, "body", rows["bodies"])
+    body_rows = {int(r["tag"]): r for r in rows["bodies"]}
+    for tag in targets:
+        _kernel_fingerprint("body", kernel_bodies[tag - 1], body_rows[tag])
+    sizes = {t: float(shapes.mass_properties(kernel_bodies[t - 1], 3)["mass"]) for t in targets}
+
+    def larger_first(a: int, b: int) -> tuple[int, int]:
+        if abs(sizes[a] - sizes[b]) <= RTOL * max(sizes[a], sizes[b]):
+            return (a, b) if a < b else (b, a)
+        return (a, b) if sizes[a] > sizes[b] else (b, a)
+
+    overlaps: list[dict[str, Any]] = []
+    for i, a in enumerate(targets):
+        for b in targets[i + 1 :]:
+            shared = _shared_volume(kernel_bodies[a - 1], kernel_bodies[b - 1])
+            if shared > _overlap_line(diagonal, sizes[a], sizes[b]):
+                larger, smaller = larger_first(a, b)
+                overlaps.append({"larger": larger, "smaller": smaller, "volume": shared})
+    if not overlaps:
+        raise StepFailed(
+            f"No two of the bodies{' chosen' if step.bodies else ''} overlap, so there is nothing "
+            "to fix: bodies that only touch are bonded where they touch."
+        )
+    overlaps.sort(key=lambda o: (o["larger"], o["smaller"]))
+    involved = sorted({o[k] for o in overlaps for k in ("larger", "smaller")})
+    _not_shared(gmsh, involved, "Fixing interferences")
+
+    tools: dict[int, list[int]] = {}
+    for o in overlaps:
+        tools.setdefault(o["larger"], []).append(o["smaller"])
+    reshape = BRepTools_ReShape()
+    after = dict(sizes)
+    changes: dict[str, list[Any]] = {"bodies": [], "faces": [], "edges": []}
+    for larger, smaller in sorted(tools.items()):
+        body = kernel_bodies[larger - 1]
+        others = [kernel_bodies[t - 1] for t in smaller]
+        cut = _boolean("cut", body, others)
+        pieces = shapes.subshapes(cut.Shape(), "body")
+        if not pieces:
+            raise StepFailed(
+                f"Nothing of body {larger} would be left: it lies wholly inside "
+                f"{_listed_bodies(smaller)}. Suppress one of them instead (Suppress body)."
+            )
+        if len(pieces) > 1:
+            raise StepFailed(
+                f"Subtracting {_listed_bodies(smaller)} from body {larger} would cut body "
+                f"{larger} into {len(pieces)} pieces. Split body {larger} first (Split by "
+                "plane), so that each piece is a body of its own, or suppress one of them."
+            )
+        [solid] = pieces
+        if not BRepCheck_Analyzer(solid).IsValid():
+            raise StepFailed(
+                f"Body {larger} is not a valid solid once {_listed_bodies(smaller)} "
+                f"{'is' if len(smaller) == 1 else 'are'} subtracted from it. Check the geometry "
+                "(Check geometry), or remove the overlap in your CAD system."
+            )
+        # The net of a cut gone wrong: the body is what it keeps and what it gives up, to the
+        # cuts' own net (IMPORT_VOLUME_RTOL), and it overlaps none of them any more.
+        kept = float(shapes.mass_properties(solid, 3)["mass"])
+        given = float(shapes.mass_properties(_boolean("common", body, others).Shape(), 3)["mass"])
+        if abs(kept + given - sizes[larger]) > IMPORT_VOLUME_RTOL * sizes[larger]:
+            raise RuntimeError(
+                f"Body {larger} cut by {smaller} holds {kept} m^3 and gave up {given} m^3 of its "
+                f"{sizes[larger]} m^3."
+            )
+        for tag, other in zip(smaller, others, strict=True):
+            if _shared_volume(solid, other) > _overlap_line(diagonal, kept, sizes[tag]):
+                raise RuntimeError(f"Body {larger} still overlaps body {tag} after the cut.")
+        record = _cut_changes(body, cut, solid)
+        for plural in changes:
+            changes[plural].extend(record[plural])
+        # A copy of its own: the cut gives the larger a face of a smaller where it lies wholly
+        # inside it (the pocket's floor), and the two bodies would otherwise share that face.
+        reshape.Replace(body, BRepBuilderAPI_Copy(solid).Shape())
+        after[larger] = kept
+    shape = reshape.Apply(shape)
+    _untrimmed(shape)
+    _from_kernel(gmsh, shape)
+
+    # Imprinted as the Imprint step imprints touching bodies (M20.54, ADR-300): copies of the
+    # bodies of the pairs cut by each other with no tolerance, each with faces of its own after.
+    interfaces = 0
+    origin: dict[int, int] = {}
+    before = {int(t) for _, t in gmsh.model.getEntities(3)}
+    try:
+        images, interfaces = _cut_copies(gmsh, involved, 0.0, bond_tolerance(diagonal))
+    except _NotCut as not_cut:
+        occ.synchronize()
+        made = [(3, t) for _, t in gmsh.model.getEntities(3) if int(t) not in before]
+        if made:
+            occ.remove(made, recursive=True)
+        occ.synchronize()
+        if not_cut.why == "overlap":
+            raise RuntimeError("The bodies still overlap after the cut.") from None
+        # Left as cut: the bodies touch, and the mesh job bonds them where they touch.
+        interfaces = 0
+        emit(
+            "log",
+            level="warning",
+            text=f"The bodies of the pairs were cut but not imprinted ({not_cut.why}); they are "
+            "bonded where they touch",
+        )
+    else:
+        occ.remove([(3, t) for t in involved], recursive=True)
+        occ.synchronize()
+        copies = separate(gmsh, images)
+        origin = dict(zip(copies, involved, strict=True))
+    return origin, {
+        "interfaces": interfaces,
+        "overlaps": overlaps,
+        # Each body of a pair with its volume before and after the step, the smaller ones
+        # unchanged, as a defeature's outcome states them (ADR-298).
+        "bodyVolumes": [
+            {"body": t, "volumeBefore": sizes[t], "volumeAfter": after[t]} for t in involved
+        ],
+        CHANGES: {"step": step.id, **changes},
+    }
+
+
 APPLY = {
     "split": split,
     "imprint": imprint,
@@ -1141,6 +1415,7 @@ APPLY = {
     "collapse_edges": collapse_edges,
     "face_split": face_split,
     "scale": scale,
+    "fix_interferences": fix_interferences,
 }
 
 
@@ -1686,8 +1961,8 @@ def apply(job_dir: Path) -> dict[str, Any]:
             emit("log", level="info", text=imprint_words(imprinted, len(rows["bodies"])))
 
         outcomes: list[dict[str, Any]] = []
-        # What the defeature and scale steps changed, for the matcher between preparations
-        # (M20.10i, M20.14), in the recipe's order.
+        # What the defeature, scale and fix-interferences steps changed, for the matcher between
+        # preparations (M20.10i, M20.14, M22.13), in the recipe's order.
         changes: list[dict[str, Any]] = []
         failed: StepFailed | None = None
         steps = [s for s in recipe.steps if not isinstance(s, HealStep)]
@@ -1797,8 +2072,8 @@ def apply(job_dir: Path) -> dict[str, Any]:
         "named_selections": selections
         if imprinted is not None and imprinted["status"] == "imprinted"
         else None,
-        # What the defeature and scale steps changed (topology.json's changes): None where none
-        # ran.
+        # What the defeature, scale and fix-interferences steps changed (topology.json's
+        # changes): None where none ran.
         "changes": changes or None,
     }
     (job_dir / APPLIED).write_text(json.dumps(record), encoding="utf-8")
