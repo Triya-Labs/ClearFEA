@@ -29,9 +29,22 @@ TERMINATE_SECONDS = 5.0
 SPOOLES_SINGULAR = "matrix found to be singular"
 
 
-def solver_environment(base: dict[str, str] | None = None) -> dict[str, str]:
+#: The one solver that is given more than one thread when a job asks for it (ADR-321 reading 8,
+#: ADR-324); every other solver runs on one.
+THREADED_SOLVER = "pastix"
+
+
+def solver_threads(solver: str | None, threads: int | None) -> int:
+    """The equation solver's threads for a job of ``solver`` that asked for ``threads``: PaStiX
+    gets the count asked (one when none is), every other solver one, whatever the job says."""
+    return max(1, threads or 1) if solver == THREADED_SOLVER else 1
+
+
+def solver_environment(
+    base: dict[str, str] | None = None, solver: str | None = None, threads: int | None = None
+) -> dict[str, str]:
     """CalculiX's environment: one thread for everything, whatever else is set (ADR-048,
-    ADR-063).
+    ADR-063), except PaStiX when the job asks for more (M23.4a, ADR-324).
 
     ccx 2.21's multithreaded SPOOLES (CCX_NPROC_EQUATION_SOLVER, or OMP_NUM_THREADS when that
     is unset) now and then returns a wrong solution: solved 20 times on 4 threads, two of the
@@ -41,10 +54,26 @@ def solver_environment(base: dict[str, str] | None = None) -> dict[str, str]:
     follow OMP_NUM_THREADS; left unset, OpenMP starts a thread per core that spins against
     PaStiX's single worker, which cost 8 to 14 s on a 3,000-element mesh (ADR-063). So
     OMP_NUM_THREADS is 1 too: a run takes the same time on every machine size (ADR-049).
+
+    A PaStiX job that asks for N threads (the verification account's host benchmark, M23.4a) gets
+    N in both, as the host's thread scaling was measured (``bench.py``, ADR-132 item 6, where two
+    threads gave the same answers 16 to 20 percent sooner); CalculiX's element loops then follow
+    OMP_NUM_THREADS too. Two more settings come with more than one thread, measured on a 50,000
+    element block held to two cores (ADR-324 item 1): OpenBLAS, which reads OMP_NUM_THREADS when
+    OPENBLAS_NUM_THREADS is unset, would start threads of its own inside each of PaStiX's (its
+    factorization took 61 s against 14 s on one thread), so it is held to one; and OpenMP's
+    threads, which spin while they wait, held PaStiX's set-up of its matrix for 19 s against
+    under 1 s, so they wait passively (OMP_WAIT_POLICY). With both the run took 17 s against 25 s.
+    SPOOLES and the iterative solvers stay on one thread, and a one-thread environment is the
+    same as before.
     """
+    count = solver_threads(solver, threads)
     env = dict(os.environ if base is None else base)
-    env["CCX_NPROC_EQUATION_SOLVER"] = "1"
-    env["OMP_NUM_THREADS"] = "1"
+    env["CCX_NPROC_EQUATION_SOLVER"] = str(count)
+    env["OMP_NUM_THREADS"] = str(count)
+    if count > 1:
+        env["OPENBLAS_NUM_THREADS"] = "1"
+        env["OMP_WAIT_POLICY"] = "PASSIVE"
     return env
 
 
@@ -111,7 +140,9 @@ def resident_bytes(pid: int) -> int | None:
 def hold_to_cores(pid: int, cores: int) -> None:
     """Lets the process run on ``cores`` of the processors the worker may use, the first ones;
     on all of them when it has fewer. The solver itself stays on one thread (ADR-048, ADR-063),
-    so this changes no run's time; it keeps the simulated size honest about its processors."""
+    so this changes no run's time; it keeps the simulated size honest about its processors. A
+    PaStiX run on more threads (ADR-324) never asks for more than its size's cores (the API
+    refuses it)."""
     if not hasattr(os, "sched_setaffinity"):
         return
     available = sorted(os.sched_getaffinity(0))
@@ -134,17 +165,21 @@ def run_calculix(
     cancelled: threading.Event,
     executable: str = "ccx",
     machine: SimulatedMachine | None = None,
+    solver: str | None = None,
+    threads: int | None = None,
 ) -> SolverRun:
     """Solves ``deck`` (a ``.inp`` file) in its own directory; results land beside it. With a
     ``machine``, the solver runs on its cores and is killed once its resident memory passes the
-    machine's limit, which the result reports as ``out_of_memory``."""
+    machine's limit, which the result reports as ``out_of_memory``. ``solver`` is the equation
+    solver the deck names and ``threads`` the count the job asked for, which only PaStiX is
+    given (``solver_environment``)."""
     log_path = deck.with_name("solver.log")
     with log_path.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
             solver_command(deck, executable),
             cwd=deck.parent,
             stdin=subprocess.DEVNULL,
-            env=solver_environment(),
+            env=solver_environment(solver=solver, threads=threads),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

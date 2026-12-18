@@ -12,7 +12,11 @@
 #   examples    loads the examples of packages/spec/samples/manifest.json into the site's system space
 #               as the system account, with the same token (M19.6a, ADR-181); an unchanged example
 #               is not loaded again, and one whose checks fail leaves the site's stored run in place
-# `cases` narrows a suite, for example "V-01 V-02", "A", "pastix-2 spooles-1" or "plate-with-hole".
+#   benchmark   the host benchmark (M23.4a, ADR-321 readings 1, 2 and 8, ADR-324): the short set,
+#               about an hour, as the verification and system accounts, every slot kept busy; its
+#               rows and table are kept as the run's artefact (docs/DEPLOYMENT.md 4.3)
+# `cases` narrows a suite, for example "V-01 V-02", "A", "pastix-2 spooles-1", "plate-with-hole" or
+# "pastix-50k pastix-50k-t2".
 name: Live checks
 
 on:
@@ -25,7 +29,7 @@ on:
       suite:
         description: What to run against the live site
         type: choice
-        options: [quick, acceptance, limits, examples]
+        options: [quick, acceptance, limits, examples, benchmark]
         default: quick
       cases:
         description: Case ids or keys, separated by spaces (empty for the whole suite)
@@ -127,6 +131,7 @@ jobs:
             acceptance) uv run --project ../worker --locked python -m harness --api "$SITE_URL" --tier full --out "$OUT" ${CASES:-A B} ;;
             limits) uv run --project ../worker --locked python -m harness.limits --api "$SITE_URL" --out "$OUT" $CASES ;;
             examples) uv run --project ../worker --locked python -m harness.examples --api "$SITE_URL" --out "$OUT" $CASES ;;
+            benchmark) uv run --project ../worker --locked python -m harness.benchmark --api "$SITE_URL" --out "$OUT" $CASES ;;
           esac
 
       - name: Result table
@@ -136,3 +141,14 @@ jobs:
             [ -f "$f" ] && { echo "## Live $SUITE ($(date -u +%F))"; echo; cat "$f"; } >> "$GITHUB_STEP_SUMMARY"
           done
           true
+
+      # The benchmark's rows (steps.json, threads.json, hexsteps.json, mesh.json, parts.json,
+      # benchmark.json) and its table, for M23.4b to commit: no STEP file and no address.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && inputs.suite == 'benchmark' }}
+        with:
+          name: host-benchmark
+          path: |
+            ${{ runner.temp }}/live/*.json
+            ${{ runner.temp }}/live/results.md
+          if-no-files-found: warn

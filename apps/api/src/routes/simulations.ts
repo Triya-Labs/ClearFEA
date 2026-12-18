@@ -138,6 +138,9 @@ export const simulations = new Hono<SessionEnv>();
 simulations.use("*", requireUser);
 
 const NOT_FOUND = "There is no simulation with that id in your account.";
+/** A run that names its solver threads, from any account but the verification account (M23.4a, ADR-324). */
+export const THREADS_REFUSED =
+  "A run's solver threads are set by the server, not by the run. Leave threads out of the request and run again.";
 
 export function view(simulation: Simulation): SimulationView {
   return {
@@ -754,6 +757,12 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
     if ("error" in body) return c.json({ error: body.error }, 400);
     request = body.value;
   }
+  // The solver's thread count is the server's to give (SPEC 10.2, 10.4): only the verification
+  // account names one, for the host benchmark that measures PaStiX on one and two threads (M23.4a,
+  // ADR-321 reading 8, ADR-324), as it alone still runs V-26 on first-order elements.
+  if (request.threads !== undefined && c.var.userId !== VERIFICATION_USER_ID) {
+    return c.json({ error: THREADS_REFUSED }, 403);
+  }
   const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
@@ -825,6 +834,12 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
       : `There is no machine size called ${request.machineSize}.`;
     return c.json({ error: `${which} Choose one of: ${names}.` }, 400);
   }
+  if (request.threads !== undefined && request.threads > size.cores) {
+    return c.json(
+      { error: `The ${size.size} machine size has ${size.cores} cores, so a run on it may have at most ${size.cores} solver threads.` },
+      400,
+    );
+  }
   const [latest] = await listRuns(c.env.DB, c.var.userId, simulation.id, 1);
   if (latest?.status === "solving") {
     return c.json({ error: "The simulation is already being solved. Wait for that run to finish." }, 409);
@@ -863,6 +878,8 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
     estimate,
     stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier) },
     fallbackSolver: fallbackSolver(solver, readyCounts(mesh), kind),
+    // The verification account's own count, which the worker gives PaStiX alone (ADR-324).
+    ...(request.threads !== undefined && { threads: request.threads }),
     // Recorded only where the gate asked for it, whatever the request sent (ADR-265 item 4).
     warningsAcknowledged: acknowledged && meshWarningsNeedAcknowledgement(mesh.quality, mesh.elementCount),
     acknowledgedWarnings: checks.filter((w) => w.severity === "warning").map((w) => ({ id: w.id, message: w.message })),
