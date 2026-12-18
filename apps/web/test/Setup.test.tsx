@@ -50,6 +50,10 @@ const scene = vi.hoisted(() => ({
   arrows: [] as number[][][],
   // Each setHiddenFaces call (M19.11d): the faces hidden.
   hidden: [] as number[][],
+  // Each setSeeThroughFaces call (M22.8): the faces drawn see-through.
+  seeThrough: [] as number[][],
+  // Each setDisplayStyle call (M22.8): the render mode the rest is drawn in.
+  styles: [] as string[],
 }));
 
 vi.mock("../src/viewer/ModelView", () => ({
@@ -104,13 +108,18 @@ vi.mock("../src/viewer/ModelView", () => ({
     setHiddenFaces(tags: ReadonlySet<number>) {
       scene.hidden.push([...tags].sort((a, b) => a - b));
     }
+    setSeeThroughFaces(tags: ReadonlySet<number>) {
+      scene.seeThrough.push([...tags].sort((a, b) => a - b));
+    }
     cameraView() {
       return { position: [1, 1, 1], target: [0, 0, 0] };
     }
     setCamera() {}
     resetView() {}
     fitView() {}
-    setDisplayStyle() {}
+    setDisplayStyle(style: string) {
+      scene.styles.push(style);
+    }
     onCamera() {
       return () => {};
     }
@@ -305,6 +314,8 @@ beforeEach(() => {
   scene.edges.length = 0;
   scene.arrows.length = 0;
   scene.hidden.length = 0;
+  scene.seeThrough.length = 0;
+  scene.styles.length = 0;
 });
 
 afterEach(() => {
@@ -5768,6 +5779,95 @@ describe("hidden bodies (M19.11d)", () => {
     expect(JSON.stringify(runRequests)).not.toMatch(/hidden|bod/i);
     expect(specSaves).toEqual([]);
     expect(scene.hidden.at(-1)).toEqual([7]);
+  });
+});
+
+describe("a body's own see-through (M22.8)", () => {
+  it("stays across a workspace change and F6, and is still meshed and solved", async () => {
+    const assembly = {
+      ...topology,
+      bodies: [
+        { tag: 1, faces: [3], volume: 0.0001 },
+        { tag: 2, faces: [7], volume: 0.0001 },
+      ],
+      faces: topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+    };
+    const spec: SimulationSpec = {
+      ...supported,
+      bodies: [
+        { tag: 1, material: "material-1" },
+        { tag: 2, material: "material-1" },
+      ],
+      supports: [{ id: "fixed-1", type: "fixed", name: "Base", faces: [3, 7] }],
+    };
+    const meshRequests: unknown[] = [];
+    const runRequests: unknown[] = [];
+    const specSaves: unknown[] = [];
+    serve(
+      routes([simulation(spec)], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry({ bodyCount: 2 })] } },
+        "GET /api/geometries/g1/topology": { status: 200, json: assembly },
+        "GET /api/simulations/s1/meshes": () => ({
+          status: 200,
+          json: { meshes: [{ meshId: "mesh-1", mesh: meshRequests.length === 0 ? mesh({ id: "m0", size: { value: 4, unit: "mm" } }) : mesh() }] },
+        }),
+        "GET /api/meshes/m0/display": { status: 200, bytes: display },
+        "GET /api/meshes/m1/display": { status: 200, bytes: display },
+        "PUT /api/simulations/s1/spec": (init) => {
+          specSaves.push(JSON.parse(String(init?.body)));
+          return { status: 200, json: { simulation: simulation(spec) } };
+        },
+        "POST /api/simulations/s1/mesh": (init) => {
+          meshRequests.push(init?.body === undefined ? null : JSON.parse(String(init.body)));
+          return { status: 200, json: { mesh: mesh(), reused: true } };
+        },
+        "POST /api/simulations/s1/runs": (init) => {
+          runRequests.push(init?.body === undefined ? null : JSON.parse(String(init.body)));
+          return { status: 201, json: { run: run() } };
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Geometry,/ }));
+    await screen.findByText(/Click a face/);
+    // Body 2 is made see-through from its row of the Bodies list.
+    // The viewer's own Bodies tool, beside the tree's Bodies group.
+    const tool = screen.getAllByRole("button", { name: "Bodies" }).find((button) => button.hasAttribute("aria-pressed"));
+    if (tool === undefined) throw new Error("No Bodies tool in the viewer.");
+    fireEvent.click(tool);
+    const clear = () => screen.getByRole("button", { name: "Draw Body 2 see-through" });
+    fireEvent.click(clear());
+    await waitFor(() => expect(scene.seeThrough.at(-1)).toEqual([7]));
+    const switcher = within(screen.getByRole("tablist", { name: "Workspaces" }));
+    for (const digit of ["2", "3", "4", "1"]) {
+      fireEvent.keyDown(window, { key: digit, ctrlKey: true });
+      expect(scene.seeThrough.at(-1)).toEqual([7]);
+      expect(clear().getAttribute("aria-pressed")).toBe("true");
+      // Nothing is hidden by it.
+      expect(scene.hidden.at(-1) ?? []).toEqual([]);
+    }
+    expect(switcher.getByRole("tab", { name: /^Prepare/ }).getAttribute("aria-selected")).toBe("true");
+    // F6 moves the rest through the render modes; the body stays see-through.
+    fireEvent.keyDown(window, { key: "F6", code: "F6" });
+    expect(scene.styles.at(-1)).toBe("shaded");
+    expect(scene.seeThrough.at(-1)).toEqual([7]);
+
+    // The mesh and the run are asked for as they would be with every body solid, and the
+    // see-through body saved nothing to the setup.
+    fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
+    await waitFor(() => expect(meshRequests).toEqual([{ meshId: "mesh-1" }]));
+    expect(scene.seeThrough.at(-1)).toEqual([7]);
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+    const start = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(start).toHaveProperty("disabled", false));
+    fireEvent.click(start);
+    await settings().findByRole("heading", { name: "Run 1" });
+    expect(runRequests).toHaveLength(1);
+    expect(JSON.stringify(runRequests)).not.toMatch(/see|through|clear|transparen|bod/i);
+    expect(JSON.stringify(meshRequests)).not.toMatch(/see|through|clear|transparen|bod/i);
+    expect(specSaves).toEqual([]);
+    expect(scene.seeThrough.at(-1)).toEqual([7]);
   });
 });
 

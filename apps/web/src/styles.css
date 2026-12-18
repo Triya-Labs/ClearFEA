@@ -5885,9 +5885,24 @@ details > summary {
   flex-shrink: 0;
 }
 
-.viewer-bodies-isolate {
+.viewer-bodies-isolate,
+.viewer-bodies-clear {
   padding: 0 6px;
   font-size: var(--text-xs);
+}
+
+/* A body drawn see-through on its own (M22.8): the button stays pressed while it is. */
+.viewer-bodies-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.viewer-bodies-clear[aria-pressed="true"],
+.viewer-bodies-clear[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 /* A body's colour (M20.10e): the picker and the way back to the viewer's grey. */
