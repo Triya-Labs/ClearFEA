@@ -1257,9 +1257,11 @@ def fix_interferences(
     larger by volume; of two the same to the hand-over's 1e-9, the one of the lower tag. Then the
     bodies of the pairs are cut by each other with no tolerance, as the Imprint step cuts them,
     so where they now meet each has a face of its own matching the other's, and the mesh job
-    bonds them as touching bodies (ADR-059). The bodies keep their order and the smaller their
-    faces; the larger keep every face the cut did not reach, and the step records what it
-    trimmed of them in topology.json's changes, which the matcher between preparations follows.
+    bonds them as touching bodies (ADR-059). The bodies of the pairs come after the others once
+    the step is done, as an imprint of some of the bodies leaves them; the smaller keep their
+    volumes, their faces cut only where the imprint divides them; the larger keep every face the
+    cut did not reach, and the step records what it trimmed or divided of them in topology.json's
+    changes, which the matcher between preparations follows.
 
     Fails where no two of the bodies overlap, where a body would be left in pieces or emptied,
     and where a body of a pair shares a face with another (share topology, an earlier step)."""

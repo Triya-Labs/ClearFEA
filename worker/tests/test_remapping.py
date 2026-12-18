@@ -399,6 +399,25 @@ def test_faces_a_step_joined_are_left_to_the_merges() -> None:
     assert faces[5] == _matched(5, "merged", [1]) and faces[6] == _matched(6, "merged", [1])
 
 
+def test_a_face_a_step_divided_and_trimmed_is_found_as_its_pieces() -> None:
+    # A fix of interferences (M22.13) sinks a bar 0.2 wide across the strip: the strip is cut in
+    # two and loses the groove, so its pieces do not add up to it; the record says what they are.
+    left, right = face(5, (0, 0, 0, 0.9, 1, 0), [1]), face(6, (1.1, 0, 0, 2, 1, 0), [1])
+    before = topology([BLOCK], [STRIP, SIDE])
+    grooved = {**holed(BLOCK, 1.8, [1.0, 0.5, 0.5]), "faces": [2, 5, 6]}
+    after = topology([grooved], [SIDE, left, right])
+    divided = {
+        "step": "fix-interferences-1",
+        "bodies": [{"was": recorded(BLOCK), "became": [recorded(grooved)]}],
+        "faces": [{"was": recorded(STRIP), "became": [recorded(left), recorded(right)]}],
+        "edges": [],
+    }
+    assert rows(map_preparations(before, after, "p1"), "faces")[1]["status"] == "unmatched"
+    faces = rows(map_preparations(before, {**after, "changes": [divided]}, "p1"), "faces")
+    assert faces[1] == _matched(1, "pieces", [5, 6])
+    assert faces[2] == _matched(2, "tag", [2])
+
+
 def scaled(item: dict[str, Any], factor: float) -> dict[str, Any]:
     """``item`` of a hand topology scaled about the origin: lengths, areas and volumes."""
     power, key = (3, "volume") if "volume" in item else (2, "area")

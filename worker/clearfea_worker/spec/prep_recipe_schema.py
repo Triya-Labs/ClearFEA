@@ -399,7 +399,7 @@ class PrepRemoved(BaseModel):
 
 class PrepBodyVolume(BaseModel):
     """
-    A body a defeature step changed (M20.53, ADR-298), or a body of a pair a fix of interferences fixed (M22.13, ADR-333): its tag in the model before the step, which both steps keep, and its volume before and after the step in cubic metres, as the engine's kernel measures it.
+    A body a defeature step changed (M20.53, ADR-298), or a body of a pair a fix of interferences fixed (M22.13, ADR-333): its tag in the model before the step (a defeature keeps the bodies' numbers; a fix of interferences numbers the bodies of its pairs after the others, as an imprint of some of the bodies does), and its volume before and after the step in cubic metres, as the engine's kernel measures it.
     """
 
     model_config = ConfigDict(
@@ -413,7 +413,7 @@ class PrepBodyVolume(BaseModel):
 
 class PrepOverlap(BaseModel):
     """
-    Two bodies a fix of interferences found overlapping (M22.13, ADR-333): the larger, which lost the space they shared, and the smaller, by their tags in the model before the step, which the step keeps, and the volume they shared in cubic metres, as the engine's kernel measures it.
+    Two bodies a fix of interferences found overlapping (M22.13, ADR-333): the larger, which lost the space they shared, and the smaller, by their tags in the model before the step (after it, the bodies of the pairs come after the others), and the volume they shared in cubic metres, as the engine's kernel measures it.
     """
 
     model_config = ConfigDict(
