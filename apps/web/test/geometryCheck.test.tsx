@@ -153,6 +153,14 @@ describe("the check's rows (SPEC 3.2)", () => {
     expect(rows?.every((row) => row.count === 0 && row.actions.length === 0)).toBe(true);
   });
 
+  it("gives the model's tolerance, scaled with a model a preparation scales (M22.12, ADR-329)", () => {
+    const tolerance = (t: Topology) => checkRows(t)?.find((row) => row.kind === "tolerance")?.value;
+    expect(tolerance(topology())).toBe(1e-7);
+    // The row stores the file's, read as the import read it; the model was scaled by 25.4, then by 2.
+    const scaled = topology({ changes: [{ step: "scale-1", factor: 25.4 }, { step: "scale-2", factor: 2 }] });
+    expect(tolerance(scaled)).toBeCloseTo(5.08e-6, 18);
+  });
+
   it("offers each row's actions from the table, only where it found something", () => {
     const solids = topology();
     expect(actionsOf("invalid_shape", solids).map((a) => [a.kind, a.label])).toEqual([

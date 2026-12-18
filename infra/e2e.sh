@@ -49,5 +49,5 @@ curl -fsS -o /dev/null "http://127.0.0.1:$web_port/api/health" 2>/dev/null ||
 
 say "Running the browser tests (report and traces in $out)."
 CLEARFEA_E2E_URL="http://127.0.0.1:$web_port" CLEARFEA_E2E_MODEL="$out/block.step" \
-  CLEARFEA_E2E_ASSEMBLY="$out/assembly.step" CLEARFEA_E2E_OUT="$out" \
+  CLEARFEA_E2E_ASSEMBLY="$out/assembly.step" CLEARFEA_E2E_OUT="$out" CLEARFEA_E2E_STATE="$state" \
   "${playwright[@]}" test "$@"

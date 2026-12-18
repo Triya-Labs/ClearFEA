@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from ..api import ClaimedJob
-from .config import Lane, ManagerSettings
+from .config import ManagerSettings, Slot
 
 #: The variable that carries the claimed job into its container, as gzip-compressed JSON in
 #: base64. One environment string may be up to 128 KiB on Linux; a job is a few kilobytes.
@@ -17,8 +17,11 @@ JOB_VARIABLE = "CLEARFEA_JOB"
 MAX_JOB_VARIABLE_CHARS = 128 * 1024 - len(JOB_VARIABLE) - 2
 
 #: Labels on every job container and scratch volume. A manager finds its own containers by
-#: its host label after a restart.
+#: its host label after a restart, and each container's slot by its slot label (M23.1b). A
+#: manager from before M23.1b labelled the lane instead ("solve" or "light"), which a later one
+#: reads as its first Standard or Light slot.
 HOST_LABEL = "clearfea.manager.host"
+SLOT_LABEL = "clearfea.slot"
 LANE_LABEL = "clearfea.lane"
 JOB_LABEL = "clearfea.job"
 JOB_TYPE_LABEL = "clearfea.job.type"
@@ -55,24 +58,45 @@ def resource_name(job_id: str) -> str:
     return "clearfea-job-" + re.sub(r"[^a-zA-Z0-9_.-]", "-", job_id)
 
 
-def worker_id(settings: ManagerSettings, lane: Lane) -> str:
-    """The id a lane claims with, and its containers report as. One per lane, since a claim
+def worker_id(settings: ManagerSettings, slot: Slot) -> str:
+    """The id a slot claims with, and its containers report as: ``<host>-<class>-<n>``, such as
+    solver-1-standard-1 (M23.1b), from which the API reads the host. One per slot, since a claim
     fails the jobs the claiming worker id still holds (M8.4)."""
-    return f"{settings.host}-{lane.name}"
+    return f"{settings.host}-{slot.name}"
 
 
-def labels(settings: ManagerSettings, lane: Lane, job: ClaimedJob) -> dict[str, str]:
-    return {
+#: The lane a manager from before M23.1b reads a slot's container as: the first Standard and Light
+#: slots are its solve and light lanes, so on a rollback that restarts the manager while a job
+#: runs, the older manager follows that container instead of stopping it (ADR-328).
+OLDER_LANES = {"standard-1": "solve", "light-1": "light"}
+
+
+def labels(settings: ManagerSettings, slot: Slot, job: ClaimedJob) -> dict[str, str]:
+    found = {
         HOST_LABEL: settings.host,
-        LANE_LABEL: lane.name,
+        SLOT_LABEL: slot.name,
         JOB_LABEL: job.id,
         JOB_TYPE_LABEL: job.type,
     }
+    if slot.name in OLDER_LANES:
+        found[LANE_LABEL] = OLDER_LANES[slot.name]
+    return found
+
+
+def container_worker_id(info: dict[str, Any] | None) -> str | None:
+    """The worker id a job container was given (its ``CLEARFEA_WORKER_ID``), under which its job
+    was claimed; None when it cannot be read."""
+    env = ((info or {}).get("Config") or {}).get("Env") or []
+    for item in env:
+        name, _, value = str(item).partition("=")
+        if name == "CLEARFEA_WORKER_ID" and value:
+            return value
+    return None
 
 
 def container_spec(
     settings: ManagerSettings,
-    lane: Lane,
+    slot: Slot,
     job: ClaimedJob,
     image_id: str,
     host_cpus: int,
@@ -80,12 +104,12 @@ def container_spec(
     """The Engine API body that creates the job's container: the worker image running
     `python -m clearfea_worker job` for this one job, as a non-root user with no capabilities, a
     read-only root file system, its own scratch volume, hard memory and process limits, no swap,
-    its lane's CPUs and outbound network only (ADR-107 item 3)."""
+    its slot's CPUs and outbound network only (ADR-107 item 3)."""
     worker = settings.worker
     env = {
         "CLEARFEA_API_URL": worker.api_url,
         "CLEARFEA_WORKER_TOKEN": worker.worker_token,
-        "CLEARFEA_WORKER_ID": worker_id(settings, lane),
+        "CLEARFEA_WORKER_ID": worker_id(settings, slot),
         "CLEARFEA_HEARTBEAT_SECONDS": str(worker.heartbeat_seconds),
         JOB_VARIABLE: encode_job(job),
         # Job files, raw output among them, go to the scratch volume, not to memory.
@@ -96,9 +120,9 @@ def container_spec(
         env["CLEARFEA_ACCESS_CLIENT_ID"] = worker.access_client_id
         env["CLEARFEA_ACCESS_CLIENT_SECRET"] = worker.access_client_secret
     host_config: dict[str, Any] = {
-        "Memory": lane.memory_bytes,
-        # Equal to Memory: no swap, so a job over its lane's memory is stopped, not slowed.
-        "MemorySwap": lane.memory_bytes,
+        "Memory": slot.memory_bytes,
+        # Equal to Memory: no swap, so a job over its slot's memory is stopped, not slowed.
+        "MemorySwap": slot.memory_bytes,
         "PidsLimit": settings.pids_limit,
         "ReadonlyRootfs": True,
         "CapDrop": ["ALL"],
@@ -113,11 +137,11 @@ def container_spec(
         "RestartPolicy": {"Name": "no"},
         "LogConfig": {"Type": "json-file", "Config": {"max-size": "10m", "max-file": "2"}},
     }
-    if lane.cpuset is not None:
-        host_config["CpusetCpus"] = lane.cpuset
+    if slot.cpuset is not None:
+        host_config["CpusetCpus"] = slot.cpuset
     else:
         # Docker refuses more CPUs than the host has, which a small development machine may.
-        host_config["NanoCpus"] = int(min(lane.cpus, host_cpus) * 1e9)
+        host_config["NanoCpus"] = int(min(slot.cpus, host_cpus) * 1e9)
     if settings.network != "host":
         # Docker Desktop's name for the host, where `make dev`'s API listens.
         host_config["ExtraHosts"] = ["host.docker.internal:host-gateway"]
@@ -127,7 +151,7 @@ def container_spec(
         "User": JOB_USER,
         "WorkingDir": SCRATCH,
         "Env": [f"{name}={value}" for name, value in env.items()],
-        "Labels": labels(settings, lane, job),
+        "Labels": labels(settings, slot, job),
         "HostConfig": host_config,
     }
 

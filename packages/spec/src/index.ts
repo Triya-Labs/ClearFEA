@@ -210,6 +210,8 @@ export {
   DEFAULT_CELLS_ACROSS,
   DEFAULT_FINENESS,
   DEFAULT_THROUGH_THICKNESS,
+  finenessMaximum,
+  finenessShare,
   lengthPoint,
   type MeshSizingSet,
   meshSizeText,
@@ -221,6 +223,14 @@ export {
   sizingParams,
   sizingSetMissing,
 } from "./meshSizing";
+export {
+  type AskedSize,
+  askedSizes,
+  modelTolerance,
+  sizesUnderTolerance,
+  type ToleranceTopology,
+  toleranceWarning,
+} from "./meshTolerance";
 export {
   type FingerprintTopology,
   fingerprintsOf,

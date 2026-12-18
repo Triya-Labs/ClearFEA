@@ -23,7 +23,6 @@ import {
   PRESET_SETTINGS,
   type Quantity,
   type SimulationSpec,
-  type Topology,
   withMeshes,
 } from "@clearfea/spec";
 
@@ -237,19 +236,9 @@ export function withoutControl(mesh: NamedMesh, id: string): NamedMesh {
 /** The sizing set a new simulation's mesh starts with (SPEC 4.1: the slider alone, at 5, Mechanical). */
 export const NEW_SIZING: MeshSizing = { preset: "mechanical", fineness: 5 };
 
-/**
- * The share of the model's diagonal fineness gives as the largest element, as the engine maps it
- * (the schema's MeshSizing): 6.6 percent at 1, 1.2 percent at 10, evenly on a log scale.
- */
-export function finenessShare(fineness: number): number {
-  const step = (Math.min(Math.max(fineness, 1), 10) - 1) / 9;
-  return Math.exp(Math.log(0.066) + step * (Math.log(0.012) - Math.log(0.066)));
-}
-
-/** The largest element fineness gives on a model, in metres: its share of the model's diagonal. */
-export function finenessMaximum(fineness: number, topology: Pick<Topology, "size">): number {
-  return finenessShare(fineness) * topology.size;
-}
+// The share of the diagonal fineness gives, and its largest element, are @clearfea/spec's, which
+// the Warning about sizes under the model's tolerance reads too (M22.12, ADR-329).
+export { finenessMaximum, finenessShare } from "@clearfea/spec";
 
 /**
  * The sizing set with one of the preset's own settings (minimum, curvature angle, growth) set by
