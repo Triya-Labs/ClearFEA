@@ -30,6 +30,8 @@
 // Solver panel (the simulation control), and each run has its own panel with its progress, results and record.
 // Since M22.4 (ADR-327) a refused Run, cancel or Regenerate shows the API's words as they come and,
 // where the answer gives one, the time to try again on the person's own clock (`RefusalNote`).
+// Since M22.3 (ADR-330) the Solver panel says beside Run how busy the solver is and the wait before
+// a new job starts, where the server offers the load indicator (`LoadLine`, SPEC 17.15 `load`).
 // Numbers only: no verdict is ever drawn from them (CLAUDE.md).
 
 import {
@@ -89,6 +91,7 @@ import { duration, memory } from "../billing/estimate";
 import { levelShown, SOLVER_LEVEL, useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { RefusalNote } from "../jobs/RefusalNote";
+import { LoadLine } from "../layout/LoadIndicator";
 import type { Deformation } from "../layout/Viewer";
 import { fromSi } from "../units/convert";
 import { useUnitSystem } from "../units/system";
@@ -1473,8 +1476,9 @@ export function RunResults({
 
 /**
  * The simulation control (M15.3, ADR-136): how the next run is solved (the equation solver and
- * the stop limit, with the estimate for the mesh runs use), the Run button and
- * what stops a run now. Each Run makes a new run of the simulation.
+ * the stop limit, with the estimate for the mesh runs use), the Run button, how busy the solver is
+ * where the server says (M22.3) and what stops a run now. Each Run makes a new run of the
+ * simulation.
  */
 export function SimulationControlPanel({
   currentSpec,
@@ -1497,6 +1501,7 @@ export function SimulationControlPanel({
   requesting,
   requestProblem,
   onRun,
+  showLoad = true,
 }: {
   /** The simulation's setup as saved now. */
   currentSpec: SimulationSpec;
@@ -1538,6 +1543,11 @@ export function SimulationControlPanel({
   requestProblem?: Refusal;
   /** Starts a run with the stop limit's multiplier (M8.3), on the recommended size (M18.4). */
   onRun: (stopMultiplier: number) => void;
+  /**
+   * Whether the load indicator's line is drawn under Run where the server offers it (M22.3): not
+   * for a visitor, who cannot run and has no meter beside which the title bar's mark would go.
+   */
+  showLoad?: boolean;
 }) {
   // The stop limit's multiplier as typed; kept for the next run while the panel is open.
   const [multiplier, setMultiplier] = useState(String(DEFAULT_STOP_MULTIPLIER));
@@ -1584,6 +1594,7 @@ export function SimulationControlPanel({
       >
         {hasRun ? "Run again" : "Run"}
       </button>
+      {showLoad && <LoadLine />}
       {solving && <p className="field-hint">A run of this simulation is solving. Run again once it has finished.</p>}
       {blockers.length > 0 && <Blockers blockers={blockers} onOpen={onOpen} />}
       <RefusalNote refusal={requestProblem} />
