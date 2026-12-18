@@ -194,8 +194,6 @@ workspace Results
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column | disabled
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
-    group "Plots" (named "Plots commands")
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2 | disabled
   tab Report
@@ -441,8 +439,6 @@ workspace Results
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
-    group "Plots" (named "Plots commands")
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
     note "Solve the simulation to see its results here."
@@ -689,8 +685,6 @@ workspace Results
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
-    group "Plots" (named "Plots commands")
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
     note "Solve the simulation to see its results here."
@@ -920,8 +914,6 @@ workspace Results
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
-    group "Plots" (named "Plots commands")
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
     note "Solve the simulation to see its results here."
@@ -1173,8 +1165,6 @@ workspace Results
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
-    group "Plots" (named "Plots commands")
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
     note "Solve the simulation to see its results here."
@@ -1419,8 +1409,6 @@ workspace Results
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
-    group "Plots" (named "Plots commands")
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
     note "Solve the simulation to see its results here."
@@ -1651,8 +1639,6 @@ workspace Results
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
-    group "Plots" (named "Plots commands")
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
     note "Solve the simulation to see its results here."
@@ -1722,7 +1708,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
@@ -1806,7 +1792,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed true
@@ -1888,7 +1874,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
@@ -1970,7 +1956,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
@@ -2052,7 +2038,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
@@ -2134,7 +2120,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
@@ -2216,7 +2202,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
@@ -2284,7 +2270,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
@@ -2356,7 +2342,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
@@ -2438,7 +2424,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "An XY plot draws values against load case or mode number, and this run has one result. Put the loads of a linear static setup into load cases, or run a modal analysis, to plot one." | icon lucide-chart-spline | disabled | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
@@ -2520,7 +2506,7 @@ workspace Results
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
-      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+      command "XY plot" | tooltip "Plot a value at a probe, a statistic over a face or a reaction against load case or mode number, and save it as CSV" | icon lucide-chart-spline | pressed false
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
       command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
