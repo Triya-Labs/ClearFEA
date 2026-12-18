@@ -323,7 +323,7 @@ How to read a task:
 | --- | --- | --- |
 | Interface | `apps/web/` | M19 shell, M20.10 and M20.11, M21's panels and results tools, M22 |
 | Server | `apps/api/`, its migrations | M19.4, M19.6a, M19.7a, M19.7c, M19.8, M19.9, M19.13, M19.16, M23.2, M23.5, M24.4, M24.8, M24.9, M24.12, M24.13, M24.14 |
-| Engine and physics | `worker/`, `verification/` | M19.6c, M19.6d, M20.1 to M20.9, M20.12, M21's deck and result work, M24.10 |
+| Engine and physics | `worker/`, `verification/` | M19.6c, M19.6d, M20.1 to M20.9, M20.12, M21's deck and result work, M22.11 to M22.13, M24.10 |
 | Compute manager | the manager and `infra/` | M23.1, M23.4, M24.1, M24.3 |
 
 Three things are single-file bottlenecks, so only one task at a time changes each, whatever its lane: the shared schemas in `packages/spec/schemas`, the deck generator with its load translation (`worker/clearfea_worker/deck/`), and the viewer (`apps/web/src/viewer/`). Every task also adds lines to `PROGRESS.md`, `SPEC-STATUS.md` and often `DECISIONS.md`; a task takes the next free decision record and migration numbers when its pull request opens, and renumbers before merge if another task took them first.
@@ -347,7 +347,7 @@ Three things are single-file bottlenecks, so only one task at a time changes eac
 
 **May start early.** These depend on little and are placed in M24 only because they belong to hardening: M24.7 (repository files), M24.8 (backups), M24.10 (CalculiX's own test decks), M24.4 (once M19.4 is merged), and a first draft of the limitations page of M24.5. M21.13 (the published benchmark cases) needs only today's workbench.
 
-**Each milestone opens with a short planning pull request** that splits a task found too large, with no code. This section fixes the order between tasks; it does not replace that step. M19's was made on 2026-12-10 (ADR-173): where a task above is named without a letter (M19.2, M19.4, M19.6, M19.7), all of its parts are meant. M20's was made on 2026-12-11 (ADR-210), in the same way.
+**Each milestone opens with a short planning pull request** that splits a task found too large, with no code. This section fixes the order between tasks; it does not replace that step. M19's was made on 2026-12-10 (ADR-173): where a task above is named without a letter (M19.2, M19.4, M19.6, M19.7), all of its parts are meant. M20's was made on 2026-12-11 (ADR-210), in the same way, and M22's on 2026-12-18 (ADR-323), whose readings go to the maintainer before the tasks that rest on them start.
 
 ### M18: Gate step 1, seam and housekeeping
 
@@ -1130,20 +1130,121 @@ Order: M21.5's path plots and M21.1 first (M21.1's hexahedral case after M20.7);
 
 ### M22: Gate step 5, touchpoints
 
-**Goal:** the places where the screens follow the server's capabilities (SPEC 17.15), and nowhere else.
+**Goal:** the places where the screens follow the server's capabilities (SPEC 17.15), each shown with its capability on and off, and nowhere else; then, in the lanes' turns after them, the Phase 0 rows that no task named before this milestone was planned.
 
-- [ ] M22.1 The web app reads `GET /api/capabilities` once at start; the sign-in screen follows `signIn.providers`, `signIn.challenge` and `access`.
-- [ ] M22.2 The visitor prompt's wording; the banner and read-only state for an account whose standing is waiting or suspended.
-- [ ] M22.3 The title-bar meter from `/api/usage` and the load indicator from `/api/load`.
-- [ ] M22.4 The run dialog's refusal text: the server's own words and, where given, the time to try again (SPEC 13.8).
-- [ ] M22.5 The Publish command on a run, the feedback target and the footer's links and commits.
-- [ ] M22.6 The Feedback command of the Tools tab (SPEC 13.3, 22.1) and notifications in the app and from the browser when a run ends (10.6, 13.8). Placed by ADR-172.
+**Planned in detail on 2026-12-18 (ADR-323).** The numbers M22.1 to M22.6 stay. Three are split into parts with a letter (M22.1a and b, M22.5a and b, M22.6a and b), and two items move: the visitor prompt's words from M22.2 to M22.1a, which words every place by `access` at once, and the feedback target from M22.5 to M22.6a, with the command it serves. Seven tasks are new, M22.7 to M22.13: the Phase 0 rows that no task named (reading 12); they are not part of gate step 5's exit test, and each has an exit of its own. That makes 16 tasks. A reference elsewhere in this plan to M22.1, M22.5 or M22.6 without a letter means both of its parts.
 
-Order: after M19.2; M22.2 after M19.7. One at a time, since each changes the shell.
+How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** follows item N of ADR-323; a task that rests on a reading starts only once the maintainer has accepted it.
 
-For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; each is a question to settle there, not yet a task): M22.1 must carry the bot-check token from the sign-in screen to `abuse.checkSignUp` across the provider's redirect, which ADR-166 item 3 left to M22; M22.2 must say where a newly signed-in account whose standing is waiting lands, and whether the words a server gives for a standing may carry a link; M22.6 must say what the Feedback command sends when the `feedback` capability names a route of the server and not a page to open. Noted 2026-12-11 (ADR-210 item 4): the sign-in screen still says the workbench is in a closed beta (`apps/web/src/session/SignIn.tsx`, a parked idea of M19.14b); M22.1, which rebuilds that screen, takes the words out.
+For every task of this milestone:
 
-**Exit:** each state is rendered in unit tests with its capability on and off; with everything off the screens are exactly the open default.
+- SPEC 17.15's last paragraph is the rule: these are the only places where the screens change with the server. Nothing here draws a screen of a server's own, names a server or keeps a rule of one. With every capability off the screens are this repository's open default: a unit test holds each place to it, and the ribbon's record (`apps/web/test/records/ribbon.txt`) changes only where a task says why.
+- A capability is read through `capabilities()` (`apps/web/src/api/capabilities.ts`), once per page. A test turns one on by answering `/api/capabilities` with it, never with a build of its own.
+- A task that changes a screen ends with screenshots of each changed state, light and dark, at 1280 × 800 and 1920 × 1080 (ADR-173 reading 6), with its capability on and off. A state the open build never reaches (a waiting account, a quota, a load, Publish) is shown by answering the API's reads in the browser with the session's own values (Playwright's `page.route`), never by a change to the server.
+- `make e2e` runs in the session before the pull request opens. No browser test is added for a capability's on state, which the open build cannot reach; gate step 5's exit is unit tests (SPEC 20.2).
+- A server's own words (a refusal, a standing, Publish's answer, Feedback's answer) are shown as plain text, never as markup, and never read from the page's address. Every new string of this repository passes `apps/web/test/words.test.ts`.
+- A task takes its decision record number when it starts. No migration is expected in M22.
+
+#### The touchpoints (interface lane, one at a time)
+
+- [ ] M22.1a **Words by who may get an account.** Reading 1.
+  - Changes: `apps/web/src/session/SignIn.tsx`, `apps/web/src/api/session.ts` (the texts of a refused or failed provider sign-in), `apps/web/src/workbench/SignInPrompt.tsx` and `apps/web/src/visit/reader.ts` (`SIGN_IN_PROMPT`), `apps/web/src/landing/LandingPage.tsx`, their tests.
+  - Implements: SPEC 17.15 (`access`, `signIn.providers`), 13.4 (visitor mode, item 2), 14.1. The sign-in screen, the visitor prompt and the landing page's way in say what the server's `access` means, in reading 1's words for `allowlist`, `waitlist` and `open`. "Closed beta" leaves all of them and the refusal texts (ADR-210 item 4; `PROGRESS.md`, Parked ideas). The landing page's sign-in button follows `signIn.providers` instead of `/api/session/options` (a parked idea of M19.8). The buttons stay one per provider (M19.8).
+  - Exit: unit tests render the sign-in screen, the visitor prompt and the landing page's way in for each value of `access`, with no provider, one and two; the open default (`allowlist`) reads reading 1's allowlist words; a test finds no "closed beta" in any user-facing string of `apps/web/src/`.
+  - Waits for: reading 1, and its turn in the interface lane after M21.6.
+- [ ] M22.1b **The bot-check, and a server's refusal words, across the provider's redirect.** Sensitive (sign-in). Seam (a call site: `requestMeta` in `apps/api/src/seam.ts`). Readings 2 and 3.
+  - Changes: `apps/api/src/seam.ts` (`requestMeta`), the sign-in module (`apps/api/src/session/`: where a sign-in starts and where the provider's return is answered), `apps/api/src/routes/session.ts`, `packages/spec/schemas/session.schema.json` (bottleneck: the shared schemas), `apps/web/src/session/SignIn.tsx` (the widget), `apps/web/src/api/session.ts`, `apps/api/test/` (the Google and GitHub sign-in tests and the seam suites), `docs/ARCHITECTURE.md` ("Extensions").
+  - Implements: SPEC 17.15 (`signIn.challenge`), 17.14 (`RequestMeta.challengeToken`, `checkSignUp`, rule 3), ADR-166 items 3 and 4. Where `signIn.challenge` names a widget, the sign-in screen alone loads its script from `widget` with `siteKey`; the provider buttons wait for its token and send it with the request that starts the sign-in; the API keeps it for the provider's return and hands it to `checkSignUp` as `challengeToken` (reading 2). A refused sign-up shows the server's own words, carried by the API to the screen; words in the address are never shown, only this repository's text for the code (reading 3). The local password form is unchanged. The task's record writes the contract between the screen and a widget's script, naming no widget's maker.
+  - Exit: API tests, with the providers answered as the Google and GitHub tests answer them: a recording fake's `checkSignUp` receives the token the start carried, and none when none was sent; a token serves one sign-in and is gone after it or after its time; a denying fake's words reach the screen once, through the API, and a forged `?error=...&error_description=...` shows only this repository's text. Unit tests: with `challenge` null the screen is the open default; with a stand-in widget the buttons wait for its token. The three seam suites pass.
+  - Waits for: M22.1a; readings 2 and 3.
+- [ ] M22.2 **An account held to reading.** Readings 4 and 5.
+  - Changes: `apps/web/src/App.tsx` (where a signed-in user lands), `apps/web/src/layout/` (the line under the title bar, where M24.14's `DeletionNotice` sits), `apps/web/src/home/` (New, Import, Start from an example, the first-run mark), `apps/web/src/project/`, `apps/web/src/workbench/` (the copy, the tour), the commands that write, their tests.
+  - Implements: SPEC 17.15 (the banner for a waiting or suspended account), 17.14 (`Entitlements.standing` and its `message`), 15.5, 14.5 (M24.14's line). The session's `standing` and `standingMessage` (M18.2) are shown: a waiting or suspended account has a line under the title bar on every page, with the server's words (reading 5) or this repository's own where the server gives none; it lands where reading 4 says; and every control that would write is greyed with the line's words as its reason, for an account set to be deleted too, which today is refused only once the request is sent. The API already holds these accounts to reading (M18.2, M24.2) and does not change.
+  - Exit: unit tests: an active account's pages are unchanged; a waiting, a suspended and a set-to-be-deleted account each show their line, land where reading 4 says, and find every control that writes greyed with the reason (New project, Import, Start from an example, Start here, Copy to my projects, Duplicate, Generate, Run, a setup edit, a preparation step); the tour is offered only once the account is active; an address in a server's words is a link and nothing else is markup.
+  - Waits for: M22.1a (both change the visitor prompt); readings 4 and 5.
+- [ ] M22.3 **The load indicator.** Reading 6.
+  - Changes: a new `apps/web/src/layout/LoadIndicator.tsx` and its read of `GET /api/load` in `apps/web/src/api/`, `apps/web/src/layout/AppHeader.tsx`, `apps/web/src/setup/RunPanel.tsx`, their tests.
+  - Implements: SPEC 17.15 (`load`, `quota`), 13.1 (title bar), 10.6. Where `load` is on, the state `GET /api/load` gives (idle, busy, full, offline) and its wait per lane show beside the title bar's meter and beside Run in the Run panel (reading 6), read while the page is in view and no more often than the server keeps an answer; with it off nothing is read or drawn. The meter's quota half is built (M18.4, `apps/web/src/layout/UsageMeter.tsx`): this task adds a test of its on and off states only if one is missing.
+  - Exit: unit tests for each state, with and without waits, in both places; with `load` off no request is made and nothing is drawn; the meter with `quota` on and off.
+  - Waits for: M22.4 (both change the Run panel); reading 6.
+- [ ] M22.4 **The refusal's own words and when to try again.**
+  - Changes: `apps/web/src/setup/RunPanel.tsx`, Generate in `apps/web/src/setup/MeshPanel.tsx`, the Apply of a preparation step, `apps/web/src/api/request.ts` (a refusal's `retryAt`, already in `jobs.schema.json`), their tests.
+  - Implements: SPEC 13.8 (run dialog: which rule refused it and what to do, with a time where one is known), 17.14 rule 3. A refused Run, Generate or preparation step shows the API's words as they come and, where the answer carries `retryAt` (`apps/api/src/jobs/limits.ts`), the time to try again on the person's own clock and in minutes from now, kept current while shown; Run and Generate stay pressable. The lane limits' refusals (M23.2) use the same place.
+  - Exit: unit tests for a refusal without a time, with one ahead and with one passed; the words are never parsed or changed.
+  - Waits for: M21.6, which holds the interface lane and may change the Run panel. No reading.
+- [ ] M22.5a **The footer: a server's links, and what it runs.** Reading 7.
+  - Changes: `apps/web/src/layout/StatusBar.tsx`, its tests.
+  - Implements: SPEC 17.15 (`links`, `commits`), 18.6 (terms, privacy and status are whoever runs a server's). The status bar, which every page draws (the start page, the project page, a case's page, a shared run, the workbench), ends with the server's links (Home, Status, Terms, Privacy, each only where given, opening in a new tab) and the running line: "ClearFEA" and this repository's commit, linked to that commit, and the server's own commit beside it where given, unlinked (reading 7).
+  - Exit: unit tests with no links, each alone, all four, and with and without a server's commit; the open default shows the running line alone; the commit `development` is shown without a link.
+  - Waits for: reading 7, and its turn in the interface lane.
+- [ ] M22.5b **Publish on a run.** Seam (the route a server provides, named beside the capability). Sensitive (`apps/api/src/extensions.ts`). Reading 8.
+  - Changes: `apps/api/src/extensions.ts` (the `publish` capability's comment names the route and its shapes), `packages/spec/schemas/` (the route's request and answer, defined once; bottleneck), `apps/web/src/commands/results.tsx` (the entry), the run's panel in `apps/web/src/setup/`, `apps/web/src/api/`, `apps/api/test/extensions.test.ts` (the recording fake mounts the route and is called with the run's id), the web tests.
+  - Implements: SPEC 14.4, 17.15 (`publish`), 17.14 rules 4 and 7. Where `publish` is on, Publish appears on a finished run in reading 8's place and sends the run's id to the route reading 8 names; the answer's words are shown and the address it gives, if any, opens in a new tab. The workbench publishes nothing itself. This repository mounts no such route and keeps `publish` off, so with the open default nothing appears and the ribbon's record does not change.
+  - Exit: unit tests: no Publish with `publish` off; with it on, Publish on a succeeded run only, the request's body, the answer's words and address, a refusal's words; the recording fake's suite reaches its route through the app. The three seam suites pass.
+  - Waits for: reading 8, and its turn in the interface lane.
+- [ ] M22.6a **Feedback.** Reading 9.
+  - Changes: `apps/web/src/commands/tools.tsx` (the entry, greyed today), a Feedback dialog in `apps/web/src/layout/`, the Help menu (`apps/web/src/layout/HeaderMenus.tsx`), `packages/spec/schemas/` (the note sent to a server's route, defined once; bottleneck), the ribbon's record, their tests.
+  - Implements: SPEC 13.3 (Tools / Help: Feedback), 17.15 (`feedback`), 22.1. Feedback opens a dialog: a note, and beside it what goes with it, shown before it goes: the open project's or run's id, the page's path, the browser's description of itself, the window's size and the workbench's commit; never a name of a project or file, the model, the setup or a result. Where `feedback` is a path under `/api/x/`, the note is sent there and the answer's words shown; any other address, this repository's issue form by default, opens in a new tab with the note filled in (reading 9).
+  - Exit: unit tests for both kinds of target; a test lists every field that is sent and finds nothing of the model; the open default opens this repository's new-issue form with the note in it; the ribbon's record changes only in Feedback's state, with the reason in the pull request.
+  - Waits for: reading 9, and its turn in the interface lane.
+- [ ] M22.6b **Notifications when a run ends.** Reading 10.
+  - Changes: the title bar's bell (`apps/web/src/layout/AppHeader.tsx`, a new `apps/web/src/layout/Notifications.tsx`), a watch of the user's runs (`apps/web/src/jobs/`), Run's start (where the browser's permission is asked), their tests. An API read of the user's recent runs only if none answers today (read first: `GET /api/jobs`, `GET /api/usage/jobs`); that part would be the server lane's and sensitive (the data-access layer).
+  - Implements: SPEC 13.8 (Notifications), 10.6 (Notifications, Phase 0), 13.1 (the bell). While a page of the workbench is open, a run of the user's that finishes, fails or is stopped is told in the app (the bell's count and list, and a toast) and, where the person allowed it, by the browser (reading 10); the permission is asked the first time a run is queued, never when a page loads. Email stays a server's option after launch (10.6).
+  - Exit: unit tests: the permission asked once, at the first queued run, never on load; a run's end told once with two tabs open, in the bell and by the browser where allowed; a run the person cancelled not told; the bell's unseen count kept across a reload.
+  - Waits for: reading 10, and its turn in the interface lane.
+
+#### The Phase 0 rows no task named (reading 12)
+
+Interface lane, after the touchpoints; the two viewer tasks may run beside a touchpoint task (reading 11):
+
+- [ ] M22.7 **Examples and Duplicate on the Tools tab.**
+  - Changes: `apps/web/src/commands/tools.tsx`, `apps/web/src/App.tsx`, the ribbon's record, tests.
+  - Implements: SPEC 13.3 (Tools / File). Examples opens the start page on its Examples tab; Duplicate copies the open project as the start page's Duplicate does (M14) and opens the copy. Both greyed with their reason where they cannot act: Duplicate in the read-only workbench and for an account held to reading (M22.2).
+  - Exit: unit tests for each command and each greyed state; the ribbon's record changes in these two entries only, with the reason in the pull request.
+  - Waits for: M22.2 (the held states) and the interface lane.
+- [ ] M22.8 **Each body's own transparency.** Viewer (only one task at a time changes it).
+  - Changes: `apps/web/src/viewer/ModelView.ts`, `apps/web/src/layout/Viewer.tsx` (the Bodies list), tests.
+  - Implements: SPEC 3.3 (Body list: transparency), 3.5 (Render: per-body transparency). Today the whole model can be drawn see-through (F6); a body's own see-through is set from the Bodies list, kept across the workspaces as hidden bodies are (M19.11d), never stored with the setup and never left out of a mesh or a run; picking and the selection's colours are unchanged.
+  - Exit: unit tests: a body drawn see-through and the others not; kept across a change of workspace; the display styles of F6 still apply to the rest.
+  - Waits for: nothing but the viewer; may run beside a touchpoint task (reading 11).
+- [ ] M22.9 **Extend to Adjacent, Extend to Limits and Flood Blends.** Viewer.
+  - Changes: `apps/web/src/viewer/expand.ts`, `apps/web/src/layout/Viewer.tsx`, the selection bar and the right click's menu, tests.
+  - Implements: SPEC 3.3 (Expand selection, L2). Under the specification's names, in Advanced mode: Extend to Adjacent adds the faces that share an edge with the selection and meet it within the angle limit, once; Extend to Limits repeats that until nothing is added (today's tangent chain, M19.11c, under its name); Flood Blends adds the fillet faces joined to the selection, and those joined to them (the engine's radius per face, M20.10d).
+  - Exit: unit tests on a filleted block, each count worked by hand: one step, the whole chain, the blends.
+  - Waits for: M22.8 (the viewer).
+- [ ] M22.10 **The keyword preview.** ADR-173 reading 4.
+  - Changes: `apps/web/src/layout/SettingsPanel.tsx` (the strip at its foot), `apps/web/src/setup/` (an item's lines read from a run's deck), tests.
+  - Implements: SPEC 0.6 (L3), 2.3 (Keyword preview), 13.1 (the settings panel's L3 strip), 13.7 (the generated keyword at L3). In Advanced mode the settings panel ends with a strip that shows the lines of solver input the selected item wrote, read from the deck of the simulation's latest run by the comment line the generator writes before each item, which names its id. It says which run, and that the setup changed since where it has; before any run it says the keywords show after the first. The browser never writes a keyword and the deck generator does not change: an item the deck does not mark says so.
+  - Exit: unit tests on the decks of `worker/tests/snapshots/deck/`: each kind of item the deck marks finds exactly its lines; a changed setup and no run each say so; Simple mode shows no strip.
+  - Waits for: M22.7 (the interface lane).
+
+Engine and physics lane, beside the interface tasks, one at a time:
+
+- [ ] M22.11 **The thick sphere, a Tier A case.** V-56.
+  - Changes: `verification/cases/V-56-thick-sphere/` (the geometry's script, `case.yaml`, `reference.md` with its convergence table), `docs/VERIFICATION.md` (the coverage matrix).
+  - Implements: SPEC 19.1 (Tier A, thick sphere: 0.5 % on displacement, 2 % on stress on the finest mesh; a case every release must pass). An eighth of a thick-walled sphere under internal pressure on three symmetry planes, against Lamé's closed form for the sphere: the radial displacement at both surfaces, and the hoop and radial stresses through the wall.
+  - Exit: `make verify` passes V-56 on both tiers within Tier A's tolerances; its convergence table written by `harness.convergence --write`; it loads into the system space with `--cases`. No module changes, so it is not physics-critical.
+  - Waits for: nothing.
+- [ ] M22.12 **A Warning where a size is smaller than the model's tolerance.** Physics-critical if it changes `worker/clearfea_worker/prep/`.
+  - Changes: read first whether the check's tolerance row in `topology.json` (`prep/report.py`, M20.45) and the mesh settings tell enough in the browser: if so `packages/spec/src/` and the mesh panel and its messages in `apps/web/src/`; if not, the mesh job's messages in `prep/` as well.
+  - Implements: SPEC 3.2 (Model tolerance: warn at mesh time if the element size is smaller than the tolerance). Before Generate, and on the finished mesh, a Warning names each size the mesh settings ask for that is smaller than the largest tolerance the model stores, with both values and what to do (a larger size there, or Healing options); it is one of the mesh's Warnings before a run (ADR-310), acknowledged with the others. Nothing is refused.
+  - Exit: unit tests on a model whose stored tolerance is above a local size and on one whose is not; the Warning in the mesh panel, in Messages and before a run; no mesh changes.
+  - Waits for: nothing in its lane; its web part changes only the mesh panel and its messages (reading 11).
+- [ ] M22.13 **Fix interferences.** Physics-critical (`prep/`, the re-mapping). Bottleneck: the shared schemas.
+  - Changes: `worker/clearfea_worker/prep/` (a step that subtracts, on the engine's kernel, each smaller body from each larger it overlaps, with its record in `topology.json`'s `changes`, which the re-mapping follows), `packages/spec/schemas/prep-recipe.schema.json` (the step's kind), `apps/api/src/jobs/recipe.ts` (its list of kinds, which `worker/tests/test_api_recipe_kinds.py` holds equal to the worker's), `apps/web/src/geometry/` (the check panel's action and the crossing bodies' Messages entry, greyed today), `apps/web/e2e/` (E-17), a re-mapping fixture in `packages/spec/fixtures/`.
+  - Implements: SPEC 3.2 (Interferences between bodies: Fix interferences, subtract the smaller from the larger, then check again), 3.8 (a step of a new preparation, with Preview before Apply), 4.5 (the action of the crossing bodies' Warning, ADR-304). The new preparation's check runs again and its interference row should be empty; each body's volume before and after is stated, as a defeature step's is (ADR-298).
+  - Exit: the hand check first, seen to fail: two blocks that overlap by a known volume; after the step the larger's volume is its own less the overlap (to the volume check's line, ADR-269), the smaller's is unchanged, the interference row is empty and the two meet face to face (imprinted and bonded as any touching bodies); a setup on the larger body keeps every face the cut did not touch through the re-mapping; E-17 takes Fix interferences on its crossing blocks and meshes them without the crossing Warning. The verification table in the pull request.
+  - Waits for: nothing in its lane; its web part changes only the Prepare panels and E-17 (reading 11).
+
+Left for the first releases after launch (reading 13; "After the launch gate"): Node in the selection filter after meshing (SPEC 3.3), and the probes and paths of the report's section 17 (12.2).
+
+**Order.** Interface lane, after M21.6, which holds the lane and may change the Run panel: M22.4 first, which rests on no reading, then M22.3; then M22.1a, M22.1b, M22.2, M22.5a, M22.5b, M22.6a and M22.6b, one at a time, each once its reading is accepted (in that order if they are accepted together); then M22.7 and M22.10. The viewer's M22.8, then M22.9, may run beside any one touchpoint task (reading 11). Engine and physics lane: M22.11, M22.12 and M22.13 at any time, one at a time, beside the interface tasks; the web parts of M22.12 and M22.13 run beside a touchpoint task by reading 11, never beside M22.8 or M22.9 if they share a file. The shared schemas are changed by M22.1b, M22.5b, M22.6a and M22.13, one at a time.
+
+**Flags.** Sensitive: M22.1b (sign-in), M22.5b (`apps/api/src/extensions.ts`), and M22.6b if it adds an API read. Seam: M22.1b (`requestMeta`, a call site), M22.5b (the route a server provides). Physics-critical: M22.13, and M22.12 if it changes `prep/`. Screens change in every task but M22.11. A V number: M22.11 (V-56). No migration and no new browser test is expected; M22.13 extends E-17.
+
+**Cut line and never cut.** No task of M22 is on the cut line or the never-cut list.
+
+**Exit:** each place of SPEC 17.15 is rendered in unit tests with its capability on and off, and with everything off the screens are exactly the open default; every task above meets its own exit; the phase-end run is green on `main`.
 
 ### M23: Gate step 6, lanes and estimator
 
@@ -1198,6 +1299,11 @@ Left for the first releases after launch by ADR-172, each because it is good-to-
 - With the block that needs them: weak springs (2.2.1 names them at launch, 7.6 places them in Phase 1); a rigid or deformable choice and a search radius for remote loads (9.1, 7.5), which arrive with remote points in N2, the load staying as built until then (ADR-041).
 - Large, with nothing at launch waiting on them: pictures drawn on the server from a saved view (11.9), so that a report needs no open browser; the report builder's templates, standard-text blocks and live preview (12.3).
 - Small: the integration-point output toggle at L3 (2.2.1); an accessibility conformance check and the tablet and phone layouts (13.11, 18.8).
+
+Left for the first releases after launch by ADR-323 reading 13, if the maintainer accepts it:
+
+- Node in the selection filter after meshing (3.3): no panel at launch takes a mesh node, since supports, loads and saved selections are set on the geometry and carried by the re-mapping (3.4 rule 1).
+- The probes and paths of the report's section 17 (12.2): the setup would have to keep them as it keeps the classification lines (ADR-285 and ADR-286, Not chosen), a change of the shared schemas, the report's figures and the report job; the linearisation tables of the same section are in the report, a path's plot is saved today as CSV, and the viewer's Capture takes a picture of probes and plots.
 
 ## Working method
 
