@@ -1221,7 +1221,7 @@ Interface lane, after the touchpoints; the two viewer tasks may run beside a tou
 
 Engine and physics lane, beside the interface tasks, one at a time:
 
-- [ ] M22.11 **The thick sphere, a Tier A case.** V-56.
+- [x] M22.11 **The thick sphere, a Tier A case.** V-56. Built on 2026-12-18 (ADR-326): an eighth of a hollow sphere, a = 40 mm, b = 80 mm, on three frictionless symmetry planes, its tiers 5 and 2.5 mm, both held to Tier A's 0.5 % and 2 %, the full tier's stresses to 1 %; the radial displacement at both surfaces, the von Mises stress at both, σ3 = −p at the bore, the hoop stress at both, the radial and hoop stresses at r = 50, 60 and 70 mm on the three axes, and the hoop stress across a plane summed and about its centroid, all within 1.71 % (coarse) and 0.46 % (full).
   - Changes: `verification/cases/V-56-thick-sphere/` (the geometry's script, `case.yaml`, `reference.md` with its convergence table), `docs/VERIFICATION.md` (the coverage matrix).
   - Implements: SPEC 19.1 (Tier A, thick sphere: 0.5 % on displacement, 2 % on stress on the finest mesh; a case every release must pass). An eighth of a thick-walled sphere under internal pressure on three symmetry planes, against Lamé's closed form for the sphere: the radial displacement at both surfaces, and the hoop and radial stresses through the wall.
   - Exit: `make verify` passes V-56 on both tiers within Tier A's tolerances; its convergence table written by `harness.convergence --write`; it loads into the system space with `--cases`. No module changes, so it is not physics-critical.

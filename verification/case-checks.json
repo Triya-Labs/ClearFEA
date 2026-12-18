@@ -783,6 +783,28 @@
     {"name": "Bending reversed, von Mises stress underneath at mid-length", "quantity": "vonMises", "kind": "pressure", "reference": 80000000.0, "unit": "MPa", "face": "bottom", "box": {"min": [0.095, 0.0, 0.0], "max": [0.105, 0.0, 0.02]}, "set": "reversed"},
     {"name": "Bending reversed, clamp holds the reversed tip load down", "quantity": "reaction.y", "kind": "force", "reference": -1000.0, "unit": "N", "support": "clamp", "set": "reversed"}
    ]
+  },
+  "V-56": {
+   "title": "Thick sphere, internal pressure",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [0.0, 0.0, 0.0], "max": [0.04, 0.04, 0.04]}, "outside": {"min": [0.0, 0.0, 0.0], "max": [0.08, 0.08, 0.08]}, "plane-x": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.08, 0.08]}, "plane-z": {"min": [0.0, 0.0, 0.0], "max": [0.08, 0.08, 0.0]}},
+   "checks": [
+    {"name": "Radial displacement of the bore", "quantity": "displacement", "kind": "length", "reference": 1.6000000000000001e-06, "unit": "mm", "face": "bore"},
+    {"name": "Radial displacement of the outside", "quantity": "displacement", "kind": "length", "reference": 6e-07, "unit": "mm", "face": "outside"},
+    {"name": "von Mises stress at the bore, σθ − σr", "quantity": "vonMises", "kind": "pressure", "reference": 17142857.0, "unit": "MPa", "face": "bore"},
+    {"name": "von Mises stress at the outside, σθ", "quantity": "vonMises", "kind": "pressure", "reference": 2142857.0, "unit": "MPa", "face": "outside"},
+    {"name": "Radial stress at the bore is σ3 = −p", "quantity": "principal.3", "kind": "pressure", "reference": -10000000.0, "unit": "bar", "face": "bore"},
+    {"name": "Hoop stress at the bore, σzz where it meets the plane z = 0", "quantity": "stress.zz", "kind": "pressure", "reference": 7142857.0, "unit": "MPa", "face": "bore", "box": {"min": [0.0, 0.0, 0.0], "max": [0.04, 0.04, 0.0]}},
+    {"name": "Hoop stress at the outside, σzz where it meets the plane z = 0", "quantity": "stress.zz", "kind": "pressure", "reference": 2142857.0, "unit": "MPa", "face": "outside", "box": {"min": [0.0, 0.0, 0.0], "max": [0.08, 0.08, 0.0]}},
+    {"name": "Radial stress at r = 50 mm, σxx on the x axis", "quantity": "stress.xx", "kind": "pressure", "reference": -4422857.0, "unit": "MPa", "face": "plane-z", "box": {"min": [0.0499, 0.0, 0.0], "max": [0.050100000000000006, 0.0, 0.0]}},
+    {"name": "Hoop stress at r = 50 mm, σyy on the x axis", "quantity": "stress.yy", "kind": "pressure", "reference": 4354286.0, "unit": "MPa", "face": "plane-z", "box": {"min": [0.0499, 0.0, 0.0], "max": [0.050100000000000006, 0.0, 0.0]}},
+    {"name": "Radial stress at r = 60 mm, σyy on the y axis", "quantity": "stress.yy", "kind": "pressure", "reference": -1957672.0, "unit": "MPa", "face": "plane-z", "box": {"min": [0.0, 0.0599, 0.0], "max": [0.0, 0.0601, 0.0]}},
+    {"name": "Hoop stress at r = 60 mm, σzz on the y axis", "quantity": "stress.zz", "kind": "pressure", "reference": 3121693.0, "unit": "MPa", "face": "plane-z", "box": {"min": [0.0, 0.0599, 0.0], "max": [0.0, 0.0601, 0.0]}},
+    {"name": "Radial stress at r = 70 mm, σzz on the z axis", "quantity": "stress.zz", "kind": "pressure", "reference": -703873.0, "unit": "MPa", "face": "plane-x", "box": {"min": [0.0, 0.0, 0.0699], "max": [0.0, 0.0, 0.0701]}},
+    {"name": "Hoop stress at r = 70 mm, σxx on the z axis", "quantity": "stress.xx", "kind": "pressure", "reference": 2494794.0, "unit": "MPa", "face": "plane-x", "box": {"min": [0.0, 0.0, 0.0699], "max": [0.0, 0.0, 0.0701]}},
+    {"name": "Hoop force across the plane z = 0, p π a² / 4", "quantity": "reaction.z", "kind": "force", "reference": -12566.371000000001, "unit": "kN", "support": "plane-z"},
+    {"name": "Moment of the hoop stress across the plane z = 0 about its centroid, x", "quantity": "moment.x", "kind": "moment", "reference": 30.95062, "unit": "N·mm", "support": "plane-z"}
+   ]
   }
  }
 }
