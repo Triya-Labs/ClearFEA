@@ -36,6 +36,9 @@
 // selected, F9, Ctrl+F9 and Shift+F9 hide, isolate and show bodies, F8 and Shift+F8 hide and show
 // faces, and F6 moves to the next render mode. What is hidden stays hidden across the workspaces,
 // and is still meshed and solved: hiding never changes the setup or a selection.
+// A body may be drawn see-through on its own (M22.8, ADR-331), from its row of the Bodies list,
+// whatever the render mode the rest is drawn in; like hiding it is kept across the workspaces,
+// is never stored with the setup, and changes nothing that is meshed, solved or picked.
 // A path plot (M21.5, ADR-285) samples the quantity shown along a path of points typed, picked
 // on the model or its section, or taken from the probes, inside the run's volume mesh, and draws
 // the path over the model with a graph of the values along it. An XY plot (M21.5, ADR-319) draws
@@ -68,6 +71,7 @@ import { resultSetId, resultSetOf } from "@clearfea/spec";
 import { bodyLabels as labelBodies } from "@clearfea/spec";
 import {
   ArrowRightLeft,
+  Blend,
   Boxes,
   Check,
   Crosshair,
@@ -379,6 +383,25 @@ export function hiddenFacesOf(faces: ReadonlyMap<number, TopologyFace>, hiddenBo
     if (face.bodies.length > 0 && face.bodies.every((body) => hiddenBodies.has(body))) hidden.add(face.tag);
   }
   return hidden;
+}
+
+/**
+ * The faces to draw see-through when these bodies are (M22.8): those whose every body still
+ * shown is see-through, so a face a see-through body shares with a solid one stays solid, and
+ * one it shares with a hidden body is see-through with it.
+ */
+export function seeThroughFacesOf(
+  faces: ReadonlyMap<number, TopologyFace>,
+  seeThrough: ReadonlySet<number>,
+  hiddenBodies: ReadonlySet<number>,
+): Set<number> {
+  const clear = new Set<number>();
+  if (seeThrough.size === 0) return clear;
+  for (const face of faces.values()) {
+    const shown = face.bodies.filter((body) => !hiddenBodies.has(body));
+    if (shown.length > 0 && shown.every((body) => seeThrough.has(body))) clear.add(face.tag);
+  }
+  return clear;
 }
 
 /** 1 for each vertex of the display mesh on a face left shown, 0 on a hidden face. */
@@ -2057,9 +2080,9 @@ function CutPanel({
   );
 }
 
-/** The geometry's bodies, each with a checkbox to show or hide it (M3.6), its colour (M20.10e)
- * and a button that shows it alone. The last body shown cannot be hidden, so the model never
- * disappears. */
+/** The geometry's bodies, each with a checkbox to show or hide it (M3.6), its colour (M20.10e),
+ * a button that draws it see-through (M22.8) and a button that shows it alone. The last body
+ * shown cannot be hidden, so the model never disappears. */
 function BodiesPanel({
   bodies,
   labels,
@@ -2067,6 +2090,8 @@ function BodiesPanel({
   hidden,
   onChange,
   onIsolate,
+  seeThrough,
+  onSeeThroughChange,
 }: {
   bodies: readonly number[];
   labels: ReadonlyMap<number, string>;
@@ -2075,6 +2100,9 @@ function BodiesPanel({
   hidden: ReadonlySet<number>;
   onChange: (next: Set<number>) => void;
   onIsolate: (tag: number) => void;
+  /** The bodies drawn see-through on their own, whatever the render mode. */
+  seeThrough: ReadonlySet<number>;
+  onSeeThroughChange: (next: Set<number>) => void;
 }) {
   const shownCount = bodies.length - hidden.size;
   return (
@@ -2102,6 +2130,26 @@ function BodiesPanel({
                 <span className="body-swatch" style={{ background: colours.get(tag) ?? BODY_GREY }} aria-hidden="true" />
                 {label}
               </label>
+              <button
+                type="button"
+                className="viewer-bodies-clear"
+                aria-pressed={seeThrough.has(tag)}
+                title={
+                  seeThrough.has(tag)
+                    ? `Draw ${label} solid again`
+                    : `Draw ${label} see-through, in any render mode. It is still picked, meshed and solved.`
+                }
+                aria-label={`Draw ${label} see-through`}
+                onClick={() => {
+                  const next = new Set(seeThrough);
+                  if (next.has(tag)) next.delete(tag);
+                  else next.add(tag);
+                  onSeeThroughChange(next);
+                }}
+              >
+                <Blend size={14} aria-hidden="true" />
+                See-through
+              </button>
               <button
                 type="button"
                 className="viewer-bodies-isolate"
@@ -2332,6 +2380,8 @@ export function Viewer({
   /** Hidden bodies of the geometry shown (M3.6), and faces hidden on their own (M19.11d). */
   const [hiddenBodies, setHiddenBodies] = useState<ReadonlySet<number>>(new Set());
   const [hiddenOwnFaces, setHiddenOwnFaces] = useState<ReadonlySet<number>>(new Set());
+  /** Bodies drawn see-through on their own (M22.8), kept as the hidden bodies are. */
+  const [seeThroughBodies, setSeeThroughBodies] = useState<ReadonlySet<number>>(new Set());
   /** Why the last key to hide or isolate changed nothing, said for a few seconds (M19.11d). */
   const [hidingNote, setHidingNote] = useState<string | null>(null);
   const [panel, setPanel] = useState<ViewerPanel | null>(null);
@@ -2425,6 +2475,7 @@ export function Viewer({
     setBodiesOf(tagsOf);
     setHiddenBodies(new Set());
     setHiddenOwnFaces(new Set());
+    setSeeThroughBodies(new Set());
     // A path's points are places on one geometry; they stay from run to run of it.
     setPathRows([]);
   }
@@ -2516,6 +2567,14 @@ export function Viewer({
   useEffect(() => {
     view.current?.setHiddenFaces(hiddenFaces);
   }, [hiddenFaces]);
+  // A body's own see-through (M22.8), on every model of the geometry drawn.
+  const seeThroughFaces = useMemo(
+    () => (model === null ? new Set<number>() : seeThroughFacesOf(model.faces, seeThroughBodies, hiddenBodies)),
+    [model, seeThroughBodies, hiddenBodies],
+  );
+  useEffect(() => {
+    view.current?.setSeeThroughFaces(seeThroughFaces);
+  }, [seeThroughFaces]);
   const quantity = result?.quantity ?? "vonMises";
   const deformation = result?.deformation ?? "auto";
   const units = result?.units;
@@ -3986,6 +4045,8 @@ export function Viewer({
                 hidden={hiddenBodies}
                 onChange={setHiddenBodies}
                 onIsolate={(tag) => setHiddenBodies(new Set(bodyList.filter((other) => other !== tag)))}
+                seeThrough={seeThroughBodies}
+                onSeeThroughChange={setSeeThroughBodies}
               />
             )}
             {panel === "measure" && (

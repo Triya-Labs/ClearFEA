@@ -48,6 +48,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     setCut() {}
     setSwing() {}
     setHiddenFaces() {}
+    setSeeThroughFaces() {}
     cameraView() {
       return { position: [1, 1, 1], target: [0, 0, 0] };
     }
@@ -286,7 +287,7 @@ function routes(runs: RunView[], signedIn = true): Record<string, Reply> {
       status: 200,
       json: {
         signIn: { providers: ["local"], challenge: null },
-        access: "open",
+        access: "allowlist",
         quota: false,
         load: false,
         visitorExamples: true,

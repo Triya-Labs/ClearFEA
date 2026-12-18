@@ -14,7 +14,7 @@ import { runFileUrl } from "../src/api/runs";
 import { reportFilePath } from "../src/api/reports";
 import { pageOf } from "../src/pages";
 import { exampleCopyPath, exampleOf, examplePath } from "../src/visit/address";
-import { onRefusedWrite, READ_ONLY_PROBLEM, visitorFetch, visitorUrl } from "../src/visit/reader";
+import { onRefusedWrite, readOnlyProblem, visitorFetch, visitorUrl } from "../src/visit/reader";
 import { readFixture } from "./fixtures";
 import { twoFacesFields } from "./resultFiles";
 
@@ -48,6 +48,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     setCut() {}
     setSwing() {}
     setHiddenFaces() {}
+    setSeeThroughFaces() {}
     cameraView() {
       return { position: [1, 1, 1], target: [0, 0, 0] };
     }
@@ -326,8 +327,16 @@ function sent(fetchMock: ReturnType<typeof serve>): string[] {
   return fetchMock.mock.calls.map(([input, init]) => `${init?.method ?? "GET"} ${String(input)}`);
 }
 
-/** The paths a visitor's page may send: the example's read-only routes and the server's own state. */
-const VISITOR_PATHS = [/^GET \/api\/visit\/plate-with-hole\//, /^GET \/api\/session(\/options)?$/, /^GET \/api\/health$/];
+/**
+ * The paths a visitor's page may send: the example's read-only routes and the server's own state,
+ * its capabilities among it, whose `access` words the prompt (M22.1a).
+ */
+const VISITOR_PATHS = [
+  /^GET \/api\/visit\/plate-with-hole\//,
+  /^GET \/api\/session(\/options)?$/,
+  /^GET \/api\/health$/,
+  /^GET \/api\/capabilities$/,
+];
 
 const tree = () => within(screen.getByRole("navigation", { name: "Simulation tree" }));
 const settings = () => within(screen.getByRole("complementary", { name: "Settings" }));
@@ -402,7 +411,8 @@ describe("the read-only workbench's reader", () => {
   });
 
   it("never sends a write: it answers with the prompt's words and tells the workbench", async () => {
-    const fetchMock = serve({});
+    // The words follow the server's `access` (M22.1a), read once with its capabilities.
+    const fetchMock = serve({ "GET /api/capabilities": visitorRoutes()["GET /api/capabilities"] as Reply });
     const refused = vi.fn();
     const stop = onRefusedWrite(refused);
     for (const [method, path] of [
@@ -416,11 +426,19 @@ describe("the read-only workbench's reader", () => {
     ] as const) {
       const response = await visitorFetch(path, { method, body: "{}" });
       expect(response.status).toBe(403);
-      expect(await response.json()).toEqual({ error: READ_ONLY_PROBLEM });
+      expect(await response.json()).toEqual({ error: "This example is read-only. Sign in to copy and run this model." });
     }
     stop();
     expect(refused).toHaveBeenCalledTimes(6);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(sent(fetchMock)).toEqual(["GET /api/capabilities"]);
+  });
+
+  it("words a refused write by who may get an account on the server (M22.1a)", async () => {
+    const offered = visitorRoutes()["GET /api/capabilities"] as Reply;
+    serve({ "GET /api/capabilities": { status: 200, json: { ...(offered.json as object), access: "waitlist" } } });
+    const response = await visitorFetch("/api/simulations/sys-s1/runs", { method: "POST", body: "{}" });
+    expect(await response.json()).toEqual({ error: "This example is read-only. Request access to copy and run this model." });
+    expect(readOnlyProblem("open")).toBe("This example is read-only. Sign up to copy and run this model.");
   });
 
   it("sends the copy of the example shown as it is (M19.7c), and tells the workbench nothing", async () => {

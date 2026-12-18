@@ -238,7 +238,9 @@ describe("Google sign-in (M10.3)", () => {
     window.history.replaceState(null, "", "/app?error=NOT_INVITED&error_description=x");
     serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": google });
     render(<App />);
-    expect((await screen.findByRole("alert")).textContent).toContain("not invited to the ClearFEA closed beta");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "This Google account's address is not on this server's list of people who may sign in. Ask whoever runs this server",
+    );
     expect(window.location.search).toBe("");
   });
 
@@ -269,7 +271,7 @@ describe("Google sign-in (M10.3)", () => {
       .getAllByRole("button")
       .map((button) => button.textContent);
     expect(buttons).toEqual(["Sign in with Google", "Sign in with GitHub"]);
-    expect(screen.getByText(/Sign in with the Google or GitHub account whose email address you were invited with/)).toBeTruthy();
+    expect(screen.getByText("Sign in with the Google or GitHub account whose address this server's operator added.")).toBeTruthy();
     expect(screen.queryByLabelText("Password")).toBeNull();
     fireEvent.click(github);
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://github.com/login/oauth/authorize?client_id=c&state=s"));
@@ -297,7 +299,7 @@ describe("Google sign-in (M10.3)", () => {
     serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": offered(["google", "github"]) });
     render(<App />);
     const alert = (await screen.findByRole("alert")).textContent ?? "";
-    expect(alert).toContain("This GitHub account is not invited to the ClearFEA closed beta.");
+    expect(alert).toContain("This GitHub account's address is not on this server's list of people who may sign in.");
     expect(alert).toContain("GitHub must have verified it");
     expect(window.location.search).toBe("");
   });

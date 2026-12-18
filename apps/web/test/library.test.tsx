@@ -42,6 +42,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     setCut() {}
     setSwing() {}
     setHiddenFaces() {}
+    setSeeThroughFaces() {}
     cameraView() {
       return { position: [1, 1, 1], target: [0, 0, 0] };
     }
@@ -148,7 +149,7 @@ function capabilitiesWith(visitorExamples: boolean) {
     status: 200,
     body: {
       signIn: { providers: ["local"], challenge: null },
-      access: "open",
+      access: "allowlist",
       quota: false,
       load: false,
       visitorExamples,
@@ -370,6 +371,20 @@ describe("a visitor at /app", () => {
     expect(await screen.findByRole("table", { name: "Verification cases" })).toBeTruthy();
     fireEvent.doubleClick(screen.getByRole("button", { name: /^V-01/ }));
     await waitFor(() => expect(window.location.pathname).toBe("/app/verification/V-01"));
+  });
+
+  it.each([
+    ["allowlist", "Sign in to copy one to your projects"],
+    ["waitlist", "Request access to copy one to your projects"],
+    ["open", "Sign up to copy one to your projects"],
+  ])("words the way in by who may get an account on a server whose access is %s (M22.1a)", async (access, words) => {
+    const offered = capabilitiesWith(true);
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": { ...offered, body: { ...offered.body, access } } });
+    render(<App />);
+    const intro = await screen.findByRole("region", { name: "About these models" });
+    await waitFor(() => expect(intro.textContent).toContain(words));
+    // The title bar keeps Sign in, as people with an account sign in there too.
+    expect(within(screen.getByRole("banner")).getByRole("button", { name: "Sign in" })).toBeTruthy();
   });
 
   it("signs in from the title bar and can go back to the examples", async () => {

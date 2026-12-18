@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The landing page at / (M10.4): its way in to the workbench, and its verification numbers,
-// which must be the ones on the verification results page.
+// The landing page at / (M10.4): its way in to the workbench, read from the capabilities (M22.1a;
+// each kind of access is in access.test.tsx), and its verification numbers, which must be the
+// ones on the verification results page.
 
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { forgetCapabilities } from "../src/api/capabilities";
 import { VERIFICATION_ROWS, VERIFICATION_SUMMARY } from "../src/landing/content";
 import { LandingPage } from "../src/landing/LandingPage";
 
@@ -24,19 +26,37 @@ function serve(routes: Record<string, Reply>) {
   );
 }
 
-const google = { status: 200, json: { signIn: "google" } };
-const password = { status: 200, json: { signIn: "password" } };
+/** What this server offers (SPEC 17.15): the providers and the access a test names, the rest the open default. */
+function offered(providers: string[], access = "allowlist"): Reply {
+  return {
+    status: 200,
+    json: {
+      signIn: { providers, challenge: null },
+      access,
+      quota: false,
+      load: false,
+      visitorExamples: true,
+      publish: false,
+      feedback: "https://github.com/Triya-Labs/ClearFEA/issues",
+      links: {},
+      commits: { workbench: "development" },
+    },
+  };
+}
+
+const google = offered(["google"]);
 const signedOut = { status: 401, json: { error: "You are not signed in." } };
 const signedIn = { status: 200, json: { user: { id: "u1", login: "alice", name: "Alice", admin: false, standing: "active" } } };
 
 afterEach(() => {
   cleanup();
+  forgetCapabilities();
   vi.unstubAllGlobals();
 });
 
 describe("the landing page", () => {
   it("sends a signed-out visitor to the workbench's Google sign-in", async () => {
-    serve({ "GET /api/session": signedOut, "GET /api/session/options": google });
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
     render(<LandingPage />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Finite element analysis, in your browser");
     const signIns = await screen.findAllByRole("link", { name: "Sign in with Google" });
@@ -47,21 +67,38 @@ describe("the landing page", () => {
   });
 
   it("says just Sign in where the workbench signs in with a password", async () => {
-    serve({ "GET /api/session": signedOut, "GET /api/session/options": password });
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": offered(["local"]) });
     render(<LandingPage />);
     await waitFor(() => expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBe(3));
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
 
+  it("reads the way in from the capabilities, not from the session's options", async () => {
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": offered(["github"]) });
+    render(<LandingPage />);
+    await screen.findAllByRole("link", { name: "Sign in with GitHub" });
+    const asked = vi.mocked(fetch).mock.calls.map(([path]) => String(path));
+    expect(asked).toContain("/api/capabilities");
+    expect(asked).not.toContain("/api/session/options");
+  });
+
   it("offers a signed-in visitor the workbench instead", async () => {
-    serve({ "GET /api/session": signedIn, "GET /api/session/options": google });
+    serve({ "GET /api/session": signedIn, "GET /api/capabilities": google });
     render(<LandingPage />);
     await waitFor(() => expect(screen.getAllByRole("link", { name: "Open the workbench" }).length).toBe(3));
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
+    expect(screen.queryByText("Not on the list yet? Ask whoever runs this server to add your address.")).toBeNull();
+  });
+
+  it("keeps the open default's words when the capabilities cannot be read", async () => {
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": { status: 500, json: { error: "Down." } } });
+    render(<LandingPage />);
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBe(3));
+    expect(screen.getByText("Sign in with the account whose address this server's operator added.")).toBeTruthy();
   });
 
   it("states no verdict, only numbers", () => {
-    serve({ "GET /api/session": signedOut, "GET /api/session/options": google });
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
     const { container } = render(<LandingPage />);
     expect(container.textContent).not.toMatch(/\b(PASS|FAIL|passed|failed|compliant)\b/i);
   });
