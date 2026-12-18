@@ -116,7 +116,7 @@ function capabilities(visitorExamples: boolean): Reply {
     status: 200,
     body: {
       signIn: { providers: ["local"], challenge: null },
-      access: "open",
+      access: "allowlist",
       quota: false,
       load: false,
       visitorExamples,
@@ -325,6 +325,19 @@ describe("a case's page", () => {
     // after the heading is found.
     await waitFor(() => expect(requested(fetchMock)).toContain("GET /api/visit/V-01/run"));
     expect(requested(fetchMock)).not.toContain("GET /api/projects");
+  });
+
+  it.each([
+    ["allowlist", "Sign in to copy and run it", "Sign in to copy it."],
+    ["waitlist", "Request access to copy and run it", "Request access to copy it."],
+    ["open", "Sign up to copy and run it", "Sign up to copy it."],
+  ])("words a visitor's way in by who may get an account on a server whose access is %s (M22.1a)", async (access, button, line) => {
+    const offered = capabilities(true);
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": { ...offered, body: { ...(offered.body as object), access } } });
+    open();
+    const about = await screen.findByRole("region", { name: "About the case" });
+    expect(await within(about).findByRole("button", { name: button })).toBeTruthy();
+    expect(about.textContent).toContain(line);
   });
 
   it("asks a visitor to sign in where the server serves no visitors", async () => {

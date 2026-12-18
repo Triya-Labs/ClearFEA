@@ -100,7 +100,7 @@ export function providerStartRefused(status: number, text: string, provider: Sig
     return `Your browser did not say that this sign-in came from ${window.location.origin}, so it was refused (HTTP ${status}, ${code}). Open ${window.location.origin}/app by typing it in the address bar, or try a private window with extensions turned off.`;
   }
   const detail = [code, message].filter((part) => part !== "").join(": ");
-  return `${SIGN_IN_PROVIDERS[provider].name} sign-in could not start: the server answered HTTP ${status}${detail ? ` (${detail})` : ""}. Try again in a minute; if it keeps happening, send this message to the person who invited you.`;
+  return `${SIGN_IN_PROVIDERS[provider].name} sign-in could not start: the server answered HTTP ${status}${detail ? ` (${detail})` : ""}. Try again in a minute; if it keeps happening, send this message to whoever runs this server.`;
 }
 
 /** Better Auth's own answer, not a ClearFEA shape: only the address to go to is read, and it must be the provider's. */
@@ -115,14 +115,17 @@ function validateProviderStart(value: unknown, provider: SignInProvider) {
 /**
  * What a refused or failed sign-in means, from the `error` code the provider or the API put in
  * the address, and the provider the address names (Google when it names none, as before M19.8).
+ * `NOT_INVITED` is the open default's refusal, the allowlist's (SPEC 14.1): the address is not on
+ * this server's list (ADR-323 reading 1). The words are this repository's for each code; words in
+ * the address are never shown.
  */
 export function providerErrorMessage(code: string, provider: SignInProvider | null = null): string {
   const name = SIGN_IN_PROVIDERS[provider ?? "google"].name;
   switch (code) {
     case "NOT_INVITED":
       return provider === "github"
-        ? "This GitHub account is not invited to the ClearFEA closed beta. Its primary email address must be the one you were invited with, and GitHub must have verified it. Ask the person who invited you to add this exact address, or sign in with the account they invited."
-        : `This ${name} account is not invited to the ClearFEA closed beta. Ask the person who invited you to add this exact address, or sign in with the account they invited.`;
+        ? "This GitHub account's address is not on this server's list of people who may sign in. Only the account's primary email address counts, and GitHub must have verified it. Ask whoever runs this server to add that exact address, or sign in with an account whose address is on the list."
+        : `This ${name} account's address is not on this server's list of people who may sign in. Ask whoever runs this server to add that exact address, or sign in with an account whose address is on the list.`;
     case "access_denied":
       return `${name} sign-in was cancelled. Sign in again when you are ready.`;
     case "account_not_linked":
@@ -132,7 +135,7 @@ export function providerErrorMessage(code: string, provider: SignInProvider | nu
     default: {
       // The code comes from the address bar, so only a plain code is repeated back.
       const shown = /^[A-Za-z0-9_]{1,40}$/.test(code) ? ` (${code})` : "";
-      return `${name} sign-in did not finish${shown}. Try again; if it keeps happening, tell the person who invited you.`;
+      return `${name} sign-in did not finish${shown}. Try again; if it keeps happening, tell whoever runs this server.`;
     }
   }
 }
