@@ -4,7 +4,7 @@
 // only, so not owner-scoped; the admin's reads return statistics and ids, never a user's names,
 // models or results (ADR-113).
 
-import type { ContainerStats, HostLoad, HostLoadSample, JobTry } from "@clearfea/spec";
+import type { ContainerStats, HostLoad, HostLoadSample, JobTry, SlotClass } from "@clearfea/spec";
 import type { Completion, Job } from "./jobs";
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
@@ -27,21 +27,22 @@ const OPEN_TRY = `id = (SELECT id FROM job_stats WHERE job_id = ? AND worker_id 
                          ORDER BY attempt DESC LIMIT 1)`;
 
 /**
- * Starts the statistics of a try when a worker has claimed the job: its number, and when it began
- * to wait (the job's creation, or the end of the try before it, as a re-queued job waits again).
+ * Starts the statistics of a try when a worker has claimed the job: its number, when it began to
+ * wait (the job's creation, or the end of the try before it, as a re-queued job waits again), and
+ * the class of the slot that claimed it (M23.1a, SPEC 17.8).
  */
-export async function startTry(db: D1Database, job: Job): Promise<void> {
+export async function startTry(db: D1Database, job: Job, slotClass: SlotClass): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO job_stats (job_id, attempt, worker_id, queued_at, claimed_at, stage_started_at)
+      `INSERT INTO job_stats (job_id, attempt, worker_id, queued_at, claimed_at, stage_started_at, slot_class)
        SELECT jobs.id,
               (SELECT COUNT(*) FROM job_stats WHERE job_id = jobs.id) + 1,
               jobs.claimed_by,
               COALESCE((SELECT MAX(ended_at) FROM job_stats WHERE job_id = jobs.id), jobs.created_at),
-              jobs.claimed_at, jobs.claimed_at
+              jobs.claimed_at, jobs.claimed_at, ?
          FROM jobs WHERE jobs.id = ? AND jobs.claimed_by IS NOT NULL AND jobs.claimed_at IS NOT NULL`,
     )
-    .bind(job.id)
+    .bind(slotClass, job.id)
     .run();
 }
 
@@ -60,16 +61,37 @@ export async function recordStage(db: D1Database, workerId: string, jobId: strin
     .run();
 }
 
-/** The size of the model a job worked on, and how it was solved, for its try's statistics. */
+/**
+ * The size of the model a job worked on, how it was solved and, for a run, what was estimated of
+ * it, for its try's statistics (M12.3; SPEC 17.8's additions since M23.1a).
+ */
 export interface ModelSize {
   nodes: number | null;
   elements: number | null;
   dofs: number | null;
   solver: string | null;
   analysis: string | null;
+  /** Elements per type: a mesh job's as its mesh holds them, a run's as its solver input writes them. */
+  elementTypes: Record<string, number> | null;
+  /** The solver threads a run ran on. */
+  threads: number | null;
+  estimateSeconds: number | null;
+  estimateMemoryBytes: number | null;
+  estimatorVersion: number | null;
 }
 
-const NO_SIZE: ModelSize = { nodes: null, elements: null, dofs: null, solver: null, analysis: null };
+const NO_SIZE: ModelSize = {
+  nodes: null,
+  elements: null,
+  dofs: null,
+  solver: null,
+  analysis: null,
+  elementTypes: null,
+  threads: null,
+  estimateSeconds: null,
+  estimateMemoryBytes: null,
+  estimatorVersion: null,
+};
 
 /** Analysis types that solve one temperature per node; every other solves three displacements. */
 const THERMAL = new Set(["steady_thermal"]);
@@ -78,39 +100,119 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
+/** A stored JSON column read back, or null when it holds none or what it holds does not parse. */
+function parsed(text: string | null | undefined): unknown {
+  if (text === null || text === undefined) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 function count(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+/** Element types as a mesh's quality record names them (MeshBody.element). */
+const MESH_ELEMENTS = new Set(["C3D4", "C3D10", "C3D20"]);
+
+/**
+ * Elements per type of a mesh, from its quality record's bodies (since M20.8a, ADR-234), each
+ * body's elements under its type; a mesh recorded without bodies is all tetrahedra of its order,
+ * as every mesh before M20.8a was. `fullHexahedra` names the 20-node hexahedra as the solver input
+ * writes them, C3D20 with full integration and C3D20R with the reduced default (SPEC 4.2, 5); null
+ * leaves them C3D20, as the mesh holds them. Null when the counts are not known.
+ */
+export function elementTypesOf(
+  quality: unknown,
+  order: number | null,
+  elements: number | null,
+  fullHexahedra: boolean | null = null,
+): Record<string, number> | null {
+  const bodies = record(quality)?.bodies;
+  const counts: Record<string, number> = {};
+  if (Array.isArray(bodies) && bodies.length > 0) {
+    for (const body of bodies) {
+      const element = record(body)?.element;
+      const n = count(record(body)?.elements);
+      if (typeof element !== "string" || !MESH_ELEMENTS.has(element) || n === null) return null;
+      const name = element === "C3D20" && fullHexahedra !== null ? (fullHexahedra ? "C3D20" : "C3D20R") : element;
+      counts[name] = (counts[name] ?? 0) + n;
+    }
+    return counts;
+  }
+  if (elements === null || (order !== 1 && order !== 2)) return null;
+  return { [order === 1 ? "C3D4" : "C3D10"]: elements };
+}
+
+/**
+ * The solver threads a run ran on (M23.1a): PaStiX takes the run's own count where its parameters
+ * carry one (`threads`, the verification account's, M23.4a); every other solver, and a run that
+ * names none, one, as `solver_environment` gives them (ADR-048).
+ */
+export function threadsOf(params: Record<string, unknown> | null, solver: string | null): number {
+  const asked = count(params?.threads);
+  return solver === "pastix" && asked !== null && asked >= 1 ? asked : 1;
 }
 
 /**
  * Nodes and elements of the mesh a mesh job made (from its result) or a solve job solved on (from
  * the mesh record), with a solve's unknowns, solver and analysis type from its frozen spec. A run's
- * spec without a solver was saved before ADR-063 and solved with PaStiX's default.
+ * spec without a solver was saved before ADR-063 and solved with PaStiX's default. Since M23.1a
+ * (SPEC 17.8) also the elements per type, a run's threads and its estimate (time, memory and the
+ * estimator's version, from the run's record).
  */
 export async function modelSize(db: D1Database, job: Job, completion: Completion): Promise<ModelSize> {
   if (job.type === "mesh") {
     const result = completion.status === "succeeded" ? record(completion.result) : null;
-    return { ...NO_SIZE, nodes: count(result?.nodes), elements: count(result?.elements) };
+    const nodes = count(result?.nodes);
+    const elements = count(result?.elements);
+    return {
+      ...NO_SIZE,
+      nodes,
+      elements,
+      elementTypes: result === null ? null : elementTypesOf(result.quality, count(result.order), elements),
+    };
   }
   if (job.type !== "solve") return NO_SIZE;
   const params = record(job.params);
   const spec = record(params?.spec);
   const meshId = typeof params?.meshId === "string" ? params.meshId : null;
-  const mesh =
+  const [mesh, run] = await Promise.all([
     meshId === null
       ? null
-      : await db
-          .prepare("SELECT node_count, element_count FROM meshes WHERE id = ? AND space_id = ?")
+      : db
+          .prepare("SELECT node_count, element_count, element_order, quality FROM meshes WHERE id = ? AND space_id = ?")
           .bind(meshId, job.spaceId)
-          .first<{ node_count: number | null; element_count: number | null }>();
+          .first<{ node_count: number | null; element_count: number | null; element_order: number; quality: string | null }>(),
+    job.targetId === null
+      ? null
+      : db
+          .prepare("SELECT estimate FROM runs WHERE id = ? AND space_id = ?")
+          .bind(job.targetId, job.spaceId)
+          .first<{ estimate: string | null }>(),
+  ]);
   const analysis = typeof spec?.analysis === "string" ? spec.analysis : null;
+  const solver = typeof spec?.solver === "string" ? spec.solver : spec === null ? null : "pastix";
   const nodes = mesh?.node_count ?? null;
+  const elements = mesh?.element_count ?? null;
+  const integration = record(spec?.mesh)?.integration;
+  const estimate = record(parsed(run?.estimate));
   return {
     nodes,
-    elements: mesh?.element_count ?? null,
+    elements,
     dofs: nodes === null || analysis === null ? null : nodes * (THERMAL.has(analysis) ? 1 : 3),
-    solver: typeof spec?.solver === "string" ? spec.solver : spec === null ? null : "pastix",
+    solver,
     analysis,
+    elementTypes:
+      mesh === null
+        ? null
+        : elementTypesOf(parsed(mesh.quality), mesh.element_order, elements, integration === "full"),
+    threads: threadsOf(params, solver),
+    estimateSeconds: count(estimate?.seconds),
+    estimateMemoryBytes: count(estimate?.memoryBytes),
+    estimatorVersion: count(estimate?.estimator),
   };
 }
 
@@ -131,7 +233,8 @@ export async function endTry(
       `UPDATE job_stats
           SET stage_ms = ${CLOSED_STAGE_MS}, stage_started_at = ${NOW}, ended_at = ${NOW},
               status = ?, failure_category = ?, failure_cause = ?,
-              nodes = ?, elements = ?, dofs = ?, solver = ?, analysis = ?
+              nodes = ?, elements = ?, dofs = ?, solver = ?, analysis = ?,
+              element_types = ?, threads = ?, estimate_seconds = ?, estimate_memory_bytes = ?, estimator_version = ?
         WHERE ${OPEN_TRY}`,
     )
     .bind(
@@ -143,6 +246,11 @@ export async function endTry(
       size.dofs,
       size.solver,
       size.analysis,
+      size.elementTypes === null ? null : JSON.stringify(size.elementTypes),
+      size.threads,
+      size.estimateSeconds,
+      size.estimateMemoryBytes,
+      size.estimatorVersion,
       job.id,
       workerId,
     )
@@ -214,6 +322,12 @@ interface TryRow {
   cpu_seconds: number | null;
   cpu_peak: number | null;
   disk_written_bytes: number | null;
+  slot_class: JobTry["slotClass"];
+  element_types: string | null;
+  threads: number | null;
+  estimate_seconds: number | null;
+  estimate_memory_bytes: number | null;
+  estimator_version: number | null;
 }
 
 function toTry(row: TryRow): JobTry {
@@ -254,6 +368,12 @@ function toTry(row: TryRow): JobTry {
         : Number((row.cpu_seconds / (row.run_ms / 1000)).toFixed(3)),
     cpuPeak: row.cpu_peak,
     diskWrittenBytes: row.disk_written_bytes,
+    slotClass: row.slot_class,
+    elementTypes: (record(parsed(row.element_types)) as Record<string, number> | null) ?? null,
+    threads: row.threads,
+    estimateSeconds: row.estimate_seconds,
+    estimateMemoryBytes: row.estimate_memory_bytes,
+    estimatorVersion: row.estimator_version,
   };
 }
 
