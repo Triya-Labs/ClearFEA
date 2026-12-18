@@ -1548,6 +1548,29 @@ describe("usage meter (M18.4, SPEC 17.15)", () => {
     fireEvent.click(shown);
     expect(await screen.findByRole("region", { name: "Usage" })).toBeTruthy();
   });
+
+  // The load indicator beside the meter (SPEC 13.1, 17.15 `load`; M22.3, ADR-330): the rest of
+  // its states and the line beside Run are in loadIndicator.test.tsx.
+  it("has the load indicator beside it when the server offers one", async () => {
+    const { shown, fetchMock } = await meter({
+      "GET /api/capabilities": { status: 200, body: { ...OPEN, load: true } },
+      "GET /api/load": { status: 200, body: { state: "full", waitSeconds: { solve: 600 } } },
+    });
+    const mark = await screen.findByTestId("load-indicator");
+    expect(mark.nextElementSibling).toBe(shown.closest("button"));
+    expect(mark.getAttribute("title")).toBe(
+      "Queue full. The queue holds as many waiting jobs as it takes: a new job is refused until some of them have started. Wait to start: about 10 minutes for runs.",
+    );
+    expect(fetchMock.mock.calls.filter(([path]) => String(path) === "/api/load")).toHaveLength(1);
+  });
+
+  it("asks nothing of the load and draws no indicator with the open default", async () => {
+    const { fetchMock } = await meter({ "GET /api/capabilities": { status: 200, body: OPEN } });
+    await waitFor(() => expect(fetchMock.mock.calls.some(([path]) => String(path) === "/api/capabilities")).toBe(true));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fetchMock.mock.calls.some(([path]) => String(path) === "/api/load")).toBe(false);
+    expect(screen.queryByTestId("load-indicator")).toBeNull();
+  });
 });
 
 describe("profile page (M15.4)", () => {
