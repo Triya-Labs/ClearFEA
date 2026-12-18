@@ -57,7 +57,7 @@ class StorageRun(BaseModel):
 
 class StorageView(BaseModel):
     """
-    The signed-in user's storage: every file kept for them, by kind, against the free allowance, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period. Storage above the allowance is shown, not charged (SPEC 15.6, ADR-169).
+    The signed-in user's storage: every file kept for them, by kind, against the storage limit, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period. Storage is never charged (SPEC 15.6, ADR-169); while what is outside the trash is at or over the limit, new uploads and runs are refused (M23.5, ADR-322).
     """
 
     model_config = ConfigDict(
@@ -65,13 +65,24 @@ class StorageView(BaseModel):
         populate_by_name=True,
     )
     used_bytes: Annotated[int, Field(alias="usedBytes", ge=0)]
+    """
+    Every file the user's records name, the trash's included, less the files the system space holds, which copies of examples and verification cases name and which count against no one.
+    """
+    trash_bytes: Annotated[int, Field(alias="trashBytes", ge=0)]
+    """
+    The part of usedBytes that records in projects in the trash name. It does not count against the limit, and goes for good when the trash is purged.
+    """
     free_bytes: Annotated[int, Field(alias="freeBytes", ge=0)]
     """
-    The free allowance.
+    The storage limit per user (the setting storage_free_bytes): new uploads and runs are refused while usedBytes less trashBytes is at or over it.
     """
     retention_days: Annotated[int, Field(alias="retentionDays", ge=0)]
     """
     Days raw solver output is kept after a run ends unless the run is pinned.
+    """
+    notice_days: Annotated[int, Field(alias="noticeDays", ge=0)]
+    """
+    Days before its removal that a run's raw solver output is listed as going soon (the setting raw_output_notice_days).
     """
     parts: list[StoragePart]
     """

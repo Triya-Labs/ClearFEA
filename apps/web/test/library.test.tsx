@@ -175,7 +175,7 @@ function serve(listed: Routes) {
     "GET /api/examples": { status: 200, body: { examples: ALL } },
     "GET /api/usage": { status: 200, body: { usedTodaySeconds: 0, since: T0, quota: null } },
     "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
-    "GET /api/storage": { status: 200, body: { storage: { usedBytes: 0, freeBytes: 2 * 1024 ** 3, retentionDays: 14, parts: [], runs: [] } } },
+    "GET /api/storage": { status: 200, body: { storage: { usedBytes: 0, trashBytes: 0, freeBytes: 2 * 1024 ** 3, retentionDays: 14, noticeDays: 3, parts: [], runs: [] } } },
     ...listed,
   };
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

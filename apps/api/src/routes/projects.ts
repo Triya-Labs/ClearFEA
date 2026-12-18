@@ -17,6 +17,7 @@ import {
   type ProjectPageResponse,
   type ProjectResponse,
   type ProjectView,
+  restoreLimitWords,
   unitsTable,
   validateDuplicateRequest,
   validateExampleId,
@@ -36,6 +37,7 @@ import {
   createFolder,
   createProject,
   type Folder,
+  getFolder,
   getProject,
   isRefusal,
   listHome,
@@ -56,6 +58,7 @@ import { type ProjectJobRow, projectJobs } from "../db/jobs";
 import { withEvidence } from "./jobs";
 import { trashRetentionDays } from "../db/settings";
 import { ownFolder, removeUnnamed, thumbnailFileKey } from "../db/storedFiles";
+import { refused, storageRefusal } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
 import { requireUser, type SessionEnv } from "../session";
 
@@ -273,6 +276,11 @@ home.put("/:id/thumbnail", async (c) => {
   const project = await getProject(c.env.DB, c.var.userId, id);
   if (project === null) return refusal(c, "project", "notFound");
   if (project.deletedAt !== null) return refusal(c, "project", "inTrash");
+  // An upload like any other (SPEC 15.6, M23.5, ADR-322): refused over the storage limit, before
+  // the body is read, since projects have no number and a thumbnail's bytes after its header are
+  // never read. The browser shows no failure of a thumbnail, and the home shows an icon.
+  const over = await storageRefusal(c.env, c.var.userId);
+  if (over !== null) return refused(c, over);
   const content = new Uint8Array(await c.req.arrayBuffer());
   if (content.byteLength > MAX_THUMBNAIL_BYTES) return c.json({ error: tooLarge }, 413);
   const info = imageInfo(content);
@@ -411,6 +419,14 @@ home.post("/:id/trash", async (c) => {
 });
 
 home.post("/:id/restore", async (c) => {
+  // What is in the trash does not count against the storage limit (ADR-322 item 1), so taking it
+  // out is held to the limit like an upload: otherwise work moved there and made again could all
+  // be brought back past it (ADR-322 item 8).
+  const project = await getProject(c.env.DB, c.var.userId, c.req.param("id"));
+  if (project?.deletedAt != null) {
+    const over = await storageRefusal(c.env, c.var.userId, restoreLimitWords);
+    if (over !== null) return refused(c, over);
+  }
   const cutoff = trashCutoff(new Date(), await trashRetentionDays(c.env.DB));
   const result = await restoreProject(c.env.DB, c.var.userId, c.req.param("id"), cutoff);
   if (isRefusal(result)) return refusal(c, "project", result);
@@ -463,6 +479,12 @@ folders.post("/:id/trash", async (c) => {
 });
 
 folders.post("/:id/restore", async (c) => {
+  // Held to the storage limit as a project's restore is (ADR-322 item 8).
+  const folder = await getFolder(c.env.DB, c.var.userId, c.req.param("id"));
+  if (folder?.deletedAt != null) {
+    const over = await storageRefusal(c.env, c.var.userId, restoreLimitWords);
+    if (over !== null) return refused(c, over);
+  }
   const cutoff = trashCutoff(new Date(), await trashRetentionDays(c.env.DB));
   const result = await restoreFolder(c.env.DB, c.var.userId, c.req.param("id"), cutoff);
   if (isRefusal(result)) return refusal(c, "folder", result);

@@ -3,23 +3,29 @@
 // changed by the admin on the dashboard's Settings tab (M13.3, ADR-128) or with `wrangler d1 execute`.
 // Not user data, so not owner-scoped.
 
-/** The storage rules (M8.6, ADR-086). */
+/** The storage rules (M8.6, ADR-086; M23.5, ADR-322). */
 export interface StorageSettings {
-  /** Bytes each user may store (SPEC 15.6); what is above it is shown, not refused yet. */
+  /**
+   * Bytes each user may store outside the trash (SPEC 15.6): while what they store is at or over
+   * it, new uploads and runs are refused (M23.5, ADR-322).
+   */
   freeBytes: number;
   /** Days a run's raw solver output is kept after the run ends, unless the run is pinned. */
   retentionDays: number;
+  /** Days before its removal that a run's raw output is listed as going soon (M23.5, migration 0064). */
+  noticeDays: number;
 }
 
 const NAMES = {
   freeBytes: "storage_free_bytes",
   retentionDays: "raw_output_retention_days",
+  noticeDays: "raw_output_notice_days",
 } as const satisfies Record<keyof StorageSettings, string>;
 
 export async function storageSettings(db: D1Database): Promise<StorageSettings> {
   const { results } = await db
-    .prepare(`SELECT name, value FROM settings WHERE name IN (?, ?)`)
-    .bind(NAMES.freeBytes, NAMES.retentionDays)
+    .prepare(`SELECT name, value FROM settings WHERE name IN (?, ?, ?)`)
+    .bind(NAMES.freeBytes, NAMES.retentionDays, NAMES.noticeDays)
     .all<{ name: string; value: number }>();
   const value = (name: string) => {
     const row = results.find((r) => r.name === name);
@@ -29,6 +35,7 @@ export async function storageSettings(db: D1Database): Promise<StorageSettings> 
   return {
     freeBytes: value(NAMES.freeBytes),
     retentionDays: value(NAMES.retentionDays),
+    noticeDays: value(NAMES.noticeDays),
   };
 }
 
@@ -229,8 +236,9 @@ export const SETTINGS: readonly SettingDefinition[] = [
   {
     name: "storage_free_bytes",
     group: "storage",
-    label: "Free storage per user",
-    description: "The Usage page shows each user what they store against this.",
+    label: "Storage per user",
+    description:
+      "While what a user stores outside the trash is at or over this, their new STEP uploads and runs are refused until they free space. The Usage page shows each user what they store against it. 0 refuses every upload and run.",
     unit: "GiB",
     scale: GIB,
     min: 0,
@@ -246,6 +254,17 @@ export const SETTINGS: readonly SettingDefinition[] = [
     scale: 1,
     min: 1,
     max: 3650,
+  },
+  {
+    name: "raw_output_notice_days",
+    group: "storage",
+    label: "Days of notice before raw solver output is removed",
+    description:
+      "The start page and the Usage page tell each user which of their runs lose their raw solver output within this many days, so that they can pin them first.",
+    unit: "days",
+    scale: 1,
+    min: 1,
+    max: 365,
   },
   {
     name: "trash_retention_days",

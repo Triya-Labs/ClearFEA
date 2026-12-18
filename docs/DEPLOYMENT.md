@@ -470,6 +470,8 @@ Going back past the release that lets an admin ask for an account's deletion in 
 
 Going back past the release that asks for a tick for every Warning before a run (M21.8, ADR-310) needs no step beyond the row above. `apps/api/scripts/0063-warnings-acknowledged-undo.sql` takes the migration out of a database that goes back for good, and forgets which Warnings each run's user acknowledged.
 
+Going back past the release that refuses uploads, runs and restores over the storage limit (M23.5, ADR-322) needs no step: the older release never reads the row migration 0064 adds and refuses nothing for storage, so an account over the limit can upload, run and restore again until the newer release is deployed. A browser page loaded on the newer release reads the older API's storage answer, which has no `trashBytes` or `noticeDays`, as an error in the start page's Usage area and on the Usage page until it is reloaded; in the minutes of a deploy, a page loaded on the older release reads the newer answer the same way. `apps/api/scripts/0064-raw-output-notice-undo.sql` takes the migration out of a database that goes back for good.
+
 After going back past the release that asks for the tick on a mesh's warnings only above a share of its elements (M20.35, ADR-265), a browser page that was loaded on that release shows no box for a mesh under the share and its run is refused; reloading the page brings the box back. No record needs changing for it.
 
 So go back past one of these only for as long as it takes to deploy a fixed release. Going back for good would need each such record changed by hand to the older shape first; no script does that for these. The setups that carry fingerprints (M20.3d, above) are the one case with a script.

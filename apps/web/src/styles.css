@@ -1461,6 +1461,22 @@ fieldset.field {
   margin: 0 0 16px;
 }
 
+/* Over the storage limit, and raw solver output going soon, on the Usage page (M23.5, SPEC 15.6). */
+.sheet-warning {
+  max-width: 760px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 10%, var(--pane));
+  color: var(--text);
+}
+
+.sheet-soon {
+  color: var(--warn);
+  font-weight: 600;
+}
+
 .sheet-table {
   width: 100%;
   border-collapse: collapse;
