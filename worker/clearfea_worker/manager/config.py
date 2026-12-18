@@ -40,6 +40,10 @@ MAX_SLOTS_PER_CLASS = 64
 MAX_CPUS = 1024.0
 MIN_CPUS = 0.01
 MAX_THREADS = 256
+#: The least memory a slot of CLEARFEA_SLOT_TABLE may have. Docker refuses a container under 6 MiB
+#: and reads 0 as no limit at all, so a value typed without its unit (memory=17 for 17g, or
+#: memory=0.5) would fail every job of the slot, or run it with no memory limit and no swap limit.
+MIN_SLOT_MEMORY = 64 * 1024**2
 
 
 @dataclass(frozen=True)
@@ -215,7 +219,8 @@ def _lane_row(env: Mapping[str, str], default: SlotClassRow) -> SlotClassRow:
 
 
 def _whole(where: str, key: str, raw: str, top: int) -> int:
-    if not raw.isdigit() or not 1 <= int(raw) <= top:
+    # isdigit() alone takes "²", which int() refuses with a traceback.
+    if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= top:
         raise ConfigError(f"{where}: {key} must be a whole number from 1 to {top}, got {raw!r}.")
     return int(raw)
 
@@ -257,6 +262,12 @@ def _table_row(entry: str) -> SlotClassRow:
     if "memory" not in values:
         raise ConfigError(f"{where}: give each slot's memory, such as memory=8g.")
     memory = parse_memory(f"{where}: memory", values["memory"])
+    if memory < MIN_SLOT_MEMORY:
+        raise ConfigError(
+            f"{where}: memory={values['memory']} is {memory} bytes, under the "
+            f"{MIN_SLOT_MEMORY // 1024**2} MiB a slot needs. Write the amount with its unit, such "
+            "as memory=17g or memory=4096m."
+        )
     cpus: float | None = None
     if "cpus" in values:
         try:
@@ -336,15 +347,25 @@ def _gib(memory_bytes: int) -> str:
 
 
 def table_problem(table: tuple[SlotClassRow, ...], cpus: int, memory_bytes: int) -> str | None:
-    """Why the table does not fit a machine of ``cpus`` CPUs and ``memory_bytes`` of memory, or
-    None when it fits: more CPUs or memory in all than the machine has, a CPU set that names a
-    CPU it does not have, or a CPU given to two slots."""
+    """Why the table does not fit a machine of ``cpus`` CPUs and ``memory_bytes`` of memory, and
+    what to change, or None when it fits (`table_misfit`)."""
+    misfit = table_misfit(table, cpus, memory_bytes)
+    return None if misfit is None else " ".join(misfit)
+
+
+def table_misfit(
+    table: tuple[SlotClassRow, ...], cpus: int, memory_bytes: int
+) -> tuple[str, str] | None:
+    """Why the table does not fit a machine of ``cpus`` CPUs and ``memory_bytes`` of memory, and
+    what to change, or None when it fits: more CPUs or memory in all than the machine has, a CPU
+    set that names a CPU it does not have, or a CPU given to two slots."""
     parts = ", ".join(f"{row.slot_class} {row.count} × {row.cpus:g}" for row in table)
     asked = sum(row.count * row.cpus for row in table)
     if asked > cpus:
         return (
             f"The slot table asks for {asked:g} CPUs in all ({parts}), and this machine has "
-            f"{cpus}. Give fewer slots or fewer CPUs to each."
+            f"{cpus}.",
+            "Give fewer slots or fewer CPUs to each.",
         )
     memory = sum(row.count * row.memory_bytes for row in table)
     if memory > memory_bytes:
@@ -353,7 +374,8 @@ def table_problem(table: tuple[SlotClassRow, ...], cpus: int, memory_bytes: int)
         )
         return (
             f"The slot table asks for {_gib(memory)} of memory in all ({each}), and this machine "
-            f"has {_gib(memory_bytes)}. Give fewer slots or less memory to each."
+            f"has {_gib(memory_bytes)}.",
+            "Give fewer slots or less memory to each.",
         )
     owner: dict[int, str] = {}
     for row in table:
@@ -364,12 +386,13 @@ def table_problem(table: tuple[SlotClassRow, ...], cpus: int, memory_bytes: int)
                 if cpu >= cpus:
                     return (
                         f"The slot {slot.name} is pinned to CPU {cpu}, and this machine's CPUs "
-                        f"are 0 to {cpus - 1}. Pin it to CPUs the machine has."
+                        f"are 0 to {cpus - 1}.",
+                        "Pin it to CPUs the machine has.",
                     )
                 if cpu in owner:
                     return (
-                        f"CPU {cpu} is pinned to two slots, {owner[cpu]} and {slot.name}. Give "
-                        "each slot CPUs of its own."
+                        f"CPU {cpu} is pinned to two slots, {owner[cpu]} and {slot.name}.",
+                        "Give each slot CPUs of its own.",
                     )
                 owner[cpu] = slot.name
     return None

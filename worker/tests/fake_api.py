@@ -59,6 +59,9 @@ class FakeApi:
         #: When set, the API is one from before M23.1a: its closed schemas refuse a check-in's
         #: slot table and image tag and a claim's slot class (HTTP 400).
         self.older = False
+        #: When set, every claim is refused (HTTP 400) as one naming a machine size the API does
+        #: not know is, with or without a slot class.
+        self.claims_refused = False
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
@@ -111,6 +114,8 @@ class FakeApi:
             ClaimRequest.model_validate(body)
             if self.older and "slotClass" in body:
                 return 400, {"error": "Body does not match the schema: slotClass is not allowed"}
+            if self.claims_refused:
+                return 400, {"error": "Unknown machine size"}
             # A slot of a class is given only what its class takes (M23.1a, ADR-325).
             slot_class = body.get("slotClass")
             types = [

@@ -36,7 +36,7 @@ from ..config import ConfigError
 from ..runner import ACCESS_BACKOFF_MAX_SECONDS
 from ..spec.jobs_schema import ContainerStats, HostLoad, HostSlots, SlotClass, WorkerSoftware
 from ..versions import clearfea_version
-from .config import SLOT_TABLE, ManagerSettings, Slot, SlotClassRow, table_problem
+from .config import SLOT_TABLE, ManagerSettings, Slot, SlotClassRow, table_misfit
 from .containers import (
     HOST_LABEL,
     JOB_LABEL,
@@ -172,14 +172,14 @@ class Manager:
         info = self.docker.info()
         self._host_cpus = int(info.get("NCPU") or 1)
         memory = int(info.get("MemTotal") or 0)
-        problem = table_problem(self.settings.table, self._host_cpus, memory)
-        if problem is not None and self.settings.table_given:
-            raise ConfigError(f"{SLOT_TABLE}: {problem} Then restart the manager.")
-        if problem is not None:
+        misfit = table_misfit(self.settings.table, self._host_cpus, memory)
+        if misfit is not None and self.settings.table_given:
+            raise ConfigError(f"{SLOT_TABLE}: {' '.join(misfit)} Then restart the manager.")
+        if misfit is not None:
             log.warning(
-                "%s Table 1 is read from CLEARFEA_SOLVE_* and CLEARFEA_LIGHT_*; a job larger "
-                "than the machine fails.",
-                problem,
+                "%s The table is table 1, read from CLEARFEA_SOLVE_* and CLEARFEA_LIGHT_*, and "
+                "runs as they say; Docker gives a container no more CPUs than the machine has.",
+                misfit[0],
             )
         # The disk whose free space counts: where Docker keeps the jobs' scratch volumes (the
         # scratch path of ADR-108, or Docker's data root when the manager can see it), else its
@@ -296,11 +296,11 @@ class Manager:
             log.info("The API takes the slot table again; each slot claims with its class.")
         elif not taken and self._api_takes_slots:
             log.warning(
-                "The API refused the slot table or a slot's class (%s), so it is older than this "
-                "manager. Checking in and claiming without them, as a manager before M23.1b did; "
-                "the Quick slots claim nothing meanwhile. Deploy the API this worker image came "
-                "with, or let the host go back to the image the API names (docs/DEPLOYMENT.md "
-                "7.2).",
+                "The API refused the slot table or a slot's class (%s): an API from before "
+                "M23.1a, or a table or class it does not take. Checking in and claiming without "
+                "them, as a manager before M23.1b did; the Quick slots claim nothing meanwhile. "
+                "Deploy the API this worker image came with, or let the host go back to the image "
+                "the API names (docs/DEPLOYMENT.md 7.2).",
                 error,
             )
         self._api_takes_slots = taken
@@ -511,10 +511,14 @@ class Manager:
         except ApiError as error:
             if slot_class is None or isinstance(error, AccessBlocked) or error.status != 400:
                 raise
-            self._slots_taken(False, error)
-            if slot_class == "quick":
-                return None
-            return state.client.claim(types, software=software)
+            refused = error
+        if slot_class == "quick":
+            return None
+        # Only a claim the API takes without the class says the class was what it refused; one
+        # refused again (an unknown machine size) is refused for another reason, said by the caller.
+        job = state.client.claim(types, software=software)
+        self._slots_taken(False, refused)
+        return job
 
     def _start_job(self, state: _SlotState, job: ClaimedJob, image_id: str) -> None:
         name = resource_name(job.id)

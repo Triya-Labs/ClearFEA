@@ -65,13 +65,22 @@ def worker_id(settings: ManagerSettings, slot: Slot) -> str:
     return f"{settings.host}-{slot.name}"
 
 
+#: The lane a manager from before M23.1b reads a slot's container as: the first Standard and Light
+#: slots are its solve and light lanes, so on a rollback that restarts the manager while a job
+#: runs, the older manager follows that container instead of stopping it (ADR-328).
+OLDER_LANES = {"standard-1": "solve", "light-1": "light"}
+
+
 def labels(settings: ManagerSettings, slot: Slot, job: ClaimedJob) -> dict[str, str]:
-    return {
+    found = {
         HOST_LABEL: settings.host,
         SLOT_LABEL: slot.name,
         JOB_LABEL: job.id,
         JOB_TYPE_LABEL: job.type,
     }
+    if slot.name in OLDER_LANES:
+        found[LANE_LABEL] = OLDER_LANES[slot.name]
+    return found
 
 
 def container_worker_id(info: dict[str, Any] | None) -> str | None:

@@ -241,9 +241,22 @@ def test_a_job_container_is_hardened() -> None:
     assert spec["Labels"] == {
         HOST_LABEL: "vps1",
         SLOT_LABEL: "standard-1",
+        # Read by a manager from before M23.1b, which then follows the container on a rollback.
+        LANE_LABEL: "solve",
         JOB_LABEL: "j1",
         JOB_TYPE_LABEL: "solve",
     }
+
+
+def test_only_the_first_standard_and_light_slots_carry_the_lane_an_older_manager_follows() -> None:
+    table = parse_slot_table("standard cpus=2 memory=8g; light count=2 cpus=1 memory=4g")
+    with FakeApi() as api:
+        settings = manager_settings(api)
+        light_1 = container_spec(settings, table[1].slots()[0], a_job("m", "mesh"), "i", 8)
+        light_2 = container_spec(settings, table[1].slots()[1], a_job("n", "mesh"), "i", 8)
+    assert (light_1["Labels"][SLOT_LABEL], light_1["Labels"][LANE_LABEL]) == ("light-1", "light")
+    assert light_2["Labels"][SLOT_LABEL] == "light-2"
+    assert LANE_LABEL not in light_2["Labels"]
 
 
 def test_a_slot_is_pinned_to_its_cpus_or_held_to_what_the_host_has() -> None:
@@ -630,6 +643,13 @@ def test_table_2_of_spec_10_4_is_read_slot_by_slot() -> None:
         ("standard cpus=0.001 memory=1g; light cpus=1 memory=1g", "cpus must be from 0.01"),
         ("standard cpus=1 memory=lots; light cpus=1 memory=1g", "amount of memory"),
         ("standard cpus=2 memory=18g threads=2; light cpus=1 memory=4g", "one thread"),
+        # A slot's memory typed without its unit is bytes: 17 would fail every container, and 0.4
+        # would be no limit at all.
+        ("standard cpus=2 memory=17; light cpus=1 memory=4g", "memory=17 is 17 bytes"),
+        ("standard cpus=2 memory=0.4; light cpus=1 memory=4g", "with its unit"),
+        ("standard cpus=2 memory=5m; light cpus=1 memory=4g", "under the 64 MiB a slot needs"),
+        # A digit to Python's isdigit that int() refuses.
+        ("standard count=² cpus=1 memory=1g; light cpus=1 memory=1g", "whole number from 1"),
     ],
 )
 def test_a_table_that_cannot_be_read_is_refused_in_words_that_say_what_to_fix(
@@ -835,6 +855,27 @@ def test_a_claim_refused_for_its_class_is_asked_again_without_it() -> None:
         ("vps1-light-1", None),
     ]
     assert set(docker.jobs()) == {"s1"}
+
+
+def test_a_claim_refused_with_and_without_its_class_leaves_the_slots_as_they_were() -> None:
+    # A claim refused for another reason (a machine size the API does not know) is not an older
+    # API: the manager keeps claiming by class and says nothing of one.
+    docker = FakeDocker()
+    with FakeApi() as api:
+        api.enqueue("s1", "solve")
+        manager, _ = started(api, docker)
+        manager._next_check_in = float("inf")
+        api.claims_refused = True
+        manager.tick()
+    assert manager._api_takes_slots
+    asked = [(b["workerId"], b.get("slotClass")) for b in claims(api)]
+    assert asked == [
+        ("vps1-standard-1", "standard"),
+        ("vps1-standard-1", None),
+        ("vps1-light-1", "light"),
+        ("vps1-light-1", None),
+    ]
+    assert docker.jobs() == {}
 
 
 def test_a_container_left_by_a_manager_before_slots_is_followed_and_reported_as_its_own() -> None:
