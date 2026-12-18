@@ -19,6 +19,11 @@
 // address typed again and a reason, sees it on his row, takes it back with a reason, and reads
 // both in the event log; meanwhile bob, signing in, is told under the title bar that an admin set
 // his account to be deleted and how to keep it, and is told nothing once it is taken back (M24.14).
+// The solver host the alert step checks in is taken out of the stack's database when the step
+// ends, as a server that drops a host does (docs/DEPLOYMENT.md 4.6): since M23.1a (ADR-321
+// reading 5, ADR-325) a server refuses new jobs while every host it has heard from is silent, and
+// the stack's worker container never checks in, so the jobs of E-09 onwards would be refused.
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
@@ -27,6 +32,19 @@ import { userMenu } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
+
+/** Takes a solver host out of the stack's database (infra/e2e.sh names its folder), as
+ * docs/DEPLOYMENT.md 4.6 drops a host for good, so the server is again one no host has checked in
+ * to and refuses no job for a silent host. */
+function dropHost(name: string): void {
+  const state = process.env.CLEARFEA_E2E_STATE;
+  if (!state) throw new Error("CLEARFEA_E2E_STATE is not set: run the browser tests with infra/e2e.sh (make e2e).");
+  execFileSync(
+    "pnpm",
+    ["--silent", "--filter", "@clearfea/api", "exec", "wrangler", "d1", "execute", "DB", "--local", "--persist-to", state, "--command", `DELETE FROM hosts WHERE name = '${name}'`],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+}
 
 async function signIn(page: Page, login: string, password: string): Promise<void> {
   await page.goto("/app?sign-in");
@@ -386,36 +404,39 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
       },
     });
     expect(checkIn.status()).toBe(200);
+    try {
+      const admin = page.getByRole("region", { name: "Admin" });
+      await admin.getByRole("tab", { name: "Settings" }).click();
+      const alerts = admin.getByRole("region", { name: "Alerts" });
+      const disk = alerts.getByLabel("Disk low below", { exact: true });
+      await expect(disk).toHaveValue("30");
+      await expect(alerts.getByLabel("Platform failures that alert", { exact: true })).toHaveValue("3");
+      // The development build loads the tab twice (StrictMode), and a late second answer puts the
+      // stored value back over what was typed, so type and save again until the value holds.
+      const saveDisk = (value: string) =>
+        expect(async () => {
+          await disk.fill(value);
+          await alerts.getByRole("button", { name: "Save Disk low below" }).click();
+          await expect(disk).toHaveValue(value, { timeout: 2000 });
+        }).toPass({ timeout: 15000 });
+      await saveDisk("10240");
+      await expect(alerts.getByRole("alert")).toHaveCount(0);
 
-    const admin = page.getByRole("region", { name: "Admin" });
-    await admin.getByRole("tab", { name: "Settings" }).click();
-    const alerts = admin.getByRole("region", { name: "Alerts" });
-    const disk = alerts.getByLabel("Disk low below", { exact: true });
-    await expect(disk).toHaveValue("30");
-    await expect(alerts.getByLabel("Platform failures that alert", { exact: true })).toHaveValue("3");
-    // The development build loads the tab twice (StrictMode), and a late second answer puts the
-    // stored value back over what was typed, so type and save again until the value holds.
-    const saveDisk = (value: string) =>
-      expect(async () => {
-        await disk.fill(value);
-        await alerts.getByRole("button", { name: "Save Disk low below" }).click();
-        await expect(disk).toHaveValue(value, { timeout: 2000 });
-      }).toPass({ timeout: 15000 });
-    await saveDisk("10240");
-    await expect(alerts.getByRole("alert")).toHaveCount(0);
+      await admin.getByRole("tab", { name: "Overview" }).click();
+      const low = admin.getByRole("alert").filter({ hasText: "on its scratch disk, below the 10240.0 GiB alert" });
+      await expect(low).toBeVisible();
+      await page.screenshot({ path: `${OUT}/e08-dashboard-alerts.png` });
 
-    await admin.getByRole("tab", { name: "Overview" }).click();
-    const low = admin.getByRole("alert").filter({ hasText: "on its scratch disk, below the 10240.0 GiB alert" });
-    await expect(low).toBeVisible();
-    await page.screenshot({ path: `${OUT}/e08-dashboard-alerts.png` });
+      await admin.getByRole("tab", { name: "Settings" }).click();
+      await saveDisk("30");
+      await admin.getByRole("tab", { name: "Overview" }).click();
+      await expect(admin.getByRole("alert").filter({ hasText: "on its scratch disk" })).toHaveCount(0);
 
-    await admin.getByRole("tab", { name: "Settings" }).click();
-    await saveDisk("30");
-    await admin.getByRole("tab", { name: "Overview" }).click();
-    await expect(admin.getByRole("alert").filter({ hasText: "on its scratch disk" })).toHaveCount(0);
-
-    await admin.getByRole("button", { name: "Close" }).click();
-    await expect(admin).toHaveCount(0);
+      await admin.getByRole("button", { name: "Close" }).click();
+      await expect(admin).toHaveCount(0);
+    } finally {
+      dropHost("e2e-vps");
+    }
   });
 
   await test.step("bob sees no Admin, and the admin routes do not exist for him", async () => {
