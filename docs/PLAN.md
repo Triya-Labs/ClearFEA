@@ -1033,7 +1033,7 @@ Added on 2026-12-12 at the maintainer's word (ADR-239). The engine's corpus is a
 
 #### Verification of the step
 
-- [ ] M20.12 **The acceptance case with a swept shell, and the step's exit.** Group A. Reading 4, reading 13.
+- [x] M20.12 **The acceptance case with a swept shell, and the step's exit.** Done 2026-12-17 (ADR-313; exit run on `main` cc8c60c green). Group A. Reading 4, reading 13.
   - Changes: `verification/acceptance/` (the nozzle-on-shell case meshed with a swept shell), `verification/corpus/` (the pilot share through ClearFEA's deck generator, added to the baseline), `docs/VERIFICATION.md`, `docs/PROGRESS.md`.
   - Implements: SPEC 19.5 (Acceptance, without its classification lines, which M21.1 adds; Engine corpus tier), 20.2 step 3 (exit test), 21.1 items 7 and 14. The cases of 19.5 for this step are written by the task each belongs to; this task checks that all of them pass on `main` together.
   - Exit: the nozzle with a swept shell solved under the standard lane's limits in the session's compute manager (`CLEARFEA_RUNNER=manager`), compared with its tet10 result and hand checks; the share of pilot models whose deck from ClearFEA's generator CalculiX solves, recorded as the baseline from then; a phase-end run on `main`, started by hand, green with the corpus tier, linked in `PROGRESS.md`. The run on a server's standard lane is reading 13's by-hand step.
