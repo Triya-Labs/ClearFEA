@@ -220,6 +220,13 @@ describe("a try's statistics (M12.3)", () => {
       dofs: 3000,
       solver: "spooles",
       analysis: "linear_static",
+      // SPEC 17.8's additions (M23.1a): a mesh recorded without bodies is all tetrahedra of its order; one thread;
+      // a job without a run has no estimate.
+      elementTypes: { C3D10: 500 },
+      threads: 1,
+      estimateSeconds: null,
+      estimateMemoryBytes: null,
+      estimatorVersion: null,
     });
     // A spec saved before ADR-063 names no solver: PaStiX's default.
     expect(await modelSize(env.DB, await solve({ analysis: "steady_thermal" }), succeeded)).toMatchObject({
@@ -233,6 +240,12 @@ describe("a try's statistics (M12.3)", () => {
       dofs: null,
       solver: null,
       analysis: null,
+      // A result without its order or bodies names no types.
+      elementTypes: null,
+      threads: null,
+      estimateSeconds: null,
+      estimateMemoryBytes: null,
+      estimatorVersion: null,
     });
     expect((await modelSize(env.DB, mesh, { status: "cancelled" })).nodes).toBeNull();
     await env.DB.batch([

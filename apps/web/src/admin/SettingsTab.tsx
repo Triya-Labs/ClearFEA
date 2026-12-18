@@ -238,15 +238,19 @@ function MachineSizes({
   );
 }
 
-/** The always-on solver host (M12.4, ADR-120): online or offline, from its check-ins. */
+/**
+ * The always-on solver host (M12.4, ADR-120): online or offline, from its check-ins. Until one has
+ * checked in nothing is refused; once one has, new jobs are refused while none checks in (ADR-321
+ * reading 5, M23.1a). The Overview lists every host with its slot table.
+ */
 function SolverHostCard({ host }: { host: SolverHost | null }) {
   return (
     <section className="admin-card" aria-label="Solver host">
       <h3 className="sheet-subtitle">Solver host</h3>
       {host === null ? (
         <p className="form-problem" role="alert">
-          No solver host has checked in yet, so new jobs are refused. Start the compute manager on the VPS
-          (docs/DEPLOYMENT.md).
+          No solver host has checked in yet, so queued jobs wait and none starts. Start the compute manager on the
+          VPS (docs/DEPLOYMENT.md).
         </p>
       ) : host.online ? (
         <p className="sheet-note" data-testid="solver-host-state">
@@ -256,7 +260,8 @@ function SolverHostCard({ host }: { host: SolverHost | null }) {
       ) : (
         <p className="form-problem" role="alert" data-testid="solver-host-state">
           <strong>{host.host}</strong> is offline: no check-in since {utc(host.lastSeenAt)} UTC, so new jobs are
-          refused and queued work waits. Restart the VPS by hand (docs/DEPLOYMENT.md); nothing starts a new one.
+          refused and queued work waits. Restart the VPS by hand (docs/DEPLOYMENT.md); nothing starts a new one. If
+          every solver host is gone for good, delete their rows of the hosts table (docs/DEPLOYMENT.md 4.6).
         </p>
       )}
     </section>

@@ -12,6 +12,7 @@ import {
   type HeartbeatAction,
   type JobStatus,
   type JobType,
+  type SlotClass,
   validateFailureEvidence,
   type WorkerSoftware,
 } from "@clearfea/spec";
@@ -306,6 +307,20 @@ export function laneOf(type: JobType): Lane {
 }
 
 export const laneSql = (column: string) => `CASE WHEN ${column} = 'solve' THEN 'solve' ELSE 'light' END`;
+
+/**
+ * The slot class a lane's jobs run in until the lanes of SPEC 10.4 (M23.1a, ADR-325): table 1's
+ * reading of a host's two lanes, the solve lane's jobs in a Standard slot and the light lane's in a
+ * Light slot. A Quick slot takes nothing until M23.2a.
+ */
+export function slotClassOf(lane: Lane): SlotClass {
+  return lane === "solve" ? "standard" : "light";
+}
+
+/** The job types a free slot of a class takes, among those a claim asks for (M23.1a). */
+export function typesForSlot(slotClass: SlotClass, asked: readonly JobType[]): JobType[] {
+  return asked.filter((type) => slotClass === slotClassOf(laneOf(type)));
+}
 
 /** What the queue holds, for the limits a new job is checked against (M11.3, ADR-112). */
 export interface QueueCounts {

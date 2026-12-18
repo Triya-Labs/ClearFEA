@@ -74,7 +74,9 @@ import { repairSpaces } from "../src/db/spaces";
 const ALICE = "00000000-0000-4000-8000-00000000a11c";
 const BOB = "00000000-0000-4000-8000-000000000b0b";
 const META = { ip: null, country: null, userAgent: null };
-const BOTH_LANES = { solve: 1, light: 1 };
+const BOTH_LANES = { standard: 1, quick: 0, light: 1 };
+/** A check-in as a compute manager from before M23.1b sends it: no slot table, no image tag. */
+const OLDER_MANAGER = { managerVersion: null, startedAt: null, slots: null, imageTag: null };
 
 async function setting(name: string, value: number): Promise<void> {
   await env.DB.prepare("UPDATE settings SET value = ? WHERE name = ?").bind(value, name).run();
@@ -227,7 +229,7 @@ describe("open defaults: scheduling", () => {
     ]);
     const waiting = await waitingJobs();
     expect(waiting.map((job) => job.id).sort()).toEqual([hers.id, his.id].sort());
-    expect(await openDefaults.scheduler.pick(env, { name: "host-1", freeSlots: { solve: 0, light: 1 } }, waiting)).toBe(his.id);
+    expect(await openDefaults.scheduler.pick(env, { name: "host-1", freeSlots: { standard: 0, quick: 0, light: 1 } }, waiting)).toBe(his.id);
     expect((await claimJob(env.DB, "host-1-light", ["noop"]))?.id).toBe(his.id);
   });
 
@@ -258,9 +260,9 @@ describe("open defaults: scheduling", () => {
     const light: WaitingJob = { id: "light-1", userId: ALICE, type: "noop", lane: "light", queuedAt: "2026-01-01T00:00:00.000Z", ownerBusy: false, ownerServedAt: null };
     const solve: WaitingJob = { ...light, id: "solve-1", type: "solve", lane: "solve", queuedAt: "2026-01-01T00:00:01.000Z" };
     const waiting = [solve, light];
-    expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { solve: 1, light: 0 } }, waiting)).toBe("solve-1");
-    expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { solve: 0, light: 2 } }, waiting)).toBe("light-1");
-    expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { solve: 0, light: 0 } }, waiting)).toBeNull();
+    expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { standard: 1, quick: 0, light: 0 } }, waiting)).toBe("solve-1");
+    expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { standard: 0, quick: 0, light: 2 } }, waiting)).toBe("light-1");
+    expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { standard: 0, quick: 0, light: 0 } }, waiting)).toBeNull();
     expect(waiting).toEqual([solve, light]);
   });
 
@@ -283,15 +285,17 @@ describe("open defaults: scheduling", () => {
     expect(await openDefaults.scheduler.load(env)).toEqual({ state: "full", waitSeconds: {} });
   });
 
-  it("reports offline while a server that needs a solver host has heard from none", async () => {
+  it("reports offline once a host has checked in and none has for host_silent_seconds, whatever MACHINES says", async () => {
     const vps: Env = { ...env, MACHINES: "vps" };
-    expect(await openDefaults.scheduler.load(vps)).toEqual({ state: "offline", waitSeconds: {} });
-    await recordCheckIn(env.DB, "host-1", null);
+    // No host has ever checked in (a developer's worker container): never offline (M23.1a, ADR-321 reading 5).
+    expect(await openDefaults.scheduler.load(vps)).toEqual({ state: "idle", waitSeconds: {} });
+    await recordCheckIn(env.DB, "host-1", OLDER_MANAGER);
     expect(await openDefaults.scheduler.load(vps)).toEqual({ state: "idle", waitSeconds: {} });
     await env.DB.prepare("UPDATE hosts SET last_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-121 seconds')").run();
     expect(await openDefaults.scheduler.load(vps)).toEqual({ state: "offline", waitSeconds: {} });
-    // Without a solver host to wait for (`make dev`), a silent host changes nothing.
-    expect(await openDefaults.scheduler.load(env)).toEqual({ state: "idle", waitSeconds: {} });
+    // The same where no MACHINES is set: a host checked in, so the server waits for one.
+    expect(await openDefaults.scheduler.load(env)).toEqual({ state: "offline", waitSeconds: {} });
+    await env.DB.prepare("DELETE FROM hosts").run();
   });
 });
 
@@ -1006,7 +1010,7 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     const simulationId = await simulationOn(geometryId, alice);
     expect((await call(app, "POST", `/api/simulations/${simulationId}/mesh`, { cookie: alice })).status).toBe(201);
     // The compute manager of a host named "box" claims for its light lane as "box-light" (ADR-121).
-    await recordCheckIn(env.DB, "box", null);
+    await recordCheckIn(env.DB, "box", OLDER_MANAGER);
     const seen = recording();
     const { job, done } = await finishMesh(buildApp(seen.ext), "box-light");
     expect(done.status).toBe(200);
@@ -1721,13 +1725,13 @@ describe("the claim through the seam (SPEC 17.5, 17.14 Scheduler.pick)", () => {
     expect(await claimed(built, "host-7-solve", ["solve"])).toBe(solve);
     expect(seen.of("scheduler.hostMayClaim")).toEqual([[{ name: "host-7", token: TOKEN }], [{ name: "host-7", token: TOKEN }]]);
     const [host, waiting] = seen.of("scheduler.pick")[0] as [unknown, WaitingJob[]];
-    expect(host).toEqual({ name: "host-7", freeSlots: { solve: 1, light: 0 } });
+    expect(host).toEqual({ name: "host-7", freeSlots: { standard: 1, quick: 0, light: 0 } });
     expect(waiting).toEqual([
       { id: solve, userId: BOB, type: "solve", lane: "solve", queuedAt: "2026-01-01T00:00:01.000Z", ownerBusy: false, ownerServedAt: null },
     ]);
     // A worker that is not a compute manager's lane is its own host, with room in both lanes.
     expect(await claimed(built, "w1", ["noop", "solve"])).toBe(noop);
-    expect(seen.of("scheduler.pick")[1]?.[0]).toEqual({ name: "w1", freeSlots: { solve: 1, light: 1 } });
+    expect(seen.of("scheduler.pick")[1]?.[0]).toEqual({ name: "w1", freeSlots: { standard: 1, quick: 0, light: 1 } });
   });
 });
 

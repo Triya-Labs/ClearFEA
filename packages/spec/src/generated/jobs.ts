@@ -66,6 +66,13 @@ export type HeartbeatAction = "continue" | "cancel" | "stop";
  */
 export type WorkerId = string;
 /**
+ * A container size a host runs jobs in (SPEC 10.4; M23.1a, ADR-325): standard, quick or light. Table 1 of SPEC 10.4, a host's two lanes as built, is one standard slot (solves) and one light slot (imports, preparations, meshes and reports).
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "SlotClass".
+ */
+export type SlotClass = "standard" | "quick" | "light";
+/**
  * Body of POST /internal/jobs/{id}/complete.
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
@@ -163,6 +170,39 @@ export interface ClaimRequest {
    * The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, prepare, report). Left out by a local worker, which takes every size's jobs.
    */
   machineSize?: string;
+  /**
+   * The class of the free slot the claim is for (SPEC 17.5; M23.1a, ADR-325): it is given only a job its class takes (standard: solves; light: imports, preparations, meshes and reports; quick: nothing until the lanes of M23.2a), among jobTypes. Left out by a worker or a compute manager from before M23.1b, whose claim has one free slot of each class its job types run in, as before: standard for solves, light for the rest.
+   */
+  slotClass?: "standard" | "quick" | "light";
+}
+/**
+ * One class of a host's slot table (SPEC 10.4, 17.5; M23.1a, ADR-325): how many slots of the class the host runs, one job at a time in each, and each slot's container.
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "HostSlots".
+ */
+export interface HostSlots {
+  slotClass: SlotClass;
+  count: number;
+  /**
+   * Whole or fractional CPUs of each slot's container.
+   */
+  cpus: number;
+  /**
+   * The CPUs each slot's container is pinned to, in Docker's form ("0-5", "6"), one per slot in order; absent when the slots are not pinned.
+   *
+   * @minItems 1
+   * @maxItems 64
+   */
+  cpuSets?: [string, ...string[]];
+  /**
+   * Memory of each slot's container, with swap off; at most 1 PiB.
+   */
+  memoryBytes: number;
+  /**
+   * The solver threads each slot's job is given.
+   */
+  threads: number;
 }
 /**
  * Answer to a claim when a job was claimed (HTTP 200). No job to claim is HTTP 204 with no body.
@@ -195,7 +235,7 @@ export interface HeartbeatResponse {
   action: HeartbeatAction;
 }
 /**
- * Body of POST /internal/hosts/check-in (M12.4, ADR-120): the solver host's compute manager says it is up, at start and every intervalSeconds whatever its lanes are doing. With MACHINES=vps the API refuses new jobs while no host has checked in for 120 s.
+ * Body of POST /internal/hosts/check-in (M12.4, ADR-120; M23.1a, ADR-325): the solver host's compute manager says it is up, with its slot table and image tag (SPEC 17.5), at start and every intervalSeconds whatever its slots are doing. On a server any host has checked in to, the API refuses new jobs while none has checked in for host_silent_seconds (ADR-321 reading 5).
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
  * via the `definition` "HostCheckIn".
@@ -211,6 +251,17 @@ export interface HostCheckIn {
    */
   startedAt?: string;
   load?: HostLoad;
+  /**
+   * The host's slot table (SPEC 10.4, 17.5; M23.1a, ADR-325): one entry per class it runs, each class once. A manager that sends none (one from before M23.1b) is read as table 1 of SPEC 10.4: one standard slot and one light slot.
+   *
+   * @minItems 1
+   * @maxItems 3
+   */
+  slots?: [HostSlots] | [HostSlots, HostSlots] | [HostSlots, HostSlots, HostSlots];
+  /**
+   * The worker image the host runs its jobs on (SPEC 17.5, "a host reports the tag it runs"): the src- tag its updater loaded (ADR-131), or a local image's name. Absent from a manager from before M23.1b.
+   */
+  imageTag?: string;
 }
 /**
  * The solver host's load when it checked in (M12.3, ADR-109, ADR-123), kept as host_stats for 14 days. CPU and steal are shares of all the host's CPU time since the previous check-in, from 0 to 1, absent at the manager's first check-in; memory and disk in bytes.
@@ -637,6 +688,9 @@ export const validateTransfer = validator<Transfer>(schema, "Transfer");
 export const validateClaimedJob = validator<ClaimedJob>(schema, "ClaimedJob");
 export const validateWorkerSoftware = validator<WorkerSoftware>(schema, "WorkerSoftware");
 export const validateClaimRequest = validator<ClaimRequest>(schema, "ClaimRequest");
+export const SlotClassValues = ["standard", "quick", "light"] as const satisfies readonly SlotClass[];
+export const validateSlotClass = validator<SlotClass>(schema, "SlotClass");
+export const validateHostSlots = validator<HostSlots>(schema, "HostSlots");
 export const validateClaimResponse = validator<ClaimResponse>(schema, "ClaimResponse");
 export const validateHeartbeatRequest = validator<HeartbeatRequest>(schema, "HeartbeatRequest");
 export const validateHeartbeatResponse = validator<HeartbeatResponse>(schema, "HeartbeatResponse");

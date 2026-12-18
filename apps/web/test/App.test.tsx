@@ -329,6 +329,7 @@ function overview(paused = false, alerts: unknown[] = []) {
       paused,
       pausedAt: paused ? "2026-10-22T18:00:00.000Z" : null,
       host: null,
+      hosts: [],
       load: null,
       lanes: [
         { lane: "solve", running: [], queued: [] },
@@ -830,7 +831,10 @@ describe("admin page on the solver host (M12.4)", () => {
               online,
               lastSeenAt: "2026-10-22T16:00:30.000Z",
               firstSeenAt: "2026-10-22T08:00:00.000Z",
+              secondsSinceCheckIn: online ? 12 : 600,
               managerVersion: "0.1.0",
+              slots: null,
+              imageTag: null,
             },
     },
   });
@@ -1108,6 +1112,81 @@ describe("admin dashboard (M13.2)", () => {
       "/api/admin/jobs?user=b&since=2026-10-21T00%3A00%3A00.000Z&before=2026-10-23T00%3A00%3A00.000Z&limit=50",
       expect.anything(),
     );
+  });
+
+  it("lists each solver host with its slot table, image tag and the time since its check-in (M23.1a)", async () => {
+    const GB = 1e9;
+    const host = (name: string, extra: Record<string, unknown>) => ({
+      host: name,
+      online: true,
+      lastSeenAt: "2026-10-22T16:00:30.000Z",
+      firstSeenAt: "2026-10-22T08:00:00.000Z",
+      secondsSinceCheckIn: 12,
+      managerVersion: "0.2.0",
+      slots: null,
+      imageTag: null,
+      ...extra,
+    });
+    const slotted = host("vps-2", {
+      slots: [
+        { slotClass: "light", count: 1, cpus: 1, cpuSets: ["3"], memoryBytes: 2 * GB, threads: 1 },
+        { slotClass: "standard", count: 1, cpus: 2, cpuSets: ["0-1"], memoryBytes: 9 * GB, threads: 2 },
+        { slotClass: "quick", count: 1, cpus: 1, cpuSets: ["2"], memoryBytes: 3 * GB, threads: 1 },
+      ],
+      imageTag: "v0.23.0",
+    });
+    const older = host("vps-1", { online: false, secondsSinceCheckIn: 330, managerVersion: "0.1.0" });
+    const answer = overview();
+    serve({
+      ...base,
+      "GET /api/admin/overview": {
+        ...answer,
+        body: {
+          ...answer.body,
+          machines: "vps",
+          host: slotted,
+          hosts: [slotted, older],
+          load: {
+            host: "vps-2",
+            at: "2026-10-22T16:00:30.000Z",
+            cpu: 0.25,
+            steal: null,
+            load1: 1,
+            load5: 0.5,
+            load15: 0.25,
+            memoryTotalBytes: 16 * GB,
+            memoryAvailableBytes: 12 * GB,
+            diskTotalBytes: 100 * GB,
+            diskFreeBytes: 60 * GB,
+            containers: 1,
+          },
+        },
+      },
+    });
+    render(<App />);
+    fireEvent.click(await userMenuItem("Admin"));
+    const card = await screen.findByRole("region", { name: "Solver hosts" });
+    const first = within(card).getByRole("article", { name: "Host vps-2" });
+    expect(within(first).getByTestId("solver-host-state").textContent).toBe(
+      "vps-2 is online: last check-in 12 s ago (2026-10-22 16:00 UTC), up since 2026-10-22 08:00 UTC, manager 0.2.0.",
+    );
+    expect(within(first).getByTestId("solver-host-image").textContent).toBe("Worker image: v0.23.0.");
+    const slots = within(first).getByRole("table", { name: "Slots of vps-2" });
+    // Standard, Quick, Light, whatever order the host sent them in.
+    expect(within(slots).getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "ClassSlotsCPUs eachPinned toMemory eachThreads",
+      "Standard120-19.0 GB2",
+      "Quick1123.0 GB1",
+      "Light1132.0 GB1",
+    ]);
+    expect(within(first).getByText("Quick slots stay idle for now: no job is sent to them yet.")).toBeTruthy();
+    // The load is shown under the host it came from.
+    expect(within(first).getByLabelText("Host load")).toBeTruthy();
+    const second = within(card).getByRole("article", { name: "Host vps-1" });
+    expect(within(second).getByTestId("solver-host-state").textContent).toContain("vps-1 is offline: last check-in 5 min 30 s ago");
+    expect(within(second).getByTestId("solver-host-image").textContent).toBe("Worker image: not reported.");
+    expect(within(second).getByTestId("solver-host-slots").textContent).toContain("No slot table reported");
+    expect(within(second).queryByLabelText("Host load")).toBeNull();
   });
 
   it("reads the event log and filters it by kind", async () => {
