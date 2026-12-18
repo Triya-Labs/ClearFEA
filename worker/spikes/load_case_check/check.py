@@ -334,16 +334,30 @@ def load_cases(root: Path, order: int, size: float = 0.005) -> list[Row]:
     direct = scaled_result.integration_points
     assert points is not None and direct is not None
     point_gap = abs(points.von_mises.value - direct.von_mises.value) / direct.von_mises.value
+    # The spread round the nodal peak (M21.15, ADR-315), measured round the combination's own
+    # peak from its summed points, against the run's: a share, so compared as a difference.
+    spread_gap = (
+        abs(points.spread - direct.spread)
+        if points.spread is not None and direct.spread is not None
+        else float("inf")
+    )
     factor = factor_gap(ultimate.result, scaled_result)
     near = (1.35 + 1.5) * DIGITS + REPEAT
     rows.append(
         (
             f"{tag}: 1.35 A + 1.5 B = a run of them so scaled",
-            "fields, reactions, loads, the smallest safety factor and the largest von Mises at "
-            f"the points within {near:.0e}",
+            "fields, reactions, loads, the smallest safety factor, the largest von Mises at "
+            f"the points and the spread round the peak within {near:.0e}, the same warning",
             f"fields {gap:.1e} ({name}), reactions and loads {reaction:.1e}, "
-            f"safety factor {factor:.1e}, points {point_gap:.1e}",
-            gap < near and reaction < near and factor < near and point_gap < near,
+            f"safety factor {factor:.1e}, points {point_gap:.1e}, spread {spread_gap:.1e} "
+            f"({points.spread if points.spread is not None else 'none'}), warned "
+            f"{points.warned} and {direct.warned}",
+            gap < near
+            and reaction < near
+            and factor < near
+            and point_gap < near
+            and spread_gap < near
+            and points.warned == direct.warned,
         )
     )
     balance = ultimate.result.balance
