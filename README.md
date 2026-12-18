@@ -57,6 +57,7 @@ The hosted ClearFEA at clearfea.com runs this code together with a private opera
 | [docs/PLAN.md](docs/PLAN.md) | Milestones, tasks and exit tests |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Current status and session log |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | User guide: the main flow, with a tutorial model |
+| [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | Known limitations: where a result can be wrong without anything failing, what ClearFEA does not analyse, and the geometry it cannot yet import or mesh |
 | [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) | Running ClearFEA on your own machine |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) | Setting up and running a server; both still describe the prototype's closed beta |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | Benchmark cases and test tiers |
