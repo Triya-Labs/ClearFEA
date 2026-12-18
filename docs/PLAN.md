@@ -347,7 +347,7 @@ Three things are single-file bottlenecks, so only one task at a time changes eac
 
 **May start early.** These depend on little and are placed in M24 only because they belong to hardening: M24.7 (repository files), M24.8 (backups), M24.10 (CalculiX's own test decks), M24.4 (once M19.4 is merged), and a first draft of the limitations page of M24.5. M21.13 (the published benchmark cases) needs only today's workbench.
 
-**Each milestone opens with a short planning pull request** that splits a task found too large, with no code. This section fixes the order between tasks; it does not replace that step. M19's was made on 2026-12-10 (ADR-173): where a task above is named without a letter (M19.2, M19.4, M19.6, M19.7), all of its parts are meant. M20's was made on 2026-12-11 (ADR-210), in the same way, and M22's on 2026-12-18 (ADR-323), whose readings go to the maintainer before the tasks that rest on them start.
+**Each milestone opens with a short planning pull request** that splits a task found too large, with no code. This section fixes the order between tasks; it does not replace that step. M19's was made on 2026-12-10 (ADR-173): where a task above is named without a letter (M19.2, M19.4, M19.6, M19.7), all of its parts are meant. M20's was made on 2026-12-11 (ADR-210), in the same way, and M22's on 2026-12-18 (ADR-323), whose thirteen readings the maintainer accepted as proposed the same day.
 
 ### M18: Gate step 1, seam and housekeeping
 
@@ -1134,7 +1134,7 @@ Order: M21.5's path plots and M21.1 first (M21.1's hexahedral case after M20.7);
 
 **Planned in detail on 2026-12-18 (ADR-323).** The numbers M22.1 to M22.6 stay. Three are split into parts with a letter (M22.1a and b, M22.5a and b, M22.6a and b), and two items move: the visitor prompt's words from M22.2 to M22.1a, which words every place by `access` at once, and the feedback target from M22.5 to M22.6a, with the command it serves. Seven tasks are new, M22.7 to M22.13: the Phase 0 rows that no task named (reading 12); they are not part of gate step 5's exit test, and each has an exit of its own. That makes 16 tasks. A reference elsewhere in this plan to M22.1, M22.5 or M22.6 without a letter means both of its parts.
 
-How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** follows item N of ADR-323; a task that rests on a reading starts only once the maintainer has accepted it.
+How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** follows item N of ADR-323 (all thirteen accepted as proposed on 2026-12-18).
 
 For every task of this milestone:
 
@@ -1238,7 +1238,7 @@ Engine and physics lane, beside the interface tasks, one at a time:
 
 Left for the first releases after launch (reading 13; "After the launch gate"): Node in the selection filter after meshing (SPEC 3.3), and the probes and paths of the report's section 17 (12.2).
 
-**Order.** Interface lane, after M21.6, which holds the lane and may change the Run panel: M22.4 first, which rests on no reading, then M22.3; then M22.1a, M22.1b, M22.2, M22.5a, M22.5b, M22.6a and M22.6b, one at a time, each once its reading is accepted (in that order if they are accepted together); then M22.7 and M22.10. The viewer's M22.8, then M22.9, may run beside any one touchpoint task (reading 11). Engine and physics lane: M22.11, M22.12 and M22.13 at any time, one at a time, beside the interface tasks; the web parts of M22.12 and M22.13 run beside a touchpoint task by reading 11, never beside M22.8 or M22.9 if they share a file. The shared schemas are changed by M22.1b, M22.5b, M22.6a and M22.13, one at a time.
+**Order.** Interface lane, after M21.6, which holds the lane and may change the Run panel: M22.4 first, which rests on no reading, then M22.3; then M22.1a, M22.1b, M22.2, M22.5a, M22.5b, M22.6a and M22.6b, one at a time, in that order; then M22.7 and M22.10. The viewer's M22.8, then M22.9, may run beside any one touchpoint task (reading 11). Engine and physics lane: M22.11, M22.12 and M22.13 at any time, one at a time, beside the interface tasks; the web parts of M22.12 and M22.13 run beside a touchpoint task by reading 11, never beside M22.8 or M22.9 if they share a file. The shared schemas are changed by M22.1b, M22.5b, M22.6a and M22.13, one at a time.
 
 **Flags.** Sensitive: M22.1b (sign-in), M22.5b (`apps/api/src/extensions.ts`), and M22.6b if it adds an API read. Seam: M22.1b (`requestMeta`, a call site), M22.5b (the route a server provides). Physics-critical: M22.13, and M22.12 if it changes `prep/`. Screens change in every task but M22.11. A V number: M22.11 (V-56). No migration and no new browser test is expected; M22.13 extends E-17.
 
@@ -1300,7 +1300,7 @@ Left for the first releases after launch by ADR-172, each because it is good-to-
 - Large, with nothing at launch waiting on them: pictures drawn on the server from a saved view (11.9), so that a report needs no open browser; the report builder's templates, standard-text blocks and live preview (12.3).
 - Small: the integration-point output toggle at L3 (2.2.1); an accessibility conformance check and the tablet and phone layouts (13.11, 18.8).
 
-Left for the first releases after launch by ADR-323 reading 13, if the maintainer accepts it:
+Left for the first releases after launch by ADR-323 reading 13 (accepted 2026-12-18):
 
 - Node in the selection filter after meshing (3.3): no panel at launch takes a mesh node, since supports, loads and saved selections are set on the geometry and carried by the re-mapping (3.4 rule 1).
 - The probes and paths of the report's section 17 (12.2): the setup would have to keep them as it keeps the classification lines (ADR-285 and ADR-286, Not chosen), a change of the shared schemas, the report's figures and the report job; the linearisation tables of the same section are in the report, a path's plot is saved today as CSV, and the viewer's Capture takes a picture of probes and plots.
