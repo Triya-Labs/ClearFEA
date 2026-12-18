@@ -188,17 +188,81 @@ def solid_mismatch(reference: Topology, current: Topology) -> list[int]:
     return sorted(wrong)
 
 
+def shells_measured(gmsh: Any, bodies: int) -> int:
+    """Where Gmsh's read of a STEP file holds fewer solids than ``bodies``, the faces it left in
+    no solid, each set of them joined by their edges made a solid of those very faces, numbered
+    after the solids it read, so that each can be measured as a solid is (M20.57). Returns how
+    many were made.
+
+    Gmsh's OpenCASCADE (7.8.1) ends its reading of a solid with shape processing that turns the
+    solid into its shell where it finds the shell open: on a NIST test part (ctc-02, AP203) one
+    edge of 87 nm bounds one face in its read, where it bounds two in the kernel's, and the part
+    came back as 487 faces and no solid. A solid made of those faces, without sewing, holds the
+    volume the kernel's does to 1e-8 of it. The comparison is the same as for a solid read as one:
+    the number of faces, the volume, the area and the centroid. Nothing is made where the read
+    has a solid for every body, so a read that passes is the read it was. Gmsh's reader keeps the
+    highest dimension it read, so faces in no solid are in the read only where it holds no solid
+    at all: a read that holds a solid and lost another is a body short, and refused, as before."""
+    model = gmsh.model
+    solids = model.getEntities(3)
+    if len(solids) >= bodies:
+        return 0
+    held = {int(f) for _, v in solids for f in model.getAdjacencies(3, v)[1]}
+    loose = sorted(int(t) for _, t in model.getEntities(2) if int(t) not in held)
+    group = {t: t for t in loose}
+
+    def root(t: int) -> int:
+        while group[t] != t:
+            group[t] = group[group[t]]
+            t = group[t]
+        return t
+
+    for face in loose:
+        for edge in model.getAdjacencies(2, face)[1]:
+            for other in model.getAdjacencies(1, int(edge))[0]:
+                if int(other) in group:
+                    a, b = root(face), root(int(other))
+                    if a != b:
+                        group[max(a, b)] = min(a, b)
+    sets: dict[int, list[int]] = {}
+    for face in loose:
+        sets.setdefault(root(face), []).append(face)
+    # The faces as read: Gmsh's own fixes of a new shell and solid (orientation, a finite volume)
+    # are left off, so that what is measured is what the reader made.
+    # A set Gmsh cannot make a solid of stays as it was read, and the read stays a body short.
+    fixing = gmsh.option.getNumber("Geometry.OCCAutoFix")
+    gmsh.option.setNumber("Geometry.OCCAutoFix", 0)
+    made = 0
+    try:
+        for first in sorted(sets):
+            try:
+                loop = model.occ.addSurfaceLoop(sets[first], sewing=False)
+                model.occ.addVolume([loop])
+            except Exception:  # noqa: BLE001 - Gmsh raises a bare Exception with its message
+                continue
+            made += 1
+    finally:
+        gmsh.option.setNumber("Geometry.OCCAutoFix", fixing)
+    model.occ.synchronize()
+    return made
+
+
 def independent_read(model: Path, scaling: float, reference: Topology) -> tuple[str, list[int]]:
     """What differs between topology.json and Gmsh's own read of ``model``: ("faces", tags) for a
     prepared model's BREP file, which both readers take as it is written, compared face by face
     and edge by edge within 1e-9 as before; ("bodies", tags) for a STEP file, which each reader
-    translates with its own OpenCASCADE, compared on the solids (`solid_mismatch`, ADR-244)."""
+    translates with its own OpenCASCADE, compared on the solids (`solid_mismatch`, ADR-244), a
+    body that Gmsh's reader left as its shell measured as the solid of those faces
+    (`shells_measured`, M20.57)."""
+    step = model.suffix.lower() in (".step", ".stp")
     with gmsh_session() as gmsh:
         import_options(gmsh, scaling)
         gmsh.model.occ.importShapes(str(model))
         gmsh.model.occ.synchronize()
+        if step:
+            shells_measured(gmsh, len(reference.bodies))
         current = topology(gmsh, reference.unit, scaling)
-    if model.suffix.lower() in (".step", ".stp"):
+    if step:
         return "bodies", solid_mismatch(reference, current)
     return "faces", topology_mismatch(reference, current)
 
