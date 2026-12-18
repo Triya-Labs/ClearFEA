@@ -3,12 +3,13 @@
 // mesh of each named mesh of the saved setup, requests a new one for a named mesh, and follows a
 // mesh that is being made until it is ready or failed. Remembers the id of a mesh the last
 // request reused instead of making (M2.10), so the panel can say so. A mesh being made is checked
-// through the shared polling hook (M11.2, ADR-112); one mesh of a simulation is made at a time.
+// through the shared polling hook (M11.2, ADR-112); one mesh of a simulation is made at a time. A
+// refused request keeps the API's words and the time it gives to try again (M22.4).
 
 import type { JobWait, MeshView } from "@clearfea/spec";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listSimulationMeshes, type NamedMeshState, requestMesh } from "../api/meshes";
-import type { ApiResult } from "../api/request";
+import { type ApiResult, type Refusal, refusalOf } from "../api/request";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 
 export type MeshState =
@@ -27,7 +28,7 @@ function byName(list: readonly NamedMeshState[]): Map<string, MeshView> {
 export function useMesh(simulationId: string | null, onSignedOut: (problem: string) => void) {
   const [state, setState] = useState<MeshState>({ kind: "none" });
   const [requesting, setRequesting] = useState<string | null>(null);
-  const [requestProblem, setRequestProblem] = useState<{ meshId: string; problem: string }>();
+  const [requestProblem, setRequestProblem] = useState<{ meshId: string } & Refusal>();
   const [reusedId, setReusedId] = useState<string | null>(null);
   const [wait, setWait] = useState<JobWait | null>(null);
 
@@ -86,9 +87,9 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
       setRequesting(meshId);
       const result = await requestMesh(simulationId, meshId);
       setRequesting(null);
-      const problem = failed(result);
-      if (problem !== null || result.kind !== "ok") {
-        setRequestProblem({ meshId, problem: problem ?? "" });
+      failed(result);
+      if (result.kind !== "ok") {
+        setRequestProblem({ meshId, ...(refusalOf(result) ?? { problem: "" }) });
         return;
       }
       setRequestProblem(undefined);

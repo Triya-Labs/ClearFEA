@@ -28,6 +28,8 @@
 // shared run's page shows the same results through RunResults. Since M15.3 (ADR-136) a
 // simulation has many runs: the solver, estimate, stop limit and Run button are the
 // Solver panel (the simulation control), and each run has its own panel with its progress, results and record.
+// Since M22.4 (ADR-327) a refused Run, cancel or Regenerate shows the API's words as they come and,
+// where the answer gives one, the time to try again on the person's own clock (`RefusalNote`).
 // Numbers only: no verdict is ever drawn from them (CLAUDE.md).
 
 import {
@@ -81,10 +83,12 @@ import {
   type ViewLegend,
 } from "@clearfea/spec";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
+import type { Refusal } from "../api/request";
 import { runFileUrl } from "../api/runs";
 import { duration, memory } from "../billing/estimate";
 import { levelShown, SOLVER_LEVEL, useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
+import { RefusalNote } from "../jobs/RefusalNote";
 import type { Deformation } from "../layout/Viewer";
 import { fromSi } from "../units/convert";
 import { useUnitSystem } from "../units/system";
@@ -1530,7 +1534,8 @@ export function SimulationControlPanel({
   meshOrder: ElementOrder;
   onSolverChange: (solver: Solver) => void;
   requesting: boolean;
-  requestProblem?: string;
+  /** Why the last Run was refused, in the API's words, with the time to try again where it gives one (M22.4). */
+  requestProblem?: Refusal;
   /** Starts a run with the stop limit's multiplier (M8.3), on the recommended size (M18.4). */
   onRun: (stopMultiplier: number) => void;
 }) {
@@ -1581,11 +1586,7 @@ export function SimulationControlPanel({
       </button>
       {solving && <p className="field-hint">A run of this simulation is solving. Run again once it has finished.</p>}
       {blockers.length > 0 && <Blockers blockers={blockers} onOpen={onOpen} />}
-      {requestProblem && (
-        <p className="form-problem" role="alert">
-          {requestProblem}
-        </p>
-      )}
+      <RefusalNote refusal={requestProblem} />
     </section>
   );
 }
@@ -1626,7 +1627,8 @@ export function RunPanel({
   onUnitChange: (kind: DisplayKind, unit: string | null) => void;
   onUnitReset: () => void;
   requesting: boolean;
-  requestProblem?: string;
+  /** Why the last cancel or Regenerate was refused, in the API's words, with the time to try again where it gives one (M22.4). */
+  requestProblem?: Refusal;
   /** Cancels the solving run (M8.2). */
   onCancel: () => void;
   /** Solves a finished run's own setup again, to regenerate its raw output (M8.6). */
@@ -1660,11 +1662,7 @@ export function RunPanel({
           {copiedText(run)}
         </p>
       )}
-      {requestProblem && (
-        <p className="form-problem" role="alert">
-          {requestProblem}
-        </p>
-      )}
+      <RefusalNote refusal={requestProblem} />
       {solving && <RunningJob run={run} wait={wait} requesting={requesting} onCancel={onCancel} />}
       {result && comparison}
       {result && (

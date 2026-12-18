@@ -3,7 +3,8 @@
 // ADR-135); and for each, its name, the global element size (M1.6), the element order and local
 // sizes on faces, edges or bodies (M2.8), a button that stores the panel's changes and meshes
 // the geometry with them (M19.12b), and what its latest mesh is with its quality summary. While a mesh's panel is open
-// the viewer draws that mesh; while a local size is open it shows the geometry to pick from.
+// the viewer draws that mesh; while a local size is open it shows the geometry to pick from. A
+// refused Generate shows the API's words and the time to try again where it gives one (M22.4).
 
 import {
   type AxisPoint,
@@ -23,7 +24,9 @@ import { useId } from "react";
 import { levelShown, ORDER_LEVEL, useMode } from "../commands/modes";
 import { QualityBadge } from "../layout/MeshQualityPanels";
 import { gateWords } from "../viewer/meshQuality";
+import type { Refusal } from "../api/request";
 import { MachineStartNote } from "../jobs/MachineStartNote";
+import { RefusalNote } from "../jobs/RefusalNote";
 import { GenerateEstimate } from "./EstimateCard";
 import { Notes } from "./ItemPanels";
 import { BodiesField, FacesField, NumberField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
@@ -240,7 +243,8 @@ export function MeshPanel({
    */
   storable: boolean;
   requesting: boolean;
-  requestProblem?: string;
+  /** Why the last Generate was refused, in the API's words, with the time to try again where it gives one (M22.4). */
+  requestProblem?: Refusal;
   /** True when the last request reused this mesh, made earlier with the same settings (M2.10). */
   reused?: boolean;
   /** How the mesh job is getting on while the mesh is being made (M11.2). */
@@ -403,11 +407,7 @@ export function MeshPanel({
       <button type="button" onClick={onGenerate} disabled={!canGenerate}>
         {mesh === null ? "Generate mesh" : "Generate mesh again"}
       </button>
-      {requestProblem && (
-        <p className="form-problem" role="alert">
-          {requestProblem}
-        </p>
-      )}
+      <RefusalNote refusal={requestProblem} />
       {/* A failed mesh's reason is the first note above. */}
       {mesh !== null && mesh.status !== "failed" && (
         <div className="mesh-summary" role="status" aria-label="Latest mesh">
