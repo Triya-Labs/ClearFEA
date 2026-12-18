@@ -16,7 +16,6 @@ import {
   failureActions,
   JACOBIAN_FAIL,
   listed,
-  NOT_BUILT,
   qualityFailure,
   READ_ONLY,
   reportText,
@@ -100,13 +99,21 @@ describe("a stopped mesh's actions (SPEC 4.5)", () => {
     ]);
   });
 
-  it("greys Fix interferences, which is not built, and every action on tags when the mesh is not the open setup's", () => {
+  it("takes Fix interferences on the two bodies named (M22.13), and greys every action on tags when the mesh is not the open setup's", () => {
     const crossing: FailureEvidence = { situation: "crossing", bodies: [1, 2], faces: [], edges: [], actions: ["suppress", "fix_interferences"] };
     expect(failureActions(crossing, open).map((a) => [a.id, a.unavailable])).toEqual([
       ["show", null],
       ["suppress", null],
-      ["fix_interferences", NOT_BUILT],
+      ["fix_interferences", null],
     ]);
+    // It makes a preparation: greyed in an example, on another model, and with one body named.
+    expect(failureActions(crossing, { ...open, readOnly: true }).map((a) => [a.id, a.unavailable])).toEqual([
+      ["show", null],
+      ["suppress", READ_ONLY],
+      ["fix_interferences", READ_ONLY],
+    ]);
+    expect(failureActions(crossing, { topology: null, readOnly: false }).find((a) => a.id === "fix_interferences")?.unavailable).toBe(ELSEWHERE);
+    expect(failureActions({ ...crossing, bodies: [1] }, open).find((a) => a.id === "fix_interferences")?.unavailable).toBe("No two bodies are named.");
     const elsewhere = failureActions(SIZE, { topology: null, readOnly: false });
     expect(elsewhere.map((a) => [a.id, a.unavailable])).toEqual([
       ["show", ELSEWHERE],
@@ -258,7 +265,7 @@ describe("bodies that cross each other (SPEC 4.5's fourth row, as ADR-304 reads 
     expect(actions.map((a) => [a.label, a.unavailable])).toEqual([
       ["Show", null],
       ["Suppress body", null],
-      ["Fix interferences", NOT_BUILT],
+      ["Fix interferences", null],
     ]);
     // Pairs with a body the preparation no longer holds name nothing.
     expect(crossingWarning(crossing([item([4, 5]), item([2, 9])]), label, mm)).toBeNull();
@@ -341,7 +348,7 @@ describe("the Messages pane's entry of a stopped mesh (SPEC 4.5, 13.1)", () => {
     fireEvent.click(within(group).getByRole("button", { name: "Local size" }));
     const greyed = within(group).getByRole("button", { name: "Fix interferences" });
     expect(greyed.getAttribute("aria-disabled")).toBe("true");
-    expect(greyed.getAttribute("title")).toBe(NOT_BUILT);
+    expect(greyed.getAttribute("title")).toBe("No two bodies are named.");
     fireEvent.click(greyed);
     expect(onAction.mock.calls.map(([, id]) => id)).toEqual(["show", "local_size"]);
   });

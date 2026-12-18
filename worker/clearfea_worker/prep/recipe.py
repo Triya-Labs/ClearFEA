@@ -384,10 +384,10 @@ def to_engine(recipe: PrepRecipe) -> dict[str, Any]:
     """The engine's recipe (``mesh0.prep-recipe`` version 1, in metres) for the steps it has a
     kind for. Heal is the engine's import settings, not a step of its recipe; imprint, suppress
     body, face split, scale, leave loose faces and fix interferences are the workbench's own steps
-    (ADR-210 reading 5, ADR-243, ADR-306, ADR-333) and have no engine kind. Defeature, merge faces and collapse edges run
-    on the engine's kernel inside the step's child, which names their faces by the kernel's own
-    fingerprints of the model as it stands before them (ADR-294), so they are not translated
-    here."""
+    (ADR-210 reading 5, ADR-243, ADR-306, ADR-333) and have no engine kind. Defeature, merge faces
+    and collapse edges run on the engine's kernel inside the step's child, which names their faces
+    by the kernel's own fingerprints of the model as it stands before them (ADR-294), so they are
+    not translated here."""
     steps: list[dict[str, Any]] = []
     for step in recipe.steps:
         if isinstance(step, SplitStep):

@@ -724,7 +724,7 @@ describe("prepare jobs and the preparations history, through the API", () => {
     await finishPrepare({ status: "succeeded", result });
     const done = answer(await json(await call("GET", `/api/geometries/${geometryId}/prepare-jobs/${queued.job.id}`, { cookie: alice })));
     expect(done.job.status).toBe("succeeded");
-    expect(done.result?.steps[0]).toEqual(step);
+    expect((done.result as PrepareResult | null)?.steps[0]).toEqual(step);
   });
 
   it("carries the import's healing options into a recipe that has no heal step, and leaves one that has its own", async () => {
