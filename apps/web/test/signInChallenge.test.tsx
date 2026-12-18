@@ -153,6 +153,28 @@ describe("a server's bot-check on the sign-in screen (M22.1b, ADR-323 reading 2)
     expect(scripts()).toHaveLength(1);
   });
 
+  it("never draws the buttons pressable before a token, not even in the render the capabilities answer in", async () => {
+    const fetchMock = serve({
+      "GET /api/capabilities": offered(["google"], { widget: WIDGET, siteKey: SITE_KEY }),
+      "POST /api/auth/sign-in/social": started,
+    });
+    // Presses a button the moment the page draws one pressable, as a quick hand on a slow check would.
+    const pressable: boolean[] = [];
+    const observer = new MutationObserver(() => {
+      for (const button of buttons()) {
+        pressable.push(!button.hasAttribute("disabled"));
+        if (!button.hasAttribute("disabled")) fireEvent.click(button);
+      }
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    render(<SignIn onSignedIn={() => {}} />);
+    await screen.findByText(CHALLENGE_WAITING);
+    observer.disconnect();
+    expect(pressable.length).toBeGreaterThan(0);
+    expect(pressable).not.toContain(true);
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === "/api/auth/sign-in/social")).toEqual([]);
+  });
+
   it("says so, and keeps the buttons waiting, when the script does not load or sets no function", async () => {
     serve({ "GET /api/capabilities": offered(["google"], { widget: WIDGET, siteKey: SITE_KEY }) });
     render(<SignIn onSignedIn={() => {}} />);

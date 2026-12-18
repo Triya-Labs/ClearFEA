@@ -1022,6 +1022,48 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     expect(tokenGiven()).toBe("token-in-time");
   });
 
+  it("leaves a token kept for another sign-in to that sign-in's own callback: two tabs, or a link to a callback (M22.1b)", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    await env.DB.prepare("INSERT INTO allowed_emails (email) VALUES ('tabs@seam.test')").run();
+    const jar = new Map<string, string>();
+    const remember = (response: Response) => {
+      for (const header of response.headers.getSetCookie()) {
+        const [pair = ""] = header.split(";");
+        const name = pair.slice(0, pair.indexOf("="));
+        const value = pair.slice(pair.indexOf("=") + 1);
+        if (value === "" || /max-age=0/i.test(header)) jar.delete(name);
+        else jar.set(name, value);
+      }
+    };
+    const cookie = () => [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+    const start = async (token: string) => {
+      const answer = await call(built, "POST", "/api/auth/sign-in/social", {
+        config: GOOGLE,
+        cookie: cookie(),
+        headers: { Origin: "http://localhost", [CHALLENGE_HEADER]: token },
+        json: { provider: "google", callbackURL: "/app", errorCallbackURL: "/app" },
+      });
+      remember(answer);
+      return new URL((await answer.json<{ url: string }>()).url).searchParams.get("state") ?? "";
+    };
+    const first = await start("token-first");
+    const second = await start("token-second");
+    // The first tab's callback ends on the sign-in module's own state, and a link to a callback of
+    // no provider ends at once; neither clears the second sign-in's token.
+    googleAccount = { sub: "g-tabs", email: "tabs@seam.test", verified: true };
+    for (const path of [`/api/auth/callback/google?code=test-code&state=${first}`, "/api/auth/callback/nothing?code=x&state=y"]) {
+      const answer = await call(built, "GET", path, { config: GOOGLE, cookie: cookie() });
+      expect(setCookiesOf(CHALLENGE_COOKIE, answer.headers.getSetCookie())).toEqual([]);
+      remember(answer);
+    }
+    expect(seen.of("abuse.checkSignUp")).toEqual([]);
+    const ended = await call(built, "GET", `/api/auth/callback/google?code=test-code&state=${second}`, { config: GOOGLE, cookie: cookie() });
+    expect(new URL(ended.headers.get("Location") ?? "", "http://localhost").searchParams.get("error")).toBeNull();
+    expect((seen.of("abuse.checkSignUp")[0]?.[1] as { challengeToken?: string } | undefined)?.challengeToken).toBe("token-second");
+    expect(setCookiesOf(CHALLENGE_COOKIE, ended.headers.getSetCookie())).toEqual(["clearfea.challenge=; Path=/api/auth/callback; Max-Age=0; HttpOnly; SameSite=Lax"]);
+  });
+
   it("refuses a start whose header is not a token, before the provider is asked (M22.1b)", async () => {
     const seen = recording();
     const built = buildApp(seen.ext);

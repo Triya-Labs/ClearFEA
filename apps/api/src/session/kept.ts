@@ -63,9 +63,20 @@ function fromBase64url(text: string): Uint8Array | null {
   }
 }
 
+/**
+ * The key of the seals: derived from the sign-in module's secret for this use alone, so that no
+ * value the sign-in module signs with that secret (its own cookies) is ever a seal here, nor the
+ * reverse, whatever either holds.
+ */
+async function sealKey(secret: string): Promise<CryptoKey> {
+  const hmac = { name: "HMAC", hash: "SHA-256" };
+  const root = await crypto.subtle.importKey("raw", encoder.encode(secret), hmac, false, ["sign"]);
+  const derived = await crypto.subtle.sign("HMAC", root, encoder.encode("clearfea kept cookies v1"));
+  return crypto.subtle.importKey("raw", derived, hmac, false, ["sign"]);
+}
+
 async function sign(secret: string, message: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return base64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message))));
+  return base64url(new Uint8Array(await crypto.subtle.sign("HMAC", await sealKey(secret), encoder.encode(message))));
 }
 
 /**
@@ -143,19 +154,22 @@ export async function keepChallenge(secret: string, state: string | null, token:
 }
 
 /**
- * The token kept for the sign-in a provider's callback ends, or null: none was kept, it was kept
- * for another sign-in (another `state`), it is past its end, or it is not the API's own.
+ * What a provider's callback does with the kept token: `token` is the one kept for the sign-in it
+ * ends, or null (none was kept, it was kept for another sign-in, it is past its end, or it is not
+ * the API's own); `forget` says whether its answer clears the cookie. A token kept, in time, for
+ * another sign-in (another `state`) is left for that sign-in's own callback, so that a callback
+ * of an earlier sign-in, or a link to any callback, cannot take a sign-in's token away from it.
  */
-export async function takeChallenge(secret: string, request: Request, now = nowSeconds()): Promise<string | null> {
+export async function takeChallenge(secret: string, request: Request, now = nowSeconds()): Promise<{ token: string | null; forget: boolean }> {
   const value = cookieOf(request, CHALLENGE_COOKIE);
-  const state = new URL(request.url).searchParams.get("state");
-  if (value === null || value === "" || state === null) return null;
+  if (value === null || value === "") return { token: null, forget: true };
   const fields = await unseal(secret, "challenge", value, 2, now);
-  if (fields === null || fields[0] !== state) return null;
-  return fields[1] ?? null;
+  if (fields === null) return { token: null, forget: true };
+  if (fields[0] !== new URL(request.url).searchParams.get("state")) return { token: null, forget: false };
+  return { token: fields[1] ?? null, forget: true };
 }
 
-/** The `Set-Cookie` that clears the kept token: every callback sends it, whatever its outcome. */
+/** The `Set-Cookie` that clears the kept token: the callback of its own sign-in sends it, whatever its outcome. */
 export function forgetChallenge(secure: boolean): string {
   return cookie(CHALLENGE_COOKIE, "", CHALLENGE_PATH, 0, secure);
 }

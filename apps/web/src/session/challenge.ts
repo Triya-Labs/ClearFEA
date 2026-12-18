@@ -136,5 +136,9 @@ export function useChallenge(challenge: Challenge | undefined, element: RefObjec
       }
     };
   }, [widget, siteKey, element]);
+  // A check named since the last render (the capabilities have just answered) waits from that
+  // render on: the state above catches up only after the page is drawn, and the buttons must not
+  // be pressable for that frame.
+  if (widget !== undefined && siteKey !== undefined && state.kind === "none") return { kind: "waiting" };
   return state;
 }

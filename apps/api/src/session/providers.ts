@@ -390,11 +390,11 @@ function withCookies(response: Response, cookies: string[]): Response {
 /**
  * Answers a request to Better Auth's routes (`/api/auth/*`). The start of a sign-in keeps the
  * bot-check's token it carries for that sign-in's callback (M22.1b). A provider's callback hands
- * the kept token to the hooks, clears it whatever happens, and keeps a refusal in a server's own
- * words for the signed-out session's answer. A refusal Better Auth makes itself on a provider's
- * callback, which none of the hooks above sees, is recorded as a refused sign-in with the address
- * the provider gave: an address that is a user's through another provider and not verified by
- * both, and an account that gave no address.
+ * the kept token to the hooks, clears it unless it is another sign-in's, and keeps a refusal in a
+ * server's own words for the signed-out session's answer. A refusal Better Auth makes itself on a
+ * provider's callback, which none of the hooks above sees, is recorded as a refused sign-in with
+ * the address the provider gave: an address that is a user's through another provider and not
+ * verified by both, and an account that gave no address.
  */
 export async function answerAuth(env: Env, seam: Seam, request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;
@@ -434,10 +434,10 @@ async function startSignIn(env: Env, seam: Seam, request: Request): Promise<Resp
 async function answerCallback(env: Env, seam: Seam, request: Request, callback: string): Promise<Response> {
   const secure = overHttps(request);
   const settings = providerSettings(env);
-  const challenge = settings.ok ? await takeChallenge(settings.secret, request) : null;
-  const { auth, secret, seen, refused } = configure(env, seam, challenge);
+  const kept = settings.ok ? await takeChallenge(settings.secret, request) : { token: null, forget: true };
+  const { auth, secret, seen, refused } = configure(env, seam, kept.token);
   const response = await auth.handler(request);
-  const cookies = [forgetChallenge(secure)];
+  const cookies = kept.forget ? [forgetChallenge(secure)] : [];
   const location = response.headers.get("Location");
   if (response.status !== 302 || location === null) return withCookies(response, cookies);
   const code = new URL(location, "http://callback.invalid").searchParams.get("error") ?? "";
