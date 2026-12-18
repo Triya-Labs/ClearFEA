@@ -5,6 +5,7 @@ reads it."""
 
 import json
 import sys
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ from clearfea_worker.units import to_si
 
 from harness import case_checks
 from harness.case_checks import PATH, VERSION, build, case_folders
-from harness.cases import BOX_SLACK, FACE_MATCH, load_case
+from harness.cases import BOX_SLACK, FACE_MATCH, QUANTITIES, Check, load_case
 
 
 def test_the_committed_file_is_what_the_cases_give() -> None:
@@ -57,6 +58,22 @@ def test_each_check_is_the_harness_check_in_si_units() -> None:
                 box = case.faces[check.face]
                 assert entry["faces"][check.face] == {"min": list(box.lo), "max": list(box.hi)}
         assert set(entry["faces"]) == {c.face for c in case.checks if c.face is not None}
+
+
+def test_every_field_of_a_check_is_written() -> None:
+    # A field the harness adds to a check (a new place a check is read at) is one the web app
+    # would leave out and read the check without: write it in _check and read it in
+    # apps/web/src/setup/caseComparison.ts first, then add it here.
+    written_or_not_shown = {
+        "name", "quantity", "face", "box", "reference", "unit", "support", "inside", "load",
+        "mode", "relative_to", "components", "result_set",
+        "tolerance",  # never shown: numbers only (SPEC 1.6)
+    }  # fmt: skip
+    assert {f.name for f in fields(Check)} == written_or_not_shown
+
+
+def test_the_quantities_are_the_harness_quantities() -> None:
+    assert json.loads(PATH.read_text())["quantities"] == sorted(QUANTITIES)
 
 
 def test_a_reference_in_another_unit_is_kept_in_si_with_the_unit_it_was_entered_in() -> None:

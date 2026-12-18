@@ -21,6 +21,36 @@ const SCALARS = new Set(["vonMises", "safetyFactor", "temperature", "tresca", "m
 const TENSOR_FIELDS = new Set(["stress", "strain", "mechanicalStrain", "thermalStrain"]);
 const AXES = "xyz";
 
+/**
+ * Every quantity this web app reads a check by: the keys of the harness's `QUANTITIES`
+ * (verification/harness/cases.py), which case-checks.json lists as `quantities`; a test holds the
+ * two equal. A quantity outside it is a row that says so, never read as another: the fallbacks below
+ * read anything unknown as the displacement.
+ */
+export const READ_QUANTITIES: ReadonlySet<string> = new Set([
+  "frequency",
+  ...["x", "y", "z"].map((c) => `modeShape.${c}`),
+  "temperature",
+  "heatFlux",
+  ...["x", "y", "z"].map((c) => `heatFlux.${c}`),
+  "heatFlow",
+  "vonMises",
+  ...TENSOR.map((c) => `stress.${c}`),
+  ...["1", "2", "3"].map((k) => `principal.${k}`),
+  ...TENSOR.map((c) => `strain.${c}`),
+  "safetyFactor",
+  "tresca",
+  "maxShear",
+  "equivalentStrain",
+  "stressError",
+  ...TENSOR.map((c) => `mechanicalStrain.${c}`),
+  ...TENSOR.map((c) => `thermalStrain.${c}`),
+  "displacement",
+  ...["x", "y", "z", "radial"].map((c) => `displacement.${c}`),
+  ...["x", "y", "z"].map((c) => `reaction.${c}`),
+  ...["x", "y", "z"].map((c) => `moment.${c}`),
+]);
+
 /** One row of the comparison: as the harness's table writes a check's row, without its tolerance. */
 export type ComparedRow = {
   name: string;
@@ -53,28 +83,53 @@ class Unreadable extends Error {}
 
 type Result = Pick<SolveResult, "reactions" | "frequencies" | "heatFlows" | "resultSets">;
 
+/** Twenty-five digits past a kept digit, exactly a tie: JavaScript's toFixed and toExponential
+ * round it away from zero, Python's format to the even digit. */
+const TIE = `5${"0".repeat(24)}`;
+
+/** `x.toFixed(places)` for x >= 0, a tie rounded to the even digit as Python rounds it. */
+function fixedToEven(x: number, places: number): string {
+  const rounded = x.toFixed(places);
+  if (places + 25 > 100 || !x.toFixed(places + 25).endsWith(TIE)) return rounded;
+  const last = Number(rounded.at(-1));
+  return last % 2 === 0 ? rounded : `${rounded.slice(0, -1)}${last - 1}`;
+}
+
+/** `x.toExponential(places)` for x > 0, a tie rounded to the even digit as Python rounds it. */
+function exponentialToEven(x: number, places: number): string {
+  const rounded = x.toExponential(places);
+  const longer = x.toExponential(Math.min(100, places + 25));
+  if (places + 25 > 100 || !longer.slice(0, longer.indexOf("e")).endsWith(TIE)) return rounded;
+  const at = rounded.indexOf("e");
+  const last = Number(rounded[at - 1]);
+  return last % 2 === 0 ? rounded : `${rounded.slice(0, at - 1)}${last - 1}${rounded.slice(at)}`;
+}
+
 /**
  * `value` as Python's `format(value, ".<digits>g")` writes it, which the harness writes values
  * with: fixed notation for exponents from -4 to digits - 1, scientific otherwise with a signed
- * exponent of two digits or more, insignificant zeros and a trailing point left out.
+ * exponent of two digits or more, insignificant zeros and a trailing point left out, and a value
+ * exactly halfway rounded to the even digit.
  */
 export function pythonG(value: number, digits = 5): string {
   if (Number.isNaN(value)) return "nan";
   if (!Number.isFinite(value)) return value > 0 ? "inf" : "-inf";
   if (value === 0) return Object.is(value, -0) ? "-0" : "0";
-  const scientific = value.toExponential(digits - 1);
+  const sign = value < 0 ? "-" : "";
+  const x = Math.abs(value);
+  const scientific = exponentialToEven(x, digits - 1);
   const at = scientific.indexOf("e");
   const exponent = Number(scientific.slice(at + 1));
   const strip = (text: string) => (text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text);
-  if (exponent >= -4 && exponent < digits) return strip(value.toFixed(digits - 1 - exponent));
+  if (exponent >= -4 && exponent < digits) return `${sign}${strip(fixedToEven(x, digits - 1 - exponent))}`;
   const size = String(Math.abs(exponent)).padStart(2, "0");
-  return `${strip(scientific.slice(0, at))}e${exponent < 0 ? "-" : "+"}${size}`;
+  return `${sign}${strip(scientific.slice(0, at))}e${exponent < 0 ? "-" : "+"}${size}`;
 }
 
-/** Python's `format(value, "+.<places>f")`: always signed, a negative zero with its minus. */
+/** Python's `format(value, "+.<places>f")`: always signed, a negative zero with its minus, a tie to the even digit. */
 export function signedFixed(value: number, places: number): string {
   const negative = value < 0 || Object.is(value, -0);
-  return `${negative ? "-" : "+"}${Math.abs(value).toFixed(places)}`;
+  return `${negative ? "-" : "+"}${fixedToEven(Math.abs(value), places)}`;
 }
 
 /** A value in SI written in the unit the check's reference was entered in (the harness's `_shown`). */
@@ -253,9 +308,18 @@ function held(check: CaseCheck, fields: ResultFields | undefined): ResultFields 
   return fields;
 }
 
+/** The mean as the harness takes it: Python's sum() of floats (3.12 on, Neumaier's compensated
+ * sum) over the count, so that a mean is the harness's to the last bit, and the sign of a
+ * difference of nearly nothing ("+0.00 %" or "-0.00 %") is the case page's. */
 function mean(values: number[]): number {
   let sum = 0;
-  for (const v of values) sum += v;
+  let compensation = 0;
+  for (const x of values) {
+    const t = sum + x;
+    compensation += Math.abs(sum) >= Math.abs(x) ? sum - t + x : x - t + sum;
+    sum = t;
+  }
+  if (compensation !== 0 && Number.isFinite(compensation)) sum += compensation;
   return sum / values.length;
 }
 
@@ -295,11 +359,17 @@ function insideBox(check: CaseCheck, nodes: RunFiles["nodes"], set: number, slac
 
 /** A measured row: the value, its difference from the reference and where it was read (`measured_row`). */
 function measured(check: CaseCheck, value: number, where: string): ComparedRow {
+  // A value that is not a number (a radial component read on the axis, a field the solver left
+  // empty) is said, not shown as "nan" against the reference.
+  if (!Number.isFinite(value)) throw new Unreadable(`This run's value for the check, read at ${where}, is not a number.`);
   const difference = check.reference === 0 ? "" : `${signedFixed(100 * (value / check.reference - 1), 2)} %`;
   return { name: check.name, reference: shownIn(check.reference, check), found: `${shownIn(value, check)} (${where})`, difference, problem: false };
 }
 
 function compareOne(check: CaseCheck, result: Result, files: RunFiles, tags: Map<string, number | string>, slack: number): ComparedRow {
+  if (!READ_QUANTITIES.has(check.quantity)) {
+    throw new Unreadable(`This web app does not read ${check.quantity}, so the check cannot be read here: reload the page for the current web app.`);
+  }
   const by = readBy(check);
   const read = resultOf(result, check);
   if (by === "frequency") {

@@ -3,10 +3,12 @@
 // 19.6, M21.6, ADR-320): each kind of check read by the harness's rules and written as its table
 // writes it, and the checks the web app bundles.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { RunView } from "@clearfea/spec";
 import { describe, expect, it } from "vitest";
 import { type CaseCheck, type CaseChecks, caseChecks, readCaseChecks } from "../src/home/caseChecks";
-import { compareRun, type FaceBox, fieldOf, filesWanted, nameFaces, pythonG, type RunFiles, signedFixed } from "../src/setup/caseComparison";
+import { compareRun, type FaceBox, fieldOf, filesWanted, nameFaces, pythonG, READ_QUANTITIES, type RunFiles, signedFixed } from "../src/setup/caseComparison";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
 import type { ResultField, ResultFields } from "../src/viewer/resultFields";
 
@@ -84,6 +86,11 @@ describe("numbers as the harness writes them", () => {
       [12345.65, "12346"],
       [0, "0"],
       [-0, "-0"],
+      // Exactly halfway: Python rounds to the even digit, JavaScript's toFixed away from zero.
+      [1234.25, "1234.2"],
+      [1234.75, "1234.8"],
+      [-1234.25, "-1234.2"],
+      [123445, "1.2344e+05"],
     ];
     for (const [value, text] of cases) expect(pythonG(value), String(value)).toBe(text);
   });
@@ -96,6 +103,11 @@ describe("numbers as the harness writes them", () => {
     expect(signedFixed(0.005, 2)).toBe("+0.01");
     expect(signedFixed(1.23456, 4)).toBe("+1.2346");
     expect(signedFixed(-12.3449, 2)).toBe("-12.34");
+    expect(signedFixed(0.125, 2)).toBe("+0.12");
+    expect(signedFixed(0.375, 2)).toBe("+0.38");
+    expect(signedFixed(-0.125, 2)).toBe("-0.12");
+    // Not halfway: 2.675 is a little under it as a double.
+    expect(signedFixed(2.675, 2)).toBe("+2.67");
   });
 });
 
@@ -296,6 +308,19 @@ describe("reading a check from a run", () => {
     expect(rows[6]?.difference).toBe("-100.00 %");
   });
 
+  it("says a value that is not a number rather than show it against the reference", () => {
+    // A radial component read on the axis, or a field the solver left empty, is NaN.
+    const values = fields({ temperature: field("temperature", 1, Array.from({ length: 8 }, () => Number.NaN)) });
+    const [row] = compareRun(
+      checks([{ name: "T", quantity: "temperature", kind: "temperature", reference: 300, unit: "K", face: "start" }]),
+      TOPOLOGY,
+      run({}),
+      files(values),
+    );
+    expect(row?.problem).toBe(true);
+    expect(row?.found).toBe("This run's value for the check, read at 4 vertices, is not a number.");
+  });
+
   it("names a face by its bounding box within the case's slack", () => {
     const named = nameFaces(checks([]), [
       { tag: 7, bbox: [0.000004, 0, 0, 0, 1, 1.000009] },
@@ -303,6 +328,26 @@ describe("reading a check from a run", () => {
     ]);
     expect(named.get("start")).toBe(7);
     expect(typeof named.get("end")).toBe("string");
+  });
+});
+
+describe("the quantities the web app reads", () => {
+  it("are the harness's, as case-checks.json lists them", () => {
+    // A quantity the harness learns is written into the file; read it here before the file is.
+    const file = JSON.parse(readFileSync(join(import.meta.dirname, "../../../verification/case-checks.json"), "utf8")) as { quantities: string[] };
+    expect([...READ_QUANTITIES].sort()).toEqual([...file.quantities].sort());
+  });
+
+  it("refuse a quantity outside them rather than read it as the displacement", () => {
+    const values = fields({ displacement: field("length", 3, Array.from({ length: 8 }, () => [0.007, 0, 0]).flat()) });
+    const [row] = compareRun(
+      checks([{ name: "Contact pressure", quantity: "contactPressure", kind: "pressure", reference: 5e6, unit: "MPa", face: "start" }]),
+      TOPOLOGY,
+      run({}),
+      files(values),
+    );
+    expect(row?.problem).toBe(true);
+    expect(row?.found).toMatch(/does not read contactPressure/);
   });
 });
 

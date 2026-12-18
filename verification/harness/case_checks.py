@@ -101,6 +101,9 @@ def build() -> str:
         ),
         "version": VERSION,
         "boxSlack": BOX_SLACK,
+        # Every quantity the harness reads a check by, which the web app must read the same way
+        # (apps/web/test/caseComparison.test.ts holds its list equal to this one).
+        "quantities": sorted(QUANTITIES),
         "cases": {case.id: case_entry(case) for case in cases},
     }
     return _written(document)

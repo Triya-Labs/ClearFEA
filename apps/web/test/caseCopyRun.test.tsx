@@ -315,6 +315,7 @@ function routes(runs: RunView[], signedIn = true): Record<string, Reply> {
     "GET /api/simulations/u-s1/mesh": { status: 200, json: { mesh } },
     "GET /api/simulations/u-s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh }] } },
     "GET /api/simulations/u-s1/runs": { status: 200, json: { runs } },
+    "GET /api/meshes/u-m1": { status: 200, json: { mesh } },
     "GET /api/meshes/u-m1/display": { status: 200, bytes: display },
     ...own,
   };

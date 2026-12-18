@@ -2289,7 +2289,7 @@ function Workbench({
           onSignedOut={signedOut}
           bodyLabels={bodyLabels}
           comparison={
-            copiedCase !== null && geometry !== null ? (
+            copiedCase !== null && geometry !== null && runPreparationId !== undefined ? (
               <CaseComparison
                 key={`compare-${run.id}`}
                 caseId={copiedCase}
@@ -3118,9 +3118,10 @@ function Workbench({
   // named the same way; the comparison shows nothing for an id that is not a case. Not in an
   // example opened read-only, whose stored run is the case's page's own.
   const copiedCase = readOnly ? null : (runs.runs.find((r) => r.copiedFrom != null)?.copiedFrom?.exampleId ?? null);
-  // The preparation the shown run's mesh was made on, whose faces the comparison names.
-  const runPreparationId =
-    runPreparation !== null && runPreparation.meshId === runMeshId ? runPreparation.preparationId : simulationPreparationId;
+  // The preparation the shown run's mesh was made on, whose faces the comparison names; undefined
+  // until it is read, since the simulation's may be another (a preparation applied after the run),
+  // whose tags would name other faces of the run's surface.
+  const runPreparationId = runPreparation !== null && runPreparation.meshId === runMeshId ? runPreparation.preparationId : undefined;
   const shownMesh = spec !== null && namedMeshOf(spec, selected) !== undefined ? (ownMeshes.get(selected) ?? null) : null;
   // The Mesh tab's Quality group (SPEC 4.4, 4.11, 13.3; M20.9c, ADR-245) reports on the mesh shown,
   // else on the one runs use; its views and the dock read the mesh's own files while they are open.

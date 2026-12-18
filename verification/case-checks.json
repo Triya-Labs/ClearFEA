@@ -2,6 +2,7 @@
  "about": "Written by `cd verification && uv run --project ../worker --locked python -m harness.case_checks` from each case's case.yaml (ADR-320). Never edited by hand.",
  "version": 1,
  "boxSlack": 1e-06,
+ "quantities": ["displacement", "displacement.radial", "displacement.x", "displacement.y", "displacement.z", "equivalentStrain", "frequency", "heatFlow", "heatFlux", "heatFlux.x", "heatFlux.y", "heatFlux.z", "maxShear", "mechanicalStrain.xx", "mechanicalStrain.xy", "mechanicalStrain.yy", "mechanicalStrain.yz", "mechanicalStrain.zx", "mechanicalStrain.zz", "modeShape.x", "modeShape.y", "modeShape.z", "moment.x", "moment.y", "moment.z", "principal.1", "principal.2", "principal.3", "reaction.x", "reaction.y", "reaction.z", "safetyFactor", "strain.xx", "strain.xy", "strain.yy", "strain.yz", "strain.zx", "strain.zz", "stress.xx", "stress.xy", "stress.yy", "stress.yz", "stress.zx", "stress.zz", "stressError", "temperature", "thermalStrain.xx", "thermalStrain.xy", "thermalStrain.yy", "thermalStrain.yz", "thermalStrain.zx", "thermalStrain.zz", "tresca", "vonMises"],
  "cases": {
   "A": {
    "title": "Nozzle with reinforcing pad on a cylindrical shell",
