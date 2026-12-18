@@ -659,7 +659,7 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     from .report.labels import SOLVER_LABELS
     from .results import DatError, FrdError, read_results, write_viewer_files
     from .results.modal import NoModesInRange, rigid_modes_found
-    from .solver import run_calculix
+    from .solver import run_calculix, solver_threads
     from .spec.simulation_schema import RigidModes, SolveParams
     from .versions import calculix_version
 
@@ -710,8 +710,19 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.check_stopped()
     context.set_stage("solving")
     solver = params.spec.solver or DEFAULT_SOLVER
+    threads = solver_threads(solver, params.threads)
+    if threads > 1:
+        # Only the verification account's host benchmark asks for this (M23.4a, ADR-324).
+        context.log(f"[ClearFEA] {SOLVER_LABELS[solver]} runs on {threads} threads.\n")
     started = time.monotonic_ns()
-    run = run_calculix(deck, context.log, context.cancelled, machine=params.machine)
+    run = run_calculix(
+        deck,
+        context.log,
+        context.cancelled,
+        machine=params.machine,
+        solver=solver,
+        threads=params.threads,
+    )
     context.peak_memory_bytes = run.peak_memory_bytes
     fallback = params.fallback_solver
     if run.crashed and fallback is not None and fallback != solver:
@@ -737,7 +748,14 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         deck.write_text(deck_text, encoding="utf-8")
         context.check_stopped()
         solver = fallback
-        run = run_calculix(deck, context.log, context.cancelled, machine=params.machine)
+        run = run_calculix(
+            deck,
+            context.log,
+            context.cancelled,
+            machine=params.machine,
+            solver=solver,
+            threads=params.threads,
+        )
         context.peak_memory_bytes = max(
             (m for m in (context.peak_memory_bytes, run.peak_memory_bytes) if m is not None),
             default=None,
