@@ -172,6 +172,16 @@ export type CameraBasis = { right: [number, number, number]; up: [number, number
 /** Lines drawn over the faces: the face outlines of a geometry, or every element edge of a mesh. */
 export type Edges = "outlines" | "elements";
 
+/**
+ * Which faces a material of the model's surface draws: all (false, a surface of its own), the
+ * shown faces that are not see-through ("solid"), or the shown faces of the bodies drawn
+ * see-through on their own ("seeThrough", M22.8).
+ */
+type Hiding = false | "solid" | "seeThrough";
+
+/** How much of a face's colour a see-through face keeps: the see-through style's and a see-through body's. */
+const SEE_THROUGH_OPACITY = 0.35;
+
 /** A texture with one texel per result band, sampled without blending so bands stay sharp. */
 function bandTexture(colours: readonly string[]): DataTexture {
   const texels = new Uint8Array(colours.length * 4);
@@ -323,6 +333,12 @@ export class ModelView {
   private mesh: DisplayMesh | null = null;
   private facesByTag = new Map<number, DisplayFace>();
   private surface: Mesh<BufferGeometry, MeshStandardMaterial> | null = null;
+  /**
+   * The faces of bodies drawn see-through on their own (M22.8, SPEC 3.3 and 3.5): the surface's
+   * geometry again with a see-through material, which draws only those faces while the surface
+   * draws only the others. It is never picked; the surface is, whole, as before.
+   */
+  private seeThrough: Mesh<BufferGeometry, MeshStandardMaterial> | null = null;
   private outlines: LineSegments | null = null;
   private edges: EdgeSegments | null = null;
   /** The edges as given, for box select and select other. */
@@ -372,6 +388,8 @@ export class ModelView {
   private plane: Plane | null = null;
   /** Faces not drawn (M3.6); kept across setMesh, since every model of a geometry uses its tags. */
   private hiddenFaces: ReadonlySet<number> = new Set();
+  /** Faces drawn see-through whatever the display style (M22.8); kept across setMesh, as hiddenFaces. */
+  private seeThroughFaces: ReadonlySet<number> = new Set();
   /** Which outlines setMesh drew, so they can be redrawn without the hidden faces. */
   private edgesKind: Edges = "outlines";
   /** Shared by every clipped material's shader; cutOn is 0 while there is no cut. */
@@ -494,6 +512,7 @@ export class ModelView {
     geometry.setAttribute("reference", new BufferAttribute(reference, 3));
     geometry.setAttribute("color", new BufferAttribute(new Float32Array(mesh.positions.length), 3));
     geometry.setAttribute("shown", new BufferAttribute(this.shownOf(mesh), 1));
+    geometry.setAttribute("seeThrough", new BufferAttribute(this.seeThroughOf(mesh), 1));
     geometry.setAttribute("swing", new BufferAttribute(new Float32Array(mesh.positions.length), 3));
     if (bandCoordinates !== undefined) {
       geometry.setAttribute("uv", new BufferAttribute(bandUv(bandCoordinates), 2));
@@ -502,8 +521,7 @@ export class ModelView {
     geometry.setIndex(new BufferAttribute(mesh.indices, 1));
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
-    this.surface = new Mesh(
-      geometry,
+    const material = () =>
       new MeshStandardMaterial({
         vertexColors: bandCoordinates === undefined,
         map: bandCoordinates === undefined ? null : this.bands,
@@ -513,10 +531,16 @@ export class ModelView {
         polygonOffset: true,
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
-      }),
-    );
-    this.clipped(this.surface.material, true, true);
+      });
+    this.surface = new Mesh(geometry, this.clipped(material(), "solid", true));
     this.scene.add(this.surface);
+    // The see-through faces are drawn after every solid thing, and hide nothing behind them.
+    const clear = this.clipped(material(), "seeThrough", true);
+    clear.transparent = true;
+    clear.opacity = SEE_THROUGH_OPACITY;
+    clear.depthWrite = false;
+    this.seeThrough = new Mesh(geometry, clear);
+    this.scene.add(this.seeThrough);
 
     this.edgesKind = edges;
     this.drawOutlines();
@@ -625,6 +649,22 @@ export class ModelView {
       this.drawOutlines();
     }
     if (this.hovered !== null && this.hiddenFaces.has(this.hovered)) this.setHovered(null);
+    this.requestRender();
+  }
+
+  /**
+   * Draws faces by tag see-through, whatever the display style, or none with an empty set
+   * (M22.8): the faces of the bodies the Bodies list makes see-through. The other faces keep the
+   * style; picking, hovering and the selection's colours are as before. Kept across setMesh.
+   */
+  setSeeThroughFaces(tags: ReadonlySet<number>): void {
+    this.seeThroughFaces = new Set(tags);
+    const attribute = this.surface?.geometry.getAttribute("seeThrough");
+    if (this.mesh && attribute instanceof BufferAttribute) {
+      attribute.copyArray(this.seeThroughOf(this.mesh));
+      attribute.needsUpdate = true;
+    }
+    this.applyStyle();
     this.requestRender();
   }
 
@@ -783,7 +823,7 @@ export class ModelView {
     const was = this.bands;
     if (was === null) return;
     this.bands = bandTexture(this.bandColours);
-    for (const shown of [this.surface, this.section, ...this.overlays]) {
+    for (const shown of [this.surface, this.seeThrough, this.section, ...this.overlays]) {
       if (shown?.material.map === was) shown.material.map = this.bands;
     }
     was.dispose();
@@ -1304,25 +1344,32 @@ export class ModelView {
   /**
    * Makes a material discard what lies beyond the cut plane, judged by the undeformed position
    * in the geometry's `reference` attribute, and with `hiding` what its `shown` attribute marks
-   * 0 (a hidden face's vertices).
+   * 0 (a hidden face's vertices) and the faces of the other part by its `seeThrough` attribute
+   * (M22.8): "solid" draws the faces marked 0, "seeThrough" those marked 1. The two parts differ
+   * by a uniform of their own only, so their shaders are one program.
    */
-  private clipped<T extends Material>(material: T, hiding = false, swinging = false, cutting = true): T {
+  private clipped<T extends Material>(material: T, hiding: Hiding = false, swinging = false, cutting = true): T {
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.clip);
+      if (hiding !== false) shader.uniforms.seeThroughPart = { value: hiding === "seeThrough" ? 1 : 0 };
       // With `swinging`, the geometry has a swing attribute that setSwing animates (M6.2).
       if (swinging) swingVertices(shader);
-      const declare = hiding ? "\nattribute float shown;\nvarying float vShown;" : "";
+      const hides = hiding !== false;
+      const declare = hides ? "\nattribute float shown;\nattribute float seeThrough;\nvarying float vShown;\nvarying float vSeeThrough;" : "";
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", `#include <common>\nattribute vec3 reference;\nvarying vec3 vReference;${declare}`)
-        .replace("#include <begin_vertex>", `#include <begin_vertex>\nvReference = reference;${hiding ? "\nvShown = shown;" : ""}`);
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>\nvReference = reference;${hides ? "\nvShown = shown;\nvSeeThrough = seeThrough;" : ""}`,
+        );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          `#include <common>\nuniform vec3 cutNormal;\nuniform float cutOffset;\nuniform float cutOn;\nvarying vec3 vReference;${hiding ? "\nvarying float vShown;" : ""}`,
+          `#include <common>\nuniform vec3 cutNormal;\nuniform float cutOffset;\nuniform float cutOn;\nvarying vec3 vReference;${hides ? "\nuniform float seeThroughPart;\nvarying float vShown;\nvarying float vSeeThrough;" : ""}`,
         )
         .replace(
           "void main() {",
-          `void main() {${cutting ? "\nif (cutOn > 0.5 && dot(cutNormal, vReference) > cutOffset) discard;" : ""}${hiding ? "\nif (vShown < 0.5) discard;" : ""}`,
+          `void main() {${cutting ? "\nif (cutOn > 0.5 && dot(cutNormal, vReference) > cutOffset) discard;" : ""}${hides ? "\nif (vShown < 0.5 || abs(vSeeThrough - seeThroughPart) > 0.5) discard;" : ""}`,
         );
     };
     return material;
@@ -1335,6 +1382,15 @@ export class ModelView {
       if (this.hiddenFaces.has(face.tag)) shown.fill(0, face.firstVertex, face.firstVertex + face.vertexCount);
     }
     return shown;
+  }
+
+  /** 1 for each vertex of a face drawn see-through on its own (M22.8), 0 for the others'. */
+  private seeThroughOf(mesh: DisplayMesh): Float32Array {
+    const clear = new Float32Array(mesh.positions.length / 3);
+    for (const face of mesh.faces) {
+      if (this.seeThroughFaces.has(face.tag)) clear.fill(1, face.firstVertex, face.firstVertex + face.vertexCount);
+    }
+    return clear;
   }
 
   /** Whether a vertex of the model belongs to a hidden face. */
@@ -1449,7 +1505,8 @@ export class ModelView {
   private drawCap(plane: Plane): void {
     const surface = this.surface;
     if (!surface) return;
-    const material = this.clipped(new MeshBasicMaterial({ color: COLOURS.cap, side: BackSide }), true, true);
+    // The back faces of the solid faces only: a see-through body's are seen through its own faces.
+    const material = this.clipped(new MeshBasicMaterial({ color: COLOURS.cap, side: BackSide }), "solid", true);
     this.cap = new Mesh(surface.geometry, material);
     this.scene.add(this.cap);
     this.applyStyle();
@@ -1467,12 +1524,15 @@ export class ModelView {
       // Surfaces inside the model (M17.3) show through it.
       const transparent = this.style === "transparent" || this.overlays.length > 0;
       material.transparent = transparent;
-      material.opacity = transparent ? 0.35 : 1;
+      material.opacity = transparent ? SEE_THROUGH_OPACITY : 1;
       material.depthWrite = !transparent;
       // Lines alone: the faces still hide the lines behind them, but draw no colour.
       material.colorWrite = this.style !== "hiddenLines";
       material.needsUpdate = true;
     }
+    // A body's own see-through (M22.8) is drawn in every style; as lines alone its faces draw
+    // nothing and hide nothing, so its lines and those behind it show.
+    if (this.seeThrough) this.seeThrough.visible = this.seeThroughFaces.size > 0 && this.style !== "hiddenLines";
     if (this.outlines) this.outlines.visible = this.style !== "shaded";
     // The cap shows the cut as solid; seen through or as lines alone there is nothing solid.
     if (this.cap) this.cap.visible = this.style === "shadedEdges" || this.style === "shaded";
@@ -1573,6 +1633,12 @@ export class ModelView {
     this.clearOverlays();
     this.plane = null;
     this.clip.cutOn.value = 0;
+    if (this.seeThrough) {
+      // It shares the surface's geometry, disposed below.
+      this.scene.remove(this.seeThrough);
+      this.seeThrough.material.dispose();
+    }
+    this.seeThrough = null;
     for (const object of [this.surface, this.outlines]) {
       if (!object) continue;
       this.scene.remove(object);
