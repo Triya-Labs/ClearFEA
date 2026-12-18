@@ -109,12 +109,21 @@ def test_pastix_alone_is_given_the_jobs_thread_count(tmp_path: Path) -> None:
     run_calculix(path, lines.append, threading.Event(), ccx, solver="pastix")
     assert lines == ["2 2\n", "1 1\n", "1 1\n", "1 1\n", "1 1\n", "1 1\n"]
     base = {"CCX_NPROC_EQUATION_SOLVER": "4", "OMP_NUM_THREADS": "4", "OTHER": "x"}
+    # OpenBLAS held to one thread inside PaStiX's, and OpenMP's threads waiting passively: both
+    # measured (ADR-324 item 1). A one-thread environment gains neither.
     assert solver_environment(base, "pastix", 3) == {
         "CCX_NPROC_EQUATION_SOLVER": "3",
         "OMP_NUM_THREADS": "3",
+        "OPENBLAS_NUM_THREADS": "1",
+        "OMP_WAIT_POLICY": "PASSIVE",
         "OTHER": "x",
     }
-    assert solver_environment(base, "spooles", 3)["OMP_NUM_THREADS"] == "1"
+    assert solver_environment(base, "spooles", 3) == {
+        "CCX_NPROC_EQUATION_SOLVER": "1",
+        "OMP_NUM_THREADS": "1",
+        "OTHER": "x",
+    }
+    assert solver_environment(base, "pastix", 1) == solver_environment(base)
     assert solver_threads("pastix", None) == 1
     assert solver_threads("pastix", 0) == 1
     assert solver_threads("iterative_scaling", 8) == 1

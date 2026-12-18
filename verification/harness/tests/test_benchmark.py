@@ -21,6 +21,7 @@ from harness.benchmark import (
     Item,
     Owner,
     collect,
+    guarded_pipeline,
     run_pipeline,
     stop_for,
     write,
@@ -483,3 +484,45 @@ def test_a_worker_without_threads_ends_the_benchmark() -> None:
     unthreaded = next(i for i in SHORT if i.threads is None)
     assert stop_for(unthreaded, failed) is None
     assert stop_for(item, {"status": "succeeded"}) is None
+
+
+def test_an_error_in_a_pipeline_ends_the_run_red(tmp_path: Path) -> None:
+    class Broken(Server):
+        def upload(self, path: str, content: bytes) -> Any:
+            raise ValueError("the upload broke")
+
+    owner = Owner("system", Broken(), "bench-x", "2026-12-18", "p1", work=tmp_path)  # type: ignore[arg-type]
+    owner.block_file = tmp_path / "block.step"
+    owner.block_file.write_bytes(b"ISO-10303-21;")
+    stopped = threading.Event()
+    items = [i for i in SHORT if i.key == "spooles-25k"]
+    guarded_pipeline(owner, items, 600, stopped, sleep=lambda _: None)
+    assert stopped.is_set()
+    assert owner.problems and "the upload broke" in owner.problems[0]
+
+
+def test_an_item_never_run_is_named(tmp_path: Path) -> None:
+    owners = measured_owners()
+    owners[0].items = [i.key for i in SHORT if i.owner == 0]
+    dropped = owners[0].solves.pop()
+    rows = collect(owners, "bench-x", "2026-12-18")
+    assert f"{dropped[0].key}: not run" in rows["problems"]
+
+
+def test_the_block_file_written_once_is_uploaded(tmp_path: Path) -> None:
+    def no_gmsh(path: Path) -> None:
+        raise AssertionError("Gmsh was called from a pipeline")
+
+    block = tmp_path / "block.step"
+    block.write_bytes(b"ISO-10303-21; the block")
+    server = Server()
+    uploads: list[bytes] = []
+    upload = server.upload
+    server.upload = lambda path, content: uploads.append(content) or upload(path, content)  # type: ignore[method-assign]
+    owner = Owner("verification", server, "bench-x", "2026-12-18", "p1", work=tmp_path)  # type: ignore[arg-type]
+    owner.block_file = block
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(benchmark, "write_block", no_gmsh)
+        items = [i for i in SHORT if i.key == "pastix-15k"]
+        run_pipeline(owner, items, timeout=600, stopped=threading.Event(), sleep=lambda _: None)
+    assert uploads == [b"ISO-10303-21; the block"]

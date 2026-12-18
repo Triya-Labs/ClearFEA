@@ -58,12 +58,22 @@ def solver_environment(
     A PaStiX job that asks for N threads (the verification account's host benchmark, M23.4a) gets
     N in both, as the host's thread scaling was measured (``bench.py``, ADR-132 item 6, where two
     threads gave the same answers 16 to 20 percent sooner); CalculiX's element loops then follow
-    OMP_NUM_THREADS too, as they did there. SPOOLES and the iterative solvers stay on one.
+    OMP_NUM_THREADS too. Two more settings come with more than one thread, measured on a 50,000
+    element block held to two cores (ADR-324 item 1): OpenBLAS, which reads OMP_NUM_THREADS when
+    OPENBLAS_NUM_THREADS is unset, would start threads of its own inside each of PaStiX's (its
+    factorization took 61 s against 14 s on one thread), so it is held to one; and OpenMP's
+    threads, which spin while they wait, held PaStiX's set-up of its matrix for 19 s against
+    under 1 s, so they wait passively (OMP_WAIT_POLICY). With both the run took 17 s against 25 s.
+    SPOOLES and the iterative solvers stay on one thread, and a one-thread environment is the
+    same as before.
     """
-    count = str(solver_threads(solver, threads))
+    count = solver_threads(solver, threads)
     env = dict(os.environ if base is None else base)
-    env["CCX_NPROC_EQUATION_SOLVER"] = count
-    env["OMP_NUM_THREADS"] = count
+    env["CCX_NPROC_EQUATION_SOLVER"] = str(count)
+    env["OMP_NUM_THREADS"] = str(count)
+    if count > 1:
+        env["OPENBLAS_NUM_THREADS"] = "1"
+        env["OMP_WAIT_POLICY"] = "PASSIVE"
     return env
 
 

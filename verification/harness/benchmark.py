@@ -233,13 +233,20 @@ def solve_row(
 def mesh_row(
     bench: str, date: str, key: str, item: Item, mesh: dict[str, Any], seconds: int | None
 ) -> dict[str, Any]:
-    """A mesh job's row in the form of mesh.json: its counts and the seconds it held its slot."""
+    """A mesh job's row in the form of mesh.json: its counts and the seconds it held its slot.
+    Its method is what the mesh holds: an example's setup may sweep some bodies."""
     size = item.size_mm
+    kinds = {b.get("element") for b in ((mesh.get("quality") or {}).get("bodies") or [])}
+    method = item.method
+    if "C3D20" in kinds:
+        method = "mixed" if kinds & {"C3D4", "C3D10"} else "hexahedra"
+    elif kinds:
+        method = "tetrahedra"
     return {
         "benchmark": bench,
         "key": key,
         "model": item.model,
-        "method": item.method,
+        "method": method,
         "sizeMillimetres": size,
         "meshSizeMetres": None if size is None else size / 1000,
         "targetElements": item.target,
@@ -336,6 +343,10 @@ class Owner:
     fillers_used: set[tuple[float, int]] = field(default_factory=set)
     rate: float = FIRST_MESH_RATE  # mesh seconds per element, as measured so far
     work: Path = Path(".")
+    #: The block's STEP file, written once before the pipelines start: Gmsh is not to be called
+    #: from two threads at once.
+    block_file: Path | None = None
+    items: list[str] = field(default_factory=list)  # the keys of the items it was given
 
     def log(self, text: str) -> None:
         print(f"[benchmark {self.name}] {text}", flush=True)
@@ -344,8 +355,10 @@ class Owner:
 def block_task(owner: Owner, timeout: float) -> Task:
     """Uploads the block and waits for its import: once per owner. A block that does not import
     ends the benchmark (Stop): every row is measured on it."""
-    step = owner.work / "block.step"
-    write_block(step)
+    step = owner.block_file
+    if step is None:
+        step = owner.work / "block.step"
+        write_block(step)
     api = owner.api
     path = f"/api/geometries?name=block.step&projectId={owner.project_id}"
     geometry = api.upload(path, step.read_bytes())["geometry"]
@@ -596,6 +609,23 @@ def run_pipeline(
         sleep(POLL)
 
 
+def guarded_pipeline(
+    owner: Owner,
+    items: list[Item],
+    timeout: float,
+    stopped: threading.Event,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """run_pipeline in its own thread: an error nothing expected is recorded as a problem and
+    ends every owner's pipeline, so the run ends red instead of measuring nothing in silence."""
+    try:
+        run_pipeline(owner, items, timeout, stopped, sleep)
+    except Exception as error:  # noqa: BLE001 - any error of the thread is reported, not lost
+        owner.problems.append(f"The {owner.name} account's pipeline stopped: {error!r}")
+        owner.log(owner.problems[-1])
+        stopped.set()
+
+
 def stop_for(item: Item, outcome: Any) -> str | None:
     """Words that end the benchmark when a run shows the server or its host is older than this
     suite, so that no hour is spent on rows that cannot be measured; None otherwise."""
@@ -709,9 +739,9 @@ def table(report: dict[str, Any]) -> str:
         "",
         *_part_lines(report["parts"]["stored"]),
         "",
-        "The block's solves:",
+        "The block's solves on one thread (tetrahedra, then hexahedra):",
         "",
-        *_part_lines(report["solves"]),
+        *_part_lines(report["solves"] + [r for r in report["hexsteps"] if r["method"] == "hex"]),
         "",
         "PaStiX on one and two threads, with every slot busy (ADR-321 reading 8):",
         "",
@@ -750,6 +780,12 @@ def collect(owners: list[Owner], bench: str, date: str) -> dict[str, Any]:
     measured: dict[str, int] = {}
     for owner in owners:
         problems += owner.problems
+        # An item that was neither measured nor named under a problem (its pipeline stopped
+        # first) is named here, so a run that measured less than it was given ends red.
+        measured_keys = {item.key for item, _, _ in owner.solves}
+        for key in owner.items:
+            if key not in measured_keys and not any(p.startswith(f"{key}:") for p in problems):
+                problems.append(f"{key}: not run")
         try:
             for job in owner.api.json("GET", "/api/usage/jobs")["usage"]["jobs"]:
                 if job["type"] == "mesh" and job.get("mesh") and job["measuredSeconds"] is not None:
@@ -761,6 +797,8 @@ def collect(owners: list[Owner], bench: str, date: str) -> dict[str, Any]:
         for item, mesh, run in owner.solves:
             if item.model != "block":
                 finer_rows.append(part_row(bench, date, "finer", item.key, run, "example"))
+                if run.get("status") != "succeeded":
+                    problems.append(f"{item.key}: {run.get('status')}: {run.get('problem')}")
                 continue
             row = solve_row(bench, date, item, mesh, run)
             if row["status"] != "ok" or not row["jobSeconds"] or not row["peakMemoryBytes"]:
@@ -850,6 +888,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[benchmark] {bench}: reading the stored runs", flush=True)
     stored = stored_rows(reader, bench, date)
 
+    block_file = out / "block.step"
+    write_block(block_file)
     owners: list[Owner] = []
     for name in OWNERS:
         api = Client(args.api)
@@ -857,13 +897,18 @@ def main(argv: list[str] | None = None) -> int:
         project = api.json("POST", "/api/projects", {"name": f"Host benchmark {bench}"})
         work = out / name
         work.mkdir(exist_ok=True)
-        owners.append(Owner(name, api, bench, date, project["project"]["id"], work=work))
+        owners.append(
+            Owner(
+                name, api, bench, date, project["project"]["id"], work=work, block_file=block_file
+            )
+        )
     stopped = threading.Event()
     threads = []
     for index, owner in enumerate(owners):
         mine = [i for i in items if i.owner == index]
+        owner.items = [i.key for i in mine]
         thread = threading.Thread(
-            target=run_pipeline, args=(owner, mine, args.timeout, stopped), daemon=True
+            target=guarded_pipeline, args=(owner, mine, args.timeout, stopped), daemon=True
         )
         thread.start()
         threads.append(thread)

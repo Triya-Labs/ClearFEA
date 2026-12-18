@@ -1063,11 +1063,15 @@ def test_a_pastix_crash_without_a_fallback_is_a_solver_error(
 
 def thread_settings(solver: str | None, threads: int | None) -> dict[str, str]:
     """The thread settings the solver process is started with for this solver and count."""
-    env = solver_environment({}, solver=solver, threads=threads)
-    return {name: env[name] for name in ("CCX_NPROC_EQUATION_SOLVER", "OMP_NUM_THREADS")}
+    return solver_environment({}, solver=solver, threads=threads)
 
 
-TWO = {"CCX_NPROC_EQUATION_SOLVER": "2", "OMP_NUM_THREADS": "2"}
+TWO = {
+    "CCX_NPROC_EQUATION_SOLVER": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_WAIT_POLICY": "PASSIVE",
+}
 ONE = {"CCX_NPROC_EQUATION_SOLVER": "1", "OMP_NUM_THREADS": "1"}
 
 
