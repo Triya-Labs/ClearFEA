@@ -3,8 +3,8 @@
 // view shows (the quantity, its components and the shape, or a modal run's mode and shape), the
 // legend (colours, number of bands and the range panel), the animation, capture, the viewer's
 // cut plane, saved views and probes, the result tools (statistics, iso-surface, threshold), the
-// path plot (M21.5) and the run's export files. They change only what is drawn: the run's values
-// stay as solved.
+// path plot and the XY plot (M21.5) and the run's export files. They change only what is drawn:
+// the run's values stay as solved.
 //
 // An entry is a command of SPEC 13.3, under its name and in its group, and the entries stand in
 // 13.3's order (M19.2a, ADR-176). A list is an entry with its control as what it does. A command
@@ -57,7 +57,8 @@ import {
   type Quantity,
   runQuantities,
 } from "../viewer/resultFields";
-import { at, notYet, planned } from "./greyed";
+import { xyAxisOf } from "../viewer/xyPlot";
+import { at, planned } from "./greyed";
 import { Command, Parts } from "./parts";
 import type { ActionCommand, ControlCommand, RegistryEntry, ResultCommand, ResultContext } from "./types";
 import { RESULT_DOORS } from "./workbench";
@@ -479,7 +480,6 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
 ];
 
 const QUERY = at("results", "Results", "Query");
-const PLOTS = at("results", "Results", "Plots");
 
 /** The path plot (SPEC 11.3; M21.5, ADR-285), L2 in 13.3: the quantity shown along a path. */
 const PATH_PLOT: ResultCommand = {
@@ -492,6 +492,27 @@ const PATH_PLOT: ResultCommand = {
   icon: Route,
   group: "Plots",
   ...panel("path"),
+};
+
+/**
+ * The XY plot (SPEC 11.3; M21.5, ADR-319), L2 in 13.3: a value at a probe, a statistic over a face
+ * or a support's reaction against load case or mode number, several curves on one plot. A run
+ * with one result, neither load cases nor modes, has nothing to plot it against.
+ */
+const XY_PLOT: ResultCommand = {
+  kind: "action",
+  ...PLACE,
+  level: 2,
+  id: "results.xy",
+  name: "XY plot",
+  tooltip: "Plot a value at a probe, a statistic over a face or a reaction against load case or mode number, and save it as CSV",
+  icon: ChartSpline,
+  group: "Plots",
+  state: ({ panels, run }) => {
+    const axis = xyAxisOf(run);
+    return { pressed: panels.has("xy"), disabled: typeof axis === "string", tooltip: typeof axis === "string" ? axis : undefined };
+  },
+  run: ({ toggle }) => toggle("xy"),
 };
 
 /**
@@ -533,7 +554,7 @@ const AFTER: Readonly<Record<string, readonly RegistryEntry[]>> = {
     LINEARIZE,
     planned(QUERY, { id: "results.contact", name: "Contact results", icon: Combine, block: "first nonlinear slice" }),
     PATH_PLOT,
-    notYet(PLOTS, { id: "results.xy", name: "XY plot", icon: ChartSpline, level: 2, cut: 4 }),
+    XY_PLOT,
   ],
   "results.export.vtk": [
     RESULT_DOORS.share,

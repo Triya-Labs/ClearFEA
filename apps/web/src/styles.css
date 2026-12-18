@@ -4486,6 +4486,188 @@ details > summary {
   cursor: crosshair;
 }
 
+/* The XY plot (M21.5, ADR-319): the curves' colours, in a fixed order checked for colour-blind
+   readers against the panel in each theme (the light theme's paler four are below 3:1 there, so
+   every curve also has a marker shape of its own, a numbered legend and the table of values); the
+   form that adds a curve, the graph, the legend and the table. */
+:root {
+  --xy-1: #257de0;
+  --xy-2: #f47230;
+  --xy-3: #00b894;
+  --xy-4: #f2a600;
+  --xy-5: #ee7fac;
+  --xy-6: #008a17;
+  --xy-7: #6a4ce2;
+  --xy-8: #ec4647;
+}
+
+:root[data-theme="dark"] {
+  --xy-1: #338ced;
+  --xy-2: #e76624;
+  --xy-3: #00a888;
+  --xy-4: #d28e05;
+  --xy-5: #e24d8b;
+  --xy-6: #0aac23;
+  --xy-7: #9887ef;
+  --xy-8: #eb6263;
+}
+
+.xy-series-1 { --xy: var(--xy-1); }
+.xy-series-2 { --xy: var(--xy-2); }
+.xy-series-3 { --xy: var(--xy-3); }
+.xy-series-4 { --xy: var(--xy-4); }
+.xy-series-5 { --xy: var(--xy-5); }
+.xy-series-6 { --xy: var(--xy-6); }
+.xy-series-7 { --xy: var(--xy-7); }
+.xy-series-8 { --xy: var(--xy-8); }
+
+.viewer-xy {
+  max-width: 380px;
+  /* The graph is read against the panel, never against the contour behind it. */
+  background: var(--glass-solid);
+}
+
+.viewer-panels:has(.viewer-xy) {
+  max-height: calc(100% - 216px);
+}
+
+.xy-add {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.xy-add legend {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.xy-add select {
+  max-width: 250px;
+}
+
+.xy-graph {
+  margin: 0;
+}
+
+.xy-graph > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.xy-graph-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.xy-graph-zero {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.xy-graph-cross {
+  stroke: var(--muted);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+
+.xy-graph-line {
+  fill: none;
+  stroke: var(--xy);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.xy-graph-marker {
+  fill: var(--xy);
+  stroke: var(--glass-solid);
+  stroke-width: 1.5;
+}
+
+.xy-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.xy-swatch {
+  flex: none;
+  width: 22px;
+  height: 12px;
+  vertical-align: middle;
+}
+
+.xy-swatch line {
+  stroke: var(--xy);
+  stroke-width: 2;
+}
+
+.xy-swatch circle,
+.xy-swatch polygon {
+  fill: var(--xy);
+}
+
+.xy-legend {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xy-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.xy-legend li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.xy-table-scroll {
+  max-height: 180px;
+  overflow: auto;
+}
+
+.xy-table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.xy-table th,
+.xy-table td {
+  padding: 1px 8px 1px 0;
+  text-align: right;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.xy-table th:nth-child(2),
+.xy-table td:nth-child(2) {
+  text-align: left;
+}
+
+.xy-table thead th {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.xy-table thead .xy-swatch {
+  width: 16px;
+  margin-right: 2px;
+}
+
 /* Linearize (M21.1): a classification line's setup, its table of linearised stresses in the
    line's frame, the ratios to the limits entered, the warnings and the graph. The panel is wider
    than the path plot's, so that the table's eight columns, the equivalent stresses last, show

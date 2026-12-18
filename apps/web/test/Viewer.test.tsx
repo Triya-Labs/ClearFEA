@@ -1697,6 +1697,160 @@ describe("modal results (M6.2)", () => {
   });
 });
 
+describe("XY plot (M21.5)", () => {
+  /** Von Mises v * k MPa at vertex v of the two-face surface, and no displacement. */
+  const stressFields = (k: number) =>
+    encodeFields(7, [
+      { name: "displacement", kind: "length", components: 3, values: new Array(21).fill(0) },
+      { name: "vonMises", kind: "pressure", components: 1, values: Array.from({ length: 7 }, (_, v) => v * k * 1e6) },
+    ]);
+  const reaction = (force: [number, number, number]) => ({ nodes: 7, reactions: [{ supportId: "clamp", force }], software: { calculix: "2.21" } });
+  /** Two load cases and their combination of 1.35 and 1.5: E-18's reactions. */
+  const casesRun: RunView = {
+    ...succeeded,
+    spec: { ...succeeded.spec, supports: [{ id: "clamp", type: "fixed", name: "Fixed support 1", faces: [3] }] },
+    result: {
+      ...reaction([0, 0, 800]),
+      resultSets: [
+        { set: 1, kind: "loadCase", id: "weight", name: "Weight", result: reaction([0, 0, 800]) },
+        { set: 2, kind: "loadCase", id: "wind", name: "Wind", result: reaction([2000, 0, 0]) },
+        { set: 3, kind: "combination", id: "ultimate", name: "Ultimate", result: reaction([3000, 0, 1080]) },
+      ],
+    },
+  };
+  const SET_UNITS = { ...UNITS, force: "N", moment: "N·m", frequency: "Hz" };
+
+  function XyHarness({ run, set, quantity }: { run: RunView; set?: number; quantity: Quantity }) {
+    const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
+    const [open, setOpen] = useState<ReadonlySet<ResultPanel>>(new Set(["xy"]));
+    return (
+      <Viewer
+        geometry={geometry()}
+        result={{ run, quantity, deformation: "undeformed", units: SET_UNITS, mode: 1, animate: false, ...(set === undefined ? {} : { set }) }}
+        selection={selection}
+        onSelectionChange={setSelection}
+        resultPanels={open}
+        onResultPanelsChange={setOpen}
+        onSignedOut={() => {}}
+      />
+    );
+  }
+
+  /** The values table's rows, cell by cell. */
+  const table = (panel: HTMLElement) =>
+    [...within(panel).getByRole("table", { name: "Values of the curves" }).querySelectorAll("tbody tr")].map((row) =>
+      [...row.querySelectorAll("th, td")].map((cell) => cell.textContent),
+    );
+
+  it("plots a probe's value and a reaction at each result set, each the set's own, and saves them as CSV", async () => {
+    const fetchMock = serve({
+      ...results,
+      "/api/runs/r1/fields": { status: 200, bytes: stressFields(15) },
+      "/api/runs/r1/fields?set=2": { status: 200, bytes: stressFields(1) },
+      "/api/runs/r1/fields?set=3": { status: 200, bytes: stressFields(20) },
+    });
+    const saved: Blob[] = [];
+    const keep = (blob: Blob) => {
+      saved.push(blob);
+      return "blob:xy";
+    };
+    vi.stubGlobal("URL", { ...URL, createObjectURL: keep, revokeObjectURL: () => {} });
+    const { rerender } = render(<XyHarness run={casesRun} quantity="vonMises" />);
+    const panel = await screen.findByLabelText("XY plot");
+    expect(panel.textContent).toContain("Against load case and combination: 3 result sets");
+    expect(panel.textContent).toContain("No curve yet.");
+    const view = scene.instances[0];
+    // A probe at vertex 4: 60 MPa in the first load case shown.
+    act(() => view?.events.onProbe?.(4));
+    expect(screen.getByLabelText("Probes").textContent).toContain("1: 60 MPa");
+    const of = within(panel).getByLabelText("Curve of") as HTMLSelectElement;
+    expect(of.value).toBe("probe:4");
+    expect(panel.textContent).toContain("Of the quantity shown: Von Mises stress (MPa).");
+    fireEvent.click(within(panel).getByRole("button", { name: "Add curve" }));
+    // The other two sets are read from their own files; the first is the set shown.
+    await vi.waitFor(() => expect(table(panel)).toEqual([["1", "Weight", "60"], ["2", "Wind", "4"], ["3", "Ultimate", "80"]]));
+    const asked = fetchMock.mock.calls.map(([path]) => String(path)).filter((path) => path.includes("/fields"));
+    expect(asked).toEqual(["/api/runs/r1/fields", "/api/runs/r1/fields?set=2", "/api/runs/r1/fields?set=3"]);
+    expect(within(panel).getByRole("list", { name: "Curves" }).textContent).toMatch(/1\. Von Mises stress at \([^)]*\) mm, MPa/);
+    expect(within(panel).getByRole("img").getAttribute("aria-label")).toBe(
+      "Graph of one curve against result set: 3 points, values from 4 to 80 MPa.",
+    );
+    // A reaction's values are forces, which a plot of stresses cannot take.
+    fireEvent.change(of, { target: { value: "support:clamp" } });
+    expect(panel.textContent).toContain("The force along the global axes");
+    expect((within(panel).getByRole("button", { name: "Add curve" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(panel.textContent).toContain("this plot shows stresses, and this curve forces");
+    fireEvent.click(within(panel).getByRole("button", { name: "Clear" }));
+    fireEvent.change(within(panel).getByLabelText("Part of the reaction"), { target: { value: "fx" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Add curve" }));
+    fireEvent.change(within(panel).getByLabelText("Part of the reaction"), { target: { value: "fz" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Add curve" }));
+    // The combination's reactions are its own, the factored sums: 3,000 N along x, 1,080 N along z.
+    expect(table(panel)).toEqual([
+      ["1", "Weight", "0", "800"],
+      ["2", "Wind", "2000", "0"],
+      ["3", "Ultimate", "3000", "1080"],
+    ]);
+    fireEvent.click(within(panel).getByRole("button", { name: "Save CSV" }));
+    expect((await saved[0]?.text())?.split("\r\n")).toEqual([
+      'set,kind,name,"Fixed support 1, reaction force x (N)","Fixed support 1, reaction force z (N)"',
+      "1,load case,Weight,0,800",
+      "2,load case,Wind,2000,0",
+      "3,combination,Ultimate,3000,1080",
+      "",
+    ]);
+    fireEvent.click(within(panel).getByRole("button", { name: "Remove curve 1" }));
+    expect(table(panel)).toEqual([["1", "Weight", "800"], ["2", "Wind", "0"], ["3", "Ultimate", "1080"]]);
+    // Showing another set keeps the curves; the probe then shows that set's value, the curve's there.
+    rerender(<XyHarness run={casesRun} set={2} quantity="vonMises" />);
+    await vi.waitFor(() => expect(screen.getByLabelText("Probes").textContent).toContain("1: 4 MPa"));
+    expect(table(screen.getByLabelText("XY plot"))).toEqual([["1", "Weight", "800"], ["2", "Wind", "0"], ["3", "Ultimate", "1080"]]);
+    fireEvent.click(screen.getByRole("button", { name: "Close the XY plot" }));
+    expect(screen.queryByLabelText("XY plot")).toBeNull();
+  });
+
+  it("plots a face's statistic at each result set, as the Statistics panel gives it for each", async () => {
+    serve({
+      ...results,
+      "/api/runs/r1/fields": { status: 200, bytes: stressFields(15) },
+      "/api/runs/r1/fields?set=2": { status: 200, bytes: stressFields(1) },
+      "/api/runs/r1/fields?set=3": { status: 200, bytes: stressFields(20) },
+    });
+    render(<XyHarness run={casesRun} quantity="vonMises" />);
+    const panel = await screen.findByLabelText("XY plot");
+    fireEvent.change(within(panel).getByLabelText("Curve of"), { target: { value: "face:7" } });
+    fireEvent.change(within(panel).getByLabelText("Statistic"), { target: { value: "max" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Add curve" }));
+    // Face 7's largest von Mises stress is at vertex 6: 90, 6 and 120 MPa.
+    await vi.waitFor(() => expect(table(panel)).toEqual([["1", "Weight", "90"], ["2", "Wind", "6"], ["3", "Ultimate", "120"]]));
+    expect(within(panel).getByRole("list", { name: "Curves" }).textContent).toContain("Von Mises stress, largest on face 7, MPa");
+  });
+
+  it("plots a modal run's mode shapes at a probe against mode number, from the run's one file", async () => {
+    const shapes = encodeFields(7, [
+      { name: "mode1", kind: "ratio", components: 3, values: Array.from({ length: 21 }, (_, i) => (i % 3 === 2 ? Math.floor(i / 3) / 6 : 0)) },
+      { name: "mode2", kind: "ratio", components: 3, values: Array.from({ length: 21 }, (_, i) => (i % 3 === 1 ? (Math.floor(i / 3) - 6) / 6 : 0)) },
+    ]);
+    const fetchMock = serve({ ...results, "/api/runs/r1/fields": { status: 200, bytes: shapes } });
+    const modalRun: RunView = {
+      ...succeeded,
+      spec: { ...succeeded.spec, analysis: "modal", modes: 2 },
+      result: { nodes: 7, frequencies: [10, 20], software: { calculix: "2.21" } },
+    };
+    render(<XyHarness run={modalRun} quantity="modeShape" />);
+    const panel = await screen.findByLabelText("XY plot");
+    expect(panel.textContent).toContain("Against mode number: 2 modes");
+    // A modal run has no reactions to offer.
+    expect(within(panel).queryByRole("group", { name: "Reactions" })).toBeNull();
+    act(() => scene.instances[0]?.events.onProbe?.(0));
+    fireEvent.click(within(panel).getByRole("button", { name: "Add curve" }));
+    // Vertex 0 stays still in mode 1 and moves the most in mode 2.
+    expect(table(panel)).toEqual([["1", "10", "0"], ["2", "20", "1"]]);
+    expect(panel.textContent).toContain("A mode shape is scaled to a largest displacement of 1");
+    expect(fetchMock.mock.calls.map(([path]) => String(path)).filter((path) => path.includes("/fields"))).toEqual(["/api/runs/r1/fields"]);
+  });
+});
+
 describe("selection filter (M19.11a)", () => {
   // Two bodies, a face each, and the edges of a corner and a full circle: vertices 1 to 4 are
   // where those edges end, the circle's one where its polyline starts.
