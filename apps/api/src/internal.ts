@@ -140,7 +140,8 @@ internal.post("/jobs/claim", async (c) => {
   if ("error" in body) return c.json({ error: body.error }, 400);
   const { workerId } = body.value;
   const { ext } = seamOf(c);
-  // A compute manager claims as `<host>-solve` and `<host>-light`; any other worker is its own host.
+  // Each slot of a compute manager claims as `<host>-<class>-<n>` (M23.1b; `<host>-solve` and
+  // `<host>-light` before it); any other worker is its own host.
   const host = await hostOfWorker(c.env.DB, workerId);
   if (!(await hostMay(ext, c.env, host, c.req.header("Authorization")))) return c.json({ error: HOST_REFUSED }, 403);
   // A machine the launcher started is alive while it asks (M10.7, ADR-100).

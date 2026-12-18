@@ -12,7 +12,14 @@ from pathlib import Path
 import pytest
 
 from clearfea_worker.config import ConfigError
-from clearfea_worker.manager.config import DEFAULT_LIGHT, DEFAULT_SOLVE, load_manager_settings
+from clearfea_worker.manager.config import (
+    LANE_PREFIXES,
+    SLOT_TABLE,
+    SLOT_TABLE_EXAMPLE,
+    load_manager_settings,
+    parse_slot_table,
+    table_problem,
+)
 
 VPS = Path(__file__).resolve().parents[2] / "infra" / "vps"
 #: Read by update-image.sh only, not by the manager.
@@ -32,10 +39,10 @@ def _template() -> dict[str, str]:
 
 
 def test_template_names_only_settings_the_manager_or_updater_reads() -> None:
-    # The lanes' settings are named from the lane: CLEARFEA_SOLVE_CPUSET and so on.
+    # Table 1's settings are named from the lanes: CLEARFEA_SOLVE_CPUSET and so on.
     lanes = {
-        f"CLEARFEA_{lane.name.upper()}_{part}"
-        for lane in (DEFAULT_SOLVE, DEFAULT_LIGHT)
+        f"{prefix}_{part}"
+        for prefix in LANE_PREFIXES.values()
         for part in ("CPUS", "CPUSET", "MEMORY")
     }
     known = set(re.findall(r"CLEARFEA_[A-Z0-9_]+", _manager_sources())) | lanes | UPDATER_ONLY
@@ -60,11 +67,32 @@ def test_template_with_its_secrets_filled_in_gives_the_vps_lanes() -> None:
     assert settings.worker.api_url == "https://fea.example.com"
     assert settings.image == "clearfea-worker:current"
     assert settings.network == "bridge"
-    lanes = {lane.name: lane for lane in settings.lanes}
-    assert (lanes["solve"].cpuset, lanes["solve"].memory_bytes) == ("0-5", 17 * 1024**3)
-    assert (lanes["light"].cpuset, lanes["light"].memory_bytes) == ("6", 4 * 1024**3)
+    # Table 1 of SPEC 10.4, read from the lanes' settings a host has had since M12.5.
+    assert not settings.table_given
+    slots = {slot.name: slot for slot in settings.slots}
+    assert set(slots) == {"standard-1", "light-1"}
+    standard, light = slots["standard-1"], slots["light-1"]
+    assert (standard.cpuset, standard.cpus, standard.memory_bytes) == ("0-5", 6.0, 17 * 1024**3)
+    assert (light.cpuset, light.cpus, light.memory_bytes) == ("6", 1.0, 4 * 1024**3)
+    # It fits the VPS of 8 vCPU and 24 GB it was chosen for.
+    assert table_problem(settings.table, 8, 24 * 1000**3) is None
     assert settings.scratch_path == "/var/lib/docker"
     assert settings.scratch_min_free_bytes == 20 * 1024**3
+
+
+def test_template_gives_table_2_as_its_example_of_another_table() -> None:
+    lines = (VPS / "manager.env.example").read_text().splitlines()
+    [example] = [line for line in lines if line.startswith(f"# {SLOT_TABLE}=")]
+    raw = example.removeprefix(f"# {SLOT_TABLE}=")
+    assert raw == SLOT_TABLE_EXAMPLE
+    table = parse_slot_table(raw)
+    assert [(row.slot_class, row.count, row.cpus, row.memory_bytes) for row in table] == [
+        ("standard", 1, 2.0, 18 * 1024**3),
+        ("quick", 2, 1.0, 8 * 1024**3),
+        ("light", 2, 1.0, 4 * 1024**3),
+    ]
+    # SPEC 10.4's host for it: 6 dedicated cores and 64 GB.
+    assert table_problem(table, 6, 64 * 1000**3) is None
 
 
 def test_template_leaves_the_secrets_to_bootstrap() -> None:
