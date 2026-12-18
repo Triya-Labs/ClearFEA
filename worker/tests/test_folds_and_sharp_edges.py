@@ -300,6 +300,10 @@ def _written(draw: Any, path: Path) -> Path:
 
     module.initialize()
     module.option.setNumber("General.Terminal", 0)
+    # OpenCASCADE keeps the unit of an earlier import in the same process; without this a
+    # model written after an import in metres is declared in metres with millimetre
+    # coordinates (as `step_models._write`).
+    module.option.setString("Geometry.OCCTargetUnit", "MM")
     try:
         draw(module)
         module.write(str(path))
