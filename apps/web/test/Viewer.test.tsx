@@ -9,6 +9,7 @@ import {
   type Deformation,
   hiddenFacesOf,
   type ResultPanel,
+  seeThroughFacesOf,
   toggleFace,
   Viewer,
   type ViewerCapture,
@@ -56,6 +57,8 @@ type Recorded = {
   cuts: (Cut | null)[];
   /** Each setHiddenFaces call (M3.6). */
   hiddenFaces: number[][];
+  /** Each setSeeThroughFaces call (M22.8). */
+  seeThroughFaces: number[][];
   /** Each setCamera call (M3.6). */
   cameras: CameraView[];
   /** Each fitView call, each resetView call's direction and each setDisplayStyle call (M19.11d). */
@@ -87,7 +90,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], classificationLines: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], seeThroughFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], classificationLines: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -162,6 +165,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     setSwing(swing: Float32Array | null, options?: SwingOptions) {
       this.record.swings.push(swing);
       this.record.swingOptions.push(options);
+    }
+    setSeeThroughFaces(tags: ReadonlySet<number>) {
+      this.record.seeThroughFaces.push([...tags].sort((a, b) => a - b));
     }
     setHiddenFaces(tags: ReadonlySet<number>) {
       this.record.hiddenFaces.push([...tags].sort((a, b) => a - b));
@@ -1404,6 +1410,90 @@ describe("hiding bodies (M3.6)", () => {
         { vertex: 0, kind: "min", text: "Min 0 MPa" },
       ]),
     );
+  });
+});
+
+describe("a body's own see-through (M22.8)", () => {
+  const start = async () => {
+    serve({ ...shown, "/api/geometries/g1/topology": { status: 200, json: twoBodies } });
+    render(<Harness view={geometry({ bodyCount: 2 })} />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    if (view === undefined) throw new Error("No scene.");
+    fireEvent.click(screen.getByRole("button", { name: "Bodies" }));
+    const list = screen.getByRole("region", { name: "Bodies" });
+    const clear = (tag: number) => within(list).getByRole("button", { name: `Draw Body ${tag} see-through` });
+    return { view, list, clear };
+  };
+
+  it("draws a body see-through from its row of the Bodies list, the others solid, and solid again", async () => {
+    const { view, clear } = await start();
+    expect(view.seeThroughFaces.at(-1)).toEqual([]);
+    expect(clear(2).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(clear(2));
+    await vi.waitFor(() => expect(view.seeThroughFaces.at(-1)).toEqual([7]));
+    expect(clear(2).getAttribute("aria-pressed")).toBe("true");
+    expect(clear(1).getAttribute("aria-pressed")).toBe("false");
+    expect(clear(2).title).toBe("Draw Body 2 solid again");
+    // Nothing is hidden: the body is drawn, see-through.
+    expect(view.hiddenFaces.at(-1)).toEqual([]);
+    expect(screen.getByRole("button", { name: "Bodies" })).toBeTruthy();
+    fireEvent.click(clear(2));
+    await vi.waitFor(() => expect(view.seeThroughFaces.at(-1)).toEqual([]));
+    expect(clear(2).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("still picks the see-through body's faces, in the selection's colours", async () => {
+    const { view, clear } = await start();
+    fireEvent.click(clear(2));
+    await vi.waitFor(() => expect(view.seeThroughFaces.at(-1)).toEqual([7]));
+    act(() => view.events.onPick(7));
+    await vi.waitFor(() => expect(view.selections.at(-1)).toEqual([7]));
+    expect(view.seeThroughFaces.at(-1)).toEqual([7]);
+  });
+
+  it("keeps the see-through body while F6 moves the rest through the render modes", async () => {
+    const { view, clear } = await start();
+    fireEvent.click(clear(2));
+    await vi.waitFor(() => expect(view.seeThroughFaces.at(-1)).toEqual([7]));
+    const calls = view.seeThroughFaces.length;
+    for (const style of ["shaded", "transparent", "hiddenLines", "shadedEdges"]) {
+      fireEvent.keyDown(window, { key: "F6", code: "F6" });
+      expect(view.styles.at(-1)).toBe(style);
+    }
+    // The render mode is the whole model's; the see-through faces were never asked again.
+    expect(view.seeThroughFaces).toHaveLength(calls);
+    expect(view.seeThroughFaces.at(-1)).toEqual([7]);
+  });
+
+  it("hides a see-through body as any other, and draws it see-through again when it is shown", async () => {
+    const { view, clear } = await start();
+    fireEvent.click(clear(2));
+    await vi.waitFor(() => expect(view.seeThroughFaces.at(-1)).toEqual([7]));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Body 2" }));
+    await vi.waitFor(() => expect(view.hiddenFaces.at(-1)).toEqual([7]));
+    expect(view.seeThroughFaces.at(-1)).toEqual([]);
+    expect(clear(2).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Body 2" }));
+    await vi.waitFor(() => expect(view.hiddenFaces.at(-1)).toEqual([]));
+    expect(view.seeThroughFaces.at(-1)).toEqual([7]);
+  });
+
+  it("draws a face two bodies share see-through only while every body shown that it bounds is", () => {
+    const faces = new Map([
+      [1, { ...twoBodies.faces[0], tag: 1, bodies: [1] }],
+      [2, { ...twoBodies.faces[0], tag: 2, bodies: [1, 2] }],
+      [3, { ...twoBodies.faces[0], tag: 3, bodies: [2] }],
+    ] as const);
+    const of = (clear: number[], hidden: number[] = []) => [...seeThroughFacesOf(faces as never, new Set(clear), new Set(hidden))];
+    expect(of([])).toEqual([]);
+    // The face body 2 shares with the solid body 1 stays solid.
+    expect(of([2])).toEqual([3]);
+    expect(of([1, 2])).toEqual([1, 2, 3]);
+    // With body 1 hidden, the face it shares is body 2's alone to draw.
+    expect(of([2], [1])).toEqual([2, 3]);
+    // A hidden see-through body makes no face see-through.
+    expect(of([2], [2])).toEqual([]);
   });
 });
 

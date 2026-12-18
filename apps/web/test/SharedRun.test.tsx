@@ -39,6 +39,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     setCut() {}
     setSwing() {}
     setHiddenFaces() {}
+    setSeeThroughFaces() {}
     cameraView() {
       return { position: [1, 1, 1], target: [0, 0, 0] };
     }
