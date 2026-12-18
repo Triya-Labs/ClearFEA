@@ -150,6 +150,18 @@ BEFORE_SURFACE = "beforeSurface"
 #: The mark of a body refused by its count as a wall thinner than its triangles (`thin_count`).
 THIN_WALL = "thinWall"
 
+#: How many tetrahedra a body can lose for each triangle of its faces whose proximity size a try
+#: leaves out, times the growth's step over one (`again`, M20.58, ADR-318). A size left out takes
+#: away its faces' triangles and the elements of the volume it reached: a Threshold field grows
+#: the size by the growth's step over one per unit of distance, so the elements under a unit of
+#: face, from the gap's size out to the largest, come to about 1.8 over that step per triangle,
+#: 3.7 at the Mechanical preset's growth of 1.5. Measured at that growth on NIST's CTC 02, whose
+#: try without its nine narrowest gaps took 30,948 triangles and 410,914 tetrahedra away, 13.3
+#: each, and on CTC 04, 89 triangles and 1,571 tetrahedra, 17.7 each, within the count's own
+#: scatter from one mesh to the next. 20 over a growth step of 0.5 is 40 each: three times the
+#: most measured.
+TETRAHEDRA_PER_TRIANGLE_LEFT_OUT = 20.0
+
 #: ClearFEA's count by one size of each body from the last surface mesh `counted` read (ADR-270),
 #: by body.
 OURS: dict[int, int] = {}
@@ -740,6 +752,7 @@ def before_surface(
     body_rows: Callable[[dict[int, int], float, float, int], list[dict[str, Any]]],
     body_message: Callable[[list[dict[str, Any]]], str],
     log: Callable[[str], None] | None = None,
+    tried: Callable[[dict[int, int], float], dict[int, int]] | None = None,
 ) -> Callable[..., Any]:
     """The engine's ``build_fields``, then each body's triangles foretold from the sizes proximity
     capture gives its faces (`foretold`; ``sizes_of`` is the engine's ``proximity_sizes``,
@@ -751,7 +764,12 @@ def before_surface(
     fewer elements than its triangles, so it would refuse it once its surface mesh were made,
     which on a thin wall's two large faces took minutes. M20.25's retries follow as for the
     engine's refusal. A job of hexahedra, a job without proximity capture, and the bodies of
-    inflation layers once they are made (``volume_map``) are left as they are."""
+    inflation layers once they are made (``volume_map``) are left as they are.
+
+    ``tried`` is handed the triangles foretold and the growth, and gives the bodies this try would
+    mesh over the limit again with their fewest tetrahedra (`again`, M20.58): they are refused here
+    in the same way, with that count, before a surface mesh that would only make the try before's
+    mesh again."""
 
     def build_fields(*args: Any, **kwargs: Any) -> Any:
         notes = build(*args, **kwargs)
@@ -787,6 +805,18 @@ def before_surface(
                 f"sizes give the faces: largest {counts[body]:,} (body {body})"
             )
         over = {b: n for b, n in counts.items() if n > BEFORE_SURFACE_MARGIN * cap}
+        if tried is not None:
+            meshed = tried(counts, float(gs.growth_rate))
+            if log is not None and meshed:
+                log(
+                    "ClearFEA's count before the surface mesh: "
+                    + "; ".join(
+                        f"body {b} would be meshed over the limit again without its narrow gaps, "
+                        f"with at least {n:,} tetrahedra"
+                        for b, n in sorted(meshed.items())
+                    )
+                )
+            over = {**meshed, **over}
         if over:
             rows = body_rows(over, hmax, min(hmin, min(target.values())), gs.element_order)
             for row in rows:
@@ -797,6 +827,37 @@ def before_surface(
         return notes
 
     return build_fields
+
+
+def again(
+    real: dict[int, int],
+    before: dict[int, int],
+    now: dict[int, int],
+    bodies: set[int],
+    growth: float,
+    cap: int,
+) -> dict[int, int]:
+    """The bodies of ``bodies`` that a try leaving out their gaps narrower than the minimum would
+    mesh over ``cap`` again (M20.58, ADR-318), each with the fewest tetrahedra it could then have:
+    its real count in the try before (``real``, the engine's count of its volume mesh, which it
+    refused), less `TETRAHEDRA_PER_TRIANGLE_LEFT_OUT` over the growth's step for each triangle the
+    try takes from its faces (``before`` and ``now``: `foretold`'s triangles of the faces that
+    proximity capture sizes, in that try and in this one). A body is named only where that fewest
+    is still more than `LEAST_MARGIN` times ``cap``: the margin of every other count made before a
+    volume mesh, which also covers the count's scatter from one mesh to the next. On NIST's CTC 04
+    such a try took 89 triangles from a body meshed with 1,686,083 tetrahedra against a limit of
+    1,000,000, and meshed it with 1,684,512 again after two and a half minutes."""
+    step = max(growth, 1.05) - 1.0
+    per_triangle = TETRAHEDRA_PER_TRIANGLE_LEFT_OUT / step
+    out: dict[int, int] = {}
+    for body in sorted(bodies):
+        if body not in real or body not in before:
+            continue
+        taken = max(0, before[body] - now.get(body, 0))
+        fewest = int(real[body] - per_triangle * taken)
+        if fewest > LEAST_MARGIN * cap:
+            out[body] = fewest
+    return out
 
 
 def faces_and_bodies(faces: list[int]) -> tuple[dict[int, float], dict[int, list[int]]]:
