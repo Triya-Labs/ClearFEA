@@ -11,9 +11,13 @@ import {
   startProviderSignIn,
 } from "../api/session";
 import { Logo } from "../layout/AppHeader";
+import { type Access, accessLine, providerButton } from "./access";
 
-/** What the screen offers: still asking, the local password form, or a button per provider. */
-type Offer = { kind: "checking" } | { kind: "password" } | { kind: "providers"; providers: SignInProvider[] };
+/**
+ * What the screen offers: still asking, the local password form, or a button per provider, worded
+ * by who may get an account on this server (SPEC 17.15 `access`, M22.1a).
+ */
+type Offer = { kind: "checking" } | { kind: "password" } | { kind: "providers"; providers: SignInProvider[]; access: Access };
 
 /** The provider buttons in the order the screen shows them. */
 const BUTTON_ORDER: SignInProvider[] = ["google", "github"];
@@ -41,8 +45,9 @@ function names(providers: SignInProvider[]): string {
 
 /**
  * The sign-in screen. On a live site (M10.3, ADR-097) it is a button for each provider the
- * server's capabilities list (SPEC 17.15 `signIn.providers`: Google, GitHub or both, M19.8), for
- * invited addresses; locally it is the form for the seeded test users (ADR-022).
+ * server's capabilities list (SPEC 17.15 `signIn.providers`: Google, GitHub or both, M19.8), with
+ * a line and buttons worded by the server's `access` (M22.1a, ADR-323 reading 1); locally it is
+ * the form for the seeded test users (ADR-022).
  */
 export function SignIn({
   onSignedIn,
@@ -75,7 +80,12 @@ export function SignIn({
       }
       const listed = result.value.signIn.providers;
       if (listed.includes("local")) setOffer({ kind: "password" });
-      else setOffer({ kind: "providers", providers: BUTTON_ORDER.filter((provider) => listed.includes(provider)) });
+      else
+        setOffer({
+          kind: "providers",
+          providers: BUTTON_ORDER.filter((provider) => listed.includes(provider)),
+          access: result.value.access,
+        });
     });
     return () => {
       current = false;
@@ -123,8 +133,7 @@ export function SignIn({
   );
 
   if (offer.kind === "providers") {
-    const { providers } = offer;
-    const googleOnly = providers.length === 1 && providers[0] === "google";
+    const { providers, access } = offer;
     return (
       <main className="signin" aria-label="Sign in">
         <div className="signin-form">
@@ -135,11 +144,7 @@ export function SignIn({
               runs it.
             </p>
           ) : (
-            <p className="signin-beta">
-              {googleOnly
-                ? "ClearFEA is in a closed beta. Sign in with the Google account you were invited with."
-                : `ClearFEA is in a closed beta. Sign in with the ${names(providers)} account whose email address you were invited with.`}
-            </p>
+            <p className="signin-beta">{accessLine(access, names(providers))}</p>
           )}
           {shownProblem}
           {providers.map((provider) => (
@@ -151,7 +156,7 @@ export function SignIn({
               disabled={opening !== null}
             >
               {provider === "google" ? <GoogleMark /> : <GitHubMark />}
-              {opening === provider ? `Opening ${SIGN_IN_PROVIDERS[provider].name}…` : `Sign in with ${SIGN_IN_PROVIDERS[provider].name}`}
+              {opening === provider ? `Opening ${SIGN_IN_PROVIDERS[provider].name}…` : providerButton(access, SIGN_IN_PROVIDERS[provider].name)}
             </button>
           ))}
           {providers.length > 0 && (

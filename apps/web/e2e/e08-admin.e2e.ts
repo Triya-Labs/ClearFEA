@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E-08 (docs/VERIFICATION.md): sign-in and the admin page of the live closed beta (M10.3,
-// ADR-097). The stack signs in locally; the live site's sign-in screen is shown by answering
+// E-08 (docs/VERIFICATION.md): sign-in and the admin page of a live site (M10.3, ADR-097). The
+// stack signs in locally; the live site's sign-in screen is shown by answering
 // /api/capabilities as a site with Google and GitHub configured does (M19.8), and its refusal by
 // the address the provider's callback returns to. Alice, the admin here, invites an address on Users, sees it listed and removes it,
 // and on Settings (M13.3) switches the large machine size on and off (M10.6) and sets the monthly
@@ -65,16 +65,17 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in with GitHub" })).toBeVisible();
     await expect(page.getByLabel("Password")).toHaveCount(0);
-    await expect(page.getByText("ClearFEA is in a closed beta.")).toBeVisible();
+    // The open default's access, the allowlist, words the screen (M22.1a, ADR-323 reading 1).
+    await expect(page.getByText("Sign in with the Google or GitHub account whose address this server's operator added.")).toBeVisible();
     await page.screenshot({ path: `${OUT}/e08-google-sign-in.png` });
   });
 
-  await test.step("an address that is not invited is told so, and the code leaves the address bar", async () => {
+  await test.step("an address that is not on the server's list is told so, and the code leaves the address bar", async () => {
     await page.goto("/app?error=NOT_INVITED&error_description=x");
-    await expect(page.getByRole("alert")).toContainText("This Google account is not invited to the ClearFEA closed beta");
+    await expect(page.getByRole("alert")).toContainText("This Google account's address is not on this server's list of people who may sign in");
     await expect(page).toHaveURL(/\/app$/);
     await page.goto("/app?via=github&error=NOT_INVITED&error_description=x");
-    await expect(page.getByRole("alert")).toContainText("This GitHub account is not invited to the ClearFEA closed beta");
+    await expect(page.getByRole("alert")).toContainText("This GitHub account's address is not on this server's list of people who may sign in");
     await expect(page).toHaveURL(/\/app$/);
     await page.screenshot({ path: `${OUT}/e08-not-invited.png` });
     await page.unroute("/api/capabilities");

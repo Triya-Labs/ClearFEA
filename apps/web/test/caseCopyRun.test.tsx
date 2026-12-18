@@ -287,7 +287,7 @@ function routes(runs: RunView[], signedIn = true): Record<string, Reply> {
       status: 200,
       json: {
         signIn: { providers: ["local"], challenge: null },
-        access: "open",
+        access: "allowlist",
         quota: false,
         load: false,
         visitorExamples: true,
