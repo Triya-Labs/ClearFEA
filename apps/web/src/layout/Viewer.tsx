@@ -29,8 +29,10 @@
 // of SPEC 3.3; M20.10d) and Select other, which lists what lies under the pointer front to back,
 // so a face behind another can be picked.
 // Expand selection (M19.11c, ADR-201), on the selection bar and the right click's menu in
-// Advanced mode, adds to the faces selected the tangent faces, within an angle limit, the faces
-// of the same area, or (M20.10d) the faces of the same fillet radius.
+// Advanced mode, adds to the faces selected, under SPEC 3.3's names (M22.9, ADR-335), the faces
+// that meet them within an angle limit, one step (Extend to adjacent) or until none is left
+// (Extend to limits), the fillets joined to them and to each other (Flood blends), the faces of
+// the same area, or (M20.10d) the faces of the same fillet radius.
 // The viewer's own keys (M19.11d, ADR-202; commands/view.ts): `a`, F7 or a double click on the
 // background fit the model, the number pad's keys give the view cube's views, `h` hides what is
 // selected, F9, Ctrl+F9 and Shift+F9 hide, isolate and show bodies, F8 and Shift+F8 hide and show
@@ -76,6 +78,7 @@ import {
   Check,
   Crosshair,
   CircleDot,
+  Droplets,
   Equal,
   Expand,
   Eye,
@@ -89,6 +92,7 @@ import {
   Scissors,
   Spline,
   SquareDashedMousePointer,
+  StepForward,
   X,
 } from "lucide-react";
 import {
@@ -131,9 +135,11 @@ import { type Measurement, measureOf } from "../viewer/measure";
 import { MassPanel, MeasurePanel } from "./InspectPanels";
 import { changed, inverted } from "../viewer/boxSelect";
 import {
-  type Bends,
-  bendsOf,
   DEFAULT_TANGENT_LIMIT,
+  extendToAdjacent,
+  floodBlends,
+  type Joints,
+  jointsOf,
   SAME_AREA_TOLERANCE,
   SAME_RADIUS_TOLERANCE,
   sameArea,
@@ -1767,20 +1773,48 @@ function SelectionInformation({
   );
 }
 
+/** What the panel says when a way to expand found nothing to add. */
+const NOTHING_ADDED: Record<ExpandHow, string> = {
+  adjacent: "No face to add: no face shown meets the selection within the angle limit.",
+  limits: "No face to add: no face shown meets the selection within the angle limit.",
+  blends: "No fillet to add: no fillet shown is joined to the selection.",
+  area: "No face to add: no other face shown has the area of a face selected.",
+  radius: "No face to add: no other face shown has the radius of a face selected.",
+};
+
 /** What the last expand did, said under the panel's buttons; null before the first. */
 type ExpandOutcome = { kind: "added"; count: number; how: ExpandHow } | { kind: "problem"; problem: string };
 
 /** The panels the viewer opens over the model, one at a time. */
 type ViewerPanel = "bodies" | "views" | "style" | "information" | "expand" | "measure" | "mass";
 
-/** The two ways to expand a face selection (SPEC 3.3; M19.11c, ADR-201). */
-export type ExpandHow = "tangent" | "area" | "radius";
+/**
+ * The ways to expand a face selection (SPEC 3.3; M19.11c, ADR-201; M22.9, ADR-335): Extend to
+ * adjacent, Extend to limits (the tangent chain), Flood blends, same area, same fillet radius.
+ */
+export type ExpandHow = "adjacent" | "limits" | "blends" | "area" | "radius";
+
+/** What each way that follows the angle limit is called, on the panel and the right click's menu. */
+const EXTEND_NAMES = { adjacent: "Extend to adjacent", limits: "Extend to limits", blends: "Flood blends" } as const;
+
+/** What each of them adds, as the panel's and the menu's tooltips say it. */
+const EXTEND_TITLES = {
+  adjacent: "Add the faces that meet the selection along an edge, bending by no more than the angle limit: one step at a time",
+  limits:
+    "Add the faces that meet the selection smoothly, bending by no more than the angle limit, and those that meet them in turn, until none is left",
+  blends:
+    "Add the fillets joined to the selection, and the fillets joined to them: faces with a radius that meet the faces on both sides within the angle limit, not a hole's or a shaft's wall",
+} as const;
+
+/** Each one's icon. */
+const EXTEND_ICONS = { adjacent: StepForward, limits: Spline, blends: Droplets } as const;
 
 /**
- * Expand selection (SPEC 3.3, L2; M19.11c, ADR-201): add to the faces selected the faces they
- * meet smoothly, bending by no more than the angle limit, and those that meet them in turn; or
- * every face shown of the same area as a face selected; or (M20.10d) every face shown of the same
- * fillet radius as a face selected.
+ * Expand selection (SPEC 3.3, L2; M19.11c, ADR-201; M22.9, ADR-335): add to the faces selected the
+ * faces they meet smoothly, bending by no more than the angle limit, once (Extend to adjacent) or
+ * with those that meet them in turn until none is left (Extend to limits); or the fillets joined
+ * to them and to each other (Flood blends); or every face shown of the same area as a face
+ * selected; or (M20.10d) every face shown of the same fillet radius as a face selected.
  */
 function ExpandPanel({
   count,
@@ -1811,15 +1845,17 @@ function ExpandPanel({
         </button>
       </div>
       <div className="viewer-expand-row">
-        <button
-          type="button"
-          disabled={none || limit === null || busy}
-          title="Add the faces that meet the selection smoothly, bending by no more than the angle limit, and those that meet them in turn"
-          onClick={() => onExpand("tangent")}
-        >
-          <Spline size={14} aria-hidden="true" />
-          Tangent faces
-        </button>
+        {(["adjacent", "limits", "blends"] as const).map((how) => {
+          const Icon = EXTEND_ICONS[how];
+          return (
+            <button key={how} type="button" disabled={none || limit === null || busy} title={EXTEND_TITLES[how]} onClick={() => onExpand(how)}>
+              <Icon size={14} aria-hidden="true" />
+              {EXTEND_NAMES[how]}
+            </button>
+          );
+        })}
+      </div>
+      <div className="viewer-expand-row">
         <span className="viewer-expand-limit">
           <label htmlFor="viewer-expand-limit">Angle limit</label>
           <input
@@ -1869,11 +1905,7 @@ function ExpandPanel({
               : outcome.kind === "problem"
                 ? outcome.problem
                 : outcome.count === 0
-                  ? outcome.how === "tangent"
-                    ? "No face to add: no face shown meets the selection within the angle limit."
-                    : outcome.how === "radius"
-                      ? "No face to add: no other face shown has the radius of a face selected."
-                      : "No face to add: no other face shown has the area of a face selected."
+                  ? NOTHING_ADDED[outcome.how]
                   : `Added ${outcome.count === 1 ? "1 face" : `${outcome.count} faces`}.`}
       </span>
     </section>
@@ -1886,8 +1918,9 @@ function ExpandPanel({
  * which lists what the filter picks under the pointer, nearest first, so a face behind another
  * can be picked. Hovering an entry lights it on the model; choosing one adds or removes it as a
  * click would. Closed by Escape, a choice or a press anywhere else. With a face selection and in
- * Advanced mode it also offers Expand selection (M19.11c): to tangent faces, within the angle
- * limit the Expand panel holds, or to faces of the same area.
+ * Advanced mode it also offers Expand selection (M19.11c, M22.9): Extend to adjacent, Extend to
+ * limits and Flood blends, within the angle limit the Expand panel holds, and to faces of the same
+ * area or fillet radius.
  */
 function SelectionMenu({
   menu,
@@ -1955,10 +1988,15 @@ function SelectionMenu({
       )}
       {onExpand !== undefined && (
         <>
-          <button type="button" role="menuitem" className="menu-item" onClick={() => onExpand("tangent")}>
-            <Spline size={14} aria-hidden="true" />
-            Expand to tangent faces
-          </button>
+          {(["adjacent", "limits", "blends"] as const).map((how) => {
+            const Icon = EXTEND_ICONS[how];
+            return (
+              <button key={how} type="button" role="menuitem" className="menu-item" title={EXTEND_TITLES[how]} onClick={() => onExpand(how)}>
+                <Icon size={14} aria-hidden="true" />
+                {EXTEND_NAMES[how]}
+              </button>
+            );
+          })}
           <button type="button" role="menuitem" className="menu-item" onClick={() => onExpand("area")}>
             <Equal size={14} aria-hidden="true" />
             Expand to faces of the same area
@@ -3532,31 +3570,31 @@ export function Viewer({
    * once per geometry and scale.
    */
   const expandable = inForce === "faces" && model !== null && model.results === null && levelShown(interfaceMode, 2);
-  const bendsFound = useRef<{ key: string; bends: Promise<Bends | null> } | null>(null);
-  const bendsNow = (): Promise<Bends | null> => {
+  const jointsFound = useRef<{ key: string; joints: Promise<Joints | null> } | null>(null);
+  const jointsNow = (): Promise<Joints | null> => {
     if (model === null || id === undefined) return Promise.resolve(null);
     const of = `${id}:${geometry?.scaling}:${preparationId ?? "first"}`;
-    if (bendsFound.current?.key === of) return bendsFound.current.bends;
+    if (jointsFound.current?.key === of) return jointsFound.current.joints;
     const drawn = model.analysis === null ? model.mesh : null;
-    const bends =
+    const joints =
       drawn !== null
-        ? Promise.resolve(bendsOf(drawn))
+        ? Promise.resolve(jointsOf(drawn))
         : (preparationId === null ? fetchDisplayMesh(id) : fetchPreparationDisplay(id, preparationId)).then((reply) => {
             if (reply.kind === "signedOut") onSignedOut(reply.problem);
             if (reply.kind !== "ok") return null;
             try {
-              return bendsOf(parseDisplayMesh(reply.value));
+              return jointsOf(parseDisplayMesh(reply.value));
             } catch (error) {
               if (error instanceof DisplayMeshError) return null;
               throw error;
             }
           });
     // A failed read is not kept, so the next expand asks again.
-    bendsFound.current = { key: of, bends };
-    void bends.then((found) => {
-      if (found === null && bendsFound.current?.bends === bends) bendsFound.current = null;
+    jointsFound.current = { key: of, joints };
+    void joints.then((found) => {
+      if (found === null && jointsFound.current?.joints === joints) jointsFound.current = null;
     });
-    return bends;
+    return joints;
   };
   const expand = (how: ExpandHow) => {
     if (!expandable || model === null) return;
@@ -3603,7 +3641,34 @@ export function Viewer({
       return;
     }
     setExpanding(true);
-    void bendsNow().then((bends) => finish(bends === null ? null : tangentChain(selected, bends, limit, model.faces, shown)));
+    void jointsNow().then((joints) => {
+      if (joints === null) {
+        finish(null);
+        return;
+      }
+      if (how === "adjacent") {
+        finish(extendToAdjacent(selected, joints, limit, model.faces, shown));
+        return;
+      }
+      if (how === "limits") {
+        finish(tangentChain(selected, joints, limit, model.faces, shown));
+        return;
+      }
+      const found = floodBlends(selected, joints, limit, model.faces, shown);
+      if (found === null) {
+        setExpanding(false);
+        setExpanded({
+          outcome: {
+            kind: "problem",
+            problem:
+              "No face of this geometry has a radius, so no fillet can be told. A geometry imported before radii were recorded has none; upload it again.",
+          },
+          selection: latest.current.selections.faces.tags,
+        });
+        return;
+      }
+      finish(found);
+    });
   };
 
   /**
@@ -4307,7 +4372,7 @@ export function Viewer({
                       <button
                         type="button"
                         aria-pressed={panel === "expand"}
-                        title="Add the tangent faces, or the faces of the same area or fillet radius, to the selection"
+                        title="Extend the selection to the faces that meet it smoothly or to its fillets, or add the faces of the same area or fillet radius"
                         onClick={() => toggle("expand")}
                       >
                         <Spline size={14} aria-hidden="true" />

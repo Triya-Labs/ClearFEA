@@ -2282,8 +2282,9 @@ describe("selection filter (M19.11a)", () => {
   });
 });
 
-// Expand selection (M19.11c, ADR-201). Which faces each way takes is tested in expand.test.ts on
-// the same filleted block; here the viewer reads it, offers the commands and applies them.
+// Expand selection (M19.11c, ADR-201; M22.9, ADR-335). Which faces each way takes is tested in
+// expand.test.ts on the same filleted block; here the viewer reads it, offers the commands and
+// applies them.
 describe("expand selection (M19.11c)", () => {
   const block = displayBytes(filletedBlockMesh());
   const blockTopology = {
@@ -2344,7 +2345,7 @@ describe("expand selection (M19.11c)", () => {
   const sortedSelection = (view: Recorded | undefined) => [...(view?.selections.at(-1) ?? [])].sort((a, b) => a - b);
   const panel = () => screen.getByRole("region", { name: "Expand selection" });
 
-  it("adds the tangent faces round the block, then the faces of the same area, from the Expand panel", async () => {
+  it("extends to the limits round the block, then adds the faces of the same area, from the Expand panel", async () => {
     serve(routes);
     render(<Block />);
     await screen.findByText(/Click a face/);
@@ -2353,7 +2354,7 @@ describe("expand selection (M19.11c)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Expand" }));
     expect(within(panel()).getByLabelText("Angle limit")).toHaveProperty("value", "20");
     expect(panel().textContent).toContain("Adds to the face selected. Hidden bodies are left out.");
-    fireEvent.click(within(panel()).getByRole("button", { name: "Tangent faces" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Extend to limits" }));
     await vi.waitFor(() => expect(sortedSelection(view)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]));
     expect(panel().textContent).toContain("Added 7 faces.");
     // From a fillet of radius 5 mm, the same area takes the other two of that radius.
@@ -2408,30 +2409,38 @@ describe("expand selection (M19.11c)", () => {
     const limit = within(panel()).getByLabelText("Angle limit");
     // The fillets leave the sides at 11.25° as drawn: 10° stops short of them.
     fireEvent.change(limit, { target: { value: "10" } });
-    fireEvent.click(within(panel()).getByRole("button", { name: "Tangent faces" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Extend to limits" }));
     await vi.waitFor(() => expect(panel().textContent).toContain("No face to add: no face shown meets the selection within the angle limit."));
+    expect(sortedSelection(view)).toEqual([3]);
+    // At 10° no fillet meets its sides smoothly enough to be told as one.
+    fireEvent.click(within(panel()).getByRole("button", { name: "Flood blends" }));
+    await vi.waitFor(() => expect(panel().textContent).toContain("No fillet to add: no fillet shown is joined to the selection."));
     expect(sortedSelection(view)).toEqual([3]);
     fireEvent.change(limit, { target: { value: "95" } });
     expect(limit.getAttribute("aria-invalid")).toBe("true");
     expect(panel().textContent).toContain("Type an angle from 0 to 90°.");
-    expect((within(panel()).getByRole("button", { name: "Tangent faces" }) as HTMLButtonElement).disabled).toBe(true);
+    for (const name of ["Extend to adjacent", "Extend to limits", "Flood blends"]) {
+      expect((within(panel()).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    // The two that follow no angle stay.
+    expect((within(panel()).getByRole("button", { name: "Same area" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.change(limit, { target: { value: "90" } });
-    fireEvent.click(within(panel()).getByRole("button", { name: "Tangent faces" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Extend to limits" }));
     await vi.waitFor(() => expect(sortedSelection(view)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]));
   });
 
-  it("offers both on the right click's menu with a face selection, and not for edges", async () => {
+  it("offers them on the right click's menu with a face selection, and not for edges", async () => {
     serve(routes);
     render(<Block />);
     await screen.findByText(/Click a face/);
     const view = scene.instances[0];
     // With nothing selected there is nothing to expand.
     act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [3] }));
-    expect(screen.queryByRole("menuitem", { name: "Expand to tangent faces" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Extend to limits" })).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
     act(() => view?.events.onPick(8));
     act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [8] }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Expand to tangent faces" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Extend to limits" }));
     await vi.waitFor(() => expect(sortedSelection(view)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]));
     expect(screen.queryByRole("menu")).toBeNull();
     // The panel opens to say what was added.
@@ -2446,7 +2455,7 @@ describe("expand selection (M19.11c)", () => {
     act(() => view?.events.onPick(1));
     act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [1] }));
     expect(screen.getByRole("menuitem", { name: "Invert selection" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: "Expand to tangent faces" })).toBeNull();
+    for (const name of ["Extend to adjacent", "Extend to limits", "Flood blends"]) expect(screen.queryByRole("menuitem", { name })).toBeNull();
     expect(screen.queryByRole("button", { name: "Expand" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Expand selection" })).toBeNull();
   });
@@ -2461,7 +2470,7 @@ describe("expand selection (M19.11c)", () => {
     expect(screen.queryByRole("button", { name: "Invert" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Expand" })).toBeNull();
     act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [3] }));
-    expect(screen.queryByRole("menuitem", { name: "Expand to tangent faces" })).toBeNull();
+    for (const name of ["Extend to adjacent", "Extend to limits", "Flood blends"]) expect(screen.queryByRole("menuitem", { name })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Invert selection" })).toBeNull();
     expect(screen.getByRole("menuitemcheckbox", { name: /Face 3/ })).toBeTruthy();
   });
@@ -2487,15 +2496,73 @@ describe("expand selection (M19.11c)", () => {
     expect(geometryReads()).toBe(0);
     act(() => view?.events.onPick(3));
     fireEvent.click(screen.getByRole("button", { name: "Expand" }));
-    fireEvent.click(within(panel()).getByRole("button", { name: "Tangent faces" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Extend to limits" }));
     await vi.waitFor(() => expect(sortedSelection(view)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]));
     expect(geometryReads()).toBe(1);
-    // Read once for the geometry.
+    // Read once for the geometry, which Extend to adjacent and Flood blends read too.
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     act(() => view?.events.onPick(2));
-    fireEvent.click(within(panel()).getByRole("button", { name: "Tangent faces" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Extend to limits" }));
     await vi.waitFor(() => expect(panel().textContent).toContain("No face to add"));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Flood blends" }));
+    await vi.waitFor(() => expect(sortedSelection(view)).toEqual([2, 7, 8, 9, 10]));
     expect(geometryReads()).toBe(1);
+  });
+
+  it("extends one step at a time and floods the fillets, from the panel and the right click's menu (M22.9)", async () => {
+    serve(routes);
+    render(<Block />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    act(() => view?.events.onPick(3));
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    // One step: the fillets at side 3's ends; the next: the sides beyond them.
+    fireEvent.click(within(panel()).getByRole("button", { name: "Extend to adjacent" }));
+    await vi.waitFor(() => expect(sortedSelection(view)).toEqual([3, 7, 10]));
+    expect(panel().textContent).toContain("Added 2 faces.");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Extend to adjacent" }));
+    await vi.waitFor(() => expect(sortedSelection(view)).toEqual([3, 4, 6, 7, 10]));
+    // From the top, which meets every fillet at a square edge: the four fillets, then nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    act(() => view?.events.onPick(2));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Flood blends" }));
+    await vi.waitFor(() => expect(sortedSelection(view)).toEqual([2, 7, 8, 9, 10]));
+    expect(panel().textContent).toContain("Added 4 faces.");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Flood blends" }));
+    await vi.waitFor(() => expect(panel().textContent).toContain("No fillet to add: no fillet shown is joined to the selection."));
+    // The same from the right click's menu, which opens the panel to say what was added.
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    act(() => view?.events.onPick(8));
+    act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [8] }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Extend to adjacent" }));
+    await vi.waitFor(() => expect(sortedSelection(view)).toEqual([4, 5, 8]));
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    act(() => view?.events.onPick(3));
+    act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [3] }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Flood blends" }));
+    await vi.waitFor(() => expect(sortedSelection(view)).toEqual([3, 7, 10]));
+    expect(panel().textContent).toContain("Added 2 faces.");
+  });
+
+  it("says a geometry that records no radius has no fillet to flood (M22.9)", async () => {
+    const before = { ...blockTopology, faces: blockTopology.faces.map(({ radius: _, ...face }) => face) };
+    serve({ ...routes, "/api/geometries/g1/topology": { status: 200, json: before } });
+    render(<Block />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    act(() => view?.events.onPick(2));
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Flood blends" }));
+    await vi.waitFor(() =>
+      expect(panel().textContent).toContain(
+        "No face of this geometry has a radius, so no fillet can be told. A geometry imported before radii were recorded has none; upload it again.",
+      ),
+    );
+    expect(sortedSelection(view)).toEqual([2]);
+    // The ways that need no radius still work.
+    fireEvent.click(within(panel()).getByRole("button", { name: "Extend to adjacent" }));
+    await vi.waitFor(() => expect(panel().textContent).toContain("No face to add"));
   });
 });
 
