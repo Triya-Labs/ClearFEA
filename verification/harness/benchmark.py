@@ -41,11 +41,13 @@ projects go to the trash. Exit status 1 if a row could not be measured.
 import argparse
 import json
 import os
+import re
 import secrets
 import sys
 import tempfile
 import threading
 import time
+import urllib.error
 from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -76,6 +78,19 @@ FIRST_MESH_RATE = 1 / 4000
 #: The owners, in the order of their pipelines: the verification account (index 0), the only one
 #: that may name threads, and the system account (index 1).
 OWNERS = ("verification", "system")
+#: What a dropped connection to the live site raises (Client.wait): on a poll it is not the job's
+#: answer, so the poll is made again until the job's timeout.
+NETWORK = (urllib.error.URLError, ConnectionError, TimeoutError)
+#: A record's id in an API path or an answer: the log and the artefact say "<id>" in its place, so
+#: that they name no record of the site (ADR-324 item 5).
+RECORD_ID = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE
+)
+
+
+def without_ids(text: str) -> str:
+    """The text with every record id replaced by "<id>"."""
+    return RECORD_ID.sub("<id>", text)
 
 
 @dataclass(frozen=True)
@@ -349,7 +364,7 @@ class Owner:
     items: list[str] = field(default_factory=list)  # the keys of the items it was given
 
     def log(self, text: str) -> None:
-        print(f"[benchmark {self.name}] {text}", flush=True)
+        print(f"[benchmark {self.name}] {without_ids(text)}", flush=True)
 
 
 def block_task(owner: Owner, timeout: float) -> Task:
@@ -498,6 +513,18 @@ class Slot:
     estimate: float = 0.0  # a run's estimated seconds
     poll: Poll | None = None
     started: float = field(default_factory=time.monotonic)
+    run_id: str | None = None  # a solve's run, to cancel it
+
+
+def cancel(api: Client, slot: Slot | None) -> None:
+    """Cancels the slot's run if it is a solve still on the server (a timeout, a stop), so that the
+    benchmark leaves nothing solving or queued behind it; a run already ended answers 409."""
+    if slot is None or slot.run_id is None:
+        return
+    try:
+        api.json("POST", f"/api/runs/{slot.run_id}/cancel")
+    except (ApiError, *NETWORK):
+        pass
 
 
 def advance(api: Client, slot: Slot, timeout: float) -> tuple[bool, Any]:
@@ -507,17 +534,28 @@ def advance(api: Client, slot: Slot, timeout: float) -> tuple[bool, Any]:
         if slot.poll is None:
             slot.poll = next(slot.task)
             return False, None
-        answer = api.json("GET", slot.poll.path)[slot.poll.key]
-        if answer is not None and answer["status"] in slot.poll.busy:
+        passing: Exception | None = None
+        try:
+            answer = api.json("GET", slot.poll.path)[slot.poll.key]
+        except NETWORK as error:
+            answer, passing = None, error
+        except ApiError as error:
+            # A 5xx on a poll (the site's edge between it and the API) is not the job's answer.
+            if error.status is None or error.status < 500:
+                raise
+            answer, passing = None, error
+        if passing is not None or (answer is not None and answer["status"] in slot.poll.busy):
             if time.monotonic() - slot.started > timeout:
-                raise ApiError(
-                    f"{slot.poll.path} is still {answer['status']} after {timeout:.0f} s."
-                )
+                cancel(api, slot)
+                state = answer["status"] if answer is not None else f"unanswered ({passing})"
+                raise ApiError(f"{slot.poll.path} is still {state} after {timeout:.0f} s.")
             return False, None
         slot.poll = slot.task.send(answer)
         return False, None
     except StopIteration as done:
         return True, done.value
+    except NETWORK as error:
+        return True, ApiError(f"The server did not answer: {error}")
     except (ApiError, CaseError, Stop) as error:
         return True, error
 
@@ -543,70 +581,83 @@ def run_pipeline(
         owner.log(problem)
         stopped.set()
 
-    while not stopped.is_set():
-        if light is not None:
-            done, outcome = advance(owner.api, light, timeout)
-            if done:
-                if isinstance(outcome, Stop):
-                    stop(str(outcome))
-                    break
-                if light.kind == "prepare" and light.item is not None:
+    try:
+        while not stopped.is_set():
+            if light is not None:
+                done, outcome = advance(owner.api, light, timeout)
+                if done:
+                    if isinstance(outcome, Stop):
+                        stop(str(outcome))
+                        break
+                    if isinstance(outcome, ApiError) and outcome.status == 503:
+                        stop(f"Nothing more was run: {outcome}")
+                        break
+                    if light.kind == "prepare" and light.item is not None:
+                        if isinstance(outcome, Exception):
+                            owner.problems.append(f"{light.item.key}: {outcome}")
+                            owner.log(f"{light.item.key} not measured: {outcome}")
+                        else:
+                            ready.append((light.item, outcome))
+                    elif light.kind == "filler" and isinstance(outcome, dict):
+                        elements, seconds = (
+                            outcome.get("elementCount") or 0,
+                            time.monotonic() - light.started,
+                        )
+                        if elements and seconds > 1:
+                            owner.rate = seconds / elements
+                    light = None
+            if solve is not None:
+                done, outcome = advance(owner.api, solve, timeout)
+                if done:
+                    assert solve.item is not None and solve.mesh is not None
+                    problem = stop_for(solve.item, outcome)
+                    if problem is not None:
+                        stop(problem)
+                        break
                     if isinstance(outcome, Exception):
-                        owner.problems.append(f"{light.item.key}: {outcome}")
-                        owner.log(f"{light.item.key} not measured: {outcome}")
+                        owner.problems.append(f"{solve.item.key}: {outcome}")
+                        owner.log(f"{solve.item.key} not measured: {outcome}")
                     else:
-                        ready.append((light.item, outcome))
-                elif light.kind == "filler" and isinstance(outcome, dict):
-                    elements, seconds = (
-                        outcome.get("elementCount") or 0,
-                        time.monotonic() - light.started,
+                        owner.solves.append((solve.item, solve.mesh, outcome))
+                        used = (outcome.get("usage") or {}).get("seconds")
+                        owner.log(f"run {solve.item.key}: {outcome['status']}, {used} s")
+                    solve = None
+            if solve is None and ready:
+                item, mesh = ready.pop(0)
+                try:
+                    run = start_run(
+                        owner.api, owner.simulations[item.key], mesh, threads=item.threads
                     )
-                    if elements and seconds > 1:
-                        owner.rate = seconds / elements
-                light = None
-        if solve is not None:
-            done, outcome = advance(owner.api, solve, timeout)
-            if done:
-                assert solve.item is not None and solve.mesh is not None
-                problem = stop_for(solve.item, outcome)
-                if problem is not None:
-                    stop(problem)
-                    break
-                if isinstance(outcome, Exception):
-                    owner.problems.append(f"{solve.item.key}: {outcome}")
-                    owner.log(f"{solve.item.key} not measured: {outcome}")
+                except NETWORK as error:
+                    owner.problems.append(f"{item.key}: the server did not answer: {error}")
+                    owner.log(owner.problems[-1])
+                except ApiError as error:
+                    problem = stop_for(item, error)
+                    if problem is not None:
+                        stop(problem)
+                        break
+                    owner.problems.append(f"{item.key}: {error}")
+                    owner.log(f"{item.key} not started: {error}")
                 else:
-                    owner.solves.append((solve.item, solve.mesh, outcome))
-                    used = (outcome.get("usage") or {}).get("seconds")
-                    owner.log(f"run {solve.item.key}: {outcome['status']}, {used} s")
-                solve = None
-        if solve is None and ready:
-            item, mesh = ready.pop(0)
-            try:
-                run = start_run(owner.api, owner.simulations[item.key], mesh, threads=item.threads)
-            except ApiError as error:
-                problem = stop_for(item, error)
-                if problem is not None:
-                    stop(problem)
-                    break
-                owner.problems.append(f"{item.key}: {error}")
-                owner.log(f"{item.key} not started: {error}")
-            else:
-                seconds = float((run.get("estimate") or {}).get("seconds") or 0)
-                solve = Slot(run_task(run), "solve", item, mesh, seconds)
-        if light is None:
-            if todo and not ready:
-                item = todo.pop(0)
-                light = Slot(prepare_task(owner, item, timeout), "prepare", item)
-            elif solve is not None and owner.block is not None:
-                remaining = solve.estimate - (time.monotonic() - solve.started)
-                filler = pick_filler(owner, remaining)
-                if filler is not None:
-                    owner.fillers_used.add(filler)
-                    light = Slot(filler_task(owner, *filler), "filler")
-        if light is None and solve is None and not ready and not todo:
-            return
-        sleep(POLL)
+                    seconds = float((run.get("estimate") or {}).get("seconds") or 0)
+                    solve = Slot(run_task(run), "solve", item, mesh, seconds, run_id=run["id"])
+            if light is None:
+                if todo and not ready:
+                    item = todo.pop(0)
+                    light = Slot(prepare_task(owner, item, timeout), "prepare", item)
+                elif solve is not None and owner.block is not None:
+                    remaining = solve.estimate - (time.monotonic() - solve.started)
+                    filler = pick_filler(owner, remaining)
+                    if filler is not None:
+                        owner.fillers_used.add(filler)
+                        light = Slot(filler_task(owner, *filler), "filler")
+            if light is None and solve is None and not ready and not todo:
+                return
+            sleep(POLL)
+    finally:
+        # Stopped (here or by the other owner), or an error that guarded_pipeline records: the
+        # run in flight is cancelled, not left to solve. At a normal end none is in flight.
+        cancel(owner.api, solve)
 
 
 def guarded_pipeline(
@@ -858,6 +909,15 @@ def sign_in(api: Client, owner: str) -> None:
         api.sign_in("verification", "")  # the token's account (client.sign_in)
 
 
+def trash(owners: list[Owner], problems: list[str]) -> None:
+    """Puts each owner's benchmark project in its trash; one that stays is a problem."""
+    for owner in owners:
+        try:
+            owner.api.json("POST", f"/api/projects/{owner.project_id}/trash")
+        except (ApiError, *NETWORK) as error:
+            problems.append(f"The {owner.name} account's project stays: {error}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("keys", nargs="*", help="item keys, for example pastix-50k; default all")
@@ -891,36 +951,51 @@ def main(argv: list[str] | None = None) -> int:
     block_file = out / "block.step"
     write_block(block_file)
     owners: list[Owner] = []
-    for name in OWNERS:
-        api = Client(args.api)
-        sign_in(api, name)
-        project = api.json("POST", "/api/projects", {"name": f"Host benchmark {bench}"})
-        work = out / name
-        work.mkdir(exist_ok=True)
-        owners.append(
-            Owner(
-                name, api, bench, date, project["project"]["id"], work=work, block_file=block_file
-            )
-        )
     stopped = threading.Event()
-    threads = []
-    for index, owner in enumerate(owners):
-        mine = [i for i in items if i.owner == index]
-        owner.items = [i.key for i in mine]
-        thread = threading.Thread(
-            target=guarded_pipeline, args=(owner, mine, args.timeout, stopped), daemon=True
-        )
-        thread.start()
-        threads.append(thread)
-    for thread in threads:
-        thread.join()
+    threads: list[threading.Thread] = []
+    try:
+        for name in OWNERS:
+            api = Client(args.api)
+            sign_in(api, name)
+            project = api.json("POST", "/api/projects", {"name": f"Host benchmark {bench}"})
+            work = out / name
+            work.mkdir(exist_ok=True)
+            owners.append(
+                Owner(
+                    name,
+                    api,
+                    bench,
+                    date,
+                    project["project"]["id"],
+                    work=work,
+                    block_file=block_file,
+                )
+            )
+        for index, owner in enumerate(owners):
+            mine = [i for i in items if i.owner == index]
+            owner.items = [i.key for i in mine]
+            thread = threading.Thread(
+                target=guarded_pipeline, args=(owner, mine, args.timeout, stopped), daemon=True
+            )
+            thread.start()
+            threads.append(thread)
+        for thread in threads:
+            thread.join()
+    except BaseException:
+        # Stopped by hand (Ctrl-C, or an interrupt that reaches it) or an error before the
+        # pipelines ran: each pipeline cancels its run in flight at its next turn, and the
+        # projects go to the trash, so nothing is left solving or in the accounts' projects.
+        print("[benchmark] stopped before its end: cancelling its runs", flush=True)
+        stopped.set()
+        deadline = time.monotonic() + POLL + 3  # an interrupted runner waits only seconds
+        for thread in threads:
+            thread.join(timeout=max(0.0, deadline - time.monotonic()))
+        trash(owners, [])
+        raise
 
     rows = collect(owners, bench, date)
-    for owner in owners:
-        try:
-            owner.api.json("POST", f"/api/projects/{owner.project_id}/trash")
-        except ApiError as error:
-            rows["problems"].append(f"The {owner.name} account's project stays: {error}")
+    trash(owners, rows["problems"])
+    rows["problems"] = [without_ids(p) for p in rows["problems"]]
     report = {
         "benchmark": bench,
         "date": date,

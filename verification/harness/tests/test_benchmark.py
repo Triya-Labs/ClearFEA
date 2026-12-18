@@ -8,6 +8,8 @@ import importlib.util
 import json
 import math
 import threading
+import time
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -22,8 +24,10 @@ from harness.benchmark import (
     Owner,
     collect,
     guarded_pipeline,
+    main,
     run_pipeline,
     stop_for,
+    without_ids,
     write,
 )
 from harness.client import ApiError
@@ -526,3 +530,145 @@ def test_the_block_file_written_once_is_uploaded(tmp_path: Path) -> None:
         items = [i for i in SHORT if i.key == "pastix-15k"]
         run_pipeline(owner, items, timeout=600, stopped=threading.Event(), sleep=lambda _: None)
     assert uploads == [b"ISO-10303-21; the block"]
+
+
+# A live site's blips and what a stop leaves (the second read of M23.4a) ---------------------------
+
+TWO = [i for i in SHORT if i.key in ("pastix-15k", "pastix-50k")]
+
+
+class Flaky(Server):
+    """Fails the second GET of a run once, with the given error."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error: Exception | None = error
+        self.run_gets = 0
+
+    def json(self, method: str, path: str, body: Any = None) -> Any:
+        if method == "GET" and path.startswith("/api/runs/"):
+            self.run_gets += 1
+            if self.run_gets == 2 and self.error is not None:
+                error, self.error = self.error, None
+                raise error
+        return super().json(method, path, body)
+
+
+class Endless(Server):
+    """A run that is solving whenever it is asked, until it is cancelled."""
+
+    RUN_POLLS = 10**9
+
+    def json(self, method: str, path: str, body: Any = None) -> Any:
+        if method == "POST" and path.endswith("/cancel"):
+            self.log.append((method, path, body, self.solving()))
+            run = self.runs[path.split("/")[3]]
+            run["status"] = "cancelled"
+            return {"run": dict(run)}
+        return super().json(method, path, body)
+
+
+def cancels(server: Server) -> list[str]:
+    return [path for method, path, _, _ in server.log if method == "POST" and "cancel" in path]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer")),
+        ApiError("GET /api/runs/r1 answered 503: upstream", 503, "upstream"),
+    ],
+    ids=["dropped connection", "passing 503"],
+)
+def test_one_blip_on_a_poll_does_not_end_the_benchmark(
+    tmp_path: Path, no_block_file: None, error: Exception
+) -> None:
+    server = Flaky(error)
+    owner = Owner("verification", server, "b", "d", "p1", work=tmp_path)  # type: ignore[arg-type]
+    stopped = threading.Event()
+    guarded_pipeline(owner, TWO, 600, stopped, lambda _: None)
+    assert not stopped.is_set(), owner.problems
+    assert [i.key for i, _, _ in owner.solves] == ["pastix-15k", "pastix-50k"], owner.problems
+
+
+def test_a_run_that_outlives_its_timeout_is_cancelled(tmp_path: Path, no_block_file: None) -> None:
+    server = Endless()
+    owner = Owner("verification", server, "b", "d", "p1", work=tmp_path)  # type: ignore[arg-type]
+    run_pipeline(owner, TWO[:1], 0.05, threading.Event(), lambda _: time.sleep(0.01))
+    assert owner.problems
+    assert cancels(server) == ["/api/runs/r1/cancel"]
+
+
+def test_a_stop_cancels_the_run_in_flight(tmp_path: Path, no_block_file: None) -> None:
+    server = Endless()
+    owner = Owner("verification", server, "b", "d", "p1", work=tmp_path)  # type: ignore[arg-type]
+    stopped = threading.Event()
+    turns = 0
+
+    def sleep(_: float) -> None:
+        nonlocal turns
+        turns += 1
+        if turns == 20:  # the other owner's pipeline stops the benchmark meanwhile
+            stopped.set()
+
+    run_pipeline(owner, TWO[:1], 600, stopped, sleep)
+    assert cancels(server) == ["/api/runs/r1/cancel"]
+
+
+def test_an_error_in_a_pipeline_cancels_its_run(tmp_path: Path, no_block_file: None) -> None:
+    class Breaks(Endless):
+        def json(self, method: str, path: str, body: Any = None) -> Any:
+            if method == "GET" and path == "/api/runs/r1" and self.polls["r1"] < 10**9 - 3:
+                raise KeyError("an answer the harness did not expect")
+            return super().json(method, path, body)
+
+    server = Breaks()
+    owner = Owner("verification", server, "b", "d", "p1", work=tmp_path)  # type: ignore[arg-type]
+    stopped = threading.Event()
+    guarded_pipeline(owner, TWO[:1], 600, stopped, lambda _: None)
+    assert stopped.is_set()
+    assert cancels(server) == ["/api/runs/r1/cancel"]
+
+
+def test_a_benchmark_stopped_by_hand_puts_its_projects_in_the_trash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cancelled workflow run interrupts the harness: what it made goes to the trash."""
+    requests: list[tuple[str, str]] = []
+
+    class Site:
+        def __init__(self, api: str) -> None:
+            self.api = api
+
+        def sign_in_system(self) -> None:
+            pass
+
+        def json(self, method: str, path: str, body: Any = None) -> Any:
+            requests.append((method, path))
+            return {"project": {"id": f"p{len(requests)}"}}
+
+    signed_in: list[str] = []
+
+    def sign_in(api: Any, name: str) -> None:
+        signed_in.append(name)
+        if name == "system":
+            raise KeyboardInterrupt
+
+    monkeypatch.setenv("CLEARFEA_VERIFY_TOKEN", "a-token-for-the-test")
+    monkeypatch.setattr(benchmark, "Client", Site)
+    monkeypatch.setattr(benchmark, "sign_in", sign_in)
+    monkeypatch.setattr(benchmark, "stored_rows", lambda *_: [])
+    monkeypatch.setattr(benchmark, "write_block", lambda path: path.write_bytes(b"ISO-10303-21;"))
+    with pytest.raises(KeyboardInterrupt):
+        main(["--api", "http://127.0.0.1:1", "--out", str(tmp_path)])
+    assert signed_in == ["verification", "system"]
+    assert requests == [("POST", "/api/projects"), ("POST", "/api/projects/p1/trash")]
+
+
+def test_the_artefact_names_no_record() -> None:
+    record = "0b9c1a52-6f3e-4d0a-9a51-2f0c7e1d8b43"
+    text = f"/api/runs/{record} is still solving after 1800 s; POST /api/simulations/{record}/runs"
+    assert without_ids(text) == (
+        "/api/runs/<id> is still solving after 1800 s; POST /api/simulations/<id>/runs"
+    )
+    assert without_ids("pastix-50k: not run") == "pastix-50k: not run"
