@@ -118,7 +118,7 @@ Before you open the server to everyone, have two or three engineers complete the
 
 | They say | What to do |
 | --- | --- |
-| "This Google account is not invited" | The address they picked on Google's screen is not on the allowed list. Ask which address it was; add that one (section 1) or have them pick the invited one. |
+| "This Google account's address is not on this server's list of people who may sign in" | The address they picked on Google's screen is not on the allowed list. Ask which address it was; add that one (section 1) or have them pick the invited one. |
 | "Access blocked: ClearFEA has not completed the Google verification process" | The address is not a test user on Google's side: section 1, step 2. |
 | Google warns that it has not verified the app | Normal while the Google client is in Testing: they choose **Continue**. |
 | A job waits "… in the queue" for long | Look at **Overview**: the lane's running job and what waits. A paused queue says so at the top; resume it. A job that runs far past its estimate stops at its stop limit by itself. |
