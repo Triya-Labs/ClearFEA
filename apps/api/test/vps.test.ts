@@ -92,27 +92,58 @@ describe("host check-ins (M12.4)", () => {
   });
 });
 
-describe("refusal while the solver host is silent (M12.4, ADR-106 item 3)", () => {
-  it("refuses every job when no host ever checked in or the last check-in is over 2 minutes old", async () => {
-    const never = await call("POST", "/api/jobs", { json: { type: "noop" }, cookie: alice });
-    expect(never.status).toBe(503);
-    expect(await never.json()).toEqual({ error: HOST_OFFLINE });
+describe("refusal while the solver host is silent (M12.4, ADR-106 item 3; M23.1a, ADR-321 reading 5)", () => {
+  /** Queues a no-op job for Alice and answers the status; a queued job is taken away again, so the queue limits never answer. */
+  async function queue(bindings: Env = VPS): Promise<Response> {
+    const response = await call("POST", "/api/jobs", { json: { type: "noop" }, cookie: alice, bindings });
+    await env.DB.prepare("DELETE FROM jobs").run();
+    return response;
+  }
+
+  it("refuses every job once a host has checked in and none has for host_silent_seconds", async () => {
+    // No host has ever checked in: nothing is refused for it, and the job waits for one.
+    expect((await queue()).status).toBe(201);
 
     await checkIn("vps-1");
-    expect((await call("POST", "/api/jobs", { json: { type: "noop" }, cookie: alice })).status).toBe(201);
+    expect((await queue()).status).toBe(201);
 
     await silent("vps-1", 119);
-    expect((await call("POST", "/api/jobs", { json: { type: "noop" }, cookie: alice })).status).toBe(201);
+    expect((await queue()).status).toBe(201);
 
     await silent("vps-1", 121);
-    const offline = await call("POST", "/api/jobs", { json: { type: "noop" }, cookie: alice });
+    const offline = await queue();
     expect(offline.status).toBe(503);
     expect(await offline.json()).toEqual({ error: HOST_OFFLINE });
   });
 
-  it("refuses nothing for the host on the local worker", async () => {
-    const local = await call("POST", "/api/jobs", { json: { type: "noop" }, cookie: alice, bindings: env });
-    expect(local.status).toBe(201);
+  it("refuses the same way on a server without MACHINES=vps that a host has checked in to", async () => {
+    const local = () => queue(env);
+    // A developer's worker container checks in nowhere: nothing is refused.
+    expect((await local()).status).toBe(201);
+    await checkIn("vps-1");
+    await silent("vps-1", 121);
+    const offline = await local();
+    expect(offline.status).toBe(503);
+    expect(await offline.json()).toEqual({ error: HOST_OFFLINE });
+  });
+
+  it("waits as long as the setting says, changed on the Settings tab", async () => {
+    await checkIn("vps-1");
+    await silent("vps-1", 200);
+    expect((await queue()).status).toBe(503);
+    const changed = await call("PUT", "/api/admin/settings/host_silent_seconds", {
+      json: { value: 300, reason: "A slow network between the host and the site." },
+      cookie: alice,
+    });
+    expect(changed.status).toBe(200);
+    expect((await latestHost(env.DB))?.online).toBe(true);
+    expect((await queue()).status).toBe(201);
+    await silent("vps-1", 301);
+    expect((await queue()).status).toBe(503);
+    // Below a minute it is refused: hosts check in every 30 s.
+    const tooShort = await call("PUT", "/api/admin/settings/host_silent_seconds", { json: { value: 30 }, cookie: alice });
+    expect(tooShort.status).toBe(400);
+    await env.DB.prepare("UPDATE settings SET value = 120 WHERE name = 'host_silent_seconds'").run();
   });
 });
 

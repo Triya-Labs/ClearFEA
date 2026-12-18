@@ -227,6 +227,17 @@ export const SETTINGS: readonly SettingDefinition[] = [
     max: 3600,
   },
   {
+    name: "host_silent_seconds",
+    group: "queue",
+    label: "Silence before the solver counts as offline",
+    description:
+      "Once a solver host has checked in to this server, new imports, meshes, runs and reports are refused while none has checked in for this long; queued work waits. Hosts check in every 30 s. A server no host has checked in to refuses nothing for it.",
+    unit: "s",
+    scale: 1,
+    min: 60,
+    max: 3600,
+  },
+  {
     name: "storage_free_bytes",
     group: "storage",
     label: "Free storage per user",

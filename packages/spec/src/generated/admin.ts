@@ -164,7 +164,7 @@ export interface MachineStart {
   problem: string | null;
 }
 /**
- * The always-on solver host (M12.4, ADR-120), from its compute manager's check-ins.
+ * A solver host (M12.4, ADR-120), from its compute manager's check-ins, with its slot table and image tag (M23.1a, ADR-325).
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "SolverHost".
@@ -172,7 +172,7 @@ export interface MachineStart {
 export interface SolverHost {
   host: string;
   /**
-   * True when it checked in within the last 120 s; while no host is online, new jobs are refused.
+   * True when it checked in within the last host_silent_seconds (120 at first); while no host is online, new jobs are refused (ADR-321 reading 5).
    */
   online: boolean;
   /**
@@ -180,10 +180,36 @@ export interface SolverHost {
    */
   lastSeenAt: string;
   /**
-   * ISO 8601 UTC: when this run of check-ins began, after a silence of more than 120 s or the first ever.
+   * ISO 8601 UTC: when this run of check-ins began, after a silence of more than host_silent_seconds or the first ever.
    */
   firstSeenAt: string;
   managerVersion: string | null;
+  /**
+   * Whole seconds since its last check-in, by the database's clock.
+   */
+  secondsSinceCheckIn: number;
+  /**
+   * The slot table its last check-in sent, one entry per class; null when its manager sends none (one from before M23.1b), which the server reads as table 1 of SPEC 10.4: one standard slot and one light slot.
+   */
+  slots: SolverHostSlots[] | null;
+  /**
+   * The worker image its last check-in said it runs; null when its manager says none.
+   */
+  imageTag: string | null;
+}
+/**
+ * One class of a host's slot table as its check-in sent it (HostSlots of jobs.schema.json; SPEC 10.4, M23.1a).
+ *
+ * This interface was referenced by `Admin`'s JSON-Schema
+ * via the `definition` "SolverHostSlots".
+ */
+export interface SolverHostSlots {
+  slotClass: "standard" | "quick" | "light";
+  count: number;
+  cpus: number;
+  cpuSets?: string[];
+  memoryBytes: number;
+  threads: number;
 }
 /**
  * The live site's solver machines and their monthly cap (M10.7, ADR-100).
@@ -320,6 +346,32 @@ export interface JobTry {
   cpuAverage: number | null;
   cpuPeak: number | null;
   diskWrittenBytes: number | null;
+  /**
+   * The class of the slot that claimed the try (SPEC 17.8; M23.1a, ADR-325): the class the claim named, else standard for a solve and light for any other job, as table 1 reads a claim that names none. Null for tries from before M23.1a.
+   */
+  slotClass: "standard" | "quick" | "light" | null;
+  /**
+   * Elements per type of the mesh made (mesh job: C3D4, C3D10, C3D20) or solved on (solve job: as the solver input writes them, C3D20R or C3D20 by the setup's integration scheme). Null for any other job, a failed mesh job, and tries from before M23.1a.
+   */
+  elementTypes: {
+    [k: string]: number;
+  } | null;
+  /**
+   * The solver threads a solve ran on: the run's own count for PaStiX where its parameters carry one, else 1. Null for any other job and tries from before M23.1a.
+   */
+  threads: number | null;
+  /**
+   * A run's estimated time (its RunEstimate); null for any other job.
+   */
+  estimateSeconds: number | null;
+  /**
+   * A run's estimated peak memory; null for any other job.
+   */
+  estimateMemoryBytes: number | null;
+  /**
+   * The version of estimator.json that made the run's estimate; null for any other job.
+   */
+  estimatorVersion: number | null;
 }
 /**
  * Answer of GET /api/admin/stats/jobs: tries newest first, of one job (?job=), of the jobs of one record such as a run (?target=), or of all jobs (?before= pages on).
@@ -549,7 +601,7 @@ export interface AdminAlert {
   message: string;
 }
 /**
- * Answer of GET /api/admin/overview and PUT /api/admin/queue-paused: the solver host and its latest load, the lanes and their queues, whether the queue is paused, and the alerts.
+ * Answer of GET /api/admin/overview and PUT /api/admin/queue-paused: the solver hosts and the latest load of the one that checked in last, the lanes and their queues, whether the queue is paused, and the alerts.
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "OverviewResponse".
@@ -568,6 +620,10 @@ export interface OverviewResponse {
    * The solver host that checked in last; null when none ever has.
    */
   host: SolverHost | null;
+  /**
+   * Every host that has checked in, the one that checked in last first (M23.1a, ADR-325): each with its slot table, image tag and the seconds since its check-in.
+   */
+  hosts: SolverHost[];
   /**
    * That host's latest load sample in the last 10 minutes, or null.
    */
@@ -859,6 +915,7 @@ export const validateAdminUserDeletion = validator<AdminUserDeletion>(schema, "A
 export const validateCloudMachineSize = validator<CloudMachineSize>(schema, "CloudMachineSize");
 export const validateMachineStart = validator<MachineStart>(schema, "MachineStart");
 export const validateSolverHost = validator<SolverHost>(schema, "SolverHost");
+export const validateSolverHostSlots = validator<SolverHostSlots>(schema, "SolverHostSlots");
 export const validateSolverMachines = validator<SolverMachines>(schema, "SolverMachines");
 export const validateAdminResponse = validator<AdminResponse>(schema, "AdminResponse");
 export const validateJobTry = validator<JobTry>(schema, "JobTry");

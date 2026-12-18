@@ -3819,6 +3819,22 @@ details > summary {
   margin: 0 0 12px;
 }
 
+/* The solver hosts on the Overview, each with its slot table (M23.1a): the whole row, the hosts
+   side by side where there is room. */
+.admin-card-wide {
+  grid-column: 1 / -1;
+}
+
+.admin-hosts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(460px, 100%), 1fr));
+  gap: 16px 32px;
+}
+
+.admin-slots {
+  margin: 0 0 8px;
+}
+
 .admin-load,
 .admin-facts {
   display: grid;

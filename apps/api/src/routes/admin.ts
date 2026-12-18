@@ -49,7 +49,7 @@ import { currentMonth, monthCosts } from "../db/costs";
 import { grantSeconds, jobEntries, returnSeconds } from "../billing/ledger";
 import { tellDeletionsAfter } from "../deletionNotices";
 import { adminActionEvent, eventStatement, lastPausedAt, listEvents, recordAdminAction } from "../db/events";
-import { latestHost } from "../db/hosts";
+import { latestHost, listHosts } from "../db/hosts";
 import { jobForAdmin, readJobLogForAdmin } from "../db/jobs";
 import { adminCan, SYSTEM_ACCOUNT_ID } from "../db/policy";
 import { listCloudSizes, machineMode, switchCloudSize } from "../db/machines";
@@ -556,9 +556,11 @@ function alerts(
       kind: "no_host",
       level: "error",
       message:
-        "No solver host has checked in yet, so new jobs are refused. Start the compute manager on the VPS (docs/DEPLOYMENT.md).",
+        "No solver host has checked in yet, so queued jobs wait and none starts. Start the compute manager on the VPS (docs/DEPLOYMENT.md).",
     });
-  } else if (overview.machines === "vps" && overview.host !== null && !overview.host.online) {
+  } else if (overview.host !== null && !overview.host.online) {
+    // The host that checked in last is silent, so every host is: the solver is offline, on any
+    // server a host has checked in to (M23.1a, ADR-321 reading 5).
     list.push({
       kind: "host_offline",
       level: "error",
@@ -601,23 +603,25 @@ function alerts(
 }
 
 async function overview(env: Env): Promise<OverviewResponse> {
-  const [paused, host, lanes, limits, activeToday] = await Promise.all([
+  const [paused, hosts, lanes, limits, activeToday] = await Promise.all([
     queuePaused(env.DB),
-    latestHost(env.DB),
+    listHosts(env.DB),
     laneJobs(env.DB),
     alertSettings(env.DB),
     activeUsersToday(env.DB, SERVER_ACCOUNTS),
   ]);
+  // The host that checked in last: the one whose load the Overview shows, and whose silence is every host's.
+  const host = hosts[0] ?? null;
   const [pausedAt, load, faults] = await Promise.all([
     paused ? lastPausedAt(env.DB) : null,
     host === null ? null : latestHostLoad(env.DB, host.host),
     recentFaults(env.DB, limits.windowHours, OUT_OF_MEMORY, [CANCELLED_BY_ADMIN, REQUEUED_BY_ADMIN]),
   ]);
-  const view = { machines: machineMode(env), paused, pausedAt, host, load, lanes };
+  const view = { machines: machineMode(env), paused, pausedAt, host, hosts, load, lanes };
   return { ...view, alerts: alerts(view, limits, faults), activeUsersToday: activeToday };
 }
 
-/** The solver host, its lanes and their queues, pause, and the alerts (M13.2). */
+/** The solver hosts (M23.1a), their lanes and queues, pause, and the alerts (M13.2). */
 admin.get("/overview", async (c) => c.json(await overview(c.env)));
 
 /** Pauses or resumes the queue (ADR-127): while paused no job starts; running jobs finish. */

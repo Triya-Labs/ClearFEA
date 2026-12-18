@@ -162,23 +162,43 @@ class WorkerSoftware(BaseModel):
     gmsh: Annotated[str | None, Field(max_length=100)]
 
 
-class ClaimRequest(BaseModel):
+type SlotClass = Literal["standard", "quick", "light"]
+"""
+A container size a host runs jobs in (SPEC 10.4; M23.1a, ADR-325): standard, quick or light. Table 1 of SPEC 10.4, a host's two lanes as built, is one standard slot (solves) and one light slot (imports, preparations, meshes and reports).
+"""
+
+
+type CpuSet = Annotated[str, Field(max_length=200, pattern="^\\d+(-\\d+)?(,\\d+(-\\d+)?)*$")]
+
+
+class HostSlots(BaseModel):
     """
-    Body of POST /internal/jobs/claim.
+    One class of a host's slot table (SPEC 10.4, 17.5; M23.1a, ADR-325): how many slots of the class the host runs, one job at a time in each, and each slot's container.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    worker_id: Annotated[WorkerId, Field(alias="workerId")]
-    job_types: Annotated[list[JobType], Field(alias="jobTypes")]
-    software: WorkerSoftware | None = None
-    machine_size: Annotated[
-        str | None, Field(alias="machineSize", pattern="^[a-z0-9][a-z0-9-]{0,31}$")
+    slot_class: Annotated[SlotClass, Field(alias="slotClass")]
+    count: Annotated[int, Field(ge=1, le=64)]
+    cpus: Annotated[float, Field(gt=0.0, le=1024.0)]
+    """
+    Whole or fractional CPUs of each slot's container.
+    """
+    cpu_sets: Annotated[
+        list[CpuSet] | None, Field(alias="cpuSets", max_length=64, min_length=1)
     ] = None
     """
-    The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, prepare, report). Left out by a local worker, which takes every size's jobs.
+    The CPUs each slot's container is pinned to, in Docker's form ("0-5", "6"), one per slot in order; absent when the slots are not pinned.
+    """
+    memory_bytes: Annotated[int, Field(alias="memoryBytes", ge=1)]
+    """
+    Memory of each slot's container, with swap off.
+    """
+    threads: Annotated[int, Field(ge=1, le=256)]
+    """
+    The solver threads each slot's job is given.
     """
 
 
@@ -613,9 +633,33 @@ class ErrorResponse(BaseModel):
     """
 
 
+class ClaimRequest(BaseModel):
+    """
+    Body of POST /internal/jobs/claim.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    worker_id: Annotated[WorkerId, Field(alias="workerId")]
+    job_types: Annotated[list[JobType], Field(alias="jobTypes")]
+    software: WorkerSoftware | None = None
+    machine_size: Annotated[
+        str | None, Field(alias="machineSize", pattern="^[a-z0-9][a-z0-9-]{0,31}$")
+    ] = None
+    """
+    The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, prepare, report). Left out by a local worker, which takes every size's jobs.
+    """
+    slot_class: Annotated[SlotClass | None, Field(alias="slotClass")] = None
+    """
+    The class of the free slot the claim is for (SPEC 17.5; M23.1a, ADR-325): it is given only a job its class takes (standard: solves; light: imports, preparations, meshes and reports; quick: nothing until the lanes of M23.2a), among jobTypes. Left out by a worker or a compute manager from before M23.1b, whose claim has one free slot of each class its job types run in, as before: standard for solves, light for the rest.
+    """
+
+
 class HostCheckIn(BaseModel):
     """
-    Body of POST /internal/hosts/check-in (M12.4, ADR-120): the solver host's compute manager says it is up, at start and every intervalSeconds whatever its lanes are doing. With MACHINES=vps the API refuses new jobs while no host has checked in for 120 s.
+    Body of POST /internal/hosts/check-in (M12.4, ADR-120; M23.1a, ADR-325): the solver host's compute manager says it is up, with its slot table and image tag (SPEC 17.5), at start and every intervalSeconds whatever its slots are doing. On a server any host has checked in to, the API refuses new jobs while none has checked in for host_silent_seconds (ADR-321 reading 5).
     """
 
     model_config = ConfigDict(
@@ -634,6 +678,17 @@ class HostCheckIn(BaseModel):
     ISO 8601 UTC: when the compute manager started (M13.1, ADR-125). A new value while the host stays online is recorded as a restart of the manager.
     """
     load: HostLoad | None = None
+    slots: Annotated[list[HostSlots] | None, Field(max_length=3, min_length=1)] = None
+    """
+    The host's slot table (SPEC 10.4, 17.5; M23.1a, ADR-325): one entry per class it runs, each class once. A manager that sends none (one from before M23.1b) is read as table 1 of SPEC 10.4: one standard slot and one light slot.
+    """
+    image_tag: Annotated[
+        str | None,
+        Field(alias="imageTag", pattern="^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$"),
+    ] = None
+    """
+    The worker image the host runs its jobs on (SPEC 17.5, "a host reports the tag it runs"): the src- tag its updater loaded (ADR-131), or a local image's name. Absent from a manager from before M23.1b.
+    """
 
 
 class JobResponse(BaseModel):

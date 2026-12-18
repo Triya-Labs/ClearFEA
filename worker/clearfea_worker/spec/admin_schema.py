@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from typing_extensions import TypeAliasType
 
 type Admin = Annotated[Any, Field(title="Admin")]
 """
@@ -108,29 +109,21 @@ class MachineStart(BaseModel):
     """
 
 
-class SolverHost(BaseModel):
+class SolverHostSlots(BaseModel):
     """
-    The always-on solver host (M12.4, ADR-120), from its compute manager's check-ins.
+    One class of a host's slot table as its check-in sent it (HostSlots of jobs.schema.json; SPEC 10.4, M23.1a).
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    host: str
-    online: bool
-    """
-    True when it checked in within the last 120 s; while no host is online, new jobs are refused.
-    """
-    last_seen_at: Annotated[str, Field(alias="lastSeenAt")]
-    """
-    ISO 8601 UTC.
-    """
-    first_seen_at: Annotated[str, Field(alias="firstSeenAt")]
-    """
-    ISO 8601 UTC: when this run of check-ins began, after a silence of more than 120 s or the first ever.
-    """
-    manager_version: Annotated[str | None, Field(alias="managerVersion")]
+    slot_class: Annotated[Literal["standard", "quick", "light"], Field(alias="slotClass")]
+    count: Annotated[int, Field(ge=1)]
+    cpus: Annotated[float, Field(gt=0.0)]
+    cpu_sets: Annotated[list[str] | None, Field(alias="cpuSets")] = None
+    memory_bytes: Annotated[int, Field(alias="memoryBytes", ge=1)]
+    threads: Annotated[int, Field(ge=1)]
 
 
 class SolverMachines(BaseModel):
@@ -159,6 +152,11 @@ class SolverMachines(BaseModel):
     """
     The latest starts, newest first, at most 10.
     """
+
+
+ElementTypesAdditionalProperty = TypeAliasType(
+    "ElementTypesAdditionalProperty", Annotated[int, Field(ge=0)]
+)
 
 
 class JobTry(BaseModel):
@@ -252,6 +250,32 @@ class JobTry(BaseModel):
     """
     cpu_peak: Annotated[float | None, Field(alias="cpuPeak")]
     disk_written_bytes: Annotated[int | None, Field(alias="diskWrittenBytes")]
+    slot_class: Annotated[Literal["standard", "quick", "light"] | None, Field(alias="slotClass")]
+    """
+    The class of the slot that claimed the try (SPEC 17.8; M23.1a, ADR-325): the class the claim named, else standard for a solve and light for any other job, as table 1 reads a claim that names none. Null for tries from before M23.1a.
+    """
+    element_types: Annotated[
+        dict[str, ElementTypesAdditionalProperty] | None, Field(alias="elementTypes")
+    ]
+    """
+    Elements per type of the mesh made (mesh job: C3D4, C3D10, C3D20) or solved on (solve job: as the solver input writes them, C3D20R or C3D20 by the setup's integration scheme). Null for any other job, a failed mesh job, and tries from before M23.1a.
+    """
+    threads: int | None
+    """
+    The solver threads a solve ran on: the run's own count for PaStiX where its parameters carry one, else 1. Null for any other job and tries from before M23.1a.
+    """
+    estimate_seconds: Annotated[int | None, Field(alias="estimateSeconds")]
+    """
+    A run's estimated time (its RunEstimate); null for any other job.
+    """
+    estimate_memory_bytes: Annotated[int | None, Field(alias="estimateMemoryBytes")]
+    """
+    A run's estimated peak memory; null for any other job.
+    """
+    estimator_version: Annotated[int | None, Field(alias="estimatorVersion")]
+    """
+    The version of estimator.json that made the run's estimate; null for any other job.
+    """
 
 
 class JobTriesResponse(BaseModel):
@@ -798,6 +822,43 @@ class AdminUser(BaseModel):
     """
 
 
+class SolverHost(BaseModel):
+    """
+    A solver host (M12.4, ADR-120), from its compute manager's check-ins, with its slot table and image tag (M23.1a, ADR-325).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    host: str
+    online: bool
+    """
+    True when it checked in within the last host_silent_seconds (120 at first); while no host is online, new jobs are refused (ADR-321 reading 5).
+    """
+    last_seen_at: Annotated[str, Field(alias="lastSeenAt")]
+    """
+    ISO 8601 UTC.
+    """
+    first_seen_at: Annotated[str, Field(alias="firstSeenAt")]
+    """
+    ISO 8601 UTC: when this run of check-ins began, after a silence of more than host_silent_seconds or the first ever.
+    """
+    manager_version: Annotated[str | None, Field(alias="managerVersion")]
+    seconds_since_check_in: Annotated[int, Field(alias="secondsSinceCheckIn", ge=0)]
+    """
+    Whole seconds since its last check-in, by the database's clock.
+    """
+    slots: list[SolverHostSlots] | None
+    """
+    The slot table its last check-in sent, one entry per class; null when its manager sends none (one from before M23.1b), which the server reads as table 1 of SPEC 10.4: one standard slot and one light slot.
+    """
+    image_tag: Annotated[str | None, Field(alias="imageTag")]
+    """
+    The worker image its last check-in said it runs; null when its manager says none.
+    """
+
+
 class AdminResponse(BaseModel):
     """
     Answer to GET /api/admin and to adding or removing an address.
@@ -938,7 +999,7 @@ class AdminLane(BaseModel):
 
 class OverviewResponse(BaseModel):
     """
-    Answer of GET /api/admin/overview and PUT /api/admin/queue-paused: the solver host and its latest load, the lanes and their queues, whether the queue is paused, and the alerts.
+    Answer of GET /api/admin/overview and PUT /api/admin/queue-paused: the solver hosts and the latest load of the one that checked in last, the lanes and their queues, whether the queue is paused, and the alerts.
     """
 
     model_config = ConfigDict(
@@ -957,6 +1018,10 @@ class OverviewResponse(BaseModel):
     host: SolverHost | None
     """
     The solver host that checked in last; null when none ever has.
+    """
+    hosts: list[SolverHost]
+    """
+    Every host that has checked in, the one that checked in last first (M23.1a, ADR-325): each with its slot table, image tag and the seconds since its check-in.
     """
     load: HostLoadSample | None
     """
