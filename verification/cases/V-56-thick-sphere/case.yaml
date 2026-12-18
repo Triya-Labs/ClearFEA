@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-56: an eighth of a thick-walled sphere under internal pressure, on frictionless supports on its
+# three symmetry planes (SPEC 19.1 Tier A; M22.11, ADR-323 reading 12).
+# Reference values and their derivation: reference.md. Layout: verification/README.md.
+id: V-56
+title: Thick sphere, internal pressure
+analysis: linear_static
+features: [frictionless support, pressure, mixed input units]
+geometry:
+  unit: mm # declared in the STEP file and confirmed after upload
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  bore: { min: [0, 0, 0], max: [40, 40, 40] }
+  outside: { min: [0, 0, 0], max: [80, 80, 80] }
+  plane-x: { min: [0, 0, 0], max: [0, 80, 80] }
+  plane-y: { min: [0, 0, 0], max: [80, 0, 80] }
+  plane-z: { min: [0, 0, 0], max: [80, 80, 0] }
+# Both sizes divide the 10 mm steps of the 40 mm wall, so each straight edge along an axis has
+# nodes at r = 50, 60 and 70 mm, where the checks inside the wall read. At 1 cm, four elements
+# through the wall, the stresses at the bore are 2 to 4 percent off and the reactions do not
+# balance the pressure within 0.1 percent (reference.md), so the coarse tier is 5 mm.
+mesh:
+  coarse: { value: 5, unit: mm } # about 9,700 elements, eight through the wall
+  full: { value: 2.5, unit: mm } # about 73,000 elements, sixteen through the wall
+# The solution is Lamé's for the whole sphere (reference.md): the displacement is radial
+# everywhere, and the stress at a point is σr along the radius and σθ in every direction across it.
+# Tolerances are Tier A's on both tiers: 0.5 percent on displacement, 2 percent on stress.
+checks:
+  # The displacement is radial, so its size is the radial displacement on the whole face.
+  - name: Radial displacement of the bore
+    quantity: displacement
+    face: bore
+    reference: { value: 0.0016, unit: mm }
+    tolerance: { coarse: 0.005, full: 0.005 }
+  - name: Radial displacement of the outside
+    quantity: displacement
+    face: outside
+    reference: { value: 0.0006, unit: mm }
+    tolerance: { coarse: 0.005, full: 0.005 }
+  # With σ1 = σ2 = σθ and σ3 = σr, the von Mises stress is σθ − σr.
+  - name: von Mises stress at the bore, σθ − σr
+    quantity: vonMises
+    face: bore
+    reference: { value: 17.142857, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  - name: von Mises stress at the outside, σθ
+    quantity: vonMises
+    face: outside
+    reference: { value: 2.142857, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  - name: Radial stress at the bore is σ3 = −p
+    quantity: principal.3
+    face: bore
+    reference: { value: -100, unit: bar }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  # Where a sphere meets the plane z = 0, z runs across the radius: σzz is the hoop stress there.
+  # The two hoop stresses are equal, so σ1 would be the larger of two values that differ only by
+  # the mesh; a component in one direction is not.
+  - name: Hoop stress at the bore, σzz where it meets the plane z = 0
+    quantity: stress.zz
+    face: bore
+    box: { min: [0, 0, 0], max: [40, 40, 0] }
+    reference: { value: 7.142857, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  - name: Hoop stress at the outside, σzz where it meets the plane z = 0
+    quantity: stress.zz
+    face: outside
+    box: { min: [0, 0, 0], max: [80, 80, 0] }
+    reference: { value: 2.142857, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  # Through the wall, one node on each axis: on an axis the radius runs along that axis, so the
+  # radial stress is the normal stress along it and the hoop stress the normal stress across it.
+  - name: Radial stress at r = 50 mm, σxx on the x axis
+    quantity: stress.xx
+    face: plane-z
+    box: { min: [49.9, 0, 0], max: [50.1, 0, 0] }
+    reference: { value: -4.422857, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  - name: Hoop stress at r = 50 mm, σyy on the x axis
+    quantity: stress.yy
+    face: plane-z
+    box: { min: [49.9, 0, 0], max: [50.1, 0, 0] }
+    reference: { value: 4.354286, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  - name: Radial stress at r = 60 mm, σyy on the y axis
+    quantity: stress.yy
+    face: plane-z
+    box: { min: [0, 59.9, 0], max: [0, 60.1, 0] }
+    reference: { value: -1.957672, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  - name: Hoop stress at r = 60 mm, σzz on the y axis
+    quantity: stress.zz
+    face: plane-z
+    box: { min: [0, 59.9, 0], max: [0, 60.1, 0] }
+    reference: { value: 3.121693, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  - name: Radial stress at r = 70 mm, σzz on the z axis
+    quantity: stress.zz
+    face: plane-x
+    box: { min: [0, 0, 69.9], max: [0, 0, 70.1] }
+    reference: { value: -0.703873, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  - name: Hoop stress at r = 70 mm, σxx on the z axis
+    quantity: stress.xx
+    face: plane-x
+    box: { min: [0, 0, 69.9], max: [0, 0, 70.1] }
+    reference: { value: 2.494794, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.02 }
+  # The hoop stress across the plane z = 0, summed and weighted by place: the support's reaction
+  # holds it, so these two read the whole wall's σθ without taking stresses to the nodes.
+  - name: Hoop force across the plane z = 0, p π a² / 4
+    quantity: reaction.z
+    support: plane-z
+    reference: { value: -12.566371, unit: kN }
+    tolerance: { coarse: 0.002, full: 0.002 }
+  - name: Moment of the hoop stress across the plane z = 0 about its centroid, x
+    quantity: moment.x
+    support: plane-z
+    reference: { value: 30950.62, unit: N·mm }
+    tolerance: { coarse: 0.005, full: 0.005 }

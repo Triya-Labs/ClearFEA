@@ -1021,6 +1021,77 @@ def test_v09_references_are_the_full_tubes_lame_values() -> None:
             assert check.reference == pytest.approx(p * a * length * component, rel=1e-5)
 
 
+def test_v56_references_are_lames_thick_sphere() -> None:
+    case = load_case(CASES / "V-56-thick-sphere")
+    spec = case.spec
+    assert spec["loads"][0]["magnitude"] == {"value": 100, "unit": "bar"}
+    assert spec["materials"][0]["youngsModulus"] == {"value": 200000, "unit": "MPa"}
+    p, ri, ro, e, nu = 10e6, 0.04, 0.08, 200e9, spec["materials"][0]["poissonsRatio"]
+    assert [s["type"] for s in spec["supports"]] == ["frictionless"] * 3
+    big_a = p * ri**3 / (ro**3 - ri**3)
+    big_b = big_a * ro**3
+
+    def radial(r: float) -> float:
+        return big_a - big_b / r**3
+
+    def hoop(r: float) -> float:
+        return big_a + big_b / (2 * r**3)
+
+    # The hoop stress is the same in every direction across the radius: as an independent check,
+    # radial equilibrium d(r² σr)/dr = 2 r σθ, by a central difference.
+    for r in (0.05, 0.06, 0.07):
+        h = 1e-6
+        slope = ((r + h) ** 2 * radial(r + h) - (r - h) ** 2 * radial(r - h)) / (2 * h)
+        assert slope == pytest.approx(2 * r * hoop(r), rel=1e-6)
+    assert radial(ri) == pytest.approx(-p, rel=1e-12) and abs(radial(ro)) < 1e-6
+    checks = by_name(case)
+
+    def reference(name: str) -> float:
+        return checks[name].reference
+
+    for r, face in ((ri, "bore"), (ro, "outside")):
+        [size] = [c for c in case.checks if c.face == face and c.quantity == "displacement"]
+        u = r * ((1 - nu) * hoop(r) - nu * radial(r)) / e
+        assert size.reference == pytest.approx(u, rel=1e-9)
+        [mises] = [c for c in case.checks if c.face == face and c.quantity == "vonMises"]
+        principal = (hoop(r), hoop(r), radial(r))
+        pairs = ((0, 1), (1, 2), (2, 0))
+        von_mises = math.sqrt(sum((principal[i] - principal[j]) ** 2 for i, j in pairs) / 2)
+        assert mises.reference == pytest.approx(von_mises, rel=1e-6)
+        [across] = [c for c in case.checks if c.face == face and c.quantity == "stress.zz"]
+        assert across.box is not None and across.box.lo[2] == across.box.hi[2] == 0
+        assert across.reference == pytest.approx(hoop(r), rel=1e-6)
+    assert reference("Radial stress at the bore is σ3 = −p") == pytest.approx(-p, rel=1e-12)
+    # One node on an axis: the radius runs along the axis, the hoop stress across it.
+    for mm, axis, across in ((50, "x", "yy"), (60, "y", "zz"), (70, "z", "xx")):
+        r = mm / 1000
+        along = checks[f"Radial stress at r = {mm} mm, σ{axis}{axis} on the {axis} axis"]
+        hoop_check = checks[f"Hoop stress at r = {mm} mm, σ{across} on the {axis} axis"]
+        assert along.quantity == f"stress.{axis}{axis}"
+        assert hoop_check.quantity == f"stress.{across}"
+        for check in (along, hoop_check):
+            assert check.box is not None
+            at = "xyz".index(axis)
+            assert check.box.lo[at] < r < check.box.hi[at]
+            assert all(check.box.lo[i] == check.box.hi[i] == 0 for i in range(3) if i != at)
+        assert along.reference == pytest.approx(radial(r), rel=1e-6)
+        assert hoop_check.reference == pytest.approx(hoop(r), rel=1e-6)
+    # The plane z = 0 carries σθ across its quarter ring: the force pulls toward −z, and its
+    # moment about x, about the ring's area centroid, is integrated here by a midpoint rule.
+    n, total, first = 4000, 0.0, 0.0
+    width = (ro - ri) / n
+    for k in range(n):
+        r = ri + (k + 0.5) * width
+        total += (math.pi / 2) * hoop(r) * r * width  # ∫ σθ dA
+        first += hoop(r) * r**2 * width  # ∫ y σθ dA, ∫ sin φ dφ = 1 over the quarter
+    centroid = 4 * (ro**3 - ri**3) / (3 * math.pi * (ro**2 - ri**2))
+    assert total == pytest.approx(p * math.pi * ri**2 / 4, rel=1e-6)
+    force = reference("Hoop force across the plane z = 0, p π a² / 4")
+    assert force == pytest.approx(-total, rel=1e-6)
+    moment = reference("Moment of the hoop stress across the plane z = 0 about its centroid, x")
+    assert moment == pytest.approx(centroid * total - first, rel=1e-6)
+
+
 def test_v24_references_are_a_uniformly_stretched_bar() -> None:
     case = load_case(CASES / "V-24-stretched-bar")
     inch, ksi = 0.0254, 6894757.293168362
