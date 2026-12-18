@@ -476,6 +476,7 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | The file's unit is wrong, so the part is 1000 times too big or small | Choose the right unit before **Confirm unit**. Once a simulation uses the geometry its unit is locked; import the file again. |
 | An item in the tree has an orange ring | Hover over it, or open it: the panel lists what it needs. |
 | **Run** is greyed out | The Solver panel and **Messages** list why, for example a body without a material, a model that is not held, or a mesh older than the setup. Each line names the item to fix. |
+| **Run**, **Generate** or a preparation step is refused | The panel says why under the button, in the server's own words. Where the server gives a time, the line below says when to try again on your clock and how long that is, and says when the time has come. The button stays pressable: pressing it asks the server again. |
 | A panel says "Not saved" | A value is marked as wrong. Correct it and press Enter, or press Esc to go back to the saved values. |
 | A key does nothing | The focus is in a field or a dialog is open. Click the viewer or the panel's title and press it again. |
 | "The mesh has … elements, more than … can solve" | Make the mesh coarser, use first-order elements for a steady-state thermal run, or pick a solver with a higher limit, as the message says. |
