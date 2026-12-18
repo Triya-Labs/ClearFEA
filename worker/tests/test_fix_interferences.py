@@ -48,6 +48,17 @@ def pressed_pin(o: Any) -> None:
     o.addCylinder(30, 20, -10, 0, 0, 30, 4.05)
 
 
+def bolted(o: Any) -> None:
+    # The pin of pressed_pin with a head 14 mm across and 4 mm tall lying on the plate's top: the
+    # cut trims the plate's top (its hole grows to 8.1 mm) and divides it where the head lies.
+    plate = o.addBox(0, 0, 0, 60, 40, 10)
+    hole = o.addCylinder(30, 20, -1, 0, 0, 12, 4)
+    o.cut([(3, plate)], [(3, hole)])
+    shank = o.addCylinder(30, 20, -5, 0, 0, 15, 4.05)
+    head = o.addCylinder(30, 20, 10, 0, 0, 4, 7)
+    o.fuse([(3, shank)], [(3, head)])
+
+
 def three(o: Any) -> None:
     # A 40 x 40 x 10 mm base, a 20 x 20 x 20 mm block sunk 2 mm into it, and a 4 x 4 x 30 mm rod
     # through both, 1 mm into the base below the block.
@@ -85,6 +96,7 @@ def shared_and_crossing(o: Any) -> None:
 MODELS = {
     "crossing": crossing,
     "pressed-pin": pressed_pin,
+    "bolted": bolted,
     "three": three,
     "through": through,
     "twins": twins,
@@ -167,6 +179,7 @@ def cases(imported: dict[str, Any]) -> dict[str, tuple[str, list[dict[str, Any]]
         ),
         "one-chosen": ("crossing", [fix(body_of(crossing_, 1))], True),
         "pressed-pin": ("pressed-pin", [fix()], False),
+        "bolted": ("bolted", [fix()], False),
         "three": ("three", [fix()], False),
         "through": ("through", [fix()], True),
         "twins": ("twins", [fix()], True),
@@ -388,6 +401,41 @@ def test_an_interference_fit_is_fixed_too_and_the_pin_meets_its_hole(
     assert math.fsum(b["area"] for b in after["bonds"]) == pytest.approx(
         2 * math.pi * 4.05 * 10 * MM2, rel=1e-4
     )
+
+
+def test_a_face_the_cut_trims_and_divides_is_found_as_its_pieces(
+    prepared: dict[str, dict[str, Any]], imported: dict[str, Any]
+) -> None:
+    before = imported["bolted"][1]
+    after = prepared["bolted"]["topology"]
+    assert interferences(after) == []
+    # The shank's wall in the hole, 2 pi 4.05 x 10, and the head on the plate, pi (7^2 - 4.05^2).
+    bonded = 2 * math.pi * 4.05 * 10 + math.pi * (7**2 - 4.05**2)
+    assert math.fsum(b["area"] for b in after["bonds"]) == pytest.approx(bonded * MM2, rel=1e-4)
+    # The cut takes 51.53 - 50.27 mm^2 more of the top for the larger hole and divides what is
+    # left where the head lies: the two pieces do not add up to the top as it was, and only the
+    # step's record says what they are.
+    [record] = after["changes"]
+    plate = next(b for b in before["bodies"] if b["tag"] == 1)
+    top = next(t for t in plate["faces"] if _top(before, t))
+    divided = [r for r in record["faces"] if len(r["became"]) == 2]
+    assert len(divided) == 1
+    faces = {r["tag"]: r for r in map_preparations(before, after, "import")["faces"]}
+    assert faces[top]["status"] == "matched" and faces[top]["by"] == "pieces"
+    pieces = [next(f for f in after["faces"] if f["tag"] == t) for t in faces[top]["tags"]]
+    assert sorted(p["area"] / MM2 for p in pieces) == [
+        pytest.approx(math.pi * (7**2 - 4.05**2), rel=1e-6),
+        pytest.approx(2400 - math.pi * 7**2, rel=1e-6),
+    ]
+    # The hole's wall lay wholly inside the shank: the record says the cut took it away, so a
+    # setup on it is the user's to choose again. Every other face of the plate is found.
+    wall = [t for t in plate["faces"] if _face_type(before, t) == "cylinder"]
+    assert [faces[t]["status"] for t in wall] == ["unmatched"]
+    assert all(faces[t]["status"] == "matched" for t in plate["faces"] if t not in wall)
+
+
+def _face_type(topology: dict[str, Any], tag: int) -> str:
+    return str(next(f for f in topology["faces"] if f["tag"] == tag)["type"])
 
 
 def test_three_bodies_each_lose_what_the_smaller_ones_fill(
