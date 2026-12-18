@@ -230,3 +230,28 @@ export function addProblem(curves: readonly XyCurve[], next: Pick<XyCurve, "sour
   }
   return null;
 }
+
+/**
+ * The value axis's ticks: rounded values 1, 2 or 5 times a power of ten apart, about four steps,
+ * from at or below the smallest value to at or above the largest. Round-off about zero (a
+ * reaction of 1e-5 N beside one of 3,000 N) counts as zero, so the axis starts at 0 rather than
+ * at a step below it; a single value gets a step either side.
+ */
+export function niceTicks(smallest: number, largest: number): number[] {
+  const size = Math.max(Math.abs(smallest), Math.abs(largest));
+  let lo = Math.abs(smallest) <= size * 1e-6 ? 0 : smallest;
+  let hi = Math.abs(largest) <= size * 1e-6 ? 0 : largest;
+  if (hi - lo <= size * 1e-9) {
+    const pad = Math.abs(lo) * 0.1 || 1;
+    lo -= pad;
+    hi += pad;
+  }
+  const rough = (hi - lo) / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough * (1 - 1e-9)) ?? 10 * power;
+  const first = Math.floor(lo / step + 1e-9);
+  const last = Math.ceil(hi / step - 1e-9);
+  const ticks: number[] = [];
+  for (let k = first; k <= last; k++) ticks.push(Number((k * step).toPrecision(12)));
+  return ticks;
+}

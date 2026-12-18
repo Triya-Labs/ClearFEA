@@ -4477,6 +4477,8 @@ details > summary {
 
 .viewer-xy {
   max-width: 380px;
+  /* The graph is read against the panel, never against the contour behind it. */
+  background: var(--glass-solid);
 }
 
 .viewer-panels:has(.viewer-xy) {
@@ -4506,10 +4508,15 @@ details > summary {
   margin: 0;
 }
 
-.xy-graph svg {
+.xy-graph > svg {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.xy-graph-grid {
+  stroke: var(--border);
+  stroke-width: 1;
 }
 
 .xy-graph-zero {

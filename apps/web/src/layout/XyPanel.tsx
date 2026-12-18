@@ -11,6 +11,7 @@ import { type PointerEvent as ReactPointerEvent, useState } from "react";
 import { tick } from "../setup/PropertyGraph";
 import { fromSi } from "../units/convert";
 import {
+  niceTicks,
   REACTION_PARTS,
   STATISTICS,
   type XyAxis,
@@ -84,13 +85,9 @@ function XyGraph({ axis, lines, valueUnit, frequencyUnit }: { axis: XyAxis; line
   const [hover, setHover] = useState<number | null>(null);
   const known = lines.flatMap((line) => line.values.filter((v): v is number => typeof v === "number" && Number.isFinite(v)));
   if (known.length === 0) return null;
-  let v0 = Math.min(...known);
-  let v1 = Math.max(...known);
-  if (v0 === v1) {
-    const pad = Math.abs(v0) * 0.1 || 1;
-    v0 -= pad;
-    v1 += pad;
-  }
+  const ticks = niceTicks(Math.min(...known), Math.max(...known));
+  const v0 = ticks[0] ?? 0;
+  const v1 = ticks.at(-1) ?? 1;
   const count = axis.points.length;
   const span = WIDTH - LEFT - RIGHT;
   const x = (k: number) => LEFT + ((k + 0.5) / count) * span;
@@ -120,18 +117,14 @@ function XyGraph({ axis, lines, valueUnit, frequencyUnit }: { axis: XyAxis; line
       >
         <line className="path-graph-axis" x1={LEFT} y1={bottom} x2={WIDTH - RIGHT} y2={bottom} />
         <line className="path-graph-axis" x1={LEFT} y1={TOP} x2={LEFT} y2={bottom} />
-        {v0 < 0 && v1 > 0 && <line className="xy-graph-zero" x1={LEFT} y1={y(0)} x2={WIDTH - RIGHT} y2={y(0)} />}
-        <text className="path-graph-tick" x={LEFT - 4} y={TOP + 4} textAnchor="end">
-          {tick(v1)}
-        </text>
-        <text className="path-graph-tick" x={LEFT - 4} y={bottom} textAnchor="end">
-          {tick(v0)}
-        </text>
-        {v0 < 0 && v1 > 0 && (
-          <text className="path-graph-tick" x={LEFT - 4} y={y(0) + 3} textAnchor="end">
-            0
-          </text>
-        )}
+        {ticks.map((value) => (
+          <g key={value}>
+            {value !== v0 && <line className={value === 0 ? "xy-graph-zero" : "xy-graph-grid"} x1={LEFT} y1={y(value)} x2={WIDTH - RIGHT} y2={y(value)} />}
+            <text className="path-graph-tick" x={LEFT - 4} y={y(value) + 3} textAnchor="end">
+              {tick(value)}
+            </text>
+          </g>
+        ))}
         {valueUnit !== "1" && valueUnit !== "" && (
           <text className="path-graph-tick" x={4} y={TOP - 4}>
             {valueUnit}
@@ -301,6 +294,75 @@ export function XyPanel({
       <div className="viewer-statistics-quantity">
         Against {axis.kind === "modes" ? "mode number" : "load case and combination"}: {what}
       </div>
+      {status !== "" && (
+        <div className="viewer-cut-status" role="status">
+          {status}
+        </div>
+      )}
+      {lines.length === 0 ? (
+        <span className="viewer-hint">No curve yet. Add one below: each draws its value at every {axis.kind === "modes" ? "mode" : "result set"}.</span>
+      ) : (
+        <>
+          <XyGraph axis={axis} lines={lines} valueUnit={valueUnit} frequencyUnit={frequencyUnit} />
+          <ol className="xy-legend" aria-label="Curves">
+            {lines.map((line, slot) => (
+              <li key={line.key}>
+                <Swatch slot={slot} />
+                <span>
+                  {slot + 1}. {line.label}
+                  {line.unit === "1" || line.unit === "" ? "" : `, ${line.unit}`}
+                </span>
+                <button
+                  type="button"
+                  className="viewer-panel-close"
+                  title={`Remove curve ${slot + 1}`}
+                  aria-label={`Remove curve ${slot + 1}`}
+                  onClick={() => onRemove(line.key)}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ol>
+          <div className="xy-table-scroll">
+            <table className="xy-table" aria-label="Values of the curves">
+              <thead>
+                <tr>
+                  <th scope="col">{axis.kind === "modes" ? "Mode" : "Set"}</th>
+                  <th scope="col">{axis.kind === "modes" ? `Frequency (${frequencyUnit})` : "Name"}</th>
+                  {lines.map((line, slot) => (
+                    <th key={line.key} scope="col" title={line.label}>
+                      <Swatch slot={slot} />
+                      {slot + 1}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {axis.points.map((point, k) => (
+                  <tr key={point.key}>
+                    <th scope="row">{point.key}</th>
+                    <td>{axis.kind === "modes" ? short(fromSi(point.frequency ?? 0, frequencyUnit, "frequency")) : point.name}</td>
+                    {lines.map((line) => {
+                      const v = line.values[k];
+                      return <td key={line.key}>{typeof v === "number" ? short(v) : v === null ? "–" : "…"}</td>;
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="viewer-path-buttons">
+            <button type="button" title="Save each point's values as a CSV file, in the units shown" onClick={onSave}>
+              <FileSpreadsheet size={14} aria-hidden="true" />
+              Save CSV
+            </button>
+            <button type="button" onClick={onClear}>
+              Clear
+            </button>
+          </div>
+        </>
+      )}
       <fieldset className="xy-add">
         <legend>Add a curve</legend>
         <label className="viewer-field">
@@ -378,75 +440,6 @@ export function XyPanel({
         </div>
         {problem !== null && source !== null && <span className="form-problem">{problem}</span>}
       </fieldset>
-      {status !== "" && (
-        <div className="viewer-cut-status" role="status">
-          {status}
-        </div>
-      )}
-      {lines.length === 0 ? (
-        <span className="viewer-hint">No curve yet. Add one above: each draws its value at every {axis.kind === "modes" ? "mode" : "result set"}.</span>
-      ) : (
-        <>
-          <XyGraph axis={axis} lines={lines} valueUnit={valueUnit} frequencyUnit={frequencyUnit} />
-          <ol className="xy-legend" aria-label="Curves">
-            {lines.map((line, slot) => (
-              <li key={line.key}>
-                <Swatch slot={slot} />
-                <span>
-                  {slot + 1}. {line.label}
-                  {line.unit === "1" || line.unit === "" ? "" : `, ${line.unit}`}
-                </span>
-                <button
-                  type="button"
-                  className="viewer-panel-close"
-                  title={`Remove curve ${slot + 1}`}
-                  aria-label={`Remove curve ${slot + 1}`}
-                  onClick={() => onRemove(line.key)}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ol>
-          <div className="xy-table-scroll">
-            <table className="xy-table" aria-label="Values of the curves">
-              <thead>
-                <tr>
-                  <th scope="col">{axis.kind === "modes" ? "Mode" : "Set"}</th>
-                  <th scope="col">{axis.kind === "modes" ? `Frequency (${frequencyUnit})` : "Name"}</th>
-                  {lines.map((line, slot) => (
-                    <th key={line.key} scope="col" title={line.label}>
-                      <Swatch slot={slot} />
-                      {slot + 1}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {axis.points.map((point, k) => (
-                  <tr key={point.key}>
-                    <th scope="row">{point.key}</th>
-                    <td>{axis.kind === "modes" ? short(fromSi(point.frequency ?? 0, frequencyUnit, "frequency")) : point.name}</td>
-                    {lines.map((line) => {
-                      const v = line.values[k];
-                      return <td key={line.key}>{typeof v === "number" ? short(v) : v === null ? "–" : "…"}</td>;
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="viewer-path-buttons">
-            <button type="button" title="Save each point's values as a CSV file, in the units shown" onClick={onSave}>
-              <FileSpreadsheet size={14} aria-hidden="true" />
-              Save CSV
-            </button>
-            <button type="button" onClick={onClear}>
-              Clear
-            </button>
-          </div>
-        </>
-      )}
       <span className="viewer-hint">
         {axis.kind === "modes"
           ? "A mode shape is scaled to a largest displacement of 1, so its values are relative."

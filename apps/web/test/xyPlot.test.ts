@@ -18,6 +18,7 @@ import {
   curveUnit,
   curveValue,
   fieldsWanted,
+  niceTicks,
   MAX_CURVES,
   NO_AXIS,
   shownValue,
@@ -249,5 +250,16 @@ describe("the CSV file", () => {
       "2,1.5,1",
       "",
     ]);
+  });
+
+  it("rounds the value axis's ticks, round-off about zero counted as zero", () => {
+    // A reaction of round-off beside 3,000 N: the axis starts at 0, not a step below it.
+    expect(niceTicks(-1.152e-5, 3000)).toEqual([0, 1000, 2000, 3000]);
+    expect(niceTicks(7.387, 24.84)).toEqual([5, 10, 15, 20, 25]);
+    expect(niceTicks(-0.5, 1)).toEqual([-0.5, 0, 0.5, 1]);
+    expect(niceTicks(0.1, 0.3)).toEqual([0.1, 0.15, 0.2, 0.25, 0.3]);
+    // One value: a step either side of it.
+    expect(niceTicks(800, 800)).toEqual([700, 750, 800, 850, 900]);
+    expect(niceTicks(0, 0)).toEqual([-1, -0.5, 0, 0.5, 1]);
   });
 });

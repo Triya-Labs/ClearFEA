@@ -245,8 +245,11 @@ test("E-18: load cases and combinations, solved in one run and chosen in the res
     const curves = xy.getByRole("list", { name: "Curves" }).getByRole("listitem");
     const table = xy.getByRole("table", { name: "Values of the curves" });
     const cells = (set: number) => table.getByRole("row").nth(set).getByRole("cell");
-    const allRead = async () =>
-      expect(xy.getByRole("status")).toHaveText("A dash marks a point where the run has no such value.", { timeout: 60_000 });
+    // Every set read: no cell waits for its value, and no status says what is being read.
+    const allRead = async () => {
+      await expect(table).not.toContainText("…", { timeout: 60_000 });
+      await expect(xy.getByRole("status")).toHaveCount(0);
+    };
 
     // The von Mises stress at the probe: each set's value is the one the probe shows for that set.
     await expect(curveOf).toHaveValue(/^probe:/);
