@@ -1965,8 +1965,13 @@
           "type": "number"
         },
         "warned": {
-          "description": "True when difference is more than 0.10 either way (SPEC 11.1) and the largest von Mises stress at the points is more than round-off (1e-9 of the stiffest material's Young's modulus times the largest strain component), so that the run warns that the peak needs a finer mesh where it is before it is relied on.",
+          "description": "True when difference is more than 0.10 either way (SPEC 11.1), the largest von Mises stress at the points is more than round-off (1e-9 of the stiffest material's Young's modulus times the largest strain component) and, since M21.15 (ADR-315), spread is more than 0.05, so that the run warns that the peak needs a finer mesh where it is before it is relied on.",
           "type": "boolean"
+        },
+        "spread": {
+          "description": "How far the elements round the largest nodal von Mises stress disagree there (M21.15, ADR-315), as a fraction: at each node of the elements that hold the peak node, the von Mises stress of the difference between each element's own stress there, extrapolated from its integration points, and the nodal-averaged stress, over the averaged von Mises stress there or half the peak where that is less; the largest. Near 0 where the elements reproduce the stress, however steeply it changes (bending through a few elements). Absent on runs solved before M21.15, and where a 20-node hexahedron that holds the peak is the only element through a wall the stress changes across (its elements cannot disagree through the wall, the second reading of M21.15); warned is then the 10 % line alone.",
+          "type": "number",
+          "minimum": 0
         }
       }
     },

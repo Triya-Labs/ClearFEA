@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": "00000000-0000-4000-8000-000000000021",
+  "bodies": [
+    {
+      "tag": 1,
+      "material": "steel"
+    }
+  ],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel",
+      "model": "isotropic_elastic",
+      "youngsModulus": {
+        "value": 200,
+        "unit": "GPa"
+      },
+      "poissonsRatio": 0.3
+    }
+  ],
+  "mesh": {
+    "size": {
+      "value": 5,
+      "unit": "mm"
+    },
+    "integration": "full"
+  },
+  "supports": [
+    {
+      "id": "root",
+      "type": "fixed",
+      "name": "Root",
+      "faces": [
+        1
+      ]
+    }
+  ],
+  "loads": [
+    {
+      "id": "tip",
+      "type": "force",
+      "name": "Tip load",
+      "faces": [
+        2
+      ],
+      "x": {
+        "value": 0,
+        "unit": "N"
+      },
+      "y": {
+        "value": -500,
+        "unit": "N"
+      },
+      "z": {
+        "value": 0,
+        "unit": "N"
+      }
+    }
+  ]
+}

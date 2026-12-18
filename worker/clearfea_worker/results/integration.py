@@ -20,12 +20,13 @@ full, a 4-node tetrahedron one.
 
 Only the extremes are kept: the file is read line by line and its numbers a slice at a time, so
 a mesh of half a million elements (two million points, about 200 MB of text) is never held
-whole.
+whole. Since M21.15 (ADR-315) the same pass also keeps every point of the few elements round the
+largest nodal von Mises stress that the caller names (results.spread).
 """
 
 import re
 from collections.abc import Collection, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -63,14 +64,20 @@ class PointExtremes:
     principal1: PointValue
     principal3: PointValue
     points: int
+    #: The stresses at the points of each element the reader was asked to keep (M21.15): its
+    #: 0-based index to a (points × 6) array in CalculiX's order of the points and the result
+    #: file's order of the components, xx, yy, zz, xy, yz, zx; None when none was asked for.
+    kept: dict[int, np.ndarray] | None = None
 
 
 @dataclass
 class _Running:
-    """The extremes so far of one block: value, element and point of each."""
+    """The extremes so far of one block: value, element and point of each, and the rows of the
+    elements kept."""
 
     best: dict[str, tuple[float, int, int]]
     points: int = 0
+    rows: list[np.ndarray] = field(default_factory=list)
 
 
 #: Each extreme: the quantity, and whether its largest (True) or smallest value is kept.
@@ -174,10 +181,40 @@ def _numbers(lines: list[tuple[int, str]], name: str, element_count: int) -> np.
     return numbers
 
 
-def read_point_extremes(path: Path, sets: Collection[str], element_count: int) -> PointExtremes:
+def _kept(blocks: Collection[_Running]) -> dict[int, np.ndarray]:
+    """The kept rows as each element's (points × 6) stresses, its points in their order and the
+    shear components reordered to the result file's xy, yz, zx. DatError when an element's
+    points are not numbered 1 to n once each."""
+    parts = [rows for running in blocks for rows in running.rows]
+    if not parts:
+        return {}
+    rows = np.vstack(parts)
+    rows = rows[np.lexsort((rows[:, 1], rows[:, 0]))]
+    elements = rows[:, 0].astype(np.int64) - 1
+    starts = np.flatnonzero(np.r_[True, elements[1:] != elements[:-1]])
+    ends = np.r_[starts[1:], len(rows)]
+    kept: dict[int, np.ndarray] = {}
+    for a, b in zip(starts, ends, strict=True):
+        numbers = rows[a:b, 1]
+        if not np.array_equal(numbers, np.arange(1, b - a + 1)):
+            raise DatError(
+                f"The integration points of element {int(elements[a]) + 1} in the .dat file are "
+                "not numbered from 1 once each."
+            )
+        kept[int(elements[a])] = rows[a:b][:, [2, 3, 4, 5, 7, 6]]
+    return kept
+
+
+def read_point_extremes(
+    path: Path,
+    sets: Collection[str],
+    element_count: int,
+    keep: np.ndarray | None = None,
+) -> PointExtremes:
     """The extremes over every integration point of the last block of stresses of each of
-    ``sets`` (the bodies' element sets, B<tag>) in a mesh of ``element_count`` elements.
-    Raises DatError when a set has no block or a line is malformed."""
+    ``sets`` (the bodies' element sets, B<tag>) in a mesh of ``element_count`` elements, and,
+    where ``keep`` (a boolean per element) is given, every point of the elements it marks
+    (PointExtremes.kept). Raises DatError when a set has no block or a line is malformed."""
     wanted = {s.upper() for s in sets}
     last: dict[str, _Running] = {}
     current: dict[str, _Running] = {}
@@ -186,7 +223,12 @@ def read_point_extremes(path: Path, sets: Collection[str], element_count: int) -
         if not lines:
             last[name] = current.pop(name)
             continue
-        _take(running, _numbers(lines, name, element_count))
+        numbers = _numbers(lines, name, element_count)
+        _take(running, numbers)
+        if keep is not None:
+            chosen = keep[numbers[:, 0].astype(np.int64) - 1]
+            if chosen.any():
+                running.rows.append(numbers[chosen])
     absent = sorted(wanted - {n for n, r in last.items() if r.points})
     if absent:
         raise DatError(
@@ -202,4 +244,5 @@ def read_point_extremes(path: Path, sets: Collection[str], element_count: int) -
     return PointExtremes(
         *(PointValue(*best[q]) for q in _KEPT),
         points=sum(r.points for r in last.values()),
+        kept=None if keep is None else _kept(last.values()),
     )
