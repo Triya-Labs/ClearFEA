@@ -331,7 +331,10 @@ export function StepOutcome({
   // Each body a defeature changed, and each feature's part of it (M20.53, ADR-298). With one body
   // in the model the model's volume is that body's, so its line says the body's change.
   const several = (step?.before ?? imported).bodies > 1;
-  const bodies: BodyChange[] = step === undefined ? [] : bodyChanges(step);
+  // A fix of interferences states each body of a pair the same way (M22.13, ADR-333), unmarked: a
+  // body gives up what it shared with another, which may be much of it, and that is the fix.
+  const marked = step?.kind !== "fix_interferences";
+  const bodies: BodyChange[] = step === undefined ? [] : bodyChanges(step).map((b) => (marked ? b : { ...b, large: false }));
   const features: FeatureChange[] = step === undefined ? [] : featureChanges(step);
   const only = several ? undefined : bodies[0];
   const share = only?.share ?? (volumes !== null && volumeAfter !== null ? shareOf(volumes, volumeAfter) : null);
@@ -372,6 +375,27 @@ export function StepOutcome({
           <>
             <dt>Interfaces found</dt>
             <dd>{step.interfaces}</dd>
+          </>
+        )}
+        {step?.kind === "fix_interferences" && step.overlaps !== undefined && step.overlaps.length > 0 && (
+          <>
+            <dt>Overlaps</dt>
+            <dd>
+              <ul className="overlap-list">
+                {step.overlaps.map((o) => (
+                  <li key={`${o.larger} ${o.smaller}`}>
+                    {bodyLabel(o.smaller)} fills {units.volume(o.volume)} of {bodyLabel(o.larger)}, the larger: {preview ? "it would be" : "it was"} taken
+                    from {bodyLabel(o.larger)}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        )}
+        {step?.kind === "fix_interferences" && step.interfaces !== undefined && (
+          <>
+            <dt>Faces imprinted</dt>
+            <dd>{step.interfaces}, where the bodies meet face to face and are bonded</dd>
           </>
         )}
         {step?.kind === "share_topology" && step.interfaces !== undefined && (

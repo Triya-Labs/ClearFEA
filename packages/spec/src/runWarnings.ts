@@ -715,8 +715,8 @@ export function crossingWords(
     meshed = `Each body is meshed whole: no bond joins the two bodies of ${unjoined} of the pairs, so no load or heat passes between them, the others are bonded only where their faces touch, and the space two share is counted twice in the mass.`;
   }
   return pairs.length === 1
-    ? `${named(first)} cross each other${deeper}. ${meshed} Remove the overlap in your CAD system, or suppress one of the two.`
-    : `${pairs.length} pairs of bodies cross each other${deeper}: ${pairs.slice(0, 3).map(named).join("; ")}${pairs.length > 3 ? `; and ${pairs.length - 3} more` : ""}. ${meshed} Remove the overlaps in your CAD system, or suppress one body of each pair.`;
+    ? `${named(first)} cross each other${deeper}. ${meshed} Fix interferences subtracts the smaller from the larger; or remove the overlap in your CAD system, or suppress one of the two.`
+    : `${pairs.length} pairs of bodies cross each other${deeper}: ${pairs.slice(0, 3).map(named).join("; ")}${pairs.length > 3 ? `; and ${pairs.length - 3} more` : ""}. ${meshed} Fix interferences subtracts the smaller of each pair from the larger; or remove the overlaps in your CAD system, or suppress one body of each pair.`;
 }
 
 /** A length in millimetres to four digits, as the API writes one (the browser writes the project's unit). */

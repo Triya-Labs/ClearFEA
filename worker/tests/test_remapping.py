@@ -399,6 +399,25 @@ def test_faces_a_step_joined_are_left_to_the_merges() -> None:
     assert faces[5] == _matched(5, "merged", [1]) and faces[6] == _matched(6, "merged", [1])
 
 
+def test_a_face_a_step_divided_and_trimmed_is_found_as_its_pieces() -> None:
+    # A fix of interferences (M22.13) sinks a bar 0.2 wide across the strip: the strip is cut in
+    # two and loses the groove, so its pieces do not add up to it; the record says what they are.
+    left, right = face(5, (0, 0, 0, 0.9, 1, 0), [1]), face(6, (1.1, 0, 0, 2, 1, 0), [1])
+    before = topology([BLOCK], [STRIP, SIDE])
+    grooved = {**holed(BLOCK, 1.8, [1.0, 0.5, 0.5]), "faces": [2, 5, 6]}
+    after = topology([grooved], [SIDE, left, right])
+    divided = {
+        "step": "fix-interferences-1",
+        "bodies": [{"was": recorded(BLOCK), "became": [recorded(grooved)]}],
+        "faces": [{"was": recorded(STRIP), "became": [recorded(left), recorded(right)]}],
+        "edges": [],
+    }
+    assert rows(map_preparations(before, after, "p1"), "faces")[1]["status"] == "unmatched"
+    faces = rows(map_preparations(before, {**after, "changes": [divided]}, "p1"), "faces")
+    assert faces[1] == _matched(1, "pieces", [5, 6])
+    assert faces[2] == _matched(2, "tag", [2])
+
+
 def scaled(item: dict[str, Any], factor: float) -> dict[str, Any]:
     """``item`` of a hand topology scaled about the origin: lengths, areas and volumes."""
     power, key = (3, "volume") if "volume" in item else (2, "area")
@@ -708,7 +727,7 @@ def holed_block(o: Any) -> None:
     o.cut([(3, block)], [(3, hole)])
 
 
-CHANGED_CASES = ("defeature", "merge-faces", "face-split", "scale")
+CHANGED_CASES = ("defeature", "merge-faces", "face-split", "scale", "fix-interferences")
 
 
 def _top_split(imported: dict[str, Any]) -> dict[str, Any]:
@@ -729,8 +748,10 @@ def _top_split(imported: dict[str, Any]) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def changed_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, Any]]:
     """The holed block with its hole defeatured, the corpus's block with three strip faces
-    merged, the plate with its top split for a load, and two bonded blocks scaled by 2
-    (M20.14): name -> the import's topology, the preparation's, and the mapping each way."""
+    merged, the plate with its top split for a load, two bonded blocks scaled by 2 (M20.14),
+    and E-17's two crossing blocks with their interference fixed (M22.13): name -> the import's
+    topology, the preparation's, and the mapping each way."""
+    from tests.test_fix_interferences import crossing
     from tests.test_prepare import _write, plate, two_blocks
 
     folder = tmp_path_factory.mktemp("changed")
@@ -755,6 +776,10 @@ def changed_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[st
         "scale": (
             _write(folder / "two-blocks.step", two_blocks),
             {"id": "scale-1", "kind": "scale", "factor": 2.0},
+        ),
+        "fix-interferences": (
+            _write(folder / "crossing.step", crossing),
+            {"id": "fix-interferences-1", "kind": "fix_interferences", "bodies": []},
         ),
     }
     found: dict[str, dict[str, Any]] = {}
@@ -879,6 +904,30 @@ def test_a_model_scaled_by_two_keeps_every_assignment_by_its_tag_both_ways(
             assert len(mapping[kind]) == len(imported[kind])
             assert all(r["status"] == "matched" and r["by"] == "tag" for r in mapping[kind])
             assert all(r["tags"] == [r["tag"]] for r in mapping[kind])
+
+
+def test_fixed_interferences_keep_the_larger_blocks_faces_and_the_top_by_its_record(
+    changed_cases: dict[str, dict[str, Any]],
+) -> None:
+    # SPEC 19.5's fix-interferences case (M22.13, ADR-333): E-17's two blocks, the second sunk
+    # 1 mm into the first's top. The larger keeps its six faces, its top by the step's record
+    # (a hole cut where the smaller stands); the smaller keeps its top and bottom as they were
+    # and its four sides as the two pieces the imprint cut each into; nothing is ambiguous.
+    case = changed_cases["fix-interferences"]
+    imported, prepared, forward = case["import"], case["prepared"], case["forward"]
+    [record] = prepared["changes"]
+    assert record["step"] == "fix-interferences-1"
+    assert [b["became"][0]["size"] for b in record["bodies"]] == [pytest.approx(7.8e-6, rel=1e-9)]
+    assert [f["became"][0]["size"] for f in record["faces"]] == [pytest.approx(6e-4, rel=1e-9)]
+    larger, smaller = (next(b for b in imported["bodies"] if b["tag"] == t) for t in (1, 2))
+    faces = rows(forward, "faces")
+    assert all(
+        faces[t]["status"] == "matched" and len(faces[t]["tags"]) == 1 for t in larger["faces"]
+    )
+    assert sorted(faces[t]["by"] for t in smaller["faces"]).count("pieces") == 4
+    assert all(r["status"] == "matched" for k in ("bodies", "faces", "edges") for r in forward[k])
+    # Taken back, the pocket's five faces were never faces of the import's model.
+    assert [r["status"] for r in case["back"]["faces"]].count("unmatched") == 5
 
 
 # ---- second read of M20.3d: a look-alike is never taken for an entity --------------------------
