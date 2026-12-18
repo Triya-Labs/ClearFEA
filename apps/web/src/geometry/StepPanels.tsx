@@ -11,6 +11,7 @@ import { type PreparationView, type PrepRecipe, type Quantity, type Topology, un
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
+import { RefusalNote } from "../jobs/RefusalNote";
 import { NumberField, QuantityField } from "../setup/fields";
 import { type HelpTopic, WithHelp } from "../setup/help";
 import { SUPPRESSED_NOTE } from "../setup/spec";
@@ -172,11 +173,7 @@ function StepActions({
           onGoBack={() => void job.goBack()}
         />
       )}
-      {job.problem && (
-        <p className="form-problem" role="alert">
-          {job.problem}
-        </p>
-      )}
+      <RefusalNote refusal={job.problem} />
     </>
   );
 }

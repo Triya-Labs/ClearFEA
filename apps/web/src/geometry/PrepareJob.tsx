@@ -3,11 +3,13 @@
 // shared by M20.10c's Split by plane, Imprint and Suppress body): a recipe previewed or applied,
 // the job followed until it finishes, the step's before and after counts and what it would take
 // away, and once applied the new preparation with its own check and the way back to the one before.
+// A refused Preview or Apply keeps the API's words and the time to try again where it gives one
+// (M22.4), which the panel shows with `RefusalNote`.
 
 import type { JobView, PreparationView, PrepareJobResponse, PrepareResult, PrepFeature, PrepRecipe, PrepStepOutcome, Topology } from "@clearfea/spec";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { fetchPreparationTopology, followPrepareJob, listPreparations, makeCurrent, prepare, prepareResultOf } from "../api/preparations";
-import type { ApiResult } from "../api/request";
+import { type ApiResult, type Refusal, refusalOf } from "../api/request";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 import { useSizeUnits } from "../units/sizes";
 import { checkRows, showable, simulationBlock, type Target } from "./check";
@@ -73,7 +75,7 @@ export function usePrepareJob(
 ) {
   const [asked, setAsked] = useState<{ jobId: string; preview: boolean } | null>(null);
   const [answer, setAnswer] = useState<PrepareJobResponse | null>(null);
-  const [problem, setProblem] = useState<string>();
+  const [problem, setProblem] = useState<Refusal>();
   const [busy, setBusy] = useState(false);
   const [before, setBefore] = useState<PreparationView | null>(null);
   const [made, setMade] = useState<{ preparation: PreparationView | null; topology: Topology | null } | null>(null);
@@ -85,7 +87,7 @@ export function usePrepareJob(
       return result.value;
     }
     if (result.kind === "signedOut") onSignedOut(result.problem);
-    setProblem(result.problem);
+    setProblem(refusalOf(result) ?? undefined);
     return null;
   };
   const checkRef = useRef(check);

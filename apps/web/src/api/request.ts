@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Shared plumbing for calls to the API: JSON in and out, the API's own error text,
 // and a distinct outcome for "not signed in" so the app can show the sign-in form. On an
-// example's page every request goes through the read-only workbench's reader (M19.7b).
+// example's page every request goes through the read-only workbench's reader (M19.7b). A refusal
+// keeps the time it gives to try again (`retryAt`, M22.4), which the screens show beside its words.
 
 import { validateErrorResponse, type Validation } from "@clearfea/spec";
 import { visitorFetch } from "../visit/reader";
@@ -9,7 +10,25 @@ import { visitorFetch } from "../visit/reader";
 export type ApiResult<T> =
   | { kind: "ok"; value: T }
   | { kind: "signedOut"; problem: string }
-  | { kind: "error"; problem: string };
+  | { kind: "error"; problem: string; retryAt?: string };
+
+/**
+ * A request the API refused or could not answer, as a screen shows it: the API's own words, never
+ * parsed or changed, and when trying again can work (UTC, ISO 8601) where the answer gives a time
+ * (SPEC 13.8, 17.14 rule 3; M22.4).
+ */
+export interface Refusal {
+  problem: string;
+  retryAt?: string;
+}
+
+/** The refusal of a result that is not ok, or null for one that is. */
+export function refusalOf(result: ApiResult<unknown>): Refusal | null {
+  if (result.kind === "ok") return null;
+  return result.kind === "error" && result.retryAt !== undefined
+    ? { problem: result.problem, retryAt: result.retryAt }
+    : { problem: result.problem };
+}
 
 // On the live site there is nothing for the user to start (M10.3); locally the API is `pnpm dev`.
 const unreachable = import.meta.env.DEV
@@ -26,6 +45,18 @@ export const accessExpired =
 
 export function isAccessRedirect(response: Response): boolean {
   return response.type === "opaqueredirect";
+}
+
+/**
+ * The result of an answer that is not ok: the API's own words, or ours where it gave none, and the
+ * time it gives to try again (M22.4), kept only where it is a time a date can be made of.
+ */
+function failure(response: Response, json: unknown): { kind: "signedOut"; problem: string } | { kind: "error"; problem: string; retryAt?: string } {
+  const error = validateErrorResponse(json);
+  const problem = error.ok ? error.value.error : `${unreachable} (HTTP ${response.status})`;
+  if (response.status === 401) return { kind: "signedOut", problem };
+  const retryAt = error.ok ? error.value.retryAt : undefined;
+  return retryAt !== undefined && Number.isFinite(Date.parse(retryAt)) ? { kind: "error", problem, retryAt } : { kind: "error", problem };
 }
 
 export function apiRequest<T>(
@@ -70,11 +101,7 @@ async function send<T>(
   }
   if (isAccessRedirect(response)) return { kind: "error", problem: accessExpired };
   const json: unknown = await response.json().catch(() => undefined);
-  if (!response.ok) {
-    const error = validateErrorResponse(json);
-    const problem = error.ok ? error.value.error : `${unreachable} (HTTP ${response.status})`;
-    return response.status === 401 ? { kind: "signedOut", problem } : { kind: "error", problem };
-  }
+  if (!response.ok) return failure(response, json);
   if (validate === null) return { kind: "ok", value: undefined as T };
   const checked = validate(json);
   if (!checked.ok) {
@@ -95,12 +122,7 @@ export async function apiBinary(path: string): Promise<ApiResult<ArrayBuffer>> {
     return { kind: "error", problem: unreachable };
   }
   if (isAccessRedirect(response)) return { kind: "error", problem: accessExpired };
-  if (!response.ok) {
-    const json: unknown = await response.json().catch(() => undefined);
-    const error = validateErrorResponse(json);
-    const problem = error.ok ? error.value.error : `${unreachable} (HTTP ${response.status})`;
-    return response.status === 401 ? { kind: "signedOut", problem } : { kind: "error", problem };
-  }
+  if (!response.ok) return failure(response, await response.json().catch(() => undefined));
   return { kind: "ok", value: await response.arrayBuffer() };
 }
 
@@ -125,12 +147,7 @@ export async function apiDownload(path: string, fallbackName: string): Promise<A
     return { kind: "error", problem: unreachable };
   }
   if (isAccessRedirect(response)) return { kind: "error", problem: accessExpired };
-  if (!response.ok) {
-    const json: unknown = await response.json().catch(() => undefined);
-    const error = validateErrorResponse(json);
-    const problem = error.ok ? error.value.error : `${unreachable} (HTTP ${response.status})`;
-    return response.status === 401 ? { kind: "signedOut", problem } : { kind: "error", problem };
-  }
+  if (!response.ok) return failure(response, await response.json().catch(() => undefined));
   const name = attachmentName(response.headers.get("Content-Disposition"), fallbackName);
   return { kind: "ok", value: { blob: await response.blob(), name } };
 }

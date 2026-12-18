@@ -1229,7 +1229,7 @@ function Workbench({
   const checkDisplay = useCheckDisplay(
     setup.kind === "open" ? setup.spec.geometryId : null,
     setup.kind === "open" ? (setup.preparationId ?? null) : null,
-    runs.requestProblem,
+    runs.requestProblem?.problem,
   );
   const held = useMemo(() => (setup.kind === "open" ? heldOf(setup.spec, setup.topology, checkDisplay) : null), [setup, checkDisplay]);
   const [acknowledgedChecks, setAcknowledgedChecks] = useState<string | null>(null);
@@ -2124,7 +2124,7 @@ function Workbench({
           mesh={shown}
           storable={simulation.save.kind !== "invalid"}
           requesting={meshes.requesting === named.id}
-          requestProblem={meshes.requestProblem?.meshId === named.id ? meshes.requestProblem.problem : undefined}
+          requestProblem={meshes.requestProblem?.meshId === named.id ? meshes.requestProblem : undefined}
           reused={shown !== null && meshes.reusedId === shown.id}
           wait={meshes.wait?.meshId === named.id ? meshes.wait.wait : null}
           named={{
@@ -2245,8 +2245,6 @@ function Workbench({
           requestProblem={runs.requestProblem}
           onRun={(stopMultiplier) => {
             if (readOnly) return setPrompt("run");
-            // The run is watched in Solve; Results is offered when it has finished.
-            openItem("run", spec, false);
             void startRun(stopMultiplier);
           }}
         />
@@ -2518,10 +2516,17 @@ function Workbench({
   async function generate(meshId: string) {
     if (await commitSetup()) void meshes.generate(meshId);
   }
+  /**
+   * Stores the setup, then asks for a run. The run is watched in Solve; Results is offered when it
+   * has finished. A run the API refuses opens the Solver panel instead, where its words and the
+   * time to try again show under Run (M22.4): there is no run of it to open.
+   */
   async function startRun(stopMultiplier: number) {
     // The ids of the Warnings ticked for, which the API holds the run for (M21.8).
     const acknowledged = checksAcknowledged() ? warningsOf(preRunChecks()).map((c) => c.id) : [];
-    if (await commitSetup()) void runs.start(undefined, stopMultiplier, warningsAcknowledged, acknowledged);
+    if (!(await commitSetup())) return;
+    const made = await runs.start(undefined, stopMultiplier, warningsAcknowledged, acknowledged);
+    openItem(made ? "run" : "control", spec, false);
   }
 
   /** Why the mesh cannot be generated from the ribbon now, or null when it can. */
@@ -3329,8 +3334,6 @@ function Workbench({
     solve: {
       run: () => {
         if (readOnly) return setPrompt("run");
-        // The run is watched in Solve; Results is offered when it has finished.
-        openItem("run", spec, false);
         void startRun(DEFAULT_STOP_MULTIPLIER);
       },
       disabled:

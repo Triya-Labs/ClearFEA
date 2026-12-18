@@ -12,6 +12,7 @@ import type { HealingOptions, Topology } from "@clearfea/spec";
 import { useEffect, useState } from "react";
 import { useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
+import { RefusalNote } from "../jobs/RefusalNote";
 import { type AppliedStep, countsText, MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
 import { featureActions, type StepPreset } from "./prepSteps";
 import { SeverityIcon } from "../layout/Dock";
@@ -542,11 +543,7 @@ export function ReimportPanel({
           onGoBack={() => void job.goBack()}
         />
       )}
-      {job.problem && (
-        <p className="form-problem" role="alert">
-          {job.problem}
-        </p>
-      )}
+      <RefusalNote refusal={job.problem} />
     </section>
   );
 }
