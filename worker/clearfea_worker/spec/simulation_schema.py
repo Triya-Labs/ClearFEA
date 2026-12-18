@@ -2187,6 +2187,10 @@ class CreateRunRequest(BaseModel):
     )
     machine_size: Annotated[str | None, Field(alias="machineSize", min_length=1)] = None
     stop_multiplier: Annotated[float | None, Field(alias="stopMultiplier", ge=0.25, le=20.0)] = None
+    threads: Annotated[int | None, Field(ge=1, le=8)] = None
+    """
+    The equation solver's threads for this run (SPEC 10.2, 10.4; M23.4a, ADR-321 reading 8, ADR-324): taken from the verification account alone, whose host benchmark measures PaStiX on one and two threads, and refused from every other account, whose runs the server gives their thread count. PaStiX runs on this many; SPOOLES and the iterative solvers always on one. At most the run's machine size's cores. Absent means one.
+    """
     acknowledge_mesh_warnings: Annotated[
         Literal[True] | None, Field(alias="acknowledgeMeshWarnings")
     ] = None
@@ -3060,6 +3064,10 @@ class SolveParams(BaseModel):
     fallback_solver: Annotated[Solver | None, Field(alias="fallbackSolver")] = None
     """
     The solver the worker solves the run with again when its own solver crashes (M12.2, ADR-108): SPOOLES for a PaStiX run within SPOOLES's element limit, since both give the same answers (ADR-048). Absent when there is none, and for jobs queued before M12.2.
+    """
+    threads: Annotated[int | None, Field(ge=1, le=8)] = None
+    """
+    The equation solver's threads, as the run asked for them (CreateRunRequest.threads; M23.4a, ADR-324): the worker gives PaStiX this many and every other solver one (ADR-048). Absent means one, as every job queued before M23.4a ran.
     """
 
 

@@ -402,8 +402,12 @@ def warnings_of(error: ApiError) -> list[dict[str, str]]:
     return [w for w in listed or [] if isinstance(w, dict) and isinstance(w.get("id"), str)]
 
 
-def start_run(api: Client, simulation_id: str, mesh: dict[str, Any]) -> dict[str, Any]:
-    """Starts a run of the simulation on ``mesh`` and gives the API's run. A setup with Warnings
+def start_run(
+    api: Client, simulation_id: str, mesh: dict[str, Any], threads: int | None = None
+) -> dict[str, Any]:
+    """Starts a run of the simulation on ``mesh`` and gives the API's run, on ``threads`` solver
+    threads when it names them (the benchmark's, M23.4a; the verification account alone may,
+    ADR-324). A setup with Warnings
     before its run (SPEC 1.4 and 10.5, M21.8, ADR-310: a value outside its usual range, a mesh's
     Warning) is held until they are acknowledged. The cases are set up as their references give
     them, some on purpose outside those ranges (V-07's soft material, V-29's 1000 g), so the
@@ -411,6 +415,8 @@ def start_run(api: Client, simulation_id: str, mesh: dict[str, Any]) -> dict[str
     the run records their words. Any other refusal fails the case with the API's words."""
     path = f"/api/simulations/{simulation_id}/runs"
     body = run_request(mesh)
+    if threads is not None:
+        body["threads"] = threads
     try:
         return api.json("POST", path, body)["run"]
     except ApiError as error:
