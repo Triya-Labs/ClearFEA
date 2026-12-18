@@ -19,6 +19,7 @@ import {
   validateRunLogResponse,
   validateRunResponse,
   validateSimulationResponse,
+  validateSolveParams,
   validateUsageMeter,
   validateAdminJobResponse,
   validateUsageResponse,
@@ -31,6 +32,7 @@ import { app } from "../src/index";
 import { OPEN } from "./seam";
 import { createJob, getJob, LOG_CHUNKS_PER_READ } from "../src/db/jobs";
 import { REASON_WANTED } from "../src/routes/admin";
+import { THREADS_REFUSED } from "../src/routes/simulations";
 import { MAX_ATTEMPTS, sweepLostJobs } from "../src/jobs/outcome";
 import { userProject } from "../src/db/projects";
 import { repairSpaces } from "../src/db/spaces";
@@ -2917,5 +2919,86 @@ describe("first-order elements and bonds (M20.13a, SPEC 4.1, 7.1, 10.5 row 10; A
     expect(read.value.simulation.spec.bondDetection?.preparationId).toBe(copy?.preparation);
     const saved = await call("PUT", `/api/simulations/${copy?.id}/spec`, { cookie: alice, json: read.value.simulation.spec });
     expect(saved.status, await saved.clone().text()).toBe(200);
+  });
+});
+
+describe("the solver's threads (M23.4a, ADR-321 reading 8, ADR-324)", () => {
+  const TOKEN_OF_RUN = "test-verify-token-0123456789abcdef0123456789abcdef";
+
+  async function solveJobs(): Promise<number> {
+    return (await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE type = 'solve'").first<{ n: number }>())?.n ?? -1;
+  }
+
+  /** Signs in as the verification account and makes a meshed simulation of its own; returns a caller with its cookie. */
+  async function verificationSimulation(): Promise<{ id: string; run: (json?: unknown) => Promise<Response> }> {
+    const config = { ...env, VERIFY_TOKEN: TOKEN_OF_RUN };
+    const as = (method: string, path: string, json?: unknown, cookie?: string) =>
+      Promise.resolve(
+        app.fetch(
+          new Request(`http://localhost${path}`, {
+            method,
+            headers: {
+              ...(json === undefined ? {} : { "Content-Type": "application/json" }),
+              ...(cookie === undefined ? { Authorization: `Bearer ${TOKEN_OF_RUN}` } : { Cookie: cookie }),
+            },
+            body: json === undefined ? undefined : JSON.stringify(json),
+          }),
+          config,
+        ),
+      );
+    const signedIn = await as("POST", "/api/session/verification");
+    expect(signedIn.status).toBe(200);
+    const cookie = (signedIn.headers.getSetCookie().find((c) => c.startsWith("clearfea_verification=")) ?? "").split(";")[0] ?? "";
+    const verificationId = (await env.DB.prepare("SELECT id FROM users WHERE login = 'verification'").first<{ id: string }>())?.id ?? "";
+    const own = await userProject(env.DB, verificationId);
+    if (own === null) throw new Error("The user's project was not made.");
+    const geometryId = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, status, detected_unit, reading_factor,
+         confirmed_unit, scaling, body_count, face_count)
+       VALUES (?, ?, ?, 'block.step', 100, 'ready', 'mm', 0.001, 'mm', 0.5, 1, 3)`,
+    )
+      .bind(geometryId, verificationId, own.id)
+      .run();
+    await repairSpaces(env.DB);
+    await env.FILES.put(`owners/${verificationId}/geometries/${geometryId}/topology.json`, JSON.stringify(TOPOLOGY));
+    const spec = { ...(JSON.parse(JSON.stringify(fixture)) as SimulationSpec), geometryId, solver: "pastix" as const };
+    const made = await as("POST", "/api/simulations", { geometryId, name: "Benchmark", spec }, cookie);
+    expect(made.status, await made.clone().text()).toBe(201);
+    const { simulation: created } = (await made.json()) as { simulation: { id: string } };
+    expect((await as("POST", `/api/simulations/${created.id}/mesh`, undefined, cookie)).status).toBe(201);
+    await runMesh();
+    return { id: created.id, run: (json?: unknown) => as("POST", `/api/simulations/${created.id}/runs`, json, cookie) };
+  }
+
+  it("refuses a thread count from any account but the verification account, before anything is queued", async () => {
+    const id = await meshed();
+    const response = await startRun(id, alice, { threads: 2 });
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { error: string }).error).toBe(THREADS_REFUSED);
+    expect(await solveJobs()).toBe(0);
+    // Without it the run is queued as before, and its job names no count: one thread.
+    expect((await startRun(id)).status).toBe(201);
+    const job = await claim("solve");
+    expect(job.params).not.toHaveProperty("threads");
+  });
+
+  it("carries the verification account's thread count into the solve job, within its machine size's cores", async () => {
+    const { run } = await verificationSimulation();
+    // The schema's bounds (SPEC 10.2: at most 8), then the machine size's cores.
+    expect((await run({ threads: 0 })).status).toBe(400);
+    expect((await run({ threads: 9 })).status).toBe(400);
+    const overCores = await run({ threads: 3, machineSize: "small" });
+    expect(overCores.status).toBe(400);
+    expect(((await overCores.json()) as { error: string }).error).toBe(
+      "The small machine size has 2 cores, so a run on it may have at most 2 solver threads.",
+    );
+    expect(await solveJobs()).toBe(0);
+    const started = await run({ threads: 2, machineSize: "small" });
+    expect(started.status, await started.clone().text()).toBe(201);
+    const job = await claim("solve");
+    expect(job.params).toMatchObject({ threads: 2, machine: { size: "small", cores: 2 }, spec: { solver: "pastix" } });
+    const params = validateSolveParams(job.params);
+    expect(params.ok, params.ok ? "" : params.errors.join(" ")).toBe(true);
   });
 });
