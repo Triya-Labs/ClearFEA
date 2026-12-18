@@ -2247,6 +2247,7 @@ function Workbench({
             if (readOnly) return setPrompt("run");
             void startRun(stopMultiplier);
           }}
+          showLoad={user !== null}
         />
       );
     }
