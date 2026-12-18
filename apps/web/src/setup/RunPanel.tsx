@@ -80,7 +80,7 @@ import {
   temperaturesByFormula,
   type ViewLegend,
 } from "@clearfea/spec";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { runFileUrl } from "../api/runs";
 import { duration, memory } from "../billing/estimate";
 import { levelShown, SOLVER_LEVEL, useMode } from "../commands/modes";
@@ -1610,6 +1610,7 @@ export function RunPanel({
   onChoiceChange,
   onSignedOut = ignoreSignedOut,
   bodyLabels,
+  comparison,
 }: {
   status: ItemStatus | undefined;
   run: RunView;
@@ -1638,6 +1639,9 @@ export function RunPanel({
   onSignedOut?: (problem: string) => void;
   /** The bodies' names, for the bodies' table (M21.11). */
   bodyLabels?: ReadonlyMap<number, string>;
+  /** A run of a simulation copied from a verification case: the case's checks compared with the
+   * run (SPEC 19.6; M21.6, ADR-320), shown first among its results. */
+  comparison?: ReactNode;
 }) {
   const solving = run.status === "solving";
   // A run of load cases shows the result set chosen (M21.4, ADR-317).
@@ -1662,6 +1666,7 @@ export function RunPanel({
         </p>
       )}
       {solving && <RunningJob run={run} wait={wait} requesting={requesting} onCancel={onCancel} />}
+      {result && comparison}
       {result && (
         <RunResults
           run={run}

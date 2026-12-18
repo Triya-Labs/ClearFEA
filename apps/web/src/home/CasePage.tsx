@@ -7,11 +7,16 @@
 // elements, result, difference), and the solver, mesher and workbench versions of the stored run
 // with the date it ran. Numbers only, never a verdict (SPEC 1.6). It reads GET /api/examples and the
 // stored run's record at GET /api/visit/<id>/run, as the read-only workbench does, and writes
-// nothing. Open in the workbench goes to the case read-only at /app/s/<id> (SPEC 19.6 "Open").
+// nothing itself. Open in the workbench goes to the case read-only at /app/s/<id> (SPEC 19.6 "Open").
+// Copy to my projects (SPEC 19.6 "Copy and run", M21.6, ADR-320) copies the case, its stored run
+// included, into a signed-in user's projects through the copy route an example's is made by, and
+// opens the copy on that run, where its Run panel compares each run with the case's reference
+// values (setup/CaseComparison.tsx); a visitor is asked to sign in.
 
-import { type Example, type RunView, validateRunResponse } from "@clearfea/spec";
-import { ArrowLeft, ClipboardList, ExternalLink, House, Moon, Sun } from "lucide-react";
+import { type Example, type ExampleCopyResponse, type RunView, validateRunResponse } from "@clearfea/spec";
+import { ArrowLeft, ClipboardList, Copy, ExternalLink, House, LogIn, Moon, Sun } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { copyExample } from "../api/projects";
 import { apiRequest } from "../api/request";
 import { duration } from "../billing/estimate";
 import { Logo } from "../layout/AppHeader";
@@ -69,6 +74,9 @@ export function CasePage({
   onBack,
   onOpen,
   onSignedOut,
+  signedIn,
+  onCopied,
+  onSignIn,
   userMenu,
   statusBar,
   overlays,
@@ -85,6 +93,12 @@ export function CasePage({
   onOpen: () => void;
   /** The server asked for a session: the sign-in form then. */
   onSignedOut: (problem: string) => void;
+  /** Whether a user is signed in, who can copy the case; a visitor is asked to sign in. */
+  signedIn: boolean;
+  /** Opens the copy just made, on its stored run. */
+  onCopied: (copy: ExampleCopyResponse) => void;
+  /** Shows the sign-in form, for a visitor who wants to copy the case. */
+  onSignIn: () => void;
   /** The title bar's user menu, or Sign in for a visitor. */
   userMenu: ReactNode;
   statusBar: ReactNode;
@@ -96,6 +110,20 @@ export function CasePage({
   const held = library.kind === "ok" ? library.examples.find((e) => e.id === caseId && e.kind === "verification") : undefined;
   const [text, setText] = useState<Text>({ kind: "loading" });
   const [stored, setStored] = useState<StoredRun>({ kind: "loading" });
+  const [copying, setCopying] = useState(false);
+  const [copyProblem, setCopyProblem] = useState<string | null>(null);
+
+  // The case into the user's projects, its stored run included, then the copy opened on that run.
+  async function copy() {
+    if (copying) return;
+    setCopying(true);
+    setCopyProblem(null);
+    const result = await copyExample(caseId);
+    setCopying(false);
+    if (result.kind === "ok") return onCopied(result.value);
+    if (result.kind === "signedOut") return onSignedOut(result.problem);
+    setCopyProblem(result.problem);
+  }
 
   useEffect(() => {
     let current = true;
@@ -175,7 +203,18 @@ export function CasePage({
             </button>
           </div>
         )}
-        {held !== undefined && <CaseContent example={held} stored={stored} text={text} onOpen={onOpen} />}
+        {held !== undefined && (
+          <CaseContent
+            example={held}
+            stored={stored}
+            text={text}
+            onOpen={onOpen}
+            copying={copying}
+            onCopy={signedIn ? () => void copy() : onSignIn}
+            signedIn={signedIn}
+            copyProblem={copyProblem}
+          />
+        )}
       </main>
       {statusBar}
       {overlays}
@@ -183,7 +222,26 @@ export function CasePage({
   );
 }
 
-function CaseContent({ example, stored, text, onOpen }: { example: Example; stored: StoredRun; text: Text; onOpen: () => void }) {
+function CaseContent({
+  example,
+  stored,
+  text,
+  onOpen,
+  copying,
+  onCopy,
+  signedIn,
+  copyProblem,
+}: {
+  example: Example;
+  stored: StoredRun;
+  text: Text;
+  onOpen: () => void;
+  copying: boolean;
+  /** Copies the case, or for a visitor asks them to sign in. */
+  onCopy: () => void;
+  signedIn: boolean;
+  copyProblem: string | null;
+}) {
   const run = stored.kind === "ok" ? stored.run : null;
   return (
     <>
@@ -192,10 +250,16 @@ function CaseContent({ example, stored, text, onOpen }: { example: Example; stor
           <h1 className="project-title">
             {example.id} {example.title}
           </h1>
-          <button type="button" onClick={onOpen}>
-            <ExternalLink size={15} aria-hidden="true" />
-            Open in the workbench
-          </button>
+          <div className="case-actions">
+            <button type="button" onClick={onOpen}>
+              <ExternalLink size={15} aria-hidden="true" />
+              Open in the workbench
+            </button>
+            <button type="button" className="case-copy" onClick={onCopy} disabled={copying}>
+              {signedIn ? <Copy size={15} aria-hidden="true" /> : <LogIn size={15} aria-hidden="true" />}
+              {signedIn ? (copying ? "Copying…" : "Copy to my projects") : "Sign in to copy and run it"}
+            </button>
+          </div>
         </div>
         <p className="project-description">{example.summary}</p>
         <dl className="project-facts" aria-label="The stored run">
@@ -232,8 +296,16 @@ function CaseContent({ example, stored, text, onOpen }: { example: Example; stor
             The stored run's mesh and versions could not be read. {stored.problem}
           </p>
         )}
+        {copyProblem !== null && (
+          <p className="form-problem" role="alert">
+            The copy was not made. {copyProblem}
+          </p>
+        )}
         <p className="home-note">
-          Opening the case in the workbench shows its geometry, setup, mesh and stored results, read-only.
+          Opening the case in the workbench shows its geometry, setup, mesh and stored results, read-only. Copy to my projects makes
+          it a project of your own, stored run included, that you can change and run yourself: the Run panel of each of its runs
+          compares the run with the reference values below.
+          {!signedIn && " Sign in to copy it."}
         </p>
       </section>
 

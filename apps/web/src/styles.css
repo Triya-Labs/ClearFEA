@@ -1252,6 +1252,71 @@ fieldset.field {
   background: none;
 }
 
+/* A copied verification case's comparison panel (SPEC 19.6; M21.6, ADR-320): the case's checks,
+   their reference values and the run's, in the Run panel. */
+.case-comparison {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 10px 8px;
+  margin: 0 0 10px;
+}
+
+.case-comparison-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin: 2px 0 6px;
+}
+
+.case-comparison-scroll {
+  overflow-x: auto;
+}
+
+.case-comparison-table td,
+.case-comparison-table th {
+  vertical-align: top;
+}
+
+.case-comparison-table .case-comparison-number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The value read and where it was read wrap apart, never inside either. */
+.case-comparison-table td.case-comparison-found {
+  white-space: normal;
+}
+
+.case-comparison-found span {
+  white-space: nowrap;
+}
+
+/* Each check is a group: its name on a line, its numbers under it, one rule under the two. */
+.case-comparison-table th.case-comparison-name {
+  font-weight: 500;
+  color: inherit;
+  text-align: left;
+  border-bottom: none;
+  padding-top: 0.4rem;
+  padding-bottom: 0;
+}
+
+.case-comparison-table td.case-comparison-problem {
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+
+.case-comparison-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 /* Report panel (M7.1): the user's logo as uploaded, kept small. */
 .report-logo {
   display: block;
