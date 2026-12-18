@@ -844,6 +844,16 @@ input[type="range"] {
   font-size: var(--text-sm);
 }
 
+/* A size the mesh asks for that is smaller than the model's tolerance (SPEC 3.2; M22.12,
+   ADR-329): the orange of SPEC 13.6, said above Generate. */
+.tolerance-warning {
+  margin: 6px 0;
+  padding: 4px 6px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  font-size: var(--text-sm);
+}
+
 /* A feature of a step's list keeps its name on one line beside the columns M20.53 added. */
 .check-table .feature-name {
   white-space: nowrap;

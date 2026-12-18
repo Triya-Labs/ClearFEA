@@ -38,6 +38,7 @@ import {
   type SimulationView,
   specBonds,
   temperaturesByFormula,
+  toleranceWarning,
   type Topology,
   systemUnit,
   withCadSelections,
@@ -2149,6 +2150,7 @@ function Workbench({
             setDockOpen(true);
           }}
           bodyLabels={bodyLabels}
+          toleranceWarning={setup.kind === "open" ? toleranceWarning(named, setup.topology, lengthText) : null}
         />
       );
     }

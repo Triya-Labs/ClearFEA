@@ -18,6 +18,7 @@ import type { AxisPoint, IsotropicMaterial, Load, MeshQuality, Quantity, Simulat
 import { MAX_MODES } from "./estimator";
 import type { HeldCheck } from "./heldMotions";
 import { factorSum, hasLoadCases } from "./loadCases";
+import { type ToleranceTopology, toleranceWarning } from "./meshTolerance";
 import { scaledSetupChecks } from "./scaledSetup";
 import { bodyLabels, hasBodyLoad, isModal, loadsTaken, propertyTable, solvedSetup, solvesStress, solvesTemperature, staticTemperatures, supportKinds, temperaturesByFormula, usesTable } from "./simulation";
 import { unitsTable } from "./units";
@@ -29,12 +30,14 @@ export type RunCheck = { item: string; id: string; severity: "warning" | "info";
 export interface CheckTopology {
   bodies: readonly { tag: number; name?: string }[];
   faces: readonly { tag: number; type?: string; bodies?: readonly number[]; area?: number; bbox?: readonly number[] }[];
-  edges?: readonly { tag: number; faces?: readonly number[]; points?: readonly number[] }[];
+  edges?: readonly { tag: number; faces?: readonly number[]; points?: readonly number[]; length?: number }[];
   bonds?: readonly { faces: readonly [number, number]; bodies: readonly [number, number]; overlap?: number }[];
   /** The diagonal of the model's box, metres. */
   size?: number;
   bondTolerance?: number;
-  check?: { checks: readonly { check: string; items: readonly { bodies: readonly number[] }[] }[] } | null;
+  check?: { checks: readonly { check: string; value?: number | null; items: readonly { bodies: readonly number[] }[] }[] } | null;
+  /** The preparation's records of its steps: a scale step's factor scales the model's tolerance (M22.12). */
+  changes?: ToleranceTopology["changes"];
 }
 
 type Kind = keyof typeof unitsTable.kinds & string;
@@ -726,7 +729,8 @@ export function millimetres(metres: number): string {
  * supports' (heldCheck's warnings and info), the sanity ranges, the values a scale of the model
  * kept as typed (M20.55, ADR-311 item 6: `scaledSetupChecks`), then the mesh's (only for the mesh
  * the run would use; null leaves them out): bodies meshed without proximity capture, line loads on
- * hexahedra with reduced integration, bodies that cross each other. Ids name what is warned about,
+ * hexahedra with reduced integration, bodies that cross each other, sizes under the model's
+ * tolerance (M22.12, ADR-329). Ids name what is warned about,
  * and the mesh's carry its id, so an acknowledgement is of this mesh.
  */
 export function runChecks({
@@ -764,6 +768,10 @@ export function runChecks({
     }
     const crossing = crossingWords(topology, label, length);
     if (crossing !== null) out.push({ item: "mesh", id: `${mesh.id}:crossing`, severity: "warning", message: crossing });
+    // The sizes the mesh asks for under the model's tolerance (SPEC 3.2; M22.12, ADR-329), read
+    // from the setup's mesh settings: both callers pass only a mesh made with them (sameMeshSettings).
+    const tolerance = toleranceWarning(spec.mesh, topology, length);
+    if (tolerance !== null) out.push({ item: "mesh", id: `${mesh.id}:tolerance`, severity: "warning", message: tolerance });
   }
   return out;
 }
