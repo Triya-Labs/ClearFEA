@@ -33,8 +33,10 @@ from .spec.jobs_schema import (
     HostCheckIn,
     HostCheckInResponse,
     HostLoad,
+    HostSlots,
     JobType,
     Metering,
+    SlotClass,
     WorkerSoftware,
 )
 
@@ -241,14 +243,21 @@ class ApiClient:
             ) from None
 
     def claim(
-        self, job_types: list[JobType], software: WorkerSoftware | None = None
+        self,
+        job_types: list[JobType],
+        software: WorkerSoftware | None = None,
+        slot_class: SlotClass | None = None,
     ) -> ClaimedJob | None:
         """Claims a job of one of these types. ``software`` replaces the client's own for this
-        claim: the compute manager names the software of the image that will run the job."""
+        claim: the compute manager names the software of the image that will run the job, and
+        the class of the free slot it claims for (M23.1b), which an API from before M23.1a
+        refuses (HTTP 400)."""
         software = software or self._software
         extra: dict[str, Any] = {} if software is None else {"software": software}
         if self._machine_size is not None:
             extra["machine_size"] = self._machine_size
+        if slot_class is not None:
+            extra["slot_class"] = slot_class
         request = ClaimRequest(worker_id=self._worker_id, job_types=job_types, **extra)
         status, body = self._post("/jobs/claim", request)
         if status == 204 or body is None:
@@ -261,9 +270,13 @@ class ApiClient:
         manager_version: str | None = None,
         load: HostLoad | None = None,
         started_at: str | None = None,
+        slots: list[HostSlots] | None = None,
+        image_tag: str | None = None,
     ) -> int:
-        """Says the solver host is up (M12.4, ADR-120), with its load (M12.3, ADR-109) and when
-        the manager started (M13.1, ADR-125). Returns the seconds until the next check-in is due."""
+        """Says the solver host is up (M12.4, ADR-120), with its load (M12.3, ADR-109), when the
+        manager started (M13.1, ADR-125), and its slot table and image tag (M23.1b), which an
+        API from before M23.1a refuses (HTTP 400). Returns the seconds until the next check-in
+        is due."""
         extra: dict[str, Any] = {}
         if manager_version is not None:
             extra["manager_version"] = manager_version
@@ -271,6 +284,10 @@ class ApiClient:
             extra["started_at"] = started_at
         if load is not None:
             extra["load"] = load
+        if slots is not None:
+            extra["slots"] = slots
+        if image_tag is not None:
+            extra["image_tag"] = image_tag
         _, body = self._post("/hosts/check-in", HostCheckIn(host=host, **extra))
         return self._parse(HostCheckInResponse, "/hosts/check-in", body).interval_seconds
 

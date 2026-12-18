@@ -117,6 +117,17 @@ class DockerClient:
                 return None
             raise
 
+    def image_tags(self, name: str) -> list[str]:
+        """Every name of the image (``RepoTags``, such as clearfea-worker:current and
+        clearfea-worker:src-...), or none when no image of that name is loaded."""
+        try:
+            answer = self._call("GET", f"/images/{urllib.parse.quote(name, safe='')}/json", (200,))
+        except DockerError as error:
+            if error.status == 404:
+                return []
+            raise
+        return [str(tag) for tag in answer.get("RepoTags") or []]
+
     def create_volume(self, name: str, labels: dict[str, str]) -> None:
         self._call("POST", "/volumes/create", (201,), body={"Name": name, "Labels": labels})
 
