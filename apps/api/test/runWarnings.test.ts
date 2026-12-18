@@ -156,7 +156,7 @@ const RESULT: MeshResult = {
 };
 
 /** Alice's ready geometry of the block, its display.bin stored or not. */
-async function geometry(display: boolean): Promise<string> {
+async function geometry(display: boolean, topology: Topology = BLOCK): Promise<string> {
   const made = await userProject(env.DB, aliceId);
   if (made === null) throw new Error("The user's project was not made.");
   const id = crypto.randomUUID();
@@ -169,15 +169,20 @@ async function geometry(display: boolean): Promise<string> {
     .run();
   await repairSpaces(env.DB);
   const folder = `owners/${aliceId}/geometries/${id}`;
-  await env.FILES.put(`${folder}/topology.json`, JSON.stringify(BLOCK));
+  await env.FILES.put(`${folder}/topology.json`, JSON.stringify(topology));
   await env.FILES.put(`${folder}/model.step`, "ISO-10303-21;");
   if (display) await env.FILES.put(`${folder}/display.bin`, blockDisplay());
   return id;
 }
 
 /** Alice's meshed simulation of the block: the fixture's steel, held on face 1, 10 bar on faces 2 and 3, changed by `change`. */
-async function meshed(change: (spec: SimulationSpec) => void = () => {}, display = true, result: MeshResult = RESULT): Promise<string> {
-  const geometryId = await geometry(display);
+async function meshed(
+  change: (spec: SimulationSpec) => void = () => {},
+  display = true,
+  result: MeshResult = RESULT,
+  topology: Topology = BLOCK,
+): Promise<string> {
+  const geometryId = await geometry(display, topology);
   const spec = { ...(JSON.parse(JSON.stringify(fixture)) as SimulationSpec), geometryId };
   change(spec);
   const response = await call("POST", "/api/simulations", { json: { geometryId, name: "Static structural", spec }, cookie: alice });
@@ -303,6 +308,66 @@ describe("a Warning before a run (M21.8, ADR-310)", () => {
     expect(second.warning).not.toBe(first.warning);
     expect((await startRun(second.id, { acknowledgeWarnings: [first.warning] })).status).toBe(409);
     expect((await startRun(second.id, { acknowledgeWarnings: [second.warning] })).status).toBe(201);
+  });
+});
+
+describe("a size the mesh asks for under the model's tolerance (SPEC 3.2; M22.12, ADR-329)", () => {
+  type Row = NonNullable<Topology["check"]>["checks"][number];
+  /** A clean row of the geometry check, the tolerance row giving `tolerance` metres. */
+  const row = (check: Row["check"], tolerance: number): Row => ({
+    check,
+    severity: check === "invalid_shape" || check === "open_sheet" ? "error" : check === "gaps" ? "info" : "warning",
+    status: "checked",
+    threshold: null,
+    count: 0,
+    blocks: false,
+    value: check === "tolerance" ? tolerance : null,
+    note: null,
+    items: [],
+  });
+  /** The block whose file stores a tolerance of `tolerance` metres, its check otherwise clean. */
+  const stored = (tolerance: number): Topology => ({
+    ...BLOCK,
+    check: {
+      blocked: false,
+      checks: [
+        row("invalid_shape", tolerance),
+        row("open_sheet", tolerance),
+        row("small_edges", tolerance),
+        row("small_faces", tolerance),
+        row("tolerance", tolerance),
+        row("interferences", tolerance),
+        row("gaps", tolerance),
+        row("validation_properties", tolerance),
+      ],
+    },
+  });
+  const fillets = (spec: SimulationSpec) => {
+    spec.mesh.local = [{ id: "local-1", name: "Fillets", scope: "faces", tags: [2], size: { value: 0.02, unit: "mm" } }];
+  };
+  const WORDS =
+    'The local size "Fillets", 0.02 mm, is smaller than the model\'s tolerance of 0.05 mm, the largest the model stores. ' +
+    "An element smaller than the tolerance may not mesh the face it lies on, so the mesh can fail there or not follow the face. " +
+    "Use 0.05 mm or more (a larger local size), or drop the small edges and faces it is meant for with the healing options " +
+    "Fix small edges and Fix small faces (Check geometry, Re-import with options).";
+
+  it("holds the run on the mesh made until it is acknowledged by the mesh's id, and the run records its words", async () => {
+    const id = await meshed(fillets, true, RESULT, stored(5e-5));
+    const held = await startRun(id);
+    expect(held.status).toBe(409);
+    const { warnings } = (await held.json()) as { warnings: { id: string; message: string }[] };
+    expect(warnings).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}:tolerance$/), message: WORDS }]);
+    expect(await solveJobs()).toBe(0);
+    const started = await startRun(id, { acknowledgeWarnings: [warnings[0]?.id] });
+    expect(started.status, await started.clone().text()).toBe(201);
+    expect((await runOf(started)).acknowledgedWarnings).toEqual([WORDS]);
+  });
+
+  it("asks nothing where the model's tolerance is below every size the mesh asks for", async () => {
+    const id = await meshed(fillets, true, RESULT, stored(1e-10));
+    const started = await startRun(id);
+    expect(started.status, await started.clone().text()).toBe(201);
+    expect((await runOf(started)).acknowledgedWarnings).toBeUndefined();
   });
 });
 
