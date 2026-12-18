@@ -207,7 +207,7 @@ describe("the solver host in the event log (M13.1)", () => {
     expect(restart?.message).toBe(
       "The compute manager on vps-1 restarted at 2026-10-22T11:00:00.000Z (manager 0.12.0); running jobs carry on in their containers.",
     );
-    expect(offline?.message).toMatch(/^The solver host vps-1 has not checked in since .+\. New jobs are refused until it does; restart it by hand\.$/);
+    expect(offline?.message).toMatch(/^The solver host vps-1 has not checked in since .+\. While no solver host checks in, new jobs are refused; restart it by hand\.$/);
     expect(back?.message).toMatch(/^The solver host vps-1 is online again \(manager 0\.12\.0\); it was last heard from at /);
     // Silent again later: a second offline event. (The events move back first, as the silence is
     // made up by moving the last check-in back.)

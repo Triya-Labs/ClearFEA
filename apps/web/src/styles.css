@@ -1252,6 +1252,71 @@ fieldset.field {
   background: none;
 }
 
+/* A copied verification case's comparison panel (SPEC 19.6; M21.6, ADR-320): the case's checks,
+   their reference values and the run's, in the Run panel. */
+.case-comparison {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 10px 8px;
+  margin: 0 0 10px;
+}
+
+.case-comparison-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin: 2px 0 6px;
+}
+
+.case-comparison-scroll {
+  overflow-x: auto;
+}
+
+.case-comparison-table td,
+.case-comparison-table th {
+  vertical-align: top;
+}
+
+.case-comparison-table .case-comparison-number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The value read and where it was read wrap apart, never inside either. */
+.case-comparison-table td.case-comparison-found {
+  white-space: normal;
+}
+
+.case-comparison-found span {
+  white-space: nowrap;
+}
+
+/* Each check is a group: its name on a line, its numbers under it, one rule under the two. */
+.case-comparison-table th.case-comparison-name {
+  font-weight: 500;
+  color: inherit;
+  text-align: left;
+  border-bottom: none;
+  padding-top: 0.4rem;
+  padding-bottom: 0;
+}
+
+.case-comparison-table td.case-comparison-problem {
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+
+.case-comparison-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 /* Report panel (M7.1): the user's logo as uploaded, kept small. */
 .report-logo {
   display: block;
@@ -1394,6 +1459,22 @@ fieldset.field {
   color: var(--muted);
   max-width: 760px;
   margin: 0 0 16px;
+}
+
+/* Over the storage limit, and raw solver output going soon, on the Usage page (M23.5, SPEC 15.6). */
+.sheet-warning {
+  max-width: 760px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 10%, var(--pane));
+  color: var(--text);
+}
+
+.sheet-soon {
+  color: var(--warn);
+  font-weight: 600;
 }
 
 .sheet-table {
@@ -3817,6 +3898,22 @@ details > summary {
 
 .admin-host {
   margin: 0 0 12px;
+}
+
+/* The solver hosts on the Overview, each with its slot table (M23.1a): the whole row, the hosts
+   side by side where there is room. */
+.admin-card-wide {
+  grid-column: 1 / -1;
+}
+
+.admin-hosts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(460px, 100%), 1fr));
+  gap: 16px 32px;
+}
+
+.admin-slots {
+  margin: 0 0 8px;
 }
 
 .admin-load,

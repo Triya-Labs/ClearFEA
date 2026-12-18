@@ -13,12 +13,12 @@
 // This file imports nothing of an extension, and nothing else in this repository knows that
 // any implementation other than `openDefaults` exists.
 
-import type { Capabilities, JobType } from "@clearfea/spec";
+import type { Capabilities, JobType, SlotClass } from "@clearfea/spec";
 import type { Hono } from "hono";
 import { isAllowed } from "./db/allowlist";
-import { latestHost } from "./db/hosts";
-import { type Lane, queueLoad } from "./db/jobs";
-import { cloudMachines, vpsMachines } from "./db/machines";
+import { solverOffline } from "./db/hosts";
+import { type Lane, queueLoad, slotClassOf } from "./db/jobs";
+import { cloudMachines } from "./db/machines";
 import { queueLimits } from "./db/settings";
 import type { Env } from "./env";
 import { ensureMachines } from "./launcher";
@@ -54,11 +54,13 @@ export interface Entitlements {
 }
 
 /**
- * The container sizes a host runs jobs in. As built a host runs one job at a time in each lane
- * (ADR-107, ADR-121), so the classes are the lanes; the specification's Standard, Quick and
- * Light classes replace them together with its lanes (SPEC 10.4, M23.1).
+ * The container sizes a host runs jobs in (SPEC 10.4; M23.1a, ADR-325): `standard`, `quick` and
+ * `light`, each slot one job at a time. Defined once, with the check-in and the claim that carry
+ * it, in packages/spec/schemas/jobs.schema.json. Until the lanes of SPEC 10.4 (M23.2a) a solve
+ * runs in a Standard slot and every other job in a Light slot (`slotClassOf`), and a Quick slot is
+ * offered nothing.
  */
-export type SlotClass = Lane;
+export type { SlotClass } from "@clearfea/spec";
 
 /**
  * A queued job as the scheduler is shown it: one that this repository's own rules let the
@@ -208,9 +210,13 @@ export const openDefaults: Extensions = {
     async admit() {
       return ALLOW;
     },
-    /** Among the jobs whose lane has a free slot on the host, the first in today's order. */
+    /**
+     * Among the jobs that fit a free slot of the host, the first in today's order: a solve in a
+     * Standard slot, any other job in a Light slot (M23.1a); a Quick slot takes nothing until the
+     * lanes of M23.2a.
+     */
     async pick(_env, host, waiting) {
-      const fitting = waiting.filter((job) => host.freeSlots[job.lane] > 0);
+      const fitting = waiting.filter((job) => host.freeSlots[slotClassOf(job.lane)] > 0);
       return fitting.sort(byTurn)[0]?.id ?? null;
     },
     /** Any host holding the server's worker token, compared as the internal routes compare it. */
@@ -220,11 +226,12 @@ export const openDefaults: Extensions = {
     },
     /**
      * From the queue counts: offline while new jobs are refused for want of a solver host
-     * (ADR-120), full while the queue holds `queue_total_cap` waiting jobs, idle with nothing
-     * waiting or running, busy otherwise. No wait is estimated.
+     * (ADR-120; since M23.1a on any server a host has checked in to, ADR-321 reading 5), full while
+     * the queue holds `queue_total_cap` waiting jobs, idle with nothing waiting or running, busy
+     * otherwise. No wait is estimated.
      */
     async load(env) {
-      if (vpsMachines(env) && (await latestHost(env.DB))?.online !== true) return { state: "offline", waitSeconds: {} };
+      if (await solverOffline(env.DB)) return { state: "offline", waitSeconds: {} };
       const [limits, queue] = await Promise.all([queueLimits(env.DB), queueLoad(env.DB)]);
       if (queue.waiting >= limits.totalCap) return { state: "full", waitSeconds: {} };
       return { state: queue.waiting + queue.active > 0 ? "busy" : "idle", waitSeconds: {} };

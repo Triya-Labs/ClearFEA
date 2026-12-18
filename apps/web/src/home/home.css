@@ -603,6 +603,33 @@
   font-size: var(--text-sm);
 }
 
+/* Over the storage limit, and raw solver output going soon (M23.5, SPEC 15.6). */
+.home-usage-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-usage-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 10%, var(--pane));
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.home-usage-notice svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
 .home-details-description {
   white-space: pre-wrap;
 }
@@ -924,6 +951,27 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Open in the workbench and Copy to my projects (M21.6, ADR-320), the copy in the accent colour. */
+.case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.case-actions .case-copy,
+.case-actions .case-copy:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.case-actions .case-copy:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .case-lead {

@@ -318,3 +318,15 @@ export {
   scaleSetup,
   type TypedLength,
 } from "./scaledSetup";
+export {
+  countedBytes,
+  FREE_SPACE_WORDS,
+  keptUntilDay,
+  overLimitLine,
+  overStorageLimit,
+  rawOutputGoingSoon,
+  rawOutputNoticeWords,
+  restoreLimitWords,
+  sizeText,
+  storageLimitWords,
+} from "./storage";

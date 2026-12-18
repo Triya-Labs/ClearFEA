@@ -2015,7 +2015,7 @@ const SERVER_QUERIES: Record<string, string> = {
   "meshes.ts: recordMeshOutcome": "the worker's answer for a job it holds: only that job's own mesh, in the job's space",
   "runs.ts: recordRunOutcome": "the worker's answer for a job it holds: only that job's own run, in the job's space",
   "stats.ts: startTry": "the statistics of a job a worker holds, by the job's id",
-  "stats.ts: modelSize": "the size of the mesh a held job solved on, in the job's space",
+  "stats.ts: modelSize": "the size of the mesh a held job solved on, and its run's estimate, in the job's space",
   "stats.ts: activeUsersToday": "the admin's Overview: how many users queued a job today, over every space, counted by who queued it",
   "stats.ts: listTries": "the admin dashboard's list of tries: ids, times and sizes of every space's jobs, never a record's content",
   "jobs.ts: jobForAdmin": "the admin dashboard's job controls act on any space's job (ADR-127): its work on a machine, never a record",

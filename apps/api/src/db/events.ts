@@ -149,14 +149,15 @@ export async function recordSilentHosts(db: D1Database, silentSeconds: number): 
       `INSERT INTO events (kind, level, host, message, detail)
        SELECT 'host_offline', 'error', name,
               'The solver host ' || name || ' has not checked in since ' || last_seen_at ||
-                '. New jobs are refused until it does; restart it by hand.',
+                '. While no solver host checks in, new jobs are refused; restart it by hand.',
               json_object('lastSeenAt', last_seen_at)
          FROM hosts
-        WHERE last_seen_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${silentSeconds} seconds')
+        WHERE last_seen_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ? || ' seconds')
           AND NOT EXISTS (SELECT 1 FROM events e WHERE e.kind = 'host_offline' AND e.host = hosts.name
                             AND e.at >= hosts.last_seen_at)
        RETURNING host`,
     )
+    .bind(silentSeconds)
     .all<{ host: string }>();
   return results.map((r) => r.host);
 }

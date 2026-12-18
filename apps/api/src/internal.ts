@@ -11,8 +11,10 @@ import {
   type CompleteResponse,
   type HeartbeatResponse,
   type HostCheckInResponse,
+  type JobType,
   resultSetNames,
   type SimulationSpec,
+  type SlotClass,
   validateClaimRequest,
   validateCompleteRequest,
   validateContainerStats,
@@ -38,15 +40,17 @@ import {
   type Job,
   laneOf,
   recordHeartbeat,
+  slotClassOf,
+  typesForSlot,
 } from "./db/jobs";
 import { recordJobFailed } from "./db/events";
-import { HOST_CHECK_IN_SECONDS, hostOfWorker, recordCheckIn } from "./db/hosts";
+import { HOST_CHECK_IN_SECONDS, hostOfWorker, recordCheckIn, slotTableProblem } from "./db/hosts";
 import { machineSizeExists } from "./db/machines";
 import { getRun } from "./db/runs";
 import { endTry, modelSize, recordContainerStats, recordHostLoad, recordStage, startTry } from "./db/stats";
 import { recordContact } from "./db/workerStarts";
 import type { Env } from "./env";
-import type { Extensions, SlotClass } from "./extensions";
+import type { Extensions } from "./extensions";
 import { seamOf } from "./seam";
 import { jobFiles, transfers } from "./jobs/files";
 import { WORKER_IMAGE_TAG, workerImage, workerImageKey } from "./jobs/workerImage";
@@ -108,12 +112,23 @@ async function hostMay(ext: Extensions, env: Env, name: string, authorization: s
 }
 
 /**
- * What a claim has room for: one job in each lane whose job types it asks for. A worker or a
- * compute manager's lane claims one job at a time (ADR-121).
+ * What a claim has room for, and the job types it may be given (SPEC 17.5; M23.1a, ADR-325): one
+ * free slot of the class it names, for the types that class takes among those it asks for. A claim
+ * that names no class (a worker, or a compute manager from before M23.1b) has one free slot of
+ * each class its job types run in, as table 1 reads a host's two lanes: Standard for solves,
+ * Light for the rest. Each slot claims one job at a time (ADR-121).
  */
-function freeSlotsFor(types: readonly Job["type"][]): Record<SlotClass, number> {
-  const lanes = new Set(types.map(laneOf));
-  return { solve: lanes.has("solve") ? 1 : 0, light: lanes.has("light") ? 1 : 0 };
+function slotsFor(
+  asked: readonly JobType[],
+  slotClass: SlotClass | undefined,
+): { types: JobType[]; freeSlots: Record<SlotClass, number> } {
+  const freeSlots: Record<SlotClass, number> = { standard: 0, quick: 0, light: 0 };
+  if (slotClass !== undefined) {
+    freeSlots[slotClass] = 1;
+    return { types: typesForSlot(slotClass, asked), freeSlots };
+  }
+  for (const type of asked) freeSlots[slotClassOf(laneOf(type))] = 1;
+  return { types: [...asked], freeSlots };
 }
 
 function payload(job: Job) {
@@ -142,14 +157,16 @@ internal.post("/jobs/claim", async (c) => {
     );
   }
   // The server's scheduler names the job among those this worker may start now; the claim of it
-  // is one statement here, so two hosts never take one job (SPEC 17.5).
-  const { jobTypes } = body.value;
-  const freeSlots = freeSlotsFor(jobTypes);
-  const job = await claimJob(c.env.DB, workerId, jobTypes, body.value.software ?? null, machineSize ?? null, (waiting) =>
+  // is one statement here, so two hosts never take one job (SPEC 17.5). A claim for a slot of a
+  // class is given only the jobs that class takes (M23.1a).
+  const { slotClass } = body.value;
+  const { types, freeSlots } = slotsFor(body.value.jobTypes, slotClass);
+  const job = await claimJob(c.env.DB, workerId, types, body.value.software ?? null, machineSize ?? null, (waiting) =>
     ext.scheduler.pick(c.env, { name: host, freeSlots }, waiting),
   );
   if (job === null) return c.body(null, 204);
-  await startTry(c.env.DB, job);
+  // The try records the class of the slot that took it: the one named, else table 1's (SPEC 17.8).
+  await startTry(c.env.DB, job, slotClass ?? slotClassOf(laneOf(job.type)));
   const origin = new URL(c.req.url).origin;
   return c.json({
     job: { ...payload(job), params: job.params, transfers: await transfers(job, workerId, origin, c.env) },
@@ -157,19 +174,29 @@ internal.post("/jobs/claim", async (c) => {
 });
 
 /**
- * The solver host's compute manager says it is up (M12.4, ADR-120), at start and every
- * HOST_CHECK_IN_SECONDS. With MACHINES=vps, new jobs are refused while no host has checked in for
- * 2 minutes. Accepted in every mode, so a manager can be pointed at any API.
+ * The solver host's compute manager says it is up (M12.4, ADR-120), with its slot table and image
+ * tag (M23.1a, SPEC 17.5), at start and every HOST_CHECK_IN_SECONDS. Once a host has checked in,
+ * new jobs are refused while none has for `host_silent_seconds` (ADR-321 reading 5). Accepted in
+ * every mode, so a manager can be pointed at any API.
  */
 internal.post("/hosts/check-in", async (c) => {
   const body = await readBody(c.req.raw, validateHostCheckIn, "HostCheckIn", SCHEMA);
   if ("error" in body) return c.json({ error: body.error }, 400);
+  const { slots, imageTag } = body.value;
+  const problem = slots === undefined ? null : slotTableProblem(slots);
+  if (problem !== null) return c.json({ error: problem }, 400);
   // A host the server's rule refuses is not recorded, so it never counts as the solver being up.
   if (!(await hostMay(seamOf(c).ext, c.env, body.value.host, c.req.header("Authorization")))) {
     return c.json({ error: HOST_REFUSED }, 403);
   }
-  // Coming online and a restart of the manager are events (M13.1, ADR-125).
-  await recordCheckIn(c.env.DB, body.value.host, body.value.managerVersion ?? null, body.value.startedAt ?? null);
+  // Coming online and a restart of the manager are events (M13.1, ADR-125). A manager that sends
+  // no slot table is read as table 1 (ADR-321 reading 4).
+  await recordCheckIn(c.env.DB, body.value.host, {
+    managerVersion: body.value.managerVersion ?? null,
+    startedAt: body.value.startedAt ?? null,
+    slots: slots ?? null,
+    imageTag: imageTag ?? null,
+  });
   // Its load, kept 14 days for support (M12.3, ADR-109).
   if (body.value.load !== undefined) await recordHostLoad(c.env.DB, body.value.host, body.value.load);
   return c.json({ intervalSeconds: HOST_CHECK_IN_SECONDS } satisfies HostCheckInResponse);

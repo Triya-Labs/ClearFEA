@@ -329,6 +329,7 @@ function overview(paused = false, alerts: unknown[] = []) {
       paused,
       pausedAt: paused ? "2026-10-22T18:00:00.000Z" : null,
       host: null,
+      hosts: [],
       load: null,
       lanes: [
         { lane: "solve", running: [], queued: [] },
@@ -349,7 +350,7 @@ function settings(hoursCap: number) {
         {
           name: "storage_free_bytes",
           group: "storage",
-          label: "Free storage per user",
+          label: "Storage per user",
           description: "Stored files above this are charged once a day.",
           unit: "GiB",
           scale: 2 ** 30,
@@ -747,18 +748,18 @@ describe("admin page (M10.3)", () => {
       "GET /api/admin/settings": settings(60),
       "PUT /api/admin/settings/storage_free_bytes": {
         status: 400,
-        body: { error: 'Give "Free storage per user" a value from 0 GiB to 1024 GiB. Nothing was changed.' },
+        body: { error: 'Give "Storage per user" a value from 0 GiB to 1024 GiB. Nothing was changed.' },
       },
     });
     render(<App />);
     fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
     const storage = await screen.findByRole("region", { name: "Storage" });
-    const field = within(storage).getByLabelText("Free storage per user") as HTMLInputElement;
+    const field = within(storage).getByLabelText("Storage per user") as HTMLInputElement;
     expect(field.value).toBe("5");
     expect(within(storage).getByText("GiB")).toBeTruthy();
     fireEvent.change(field, { target: { value: "2000.5" } });
-    fireEvent.click(within(storage).getByRole("button", { name: "Save Free storage per user" }));
+    fireEvent.click(within(storage).getByRole("button", { name: "Save Storage per user" }));
     expect((await within(storage).findByRole("alert")).textContent).toContain("from 0 GiB to 1024 GiB");
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/settings/storage_free_bytes",
@@ -830,7 +831,10 @@ describe("admin page on the solver host (M12.4)", () => {
               online,
               lastSeenAt: "2026-10-22T16:00:30.000Z",
               firstSeenAt: "2026-10-22T08:00:00.000Z",
+              secondsSinceCheckIn: online ? 12 : 600,
               managerVersion: "0.1.0",
+              slots: null,
+              imageTag: null,
             },
     },
   });
@@ -1110,6 +1114,81 @@ describe("admin dashboard (M13.2)", () => {
     );
   });
 
+  it("lists each solver host with its slot table, image tag and the time since its check-in (M23.1a)", async () => {
+    const GB = 1e9;
+    const host = (name: string, extra: Record<string, unknown>) => ({
+      host: name,
+      online: true,
+      lastSeenAt: "2026-10-22T16:00:30.000Z",
+      firstSeenAt: "2026-10-22T08:00:00.000Z",
+      secondsSinceCheckIn: 12,
+      managerVersion: "0.2.0",
+      slots: null,
+      imageTag: null,
+      ...extra,
+    });
+    const slotted = host("vps-2", {
+      slots: [
+        { slotClass: "light", count: 1, cpus: 1, cpuSets: ["3"], memoryBytes: 2 * GB, threads: 1 },
+        { slotClass: "standard", count: 1, cpus: 2, cpuSets: ["0-1"], memoryBytes: 9 * GB, threads: 2 },
+        { slotClass: "quick", count: 1, cpus: 1, cpuSets: ["2"], memoryBytes: 3 * GB, threads: 1 },
+      ],
+      imageTag: "v0.23.0",
+    });
+    const older = host("vps-1", { online: false, secondsSinceCheckIn: 330, managerVersion: "0.1.0" });
+    const answer = overview();
+    serve({
+      ...base,
+      "GET /api/admin/overview": {
+        ...answer,
+        body: {
+          ...answer.body,
+          machines: "vps",
+          host: slotted,
+          hosts: [slotted, older],
+          load: {
+            host: "vps-2",
+            at: "2026-10-22T16:00:30.000Z",
+            cpu: 0.25,
+            steal: null,
+            load1: 1,
+            load5: 0.5,
+            load15: 0.25,
+            memoryTotalBytes: 16 * GB,
+            memoryAvailableBytes: 12 * GB,
+            diskTotalBytes: 100 * GB,
+            diskFreeBytes: 60 * GB,
+            containers: 1,
+          },
+        },
+      },
+    });
+    render(<App />);
+    fireEvent.click(await userMenuItem("Admin"));
+    const card = await screen.findByRole("region", { name: "Solver hosts" });
+    const first = within(card).getByRole("article", { name: "Host vps-2" });
+    expect(within(first).getByTestId("solver-host-state").textContent).toBe(
+      "vps-2 is online: last check-in 12 s ago (2026-10-22 16:00 UTC), up since 2026-10-22 08:00 UTC, manager 0.2.0.",
+    );
+    expect(within(first).getByTestId("solver-host-image").textContent).toBe("Worker image: v0.23.0.");
+    const slots = within(first).getByRole("table", { name: "Slots of vps-2" });
+    // Standard, Quick, Light, whatever order the host sent them in.
+    expect(within(slots).getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "ClassSlotsCPUs eachPinned toMemory eachThreads",
+      "Standard120-19.0 GB2",
+      "Quick1123.0 GB1",
+      "Light1132.0 GB1",
+    ]);
+    expect(within(first).getByText("Quick slots stay idle for now: no job is sent to them yet.")).toBeTruthy();
+    // The load is shown under the host it came from.
+    expect(within(first).getByLabelText("Host load")).toBeTruthy();
+    const second = within(card).getByRole("article", { name: "Host vps-1" });
+    expect(within(second).getByTestId("solver-host-state").textContent).toContain("vps-1 is offline: last check-in 5 min 30 s ago");
+    expect(within(second).getByTestId("solver-host-image").textContent).toBe("Worker image: not reported.");
+    expect(within(second).getByTestId("solver-host-slots").textContent).toContain("No slot table reported");
+    expect(within(second).queryByLabelText("Host load")).toBeNull();
+  });
+
   it("reads the event log and filters it by kind", async () => {
     const event = (id: number, kind: string, message: string) => ({
       id,
@@ -1250,8 +1329,10 @@ describe("status bar", () => {
 const storageBody = {
   storage: {
     usedBytes: 6_442_450_944,
+    trashBytes: 0,
     freeBytes: 5_368_709_120,
     retentionDays: 30,
+    noticeDays: 3,
     parts: [
       { kind: "geometry", bytes: 2048, files: 3 },
       { kind: "mesh", bytes: 1_048_576, files: 2 },
@@ -1371,6 +1452,15 @@ describe("Usage page (M18.4)", () => {
     expect(kinds[3]).toEqual(["Raw solver output (.frd, .dat)", "2", "6 GiB"]);
     const raw = within(screen.getByRole("table", { name: "Raw solver output" })).getAllByRole("row")[1];
     expect(raw?.textContent).toContain("Until 2026-11-16");
+    // Over the limit (M23.5): what is refused and how to free space; and the run whose raw output
+    // the sweep removes next (its date long past here, so within any notice), marked in the list.
+    expect(screen.getByTestId("storage-over-limit").textContent).toBe(
+      "Over the storage limit by 1 GiB: new uploads and runs are refused until you free space. Move projects you no longer need to the trash: what is in the trash does not count, and it is removed for good at the end of its time there.",
+    );
+    expect(screen.getByTestId("storage-raw-going").textContent).toBe(
+      "The raw solver output (.frd, .dat) of 1 run is removed after 2026-11-16 UTC, unless you pin the run. Everything else of a run is kept.",
+    );
+    expect(raw?.textContent).toContain("removed soon");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Usage" })).toBeNull();
     expect(screen.getByRole("navigation", { name: "Simulation tree" })).toBeTruthy();

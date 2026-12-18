@@ -18,7 +18,7 @@ import { purgeDeletedAccounts } from "./db/accounts";
 import { DATABASE_EXPORT, exportDatabase } from "./db/backups";
 import { recordSilentHosts } from "./db/events";
 import { probeDatabase, probeStorage } from "./db/health";
-import { HOST_SILENT_SECONDS } from "./db/hosts";
+import { hostSilentSeconds } from "./db/hosts";
 import { HOST_STATS_DAYS, purgeHostLoad } from "./db/stats";
 import { repairPreparations } from "./db/preparations";
 import { repairSpaces } from "./db/spaces";
@@ -232,7 +232,8 @@ async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Pr
   const lost = await sweepLostJobs(env, seam);
   if (lost > 0) console.log(`Failed ${lost} jobs whose worker stopped checking in.`);
   // A solver host gone silent is an event once (M13.1, ADR-125); nothing restarts it (ADR-106).
-  for (const host of await recordSilentHosts(env.DB, HOST_SILENT_SECONDS)) console.log(`Solver host ${host} is offline.`);
+  // How long that is, is a setting since M23.1a (ADR-321 reading 5).
+  for (const host of await recordSilentHosts(env.DB, await hostSilentSeconds(env.DB))) console.log(`Solver host ${host} is offline.`);
   if (controller.cron === EVERY_MINUTE) {
     try {
       await provision(env, seam, new Date(controller.scheduledTime));
