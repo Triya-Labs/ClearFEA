@@ -1722,9 +1722,14 @@ fieldset.field {
 
 /* On a laptop screen the switcher takes the room of the open file's name, which the tree also
    gives; in the status bar the unit list's label and the API's words step aside, the list keeping
-   its label as its accessible name and the API its dot and tooltip. */
+   its label as its accessible name and the API its dot and tooltip; the load indicator keeps its
+   dot, its words in its tooltip and for a screen reader (M22.3). */
 @media (max-width: 1439px) {
   .app-header .app-file {
+    display: none;
+  }
+
+  .load-indicator-label {
     display: none;
   }
 
@@ -5077,6 +5082,70 @@ details > summary {
 
 .usage-meter:hover {
   color: var(--text);
+}
+
+/* The load indicator (SPEC 17.15 `load`, M22.3): a dot and the state's word beside the title bar's
+   meter, and the same with the wait per lane beside Run. Drawn only where the server offers it. */
+.load-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  color: var(--header-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.load-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.load-idle .load-dot {
+  background: var(--ok);
+}
+
+.load-busy .load-dot {
+  background: var(--accent);
+}
+
+.load-full .load-dot {
+  background: var(--warn);
+}
+
+.load-offline .load-dot {
+  background: var(--error);
+}
+
+.load-line {
+  margin: 8px 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.load-line p {
+  margin: 0;
+}
+
+.load-line .load-dot {
+  margin-right: 6px;
+  vertical-align: 0.05em;
+}
+
+.load-line strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.load-line .load-waits {
+  margin-top: 2px;
+  padding-left: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The viewer alone on the screen (F11): everything else steps aside until it is pressed again. */

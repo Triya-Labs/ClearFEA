@@ -2,9 +2,9 @@
 // The bar across the top of the workbench (UI redesign, ADR-094; SPEC 13.1, M19.2c): the app
 // menu behind the ClearFEA mark, the way back to the projects home (M14.3), the project's name,
 // the open geometry's file and whether the setup is saved, the workspace switcher (13.2, M19.2a),
-// command search (13.5, M19.10), the solver time used today (M18.4), help, the light or dark
-// theme and the user menu. The
-// project's unit system moved to the status bar (13.1).
+// command search (13.5, M19.10), the solver time used today (M18.4) and, where the server offers
+// it, the load indicator beside it (17.15 `load`, M22.3), help, the light or dark theme and the
+// user menu. The project's unit system moved to the status bar (13.1).
 
 import type { GeometryView } from "@clearfea/spec";
 import { ChevronRight, CircleAlert, CircleCheck, CircleDot, FileBox, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import type { Workspace } from "../commands/types";
 import { WORKSPACES, type WorkspaceMarks } from "../commands/workspaces";
 import type { SaveState, Setup } from "../setup/useSimulation";
+import { LoadIndicator } from "./LoadIndicator";
 import { markLabels } from "./SimulationTree";
 import type { Theme } from "./theme";
 
@@ -124,7 +125,7 @@ export function AppHeader({
   save: SaveState;
   /** The app menu (M19.2c), drawn as the ClearFEA mark. */
   appMenu: ReactNode;
-  /** The usage meter (M18.4), when it is shown. */
+  /** The usage meter (M18.4), when it is shown; the load indicator (M22.3) goes beside it. */
   meter?: ReactNode;
   /** The workspace switcher (M19.2a). */
   switcher?: ReactNode;
@@ -196,6 +197,7 @@ export function AppHeader({
       {search}
       <div className="app-header-tools">
         {actions}
+        {meter !== undefined && <LoadIndicator />}
         {meter}
         {help}
         <button
