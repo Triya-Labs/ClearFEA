@@ -275,7 +275,7 @@ Full wording of each task, what it changes, its exit test and what it waits for 
 - [x] M20.8c Blocks (cut 1, the first to slip; physics-critical). Done 2026-12-17 (ADR-309)
 - [x] M20.56 Draw a hexahedral mesh's faces as the four-sided faces they are (added 2026-12-17 at the maintainer's question; after M20.8c; the Mesh view changes). Done 2026-12-17 (ADR-314)
 - [x] M20.57 Fix the import and mesh faults of four NIST test parts at their causes (added 2026-12-17 from M20.12's closing run; physics-critical: the engine's hand-over and `prep/`). Done 2026-12-18 (ADR-316, PR 356)
-- [x] M20.58 Take out of the mesh job the work that changes nothing, for the NIST parts at the mesh time limit (added 2026-12-18 from M20.12's closing run and M20.57; physics-critical: `prep/`). Done 2026-12-18 (ADR-318)
+- [x] M20.58 Take out of the mesh job the work that changes nothing, for the NIST parts at the mesh time limit (added 2026-12-18 from M20.12's closing run and M20.57; physics-critical: `prep/`). Done 2026-12-18 (ADR-318), PR 359
 
 ### M19 Gate step 2, workbench shell (planned in detail 2026-12-10, ADR-173)
 
