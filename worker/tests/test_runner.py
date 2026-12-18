@@ -26,7 +26,7 @@ from clearfea_worker.meshing.volume import VolumeMesh, read_volume_mesh, write_v
 from clearfea_worker.prep.preparing import prepare_geometry
 from clearfea_worker.results import read_fields, write_viewer_files
 from clearfea_worker.runner import run_forever, run_job, run_once
-from clearfea_worker.solver import SolverRun
+from clearfea_worker.solver import SolverRun, solver_environment
 from clearfea_worker.spec.geometry_schema import ImportResult, Topology
 from clearfea_worker.spec.simulation_schema import MeshResult, SolveResult
 
@@ -639,15 +639,24 @@ def fake_calculix(
     cancelled_run: bool = False,
     spooles_out: str | None = None,
     output: Path = SOLVE / "job",
+    environments: list[dict[str, str]] | None = None,
 ) -> Any:
     """Stands in for run_calculix: writes the fixture's output beside the deck, and keeps the
-    simulated machine it was given in ``machines``."""
+    simulated machine it was given in ``machines`` and the solver's thread settings it would have
+    been started with in ``environments``."""
 
     def run(
-        deck: Path, on_output: Any, cancelled: threading.Event, machine: Any = None
+        deck: Path,
+        on_output: Any,
+        cancelled: threading.Event,
+        machine: Any = None,
+        solver: str | None = None,
+        threads: int | None = None,
     ) -> SolverRun:
         if machines is not None:
             machines.append(machine)
+        if environments is not None:
+            environments.append(thread_settings(solver, threads))
         log = deck.with_name("solver.log")
         log.write_text("".join(lines))
         if spooles_out is not None:
@@ -924,7 +933,7 @@ def test_a_run_on_hexahedra_beside_tetrahedra_is_solved_read_and_drawn(
 
     fixture = Path(__file__).resolve().parent / "fixtures" / "hex-mixed"
 
-    def run(deck: Path, on_output: Any, cancelled: Any, machine: Any = None) -> SolverRun:
+    def run(deck: Path, on_output: Any, cancelled: Any, machine: Any = None, **_: Any) -> SolverRun:
         assert deck.read_text() == (fixture / "job.inp").read_text()
         log = deck.with_name("solver.log")
         log.write_text("Job finished\n")
@@ -969,15 +978,27 @@ def test_log_text_past_the_stream_limit_is_cut_with_one_note() -> None:
 # Crash handling (M12.2, ADR-108) ----------------------------------------------------------------
 
 
-def crash_then_solve(decks: list[str], peaks: tuple[int, int] = (3 * 2**30, 5 * 2**30)) -> Any:
+def crash_then_solve(
+    decks: list[str],
+    peaks: tuple[int, int] = (3 * 2**30, 5 * 2**30),
+    environments: list[dict[str, str]] | None = None,
+) -> Any:
     """Stands in for run_calculix: the first solve crashes with SIGSEGV, as the 32-bit PaStiX
-    build did at 331,000 nodes (ADR-048), and the next one solves. Keeps each deck it was given."""
+    build did at 331,000 nodes (ADR-048), and the next one solves. Keeps each deck it was given,
+    and each solve's thread settings in ``environments``."""
     calls: list[int] = []
 
     def run(
-        deck: Path, on_output: Any, cancelled: threading.Event, machine: Any = None
+        deck: Path,
+        on_output: Any,
+        cancelled: threading.Event,
+        machine: Any = None,
+        solver: str | None = None,
+        threads: int | None = None,
     ) -> SolverRun:
         decks.append(deck.read_text())
+        if environments is not None:
+            environments.append(thread_settings(solver, threads))
         log = deck.with_name("solver.log")
         calls.append(len(calls))
         if len(calls) == 1:
@@ -1037,8 +1058,82 @@ def test_a_pastix_crash_without_a_fallback_is_a_solver_error(
     assert len(decks) == 1
 
 
+# The solver's threads (M23.4a, ADR-324) ---------------------------------------------------------
+
+
+def thread_settings(solver: str | None, threads: int | None) -> dict[str, str]:
+    """The thread settings the solver process is started with for this solver and count."""
+    env = solver_environment({}, solver=solver, threads=threads)
+    return {name: env[name] for name in ("CCX_NPROC_EQUATION_SOLVER", "OMP_NUM_THREADS")}
+
+
+TWO = {"CCX_NPROC_EQUATION_SOLVER": "2", "OMP_NUM_THREADS": "2"}
+ONE = {"CCX_NPROC_EQUATION_SOLVER": "1", "OMP_NUM_THREADS": "1"}
+
+
+def test_a_pastix_job_that_asks_for_two_threads_gets_them(tmp_path: Path, no_calculix: Any) -> None:
+    environments: list[dict[str, str]] = []
+    no_calculix.setattr(solver, "run_calculix", fake_calculix(environments=environments))
+    with FakeApi() as api:
+        pastix_solve_job(api, tmp_path, None)
+        api.jobs["j1"]["params"]["threads"] = 2
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        job = api.jobs["j1"]
+        assert job["status"] == "succeeded", job.get("outcome")
+        assert "[ClearFEA] PaStiX runs on 2 threads." in job["log"]
+    assert environments == [TWO]
+
+
+@pytest.mark.parametrize("name", ["spooles", "iterative_cholesky", "iterative_scaling"])
+def test_every_other_solver_runs_on_one_thread_whatever_the_job_says(
+    tmp_path: Path, no_calculix: Any, name: str
+) -> None:
+    environments: list[dict[str, str]] = []
+    no_calculix.setattr(solver, "run_calculix", fake_calculix(environments=environments))
+    with FakeApi() as api:
+        spec = fixture_spec()
+        spec["solver"] = name
+        solve_job(api, tmp_path, spec)
+        api.jobs["j1"]["params"]["threads"] = 4
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        job = api.jobs["j1"]
+        assert job["status"] == "succeeded", job.get("outcome")
+        assert "threads." not in job["log"]
+    assert environments == [ONE]
+
+
+def test_a_job_without_a_thread_count_runs_on_one(tmp_path: Path, no_calculix: Any) -> None:
+    environments: list[dict[str, str]] = []
+    no_calculix.setattr(solver, "run_calculix", fake_calculix(environments=environments))
+    with FakeApi() as api:
+        pastix_solve_job(api, tmp_path, None)
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        assert api.jobs["j1"]["status"] == "succeeded"
+    assert environments == [ONE]
+
+
+def test_the_fallback_after_a_pastix_crash_runs_on_one_thread(
+    tmp_path: Path, no_calculix: Any
+) -> None:
+    decks: list[str] = []
+    environments: list[dict[str, str]] = []
+    no_calculix.setattr(solver, "run_calculix", crash_then_solve(decks, environments=environments))
+    with FakeApi() as api:
+        pastix_solve_job(api, tmp_path, "spooles")
+        api.jobs["j1"]["params"]["threads"] = 2
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        assert api.jobs["j1"]["status"] == "succeeded"
+    assert environments == [TWO, ONE]
+
+
 def test_a_solve_reports_its_peak_memory(tmp_path: Path, no_calculix: Any) -> None:
-    def run(deck: Path, on_output: Any, cancelled: threading.Event, machine: Any = None) -> Any:
+    def run(
+        deck: Path, on_output: Any, cancelled: threading.Event, machine: Any = None, **_: Any
+    ) -> Any:
         log = deck.with_name("solver.log")
         log.write_text("")
         for suffix in (".frd", ".dat"):

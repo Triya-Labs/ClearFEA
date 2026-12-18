@@ -9,7 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from clearfea_worker.solver import resident_bytes, run_calculix, solver_environment
+from clearfea_worker.solver import (
+    resident_bytes,
+    run_calculix,
+    solver_environment,
+    solver_threads,
+)
 from clearfea_worker.spec.simulation_schema import SimulatedMachine
 
 
@@ -85,6 +90,34 @@ def test_the_solver_runs_on_one_thread_whatever_the_environment_says(tmp_path: P
     assert lines == ["1 1\n"]
     env = solver_environment({"CCX_NPROC_EQUATION_SOLVER": "4", "OMP_NUM_THREADS": "4"})
     assert env == {"CCX_NPROC_EQUATION_SOLVER": "1", "OMP_NUM_THREADS": "1"}
+
+
+def test_pastix_alone_is_given_the_jobs_thread_count(tmp_path: Path) -> None:
+    """M23.4a (ADR-324): the host benchmark's PaStiX runs on the count the job asked for; SPOOLES
+    and the iterative solvers on one whatever it says (ADR-048)."""
+    ccx = fake_solver(
+        tmp_path,
+        "import os\n"
+        'print(os.environ.get("CCX_NPROC_EQUATION_SOLVER"), os.environ.get("OMP_NUM_THREADS"), '
+        "flush=True)",
+    )
+    lines: list[str] = []
+    path = deck(tmp_path)
+    run_calculix(path, lines.append, threading.Event(), ccx, solver="pastix", threads=2)
+    for name in ("spooles", "iterative_cholesky", "iterative_scaling", None):
+        run_calculix(path, lines.append, threading.Event(), ccx, solver=name, threads=2)
+    run_calculix(path, lines.append, threading.Event(), ccx, solver="pastix")
+    assert lines == ["2 2\n", "1 1\n", "1 1\n", "1 1\n", "1 1\n", "1 1\n"]
+    base = {"CCX_NPROC_EQUATION_SOLVER": "4", "OMP_NUM_THREADS": "4", "OTHER": "x"}
+    assert solver_environment(base, "pastix", 3) == {
+        "CCX_NPROC_EQUATION_SOLVER": "3",
+        "OMP_NUM_THREADS": "3",
+        "OTHER": "x",
+    }
+    assert solver_environment(base, "spooles", 3)["OMP_NUM_THREADS"] == "1"
+    assert solver_threads("pastix", None) == 1
+    assert solver_threads("pastix", 0) == 1
+    assert solver_threads("iterative_scaling", 8) == 1
 
 
 needs_proc = pytest.mark.skipif(resident_bytes(os.getpid()) is None, reason="needs /proc")

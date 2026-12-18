@@ -356,12 +356,15 @@ export async function createRun(
     warningsAcknowledged?: boolean;
     /** The Warnings before the run its user acknowledged (M21.8, ADR-310). */
     acknowledgedWarnings?: readonly AcknowledgedWarning[];
+    /** The equation solver's threads the run asked for: the verification account's only (M23.4a, ADR-324). */
+    threads?: number;
   },
 ): Promise<{ run: Run; job: Job } | null> {
   const id = crypto.randomUUID();
   const space = scope(userId, "write");
   const params: SolveParams = { meshId: request.meshId, spec: request.spec, machine: request.machine };
   if (request.fallbackSolver) params.fallbackSolver = request.fallbackSolver;
+  if (request.threads !== undefined) params.threads = request.threads;
   const job = newJob(db, userId, "solve", id, { ...params }, request.machine.size);
   const [, , inserted] = await db.batch([
     job.statement,
