@@ -22,6 +22,8 @@ from array import array
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+import numpy as np
+
 from ..deck import REACTION_SET, TIE_SET, solved_setup, support_set_names
 from ..deck.applied import Resultant, applied_nodal_loads, load_resultants
 from ..deck.common import outputs
@@ -32,7 +34,7 @@ from ..deck.constraints import (
     node_frames,
     support_node_reactions,
 )
-from ..deck.elements import Cells
+from ..deck.elements import Cells, full_integration
 from ..deck.generator import frequency_range
 from ..deck.linalg import Vector, cross, norm
 from ..deck.loads import edges_centroid, elastic_springs, faces_centroid, spring_forces
@@ -74,6 +76,7 @@ from .modal import (
     read_range_eigenvalues,
 )
 from .safety import safety_factor_field
+from .spread import peak_patch, peak_spread, spans_a_wall
 from .surface import require_readable
 from .table import extremes
 from .totals import BodyTotals, read_body_totals
@@ -104,6 +107,14 @@ def _at(mesh: VolumeMesh, field: array, node: int) -> dict[str, object]:
 #: How far, either way, the largest nodal von Mises stress may be from the largest at the
 #: integration points before the result warns: SPEC 11.1's 10 % (M21.7, ADR-303).
 POINT_DIFFERENCE_LIMIT = 0.10
+
+#: Past POINT_DIFFERENCE_LIMIT a result warns only where the elements round the nodal peak
+#: disagree by more than this share of the stress there (results.spread; M21.15, ADR-315).
+#: Where they agree, the elements reproduce the stress, however steeply it changes, and the
+#: difference is only how far inside them the points lie: in bending through two 20-node
+#: hexahedra the nodal value is 27 % above the points' on an exact result (the second reading
+#: of M21.7). Half the 10 % line.
+SPREAD_LIMIT = 0.05
 
 #: A largest von Mises stress at the integration points below this share of the stiffest
 #: material's Young's modulus times the largest strain is round-off, as on a part free to expand
@@ -167,15 +178,62 @@ def stress_floor(spec: SimulationSpec, strain: array | None) -> float:
     return ROUND_OFF * max(moduli) * largest_strain
 
 
+def points_per_element(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, int]:
+    """Each body's number of integration points per element, as its deck writes the elements:
+    C3D4 1, C3D10 4, C3D20R 8, C3D20 27 (deck.elements)."""
+    full = full_integration(spec)
+    counts = {4: 1, 10: 4}
+    out = {}
+    for tag in mesh.bodies:
+        nodes = mesh.element_type(tag).nodes
+        out[tag] = (27 if tag in full else 8) if nodes == 20 else counts[nodes]
+    return out
+
+
+def spread_of(
+    spec: SimulationSpec, mesh: VolumeMesh, fields: NodalFields, peak: int, extremes: PointExtremes
+) -> float | None:
+    """results.spread round node ``peak`` from the points the reader kept, or None when it kept
+    none (``read_point_extremes`` without ``keep``), where the run has no nodal stress (the output
+    requests, M21.9), or where a hexahedron at the peak is the only element through a wall the
+    stress changes across (results.spread.spans_a_wall): there the elements cannot disagree in
+    that direction, so the 10 % line alone decides, as before M21.15. DatError when an element
+    the spread needs is missing from the ``.dat`` file or has another number of points than its
+    deck asked for."""
+    if extremes.kept is None or fields.stress is None:
+        return None
+    counts = points_per_element(spec, mesh)
+    _, wanted = peak_patch(mesh, peak)
+    for tag, (first, count) in mesh.bodies.items():
+        for element in np.flatnonzero(wanted[first : first + count]) + first:
+            rows = extremes.kept.get(int(element))
+            if rows is None or len(rows) != counts[tag]:
+                found = "none" if rows is None else str(len(rows))
+                raise DatError(
+                    f"The .dat file has {found} integration points for element "
+                    f"{int(element) + 1}, not the {counts[tag]} of its type."
+                )
+    stress = np.frombuffer(fields.stress, dtype=float).reshape(-1, 6)
+    if spans_a_wall(mesh, stress, peak, SPREAD_LIMIT):
+        return None
+    return peak_spread(mesh, stress, peak, extremes.kept, counts)
+
+
 def integration_points(
-    mesh: VolumeMesh, extremes: PointExtremes, nodal_von_mises: float, floor: float = 0.0
+    mesh: VolumeMesh,
+    extremes: PointExtremes,
+    nodal_von_mises: float,
+    floor: float = 0.0,
+    spread: float | None = None,
 ) -> dict[str, object]:
     """The summary's ``integrationPoints``: the four extremes where they are and how far the
     largest nodal von Mises stress is from the largest at the points, with the warning past
     POINT_DIFFERENCE_LIMIT, unless the largest at the points is no more than ``floor``
-    (stress_floor: round-off)."""
+    (stress_floor: round-off) or the elements round the nodal peak agree there to within
+    SPREAD_LIMIT (``spread``, results.spread; None, not measured, as before M21.15)."""
     cells = Cells(mesh)
     difference = point_difference(nodal_von_mises, extremes.von_mises.value)
+    disagree = spread is None or spread > SPREAD_LIMIT
     return {
         "points": extremes.points,
         "vonMises": _at_point(mesh, cells, extremes.von_mises),
@@ -183,7 +241,10 @@ def integration_points(
         "principal1": _at_point(mesh, cells, extremes.principal1),
         "principal3": _at_point(mesh, cells, extremes.principal3),
         "difference": difference,
-        "warned": abs(difference) > POINT_DIFFERENCE_LIMIT and extremes.von_mises.value > floor,
+        "warned": abs(difference) > POINT_DIFFERENCE_LIMIT
+        and extremes.von_mises.value > floor
+        and disagree,
+        **({"spread": spread} if spread is not None else {}),
     }
 
 
@@ -333,7 +394,11 @@ def summarize(
             **(
                 {
                     "integrationPoints": integration_points(
-                        mesh, points, mises[peak], stress_floor(spec, fields.strain)
+                        mesh,
+                        points,
+                        mises[peak],
+                        stress_floor(spec, fields.strain),
+                        spread_of(spec, mesh, fields, peak, points),
                     )
                 }
                 if points is not None and mises is not None
@@ -487,8 +552,14 @@ def read_results(
     asked = outputs(spec)
     fields = read_fields(frd, mesh.node_count, temperatures=static_temperatures(spec), asked=asked)
     fields = replace(fields, safety_factor=safety_factor_field(spec, mesh, fields))
+    # The elements round the nodal von Mises peak keep their points, for the spread (M21.15).
     points = (
-        read_point_extremes(dat, [f"B{tag}" for tag in mesh.bodies], mesh.element_count)
+        read_point_extremes(
+            dat,
+            [f"B{tag}" for tag in mesh.bodies],
+            mesh.element_count,
+            peak_patch(mesh, _argmax(von_mises_field(fields)))[1],
+        )
         if asked.stress
         else None
     )

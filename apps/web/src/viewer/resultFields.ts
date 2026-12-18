@@ -484,23 +484,65 @@ export function runChoice<
  * verdict as `integrationPoints.warned`; this copy only words the warning. */
 export const POINT_DIFFERENCE_LIMIT = 0.1;
 
+/** Past POINT_DIFFERENCE_LIMIT a run solved since M21.15 (ADR-315) warns only where the elements
+ * round the nodal peak disagree there by more than this share (`integrationPoints.spread`; the
+ * worker's SPREAD_LIMIT). This copy only words it. */
+export const SPREAD_LIMIT = 0.05;
+
+/** A share as a percentage to one decimal, without a sign: 12.5 %. */
+function percent(share: number): string {
+  return `${(100 * share).toFixed(1)} %`;
+}
+
 /** A share as a signed percentage to one decimal: +5.4 %. */
 export function signedPercent(share: number): string {
   const text = (100 * share).toFixed(1);
   return `${share > 0 ? "+" : ""}${text === "-0.0" ? "0.0" : text} %`;
 }
 
+/** How the elements round the nodal peak agree there (`integrationPoints.spread`, M21.15), as
+ * the Run panel's line under the largest von Mises stress ends: "agree there to within 0.4 %" or
+ * "disagree there by up to 12.6 %". */
+export function spreadWords(spread: number): string {
+  return spread > SPREAD_LIMIT ? `disagree there by up to ${percent(spread)}` : `agree there to within ${percent(spread)}`;
+}
+
+/** What to do about a peak the run warns of, the last words of every form of the warning. */
+const REFINE =
+  "Refine the mesh where the stress peaks and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.";
+
 /**
  * The warning of a run whose largest nodal von Mises stress differs from the largest at the
- * integration points by more than POINT_DIFFERENCE_LIMIT (SPEC 11.1; M21.7, ADR-303), as the
- * Run panel words it; null for a run that does not warn or was solved before M21.7.
+ * integration points by more than POINT_DIFFERENCE_LIMIT and, since M21.15 (ADR-315), whose
+ * elements round the nodal peak disagree there by more than SPREAD_LIMIT (SPEC 11.1; M21.7,
+ * ADR-303), as the Run panel words it; null for a run that does not warn or was solved before
+ * M21.7. A run solved before M21.15 has no spread and keeps the words it had, as does a run whose
+ * peak lies on a hexahedron that is the only element through a wall the stress changes across
+ * (the worker's spans_a_wall): its elements cannot disagree through the wall.
  */
 export function pointWarning(result: Pick<SolveResult, "integrationPoints"> | null | undefined): string | null {
   const points = result?.integrationPoints;
   if (points === undefined || !points.warned) return null;
-  const share = Math.abs(100 * points.difference).toFixed(1);
   const side = points.difference > 0 ? "above" : "below";
-  return `The largest nodal von Mises stress is ${share} % ${side} the largest at the integration points, more than ${100 * POINT_DIFFERENCE_LIMIT} %. The nodal value is extrapolated from points inside the elements, so the two differ where the stress changes steeply: at a concentration, but also where it changes evenly through a few elements, as in bending through a thin wall, where the nodal value is the better one. Refine the mesh where the stress peaks (for a swept body, more elements through the thickness) and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.`;
+  const apart = `The largest nodal von Mises stress is ${percent(Math.abs(points.difference))} ${side} the largest at the integration points, more than ${100 * POINT_DIFFERENCE_LIMIT} %`;
+  if (points.spread === undefined) {
+    return `${apart}. The nodal value is extrapolated from points inside the elements, so the two differ where the stress changes steeply: at a concentration, but also where it changes evenly through a few elements, as in bending through a thin wall, where the nodal value is the better one. Refine the mesh where the stress peaks (for a swept body, more elements through the thickness) and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.`;
+  }
+  return `${apart}, and the elements round the peak disagree there by up to ${percent(points.spread)}, more than ${100 * SPREAD_LIMIT} %: each element's own stress at those nodes, extrapolated from its points, is that far from the averaged one. Where the elements follow the stress, as in bending through a few elements, they agree and the difference is only how deep inside them the points lie. Here they do not, so the mesh is too coarse for the stress where it peaks, the stress there is singular, or two materials meet there and the stress jumps between them. ${REFINE}`;
+}
+
+/**
+ * The note of a run solved since M21.15 (ADR-315) whose nodal peak is more than
+ * POINT_DIFFERENCE_LIMIT from the largest at the integration points but whose elements agree
+ * round it, so that it does not warn; null otherwise. The Run panel shows it where the warning
+ * would be, and the report says the same.
+ */
+export function pointAgreement(result: Pick<SolveResult, "integrationPoints"> | null | undefined): string | null {
+  const points = result?.integrationPoints;
+  if (points === undefined || points.warned || points.spread === undefined) return null;
+  if (Math.abs(points.difference) <= POINT_DIFFERENCE_LIMIT || points.spread > SPREAD_LIMIT) return null;
+  const side = points.difference > 0 ? "above" : "below";
+  return `The largest nodal von Mises stress is ${percent(Math.abs(points.difference))} ${side} the largest at the integration points, but the elements round the peak agree there to within ${percent(points.spread)}: the difference comes from how deep inside the elements the points lie, as in bending through a few elements, and the nodal value is the better of the two. Elements that agree do not show that the mesh is fine enough for the peak: where it matters, refine the mesh there and check that the peak holds.`;
 }
 
 /**
@@ -525,7 +567,15 @@ export function pointNotes(
     case "vonMises": {
       const note = `${both(points.vonMises.value, result?.vonMises?.max.value)} (${signedPercent(points.difference)})`;
       const limit = 100 * POINT_DIFFERENCE_LIMIT;
-      return points.warned ? [note, `Warning: more than ${limit} % apart; refine the mesh where the stress peaks`] : [note];
+      if (points.warned) {
+        const why =
+          points.spread === undefined ? "" : ` and the elements round the peak disagree by ${percent(points.spread)}`;
+        return [note, `Warning: more than ${limit} % apart${why}; refine the mesh where the stress peaks`];
+      }
+      if (pointAgreement(result) !== null && points.spread !== undefined) {
+        return [note, `More than ${limit} % apart, but the elements round the peak agree within ${percent(points.spread)}`];
+      }
+      return [note];
     }
     case "tresca":
       return [both(points.tresca.value, result?.tresca?.max.value)];

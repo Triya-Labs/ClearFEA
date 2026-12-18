@@ -8,12 +8,15 @@ import { contourOf, legendOf, shapeOf } from "../src/layout/Viewer";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
 import {
   POINT_DIFFERENCE_LIMIT,
+  pointAgreement,
   pointNotes,
   pointWarning,
   QUANTITIES,
   type Quantity,
   runQuantities,
+  SPREAD_LIMIT,
   signedPercent,
+  spreadWords,
 } from "../src/viewer/resultFields";
 
 const spec = emptySimulationSpec("g1", { bodies: [{ tag: 1 }], faces: [{ tag: 1 }] });
@@ -117,6 +120,44 @@ describe("what a contour says about the integration points (SPEC 11.1)", () => {
     expect(signedPercent(0)).toBe("0.0 %");
     expect(signedPercent(-0.00001)).toBe("0.0 %");
     expect(signedPercent(-0.031)).toBe("-3.1 %");
+  });
+
+  it("names the elements' disagreement round the peak on a run solved since M21.15 (ADR-315)", () => {
+    const points = summary.integrationPoints as NonNullable<SolveResult["integrationPoints"]>;
+    // Past 10 % and the elements round the peak disagree by more than 5 %: the warning says so.
+    const coarse = { ...summary, integrationPoints: { ...points, difference: 0.134, spread: 0.0996, warned: true } };
+    expect(SPREAD_LIMIT).toBe(0.05);
+    expect(pointNotes("vonMises", coarse, mpa)).toEqual([
+      "Largest in the model: 100 MPa at the integration points, 104 MPa at the nodes (+13.4 %)",
+      "Warning: more than 10 % apart and the elements round the peak disagree by 10.0 %; refine the mesh where the stress peaks",
+    ]);
+    expect(pointWarning(coarse)).toMatch(
+      /^The largest nodal von Mises stress is 13\.4 % above the largest at the integration points, more than 10 %, and the elements round the peak disagree there by up to 10\.0 %, more than 5 %: /,
+    );
+    expect(pointWarning(coarse)).toContain(
+      "so the mesh is too coarse for the stress where it peaks, the stress there is singular, or two materials meet there and the stress jumps between them",
+    );
+    expect(pointWarning(coarse)).not.toContain("where the nodal value is the better one");
+    expect(pointAgreement(coarse)).toBeNull();
+    // Past 10 % but the elements agree (exact bending through two 20-node hexahedra): no
+    // warning, a note instead.
+    const bending = { ...summary, integrationPoints: { ...points, difference: 0.268, spread: 0.00004, warned: false } };
+    expect(pointWarning(bending)).toBeNull();
+    expect(pointNotes("vonMises", bending, mpa)).toEqual([
+      "Largest in the model: 100 MPa at the integration points, 104 MPa at the nodes (+26.8 %)",
+      "More than 10 % apart, but the elements round the peak agree within 0.0 %",
+    ]);
+    expect(pointAgreement(bending)).toBe(
+      "The largest nodal von Mises stress is 26.8 % above the largest at the integration points, but the elements round the peak agree there to within 0.0 %: the difference comes from how deep inside the elements the points lie, as in bending through a few elements, and the nodal value is the better of the two. Elements that agree do not show that the mesh is fine enough for the peak: where it matters, refine the mesh there and check that the peak holds.",
+    );
+    // Within 10 %, or below round-off (not warned, the spread over the line), no note.
+    expect(pointAgreement({ ...summary, integrationPoints: { ...points, spread: 0.001 } })).toBeNull();
+    expect(pointAgreement({ ...bending, integrationPoints: { ...bending.integrationPoints, spread: 0.2 } })).toBeNull();
+    // Solved before M21.15: no spread, the words of before.
+    expect(pointAgreement({ ...bending, integrationPoints: { ...points, difference: 0.268 } })).toBeNull();
+    expect(spreadWords(0.004)).toBe("agree there to within 0.4 %");
+    expect(spreadWords(0.05)).toBe("agree there to within 5.0 %");
+    expect(spreadWords(0.126)).toBe("disagree there by up to 12.6 %");
   });
 
   it("labels a stress contour nodal-averaged in its legend, with the points' line, and not the displacement", () => {

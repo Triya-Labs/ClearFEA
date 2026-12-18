@@ -1,0 +1,144 @@
+** ClearFEA solver input, deck format 7. Generated from the simulation's
+** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).
+** Geometry 00000000-0000-4000-8000-000000000021
+*HEADING
+ClearFEA linear static analysis
+** 32 nodes, 2 C3D20R elements
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 0.01, 0.0, 0.0
+3, 0.01, 0.01, 0.0
+4, 0.0, 0.01, 0.0
+5, 0.0, 0.0, 0.01
+6, 0.01, 0.0, 0.01
+7, 0.01, 0.01, 0.01
+8, 0.0, 0.01, 0.01
+9, 0.005, 0.0, 0.0
+10, 0.0, 0.005, 0.0
+11, 0.0, 0.0, 0.005
+12, 0.01, 0.005, 0.0
+13, 0.01, 0.0, 0.005
+14, 0.005, 0.01, 0.0
+15, 0.01, 0.01, 0.005
+16, 0.0, 0.01, 0.005
+17, 0.005, 0.0, 0.01
+18, 0.0, 0.005, 0.01
+19, 0.01, 0.005, 0.01
+20, 0.005, 0.01, 0.01
+21, 0.02, 0.0, 0.0
+22, 0.02, 0.01, 0.0
+23, 0.02, 0.0, 0.01
+24, 0.02, 0.01, 0.01
+25, 0.015, 0.0, 0.0
+26, 0.02, 0.005, 0.0
+27, 0.02, 0.0, 0.005
+28, 0.015, 0.01, 0.0
+29, 0.02, 0.01, 0.005
+30, 0.015, 0.0, 0.01
+31, 0.02, 0.005, 0.01
+32, 0.015, 0.01, 0.01
+** Body 1
+*ELEMENT, TYPE=C3D20R, ELSET=B1
+1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 14, 10, 17, 19, 20,
+18, 11, 13, 15, 16
+2, 2, 21, 22, 3, 6, 23, 24, 7, 25, 26, 28, 12, 30, 31, 32,
+19, 13, 27, 29, 15
+** Frictionless support end "Held end", faces 1; normals 1: (-1.0, 0.0, 0.0)
+*NSET, NSET=S1
+1, 4, 5, 8, 10, 11, 16, 18
+** Frictionless support side "Side", faces 5; normals 5: (0.0, 0.0, -1.0)
+*NSET, NSET=S2
+1, 2, 3, 4, 9, 10, 12, 14, 21, 22, 25, 26, 28
+** Elastic support soft "Soft", faces 3: foundation stiffness 0.0001 N/mm³ = 100000.0 N/m^3
+*NSET, NSET=S3
+1, 2, 5, 6, 9, 11, 13, 17, 21, 23, 25, 27, 30
+** Nodes held by prescribed displacements and frictionless supports, grouped
+** by how they are held; a *TRANSFORM gives a group its own directions 1 to 3
+*NSET, NSET=C1
+1, 4, 10
+*NSET, NSET=C2
+2, 3, 9, 12, 14, 21, 22, 25, 26, 28
+*NSET, NSET=C3
+5, 8, 11, 16, 18
+*NSET, NSET=RALL
+1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 14, 16, 18, 21, 22, 25
+26, 28
+** Elastic supports: a grounded spring per node and face along the face's
+** normal at the node, stiffness = foundation stiffness x the node's share of
+** the face area (N/m)
+*ELEMENT, TYPE=SPRING1, ELSET=K1
+3, 1
+5, 5
+*ELEMENT, TYPE=SPRING1, ELSET=K2
+4, 2
+*ELEMENT, TYPE=SPRING1, ELSET=K3
+6, 6
+*ELEMENT, TYPE=SPRING1, ELSET=K4
+7, 9
+8, 11
+10, 17
+15, 30
+*ELEMENT, TYPE=SPRING1, ELSET=K5
+9, 13
+*ELEMENT, TYPE=SPRING1, ELSET=K6
+11, 21
+12, 23
+*ELEMENT, TYPE=SPRING1, ELSET=K7
+13, 25
+14, 27
+** Material steel "Steel"
+*MATERIAL, NAME=M1
+*ELASTIC
+200000000000.0, 0.3
+*SOLID SECTION, ELSET=B1, MATERIAL=M1
+*SPRING, ELSET=K1
+2
+0.39473684210526316
+*SPRING, ELSET=K2
+2
+0.7894736842105264
+*SPRING, ELSET=K3
+2
+0.7894736842105263
+*SPRING, ELSET=K4
+2
+2.1052631578947367
+*SPRING, ELSET=K5
+2
+4.2105263157894735
+*SPRING, ELSET=K6
+2
+0.3947368421052632
+*SPRING, ELSET=K7
+2
+2.105263157894737
+** Pressure by formula moment "End moment", faces 2: p(x, y, z) = -20*(y-5) (MPa, x, y and z
+** in mm, global axes), on the undeformed faces, positive towards the body, written as nodal
+** loads
+*STEP
+*STATIC, SOLVER=PASTIX
+*BOUNDARY
+C1, 1, 1
+C1, 3, 3
+C2, 3, 3
+C3, 1, 1
+*CLOAD
+21, 1, -277.7777777777776
+22, 1, 277.77777777777794
+23, 1, -277.77777777777794
+24, 1, 277.777777777778
+27, 1, -1111.1111111111118
+29, 1, 1111.1111111110922
+*NODE FILE
+U
+*EL FILE
+S, E, ERR
+*EL PRINT, ELSET=B1
+S
+*NODE PRINT, NSET=S3, GLOBAL=YES
+U
+*NODE PRINT, NSET=RALL, GLOBAL=YES
+RF
+*EL PRINT, ELSET=B1, TOTALS=ONLY
+EVOL
+*END STEP
