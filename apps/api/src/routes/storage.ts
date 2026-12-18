@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The signed-in user's storage (M8.6, ADR-086): what is kept, by kind, against the free
-// allowance, and the runs holding raw solver output with when it goes. Shapes:
+// The signed-in user's storage (M8.6, ADR-086): what is kept, by kind, against the storage limit,
+// what of it is in the trash (M23.5, ADR-322), and the runs holding raw solver output with when it
+// goes and how many days before that the app tells of it. Shapes:
 // packages/spec/schemas/storage.schema.json. Pins are set under /api/runs/:id/pin.
 
 import type { StorageResponse } from "@clearfea/spec";
@@ -23,8 +24,10 @@ storage.get("/", async (c) => {
   return c.json({
     storage: {
       usedBytes: use.usedBytes,
+      trashBytes: use.trashBytes,
       freeBytes: settings.freeBytes,
       retentionDays: settings.retentionDays,
+      noticeDays: settings.noticeDays,
       parts: use.parts,
       runs: runs.map((run) => ({
         id: run.id,

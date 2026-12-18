@@ -27,7 +27,7 @@ import {
 import { scope } from "../db/policy";
 import { geometryFileKey } from "../db/storedFiles";
 import { getProject, userProject } from "../db/projects";
-import { launchesMachines, limitRefusal, queueRefusal, refused, seamRefusal } from "../jobs/limits";
+import { launchesMachines, limitRefusal, queueRefusal, refused, seamRefusal, storageRefusal } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
 import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
@@ -205,9 +205,10 @@ geometries.post("/", launchesMachines, async (c) => {
   if (project === null || project.deletedAt !== null) {
     return c.json({ error: "There is no project with that id in your account outside the trash. Open a project and upload there." }, 404);
   }
-  // Refused before the file is stored, so a full queue costs no upload (M11.3, ADR-112). A
-  // server's own rules are asked once the file is stored, since they are told its hash.
-  const full = await limitRefusal(c.env, c.var.userId, "import");
+  // Refused before the file is stored, so a full queue costs no upload (M11.3, ADR-112), and nor
+  // does a user over the storage limit (SPEC 15.6, M23.5, ADR-322). A server's own rules are asked
+  // once the file is stored, since they are told its hash.
+  const full = (await limitRefusal(c.env, c.var.userId, "import")) ?? (await storageRefusal(c.env, c.var.userId));
   if (full !== null) return refused(c, full);
   // Streamed to storage, not read into memory: a Worker has 128 MB (ADR-095 item 4). Only the
   // first bytes are read here, to check that this is a STEP file before anything is stored.

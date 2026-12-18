@@ -350,7 +350,7 @@ function settings(hoursCap: number) {
         {
           name: "storage_free_bytes",
           group: "storage",
-          label: "Free storage per user",
+          label: "Storage per user",
           description: "Stored files above this are charged once a day.",
           unit: "GiB",
           scale: 2 ** 30,
@@ -748,18 +748,18 @@ describe("admin page (M10.3)", () => {
       "GET /api/admin/settings": settings(60),
       "PUT /api/admin/settings/storage_free_bytes": {
         status: 400,
-        body: { error: 'Give "Free storage per user" a value from 0 GiB to 1024 GiB. Nothing was changed.' },
+        body: { error: 'Give "Storage per user" a value from 0 GiB to 1024 GiB. Nothing was changed.' },
       },
     });
     render(<App />);
     fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
     const storage = await screen.findByRole("region", { name: "Storage" });
-    const field = within(storage).getByLabelText("Free storage per user") as HTMLInputElement;
+    const field = within(storage).getByLabelText("Storage per user") as HTMLInputElement;
     expect(field.value).toBe("5");
     expect(within(storage).getByText("GiB")).toBeTruthy();
     fireEvent.change(field, { target: { value: "2000.5" } });
-    fireEvent.click(within(storage).getByRole("button", { name: "Save Free storage per user" }));
+    fireEvent.click(within(storage).getByRole("button", { name: "Save Storage per user" }));
     expect((await within(storage).findByRole("alert")).textContent).toContain("from 0 GiB to 1024 GiB");
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/settings/storage_free_bytes",
@@ -1329,8 +1329,10 @@ describe("status bar", () => {
 const storageBody = {
   storage: {
     usedBytes: 6_442_450_944,
+    trashBytes: 0,
     freeBytes: 5_368_709_120,
     retentionDays: 30,
+    noticeDays: 3,
     parts: [
       { kind: "geometry", bytes: 2048, files: 3 },
       { kind: "mesh", bytes: 1_048_576, files: 2 },
@@ -1450,6 +1452,15 @@ describe("Usage page (M18.4)", () => {
     expect(kinds[3]).toEqual(["Raw solver output (.frd, .dat)", "2", "6 GiB"]);
     const raw = within(screen.getByRole("table", { name: "Raw solver output" })).getAllByRole("row")[1];
     expect(raw?.textContent).toContain("Until 2026-11-16");
+    // Over the limit (M23.5): what is refused and how to free space; and the run whose raw output
+    // the sweep removes next (its date long past here, so within any notice), marked in the list.
+    expect(screen.getByTestId("storage-over-limit").textContent).toBe(
+      "Over the storage limit by 1 GiB: new uploads and runs are refused until you free space. Move projects you no longer need to the trash: what is in the trash does not count, and it is removed for good at the end of its time there.",
+    );
+    expect(screen.getByTestId("storage-raw-going").textContent).toBe(
+      "The raw solver output (.frd, .dat) of 1 run is removed after 2026-11-16 UTC, unless you pin the run. Everything else of a run is kept.",
+    );
+    expect(raw?.textContent).toContain("removed soon");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Usage" })).toBeNull();
     expect(screen.getByRole("navigation", { name: "Simulation tree" })).toBeTruthy();

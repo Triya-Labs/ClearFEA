@@ -137,7 +137,7 @@ How long a run takes depends on the mesh. As a guide from the benchmark on the d
 | --- | --- |
 | Database (users, projects, simulations, runs, the ledger of solver time) and files (STEP files, meshes, solver input and output, results, reports) | `apps/api/.wrangler/state/`, the local D1 database and R2 store of `wrangler dev` |
 | Settings and secrets | `apps/api/.dev.vars` |
-| Storage settings (free allowance, raw-output retention) | rows of the `settings` table in the database |
+| Storage settings (storage per user, raw-output retention and its notice) | rows of the `settings` table in the database |
 
 Back up by stopping `make dev` and copying `apps/api/.wrangler/state/` (and `.dev.vars`). Restore by putting the copy back. A deployed server backs its database up by itself every night ([DEPLOYMENT.md](DEPLOYMENT.md) section 7.8). To start again with nothing, stop `make dev` and delete `apps/api/.wrangler/state/`; the next `make dev` creates an empty database and the two test users.
 

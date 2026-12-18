@@ -101,6 +101,7 @@ beforeEach(async () => {
     env.DB.prepare("UPDATE settings SET value = 2 WHERE name = 'queue_waiting_per_user'"),
     env.DB.prepare("UPDATE settings SET value = 1 WHERE name = 'queue_running_per_user'"),
     env.DB.prepare("UPDATE settings SET value = 20 WHERE name = 'queue_total_cap'"),
+    env.DB.prepare("UPDATE settings SET value = 2147483648 WHERE name = 'storage_free_bytes'"),
   ]);
   // The seed's play-money grants (ADR-080), so a mesh or run is not refused for want of funds.
   await env.DB.batch(env.TEST_SEED.flatMap((file) => file.queries).map((sql) => env.DB.prepare(sql)));
@@ -1344,6 +1345,51 @@ describe("the denying fake is answered in its own words (SPEC 17.14 rule 3)", ()
     expect(response.status).toBe(429);
     expect(await errorOf(response)).toContain("The solver queue is full");
     expect(asked).toEqual([]);
+  });
+});
+
+describe("this repository's storage limit comes before the seam (SPEC 15.6, M23.5, ADR-322)", () => {
+  it("refuses the STEP upload and both run routes at the limit, without asking the extension; every other route still queues", async () => {
+    const alice = await signIn("alice");
+    const work = await jobRoutes(alice);
+    const asked: string[] = [];
+    const counting: Extensions = {
+      ...openDefaults,
+      abuse: {
+        ...openDefaults.abuse,
+        checkJob: async (_env, job) => {
+          asked.push(job.type);
+          return { allow: true };
+        },
+      },
+    };
+    const built = buildApp(counting);
+    const before = await jobCount();
+    const files = (await env.FILES.list({ prefix: `owners/${ALICE}/geometries/` })).objects.length;
+    // A limit of 0: what alice stores is at it, however little.
+    await setting("storage_free_bytes", 0);
+    const limited = ["POST /api/geometries", "POST /api/simulations/:id/runs", "POST /api/runs/:id/rerun"];
+    for (const route of work.routes) {
+      const response = await route.send(built);
+      if (limited.includes(route.name)) {
+        expect(response.status, route.name).toBe(403);
+        expect(await errorOf(response), route.name).toContain("so new uploads and runs are refused until you free space.");
+      } else {
+        expect(response.status, route.name).toBeLessThan(300);
+      }
+    }
+    // The six others were queued and asked of the extension; the three refused were not.
+    expect(await jobCount()).toBe(before + work.routes.length - limited.length);
+    expect(asked.sort()).toEqual(["import", "mesh", "noop", "prepare", "prepare", "report"]);
+    // The refused upload stored nothing.
+    expect((await env.FILES.list({ prefix: `owners/${ALICE}/geometries/` })).objects.length).toBe(files);
+    // Under the limit the same three are taken.
+    await setting("storage_free_bytes", 2147483648);
+    for (const name of limited) {
+      if (name === "POST /api/runs/:id/rerun") await env.DB.prepare("UPDATE runs SET status = 'succeeded'").run();
+      const route = work.routes.find((r) => r.name === name);
+      expect((await route?.send(built))?.status, name).toBeLessThan(300);
+    }
   });
 });
 
