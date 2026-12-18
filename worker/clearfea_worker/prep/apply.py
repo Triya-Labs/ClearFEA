@@ -1382,6 +1382,12 @@ def fix_interferences(
             raise RuntimeError("The bodies still overlap after the cut.") from None
         # Left as cut: the bodies touch, and the mesh job bonds them where they touch.
         interfaces = 0
+        emit(
+            "log",
+            level="warning",
+            text=f"The bodies of the pairs were cut but not imprinted ({not_cut.why}); they are "
+            "bonded where they touch",
+        )
     else:
         occ.remove([(3, t) for t in involved], recursive=True)
         occ.synchronize()
