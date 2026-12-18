@@ -1150,7 +1150,7 @@ For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; ea
 
 **Goal:** jobs are sorted into lanes from their estimate and run in slot classes, and the estimate can be relied on.
 
-**Planned in detail on 2026-12-18 (ADR-321).** The numbers M23.1 to M23.5 stay. A task found too large for one pull request is split into parts with a letter; a reference elsewhere in this plan to M23.1 to M23.5 without a letter means all of its parts. That makes eleven tasks. The order is new: the host is measured first, and the lanes refuse and stop nothing until the estimator is refitted on what was measured (reading 3). The eleven readings of ADR-321 are proposed, not yet answered: a task that rests on one starts once the maintainer has answered it.
+**Planned in detail on 2026-12-18 (ADR-321).** The numbers M23.1 to M23.5 stay. A task found too large for one pull request is split into parts with a letter; a reference elsewhere in this plan to M23.1 to M23.5 without a letter means all of its parts. That makes eleven tasks. The order is new: the host is measured first, and the lanes refuse and stop nothing until the estimator is refitted on what was measured (reading 3). The maintainer accepted the eleven readings of ADR-321 on 2026-12-18, as proposed.
 
 How to read a task here: as in M20, **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** follows item N of ADR-321's table; read the item before starting the task. **Lane** is the lane of "The launch scope and the order across milestones".
 
