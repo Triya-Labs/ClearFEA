@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Acceptance case A meshed with a swept shell (M20.12, SPEC 19.5 "Acceptance", 21.1 item 14):
+# the same nozzle, pad, shell and loads as case A (../case.yaml, ../model.md), with the shell
+# split twice across its axis, at x = 200 mm and x = −200 mm, as a user splits it in Prepare.
+# The two outer lengths of shell are then plain tubes, which the Automatic method sweeps with
+# 20-node hexahedra (two through the 10 mm wall); the pad, the nozzle and the middle length of
+# shell round them keep 10-node tetrahedra at a local size, bonded to the hexahedra by the
+# split's faces. The comparison with case A's tet10 run and the hand values: swept_shell.md.
+# Not part of any suite: run it by its folder, CASES="acceptance/A-nozzle-on-shell/swept-shell"
+# from verification/ (make verify passes CASES to the harness).
+id: A-swept
+title: Nozzle with reinforcing pad on a cylindrical shell, the shell swept with hexahedra
+analysis: linear_static
+features:
+  [multi-body, bonded interface, split preparation, swept hexahedra, pressure, force,
+   remote force and moment, fixed support]
+geometry:
+  unit: mm
+# The preparation: each split names a point inside the body it cuts, a point of the cutting
+# plane and its normal, in the geometry's unit, and is applied on the preparation the split
+# before it made. Five bodies come out: the pad (1), the nozzle (2), the shell's free length
+# (3, x 200 to 600 mm), its middle (4, round the nozzle) and its held length (5).
+preparation:
+  split:
+    - { inside: [0, 0, -305], point: [200, 0, 0], normal: [1, 0, 0] }
+    - { inside: [-400, 0, -305], point: [-200, 0, 0], normal: [1, 0, 0] }
+  bodies: 5
+# Each face of the split preparation by its bounding box, in the geometry's unit.
+faces:
+  held-end: { min: [-600, -310, -310], max: [-600, 310, 310] }
+  free-end: { min: [600, -310, -310], max: [600, 310, 310] }
+  shell-inside-free: { min: [200, -300, -300], max: [600, 300, 300] }
+  shell-inside-middle: { min: [-200, -300, -300], max: [200, 300, 300] }
+  shell-inside-held: { min: [-600, -300, -300], max: [-200, 300, 300] }
+  shell-outside-free: { min: [200, -310, -310], max: [600, 310, 310] }
+  nozzle-bore: { min: [-75, -75, 290.474], max: [75, 75, 560] }
+  nozzle-foot-a: { min: [-83, -83, 288.29], max: [83, 0, 300] }
+  nozzle-foot-b: { min: [-83, 0, 288.29], max: [83, 83, 300] }
+  nozzle-end: { min: [-83, -83, 560], max: [83, 83, 560] }
+# The swept lengths take the global size, the tetrahedra the local one. Both tiers stay inside
+# the standard lane's limits (SPEC 10.4): swept_shell.md gives each mesh's nodes and its
+# estimate.
+mesh:
+  coarse: { value: 30, unit: mm }
+  full: { value: 30, unit: mm }
+  local:
+    tetrahedra:
+      coarse: { value: 15, unit: mm }
+      full: { value: 12, unit: mm }
+  hexahedra: [3, 5]
+# Case A's checks on the same faces, now of the swept free length, with case A's tolerances so
+# that the two meshes are held to the same line; swept_shell.md compares the values found.
+checks:
+  - name: Membrane von Mises at the shell outside, under the shell, 450 mm past the nozzle
+    quantity: vonMises
+    face: shell-outside-free
+    box: { min: [440, -100, -311], max: [460, 100, -290] }
+    reference: { value: 51.109, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.03 }
+  - name: Membrane hoop stress at the shell outside, under the shell, 450 mm past the nozzle
+    quantity: stress.yy
+    face: shell-outside-free
+    box: { min: [420, -25, -311], max: [480, 25, -290] }
+    reference: { value: 59.016, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.03 }
+  - name: Membrane axial stress at the shell outside, under the shell, 450 mm past the nozzle
+    quantity: stress.xx
+    face: shell-outside-free
+    box: { min: [440, -100, -311], max: [460, 100, -290] }
+    reference: { value: 29.508, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.03 }
+  - name: Membrane hoop stress at the shell inside, under the shell, 450 mm past the nozzle
+    quantity: stress.yy
+    face: shell-inside-free
+    box: { min: [420, -25, -301], max: [480, 25, -290] }
+    reference: { value: 61.016, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.03 }
+  - name: Reaction at the held end, x
+    quantity: reaction.x
+    support: held-end
+    reference: { value: -569.487, unit: kN }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Reaction at the held end, y
+    quantity: reaction.y
+    support: held-end
+    reference: { value: 3, unit: kN }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Reaction at the held end, z
+    quantity: reaction.z
+    support: held-end
+    reference: { value: 6, unit: kN }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Reaction moment at the held end about its centre, x
+    quantity: moment.x
+    support: held-end
+    reference: { value: -3.68, unit: kN·m }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Reaction moment at the held end about its centre, y
+    quantity: moment.y
+    support: held-end
+    reference: { value: -8.84, unit: kN·m }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Reaction moment at the held end about its centre, z
+    quantity: moment.z
+    support: held-end
+    reference: { value: 0.3, unit: kN·m }
+    tolerance: { coarse: 0.001, full: 0.001 }
