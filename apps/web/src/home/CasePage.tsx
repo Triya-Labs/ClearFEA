@@ -21,6 +21,7 @@ import { apiRequest } from "../api/request";
 import { duration } from "../billing/estimate";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
+import { useAccess, wayIn } from "../session/access";
 import { Loading } from "../ui/Loading";
 import { caseText, pageText } from "./caseTexts";
 import { analysisName, comparedChecks, useLibrary } from "./Library";
@@ -242,6 +243,8 @@ function CaseContent({
   signedIn: boolean;
   copyProblem: string | null;
 }) {
+  // A visitor's way in follows who may get an account on this server (SPEC 17.15 `access`, M22.1a).
+  const access = useAccess();
   const run = stored.kind === "ok" ? stored.run : null;
   return (
     <>
@@ -257,7 +260,7 @@ function CaseContent({
             </button>
             <button type="button" className="case-copy" onClick={onCopy} disabled={copying}>
               {signedIn ? <Copy size={15} aria-hidden="true" /> : <LogIn size={15} aria-hidden="true" />}
-              {signedIn ? (copying ? "Copying…" : "Copy to my projects") : "Sign in to copy and run it"}
+              {signedIn ? (copying ? "Copying…" : "Copy to my projects") : `${wayIn(access)} to copy and run it`}
             </button>
           </div>
         </div>
@@ -305,7 +308,7 @@ function CaseContent({
           Opening the case in the workbench shows its geometry, setup, mesh and stored results, read-only. Copy to my projects makes
           it a project of your own, stored run included, that you can change and run yourself: the Run panel of each of its runs
           compares the run with the reference values below.
-          {!signedIn && " Sign in to copy it."}
+          {!signedIn && ` ${wayIn(access)} to copy it.`}
         </p>
       </section>
 

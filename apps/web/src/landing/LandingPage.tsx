@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The landing page at / (M10.4, ADR-095): what ClearFEA does, how it works, the analyses, the
-// verification results, open source and the closed beta, with the way in to the workbench at /app.
-// It never signs anyone in itself: every sign-in button is a link to /app?sign-in, which shows the sign-in.
+// verification results, open source and who may get an account, with the way in to the workbench
+// at /app. It never signs anyone in itself: every sign-in button is a link to /app?sign-in, which
+// shows the sign-in. Its way in says what the sign-in screen says (M22.1a, ADR-323 reading 1):
+// the words follow the server's `access` and the buttons its `signIn.providers` (SPEC 17.15),
+// read from the capabilities.
 
 import {
   Activity,
@@ -26,10 +29,12 @@ import {
   Waves,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { fetchSession } from "../api/session";
+import { capabilities } from "../api/capabilities";
+import { fetchSession, SIGN_IN_PROVIDERS, type SignInProvider } from "../api/session";
 import { Logo } from "../layout/AppHeader";
 import { useTheme } from "../layout/theme";
 import { SIGN_IN_PATH, WORKBENCH_PATH } from "../pages";
+import { type Access, accessLine, OPEN_DEFAULT_ACCESS, providerButton, wayIn } from "../session/access";
 import {
   REPOSITORY_URL,
   SELF_HOSTING_URL,
@@ -43,8 +48,12 @@ import "./landing.css";
 /** Who is looking: unknown until /api/session answers, then signed in or not. */
 type Visitor = "unknown" | "signed-in" | "signed-out";
 
-/** How /app signs people in: "google" on the live site, a password form under `make dev` (M10.3). */
-type SignInMode = "google" | "password";
+/**
+ * How /app lets people in, from the capabilities (SPEC 17.15): who may get an account, and the
+ * providers whose buttons the sign-in screen shows, in its order (none for the local password
+ * form of `make dev`, M10.3, or while the capabilities are not read).
+ */
+type WayIn = { access: Access; providers: SignInProvider[] };
 
 function useVisitor(): Visitor {
   const [visitor, setVisitor] = useState<Visitor>("unknown");
@@ -60,25 +69,33 @@ function useVisitor(): Visitor {
   return visitor;
 }
 
-/** The sign-in mode from GET /api/session/options; any failure or other answer is the password form. */
-function useSignInMode(): SignInMode {
-  const [mode, setMode] = useState<SignInMode>("password");
+/** The providers in the order the sign-in screen shows their buttons. */
+const PROVIDER_ORDER: SignInProvider[] = ["google", "github"];
+
+/**
+ * The way in from GET /api/capabilities, which the sign-in screen reads too; until it answers,
+ * and where it does not, the open default with no provider named, whose words are right on any
+ * server that lists its addresses.
+ */
+function useWayIn(): WayIn {
+  const [way, setWay] = useState<WayIn>({ access: OPEN_DEFAULT_ACCESS, providers: [] });
   useEffect(() => {
     let current = true;
-    fetch("/api/session/options", { credentials: "same-origin" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: unknown) => {
-        const google = typeof body === "object" && body !== null && (body as { signIn?: unknown }).signIn === "google";
-        if (current && google) setMode("google");
-      })
-      .catch(() => {
-        // Not answered: the label stays the plain "Sign in", which is right in either mode.
-      });
+    capabilities().then((result) => {
+      if (!current || result.kind !== "ok") return;
+      const listed = result.value.signIn.providers;
+      setWay({ access: result.value.access, providers: PROVIDER_ORDER.filter((provider) => listed.includes(provider)) });
+    });
     return () => {
       current = false;
     };
   }, []);
-  return mode;
+  return way;
+}
+
+/** "Google", "GitHub" or "Google or GitHub", or null where no provider is named. */
+function providerNames(providers: SignInProvider[]): string | null {
+  return providers.length === 0 ? null : providers.map((provider) => SIGN_IN_PROVIDERS[provider].name).join(" or ");
 }
 
 /** Google's "G", drawn in its own colours as Google's sign-in button guidelines ask. */
@@ -105,8 +122,13 @@ function GoogleMark() {
   );
 }
 
-/** The way in: "Open the workbench" for a signed-in visitor, otherwise the sign-in. */
-function SignInLink({ visitor, mode, size }: { visitor: Visitor; mode: SignInMode; size: "small" | "large" }) {
+/**
+ * The way in: "Open the workbench" for a signed-in visitor, otherwise the sign-in. The small one in
+ * the header always says Sign in, as the workbench's title bar does. A large one names the
+ * server's one provider as the sign-in screen's button does ("Sign in with Google", "Request
+ * access with GitHub"), or, with two or none named, says the way in alone.
+ */
+function SignInLink({ visitor, way, size }: { visitor: Visitor; way: WayIn; size: "small" | "large" }) {
   const className = `landing-button landing-button-primary landing-button-${size}`;
   if (visitor === "signed-in") {
     return (
@@ -116,13 +138,42 @@ function SignInLink({ visitor, mode, size }: { visitor: Visitor; mode: SignInMod
       </a>
     );
   }
+  const [only] = way.providers.length === 1 ? way.providers : [];
+  if (size === "small" || only === undefined) {
+    return (
+      <a className={className} href={SIGN_IN_PATH}>
+        {size === "small" ? "Sign in" : wayIn(way.access)}
+      </a>
+    );
+  }
   return (
     <a className={className} href={SIGN_IN_PATH}>
-      {size === "large" && mode === "google" && <GoogleMark />}
-      {size === "large" && mode === "google" ? "Sign in with Google" : "Sign in"}
+      {only === "google" ? <GoogleMark /> : <Github size={18} aria-hidden="true" />}
+      {providerButton(way.access, SIGN_IN_PROVIDERS[only].name)}
     </a>
   );
 }
+
+/** The heading of the section on who may get an account, by the server's `access`. */
+const ACCOUNT_TITLES: Record<Access, string> = {
+  allowlist: "Sign in with an address this server knows",
+  waitlist: "Request access, then wait to be let in",
+  open: "Make an account and start",
+};
+
+/** The section's first sentence, by the server's `access`. */
+const ACCOUNT_LEADS: Record<Access, string> = {
+  allowlist: "This server lets in the people whose addresses its operator added to its list.",
+  waitlist: "This server lets people in from a waiting list: request access, and once you are signed in ClearFEA tells you where you stand.",
+  open: "Anyone may make an account on this server.",
+};
+
+/** The line under the section's button for a visitor who is not signed in, by the server's `access`. */
+const ACCOUNT_NOTES: Record<Access, string> = {
+  allowlist: "Not on the list yet? Ask whoever runs this server to add your address.",
+  waitlist: "Asked already? Sign in to see where you stand.",
+  open: "Your account is made the first time you sign in.",
+};
 
 function Section({
   id,
@@ -244,7 +295,8 @@ const RESULT_FEATURES = [
 
 export function LandingPage() {
   const visitor = useVisitor();
-  const mode = useSignInMode();
+  const way = useWayIn();
+  const names = providerNames(way.providers);
   // The landing page is not the workbench: light until the user chooses (SPEC 13.11, ADR-203).
   const [theme, setTheme] = useTheme("light");
   const summary = VERIFICATION_SUMMARY;
@@ -276,7 +328,7 @@ export function LandingPage() {
             >
               {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
             </button>
-            <SignInLink visitor={visitor} mode={mode} size="small" />
+            <SignInLink visitor={visitor} way={way} size="small" />
           </div>
         </div>
       </header>
@@ -287,7 +339,7 @@ export function LandingPage() {
           <div className="landing-container landing-hero-inner">
             <p className="landing-pill">
               <span className="landing-pill-dot" aria-hidden="true" />
-              Closed beta, by invitation
+              Open source, AGPL v3
             </p>
             <h1 id="hero-title" className="landing-h1">
               Finite element analysis, <span className="landing-h1-accent">in your browser</span>
@@ -297,7 +349,7 @@ export function LandingPage() {
               full report. Nothing to install, and every number traceable to the solver input that produced it.
             </p>
             <div className="landing-hero-actions">
-              <SignInLink visitor={visitor} mode={mode} size="large" />
+              <SignInLink visitor={visitor} way={way} size="large" />
               <a className="landing-button landing-button-ghost landing-button-large" href="#verification">
                 See the verification results
                 <ArrowRight size={18} aria-hidden="true" />
@@ -305,7 +357,7 @@ export function LandingPage() {
             </div>
             <p className="landing-hero-note">
               <Lock size={14} aria-hidden="true" />
-              For invited engineers. Sign in with the account your invitation was sent to.
+              {accessLine(way.access, names)}
             </p>
             <Screenshot
               hero
@@ -521,22 +573,21 @@ export function LandingPage() {
           </div>
         </Section>
 
-        <section className="landing-section" aria-labelledby="beta-title">
+        <section className="landing-section" aria-labelledby="account-title">
           <div className="landing-container">
             <div className="landing-beta">
               <div>
-                <p className="landing-eyebrow">Closed beta</p>
-                <h2 id="beta-title" className="landing-h2">
-                  Invited engineers, real models, honest feedback
+                <p className="landing-eyebrow">Your account</p>
+                <h2 id="account-title" className="landing-h2">
+                  {ACCOUNT_TITLES[way.access]}
                 </h2>
                 <p className="landing-lead">
-                  ClearFEA is open to a few invited engineers while it is shaped by their feedback. The beta is free, and
-                  every run still shows its estimated time and memory before it starts.
+                  {ACCOUNT_LEADS[way.access]} Every run shows its estimated time and memory before it starts.
                 </p>
                 <ul className="landing-checks">
                   <li>
                     <Check size={16} aria-hidden="true" />
-                    Nothing to install: a browser and your Google account
+                    {names === null ? "Nothing to install: a browser is all it takes" : `Nothing to install: a browser and your ${names} account`}
                   </li>
                   <li>
                     <Check size={16} aria-hidden="true" />
@@ -549,8 +600,8 @@ export function LandingPage() {
                 </ul>
               </div>
               <div className="landing-beta-action">
-                <SignInLink visitor={visitor} mode={mode} size="large" />
-                <p>Not invited yet? Ask the person who told you about ClearFEA.</p>
+                <SignInLink visitor={visitor} way={way} size="large" />
+                {visitor !== "signed-in" && <p>{ACCOUNT_NOTES[way.access]}</p>}
               </div>
             </div>
           </div>

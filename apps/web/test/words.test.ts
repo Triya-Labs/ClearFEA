@@ -16,6 +16,9 @@
 // within their tolerance, hold no pass, fail, compliant or the like. Nor does a verification case's
 // own page (M21.6, SPEC 19.6): its source's strings and every case's write-up as the page shows it.
 //
+// Nor does it speak of a closed beta (M22.1a, ADR-323 reading 1): who may get an account is the
+// server's `access`, worded by apps/web/src/session/access.ts.
+//
 // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, ADR-232) grades the mesh, never the design: the
 // web app writes no verdict word in capitals (the report says what the limits found in words about
 // the mesh, held by the worker's report tests and E-05), and every sentence of the gate's messages
@@ -140,6 +143,29 @@ const e = <p className="wallet">Your wallet</p>;`;
     const hits = guide
       .split("\n")
       .flatMap((text, index) => forbiddenWords(text).map((word) => `docs/USER_GUIDE.md:${index + 1}: "${word}" in ${text.trim()}`));
+    expect(hits).toEqual([]);
+  });
+});
+
+describe("no closed beta (M22.1a)", () => {
+  // Who may get an account is the server's `access` (SPEC 17.15, ADR-323 reading 1): no screen,
+  // refusal text or page of the web app speaks of a closed beta any more.
+  const CLOSED_BETA = /closed[\s-]+beta/i;
+
+  it("finds the words in strings and JSX text, not in comments", () => {
+    const source = `// the closed beta's site
+const a = "ClearFEA is in a closed beta.";
+const b = <p>Closed
+  beta</p>;`;
+    expect(userText(source).filter(({ text }) => CLOSED_BETA.test(text)).map(({ line }) => line)).toEqual([2, 3]);
+  });
+
+  it("finds none in any user-facing string of the web app", () => {
+    const hits = sources(join(ROOT, "apps/web/src")).flatMap((path) =>
+      userText(readFileSync(path, "utf8"), path)
+        .filter(({ text }) => CLOSED_BETA.test(text))
+        .map(({ line, text }) => `${relative(ROOT, path)}:${line}: ${JSON.stringify(text.trim())}`),
+    );
     expect(hits).toEqual([]);
   });
 });

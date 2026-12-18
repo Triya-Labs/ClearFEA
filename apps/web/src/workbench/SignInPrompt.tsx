@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The prompt of the read-only workbench (SPEC 13.4, visitor mode item 2, M19.7b, ADR-190):
 // anything that would change an example or queue a job (an edit, Generate, Run, Copy) opens it
-// instead. Its words are 13.4's default; a server's own wording from its capabilities (17.15) is
-// M22.2's. A signed-in user is told the example is read-only and offered Copy to my projects
-// (13.4 item 3, M19.7c), which the title bar's button does at once; the prompt also says why a
-// copy was not made.
+// instead. Its heading follows who may get an account on this server (17.15 `access`, M22.1a,
+// ADR-323 reading 1): "Sign in to copy and run this model" on the open default, "Request access
+// to …" from a waiting list, "Sign up to …" where anyone may make an account. A signed-in user is
+// told the example is read-only and offered Copy to my projects (13.4 item 3, M19.7c), which the
+// title bar's button does at once; the prompt also says why a copy was not made.
 
 import { Lock } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
-import { SIGN_IN_PROMPT } from "../visit/reader";
+import { useAccess, visitorPrompt, wayIn } from "../session/access";
 
 /** What the person tried: an edit of the setup, Generate (a mesh), Run, or Copy. */
 export type PromptAction = "edit" | "generate" | "run" | "copy";
@@ -49,6 +50,7 @@ export function SignInPrompt({
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
+  const access = useAccess();
 
   useEffect(() => {
     first.current?.focus();
@@ -85,7 +87,7 @@ export function SignInPrompt({
       >
         <h2 id={titleId} className="home-dialog-title visitor-prompt-title">
           <Lock size={18} aria-hidden="true" />
-          {signedIn ? READ_ONLY_HEADING : SIGN_IN_PROMPT}
+          {signedIn ? READ_ONLY_HEADING : visitorPrompt(access)}
         </h2>
         <p className="visitor-prompt-line">{PROMPT_LINES[action]}</p>
         {signedIn && action !== "copy" && <p className="visitor-prompt-line">{COPY_OFFER}</p>}
@@ -107,7 +109,7 @@ export function SignInPrompt({
           ) : (
             <>
               <button ref={first} type="button" className="visitor-prompt-go" onClick={onSignIn}>
-                Sign in
+                {wayIn(access)}
               </button>
               <button type="button" onClick={onClose}>
                 Keep looking
