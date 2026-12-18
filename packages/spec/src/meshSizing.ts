@@ -58,6 +58,20 @@ export interface MeshSizingSet {
   repair?: MeshRepairParams;
 }
 
+/**
+ * The share of the model's diagonal fineness gives as the largest element, as the engine maps it
+ * (the schema's MeshSizing): 6.6 percent at 1, 1.2 percent at 10, evenly on a log scale.
+ */
+export function finenessShare(fineness: number): number {
+  const step = (Math.min(Math.max(fineness, 1), 10) - 1) / 9;
+  return Math.exp(Math.log(0.066) + step * (Math.log(0.012) - Math.log(0.066)));
+}
+
+/** The largest element fineness gives on a model, in metres: its share of the model's diagonal. */
+export function finenessMaximum(fineness: number, topology: { size: number }): number {
+  return finenessShare(fineness) * topology.size;
+}
+
 /** MeshSizing written out as a mesh is made with it: defaults filled, unset settings left out. */
 export function sizingParams(sizing: MeshSizing): MeshSizingParams {
   const custom = sizing.preset === "custom";

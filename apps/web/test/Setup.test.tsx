@@ -6294,3 +6294,102 @@ describe("what stopped a mesh (SPEC 4.5, M20.9d)", () => {
     expect(within(screen.getByRole("contentinfo", { name: "Status" })).getByTestId("status-selection").textContent).toBe("Selected: 1 body");
   }, 20_000);
 });
+
+describe("sizes under the model's tolerance (SPEC 3.2; M22.12, ADR-329)", () => {
+  const ORDER = ["invalid_shape", "open_sheet", "small_edges", "small_faces", "tolerance", "interferences", "gaps", "validation_properties"];
+  /** The test's topology with a check whose tolerance row stores `tolerance` metres. */
+  const stored = (tolerance: number) => ({
+    ...topology,
+    healing: {
+      options: { fixDegenerated: false, fixSmallEdges: false, fixSmallFaces: false, sewFaces: false, makeSolids: false },
+      before: { bodies: 1, faces: 2, edges: 2 },
+      after: { bodies: 1, faces: 2, edges: 2 },
+    },
+    check: {
+      blocked: false,
+      checks: ORDER.map((check) => ({
+        check,
+        severity: check === "invalid_shape" || check === "open_sheet" ? "error" : check === "gaps" ? "info" : "warning",
+        status: "checked",
+        threshold: null,
+        count: 0,
+        blocks: false,
+        value: check === "tolerance" ? tolerance : null,
+        note: null,
+        items: [],
+      })),
+    },
+  });
+  const fillets: SimulationSpec = {
+    ...supported,
+    mesh: { ...supported.mesh, local: [{ id: "local-1", name: "Fillets", scope: "faces", tags: [3], size: { value: 0.02, unit: "mm" } }] },
+  };
+  const made = mesh({ local: [{ scope: "faces", tags: [3], size: { value: 0.02, unit: "mm" } }] });
+  const WORDS =
+    'The local size "Fillets", 0.02 mm, is smaller than the model\'s tolerance of 0.05 mm, the largest the model stores. ' +
+    "An element smaller than the tolerance may not mesh the face it lies on, so the mesh can fail there or not follow the face. " +
+    "Use 0.05 mm or more (a larger local size), or drop the small edges and faces it is meant for with the healing options " +
+    "Fix small edges and Fix small faces (Check geometry, Re-import with options).";
+  const meshNote = () => settings().queryByRole("note", { name: "Sizes under the model's tolerance" });
+
+  it("warns in the Mesh panel before Generate", async () => {
+    serve(routes([simulation(fillets)], { "GET /api/geometries/g1/topology": { status: 200, json: stored(5e-5) } }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Mesh 1,/ }));
+    await waitFor(() => expect(meshNote()?.textContent).toBe(`Warning: ${WORDS}`));
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", false);
+    // Before Generate there is no mesh for a run to ask about: Messages lists only that it is to be made.
+    fireEvent.click(within(screen.getByRole("contentinfo", { name: "Status" })).getByRole("button", { name: /^Messages: / }));
+    const rows = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" })).getAllByRole("row");
+    expect(rows.slice(1).map((r) => r.textContent)).toEqual(["WarningsThere is no mesh. Generate it under Mesh.Pre-run checkGo to object"]);
+  });
+
+  it("warns on the mesh made, above Run and in Messages, and runs once it is ticked, with the mesh's id", async () => {
+    const fetchMock = serve(
+      routes([simulation(fillets)], {
+        "GET /api/geometries/g1/topology": { status: 200, json: stored(5e-5) },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: made }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Mesh 1,/ }));
+    await waitFor(() => expect(meshNote()?.textContent).toBe(`Warning: ${WORDS}`));
+    expect(settings().getByRole("status", { name: "Latest mesh" })).toBeTruthy();
+    // In Messages as a Warning of the pre-run checks, on the mesh's row.
+    const status = within(screen.getByRole("contentinfo", { name: "Status" }));
+    await waitFor(() => expect(status.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toBe("Messages: 1 warning"));
+    expect(tree().getByRole("button", { name: /^Mesh 1, / }).classList.contains("tree-row-warned")).toBe(true);
+    fireEvent.click(status.getByRole("button", { name: /^Messages: / }));
+    const row = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" })).getAllByRole("row")[1] as HTMLElement;
+    expect(row.textContent).toBe(`Warnings${WORDS}Pre-run checkGo to object`);
+    // Above Run, where the run waits for its tick and then names it.
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+    const warnings = within(await settings().findByRole("region", { name: "Warnings" }));
+    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`${WORDS} Open the mesh`]);
+    const button = settings().getByRole("button", { name: "Run" });
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.click(warnings.getByRole("checkbox", { name: "I have read this Warning and run anyway. The run records it." }));
+    fireEvent.click(button);
+    expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+    const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeWarnings: ["m1:tolerance"] });
+  });
+
+  it("says nothing where the model's tolerance is below every size, as in this repository's files", async () => {
+    serve(
+      routes([simulation(fillets)], {
+        "GET /api/geometries/g1/topology": { status: 200, json: stored(1e-10) },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: made }] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", false));
+    expect(settings().queryByRole("region", { name: "Warnings" })).toBeNull();
+    fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
+    expect(await settings().findByRole("status", { name: "Latest mesh" })).toBeTruthy();
+    expect(meshNote()).toBeNull();
+  });
+});

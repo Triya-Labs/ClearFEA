@@ -232,6 +232,7 @@ export function MeshPanel({
   estimate = null,
   onQualityReport,
   bodyLabels,
+  toleranceWarning = null,
 }: {
   /** The spec as this mesh's panel sees it: the mesh shown as spec.mesh. */
   spec: SimulationSpec;
@@ -265,6 +266,12 @@ export function MeshPanel({
   onQualityReport?: () => void;
   /** The bodies' names (bodyLabels), for the words of a body whose warnings hold a run (M20.36). */
   bodyLabels?: ReadonlyMap<number, string>;
+  /**
+   * The Warning's words where these settings ask for a size smaller than the model's tolerance
+   * (SPEC 3.2; M22.12, ADR-329), null where none does: said before Generate and beside the mesh
+   * made with them, which a run asks to have read.
+   */
+  toleranceWarning?: string | null;
 }) {
   const size = spec.mesh.size;
   const order = spec.mesh.order ?? 2;
@@ -403,6 +410,11 @@ export function MeshPanel({
               : null
           }
         />
+      )}
+      {toleranceWarning !== null && (
+        <p className="tolerance-warning" role="note" aria-label="Sizes under the model's tolerance">
+          <strong>Warning:</strong> {toleranceWarning}
+        </p>
       )}
       <button type="button" onClick={onGenerate} disabled={!canGenerate}>
         {mesh === null ? "Generate mesh" : "Generate mesh again"}

@@ -7,13 +7,14 @@
 //
 // Pure: no React, no API. Values stay in SI here; the panels format them in the project's units.
 
-import type {
-  CheckItem,
-  CheckKind,
-  CheckRow,
-  HealingOptions,
-  SmallFeature,
-  Topology,
+import {
+  type CheckItem,
+  type CheckKind,
+  type CheckRow,
+  type HealingOptions,
+  modelTolerance,
+  type SmallFeature,
+  type Topology,
 } from "@clearfea/spec";
 
 export type Severity = CheckRow["severity"];
@@ -220,7 +221,9 @@ export function checkRows(topology: Topology, leftOutBy: string | null = null): 
       count: items.length,
       blocks: row.blocks && items.length > 0,
       threshold: row.threshold,
-      value: row.value,
+      // The model's tolerance, scaled with a model a preparation scales (M22.12, ADR-329): the row
+      // stores the file's, read as the import read it.
+      value: row.check === "tolerance" && row.value !== null ? (modelTolerance(topology) ?? row.value) : row.value,
       quantity: CHECK_THRESHOLD[row.check],
       note: settled ? `${loose === 1 ? "The file's loose face is" : "The file's loose faces are"} left out by ${leftOutBy}, the current preparation.` : row.note,
       items,
