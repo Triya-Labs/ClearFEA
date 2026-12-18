@@ -260,7 +260,8 @@ function SolverHostCard({ host }: { host: SolverHost | null }) {
       ) : (
         <p className="form-problem" role="alert" data-testid="solver-host-state">
           <strong>{host.host}</strong> is offline: no check-in since {utc(host.lastSeenAt)} UTC, so new jobs are
-          refused and queued work waits. Restart the VPS by hand (docs/DEPLOYMENT.md); nothing starts a new one.
+          refused and queued work waits. Restart the VPS by hand (docs/DEPLOYMENT.md); nothing starts a new one. If
+          every solver host is gone for good, delete their rows of the hosts table (docs/DEPLOYMENT.md 4.6).
         </p>
       )}
     </section>

@@ -264,7 +264,7 @@
           "description": "The class of the slot that claimed the try (SPEC 17.8; M23.1a, ADR-325): the class the claim named, else standard for a solve and light for any other job, as table 1 reads a claim that names none. Null for tries from before M23.1a."
         },
         "elementTypes": {
-          "oneOf": [{ "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }, { "type": "null" }],
+          "oneOf": [{ "type": "object", "additionalProperties": { "type": "integer" } }, { "type": "null" }],
           "description": "Elements per type of the mesh made (mesh job: C3D4, C3D10, C3D20) or solved on (solve job: as the solver input writes them, C3D20R or C3D20 by the setup's integration scheme). Null for any other job, a failed mesh job, and tries from before M23.1a."
         },
         "threads": {

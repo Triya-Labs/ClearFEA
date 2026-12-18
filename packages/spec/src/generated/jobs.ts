@@ -196,7 +196,7 @@ export interface HostSlots {
    */
   cpuSets?: [string, ...string[]];
   /**
-   * Memory of each slot's container, with swap off.
+   * Memory of each slot's container, with swap off; at most 1 PiB.
    */
   memoryBytes: number;
   /**

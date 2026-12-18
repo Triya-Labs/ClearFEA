@@ -564,7 +564,7 @@ function alerts(
     list.push({
       kind: "host_offline",
       level: "error",
-      message: `The solver host ${overview.host.host} has not checked in since ${overview.host.lastSeenAt}, so new jobs are refused and queued work waits. Restart the VPS by hand (docs/DEPLOYMENT.md); nothing starts a new one.`,
+      message: `The solver host ${overview.host.host} has not checked in since ${overview.host.lastSeenAt}, so new jobs are refused and queued work waits. Restart the VPS by hand (docs/DEPLOYMENT.md); nothing starts a new one. If every solver host is gone for good, delete their rows of the hosts table (docs/DEPLOYMENT.md 4.6).`,
     });
   }
   if (overview.load !== null && overview.load.diskFreeBytes < limits.diskFreeBytes) {

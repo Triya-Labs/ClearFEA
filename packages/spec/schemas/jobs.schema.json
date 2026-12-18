@@ -130,20 +130,21 @@
         "cpus": {
           "description": "Whole or fractional CPUs of each slot's container.",
           "type": "number",
-          "exclusiveMinimum": 0,
+          "minimum": 0.01,
           "maximum": 1024
         },
         "cpuSets": {
           "description": "The CPUs each slot's container is pinned to, in Docker's form (\"0-5\", \"6\"), one per slot in order; absent when the slots are not pinned.",
           "type": "array",
-          "items": { "type": "string", "pattern": "^\\d+(-\\d+)?(,\\d+(-\\d+)?)*$", "maxLength": 200 },
+          "items": { "type": "string", "pattern": "^\\d{1,4}(-\\d{1,4})?(,\\d{1,4}(-\\d{1,4})?)*$", "maxLength": 200 },
           "minItems": 1,
           "maxItems": 64
         },
         "memoryBytes": {
-          "description": "Memory of each slot's container, with swap off.",
+          "description": "Memory of each slot's container, with swap off; at most 1 PiB.",
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 1125899906842624
         },
         "threads": {
           "description": "The solver threads each slot's job is given.",

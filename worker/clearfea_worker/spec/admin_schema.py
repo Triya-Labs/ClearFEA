@@ -7,7 +7,6 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from typing_extensions import TypeAliasType
 
 type Admin = Annotated[Any, Field(title="Admin")]
 """
@@ -154,11 +153,6 @@ class SolverMachines(BaseModel):
     """
 
 
-ElementTypesAdditionalProperty = TypeAliasType(
-    "ElementTypesAdditionalProperty", Annotated[int, Field(ge=0)]
-)
-
-
 class JobTry(BaseModel):
     """
     One try of a job (M12.3, ADR-109, ADR-123), for support: queue wait, stage times, model size, solver and what its container used. Admin only.
@@ -254,9 +248,7 @@ class JobTry(BaseModel):
     """
     The class of the slot that claimed the try (SPEC 17.8; M23.1a, ADR-325): the class the claim named, else standard for a solve and light for any other job, as table 1 reads a claim that names none. Null for tries from before M23.1a.
     """
-    element_types: Annotated[
-        dict[str, ElementTypesAdditionalProperty] | None, Field(alias="elementTypes")
-    ]
+    element_types: Annotated[dict[str, int] | None, Field(alias="elementTypes")]
     """
     Elements per type of the mesh made (mesh job: C3D4, C3D10, C3D20) or solved on (solve job: as the solver input writes them, C3D20R or C3D20 by the setup's integration scheme). Null for any other job, a failed mesh job, and tries from before M23.1a.
     """

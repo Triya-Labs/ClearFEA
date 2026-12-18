@@ -168,7 +168,9 @@ A container size a host runs jobs in (SPEC 10.4; M23.1a, ADR-325): standard, qui
 """
 
 
-type CpuSet = Annotated[str, Field(max_length=200, pattern="^\\d+(-\\d+)?(,\\d+(-\\d+)?)*$")]
+type CpuSet = Annotated[
+    str, Field(max_length=200, pattern="^\\d{1,4}(-\\d{1,4})?(,\\d{1,4}(-\\d{1,4})?)*$")
+]
 
 
 class HostSlots(BaseModel):
@@ -182,7 +184,7 @@ class HostSlots(BaseModel):
     )
     slot_class: Annotated[SlotClass, Field(alias="slotClass")]
     count: Annotated[int, Field(ge=1, le=64)]
-    cpus: Annotated[float, Field(gt=0.0, le=1024.0)]
+    cpus: Annotated[float, Field(ge=0.01, le=1024.0)]
     """
     Whole or fractional CPUs of each slot's container.
     """
@@ -192,9 +194,9 @@ class HostSlots(BaseModel):
     """
     The CPUs each slot's container is pinned to, in Docker's form ("0-5", "6"), one per slot in order; absent when the slots are not pinned.
     """
-    memory_bytes: Annotated[int, Field(alias="memoryBytes", ge=1)]
+    memory_bytes: Annotated[int, Field(alias="memoryBytes", ge=1, le=1125899906842624)]
     """
-    Memory of each slot's container, with swap off.
+    Memory of each slot's container, with swap off; at most 1 PiB.
     """
     threads: Annotated[int, Field(ge=1, le=256)]
     """
