@@ -97,7 +97,7 @@ function serve(listed: Routes) {
     "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 735, jobs: JOBS } } },
     "GET /api/storage": {
       status: 200,
-      body: { storage: { usedBytes: 5 * 1024 * 1024, freeBytes: 2 * 1024 ** 3, retentionDays: 14, parts: [], runs: [] } },
+      body: { storage: { usedBytes: 5 * 1024 * 1024, trashBytes: 0, freeBytes: 2 * 1024 ** 3, retentionDays: 14, noticeDays: 3, parts: [], runs: [] } },
     },
     ...listed,
   };
@@ -182,6 +182,55 @@ describe("the start page", () => {
     expect(sections().getByRole("heading", { name: "Usage" })).toBeTruthy();
     fireEvent.click(sections().getByRole("button", { name: "Open the Usage page" }));
     expect(await screen.findByRole("region", { name: "Usage" })).toBeTruthy();
+  });
+
+  it("shows the storage limit and no notice while under it with nothing going soon", async () => {
+    serve({});
+    render(<App />);
+    await loaded();
+    expect((await screen.findByTestId("usage-storage-limit")).textContent).toBe("2 GiB");
+    expect(screen.queryByTestId("usage-over-limit")).toBeNull();
+    expect(screen.queryByTestId("usage-raw-going")).toBeNull();
+  });
+
+  it("says when the user is over the storage limit and when raw output goes soon (M23.5, ADR-322)", async () => {
+    const day = 86_400_000;
+    const keptUntil = (days: number) => new Date(now.getTime() + days * day).toISOString();
+    const run = (id: string, kept: string | null, pinned = false) => ({
+      id,
+      simulationId: "s",
+      simulationName: "Static",
+      startedAt: T0,
+      bytes: 1024,
+      pinned,
+      keptUntil: kept,
+    });
+    serve({
+      "GET /api/storage": {
+        status: 200,
+        body: {
+          storage: {
+            usedBytes: 4 * 1024 ** 3,
+            trashBytes: 1024 ** 3,
+            freeBytes: 2 * 1024 ** 3,
+            retentionDays: 14,
+            noticeDays: 3,
+            parts: [],
+            runs: [run("r3", keptUntil(10)), run("r2", keptUntil(2)), run("r1", keptUntil(1)), run("r0", null, true)],
+          },
+        },
+      },
+    });
+    render(<App />);
+    await loaded();
+    // What is in the trash does not count against the limit.
+    expect((await screen.findByTestId("usage-storage")).textContent).toBe("3 GiB");
+    expect(screen.getByTestId("usage-over-limit").textContent).toBe(
+      "Over the storage limit: new uploads and runs are refused until you free space.",
+    );
+    expect(screen.getByTestId("usage-raw-going").textContent).toBe(
+      `Raw solver output of 2 runs is removed after ${keptUntil(1).slice(0, 10)} UTC unless pinned.`,
+    );
   });
 
   it("says what to do when the usage cannot be read", async () => {

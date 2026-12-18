@@ -49,21 +49,32 @@ export interface StorageRun {
   keptUntil: string | null;
 }
 /**
- * The signed-in user's storage: every file kept for them, by kind, against the free allowance, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period. Storage above the allowance is shown, not charged (SPEC 15.6, ADR-169).
+ * The signed-in user's storage: every file kept for them, by kind, against the storage limit, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period. Storage is never charged (SPEC 15.6, ADR-169); while what is outside the trash is at or over the limit, new uploads and runs are refused (M23.5, ADR-322).
  *
  * This interface was referenced by `Storage`'s JSON-Schema
  * via the `definition` "StorageView".
  */
 export interface StorageView {
+  /**
+   * Every file the user's records name, the trash's included.
+   */
   usedBytes: number;
   /**
-   * The free allowance.
+   * The part of usedBytes that records in projects in the trash name. It does not count against the limit, and goes for good when the trash is purged.
+   */
+  trashBytes: number;
+  /**
+   * The storage limit per user (the setting storage_free_bytes): new uploads and runs are refused while usedBytes less trashBytes is at or over it.
    */
   freeBytes: number;
   /**
    * Days raw solver output is kept after a run ends unless the run is pinned.
    */
   retentionDays: number;
+  /**
+   * Days before its removal that a run's raw solver output is listed as going soon (the setting raw_output_notice_days).
+   */
+  noticeDays: number;
   /**
    * One entry per kind, in the order of StorageKind.
    */

@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Storage per user (M8.6, ADR-086): what is kept, by kind, against the free allowance; pins;
+// Storage per user (M8.6, ADR-086): what is kept, by kind, against the storage limit; pins;
 // the daily sweep that removes raw solver output past its retention period and, since M18.4,
-// charges nothing (ADR-169); and a rerun of a run's frozen setup that regenerates it.
-import { type SimulationSpec, validateRunResponse, validateStorageResponse } from "@clearfea/spec";
+// charges nothing (ADR-169); and a rerun of a run's frozen setup that regenerates it. Since M23.5
+// (SPEC 15.6, ADR-322): what is in the trash, apart; the days of notice; and a run or a STEP upload
+// refused while what is outside the trash is at or over the limit, in words that say how much.
+import { type SimulationSpec, storageLimitWords, validateRunResponse, validateStorageResponse } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { createScheduledController } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { storageKind, sweepStorage } from "../src/db/storage";
 import handler from "../src/index";
+import { storageRefusal } from "../src/jobs/limits";
+import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { userProject } from "../src/db/projects";
 import { repairSpaces } from "../src/db/spaces";
+import { VERIFICATION_USER_ID } from "../src/session/verification";
 
 function call(method: string, path: string, cookie: string, body?: unknown): Promise<Response> {
   return exports.default.fetch(`http://localhost${path}`, {
@@ -115,14 +120,18 @@ beforeEach(async () => {
   const listed = await env.FILES.list();
   if (listed.objects.length > 0) await env.FILES.delete(listed.objects.map((o) => o.key));
   await env.DB.batch([
+    // A geometry and its first preparation name each other once an upload made them (M23.5's tests).
+    env.DB.prepare("PRAGMA defer_foreign_keys = TRUE"),
     env.DB.prepare("DELETE FROM ledger_entries"),
     env.DB.prepare("DELETE FROM runs"),
     env.DB.prepare("DELETE FROM meshes"),
-    env.DB.prepare("DELETE FROM jobs"),
     env.DB.prepare("DELETE FROM simulations"),
+    env.DB.prepare("DELETE FROM preparations"),
+    env.DB.prepare("DELETE FROM jobs"),
     env.DB.prepare("DELETE FROM geometries"),
     env.DB.prepare("UPDATE settings SET value = 5368709120 WHERE name = 'storage_free_bytes'"),
     env.DB.prepare("UPDATE settings SET value = 30 WHERE name = 'raw_output_retention_days'"),
+    env.DB.prepare("UPDATE settings SET value = 3 WHERE name = 'raw_output_notice_days'"),
   ]);
   geometryId = crypto.randomUUID();
   simulationId = crypto.randomUUID();
@@ -334,5 +343,135 @@ describe("POST /api/runs/:id/rerun", () => {
       .bind(aliceId)
       .run();
     expect((await call("POST", `/api/runs/${old}/rerun`, alice)).status).toBe(201);
+  });
+});
+
+/** A project of alice's in the trash (unless `trash` is false), holding a geometry with a STEP file of `bytes` bytes. */
+async function trashedProject(bytes: number, trash = true): Promise<string> {
+  const projectId = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO projects (id, owner_id, space_id, name) VALUES (?, ?, ?, 'Old work')").bind(projectId, aliceId, aliceId),
+    env.DB.prepare(
+      `INSERT INTO geometries (id, owner_id, space_id, project_id, name, size_bytes, status, detected_unit, reading_factor,
+         confirmed_unit, scaling, body_count, face_count)
+       VALUES (?, ?, ?, ?, 'old.step', ?, 'ready', 'mm', 0.001, 'mm', 1, 1, 6)`,
+    ).bind(id, aliceId, aliceId, projectId, bytes),
+  ]);
+  await env.FILES.put(`owners/${aliceId}/geometries/${id}/model.step`, "o".repeat(bytes));
+  if (trash) expect((await call("POST", `/api/projects/${projectId}/trash`, alice)).status).toBe(200);
+  return projectId;
+}
+
+/** Uploads a small STEP file as alice, into her project outside the trash. */
+function upload(): Promise<Response> {
+  const body = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
+  return exports.default.fetch("http://localhost/api/geometries?name=new.step", {
+    method: "POST",
+    headers: { Cookie: alice, "Content-Type": "application/octet-stream", "Content-Length": String(body.length) },
+    body,
+  });
+}
+
+async function errorOf(response: Response): Promise<string> {
+  return ((await response.json()) as { error: string }).error;
+}
+
+describe("the storage limit (SPEC 15.6, M23.5, ADR-322)", () => {
+  it("gives what is in the trash apart, and the days of notice", async () => {
+    await runRow(1);
+    const before = await storageOf(alice);
+    expect(before).toMatchObject({ usedBytes: 2162, trashBytes: 0, noticeDays: 3 });
+    await trashedProject(500);
+    const after = await storageOf(alice);
+    // The trashed project's STEP file is stored and in the trash; nothing else moved.
+    expect(after).toMatchObject({ usedBytes: 2662, trashBytes: 500 });
+    // A project in the trash takes its geometries, meshes and runs with it, and they count there.
+    const project = await userProject(env.DB, aliceId);
+    expect((await call("POST", `/api/projects/${project?.id}/trash`, alice)).status).toBe(200);
+    // All but the report logo, which belongs to no project.
+    expect(await storageOf(alice)).toMatchObject({ usedBytes: 2662, trashBytes: 2655 });
+    await setting("raw_output_notice_days", 10);
+    expect((await storageOf(alice)).noticeDays).toBe(10);
+  });
+
+  it("counts a file a duplicate outside the trash names, though the record whose folder holds it is in the trash", async () => {
+    const original = await trashedProject(700, false);
+    const base = (await storageOf(alice)).usedBytes;
+    expect((await call("POST", `/api/projects/${original}/duplicate`, alice)).status).toBe(201);
+    // The copy names the original's STEP file (stored once, ADR-227), counted for each record.
+    expect(await storageOf(alice)).toMatchObject({ usedBytes: base + 700, trashBytes: 0 });
+    expect((await call("POST", `/api/projects/${original}/trash`, alice)).status).toBe(200);
+    // The original's name for it is in the trash; the copy's is not, and still counts.
+    expect(await storageOf(alice)).toMatchObject({ usedBytes: base + 700, trashBytes: 700 });
+  });
+
+  it("refuses a rerun at the limit and over it, saying what is stored and the limit, and takes it under the limit", async () => {
+    const old = await runRow(31);
+    const used = (await storageOf(alice)).usedBytes;
+    await setting("storage_free_bytes", used);
+    let response = await call("POST", `/api/runs/${old}/rerun`, alice);
+    expect([response.status, await errorOf(response)]).toEqual([403, storageLimitWords(used, used)]);
+    expect(storageLimitWords(used, used)).toBe(
+      "You store 2.11 KiB outside the trash, at the 2.11 KiB each account may store, so new uploads and runs are refused until you free space. Move projects you no longer need to the trash: what is in the trash does not count, and it is removed for good at the end of its time there. The Usage page lists what you store.",
+    );
+    await setting("storage_free_bytes", used - 100);
+    response = await call("POST", `/api/runs/${old}/rerun`, alice);
+    expect(response.status).toBe(403);
+    expect(await errorOf(response)).toContain("over the 2.01 KiB each account may store");
+    // No run, no job: nothing was queued.
+    const runs = await env.DB.prepare("SELECT COUNT(*) AS n FROM runs").first<{ n: number }>();
+    expect(runs?.n).toBe(1);
+    await setting("storage_free_bytes", used + 1);
+    expect((await call("POST", `/api/runs/${old}/rerun`, alice)).status).toBe(201);
+  });
+
+  it("does not count the trash: a project moved there lets the user run again at once", async () => {
+    const old = await runRow(31);
+    await trashedProject(5000);
+    const storage = await storageOf(alice);
+    // Over the limit with the trashed project, under it without.
+    await setting("storage_free_bytes", storage.usedBytes - 1000);
+    expect((await call("POST", `/api/runs/${old}/rerun`, alice)).status).toBe(201);
+    // And with what is outside the trash over it, the trash does not help.
+    await env.DB.prepare("UPDATE runs SET status = 'succeeded'").run();
+    await setting("storage_free_bytes", storage.usedBytes - storage.trashBytes - 1);
+    const response = await call("POST", `/api/runs/${old}/rerun`, alice);
+    expect(response.status).toBe(403);
+    expect(await errorOf(response)).toContain(`You store 2.11 KiB outside the trash, over the`);
+  });
+
+  it("refuses a STEP upload over the limit before the file is stored, and takes it under", async () => {
+    await setting("storage_free_bytes", 0);
+    const geometries = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM geometries").first<{ n: number }>())?.n;
+    const files = async () => (await env.FILES.list({ prefix: `owners/${aliceId}/geometries/` })).objects.length;
+    const [rows, stored] = [await geometries(), await files()];
+    const refused = await upload();
+    expect(refused.status).toBe(403);
+    expect(await errorOf(refused)).toBe(storageLimitWords(157, 0));
+    expect([await geometries(), await files()]).toEqual([rows, stored]);
+    await setting("storage_free_bytes", 158);
+    expect((await upload()).status).toBe(201);
+  });
+
+  it("refuses nothing else: a user over the limit still reads, pins and trashes", async () => {
+    const run = await runRow(1);
+    await setting("storage_free_bytes", 0);
+    expect((await call("GET", `/api/runs/${run}`, alice)).status).toBe(200);
+    expect((await call("PUT", `/api/runs/${run}/pin`, alice, { pinned: true })).status).toBe(200);
+    expect((await call("PUT", `/api/runs/${run}/pin`, alice, { pinned: false })).status).toBe(200);
+    const project = await userProject(env.DB, aliceId);
+    expect((await call("POST", `/api/projects/${project?.id}/trash`, alice)).status).toBe(200);
+  });
+
+  it("holds no token account to it: the live checks' and the examples loader's", async () => {
+    await setting("storage_free_bytes", 0);
+    expect(await storageRefusal(env, VERIFICATION_USER_ID)).toBeNull();
+    expect(await storageRefusal(env, SYSTEM_ACCOUNT_ID)).toBeNull();
+    expect(await storageRefusal(env, aliceId)).toEqual({ status: 403, error: storageLimitWords(157, 0) });
+    // Another user's files are not counted for alice, nor alice's for bob.
+    await setting("storage_free_bytes", 1);
+    const bobId = (await env.DB.prepare("SELECT id FROM users WHERE login = 'bob'").first<{ id: string }>())?.id ?? "";
+    expect(await storageRefusal(env, bobId)).toBeNull();
   });
 });

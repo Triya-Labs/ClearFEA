@@ -4,14 +4,17 @@
 // that queues a job checks `queueRefusal` first and is wrapped in `launchesMachines`. With MACHINES=vps the same check
 // refuses every job while the solver host is offline (M12.4, ADR-120). After this repository's
 // own limits it asks the extension seam, where a server adds rules of its own (M18.2, SPEC
-// 17.14, ADR-166).
+// 17.14, ADR-166). The storage limit is one of this repository's own: a run, and a STEP upload
+// (whose route asks `storageRefusal` itself, before the file is stored), is refused while what its
+// user stores outside the trash is at or over it (SPEC 15.6, M23.5, ADR-322).
 
-import type { JobType } from "@clearfea/spec";
+import { countedBytes, type JobType, storageLimitWords } from "@clearfea/spec";
 import type { Context, MiddlewareHandler } from "hono";
 import { latestHost } from "../db/hosts";
 import { laneOf, queueCounts } from "../db/jobs";
 import { vpsMachines } from "../db/machines";
-import { queueLimits } from "../db/settings";
+import { queueLimits, storageSettings } from "../db/settings";
+import { measureStorage } from "../db/storage";
 import { isMetered } from "../billing/usage";
 import type { Env } from "../env";
 import type { Extensions, RequestMeta, Verdict } from "../extensions";
@@ -20,7 +23,11 @@ import { provision } from "./provision";
 import { SYSTEM_ACCOUNT_ID } from "../db/policy";
 import { VERIFICATION_USER_ID } from "../session/verification";
 
-/** The accounts the token signs in, whose runs a day are not counted: the live checks' and the examples loader's. */
+/**
+ * The accounts the token signs in, whose runs a day are not counted and whose storage is not held
+ * to the limit: the live checks', which keeps every project it makes, and the examples loader's,
+ * whose space holds the examples and verification cases, counted against nobody (SPEC 15.6).
+ */
 const UNLIMITED_RUNS = new Set([VERIFICATION_USER_ID, SYSTEM_ACCOUNT_ID]);
 
 const LANE_WORK = { solve: "runs", light: "imports, meshes and reports" } as const;
@@ -30,7 +37,8 @@ export interface Refusal {
   error: string;
   /**
    * 503 while the solver host is offline (nothing the user does fixes it), 429 for a limit
-   * (waiting does). A server's own rule, asked through the seam, may also answer 403.
+   * (waiting does), 403 over the storage limit (freeing space does, M23.5). A server's own rule,
+   * asked through the seam, may also answer 403.
    */
   status: 403 | 429 | 503;
   /** When trying again can work (UTC, ISO 8601), where a server's own rule says so. */
@@ -74,15 +82,33 @@ export async function queueRefusal(ext: Extensions, env: Env, job: AskedJob, met
 }
 
 /**
- * This repository's own limits: the solver host offline, then the queue limits. The daily run
- * count leaves out the verification account, whose quick live check alone starts about 30 runs,
- * and the system account, whose loader runs every example and verification case (M19.6a).
+ * This repository's own limits: the solver host offline, then the queue limits, then, for a run,
+ * the storage limit. The daily run count leaves out the verification account, whose quick live
+ * check alone starts about 30 runs, and the system account, whose loader runs every example and
+ * verification case (M19.6a); so does the storage limit.
  */
 export async function limitRefusal(env: Env, userId: string, type: JobType): Promise<Refusal | null> {
   const offline = await hostRefusal(env);
   if (offline !== null) return { error: offline, status: 503 };
   const problem = await limitProblem(env, userId, type);
-  return problem === null ? null : { error: problem, status: 429 };
+  if (problem !== null) return { error: problem, status: 429 };
+  return type === "solve" ? await storageRefusal(env, userId) : null;
+}
+
+/**
+ * Why the user may not add to what they store now (SPEC 15.6, M23.5, ADR-322), or null: what
+ * their records name outside the trash, measured from the files, is at or over the limit
+ * (`storage_free_bytes`). Asked before a run is queued and before a STEP upload is stored; nothing
+ * else is refused for it (a mesh, a preparation or a report of work already made, a copy of an
+ * example, which stores nothing). Like the queue limits, it is asked before the work is made, not
+ * in one statement with it, so two requests at once can each pass.
+ */
+export async function storageRefusal(env: Env, userId: string): Promise<Refusal | null> {
+  if (UNLIMITED_RUNS.has(userId)) return null;
+  const [settings, use] = await Promise.all([storageSettings(env.DB), measureStorage(env.DB, env.FILES, userId)]);
+  const counted = countedBytes(use);
+  if (counted < settings.freeBytes) return null;
+  return { error: storageLimitWords(counted, settings.freeBytes), status: 403 };
 }
 
 function refusalOf(verdict: Verdict): Refusal | null {

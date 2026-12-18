@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The start page's Usage area (SPEC 13.4, M19.5a, ADR-188): solver time used today and this
-// month, and storage used, read when the start page opens. The Usage page has the detail.
+// month, and storage used against the limit, read when the start page opens. The Usage page has
+// the detail. Since M23.5 (SPEC 15.6, ADR-322) it also says when the user is at or over the
+// storage limit, where new uploads and runs are refused, and tells of raw solver output the daily
+// sweep removes within the notice days unless its run is pinned.
 
-import { Timer } from "lucide-react";
+import { countedBytes, keptUntilDay, overStorageLimit, rawOutputGoingSoon, type StorageView } from "@clearfea/spec";
+import { TriangleAlert, Timer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { fetchStorage } from "../api/storage";
 import { fetchUsage, fetchUsageMeter } from "../api/usage";
@@ -12,8 +16,17 @@ import { localMonthStart, usedSince } from "./usage";
 
 type Read =
   | { kind: "loading" }
-  | { kind: "ok"; today: number; month: number; storage: number }
+  | { kind: "ok"; today: number; month: number; storage: StorageView }
   | { kind: "error"; problem: string };
+
+/** The start page's short notice of raw output going soon: how many runs, and the first day. */
+export function goingSoonWords(storage: StorageView, now: Date): string | null {
+  const going = rawOutputGoingSoon(storage.runs, storage.noticeDays, now);
+  const first = going[0]?.keptUntil;
+  if (first === undefined || first === null) return null;
+  const runs = going.length === 1 ? "1 run" : `${going.length} runs`;
+  return `Raw solver output of ${runs} is removed after ${keptUntilDay(first)} unless pinned.`;
+}
 
 export function UsageSummary({ onOpen }: { onOpen?: () => void }) {
   const [read, setRead] = useState<Read>({ kind: "loading" });
@@ -27,7 +40,7 @@ export function UsageSummary({ onOpen }: { onOpen?: () => void }) {
           kind: "ok",
           today: meter.value.usedTodaySeconds,
           month: usedSince(usage.value.jobs, localMonthStart()),
-          storage: storage.value.usedBytes,
+          storage: storage.value,
         });
       } else {
         setRead({ kind: "error", problem: "Your usage could not be read just now. Open the Usage page, or reload the page to try again." });
@@ -47,19 +60,47 @@ export function UsageSummary({ onOpen }: { onOpen?: () => void }) {
       {read.kind === "loading" && <p className="home-usage-note">Reading your usage…</p>}
       {read.kind === "error" && <p className="home-usage-note">{read.problem}</p>}
       {read.kind === "ok" && (
-        <dl className="home-usage-facts">
-          <dt>Solver time today</dt>
-          <dd data-testid="usage-today">{meterClock(read.today)}</dd>
-          <dt>Solver time this month</dt>
-          <dd data-testid="usage-month">{meterClock(read.month)}</dd>
-          <dt>Storage used</dt>
-          <dd data-testid="usage-storage">{bytes(read.storage)}</dd>
-        </dl>
+        <>
+          <dl className="home-usage-facts">
+            <dt>Solver time today</dt>
+            <dd data-testid="usage-today">{meterClock(read.today)}</dd>
+            <dt>Solver time this month</dt>
+            <dd data-testid="usage-month">{meterClock(read.month)}</dd>
+            <dt>Storage used</dt>
+            <dd data-testid="usage-storage">{bytes(countedBytes(read.storage))}</dd>
+            <dt>Storage limit</dt>
+            <dd data-testid="usage-storage-limit">{bytes(read.storage.freeBytes)}</dd>
+          </dl>
+          <StorageNotices storage={read.storage} />
+        </>
       )}
       {onOpen && (
         <button type="button" className="link-button home-usage-open" onClick={onOpen}>
           Open the Usage page
         </button>
+      )}
+    </div>
+  );
+}
+
+/** The lines that ask for the user's attention: over the storage limit, and raw output going soon. */
+function StorageNotices({ storage }: { storage: StorageView }) {
+  const over = overStorageLimit(storage);
+  const going = goingSoonWords(storage, new Date());
+  if (!over && going === null) return null;
+  return (
+    <div className="home-usage-notices">
+      {over && (
+        <p className="home-usage-notice" data-testid="usage-over-limit">
+          <TriangleAlert size={14} aria-hidden="true" />
+          <span>Over the storage limit: new uploads and runs are refused until you free space.</span>
+        </p>
+      )}
+      {going !== null && (
+        <p className="home-usage-notice" data-testid="usage-raw-going">
+          <TriangleAlert size={14} aria-hidden="true" />
+          <span>{going}</span>
+        </p>
       )}
     </div>
   );

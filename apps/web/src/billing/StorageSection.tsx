@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Storage on the Usage page (M8.6, ADR-086; M18.4): what the user keeps, by kind, against the
-// free allowance, and every run still holding raw solver output, with when it is removed and a
-// pin that keeps it.
+// storage limit, and every run still holding raw solver output, with when it is removed and a
+// pin that keeps it. Since M23.5 (SPEC 15.6, ADR-322): what of it is in the trash, which does not
+// count; while the rest is at or over the limit, that new uploads and runs are refused and how to
+// free space; and the runs whose raw output goes within the notice days, marked in the list.
 
-import type { StorageKind, StorageView } from "@clearfea/spec";
+import {
+  countedBytes,
+  overLimitLine,
+  overStorageLimit,
+  rawOutputGoingSoon,
+  rawOutputNoticeWords,
+  type StorageKind,
+  type StorageView,
+} from "@clearfea/spec";
 import { useCallback, useEffect, useState } from "react";
 import { pinRun } from "../api/runs";
 import { fetchStorage } from "../api/storage";
@@ -57,83 +67,112 @@ export function StorageSection({ refresh, onSignedOut }: { refresh: number; onSi
         </p>
       )}
       {state.kind === "loaded" && (
-        <>
-          <dl className="sheet-totals">
-            <div>
-              <dt>Stored</dt>
-              <dd data-testid="storage-used">{bytes(state.storage.usedBytes)}</dd>
-            </div>
-            <div>
-              <dt>Free allowance</dt>
-              <dd>{bytes(state.storage.freeBytes)}</dd>
-            </div>
-            <div>
-              <dt>Above the allowance</dt>
-              <dd>{bytes(Math.max(0, state.storage.usedBytes - state.storage.freeBytes))}</dd>
-            </div>
-          </dl>
-          <p className="sheet-note">
-            Geometry, setups, solver input, logs, viewer files and reports are kept permanently. Raw solver output is
-            removed {state.storage.retentionDays} days after its run ends unless the run is pinned; running the same
-            setup again makes it again.
-          </p>
-          <table className="sheet-table" aria-label="Storage by kind">
-            <thead>
-              <tr>
-                <th>Kind</th>
-                <th className="sheet-number">Files</th>
-                <th className="sheet-number">Size</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.storage.parts.map((part) => (
-                <tr key={part.kind}>
-                  <td>{KIND_LABELS[part.kind]}</td>
-                  <td className="sheet-number">{part.files.toLocaleString("en-US")}</td>
-                  <td className="sheet-number">{bytes(part.bytes)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <h4 className="sheet-subtitle">Runs holding raw solver output</h4>
-          {state.storage.runs.length === 0 ? (
-            <p className="pane-empty">None.</p>
-          ) : (
-            <table className="sheet-table" aria-label="Raw solver output">
-              <thead>
-                <tr>
-                  <th>Run</th>
-                  <th>Kept</th>
-                  <th className="sheet-number">Size</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {state.storage.runs.map((run) => (
-                  <tr key={run.id}>
-                    <td>
-                      Run of “{run.simulationName}”, started {utc(run.startedAt)} UTC
-                    </td>
-                    <td>{run.pinned ? "Pinned" : run.keptUntil === null ? "" : `Until ${run.keptUntil.slice(0, 10)}`}</td>
-                    <td className="sheet-number">{bytes(run.bytes)}</td>
-                    <td>
-                      <button type="button" disabled={busy !== null} onClick={() => void pin(run.id, !run.pinned)}>
-                        {run.pinned ? "Unpin" : "Pin"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {problem !== null && (
-            <p className="form-problem" role="alert">
-              {problem}
-            </p>
-          )}
-        </>
+        <Loaded storage={state.storage} busy={busy} onPin={(runId, pinned) => void pin(runId, pinned)} />
+      )}
+      {problem !== null && (
+        <p className="form-problem" role="alert">
+          {problem}
+        </p>
       )}
     </section>
+  );
+}
+
+function Loaded({ storage, busy, onPin }: { storage: StorageView; busy: string | null; onPin: (runId: string, pinned: boolean) => void }) {
+  const counted = countedBytes(storage);
+  const over = overStorageLimit(storage);
+  const going = rawOutputGoingSoon(storage.runs, storage.noticeDays, new Date());
+  const soon = new Set(going.map((run) => run.id));
+  const notice = rawOutputNoticeWords(going);
+  return (
+    <>
+      <dl className="sheet-totals">
+        <div>
+          <dt>Stored</dt>
+          <dd data-testid="storage-used">{bytes(storage.usedBytes)}</dd>
+        </div>
+        <div>
+          <dt>In the trash</dt>
+          <dd data-testid="storage-trash">{bytes(storage.trashBytes)}</dd>
+        </div>
+        <div>
+          <dt>Counted against the limit</dt>
+          <dd data-testid="storage-counted">{bytes(counted)}</dd>
+        </div>
+        <div>
+          <dt>Storage limit</dt>
+          <dd data-testid="storage-limit">{bytes(storage.freeBytes)}</dd>
+        </div>
+      </dl>
+      {over && (
+        <p className="sheet-warning" data-testid="storage-over-limit">
+          {overLimitLine(counted, storage.freeBytes)}
+        </p>
+      )}
+      <p className="sheet-note">
+        Geometry, setups, solver input, logs, viewer files and reports are kept permanently. Raw solver output is
+        removed {storage.retentionDays} days after its run ends unless the run is pinned; running the same setup again
+        makes it again. What is in the trash does not count against the limit; it is removed for good at the end of
+        its time there.
+      </p>
+      <table className="sheet-table" aria-label="Storage by kind">
+        <thead>
+          <tr>
+            <th>Kind</th>
+            <th className="sheet-number">Files</th>
+            <th className="sheet-number">Size</th>
+          </tr>
+        </thead>
+        <tbody>
+          {storage.parts.map((part) => (
+            <tr key={part.kind}>
+              <td>{KIND_LABELS[part.kind]}</td>
+              <td className="sheet-number">{part.files.toLocaleString("en-US")}</td>
+              <td className="sheet-number">{bytes(part.bytes)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h4 className="sheet-subtitle">Runs holding raw solver output</h4>
+      {notice !== null && (
+        <p className="sheet-warning" data-testid="storage-raw-going">
+          {notice}
+        </p>
+      )}
+      {storage.runs.length === 0 ? (
+        <p className="pane-empty">None.</p>
+      ) : (
+        <table className="sheet-table" aria-label="Raw solver output">
+          <thead>
+            <tr>
+              <th>Run</th>
+              <th>Kept</th>
+              <th className="sheet-number">Size</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {storage.runs.map((run) => (
+              <tr key={run.id}>
+                <td>
+                  Run of “{run.simulationName}”, started {utc(run.startedAt)} UTC
+                </td>
+                <td>
+                  {run.pinned ? "Pinned" : run.keptUntil === null ? "" : `Until ${run.keptUntil.slice(0, 10)}`}
+                  {soon.has(run.id) && <strong className="sheet-soon"> · removed soon</strong>}
+                </td>
+                <td className="sheet-number">{bytes(run.bytes)}</td>
+                <td>
+                  <button type="button" disabled={busy !== null} onClick={() => onPin(run.id, !run.pinned)}>
+                    {run.pinned ? "Unpin" : "Pin"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }
 

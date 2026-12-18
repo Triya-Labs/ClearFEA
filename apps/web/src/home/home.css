@@ -603,6 +603,33 @@
   font-size: var(--text-sm);
 }
 
+/* Over the storage limit, and raw solver output going soon (M23.5, SPEC 15.6). */
+.home-usage-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-usage-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 10%, var(--pane));
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.home-usage-notice svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
 .home-details-description {
   white-space: pre-wrap;
 }

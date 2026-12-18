@@ -283,7 +283,7 @@ function routes(over: Record<string, Route> = {}): Record<string, Route> {
     "GET /api/examples": { status: 200, json: { examples: [SHAFT, PLATE] } },
     "GET /api/usage": { status: 200, json: { usedTodaySeconds: 0, since: T0, quota: null } },
     "GET /api/usage/jobs": { status: 200, json: { usage: { usedSeconds: 0, jobs: [] } } },
-    "GET /api/storage": { status: 200, json: { storage: { usedBytes: 0, freeBytes: 2 * 1024 ** 3, retentionDays: 14, parts: [], runs: [] } } },
+    "GET /api/storage": { status: 200, json: { storage: { usedBytes: 0, trashBytes: 0, freeBytes: 2 * 1024 ** 3, retentionDays: 14, noticeDays: 3, parts: [], runs: [] } } },
     "POST /api/projects/examples/plate-with-hole/copy": { status: 201, json: { project: copiedProject, simulationId: "u-s1", runId: "u-r1" } },
     "GET /api/projects/u-p1": { status: 200, json: { project: copiedProject } },
     "POST /api/projects/u-p1/opened": { status: 200, json: { project: copiedProject } },

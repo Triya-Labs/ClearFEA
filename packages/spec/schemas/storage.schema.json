@@ -35,14 +35,16 @@
       }
     },
     "StorageView": {
-      "description": "The signed-in user's storage: every file kept for them, by kind, against the free allowance, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period. Storage above the allowance is shown, not charged (SPEC 15.6, ADR-169).",
+      "description": "The signed-in user's storage: every file kept for them, by kind, against the storage limit, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period. Storage is never charged (SPEC 15.6, ADR-169); while what is outside the trash is at or over the limit, new uploads and runs are refused (M23.5, ADR-322).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["usedBytes", "freeBytes", "retentionDays", "parts", "runs"],
+      "required": ["usedBytes", "trashBytes", "freeBytes", "retentionDays", "noticeDays", "parts", "runs"],
       "properties": {
-        "usedBytes": { "type": "integer", "minimum": 0 },
-        "freeBytes": { "description": "The free allowance.", "type": "integer", "minimum": 0 },
+        "usedBytes": { "description": "Every file the user's records name, the trash's included.", "type": "integer", "minimum": 0 },
+        "trashBytes": { "description": "The part of usedBytes that records in projects in the trash name. It does not count against the limit, and goes for good when the trash is purged.", "type": "integer", "minimum": 0 },
+        "freeBytes": { "description": "The storage limit per user (the setting storage_free_bytes): new uploads and runs are refused while usedBytes less trashBytes is at or over it.", "type": "integer", "minimum": 0 },
         "retentionDays": { "description": "Days raw solver output is kept after a run ends unless the run is pinned.", "type": "integer", "minimum": 0 },
+        "noticeDays": { "description": "Days before its removal that a run's raw solver output is listed as going soon (the setting raw_output_notice_days).", "type": "integer", "minimum": 0 },
         "parts": { "description": "One entry per kind, in the order of StorageKind.", "type": "array", "items": { "$ref": "#/$defs/StoragePart" } },
         "runs": { "type": "array", "items": { "$ref": "#/$defs/StorageRun" } }
       }
