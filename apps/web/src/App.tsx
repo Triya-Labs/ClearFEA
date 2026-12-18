@@ -58,6 +58,7 @@ import { checkRows, facesOf as targetFaces, issuesOf, leftOutNote, NO_HEALING, c
 import { fetchTopology } from "./api/geometries";
 import type { StepPreview } from "./geometry/stepPreview";
 import { CasePage } from "./home/CasePage";
+import { CaseComparison } from "./setup/CaseComparison";
 import { type FirstRun, HomePage } from "./home/HomePage";
 import { VisitorHome } from "./home/VisitorHome";
 import { storeThumbnail } from "./home/thumbnail";
@@ -593,6 +594,9 @@ export function App() {
         onBack={backToCases}
         onOpen={() => navigate(examplePath(page.id))}
         onSignedOut={exampleSignedOut}
+        signedIn={user !== null}
+        onCopied={openCopy}
+        onSignIn={() => setSigningIn(true)}
         userMenu={userMenu}
         statusBar={<StatusBar />}
         overlays={overlays}
@@ -645,6 +649,7 @@ export function App() {
         onUsage={openUsage}
         onOpenProject={(id) => navigate(projectPath(id))}
         onProjectPage={() => navigate(projectPagePath(page.id))}
+        onOpenCase={(id) => navigate(casePath(id))}
         onNewProject={() => {
           navigate(WORKBENCH_PATH);
           setStartNew(true);
@@ -764,6 +769,7 @@ function Workbench({
   onOpenProject,
   onProjectPage,
   onNewProject,
+  onOpenCase,
   userMenu,
   notice,
   overlays,
@@ -789,6 +795,8 @@ function Workbench({
   onProjectPage?: () => void;
   /** Goes to the projects with a new project's name asked for. */
   onNewProject: () => void;
+  /** Opens a verification case's page, from the comparison of a run copied from it (M21.6). */
+  onOpenCase?: (id: string) => void;
   /** The title bar's user menu. */
   userMenu: ReactNode;
   /** The line under the title bar, while the account is set to be deleted (M24.14). */
@@ -2280,6 +2288,20 @@ function Workbench({
           }}
           onSignedOut={signedOut}
           bodyLabels={bodyLabels}
+          comparison={
+            copiedCase !== null && geometry !== null ? (
+              <CaseComparison
+                key={`compare-${run.id}`}
+                caseId={copiedCase}
+                run={run}
+                geometryId={geometry.id}
+                preparationId={runPreparationId}
+                onSignedOut={signedOut}
+                onRun={() => select("control")}
+                onOpenCase={onOpenCase === undefined ? undefined : () => onOpenCase(copiedCase)}
+              />
+            ) : undefined
+          }
         />
       );
     }
@@ -3091,6 +3113,14 @@ function Workbench({
       current = false;
     };
   }, [runMeshId]);
+  // The verification case this simulation was copied from, by its copied run (SPEC 19.6; M21.6,
+  // ADR-320): each run of it is compared with the case's reference values. An example's copy is
+  // named the same way; the comparison shows nothing for an id that is not a case. Not in an
+  // example opened read-only, whose stored run is the case's page's own.
+  const copiedCase = readOnly ? null : (runs.runs.find((r) => r.copiedFrom != null)?.copiedFrom?.exampleId ?? null);
+  // The preparation the shown run's mesh was made on, whose faces the comparison names.
+  const runPreparationId =
+    runPreparation !== null && runPreparation.meshId === runMeshId ? runPreparation.preparationId : simulationPreparationId;
   const shownMesh = spec !== null && namedMeshOf(spec, selected) !== undefined ? (ownMeshes.get(selected) ?? null) : null;
   // The Mesh tab's Quality group (SPEC 4.4, 4.11, 13.3; M20.9c, ADR-245) reports on the mesh shown,
   // else on the one runs use; its views and the dock read the mesh's own files while they are open.

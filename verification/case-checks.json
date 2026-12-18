@@ -1,0 +1,787 @@
+{
+ "about": "Written by `cd verification && uv run --project ../worker --locked python -m harness.case_checks` from each case's case.yaml (ADR-320). Never edited by hand.",
+ "version": 1,
+ "boxSlack": 1e-06,
+ "cases": {
+  "A": {
+   "title": "Nozzle with reinforcing pad on a cylindrical shell",
+   "faceSlack": 1e-05,
+   "faces": {"shell-inside": {"min": [-0.6, -0.3, -0.3], "max": [0.6, 0.3, 0.3]}, "shell-outside": {"min": [-0.6, -0.31, -0.31], "max": [0.6, 0.31, 0.31]}},
+   "checks": [
+    {"name": "Membrane von Mises at the shell outside, under the shell, 450 mm past the nozzle", "quantity": "vonMises", "kind": "pressure", "reference": 51109000.0, "unit": "MPa", "face": "shell-outside", "box": {"min": [0.44, -0.1, -0.311], "max": [0.46, 0.1, -0.29]}},
+    {"name": "Membrane hoop stress at the shell outside, under the shell, 450 mm past the nozzle", "quantity": "stress.yy", "kind": "pressure", "reference": 59016000.0, "unit": "MPa", "face": "shell-outside", "box": {"min": [0.42, -0.025, -0.311], "max": [0.48, 0.025, -0.29]}},
+    {"name": "Membrane axial stress at the shell outside, under the shell, 450 mm past the nozzle", "quantity": "stress.xx", "kind": "pressure", "reference": 29508000.0, "unit": "MPa", "face": "shell-outside", "box": {"min": [0.44, -0.1, -0.311], "max": [0.46, 0.1, -0.29]}},
+    {"name": "Membrane hoop stress at the shell inside, under the shell, 450 mm past the nozzle", "quantity": "stress.yy", "kind": "pressure", "reference": 61016000.0, "unit": "MPa", "face": "shell-inside", "box": {"min": [0.42, -0.025, -0.301], "max": [0.48, 0.025, -0.29]}},
+    {"name": "Reaction at the held end, x", "quantity": "reaction.x", "kind": "force", "reference": -569487.0, "unit": "kN", "support": "held-end"},
+    {"name": "Reaction at the held end, y", "quantity": "reaction.y", "kind": "force", "reference": 3000.0, "unit": "kN", "support": "held-end"},
+    {"name": "Reaction at the held end, z", "quantity": "reaction.z", "kind": "force", "reference": 6000.0, "unit": "kN", "support": "held-end"},
+    {"name": "Reaction moment at the held end about its centre, x", "quantity": "moment.x", "kind": "moment", "reference": -3680.0, "unit": "kN·m", "support": "held-end"},
+    {"name": "Reaction moment at the held end about its centre, y", "quantity": "moment.y", "kind": "moment", "reference": -8840.0, "unit": "kN·m", "support": "held-end"},
+    {"name": "Reaction moment at the held end about its centre, z", "quantity": "moment.z", "kind": "moment", "reference": 300.0, "unit": "kN·m", "support": "held-end"}
+   ]
+  },
+  "B": {
+   "title": "Thermal stress in a thick-walled flanged pipe",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [0.0, 0.0, 0.0], "max": [0.1, 0.1, 0.4]}, "pipe-outside": {"min": [0.0, 0.0, 0.0], "max": [0.15, 0.15, 0.34]}},
+   "checks": [
+    {"name": "Bore temperature away from the flange", "quantity": "temperature", "kind": "temperature", "reference": 507.014, "unit": "°C", "face": "bore", "box": {"min": [0.0, 0.0, 0.0], "max": [0.1, 0.1, 0.05]}},
+    {"name": "Outside temperature away from the flange", "quantity": "temperature", "kind": "temperature", "reference": 426.179, "unit": "°C", "face": "pipe-outside", "box": {"min": [0.0, 0.0, 0.0], "max": [0.15, 0.15, 0.05]}},
+    {"name": "Bore hoop stress away from the flange", "quantity": "stress.xx", "kind": "pressure", "reference": -164510000.0, "unit": "MPa", "face": "bore", "box": {"min": [0.0, 0.0, 0.03], "max": [0.003, 0.1, 0.09]}},
+    {"name": "Bore axial stress away from the flange", "quantity": "stress.zz", "kind": "pressure", "reference": -164360000.0, "unit": "MPa", "face": "bore", "box": {"min": [0.0, 0.0, 0.03], "max": [0.1, 0.1, 0.09]}},
+    {"name": "Bore von Mises stress away from the flange", "quantity": "vonMises", "kind": "pressure", "reference": 164430000.0, "unit": "MPa", "face": "bore", "box": {"min": [0.0, 0.0, 0.03], "max": [0.1, 0.1, 0.09]}},
+    {"name": "Outside hoop stress away from the flange", "quantity": "stress.xx", "kind": "pressure", "reference": 123870000.0, "unit": "MPa", "face": "pipe-outside", "box": {"min": [0.0, 0.0, 0.03], "max": [0.0045000000000000005, 0.15, 0.09]}},
+    {"name": "Outside axial stress away from the flange", "quantity": "stress.zz", "kind": "pressure", "reference": 123760000.0, "unit": "MPa", "face": "pipe-outside", "box": {"min": [0.0, 0.0, 0.03], "max": [0.15, 0.15, 0.09]}},
+    {"name": "Outside von Mises stress away from the flange", "quantity": "vonMises", "kind": "pressure", "reference": 123820000.0, "unit": "MPa", "face": "pipe-outside", "box": {"min": [0.0, 0.0, 0.03], "max": [0.15, 0.15, 0.09]}}
+   ]
+  },
+  "V-01": {
+   "title": "Thick cylinder, internal pressure",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [-0.04, -0.04, 0.0], "max": [0.04, 0.04, 0.3]}, "outside": {"min": [-0.06, -0.06, 0.0], "max": [0.06, 0.06, 0.3]}},
+   "checks": [
+    {"name": "Hoop-dominated von Mises stress at the bore", "quantity": "vonMises", "kind": "pressure", "reference": 32186999.999999996, "unit": "MPa", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "von Mises stress at the outside", "quantity": "vonMises", "kind": "pressure", "reference": 16000000.0, "unit": "MPa", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Radial displacement of the bore", "quantity": "displacement.radial", "kind": "length", "reference": 5.7999999999999995e-06, "unit": "mm", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "Radial displacement of the outside", "quantity": "displacement.radial", "kind": "length", "reference": 4.8e-06, "unit": "mm", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Hoop stress at the bore is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 26000000.0, "unit": "MPa", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "Hoop stress at the outside is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 16000000.0, "unit": "MPa", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Shear stress τxy at 45 degrees on the bore", "quantity": "stress.xy", "kind": "pressure", "reference": -18000000.0, "unit": "MPa", "face": "bore", "box": {"min": [0.0275, 0.0275, 0.15], "max": [0.0291, 0.0291, 0.29]}},
+    {"name": "Shear strain εxy at 45 degrees on the bore (tensor, γxy / 2)", "quantity": "strain.xy", "kind": "strain", "reference": -0.000117, "unit": "µε", "face": "bore", "box": {"min": [0.0275, 0.0275, 0.15], "max": [0.0291, 0.0291, 0.29]}},
+    {"name": "Tresca stress at the bore is σθ − σr", "quantity": "tresca", "kind": "pressure", "reference": 36000000.0, "unit": "MPa", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "Maximum shear stress at the outside is σθ / 2", "quantity": "maxShear", "kind": "pressure", "reference": 8000000.0, "unit": "MPa", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Equivalent strain at the bore is von Mises over 3G", "quantity": "equivalentStrain", "kind": "strain", "reference": 0.000139477, "unit": "µε", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}}
+   ]
+  },
+  "V-02": {
+   "title": "Cantilever, end load",
+   "faceSlack": 0.000254,
+   "faces": {"bottom": {"min": [0.0, 0.0, 0.0], "max": [0.254, 0.0, 0.0254]}, "free-end": {"min": [0.254, 0.0, 0.0], "max": [0.254, 0.0254, 0.0254]}, "top": {"min": [0.0, 0.0254, 0.0], "max": [0.2286, 0.0254, 0.0254]}},
+   "checks": [
+    {"name": "Tip deflection (mean over the free end)", "quantity": "displacement.y", "kind": "length", "reference": -0.00163354512, "unit": "in", "face": "free-end"},
+    {"name": "Bending stress on top at mid-length", "quantity": "vonMises", "kind": "pressure", "reference": 93079223.45777288, "unit": "psi", "face": "top", "box": {"min": [0.12065, 0.0254, 0.0], "max": [0.13335, 0.0254, 0.0254]}},
+    {"name": "Bending stress underneath at mid-length", "quantity": "vonMises", "kind": "pressure", "reference": 93079223.45777288, "unit": "psi", "face": "bottom", "box": {"min": [0.12065, 0.0, 0.0], "max": [0.13335, 0.0, 0.0254]}},
+    {"name": "Clamp carries the end load", "quantity": "reaction.y", "kind": "force", "reference": 2224.11080763025, "unit": "lbf", "support": "fixed-1"}
+   ]
+  },
+  "V-03": {
+   "title": "Plate with central hole in tension",
+   "faceSlack": 1e-05,
+   "faces": {"end": {"min": [0.15, 0.0, 0.0], "max": [0.15, 0.05, 0.0025]}, "hole": {"min": [0.0, 0.0, 0.0], "max": [0.005, 0.005, 0.0025]}},
+   "checks": [
+    {"name": "Peak stress at the side of the hole (Kt sigma, Kt = 3.025)", "quantity": "vonMises", "kind": "pressure", "reference": 302500000.0, "unit": "MPa", "face": "hole", "box": {"min": [0.0, 0.004900000000000001, 0.0], "max": [0.0, 0.0050999999999999995, 0.0025]}},
+    {"name": "Uniform stress at the pulled end (F / A)", "quantity": "vonMises", "kind": "pressure", "reference": 100000000.0, "unit": "MPa", "face": "end"}
+   ]
+  },
+  "V-04": {
+   "title": "Remote force and moment on a stub",
+   "faceSlack": 1e-05,
+   "faces": {"surface": {"min": [0.0, -0.015, -0.015], "max": [0.2, 0.015, 0.015]}},
+   "checks": [
+    {"name": "Clamp carries the axial force", "quantity": "reaction.x", "kind": "force", "reference": -6000.0, "unit": "kN", "support": "clamp"},
+    {"name": "Clamp's moment about its centre, torque", "quantity": "moment.x", "kind": "moment", "reference": -120.0, "unit": "N·m", "support": "clamp"},
+    {"name": "Clamp's moment about its centre, bending with the point's lever", "quantity": "moment.z", "kind": "moment", "reference": -127.7909, "unit": "N·m", "support": "clamp"},
+    {"name": "Bending, torsion and tension on top (y = +R)", "quantity": "vonMises", "kind": "pressure", "reference": 55811200.0, "unit": "MPa", "face": "surface", "box": {"min": [0.07, 0.01497, -0.001], "max": [0.13, 0.015, 0.001]}},
+    {"name": "Bending, torsion and tension underneath (y = -R)", "quantity": "vonMises", "kind": "pressure", "reference": 68933000.0, "unit": "MPa", "face": "surface", "box": {"min": [0.07, -0.015, -0.001], "max": [0.13, -0.01497, 0.001]}},
+    {"name": "Torsion and tension on the side (z = +R, no bending)", "quantity": "vonMises", "kind": "pressure", "reference": 40114000.0, "unit": "MPa", "face": "surface", "box": {"min": [0.07, -0.001, 0.01497], "max": [0.13, 0.001, 0.015]}}
+   ]
+  },
+  "V-05": {
+   "title": "Tank wall, hydrostatic pressure",
+   "faceSlack": 1e-05,
+   "faces": {"dry": {"min": [0.0, 0.02, 0.0], "max": [0.1, 0.02, 0.5]}, "top": {"min": [0.0, 0.0, 0.5], "max": [0.1, 0.02, 0.5]}},
+   "checks": [
+    {"name": "Base carries the water's push (ρ g b H²/2)", "quantity": "reaction.y", "kind": "force", "reference": -78.4532, "unit": "N", "support": "base"},
+    {"name": "Bending stress on the dry side at z = 100 mm", "quantity": "vonMises", "kind": "pressure", "reference": 661949.0, "unit": "kPa", "face": "dry", "box": {"min": [0.0, 0.02, 0.095], "max": [0.1, 0.02, 0.105]}},
+    {"name": "Bending stress on the dry side at z = 200 mm", "quantity": "vonMises", "kind": "pressure", "reference": 196133.0, "unit": "kPa", "face": "dry", "box": {"min": [0.0, 0.02, 0.195], "max": [0.1, 0.02, 0.20500000000000002]}},
+    {"name": "Top of the wall moves away from the water", "quantity": "displacement.y", "kind": "length", "reference": 9.43232e-05, "unit": "mm", "face": "top"}
+   ]
+  },
+  "V-06": {
+   "title": "Thin rotating ring",
+   "faceSlack": 1e-05,
+   "faces": {"inside": {"min": [0.0, 0.0, 0.0], "max": [0.09, 0.09, 0.005]}, "outside": {"min": [0.0, 0.0, 0.0], "max": [0.1, 0.1, 0.005]}},
+   "checks": [
+    {"name": "Hoop stress outside, r = b", "quantity": "vonMises", "kind": "pressure", "reference": 72591100.0, "unit": "MPa", "face": "outside"},
+    {"name": "Hoop stress inside, r = a", "quantity": "vonMises", "kind": "pressure", "reference": 83222600.0, "unit": "MPa", "face": "inside"},
+    {"name": "Radial growth outside (b σθ/E)", "quantity": "displacement.radial", "kind": "length", "reference": 3.45672e-05, "unit": "mm", "face": "outside"},
+    {"name": "Radial growth inside (a σθ/E)", "quantity": "displacement.radial", "kind": "length", "reference": 3.56668e-05, "unit": "mm", "face": "inside"},
+    {"name": "Hoop force across the cut x = 0", "quantity": "reaction.x", "kind": "force", "reference": -3888.17, "unit": "kN", "support": "cut-x"},
+    {"name": "Hoop force across the cut y = 0", "quantity": "reaction.y", "kind": "force", "reference": -3888.17, "unit": "kN", "support": "cut-y"}
+   ]
+  },
+  "V-07": {
+   "title": "Block on an elastic support",
+   "faceSlack": 1e-05,
+   "faces": {"base": {"min": [0.0, 0.0, 0.0], "max": [0.1, 0.06, 0.0]}, "side": {"min": [0.1, 0.0, 0.0], "max": [0.1, 0.06, 0.04]}, "top": {"min": [0.0, 0.0, 0.04], "max": [0.1, 0.06, 0.04]}},
+   "checks": [
+    {"name": "Base settles by F / (k A)", "quantity": "displacement.z", "kind": "length", "reference": -0.0018419792699999999, "unit": "mm", "face": "base"},
+    {"name": "Top moves by F / (k A) + F H / (E A)", "quantity": "displacement.z", "kind": "length", "reference": -0.00224197927, "unit": "mm", "face": "top"},
+    {"name": "Uniform compression F / A", "quantity": "vonMises", "kind": "pressure", "reference": 1000000.0, "unit": "MPa", "face": "side"},
+    {"name": "Foundation carries the force", "quantity": "reaction.z", "kind": "force", "reference": 6000.0, "unit": "kN", "support": "foundation"}
+   ]
+  },
+  "V-08": {
+   "title": "Bar with ends restrained, uniform temperature rise",
+   "faceSlack": 1e-05,
+   "faces": {"side": {"min": [0.0, 0.02, 0.0], "max": [0.2, 0.02, 0.01]}, "top": {"min": [0.0, 0.0, 0.01], "max": [0.2, 0.02, 0.01]}},
+   "checks": [
+    {"name": "Uniform axial stress E alpha dT (von Mises)", "quantity": "vonMises", "kind": "pressure", "reference": 116969557.0, "unit": "MPa", "face": "side"},
+    {"name": "Start pushes the bar towards +x with E alpha dT A", "quantity": "reaction.x", "kind": "force", "reference": 23393.911500000002, "unit": "kN", "support": "start"},
+    {"name": "End pushes the bar towards -x with E alpha dT A", "quantity": "reaction.x", "kind": "force", "reference": -23393.911500000002, "unit": "kN", "support": "end"},
+    {"name": "Side grows by (1 + nu) alpha dT b", "quantity": "displacement.y", "kind": "length", "reference": 1.521e-05, "unit": "mm", "face": "side"},
+    {"name": "Top grows by (1 + nu) alpha dT h", "quantity": "displacement.z", "kind": "length", "reference": 7.605e-06, "unit": "mm", "face": "top"},
+    {"name": "Axial stress σxx is compression −E alpha dT", "quantity": "stress.xx", "kind": "pressure", "reference": -116969557.0, "unit": "MPa", "face": "side"},
+    {"name": "Smallest principal stress is the axial compression", "quantity": "principal.3", "kind": "pressure", "reference": -116969557.0, "unit": "MPa", "face": "side"},
+    {"name": "Total strain across the width (1 + nu) alpha dT", "quantity": "strain.yy", "kind": "strain", "reference": 0.0007605000000000001, "unit": "%", "face": "side"},
+    {"name": "Total strain through the thickness (1 + nu) alpha dT", "quantity": "strain.zz", "kind": "strain", "reference": 0.0007605, "unit": "µε", "face": "top"},
+    {"name": "Tresca stress is E alpha dT", "quantity": "tresca", "kind": "pressure", "reference": 116969557.0, "unit": "MPa", "face": "side"},
+    {"name": "Maximum shear stress is E alpha dT / 2", "quantity": "maxShear", "kind": "pressure", "reference": 58484778.5, "unit": "MPa", "face": "side"},
+    {"name": "Equivalent strain is 2/3 (1 + nu) alpha dT", "quantity": "equivalentStrain", "kind": "strain", "reference": 0.000507, "unit": "µε", "face": "side"},
+    {"name": "Thermal strain along the bar is alpha dT", "quantity": "thermalStrain.xx", "kind": "strain", "reference": 0.000585, "unit": "µε", "face": "side"},
+    {"name": "Thermal strain through the thickness is alpha dT", "quantity": "thermalStrain.zz", "kind": "strain", "reference": 0.000585, "unit": "µε", "face": "top"},
+    {"name": "Mechanical strain along the bar is −alpha dT", "quantity": "mechanicalStrain.xx", "kind": "strain", "reference": -0.000585, "unit": "µε", "face": "side"},
+    {"name": "Mechanical strain across the width is nu alpha dT", "quantity": "mechanicalStrain.yy", "kind": "strain", "reference": 0.00017549999999999998, "unit": "µε", "face": "side"}
+   ]
+  },
+  "V-09": {
+   "title": "Symmetry model against full model (quarter tube)",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [-0.02, 0.02, 0.0], "max": [0.034641, 0.04, 0.1]}, "outside": {"min": [-0.03, 0.03, 0.0], "max": [0.0519615, 0.06, 0.1]}},
+   "checks": [
+    {"name": "von Mises stress at the bore (full tube 32.1870 MPa)", "quantity": "vonMises", "kind": "pressure", "reference": 32186999.999999996, "unit": "MPa", "face": "bore"},
+    {"name": "von Mises stress at the outside (full tube 16.0 MPa)", "quantity": "vonMises", "kind": "pressure", "reference": 16000000.0, "unit": "MPa", "face": "outside"},
+    {"name": "Radial displacement of the bore (full tube 0.0058 mm)", "quantity": "displacement.radial", "kind": "length", "reference": 5.7999999999999995e-06, "unit": "mm", "face": "bore"},
+    {"name": "Radial displacement of the outside (full tube 0.0048 mm)", "quantity": "displacement.radial", "kind": "length", "reference": 4.8e-06, "unit": "mm", "face": "outside"},
+    {"name": "Hoop force on the 30° plane, x", "quantity": "reaction.x", "kind": "force", "reference": 20000.0, "unit": "kN", "support": "cut-30"},
+    {"name": "Hoop force on the 30° plane, y", "quantity": "reaction.y", "kind": "force", "reference": -34641.0, "unit": "kN", "support": "cut-30"},
+    {"name": "Hoop force on the 120° plane, x", "quantity": "reaction.x", "kind": "force", "reference": -34641.0, "unit": "kN", "support": "cut-120"},
+    {"name": "Hoop force on the 120° plane, y", "quantity": "reaction.y", "kind": "force", "reference": -20000.0, "unit": "kN", "support": "cut-120"}
+   ]
+  },
+  "V-10": {
+   "title": "Column under self-weight",
+   "faceSlack": 0.000254,
+   "faces": {"side": {"min": [0.1016, 0.0, 0.0], "max": [0.1016, 0.1016, 1.016]}, "top": {"min": [0.0, 0.0, 1.016], "max": [0.1016, 0.1016, 1.016]}},
+   "checks": [
+    {"name": "Base carries the weight (ρ g A h)", "quantity": "reaction.z", "kind": "force", "reference": 808.5087607897484, "unit": "lbf", "support": "base"},
+    {"name": "Axial stress at mid-height (ρ g h/2)", "quantity": "vonMises", "kind": "pressure", "reference": 39162.221425196294, "unit": "psi", "face": "side", "box": {"min": [0.1016, 0.0, 0.4826], "max": [0.1016, 0.1016, 0.5334]}},
+    {"name": "Axial stress inside at quarter height (ρ g 3h/4)", "quantity": "stress.zz", "kind": "pressure", "reference": -58743.33213779444, "unit": "psi", "box": {"min": [0.0, 0.0, 0.2413], "max": [0.1016, 0.1016, 0.2667]}, "inside": true},
+    {"name": "Top shortens by ρ g h²/(2E)", "quantity": "displacement.z", "kind": "length", "reference": -1.9894397599999998e-07, "unit": "in", "face": "top"}
+   ]
+  },
+  "V-11": {
+   "title": "Two bonded blocks against one block (cantilever)",
+   "faceSlack": 0.000254,
+   "faces": {"bottom": {"min": [0.07619999999999999, 0.0, 0.0], "max": [0.254, 0.0, 0.0254]}, "free-end": {"min": [0.254, 0.0, 0.0], "max": [0.254, 0.0254, 0.0254]}, "top": {"min": [0.07619999999999999, 0.0254, 0.0], "max": [0.2286, 0.0254, 0.0254]}},
+   "checks": [
+    {"name": "Tip deflection (mean over the free end)", "quantity": "displacement.y", "kind": "length", "reference": -0.00163354512, "unit": "in", "face": "free-end"},
+    {"name": "Bending stress on top at mid-length, 2 in past the bond", "quantity": "vonMises", "kind": "pressure", "reference": 93079223.45777288, "unit": "psi", "face": "top", "box": {"min": [0.12065, 0.0254, 0.0], "max": [0.13335, 0.0254, 0.0254]}},
+    {"name": "Bending stress underneath at mid-length, 2 in past the bond", "quantity": "vonMises", "kind": "pressure", "reference": 93079223.45777288, "unit": "psi", "face": "bottom", "box": {"min": [0.12065, 0.0, 0.0], "max": [0.13335, 0.0, 0.0254]}},
+    {"name": "Clamp carries the end load through the bond", "quantity": "reaction.y", "kind": "force", "reference": 2224.11080763025, "unit": "lbf", "support": "fixed-1"}
+   ]
+  },
+  "V-12": {
+   "title": "Bi-material bar in tension",
+   "faceSlack": 1e-05,
+   "faces": {"end": {"min": [0.16, 0.0, 0.0], "max": [0.16, 0.01, 0.01]}, "side-y-1": {"min": [0.0, 0.01, 0.0], "max": [0.1, 0.01, 0.01]}, "side-y-2": {"min": [0.1, 0.01, 0.0], "max": [0.16, 0.01, 0.01]}, "side-z-2": {"min": [0.1, 0.0, 0.01], "max": [0.16, 0.01, 0.01]}},
+   "checks": [
+    {"name": "Normal stress σxx along body 1 (F / A)", "quantity": "stress.xx", "kind": "pressure", "reference": 50000000.0, "unit": "MPa", "face": "side-y-1"},
+    {"name": "Normal stress σxx along body 2 (F / A)", "quantity": "stress.xx", "kind": "pressure", "reference": 50000000.0, "unit": "MPa", "face": "side-y-2"},
+    {"name": "von Mises stress along body 2, top", "quantity": "vonMises", "kind": "pressure", "reference": 50000021.46675471, "unit": "ksi", "face": "side-z-2"},
+    {"name": "Axial strain in body 1 (σ / E1)", "quantity": "strain.xx", "kind": "strain", "reference": 0.00025, "unit": "µε", "face": "side-y-1"},
+    {"name": "Axial strain in body 2 (σ / E2)", "quantity": "strain.xx", "kind": "strain", "reference": 0.0007142857, "unit": "µε", "face": "side-y-2"},
+    {"name": "End moved by σ (L1 / E1 + L2 / E2)", "quantity": "displacement.x", "kind": "length", "reference": 6.78571e-05, "unit": "mm", "face": "end"},
+    {"name": "Body 1 side contracts (−ν1 σ / E1 · 10 mm)", "quantity": "displacement.y", "kind": "length", "reference": -7.5e-07, "unit": "mm", "face": "side-y-1"},
+    {"name": "Body 2 side contracts alike (−ν2 σ / E2 · 10 mm)", "quantity": "displacement.y", "kind": "length", "reference": -7.5e-07, "unit": "mm", "face": "side-y-2"},
+    {"name": "Start holds the end load", "quantity": "reaction.x", "kind": "force", "reference": -5000.0, "unit": "kN", "support": "start"}
+   ]
+  },
+  "V-13": {
+   "title": "Plane wall conduction",
+   "faceSlack": 1e-05,
+   "faces": {"cold": {"min": [0.04, 0.0, 0.0], "max": [0.04, 0.06, 0.06]}, "hot": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.06, 0.06]}, "side": {"min": [0.0, 0.0, 0.0], "max": [0.04, 0.0, 0.06]}},
+   "checks": [
+    {"name": "Hot face at 300 °F", "quantity": "temperature", "kind": "temperature", "reference": 422.038889, "unit": "°C", "face": "hot"},
+    {"name": "Cold face at 20 °C", "quantity": "temperature", "kind": "temperature", "reference": 293.15, "unit": "°C", "face": "cold"},
+    {"name": "A quarter of the way through, Th − (Th − Tc) / 4", "quantity": "temperature", "kind": "temperature", "reference": 389.816667, "unit": "°C", "face": "side", "box": {"min": [0.01, 0.0, 0.0], "max": [0.01, 0.0, 0.06]}},
+    {"name": "Halfway through, the mean of Th and Tc", "quantity": "temperature", "kind": "temperature", "reference": 357.59444399999995, "unit": "°C", "face": "side", "box": {"min": [0.02, 0.0, 0.0], "max": [0.02, 0.0, 0.06]}},
+    {"name": "Three quarters of the way through, Tc + (Th − Tc) / 4", "quantity": "temperature", "kind": "temperature", "reference": 325.37222222222226, "unit": "°F", "face": "side", "box": {"min": [0.03, 0.0, 0.0], "max": [0.03, 0.0, 0.06]}},
+    {"name": "Heat flux along x, k (Th − Tc) / L", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 144997.10427155875, "unit": "BTU/(h·ft²)", "face": "side"},
+    {"name": "Heat flux magnitude at the cold face", "quantity": "heatFlux", "kind": "heatFlux", "reference": 144997.10400000002, "unit": "kW/m²", "face": "cold"},
+    {"name": "Heat in through the hot face, q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": 521.989575, "unit": "W", "load": "hot"},
+    {"name": "Heat out through the cold face, − q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": -521.9895753176128, "unit": "BTU/h", "load": "cold"}
+   ]
+  },
+  "V-14": {
+   "title": "Cylinder wall conduction",
+   "faceSlack": 1e-05,
+   "faces": {"cut-y": {"min": [0.04, 0.0, 0.0], "max": [0.06, 0.0, 0.02]}},
+   "checks": [
+    {"name": "A quarter of the way through, r = 45 mm", "quantity": "temperature", "kind": "temperature", "reference": 349.910903, "unit": "K", "face": "cut-y", "box": {"min": [0.0449, 0.0, 0.0], "max": [0.0451, 0.0, 0.0]}},
+    {"name": "Halfway through, r = 50 mm", "quantity": "temperature", "kind": "temperature", "reference": 329.122823, "unit": "°C", "face": "cut-y", "box": {"min": [0.0499, 0.0, 0.0], "max": [0.050100000000000006, 0.0, 0.0]}},
+    {"name": "Three quarters of the way through, r = 55 mm", "quantity": "temperature", "kind": "temperature", "reference": 310.3177166666667, "unit": "°F", "face": "cut-y", "box": {"min": [0.0549, 0.0, 0.0], "max": [0.0551, 0.0, 0.0]}},
+    {"name": "Radial heat flux halfway through, Q / ((π/2) r L)", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 177570.30419831903, "unit": "BTU/(h·ft²)", "face": "cut-y", "box": {"min": [0.0499, 0.0, 0.0], "max": [0.050100000000000006, 0.0, 0.0]}},
+    {"name": "Heat in through the bore, (π/2) k L ΔT / ln(b/a)", "quantity": "heatFlow", "kind": "heatFlow", "reference": 278.92678, "unit": "W", "load": "bore"},
+    {"name": "Heat out through the outside", "quantity": "heatFlow", "kind": "heatFlow", "reference": -278.92678040082797, "unit": "BTU/h", "load": "outside"}
+   ]
+  },
+  "V-15": {
+   "title": "Wall with convection on both sides",
+   "faceSlack": 1e-05,
+   "faces": {"cold": {"min": [0.04, 0.0, 0.0], "max": [0.04, 0.06, 0.06]}, "hot": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.06, 0.06]}, "side": {"min": [0.0, 0.0, 0.0], "max": [0.04, 0.0, 0.06]}},
+   "checks": [
+    {"name": "Hot surface, T∞1 − q/h1", "quantity": "temperature", "kind": "temperature", "reference": 454.90930299999997, "unit": "°C", "face": "hot"},
+    {"name": "Cold surface, T∞2 + q/h2", "quantity": "temperature", "kind": "temperature", "reference": 333.3046561111111, "unit": "°F", "face": "cold"},
+    {"name": "Halfway through, the mean of the surface temperatures", "quantity": "temperature", "kind": "temperature", "reference": 394.10697999999996, "unit": "°C", "face": "side", "box": {"min": [0.02, 0.0, 0.0], "max": [0.02, 0.0, 0.06]}},
+    {"name": "Heat flux along x, ΔT / (1/h1 + L/k + 1/h2)", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 4560.174, "unit": "kW/m²", "face": "side"},
+    {"name": "Heat in from the hot gas, q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": 16.416627, "unit": "W", "load": "hot"},
+    {"name": "Heat out to the room air, − q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": -16.416627450675236, "unit": "BTU/h", "load": "cold"}
+   ]
+  },
+  "V-16": {
+   "title": "Heated plate radiating to ambient",
+   "faceSlack": 1e-05,
+   "faces": {"back": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.08, 0.08]}, "front": {"min": [0.01, 0.0, 0.0], "max": [0.01, 0.08, 0.08]}},
+   "checks": [
+    {"name": "Radiating front face, from εσ(T⁴ − T∞⁴) = q", "quantity": "temperature", "kind": "temperature", "reference": 570.152971, "unit": "°C", "face": "front"},
+    {"name": "Heated back face, front + qL/k", "quantity": "temperature", "kind": "temperature", "reference": 601.6988783333334, "unit": "°F", "face": "back"},
+    {"name": "Heat flux at the radiating face, q", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 4731.886117594573, "unit": "BTU/(h·ft²)", "face": "front"},
+    {"name": "Heat in from the heater, q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": 30.284071, "unit": "W", "load": "heater"},
+    {"name": "Heat radiated to the room, − q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": -30.28407115248413, "unit": "BTU/h", "load": "room"}
+   ]
+  },
+  "V-17": {
+   "title": "Slab with internal heat generation",
+   "faceSlack": 1e-05,
+   "faces": {"left": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.06, 0.06]}, "side": {"min": [0.0, 0.0, 0.0], "max": [0.04, 0.0, 0.06]}},
+   "checks": [
+    {"name": "Centre, T0 + q‴L²/2k (L the half-thickness)", "quantity": "temperature", "kind": "temperature", "reference": 456.483333, "unit": "°C", "face": "side", "box": {"min": [0.02, 0.0, 0.0], "max": [0.02, 0.0, 0.06]}},
+    {"name": "A quarter of the way through", "quantity": "temperature", "kind": "temperature", "reference": 423.15, "unit": "°C", "face": "side", "box": {"min": [0.01, 0.0, 0.0], "max": [0.01, 0.0, 0.06]}},
+    {"name": "Three quarters of the way through", "quantity": "temperature", "kind": "temperature", "reference": 423.15, "unit": "°F", "face": "side", "box": {"min": [0.03, 0.0, 0.0], "max": [0.03, 0.0, 0.06]}},
+    {"name": "Faces held at 50 °C", "quantity": "temperature", "kind": "temperature", "reference": 323.15000000000003, "unit": "°F", "face": "left"},
+    {"name": "Heat flux at the left face, − q‴ L", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": -200000.0, "unit": "kW/m²", "face": "left"},
+    {"name": "Heat flux a quarter of the way through, − q‴ L / 2", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": -100000.0, "unit": "kW/m²", "face": "side", "box": {"min": [0.01, 0.0, 0.0], "max": [0.01, 0.0, 0.06]}},
+    {"name": "Heat out through the cooled faces, − q‴ V", "quantity": "heatFlow", "kind": "heatFlow", "reference": -1440.0, "unit": "kW", "load": "faces"}
+   ]
+  },
+  "V-18": {
+   "title": "Thick cylinder thermal stress",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [0.0, 0.0, 0.0], "max": [0.04, 0.04, 0.02]}, "cut-y": {"min": [0.04, 0.0, 0.0], "max": [0.06, 0.0, 0.02]}, "outside": {"min": [0.0, 0.0, 0.0], "max": [0.06, 0.06, 0.02]}},
+   "checks": [
+    {"name": "Hoop stress at the bore, σθ(a)", "quantity": "stress.yy", "kind": "pressure", "reference": -233217600.0, "unit": "MPa", "face": "cut-y", "box": {"min": [0.0399, 0.0, 0.0], "max": [0.040100000000000004, 0.0, 0.02]}},
+    {"name": "Hoop stress at the outside, σθ(b)", "quantity": "stress.yy", "kind": "pressure", "reference": 178211000.0, "unit": "MPa", "face": "cut-y", "box": {"min": [0.0599, 0.0, 0.0], "max": [0.0601, 0.0, 0.02]}},
+    {"name": "Axial stress at the bore, σz(a)", "quantity": "stress.zz", "kind": "pressure", "reference": -381965300.0, "unit": "MPa", "face": "bore"},
+    {"name": "Axial stress at the outside, σz(b)", "quantity": "stress.zz", "kind": "pressure", "reference": 29463300.0, "unit": "MPa", "face": "outside"},
+    {"name": "von Mises stress at the bore", "quantity": "vonMises", "kind": "pressure", "reference": 333477000.0, "unit": "MPa", "face": "bore"},
+    {"name": "von Mises stress at the outside", "quantity": "vonMises", "kind": "pressure", "reference": 165458600.0, "unit": "MPa", "face": "outside"},
+    {"name": "Radial displacement of the bore", "quantity": "displacement.radial", "kind": "length", "reference": 3.8674e-05, "unit": "mm", "face": "bore"},
+    {"name": "Radial displacement of the outside", "quantity": "displacement.radial", "kind": "length", "reference": 5.8012e-05, "unit": "mm", "face": "outside"},
+    {"name": "Axial force on the end z = 0, Eα 2π Ib / 4", "quantity": "reaction.z", "kind": "force", "reference": 233652.34, "unit": "N", "support": "end-0"},
+    {"name": "Heat in through the bore, (π/2) k L ΔT / ln(b/a)", "quantity": "heatFlow", "kind": "heatFlow", "reference": 418.39017, "unit": "W", "load": "bore"}
+   ]
+  },
+  "V-19": {
+   "title": "Wall with temperature-dependent properties",
+   "faceSlack": 1e-05,
+   "faces": {"cold": {"min": [0.04, 0.0, 0.0], "max": [0.04, 0.02, 0.02]}, "hot": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.02, 0.02]}, "y0": {"min": [0.0, 0.0, 0.0], "max": [0.04, 0.0, 0.02]}},
+   "checks": [
+    {"name": "Heat flux, k at the mean temperature times ΔT / L", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 421800.0, "unit": "kW/m²", "face": "y0"},
+    {"name": "Heat in through the hot face, q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": 168.72, "unit": "W", "load": "hot"},
+    {"name": "Heat out through the cold face, − q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": -168.72, "unit": "W", "load": "cold"},
+    {"name": "A quarter of the way through", "quantity": "temperature", "kind": "temperature", "reference": 564.899058, "unit": "°C", "face": "y0", "box": {"min": [0.01, 0.0, 0.0], "max": [0.01, 0.0, 0.02]}},
+    {"name": "Halfway through, 16 K below the mean of the faces", "quantity": "temperature", "kind": "temperature", "reference": 467.00613699999997, "unit": "°C", "face": "y0", "box": {"min": [0.02, 0.0, 0.0], "max": [0.02, 0.0, 0.02]}},
+    {"name": "Three quarters of the way through", "quantity": "temperature", "kind": "temperature", "reference": 376.967448, "unit": "°C", "face": "y0", "box": {"min": [0.03, 0.0, 0.0], "max": [0.03, 0.0, 0.02]}},
+    {"name": "Sideways stress at the hot face, − E ε / (1 − ν) at 400 °C", "quantity": "stress.yy", "kind": "pressure", "reference": -1182188406.0, "unit": "MPa", "face": "hot"},
+    {"name": "Sideways stress halfway through", "quantity": "stress.zz", "kind": "pressure", "reference": -481183044.0, "unit": "MPa", "face": "y0", "box": {"min": [0.02, 0.0, 0.0], "max": [0.02, 0.0, 0.02]}},
+    {"name": "Sideways stress three quarters of the way through", "quantity": "stress.zz", "kind": "pressure", "reference": -177410879.0, "unit": "MPa", "face": "y0", "box": {"min": [0.03, 0.0, 0.0], "max": [0.03, 0.0, 0.02]}},
+    {"name": "Sideways stress at the cold face, below the stress-free temperature", "quantity": "stress.yy", "kind": "pressure", "reference": 98450704.0, "unit": "MPa", "face": "cold"},
+    {"name": "von Mises stress at the hot face, |σ| with σxx = 0", "quantity": "vonMises", "kind": "pressure", "reference": 1182188406.0, "unit": "MPa", "face": "hot"},
+    {"name": "Growth of the hot face, − ∫ ε (1 + ν) / (1 − ν) dx", "quantity": "displacement.x", "kind": "length", "reference": -0.000145252771, "unit": "mm", "face": "hot"},
+    {"name": "Force on the wall y = 0, − H ∫ σ dx", "quantity": "reaction.y", "kind": "force", "reference": 401990.71, "unit": "N", "support": "wall-y0"}
+   ]
+  },
+  "V-20": {
+   "title": "Cantilever beam frequencies",
+   "faceSlack": 1e-05,
+   "faces": {"side": {"min": [0.0, 0.016, 0.0], "max": [0.8, 0.016, 0.008]}, "top": {"min": [0.0, 0.0, 0.008], "max": [0.8, 0.016, 0.008]}},
+   "checks": [
+    {"name": "First bending mode in z, βL = 1.8751", "quantity": "frequency", "kind": "frequency", "reference": 10.192259, "unit": "Hz", "mode": 1},
+    {"name": "First bending mode in y, βL = 1.8751", "quantity": "frequency", "kind": "frequency", "reference": 20.384518, "unit": "Hz", "mode": 2},
+    {"name": "Second bending mode in z, βL = 4.6941", "quantity": "frequency", "kind": "frequency", "reference": 63.873796, "unit": "cpm", "mode": 3},
+    {"name": "Second bending mode in y, βL = 4.6941", "quantity": "frequency", "kind": "frequency", "reference": 127.747591, "unit": "Hz", "mode": 4},
+    {"name": "Third bending mode in z, βL = 7.8548", "quantity": "frequency", "kind": "frequency", "reference": 178.848477, "unit": "Hz", "mode": 5},
+    {"name": "First bending mode in z, shape at mid-span", "quantity": "modeShape.z", "kind": "ratio", "reference": 0.3395231, "unit": "1", "face": "top", "box": {"min": [0.396, 0.0, 0.008], "max": [0.404, 0.016, 0.008]}, "mode": 1},
+    {"name": "First bending mode in y, shape at mid-span", "quantity": "modeShape.y", "kind": "ratio", "reference": 0.3395231, "unit": "1", "face": "side", "box": {"min": [0.396, 0.016, 0.0], "max": [0.404, 0.016, 0.008]}, "mode": 2},
+    {"name": "Second bending mode in z, shape at mid-span", "quantity": "modeShape.z", "kind": "ratio", "reference": -0.7136658, "unit": "1", "face": "top", "box": {"min": [0.396, 0.0, 0.008], "max": [0.404, 0.016, 0.008]}, "mode": 3}
+   ]
+  },
+  "V-21": {
+   "title": "Fixed-fixed beam frequencies",
+   "faceSlack": 1e-05,
+   "faces": {},
+   "checks": [
+    {"name": "First bending mode in z, βL = 4.7300", "quantity": "frequency", "kind": "frequency", "reference": 64.855895, "unit": "cpm", "mode": 1},
+    {"name": "First bending mode in y, βL = 4.7300", "quantity": "frequency", "kind": "frequency", "reference": 129.711789, "unit": "Hz", "mode": 2},
+    {"name": "Second bending mode in z, βL = 7.8532", "quantity": "frequency", "kind": "frequency", "reference": 178.777771, "unit": "Hz", "mode": 3}
+   ]
+  },
+  "V-22": {
+   "title": "Unrestrained body",
+   "faceSlack": 1e-05,
+   "faces": {},
+   "checks": [
+    {"name": "Rigid-body mode 1 near zero", "quantity": "frequency", "kind": "frequency", "reference": 0.0, "unit": "Hz", "mode": 1, "relativeTo": 7},
+    {"name": "Rigid-body mode 2 near zero", "quantity": "frequency", "kind": "frequency", "reference": 0.0, "unit": "Hz", "mode": 2, "relativeTo": 7},
+    {"name": "Rigid-body mode 3 near zero", "quantity": "frequency", "kind": "frequency", "reference": 0.0, "unit": "Hz", "mode": 3, "relativeTo": 7},
+    {"name": "Rigid-body mode 4 near zero", "quantity": "frequency", "kind": "frequency", "reference": 0.0, "unit": "Hz", "mode": 4, "relativeTo": 7},
+    {"name": "Rigid-body mode 5 near zero", "quantity": "frequency", "kind": "frequency", "reference": 0.0, "unit": "Hz", "mode": 5, "relativeTo": 7},
+    {"name": "Rigid-body mode 6 near zero", "quantity": "frequency", "kind": "frequency", "reference": 0.0, "unit": "Hz", "mode": 6, "relativeTo": 7},
+    {"name": "First elastic mode, free-free bending in z, βL = 4.7300", "quantity": "frequency", "kind": "frequency", "reference": 64.855895, "unit": "Hz", "mode": 7},
+    {"name": "Second elastic mode, free-free bending in y, βL = 4.7300", "quantity": "frequency", "kind": "frequency", "reference": 129.71179, "unit": "kHz", "mode": 8}
+   ]
+  },
+  "V-23": {
+   "title": "NAFEMS LE10, thick plate under pressure",
+   "faceSlack": 1e-05,
+   "faces": {"top": {"min": [0.0, 0.0, 0.3], "max": [3.25, 2.75, 0.3]}},
+   "checks": [
+    {"name": "Hoop stress σyy at point D (NAFEMS target -5.38 MPa)", "quantity": "stress.yy", "kind": "pressure", "reference": -5380000.0, "unit": "MPa", "face": "top", "box": {"min": [1.999, 0.0, 0.3], "max": [2.001, 0.001, 0.3]}},
+    {"name": "Mid-plane line carries the whole pressure load, z (p × area = 5.4487 MN)", "quantity": "reaction.z", "kind": "force", "reference": 5448700.0, "unit": "MN", "support": "mid-line"}
+   ]
+  },
+  "V-24": {
+   "title": "Bar stretched by a prescribed displacement",
+   "faceSlack": 0.000254,
+   "faces": {"end": {"min": [0.1016, 0.0, 0.0], "max": [0.1016, 0.0127, 0.0127]}, "side-y": {"min": [0.0, 0.0127, 0.0], "max": [0.1016, 0.0127, 0.0127]}, "side-z": {"min": [0.0, 0.0, 0.0127], "max": [0.1016, 0.0127, 0.0127]}},
+   "checks": [
+    {"name": "von Mises stress at the end (E ε)", "quantity": "vonMises", "kind": "pressure", "reference": 99973980.75094123, "unit": "ksi", "face": "end"},
+    {"name": "von Mises stress along the side", "quantity": "vonMises", "kind": "pressure", "reference": 99973980.75094123, "unit": "ksi", "face": "side-y"},
+    {"name": "End moved by the prescribed 0.0508 mm", "quantity": "displacement.x", "kind": "length", "reference": 5.08e-05, "unit": "in", "face": "end"},
+    {"name": "Side contracts in y (−ν ε y)", "quantity": "displacement.y", "kind": "length", "reference": -1.8414999999999999e-06, "unit": "in", "face": "side-y"},
+    {"name": "Side contracts in z (−ν ε z)", "quantity": "displacement.z", "kind": "length", "reference": -1.8414999999999999e-06, "unit": "in", "face": "side-z"},
+    {"name": "Force needed at the end (σ A)", "quantity": "reaction.x", "kind": "force", "reference": 16124.80335531931, "unit": "kip", "support": "end"},
+    {"name": "Force at the start", "quantity": "reaction.x", "kind": "force", "reference": -16124.80335531931, "unit": "kip", "support": "start"},
+    {"name": "Normal stress σxx along the side (E ε)", "quantity": "stress.xx", "kind": "pressure", "reference": 99973980.75094123, "unit": "ksi", "face": "side-y"},
+    {"name": "Largest principal stress along the side is σxx", "quantity": "principal.1", "kind": "pressure", "reference": 99973980.75094123, "unit": "ksi", "face": "side-y"},
+    {"name": "Axial strain along the side (δ / L)", "quantity": "strain.xx", "kind": "strain", "reference": 0.0005, "unit": "µε", "face": "side-y"},
+    {"name": "Lateral strain along the side (−ν ε)", "quantity": "strain.yy", "kind": "strain", "reference": -0.000145, "unit": "in/in", "face": "side-y"},
+    {"name": "Safety factor against yield along the side (Sy / σvm)", "quantity": "safetyFactor", "kind": "ratio", "reference": 2.4828, "unit": "1", "face": "side-y"}
+   ]
+  },
+  "V-25": {
+   "title": "Tube in an elastic sleeve (curved elastic support)",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [-0.02, 0.02, 0.0], "max": [0.034641, 0.04, 0.1]}, "outside": {"min": [-0.03, 0.03, 0.0], "max": [0.0519615, 0.06, 0.1]}},
+   "checks": [
+    {"name": "von Mises stress at the bore", "quantity": "vonMises", "kind": "pressure", "reference": 26057400.0, "unit": "MPa", "face": "bore"},
+    {"name": "von Mises stress at the outside", "quantity": "vonMises", "kind": "pressure", "reference": 12349900.0, "unit": "MPa", "face": "outside"},
+    {"name": "Radial displacement of the bore", "quantity": "displacement.radial", "kind": "length", "reference": 4.515240000000001e-06, "unit": "mm", "face": "bore"},
+    {"name": "Radial displacement of the outside", "quantity": "displacement.radial", "kind": "length", "reference": 3.56877e-06, "unit": "mm", "face": "outside"},
+    {"name": "Foundation's push on the outside, x", "quantity": "reaction.x", "kind": "force", "reference": -3918.7799999999997, "unit": "kN", "support": "sleeve"},
+    {"name": "Foundation's push on the outside, y", "quantity": "reaction.y", "kind": "force", "reference": -14625.1, "unit": "kN", "support": "sleeve"},
+    {"name": "Hoop force on the 30° plane, y", "quantity": "reaction.y", "kind": "force", "reference": -25369.1, "unit": "kN", "support": "cut-30"},
+    {"name": "Hoop force on the 120° plane, x", "quantity": "reaction.x", "kind": "force", "reference": -25369.1, "unit": "kN", "support": "cut-120"}
+   ]
+  },
+  "V-26": {
+   "title": "Bar in tension with first-order elements",
+   "faceSlack": 1e-05,
+   "faces": {"end": {"min": [0.2, 0.0, 0.0], "max": [0.2, 0.01, 0.01]}, "side-y": {"min": [0.0, 0.01, 0.0], "max": [0.2, 0.01, 0.01]}, "side-z": {"min": [0.0, 0.0, 0.01], "max": [0.2, 0.01, 0.01]}},
+   "checks": [
+    {"name": "Uniform axial stress F / A (von Mises)", "quantity": "vonMises", "kind": "pressure", "reference": 44482200.0, "unit": "MPa", "face": "side-y"},
+    {"name": "End moves by F L / (E A)", "quantity": "displacement.x", "kind": "length", "reference": 0.000129032, "unit": "in", "face": "end"},
+    {"name": "Side contracts in y (−ν ε y)", "quantity": "displacement.y", "kind": "length", "reference": -2.1290300000000003e-06, "unit": "mm", "face": "side-y"},
+    {"name": "Side contracts in z (−ν ε z)", "quantity": "displacement.z", "kind": "length", "reference": -2.1290300000000003e-06, "unit": "mm", "face": "side-z"},
+    {"name": "The start holds the pull", "quantity": "reaction.x", "kind": "force", "reference": -4448.2216152605, "unit": "lbf", "support": "start"}
+   ]
+  },
+  "V-27": {
+   "title": "Two-layer tube wall conduction",
+   "faceSlack": 1e-05,
+   "faces": {"cut-y-1": {"min": [0.04, 0.0, 0.0], "max": [0.05, 0.0, 0.02]}, "cut-y-2": {"min": [0.05, 0.0, 0.0], "max": [0.06, 0.0, 0.02]}},
+   "checks": [
+    {"name": "Inner layer halfway through, r = 45 mm", "quantity": "temperature", "kind": "temperature", "reference": 451.88650699999994, "unit": "°C", "face": "cut-y-1", "box": {"min": [0.0449, 0.0, 0.0], "max": [0.0451, 0.0, 0.0]}},
+    {"name": "Bond, inner layer's side, r = 50 mm", "quantity": "temperature", "kind": "temperature", "reference": 432.865664, "unit": "K", "face": "cut-y-1", "box": {"min": [0.0499, 0.0, 0.0], "max": [0.050100000000000006, 0.0, 0.0]}},
+    {"name": "Bond, outer layer's side, r = 50 mm", "quantity": "temperature", "kind": "temperature", "reference": 432.8656638888889, "unit": "°F", "face": "cut-y-2", "box": {"min": [0.0499, 0.0, 0.0], "max": [0.050100000000000006, 0.0, 0.0]}},
+    {"name": "Outer layer, r = 54 mm", "quantity": "temperature", "kind": "temperature", "reference": 386.55280899999997, "unit": "°C", "face": "cut-y-2", "box": {"min": [0.053899999999999997, 0.0, 0.0], "max": [0.0541, 0.0, 0.0]}},
+    {"name": "Radial heat flux in the inner layer, r = 45 mm, Q / ((π/2) r L)", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 200590.04, "unit": "W/m²", "face": "cut-y-1", "box": {"min": [0.0449, 0.0, 0.0], "max": [0.0451, 0.0, 0.0]}},
+    {"name": "Radial heat flux in the outer layer, r = 54 mm", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 167158.36, "unit": "W/m²", "face": "cut-y-2", "box": {"min": [0.053899999999999997, 0.0, 0.0], "max": [0.0541, 0.0, 0.0]}},
+    {"name": "Heat in through the bore, (π/2) L ΔT / (ln(r1/a)/k1 + ln(b/r1)/k2)", "quantity": "heatFlow", "kind": "heatFlow", "reference": 283.57749, "unit": "W", "load": "bore"},
+    {"name": "Heat out through the outside, all of it across the bond", "quantity": "heatFlow", "kind": "heatFlow", "reference": -283.57748418344113, "unit": "BTU/h", "load": "outside"}
+   ]
+  },
+  "V-28": {
+   "title": "Tilted bar pulled along a local axis",
+   "faceSlack": 1e-05,
+   "faces": {"end": {"min": [0.1682051, 0.0864046, 0.0422618], "max": [0.1732051, 0.0984796, 0.0549849]}, "side-y": {"min": [-0.005, 0.0036227, 0.00366], "max": [0.1682051, 0.0984796, 0.0549849]}, "side-z": {"min": [-0.005, -0.0042262, 0.009063100000000001], "max": [0.1732051, 0.0942535, 0.0549849]}},
+   "checks": [
+    {"name": "Uniform axial stress F / A (von Mises)", "quantity": "vonMises", "kind": "pressure", "reference": 44482200.0, "unit": "MPa", "face": "side-y"},
+    {"name": "Largest principal stress is the axial stress", "quantity": "principal.1", "kind": "pressure", "reference": 44482200.0, "unit": "MPa", "face": "side-z"},
+    {"name": "Global σxx = σ e1x²", "quantity": "stress.xx", "kind": "pressure", "reference": 33361700.0, "unit": "MPa", "face": "side-y"},
+    {"name": "Global σyy = σ e1y²", "quantity": "stress.yy", "kind": "pressure", "reference": 9134350.0, "unit": "MPa", "face": "side-y"},
+    {"name": "Global σzz = σ e1z²", "quantity": "stress.zz", "kind": "pressure", "reference": 1986200.0, "unit": "MPa", "face": "side-y"},
+    {"name": "Global σxy = σ e1x e1y", "quantity": "stress.xy", "kind": "pressure", "reference": 17456700.0, "unit": "MPa", "face": "side-z"},
+    {"name": "Global σyz = σ e1y e1z", "quantity": "stress.yz", "kind": "pressure", "reference": 4259420.0, "unit": "MPa", "face": "side-z"},
+    {"name": "Global σzx = σ e1z e1x", "quantity": "stress.zx", "kind": "pressure", "reference": 8140200.0, "unit": "MPa", "face": "side-z"},
+    {"name": "End corner moves along the bar, global x", "quantity": "displacement.x", "kind": "length", "reference": 0.000111745, "unit": "mm", "face": "end", "box": {"min": [0.173155, 0.09058, 0.042210000000000004], "max": [0.173255, 0.09068000000000001, 0.04231]}},
+    {"name": "End corner moves along the bar, global y", "quantity": "displacement.y", "kind": "length", "reference": 5.84718e-05, "unit": "mm", "face": "end", "box": {"min": [0.173155, 0.09058, 0.042210000000000004], "max": [0.173255, 0.09068000000000001, 0.04231]}},
+    {"name": "End corner moves along the bar, global z", "quantity": "displacement.z", "kind": "length", "reference": 2.7265600000000002e-05, "unit": "mm", "face": "end", "box": {"min": [0.173155, 0.09058, 0.042210000000000004], "max": [0.173255, 0.09068000000000001, 0.04231]}},
+    {"name": "Start reaction, global x (−F e1x)", "quantity": "reaction.x", "kind": "force", "reference": -3852.2711243559743, "unit": "lbf", "support": "start"},
+    {"name": "Start reaction, global y (−F e1y)", "quantity": "reaction.y", "kind": "force", "reference": -2015.7294178417565, "unit": "lbf", "support": "start"},
+    {"name": "Start reaction, global z (−F e1z)", "quantity": "reaction.z", "kind": "force", "reference": -939.949261299081, "unit": "lbf", "support": "start"}
+   ]
+  },
+  "V-29": {
+   "title": "Tilted bar stretched and weighed along a local axis",
+   "faceSlack": 1e-05,
+   "faces": {"end": {"min": [0.1682051, 0.0864046, 0.0422618], "max": [0.1732051, 0.0984796, 0.0549849]}},
+   "checks": [
+    {"name": "Start reaction, global x (−σ(0) A e1x)", "quantity": "reaction.x", "kind": "force", "reference": -9326.94, "unit": "N", "support": "start"},
+    {"name": "Start reaction, global y (−σ(0) A e1y)", "quantity": "reaction.y", "kind": "force", "reference": -4880.39, "unit": "N", "support": "start"},
+    {"name": "Start reaction, global z (−σ(0) A e1z)", "quantity": "reaction.z", "kind": "force", "reference": -2275.76, "unit": "N", "support": "start"},
+    {"name": "End reaction, global x (σ(L) A e1x)", "quantity": "reaction.x", "kind": "force", "reference": 7993.57, "unit": "N", "support": "end"},
+    {"name": "End reaction, global y (σ(L) A e1y)", "quantity": "reaction.y", "kind": "force", "reference": 4182.69, "unit": "N", "support": "end"},
+    {"name": "End reaction, global z (σ(L) A e1z)", "quantity": "reaction.z", "kind": "force", "reference": 1950.42, "unit": "N", "support": "end"},
+    {"name": "End corner moved 0.1 mm along the bar, global x", "quantity": "displacement.x", "kind": "length", "reference": 8.66025e-05, "unit": "mm", "face": "end", "box": {"min": [0.173155, 0.09058, 0.042210000000000004], "max": [0.173255, 0.09068000000000001, 0.04231]}},
+    {"name": "End corner moved 0.1 mm along the bar, global y", "quantity": "displacement.y", "kind": "length", "reference": 4.5315399999999996e-05, "unit": "mm", "face": "end", "box": {"min": [0.173155, 0.09058, 0.042210000000000004], "max": [0.173255, 0.09068000000000001, 0.04231]}},
+    {"name": "End corner moved 0.1 mm along the bar, global z", "quantity": "displacement.z", "kind": "length", "reference": 2.11309e-05, "unit": "mm", "face": "end", "box": {"min": [0.173155, 0.09058, 0.042210000000000004], "max": [0.173255, 0.09068000000000001, 0.04231]}}
+   ]
+  },
+  "V-30": {
+   "title": "Tilted thick cylinder, results in cylindrical components",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [0.06, -0.11303780000000001, 0.0030953], "max": [0.14, 0.0862523, 0.3087971]}, "outside": {"min": [0.04, -0.13116390000000003, -0.0053571], "max": [0.16, 0.1043785, 0.31724939999999996]}},
+   "checks": [
+    {"name": "Hoop stress σθθ at the bore", "quantity": "stress.yy", "kind": "pressure", "reference": 26000000.0, "unit": "MPa", "face": "bore", "box": {"min": [0.06, -0.085089, 0.18391900000000003], "max": [0.14, -0.005089000000000001, 0.263919]}, "components": {"kind": "cylindrical", "axes": [[0.866025284999442, 0.4531541491280703, 0.21130906953950182], [-0.5000002057415331, 0.7848857861219116, 0.36599740026701455], [-2.4465911682702846e-07, -0.42261758112009895, 0.9063081044149042]], "origin": [0.1, 0.05, 0.02]}},
+    {"name": "Hoop stress σθθ at the outside", "quantity": "stress.yy", "kind": "pressure", "reference": 16000000.0, "unit": "MPa", "face": "outside", "box": {"min": [0.06, -0.085089, 0.18391900000000003], "max": [0.14, -0.005089000000000001, 0.263919]}, "components": {"kind": "cylindrical", "axes": [[0.866025284999442, 0.4531541491280703, 0.21130906953950182], [-0.5000002057415331, 0.7848857861219116, 0.36599740026701455], [-2.4465911682702846e-07, -0.42261758112009895, 0.9063081044149042]], "origin": [0.1, 0.05, 0.02]}},
+    {"name": "Radial displacement ur of the bore", "quantity": "displacement.x", "kind": "length", "reference": 5.7999999999999995e-06, "unit": "mm", "face": "bore", "box": {"min": [0.06, -0.085089, 0.18391900000000003], "max": [0.14, -0.005089000000000001, 0.263919]}, "components": {"kind": "cylindrical", "axes": [[0.866025284999442, 0.4531541491280703, 0.21130906953950182], [-0.5000002057415331, 0.7848857861219116, 0.36599740026701455], [-2.4465911682702846e-07, -0.42261758112009895, 0.9063081044149042]], "origin": [0.1, 0.05, 0.02]}},
+    {"name": "Radial displacement ur of the outside", "quantity": "displacement.x", "kind": "length", "reference": 4.8e-06, "unit": "mm", "face": "outside", "box": {"min": [0.06, -0.085089, 0.18391900000000003], "max": [0.14, -0.005089000000000001, 0.263919]}, "components": {"kind": "cylindrical", "axes": [[0.866025284999442, 0.4531541491280703, 0.21130906953950182], [-0.5000002057415331, 0.7848857861219116, 0.36599740026701455], [-2.4465911682702846e-07, -0.42261758112009895, 0.9063081044149042]], "origin": [0.1, 0.05, 0.02]}},
+    {"name": "Hoop-dominated von Mises stress at the bore (the same in every system)", "quantity": "vonMises", "kind": "pressure", "reference": 32186999.999999996, "unit": "MPa", "face": "bore", "box": {"min": [0.06, -0.085089, 0.18391900000000003], "max": [0.14, -0.005089000000000001, 0.263919]}},
+    {"name": "Normal stress σxx along the system's x axis, on the outside where its y axis points (σθθ)", "quantity": "stress.xx", "kind": "pressure", "reference": 16000000.0, "unit": "MPa", "face": "outside", "box": {"min": [0.066, -0.001996, 0.24187899999999998], "max": [0.074, 0.006004, 0.249879]}, "components": {"kind": "cartesian", "axes": [[0.866025284999442, 0.4531541491280703, 0.21130906953950182], [-0.5000002057415331, 0.7848857861219116, 0.36599740026701455], [-2.4465911682702846e-07, -0.42261758112009895, 0.9063081044149042]], "origin": [0.1, 0.05, 0.02]}}
+   ]
+  },
+  "V-31": {
+   "title": "Bar in tension, two bonded halves",
+   "faceSlack": 1e-05,
+   "faces": {"end": {"min": [0.1, 0.0, 0.0], "max": [0.1, 0.02, 0.02]}, "side-first": {"min": [0.0, 0.02, 0.0], "max": [0.05, 0.02, 0.02]}, "side-second": {"min": [0.05, 0.02, 0.0], "max": [0.1, 0.02, 0.02]}},
+   "checks": [
+    {"name": "Axial stress in the first half, away from the bond", "quantity": "stress.xx", "kind": "pressure", "reference": 50000000.0, "unit": "MPa", "face": "side-first", "box": {"min": [0.015, 0.02, 0.0], "max": [0.035, 0.02, 0.02]}},
+    {"name": "Axial stress in the second half, away from the bond", "quantity": "stress.xx", "kind": "pressure", "reference": 50000000.0, "unit": "MPa", "face": "side-second", "box": {"min": [0.065, 0.02, 0.0], "max": [0.085, 0.02, 0.02]}},
+    {"name": "Side of the first half contracts (−ν ε y)", "quantity": "displacement.y", "kind": "length", "reference": -1.5e-06, "unit": "mm", "face": "side-first", "box": {"min": [0.015, 0.02, 0.0], "max": [0.035, 0.02, 0.02]}},
+    {"name": "Side of the second half contracts (−ν ε y)", "quantity": "displacement.y", "kind": "length", "reference": -1.5e-06, "unit": "mm", "face": "side-second", "box": {"min": [0.065, 0.02, 0.0], "max": [0.085, 0.02, 0.02]}},
+    {"name": "End stretched by σ L / E", "quantity": "displacement.x", "kind": "length", "reference": 2.5e-05, "unit": "mm", "face": "end"},
+    {"name": "The start carries the pull through the bond", "quantity": "reaction.x", "kind": "force", "reference": -20000.0, "unit": "kN", "support": "symmetry"}
+   ]
+  },
+  "V-32": {
+   "title": "Thick cylinder under pressure, two bonded halves",
+   "faceSlack": 1e-05,
+   "faces": {"bore-first": {"min": [0.0, 0.0, 0.0], "max": [0.05, 0.05, 0.03]}, "bore-second": {"min": [0.0, 0.0, 0.03], "max": [0.05, 0.05, 0.06]}, "outside-first": {"min": [0.0, 0.0, 0.0], "max": [0.08, 0.08, 0.03]}, "outside-second": {"min": [0.0, 0.0, 0.03], "max": [0.08, 0.08, 0.06]}},
+   "checks": [
+    {"name": "Hoop stress at the bore of the first half is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 228205000.0, "unit": "MPa", "face": "bore-first", "box": {"min": [0.0, 0.0, 0.005], "max": [0.05, 0.05, 0.02]}},
+    {"name": "Hoop stress at the bore of the second half is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 228205000.0, "unit": "MPa", "face": "bore-second", "box": {"min": [0.0, 0.0, 0.04], "max": [0.05, 0.05, 0.055]}},
+    {"name": "Hoop stress at the outside of the first half is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 128205000.00000001, "unit": "MPa", "face": "outside-first", "box": {"min": [0.0, 0.0, 0.005], "max": [0.08, 0.08, 0.02]}},
+    {"name": "Hoop stress at the outside of the second half is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 128205000.00000001, "unit": "MPa", "face": "outside-second", "box": {"min": [0.0, 0.0, 0.04], "max": [0.08, 0.08, 0.055]}},
+    {"name": "Axial stress at the outside of the first half (2 ν C)", "quantity": "stress.zz", "kind": "pressure", "reference": 38461500.0, "unit": "MPa", "face": "outside-first", "box": {"min": [0.0, 0.0, 0.005], "max": [0.08, 0.08, 0.02]}},
+    {"name": "Axial stress at the outside of the second half (2 ν C)", "quantity": "stress.zz", "kind": "pressure", "reference": 38461500.0, "unit": "MPa", "face": "outside-second", "box": {"min": [0.0, 0.0, 0.04], "max": [0.08, 0.08, 0.055]}},
+    {"name": "Radial displacement of the bore of the first half", "quantity": "displacement.radial", "kind": "length", "reference": 6.16667e-05, "unit": "mm", "face": "bore-first", "box": {"min": [0.0, 0.0, 0.005], "max": [0.05, 0.05, 0.02]}},
+    {"name": "Radial displacement of the bore of the second half", "quantity": "displacement.radial", "kind": "length", "reference": 6.16667e-05, "unit": "mm", "face": "bore-second", "box": {"min": [0.0, 0.0, 0.04], "max": [0.05, 0.05, 0.055]}},
+    {"name": "The far end pulls the tube along its axis through the bond (σz times the end's area)", "quantity": "reaction.z", "kind": "force", "reference": 117810.0, "unit": "kN", "support": "end-second"},
+    {"name": "The near end pulls the other way", "quantity": "reaction.z", "kind": "force", "reference": -117810.0, "unit": "kN", "support": "end-first"}
+   ]
+  },
+  "V-33": {
+   "title": "Thick cylinder, internal pressure, swept hexahedra",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [-0.04, -0.04, 0.0], "max": [0.04, 0.04, 0.3]}, "outside": {"min": [-0.06, -0.06, 0.0], "max": [0.06, 0.06, 0.3]}},
+   "checks": [
+    {"name": "Hoop-dominated von Mises stress at the bore", "quantity": "vonMises", "kind": "pressure", "reference": 32186999.999999996, "unit": "MPa", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "von Mises stress at the outside", "quantity": "vonMises", "kind": "pressure", "reference": 16000000.0, "unit": "MPa", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Radial displacement of the bore", "quantity": "displacement.radial", "kind": "length", "reference": 5.7999999999999995e-06, "unit": "mm", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "Radial displacement of the outside", "quantity": "displacement.radial", "kind": "length", "reference": 4.8e-06, "unit": "mm", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Hoop stress at the bore is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 26000000.0, "unit": "MPa", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "Hoop stress at the outside is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 16000000.0, "unit": "MPa", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Shear stress τxy at 45 degrees on the bore", "quantity": "stress.xy", "kind": "pressure", "reference": -18000000.0, "unit": "MPa", "face": "bore", "box": {"min": [0.027, 0.027, 0.15], "max": [0.029500000000000002, 0.029500000000000002, 0.29]}},
+    {"name": "Shear strain εxy at 45 degrees on the bore (tensor, γxy / 2)", "quantity": "strain.xy", "kind": "strain", "reference": -0.000117, "unit": "µε", "face": "bore", "box": {"min": [0.027, 0.027, 0.15], "max": [0.029500000000000002, 0.029500000000000002, 0.29]}}
+   ]
+  },
+  "V-34": {
+   "title": "Cantilever in bending, swept hexahedra",
+   "faceSlack": 1e-05,
+   "faces": {"bottom": {"min": [0.0, 0.0, 0.0], "max": [0.8, 0.016, 0.0]}, "tip": {"min": [0.8, 0.0, 0.0], "max": [0.8, 0.016, 0.008]}, "top": {"min": [0.0, 0.0, 0.008], "max": [0.8, 0.016, 0.008]}},
+   "checks": [
+    {"name": "Tip deflection, P L³ / 3 E I + P L / κ G A (mean over the tip)", "quantity": "displacement.z", "kind": "length", "reference": -0.001250098, "unit": "mm", "face": "tip"},
+    {"name": "Bending stress on top at mid-length, P (L − x) c / I", "quantity": "stress.xx", "kind": "pressure", "reference": 2343750.0, "unit": "MPa", "face": "top", "box": {"min": [0.38, 0.0, 0.008], "max": [0.42, 0.016, 0.008]}},
+    {"name": "Bending stress underneath at mid-length", "quantity": "stress.xx", "kind": "pressure", "reference": -2343750.015132766, "unit": "psi", "face": "bottom", "box": {"min": [0.38, 0.0, 0.0], "max": [0.42, 0.016, 0.0]}},
+    {"name": "Root carries the end load", "quantity": "reaction.z", "kind": "force", "reference": 1.0, "unit": "N", "support": "root"}
+   ]
+  },
+  "V-35": {
+   "title": "Cantilever beam frequencies, swept hexahedra",
+   "faceSlack": 1e-05,
+   "faces": {"side": {"min": [0.0, 0.016, 0.0], "max": [0.8, 0.016, 0.008]}, "top": {"min": [0.0, 0.0, 0.008], "max": [0.8, 0.016, 0.008]}},
+   "checks": [
+    {"name": "First bending mode in z, βL = 1.8751", "quantity": "frequency", "kind": "frequency", "reference": 10.192259, "unit": "Hz", "mode": 1},
+    {"name": "First bending mode in y, βL = 1.8751", "quantity": "frequency", "kind": "frequency", "reference": 20.384518, "unit": "Hz", "mode": 2},
+    {"name": "Second bending mode in z, βL = 4.6941", "quantity": "frequency", "kind": "frequency", "reference": 63.873796, "unit": "cpm", "mode": 3},
+    {"name": "Second bending mode in y, βL = 4.6941", "quantity": "frequency", "kind": "frequency", "reference": 127.747591, "unit": "Hz", "mode": 4},
+    {"name": "Third bending mode in z, βL = 7.8548", "quantity": "frequency", "kind": "frequency", "reference": 178.848477, "unit": "Hz", "mode": 5},
+    {"name": "First bending mode in z, shape at mid-span", "quantity": "modeShape.z", "kind": "ratio", "reference": 0.3395231, "unit": "1", "face": "top", "box": {"min": [0.396, 0.0, 0.008], "max": [0.404, 0.016, 0.008]}, "mode": 1},
+    {"name": "First bending mode in y, shape at mid-span", "quantity": "modeShape.y", "kind": "ratio", "reference": 0.3395231, "unit": "1", "face": "side", "box": {"min": [0.396, 0.016, 0.0], "max": [0.404, 0.016, 0.008]}, "mode": 2},
+    {"name": "Second bending mode in z, shape at mid-span", "quantity": "modeShape.z", "kind": "ratio", "reference": -0.7136658, "unit": "1", "face": "top", "box": {"min": [0.396, 0.0, 0.008], "max": [0.404, 0.016, 0.008]}, "mode": 3}
+   ]
+  },
+  "V-36": {
+   "title": "Patch test on swept hexahedra",
+   "faceSlack": 1e-05,
+   "faces": {"bottom": {"min": [0.0, 0.0, 0.0], "max": [0.05, 0.045, 0.0]}, "plane-x": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.03, 0.06]}, "slanted": {"min": [0.02, 0.025, 0.0], "max": [0.05, 0.045, 0.06]}, "top": {"min": [0.0, 0.0, 0.06], "max": [0.05, 0.045, 0.06]}},
+   "checks": [
+    {"name": "Axial stress on the slanted side, F / A", "quantity": "stress.zz", "kind": "pressure", "reference": 10000000.0, "unit": "MPa", "face": "slanted"},
+    {"name": "Axial stress on a symmetry plane", "quantity": "stress.zz", "kind": "pressure", "reference": 10000000.156496568, "unit": "psi", "face": "plane-x"},
+    {"name": "Axial stress at every node inside the prism", "quantity": "stress.zz", "kind": "pressure", "reference": 10000000.0, "unit": "MPa", "box": {"min": [0.0, 0.0, 0.0], "max": [0.05, 0.045, 0.06]}, "inside": true},
+    {"name": "von Mises stress on the bottom", "quantity": "vonMises", "kind": "pressure", "reference": 10000000.0, "unit": "MPa", "face": "bottom"},
+    {"name": "Top moves up by σ L / E", "quantity": "displacement.z", "kind": "length", "reference": 3e-06, "unit": "mm", "face": "top"},
+    {"name": "Corner edge at (50, 25) moves in by ν σ x / E", "quantity": "displacement.x", "kind": "length", "reference": -7.5e-07, "unit": "mm", "face": "slanted", "box": {"min": [0.04999, 0.02499, 0.0], "max": [0.05001, 0.02501, 0.06]}},
+    {"name": "Corner edge at (20, 45) moves in by ν σ y / E", "quantity": "displacement.y", "kind": "length", "reference": -6.750000000000001e-07, "unit": "mm", "face": "slanted", "box": {"min": [0.019989999999999997, 0.04499, 0.0], "max": [0.020010000000000003, 0.04501, 0.06]}},
+    {"name": "Bottom carries the pull", "quantity": "reaction.z", "kind": "force", "reference": -16750.0, "unit": "kN", "support": "planes"}
+   ]
+  },
+  "V-37": {
+   "title": "Plane wall conduction, swept hexahedra",
+   "faceSlack": 1e-05,
+   "faces": {"cold": {"min": [0.04, 0.0, 0.0], "max": [0.04, 0.06, 0.06]}, "hot": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.06, 0.06]}, "side": {"min": [0.0, 0.0, 0.0], "max": [0.04, 0.0, 0.06]}},
+   "checks": [
+    {"name": "Hot face at 300 °F", "quantity": "temperature", "kind": "temperature", "reference": 422.038889, "unit": "°C", "face": "hot"},
+    {"name": "Cold face at 20 °C", "quantity": "temperature", "kind": "temperature", "reference": 293.15, "unit": "°C", "face": "cold"},
+    {"name": "A quarter of the way through, Th − (Th − Tc) / 4", "quantity": "temperature", "kind": "temperature", "reference": 389.816667, "unit": "°C", "face": "side", "box": {"min": [0.01, 0.0, 0.0], "max": [0.01, 0.0, 0.06]}},
+    {"name": "Halfway through, the mean of Th and Tc", "quantity": "temperature", "kind": "temperature", "reference": 357.59444399999995, "unit": "°C", "face": "side", "box": {"min": [0.02, 0.0, 0.0], "max": [0.02, 0.0, 0.06]}},
+    {"name": "Three quarters of the way through, Tc + (Th − Tc) / 4", "quantity": "temperature", "kind": "temperature", "reference": 325.37222222222226, "unit": "°F", "face": "side", "box": {"min": [0.03, 0.0, 0.0], "max": [0.03, 0.0, 0.06]}},
+    {"name": "Heat flux along x, k (Th − Tc) / L", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 144997.10427155875, "unit": "BTU/(h·ft²)", "face": "side"},
+    {"name": "Heat flux magnitude at the cold face", "quantity": "heatFlux", "kind": "heatFlux", "reference": 144997.10400000002, "unit": "kW/m²", "face": "cold"},
+    {"name": "Heat in through the hot face, q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": 521.989575, "unit": "W", "load": "hot"},
+    {"name": "Heat out through the cold face, − q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": -521.9895753176128, "unit": "BTU/h", "load": "cold"}
+   ]
+  },
+  "V-38": {
+   "title": "Hollow cylinder with convection, swept hexahedra",
+   "faceSlack": 1e-05,
+   "faces": {"cut-y": {"min": [0.04, 0.0, 0.0], "max": [0.06, 0.0, 0.06]}, "outside": {"min": [0.0, 0.0, 0.0], "max": [0.06, 0.06, 0.06]}},
+   "checks": [
+    {"name": "A quarter of the way through, r = 45 mm", "quantity": "temperature", "kind": "temperature", "reference": 368.204861, "unit": "K", "face": "cut-y", "box": {"min": [0.0449, 0.0, 0.0], "max": [0.0451, 0.0, 0.06]}},
+    {"name": "Halfway through, r = 50 mm", "quantity": "temperature", "kind": "temperature", "reference": 363.781283, "unit": "°C", "face": "cut-y", "box": {"min": [0.0499, 0.0, 0.0], "max": [0.050100000000000006, 0.0, 0.06]}},
+    {"name": "Three quarters of the way through, r = 55 mm", "quantity": "temperature", "kind": "temperature", "reference": 359.7796705555556, "unit": "°F", "face": "cut-y", "box": {"min": [0.0549, 0.0, 0.0], "max": [0.0551, 0.0, 0.06]}},
+    {"name": "Outside surface, r = 60 mm", "quantity": "temperature", "kind": "temperature", "reference": 356.126484, "unit": "°C", "face": "outside"},
+    {"name": "Radial heat flux halfway through, Q / ((π/2) r L)", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 37785.8772198099, "unit": "BTU/(h·ft²)", "face": "cut-y", "box": {"min": [0.0499, 0.0, 0.0], "max": [0.050100000000000006, 0.0, 0.06]}},
+    {"name": "Heat in through the bore, (π/2) L (Ti − T∞) / (ln(b/a) / k + 1 / (h b))", "quantity": "heatFlow", "kind": "heatFlow", "reference": 178.06181, "unit": "W", "load": "bore"},
+    {"name": "Heat out to the air by convection", "quantity": "heatFlow", "kind": "heatFlow", "reference": -178.06181434591653, "unit": "BTU/h", "load": "air"}
+   ]
+  },
+  "V-39": {
+   "title": "Cantilever of two bodies sharing a face, end load",
+   "faceSlack": 0.000254,
+   "faces": {"free-end": {"min": [0.254, 0.0, 0.0], "max": [0.254, 0.0254, 0.0254]}, "top-first": {"min": [0.0, 0.0254, 0.0], "max": [0.127, 0.0254, 0.0254]}, "top-second": {"min": [0.127, 0.0254, 0.0], "max": [0.2286, 0.0254, 0.0254]}},
+   "checks": [
+    {"name": "Tip deflection (mean over the free end)", "quantity": "displacement.y", "kind": "length", "reference": -0.00163354512, "unit": "in", "face": "free-end"},
+    {"name": "Bending stress on top across the shared face", "quantity": "vonMises", "kind": "pressure", "reference": 93079223.45777288, "unit": "psi", "box": {"min": [0.12065, 0.0254, 0.0], "max": [0.13335, 0.0254, 0.0254]}, "inside": true},
+    {"name": "Bending stress underneath across the shared face", "quantity": "vonMises", "kind": "pressure", "reference": 93079223.45777288, "unit": "psi", "box": {"min": [0.12065, 0.0, 0.0], "max": [0.13335, 0.0, 0.0254]}, "inside": true},
+    {"name": "Bending stress on top of the first body at x = 4 in", "quantity": "vonMises", "kind": "pressure", "reference": 113763495.33727796, "unit": "psi", "face": "top-first", "box": {"min": [0.09525, 0.0254, 0.0], "max": [0.10794999999999999, 0.0254, 0.0254]}},
+    {"name": "Bending stress on top of the second body at x = 6 in", "quantity": "vonMises", "kind": "pressure", "reference": 72394951.5782678, "unit": "psi", "face": "top-second", "box": {"min": [0.14604999999999999, 0.0254, 0.0], "max": [0.15875, 0.0254, 0.0254]}},
+    {"name": "Clamp carries the end load", "quantity": "reaction.y", "kind": "force", "reference": 2224.11080763025, "unit": "lbf", "support": "fixed-1"}
+   ]
+  },
+  "V-40": {
+   "title": "NAFEMS LE1, elliptic membrane",
+   "faceSlack": 1e-05,
+   "faces": {"y0": {"min": [2.0, 0.0, 0.0], "max": [3.25, 0.0, 0.05]}},
+   "checks": [
+    {"name": "Hoop stress σyy at point D (NAFEMS target 92.7 MPa)", "quantity": "stress.yy", "kind": "pressure", "reference": 92700000.0, "unit": "MPa", "face": "y0", "box": {"min": [2.0, 0.0, 0.0], "max": [2.0, 0.0, 0.05]}}
+   ]
+  },
+  "V-41": {
+   "title": "NAFEMS T1, membrane with a hot spot",
+   "faceSlack": 1e-05,
+   "faces": {"plate-y0": {"min": [0.001, 0.0, 0.0], "max": [0.01, 0.0, 0.001]}},
+   "checks": [
+    {"name": "Hoop stress σyy at point D, just outside the hot spot (NAFEMS target 50 MPa)", "quantity": "stress.yy", "kind": "pressure", "reference": 50446000.0, "unit": "MPa", "face": "plate-y0", "box": {"min": [0.001, 0.0, 0.0], "max": [0.001, 0.0, 0.001]}}
+   ]
+  },
+  "V-42": {
+   "title": "NAFEMS T4, plate cooled by convection",
+   "faceSlack": 1e-05,
+   "faces": {"right-lower": {"min": [0.6, 0.0, 0.0], "max": [0.6, 0.2, 0.1]}},
+   "checks": [
+    {"name": "Temperature at point E, (0.6, 0.2) m (NAFEMS target 18.3 °C)", "quantity": "temperature", "kind": "temperature", "reference": 291.4038, "unit": "°C", "face": "right-lower", "box": {"min": [0.6, 0.2, 0.0], "max": [0.6, 0.2, 0.1]}}
+   ]
+  },
+  "V-43": {
+   "title": "NAFEMS FV52, thick square plate bending modes",
+   "faceSlack": 0.01,
+   "faces": {},
+   "checks": [
+    {"name": "Mode 1, benchmark's mode 4 (NAFEMS 45.897 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 45.897, "unit": "Hz", "mode": 1},
+    {"name": "Mode 2, benchmark's mode 5 (NAFEMS 109.44 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 109.44, "unit": "Hz", "mode": 2},
+    {"name": "Mode 3, benchmark's mode 6 (NAFEMS 109.44 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 109.44, "unit": "Hz", "mode": 3},
+    {"name": "Mode 4, benchmark's mode 7 (NAFEMS 167.89 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 167.89, "unit": "Hz", "mode": 4}
+   ]
+  },
+  "V-44": {
+   "title": "NAFEMS FV52, thick square plate in-plane modes",
+   "faceSlack": 0.01,
+   "faces": {},
+   "checks": [
+    {"name": "Rigid-body mode 1 near zero", "quantity": "frequency", "kind": "frequency", "reference": 0.0, "unit": "Hz", "mode": 1, "relativeTo": 4},
+    {"name": "Rigid-body mode 2 near zero", "quantity": "frequency", "kind": "frequency", "reference": 0.0, "unit": "Hz", "mode": 2, "relativeTo": 4},
+    {"name": "Rigid-body mode 3 near zero", "quantity": "frequency", "kind": "frequency", "reference": 0.0, "unit": "Hz", "mode": 3, "relativeTo": 4},
+    {"name": "Mode 4, benchmark's mode 8 (NAFEMS 193.59 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 193.59, "unit": "Hz", "mode": 4},
+    {"name": "Mode 5, benchmark's mode 9 (NAFEMS 206.19 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 206.19, "unit": "Hz", "mode": 5},
+    {"name": "Mode 6, benchmark's mode 10 (NAFEMS 206.19 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 206.19, "unit": "Hz", "mode": 6}
+   ]
+  },
+  "V-45": {
+   "title": "NAFEMS LE11, cylinder, taper and sphere under a temperature field",
+   "faceSlack": 1e-05,
+   "faces": {"bottom": {"min": [0.0, 0.0, 0.0], "max": [1.4000000000000001, 1.4000000000000001, 0.0]}, "top": {"min": [0.0, 0.0, 1.79], "max": [1.0, 1.0, 1.79]}},
+   "checks": [
+    {"name": "Axial stress σzz at point A, the inner corner of the bottom (NAFEMS target -105 MPa)", "quantity": "stress.zz", "kind": "pressure", "reference": -105000000.0, "unit": "MPa", "face": "bottom", "box": {"min": [1.0, 0.0, 0.0], "max": [1.0, 0.0, 0.0]}},
+    {"name": "Temperature at point A, r + z = 1 °C", "quantity": "temperature", "kind": "temperature", "reference": 274.15, "unit": "°C", "face": "bottom", "box": {"min": [1.0, 0.0, 0.0], "max": [1.0, 0.0, 0.0]}},
+    {"name": "Temperature at the top's inner corner, r + z = 2.4971 °C", "quantity": "temperature", "kind": "temperature", "reference": 275.64709999999997, "unit": "°C", "face": "top", "box": {"min": [0.7071000000000001, 0.0, 1.79], "max": [0.7071000000000001, 0.0, 1.79]}}
+   ]
+  },
+  "V-46": {
+   "title": "Stepped shaft in torsion, stacked sweep",
+   "faceSlack": 1e-05,
+   "faces": {"big-surface": {"min": [-0.02, -0.02, 0.0], "max": [0.02, 0.02, 0.1]}, "small-surface": {"min": [-0.012, -0.012, 0.1], "max": [0.012, 0.012, 0.22]}},
+   "checks": [
+    {"name": "The held end carries the torque", "quantity": "moment.z", "kind": "moment", "reference": -100.0, "unit": "N·m", "support": "held"},
+    {"name": "Shear stress τθz at the surface of the narrow length", "quantity": "stress.yz", "kind": "pressure", "reference": 36841000.0, "unit": "MPa", "face": "small-surface", "box": {"min": [-0.013000000000000001, -0.013000000000000001, 0.14], "max": [0.013000000000000001, 0.013000000000000001, 0.18]}, "components": {"kind": "cylindrical", "axes": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], "origin": [0.0, 0.0, 0.0]}},
+    {"name": "Shear stress τθz at the surface of the wide length", "quantity": "stress.yz", "kind": "pressure", "reference": 7957700.0, "unit": "MPa", "face": "big-surface", "box": {"min": [-0.021, -0.021, 0.02], "max": [0.021, 0.021, 0.07]}, "components": {"kind": "cylindrical", "axes": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], "origin": [0.0, 0.0, 0.0]}},
+    {"name": "von Mises stress at the surface of the narrow length (√3 τ)", "quantity": "vonMises", "kind": "pressure", "reference": 63811000.0, "unit": "MPa", "face": "small-surface", "box": {"min": [-0.013000000000000001, -0.013000000000000001, 0.14], "max": [0.013000000000000001, 0.013000000000000001, 0.18]}},
+    {"name": "Hoop displacement uθ of the wide length's surface, 40 to 60 mm from the held end", "quantity": "displacement.y", "kind": "length", "reference": 5.17251e-06, "unit": "mm", "face": "big-surface", "box": {"min": [-0.021, -0.021, 0.04], "max": [0.021, 0.021, 0.06]}, "components": {"kind": "cylindrical", "axes": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], "origin": [0.0, 0.0, 0.0]}}
+   ]
+  },
+  "V-47": {
+   "title": "Thick cylinder, internal pressure, revolved sweep",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [-0.04, -0.04, 0.0], "max": [0.04, 0.04, 0.4]}, "outside": {"min": [-0.06, -0.06, 0.0], "max": [0.06, 0.06, 0.395]}},
+   "checks": [
+    {"name": "Hoop-dominated von Mises stress at the bore", "quantity": "vonMises", "kind": "pressure", "reference": 32186999.999999996, "unit": "MPa", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "von Mises stress at the outside", "quantity": "vonMises", "kind": "pressure", "reference": 16000000.0, "unit": "MPa", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Radial displacement of the bore", "quantity": "displacement.radial", "kind": "length", "reference": 5.7999999999999995e-06, "unit": "mm", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "Radial displacement of the outside", "quantity": "displacement.radial", "kind": "length", "reference": 4.8e-06, "unit": "mm", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Hoop stress at the bore is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 26000000.0, "unit": "MPa", "face": "bore", "box": {"min": [-0.041, -0.041, 0.215], "max": [0.041, 0.041, 0.23500000000000001]}},
+    {"name": "Hoop stress at the outside is σ1", "quantity": "principal.1", "kind": "pressure", "reference": 16000000.0, "unit": "MPa", "face": "outside", "box": {"min": [-0.061, -0.061, 0.215], "max": [0.061, 0.061, 0.23500000000000001]}},
+    {"name": "Shear stress τxy at 45 degrees on the bore", "quantity": "stress.xy", "kind": "pressure", "reference": -18000000.0, "unit": "MPa", "face": "bore", "box": {"min": [0.027, 0.027, 0.15], "max": [0.029500000000000002, 0.029500000000000002, 0.29]}},
+    {"name": "Shear strain εxy at 45 degrees on the bore (tensor, γxy / 2)", "quantity": "strain.xy", "kind": "strain", "reference": -0.000117, "unit": "µε", "face": "bore", "box": {"min": [0.027, 0.027, 0.15], "max": [0.029500000000000002, 0.029500000000000002, 0.29]}}
+   ]
+  },
+  "V-48": {
+   "title": "Cylindrical support on a pressurised ring",
+   "faceSlack": 1e-05,
+   "faces": {"bore": {"min": [0.06, -0.010388, 0.0115476], "max": [0.13464099999999998, 0.0862523, 0.1275355]}, "outside": {"min": [0.04, -0.019451100000000002, 0.007321500000000001], "max": [0.1519615, 0.1043785, 0.1359879]}, "top": {"min": [0.04, -0.019451100000000002, 0.0979522], "max": [0.1519615, 0.0621166, 0.1359879]}},
+   "checks": [
+    {"name": "Radial displacement ur of the bore", "quantity": "displacement.x", "kind": "length", "reference": 7.913e-07, "unit": "mm", "face": "bore", "components": {"kind": "cylindrical", "axes": [[0.866025284999442, 0.4531541491280703, 0.21130906953950182], [-0.5000002057415331, 0.7848857861219116, 0.36599740026701455], [-2.4465911682702846e-07, -0.42261758112009895, 0.9063081044149042]], "origin": [0.1, 0.05, 0.02]}},
+    {"name": "Axial displacement uz of the free top (the support leaves the axial direction free)", "quantity": "displacement.z", "kind": "length", "reference": 1.3565e-06, "unit": "mm", "face": "top", "components": {"kind": "cylindrical", "axes": [[0.866025284999442, 0.4531541491280703, 0.21130906953950182], [-0.5000002057415331, 0.7848857861219116, 0.36599740026701455], [-2.4465911682702846e-07, -0.42261758112009895, 0.9063081044149042]], "origin": [0.1, 0.05, 0.02]}},
+    {"name": "Radial stress σrr at the outside, the pressure the support holds it with", "quantity": "stress.xx", "kind": "pressure", "reference": -6956500.0, "unit": "MPa", "face": "outside", "components": {"kind": "cylindrical", "axes": [[0.866025284999442, 0.4531541491280703, 0.21130906953950182], [-0.5000002057415331, 0.7848857861219116, 0.36599740026701455], [-2.4465911682702846e-07, -0.42261758112009895, 0.9063081044149042]], "origin": [0.1, 0.05, 0.02]}},
+    {"name": "Hoop stress σθθ at the outside", "quantity": "stress.yy", "kind": "pressure", "reference": -2087000.0000000002, "unit": "MPa", "face": "outside", "components": {"kind": "cylindrical", "axes": [[0.866025284999442, 0.4531541491280703, 0.21130906953950182], [-0.5000002057415331, 0.7848857861219116, 0.36599740026701455], [-2.4465911682702846e-07, -0.42261758112009895, 0.9063081044149042]], "origin": [0.1, 0.05, 0.02]}},
+    {"name": "von Mises stress at the bore", "quantity": "vonMises", "kind": "pressure", "reference": 10511000.0, "unit": "MPa", "face": "bore"},
+    {"name": "Reaction of the cylindrical support, x", "quantity": "reaction.x", "kind": "force", "reference": 41739.1, "unit": "kN", "support": "outside-held"},
+    {"name": "Reaction of the cylindrical support, y", "quantity": "reaction.y", "kind": "force", "reference": -65520.899999999994, "unit": "kN", "support": "outside-held"},
+    {"name": "Reaction of the cylindrical support, z", "quantity": "reaction.z", "kind": "force", "reference": -30552.9, "unit": "kN", "support": "outside-held"}
+   ]
+  },
+  "V-49": {
+   "title": "Tank wall, pressure by formula",
+   "faceSlack": 1e-05,
+   "faces": {"dry": {"min": [0.0, 0.02, 0.0], "max": [0.1, 0.02, 0.5]}, "top": {"min": [0.0, 0.0, 0.5], "max": [0.1, 0.02, 0.5]}},
+   "checks": [
+    {"name": "Base carries the water's push (ρ g b H²/2)", "quantity": "reaction.y", "kind": "force", "reference": -78.4532, "unit": "N", "support": "base"},
+    {"name": "Bending stress on the dry side at z = 100 mm", "quantity": "vonMises", "kind": "pressure", "reference": 661949.0, "unit": "kPa", "face": "dry", "box": {"min": [0.0, 0.02, 0.095], "max": [0.1, 0.02, 0.105]}},
+    {"name": "Bending stress on the dry side at z = 200 mm", "quantity": "vonMises", "kind": "pressure", "reference": 196133.0, "unit": "kPa", "face": "dry", "box": {"min": [0.0, 0.02, 0.195], "max": [0.1, 0.02, 0.20500000000000002]}},
+    {"name": "Top of the wall moves away from the water", "quantity": "displacement.y", "kind": "length", "reference": 9.43232e-05, "unit": "mm", "face": "top"}
+   ]
+  },
+  "V-50": {
+   "title": "Bearing load on two half lugs",
+   "faceSlack": 1e-05,
+   "faces": {"lower-outside": {"min": [0.0, 0.0, 0.02], "max": [0.2, 0.0, 0.03]}, "upper-outside": {"min": [0.0, 0.04, 0.0], "max": [0.2, 0.04, 0.01]}},
+   "checks": [
+    {"name": "Upper lug's support takes half the bearing force along it", "quantity": "reaction.x", "kind": "force", "reference": 500.0, "unit": "N", "support": "upper-held"},
+    {"name": "Upper lug's support takes the quarter's sideways push P/π", "quantity": "reaction.y", "kind": "force", "reference": -318.31, "unit": "N", "support": "upper-held"},
+    {"name": "Lower lug's support takes half the bearing force along it", "quantity": "reaction.x", "kind": "force", "reference": 500.0, "unit": "N", "support": "lower-held"},
+    {"name": "Lower lug's support takes the quarter's sideways push P/π", "quantity": "reaction.y", "kind": "force", "reference": 318.31, "unit": "N", "support": "lower-held"},
+    {"name": "Upper lug's support moment (the bearing load acts through the axis)", "quantity": "moment.z", "kind": "moment", "reference": 59.1127, "unit": "N·m", "support": "upper-held"},
+    {"name": "Lower lug's support moment (the bearing load acts through the axis)", "quantity": "moment.z", "kind": "moment", "reference": -59.1127, "unit": "N·m", "support": "lower-held"},
+    {"name": "Bending stress on the upper lug's outside at x = 120 mm", "quantity": "stress.xx", "kind": "pressure", "reference": -47971800.0, "unit": "MPa", "face": "upper-outside", "box": {"min": [0.115, 0.04, 0.0], "max": [0.125, 0.04, 0.01]}},
+    {"name": "Bending stress on the lower lug's outside at x = 120 mm", "quantity": "stress.xx", "kind": "pressure", "reference": -47971800.0, "unit": "MPa", "face": "lower-outside", "box": {"min": [0.115, 0.0, 0.02], "max": [0.125, 0.0, 0.03]}}
+   ]
+  },
+  "V-51": {
+   "title": "Cantilever, line load on its end edge",
+   "faceSlack": 0.000254,
+   "faces": {"bottom": {"min": [0.0, 0.0, 0.0], "max": [0.254, 0.0, 0.0254]}, "top": {"min": [0.0, 0.0254, 0.0], "max": [0.254, 0.0254, 0.0254]}},
+   "checks": [
+    {"name": "Bending stress on top at mid-length", "quantity": "vonMises", "kind": "pressure", "reference": 103421359.39752543, "unit": "psi", "face": "top", "box": {"min": [0.12065, 0.0254, 0.0], "max": [0.13335, 0.0254, 0.0254]}},
+    {"name": "Bending stress underneath at mid-length", "quantity": "vonMises", "kind": "pressure", "reference": 103421359.39752543, "unit": "psi", "face": "bottom", "box": {"min": [0.12065, 0.0, 0.0], "max": [0.13335, 0.0, 0.0254]}},
+    {"name": "Clamp carries the line load's 500 lbf", "quantity": "reaction.y", "kind": "force", "reference": 2224.11080763025, "unit": "lbf", "support": "clamp"}
+   ]
+  },
+  "V-52": {
+   "title": "L-bracket in blocks against tetrahedra",
+   "faceSlack": 1e-05,
+   "faces": {"base-end": {"min": [0.1, 0.0, 0.0], "max": [0.1, 0.05, 0.01]}, "upright-inner": {"min": [0.01, 0.0, 0.01], "max": [0.01, 0.05, 0.15]}, "upright-outer": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.05, 0.15]}},
+   "checks": [
+    {"name": "The held top carries the load", "quantity": "reaction.z", "kind": "force", "reference": 1000.0, "unit": "N", "support": "held"},
+    {"name": "Deflection of the end of the base (mean over the end face)", "quantity": "displacement.z", "kind": "length", "reference": -0.0018922000000000001, "unit": "mm", "face": "base-end"},
+    {"name": "Bending stress σzz on the outside of the upright, 30 to 70 mm up", "quantity": "stress.zz", "kind": "pressure", "reference": -112030000.0, "unit": "MPa", "face": "upright-outer", "box": {"min": [0.0, 0.0, 0.03], "max": [0.0, 0.05, 0.07]}},
+    {"name": "Bending stress σzz on the inside of the upright, 30 to 70 mm up", "quantity": "stress.zz", "kind": "pressure", "reference": 116010000.0, "unit": "MPa", "face": "upright-inner", "box": {"min": [0.01, 0.0, 0.03], "max": [0.01, 0.05, 0.07]}}
+   ]
+  },
+  "V-53": {
+   "title": "Plane wall, heat flow on a face",
+   "faceSlack": 1e-05,
+   "faces": {"cold": {"min": [0.04, 0.0, 0.0], "max": [0.04, 0.06, 0.06]}, "hot": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.06, 0.06]}, "side": {"min": [0.0, 0.0, 0.0], "max": [0.04, 0.0, 0.06]}},
+   "checks": [
+    {"name": "Heated face, Tc + Q L / (k A)", "quantity": "temperature", "kind": "temperature", "reference": 426.483333, "unit": "°C", "face": "hot"},
+    {"name": "Cold face at 20 °C", "quantity": "temperature", "kind": "temperature", "reference": 293.15000000000003, "unit": "°F", "face": "cold"},
+    {"name": "A quarter of the way through", "quantity": "temperature", "kind": "temperature", "reference": 393.15, "unit": "°C", "face": "side", "box": {"min": [0.01, 0.0, 0.0], "max": [0.01, 0.0, 0.06]}},
+    {"name": "Halfway through", "quantity": "temperature", "kind": "temperature", "reference": 359.816667, "unit": "°C", "face": "side", "box": {"min": [0.02, 0.0, 0.0], "max": [0.02, 0.0, 0.06]}},
+    {"name": "Heat flux along x, Q / A", "quantity": "heatFlux.x", "kind": "heatFlux", "reference": 150000.0, "unit": "kW/m²", "face": "side"},
+    {"name": "Heat in through the heated face, the heat flow as entered", "quantity": "heatFlow", "kind": "heatFlow", "reference": 540.0, "unit": "W", "load": "heater"},
+    {"name": "Heat out through the cold face, − Q", "quantity": "heatFlow", "kind": "heatFlow", "reference": -540.0000000325049, "unit": "BTU/h", "load": "cold"}
+   ]
+  },
+  "V-54": {
+   "title": "Cantilever, forces on an edge and on vertices, accelerating",
+   "faceSlack": 0.000254,
+   "faces": {"bottom": {"min": [0.0, 0.0, 0.0], "max": [0.254, 0.0, 0.0254]}, "top": {"min": [0.0, 0.0254, 0.0], "max": [0.254, 0.0254, 0.0254]}},
+   "checks": [
+    {"name": "Bending and tension on top at mid-length", "quantity": "vonMises", "kind": "pressure", "reference": 67481058.0554267, "unit": "psi", "face": "top", "box": {"min": [0.12065, 0.0254, 0.0], "max": [0.13335, 0.0254, 0.0254]}},
+    {"name": "Bending and tension underneath at mid-length", "quantity": "vonMises", "kind": "pressure", "reference": 56624573.22160381, "unit": "psi", "face": "bottom", "box": {"min": [0.12065, 0.0, 0.0], "max": [0.13335, 0.0, 0.0254]}},
+    {"name": "Clamp carries the edge force's 300 lbf", "quantity": "reaction.y", "kind": "force", "reference": 1334.46648457815, "unit": "lbf", "support": "clamp"},
+    {"name": "Clamp carries the vertex force's 1 kip less the bar's inertia, and nothing of the suppressed force", "quantity": "reaction.x", "kind": "force", "reference": -2555.948140128683, "unit": "lbf", "support": "clamp"}
+   ]
+  },
+  "V-55": {
+   "title": "Cantilever, load cases and combinations",
+   "faceSlack": 1e-05,
+   "faces": {"bottom": {"min": [0.0, 0.0, 0.0], "max": [0.2, 0.0, 0.02]}, "top": {"min": [0.0, 0.02, 0.0], "max": [0.2, 0.02, 0.02]}},
+   "checks": [
+    {"name": "Bending, stress along the bar on top at mid-length", "quantity": "stress.xx", "kind": "pressure", "reference": 75000000.0, "unit": "MPa", "face": "top", "box": {"min": [0.095, 0.02, 0.0], "max": [0.105, 0.02, 0.02]}, "set": "bending"},
+    {"name": "Tension, stress along the bar on top at mid-length", "quantity": "stress.xx", "kind": "pressure", "reference": 10000000.0, "unit": "MPa", "face": "top", "box": {"min": [0.095, 0.02, 0.0], "max": [0.105, 0.02, 0.02]}, "set": "tension"},
+    {"name": "Tension, clamp holds the pull", "quantity": "reaction.x", "kind": "force", "reference": -4000.0, "unit": "N", "support": "clamp", "set": "tension"},
+    {"name": "Both loads, stress along the bar on top at mid-length", "quantity": "stress.xx", "kind": "pressure", "reference": 85000000.0, "unit": "MPa", "face": "top", "box": {"min": [0.095, 0.02, 0.0], "max": [0.105, 0.02, 0.02]}, "set": "both"},
+    {"name": "Bending + tension, stress along the bar on top at mid-length", "quantity": "stress.xx", "kind": "pressure", "reference": 85000000.0, "unit": "MPa", "face": "top", "box": {"min": [0.095, 0.02, 0.0], "max": [0.105, 0.02, 0.02]}, "set": "sum"},
+    {"name": "Bending + tension, stress along the bar underneath at mid-length", "quantity": "stress.xx", "kind": "pressure", "reference": -65000000.0, "unit": "MPa", "face": "bottom", "box": {"min": [0.095, 0.0, 0.0], "max": [0.105, 0.0, 0.02]}, "set": "sum"},
+    {"name": "Factored, stress along the bar on top at mid-length", "quantity": "stress.xx", "kind": "pressure", "reference": 116250000.0, "unit": "MPa", "face": "top", "box": {"min": [0.095, 0.02, 0.0], "max": [0.105, 0.02, 0.02]}, "set": "factored"},
+    {"name": "Factored, stress along the bar underneath at mid-length", "quantity": "stress.xx", "kind": "pressure", "reference": -86250000.0, "unit": "MPa", "face": "bottom", "box": {"min": [0.095, 0.0, 0.0], "max": [0.105, 0.0, 0.02]}, "set": "factored"},
+    {"name": "Factored, clamp holds 1.35 times the tip load", "quantity": "reaction.y", "kind": "force", "reference": 1350.0, "unit": "kN", "support": "clamp", "set": "factored"},
+    {"name": "Factored, clamp holds 1.5 times the pull", "quantity": "reaction.x", "kind": "force", "reference": -6000.0, "unit": "N", "support": "clamp", "set": "factored"},
+    {"name": "Bending reversed, stress along the bar on top at mid-length", "quantity": "stress.xx", "kind": "pressure", "reference": -70000000.0, "unit": "MPa", "face": "top", "box": {"min": [0.095, 0.02, 0.0], "max": [0.105, 0.02, 0.02]}, "set": "reversed"},
+    {"name": "Bending reversed, von Mises stress underneath at mid-length", "quantity": "vonMises", "kind": "pressure", "reference": 80000000.0, "unit": "MPa", "face": "bottom", "box": {"min": [0.095, 0.0, 0.0], "max": [0.105, 0.0, 0.02]}, "set": "reversed"},
+    {"name": "Bending reversed, clamp holds the reversed tip load down", "quantity": "reaction.y", "kind": "force", "reference": -1000.0, "unit": "N", "support": "clamp", "set": "reversed"}
+   ]
+  }
+ }
+}
