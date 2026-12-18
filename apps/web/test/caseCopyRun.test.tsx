@@ -64,6 +64,9 @@ vi.mock("../src/viewer/ModelView", () => ({
 
 // A case of the test's own: its faces are the fixture's two, face 3 at z = 20 mm (vertices 0 to 2)
 // and face 7 at z = 0 (vertices 3 to 6).
+/** The copy route's answer for a case the server no longer holds (`NOT_AN_EXAMPLE`). */
+const NOT_HELD = "There is no example with that id on this server. The Examples tab of the start page lists the ones it holds.";
+
 const CASE = "V-77";
 const V77: CaseChecks = {
   id: CASE,
@@ -331,12 +334,17 @@ function serve(served: Record<string, Reply>) {
 const sent = (fetchMock: ReturnType<typeof serve>) => fetchMock.mock.calls.map(([input, init]) => `${init?.method ?? "GET"} ${String(input)}`);
 const settings = () => within(screen.getByRole("complementary", { name: "Settings" }));
 
-/** The comparison table's rows, cell by cell. */
+/**
+ * The comparison table: its column heads, then each check as its name (the row group's head) and
+ * its cells, the reference value, the run's value and the difference.
+ */
 async function comparisonRows(name = `Compared with the reference of ${CASE}`): Promise<(string | null)[][]> {
   const table = await settings().findByRole("table", { name }, { timeout: 5000 });
-  return within(table)
-    .getAllByRole("row")
-    .map((row) => [...row.querySelectorAll("th, td")].map((cell) => cell.textContent));
+  const heads = within(table)
+    .getAllByRole("columnheader")
+    .map((cell) => cell.textContent);
+  const checks = [...table.querySelectorAll("tbody")].map((group) => [...group.querySelectorAll("th, td")].map((cell) => cell.textContent));
+  return [heads, ...checks];
 }
 
 beforeEach(() => {
@@ -358,7 +366,7 @@ describe("copy and run a verification case", () => {
     await waitFor(() => expect(window.location.pathname).toBe(projectPath("u-p1")));
 
     expect(await comparisonRows()).toEqual([
-      ["Check", "Reference value", "Stored run", "Difference"],
+      ["Reference value", "Stored run", "Difference"],
       ["von Mises stress on the top", "15 MPa", "15 MPa (3 vertices)", "+0.00 %"],
       ["Pull of the bottom", "0.5 mm", "0.45 mm (4 vertices)", "-10.00 %"],
       ["Reaction at the fixed end", "-400 N", "-400 N (support fixed)", "+0.00 %"],
@@ -386,7 +394,7 @@ describe("copy and run a verification case", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Run 2,/ }));
     expect(await comparisonRows()).toEqual([
-      ["Check", "Reference value", "This run", "Difference"],
+      ["Reference value", "This run", "Difference"],
       ["von Mises stress on the top", "15 MPa", "15 MPa (3 vertices)", "+0.00 %"],
       ["Pull of the bottom", "0.5 mm", "0.9 mm (4 vertices)", "+80.00 %"],
       ["Reaction at the fixed end", "-400 N", "-410 N (support fixed)", "+2.50 %"],
@@ -420,11 +428,11 @@ describe("copy and run a verification case", () => {
   });
 
   it("says why a copy was not made, and stays on the case's page", async () => {
-    serve({ ...routes([copiedRun]), [`POST ${exampleCopyPath(CASE)}`]: { status: 403, json: { error: "Your account is not active yet." } } });
+    serve({ ...routes([copiedRun]), [`POST ${exampleCopyPath(CASE)}`]: { status: 404, json: { error: NOT_HELD } } });
     window.history.replaceState(null, "", casePath(CASE));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Copy to my projects" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("The copy was not made. Your account is not active yet.");
+    expect((await screen.findByRole("alert")).textContent).toBe(`The copy was not made. ${NOT_HELD}`);
     expect(window.location.pathname).toBe(casePath(CASE));
   });
 });

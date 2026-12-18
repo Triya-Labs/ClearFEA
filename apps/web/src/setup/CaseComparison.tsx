@@ -183,10 +183,11 @@ export function CaseComparison({
         <>
           <p className="field-hint">{lead(run, state.checks)}</p>
           <div className="case-comparison-scroll">
+            {/* A check's name on a line of its own above its numbers: the settings panel is too
+                narrow for a name and three numbers side by side. */}
             <table className="frequency-table summary-table case-comparison-table" aria-label={`Compared with the reference of ${caseId}`}>
               <thead>
                 <tr>
-                  <th scope="col">Check</th>
                   <th scope="col" className="case-comparison-number">
                     Reference value
                   </th>
@@ -198,17 +199,31 @@ export function CaseComparison({
                   </th>
                 </tr>
               </thead>
-              <tbody>
-                {state.rows.map((row, index) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a case's checks are a fixed list, in its own order
-                  <tr key={index}>
-                    <td>{row.name}</td>
-                    <td className="case-comparison-number">{row.reference}</td>
-                    <td className={row.problem ? "case-comparison-problem" : "case-comparison-number"}>{row.found}</td>
-                    <td className="case-comparison-number">{row.difference === "" ? "–" : row.difference}</td>
+              {state.rows.map((row, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a case's checks are a fixed list, in its own order
+                <tbody key={index} className="case-comparison-check">
+                  <tr>
+                    <th scope="rowgroup" colSpan={3} className="case-comparison-name">
+                      {row.name}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
+                  <tr>
+                    <td className="case-comparison-number">{row.reference}</td>
+                    {row.problem ? (
+                      <td colSpan={2} className="case-comparison-problem">
+                        {row.found}
+                      </td>
+                    ) : (
+                      <>
+                        <td className="case-comparison-number case-comparison-found">
+                          <Found text={row.found} />
+                        </td>
+                        <td className="case-comparison-number">{row.difference === "" ? "–" : row.difference}</td>
+                      </>
+                    )}
+                  </tr>
+                </tbody>
+              ))}
             </table>
           </div>
         </>
@@ -230,5 +245,16 @@ export function CaseComparison({
         </div>
       )}
     </section>
+  );
+}
+
+/** "14.5 ksi (37 vertices)": the value and where it was read, each kept on one line. */
+function Found({ text }: { text: string }) {
+  const where = / \(([^()]*)\)$/.exec(text);
+  if (where === null) return <span>{text}</span>;
+  return (
+    <>
+      <span>{text.slice(0, where.index)}</span> <span>({where[1]})</span>
+    </>
   );
 }

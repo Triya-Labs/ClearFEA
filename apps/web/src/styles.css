@@ -1285,6 +1285,25 @@ fieldset.field {
   font-variant-numeric: tabular-nums;
 }
 
+/* The value read and where it was read wrap apart, never inside either. */
+.case-comparison-table td.case-comparison-found {
+  white-space: normal;
+}
+
+.case-comparison-found span {
+  white-space: nowrap;
+}
+
+/* Each check is a group: its name on a line, its numbers under it, one rule under the two. */
+.case-comparison-table th.case-comparison-name {
+  font-weight: 500;
+  color: inherit;
+  text-align: left;
+  border-bottom: none;
+  padding-top: 0.4rem;
+  padding-bottom: 0;
+}
+
 .case-comparison-table td.case-comparison-problem {
   color: var(--warn);
   font-size: var(--text-xs);

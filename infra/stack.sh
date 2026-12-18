@@ -107,16 +107,29 @@ stack_start() {
 }
 
 # The examples of packages/spec/samples/manifest.json, loaded into the system space through the
-# platform as a server holds them (SPEC 13.4); then a second load, which must find every definition
-# unchanged and start nothing. Results in $out/examples.
+# platform as a server holds them (SPEC 13.4), and beside them the verification cases named (case
+# ids such as V-24, on their coarse mesh, without the harness's comparison); then a second load of
+# each, which must find every definition unchanged and start nothing. Results in $out/examples and
+# $out/examples-cases.
 stack_load_examples() {
   local loader=(uv run --project ../worker --locked python -m harness.examples --api "http://127.0.0.1:$port")
-  say "Loading the examples into the system space (log in $out/examples.log)."
+  say "Loading the examples${1:+ and $*} into the system space (log in $out/examples.log)."
   (cd verification && CLEARFEA_VERIFY_TOKEN="$verify_token" "${loader[@]}" --out "$out/examples") \
     >"$out/examples.log" 2>&1 || die "Loading the examples failed; the table is in $out/examples.log."
+  if [ $# -gt 0 ]; then
+    (cd verification && CLEARFEA_VERIFY_TOKEN="$verify_token" "${loader[@]}" --out "$out/examples-cases" "$@") \
+      >>"$out/examples.log" 2>&1 || die "Loading the cases $* failed; the table is in $out/examples.log."
+  fi
   (cd verification && CLEARFEA_VERIFY_TOKEN="$verify_token" "${loader[@]}" --expect-unchanged --out "$out/examples-again") \
     >>"$out/examples.log" 2>&1 || die "A second load of the unchanged examples did something; see $out/examples.log."
+  if [ $# -gt 0 ]; then
+    (cd verification && CLEARFEA_VERIFY_TOKEN="$verify_token" "${loader[@]}" --expect-unchanged --out "$out/examples-cases-again" "$@") \
+      >>"$out/examples.log" 2>&1 || die "A second load of the unchanged cases $* did something; see $out/examples.log."
+  fi
   sed -n '/^| Definition/,/stored run of this definition\./p' "$out/examples/results.md"
+  if [ $# -gt 0 ]; then
+    sed -n '/^| Definition/,/stored run of this definition\./p' "$out/examples-cases/results.md"
+  fi
 }
 
 # The verification cases named (case ids such as V-01, or V, A and B for every case of a set), loaded
