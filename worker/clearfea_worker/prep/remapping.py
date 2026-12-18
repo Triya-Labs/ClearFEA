@@ -384,11 +384,12 @@ def follow_changes(
     walked back through what the defeature steps of its own preparation changed (``back``, the
     StepChanges of its topology), to what it was before them, then forward through the new
     preparation's (``forward``): a face a hole was cut from is the face filled in, and a face of
-    the hole is removed. A step's record is followed only where it names the entity alone and one
-    to one (an entity cut into pieces or joined from several stays as it is, for the matcher's
-    pieces and merges). An entity no record names is as it was, so a preparation without changes
-    is matched exactly as before. A scale step's record (M20.14, ADR-306) is its factor alone:
-    every entity is scaled back by it, or on by it, about the origin.
+    the hole is removed. A step's record is followed only where it names the entity alone (an
+    entity joined from several stays as it is, for the matcher's merges); going forward, an entity
+    the step cut into pieces becomes what its pieces make up together, which the matcher's pieces
+    find, and going back stays as it is. An entity no record names is as it was, so a preparation
+    without changes is matched exactly as before. A scale step's record (M20.14, ADR-306) is its
+    factor alone: every entity is scaled back by it, or on by it, about the origin.
     """
     states = dict(old)
     removed: set[int] = set()
@@ -415,7 +416,34 @@ def follow_changes(
                 removed.add(tag)
             elif len(record["became"]) == 1 and into[_key(record["became"][0])] == 1:
                 states[tag] = _as_recorded(states[tag], record["became"][0])
+            elif len(record["became"]) > 1:
+                # Cut into pieces that need not add up to it: a face a fix of interferences both
+                # trimmed and divided (a bar sunk across a plate's top, a bolt's head imprinted on
+                # it), whose pieces the matcher then finds as the pieces of what the record says
+                # they make up together. A defeature's pieces that add up to the face are the
+                # face again, so they are matched as before.
+                states[tag] = _as_recorded(states[tag], _together(record["became"]))
     return states, frozenset(removed)
+
+
+def _together(pieces: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Recorded entities taken as one: their sizes added, their centre weighted by size, their
+    boxes joined (ChangedEntity's shape)."""
+    total = math.fsum(float(p["size"]) for p in pieces)
+    weight = total if total > 0 else 1.0
+    return {
+        "type": pieces[0]["type"],
+        "size": total,
+        "centre": [
+            math.fsum(float(p["size"]) * p["centre"][i] for p in pieces) / weight for i in range(3)
+        ],
+        "bbox": [
+            min(float(p["bbox"][i]) for p in pieces)
+            if i < 3
+            else max(float(p["bbox"][i]) for p in pieces)
+            for i in range(6)
+        ],
+    }
 
 
 def _key(recorded: Mapping[str, Any]) -> str:

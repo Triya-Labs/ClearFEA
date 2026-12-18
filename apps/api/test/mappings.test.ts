@@ -31,6 +31,7 @@ import blocksCase from "@clearfea/spec/fixtures/remapping-blocks.json";
 import defeatureCase from "@clearfea/spec/fixtures/remapping-defeature.json";
 import faceSplitCase from "@clearfea/spec/fixtures/remapping-face-split.json";
 import scaleCase from "@clearfea/spec/fixtures/remapping-scale.json";
+import fixInterferencesCase from "@clearfea/spec/fixtures/remapping-fix-interferences.json";
 import mergeFacesCase from "@clearfea/spec/fixtures/remapping-merge-faces.json";
 import plateCase from "@clearfea/spec/fixtures/remapping-plate.json";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
@@ -62,6 +63,7 @@ const DEFEATURE = defeatureCase as unknown as ChangedCase;
 const MERGE_FACES = mergeFacesCase as unknown as ChangedCase;
 const FACE_SPLIT = faceSplitCase as unknown as ChangedCase;
 const SCALE = scaleCase as unknown as ChangedCase;
+const FIX_INTERFERENCES = fixInterferencesCase as unknown as ChangedCase;
 /** The scale step the scale case's preparation was made by (`SCALE.prepared.changes`). */
 const SCALE_STEP = { id: "scale-1", kind: "scale", factor: 2 };
 
@@ -715,6 +717,43 @@ describe("mapping reports, through the API", () => {
     expect(item(read.items, "load:force-1:face:8")).toMatchObject({ status: "ambiguous", candidates: [6] });
     expect(item(read.items, "load:force-2:face:5")).toMatchObject({ status: "unmatched", tags: [] });
     expect(read.counts).toEqual({ matched: 3, ambiguous: 1, unmatched: 1 });
+  });
+
+  it("keeps a setup on the larger of two crossing blocks on every face the fix did not touch, its top by the step's record (fix interferences, M22.13)", async () => {
+    const geometryId = await imported(FIX_INTERFERENCES.import);
+    // E-17's two blocks: the larger (body 1, 40 x 20 x 10 mm) fixed on its bottom (face 5), a
+    // pressure on its top (face 6), which the fix cuts a hole in where the smaller stands, and a
+    // force on its side at y = 0 (face 3); a force on the smaller's top (face 12).
+    const spec = {
+      ...(fixture as unknown as SimulationSpec),
+      geometryId,
+      bodies: [
+        { tag: 1, material: "steel" },
+        { tag: 2, material: "steel" },
+      ],
+      supports: [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [5] }],
+      loads: [
+        { id: "pressure-1", type: "pressure", name: "Pressure 1", faces: [6], magnitude: { value: 10, unit: "bar" } },
+        { id: "force-1", type: "force", name: "Force 1", faces: [3], x: null, y: { value: 100, unit: "N" }, z: null },
+        { id: "force-2", type: "force", name: "Force 2", faces: [12], x: null, y: null, z: { value: -100, unit: "N" } },
+      ],
+      mesh: { size: { value: 3, unit: "mm" }, order: 2 },
+    } as SimulationSpec;
+    const sim = await simulation(geometryId, spec);
+    const { preparationId: second } = await prepared(geometryId, FIX_INTERFERENCES.prepared, changedOf(FIX_INTERFERENCES));
+    const [open] = await reports(sim.id);
+    const read = await report(sim.id, open?.id ?? "");
+    expect(read.counts).toEqual({ matched: 6, ambiguous: 0, unmatched: 0 });
+    expect(item(read.items, "body:1")).toMatchObject({ status: "matched", tags: [1] });
+    expect(item(read.items, "body:2")).toMatchObject({ status: "matched", tags: [2] });
+    expect(item(read.items, "support:fixed-1:face:5")).toMatchObject({ status: "matched", tags: [3] });
+    expect(item(read.items, "load:pressure-1:face:6")).toMatchObject({ status: "matched", by: "fingerprint", tags: [5] });
+    expect(item(read.items, "load:force-1:face:3")).toMatchObject({ status: "matched", tags: [2] });
+    expect(item(read.items, "load:force-2:face:12")).toMatchObject({ status: "matched", tags: [21] });
+    const moved = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, read.id, { basis: read.basis, choices: [] })));
+    expect(moved.simulation.preparationId).toBe(second);
+    expect(moved.simulation.spec.supports.map((s) => ("faces" in s ? s.faces : []))).toEqual([[3]]);
+    expect(moved.simulation.spec.loads.map((l) => ("faces" in l ? l.faces : []))).toEqual([[5], [2], [21]]);
   });
 
   it("keeps a simulation where it is when asked, and supersedes the other reports of one that moves", async () => {

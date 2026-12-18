@@ -12,6 +12,7 @@ import {
   validateCollapseEdgesStep,
   validateDefeatureStep,
   validateFaceSplitStep,
+  validateFixInterferencesStep,
   validateHealStep,
   validateImprintStep,
   validateLeaveLooseFacesStep,
@@ -39,12 +40,14 @@ export const RECIPE_KINDS = [
   "face_split",
   "scale",
   "leave_loose_faces",
+  "fix_interferences",
 ] as const;
 
 /**
  * The kinds a prepare job applies today, as the adapter's `AVAILABLE` (a worker test holds the two
  * equal). A kind not listed is refused as not available yet until the task that brings it; since
- * M20.14 (ADR-306), which brought face split and scale, every kind of version 1 is listed.
+ * M20.14 (ADR-306), which brought face split and scale, every kind of version 1 is listed, and
+ * fix interferences since it was added (M22.13, ADR-333).
  */
 export const AVAILABLE_KINDS: readonly string[] = [
   "heal",
@@ -58,6 +61,7 @@ export const AVAILABLE_KINDS: readonly string[] = [
   "face_split",
   "scale",
   "leave_loose_faces",
+  "fix_interferences",
 ];
 
 /** What a defeature step's size is of, by its feature (the adapter's `FEATURE_SIZE`). */
@@ -76,6 +80,7 @@ const WORDS: Record<(typeof RECIPE_KINDS)[number], string> = {
   face_split: "face split by plane",
   scale: "scale",
   leave_loose_faces: "leave loose faces out",
+  fix_interferences: "fix interferences",
 };
 
 /**
@@ -110,6 +115,7 @@ const STEP_CHECKS: Record<string, (value: unknown) => { ok: true } | { ok: false
   collapse_edges: validateCollapseEdgesStep,
   face_split: validateFaceSplitStep,
   scale: validateScaleStep,
+  fix_interferences: validateFixInterferencesStep,
 };
 
 /** A defeature step names its features one way (ADR-294): by kind and size, or by its faces; as the adapter's `_defeature_fields`. */

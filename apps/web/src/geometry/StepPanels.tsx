@@ -30,6 +30,8 @@ import {
   type FaceSplitChoice,
   facesBox,
   faceSplitProblem,
+  fixInterferencesProblem,
+  fixInterferencesStep,
   faceSplitStep,
   IMPRINT_TOLERANCE,
   imprintProblem,
@@ -1020,6 +1022,56 @@ export function LeaveLooseFacesPanel(props: StepPanelProps) {
         problem={already ? "This preparation already leaves the loose faces out." : null}
         doing="leaving the loose faces out"
         showRemoved={false}
+      />
+    </section>
+  );
+}
+
+/**
+ * Fix interferences (SPEC 3.2, 3.8; M22.13, ADR-333): where two bodies overlap, the smaller is
+ * subtracted from the larger, so each part of the space is filled once; the two then meet face to
+ * face, imprinted on each other and bonded as touching bodies are. Simple mode fixes every body;
+ * Advanced chooses the bodies, those picked in the viewer to start with (two or more). The preview
+ * states each pair's overlap and each body's volume before and after.
+ */
+export function FixInterferencesPanel(props: StepPanelProps) {
+  const { topology, base, labels, picked, elsewhere = null } = props;
+  const advanced = useMode() === "advanced";
+  const known = useMemo(() => picked.filter((tag) => topology.bodies.some((b) => b.tag === tag)), [picked, topology]);
+  const [bodies, setBodies] = useState<number[]>(() => (known.length >= 2 ? known : []));
+  const chosen = advanced ? bodies : [];
+  const problem = fixInterferencesProblem(chosen, topology, labelOf(labels));
+  const step = fixInterferencesStep(chosen, topology);
+  return (
+    <section className="setup-panel" aria-label="Fix interferences">
+      <h2 className="pane-title">Fix interferences</h2>
+      <p className="field-hint">
+        Where two bodies overlap, subtracts the smaller from the larger, so the space they shared is filled once, by the smaller. The
+        two then meet face to face and are bonded there, as touching bodies are. The smaller keeps its faces; the larger keeps every
+        face the cut does not reach. The preview says how much each pair shared and each body's volume before and after.
+      </p>
+      <OnPreparation base={base} elsewhere={elsewhere} choose={advanced ? "the bodies" : undefined} />
+      {canPrepare(topology) &&
+        (advanced ? (
+          <BodiesChoice
+            topology={topology}
+            labels={labels}
+            picked={picked}
+            value={bodies}
+            onChange={setBodies}
+            legend="Bodies"
+            hint="With none ticked, every pair of bodies that overlap is fixed."
+          />
+        ) : (
+          <p className="field-hint">Every pair of bodies that overlap is fixed.</p>
+        ))}
+      {!canPrepare(topology) && <p className="field-hint">{NO_FINGERPRINTS}</p>}
+      <StepActions
+        props={props}
+        recipe={recipeOf(base, step)}
+        problem={canPrepare(topology) ? problem : null}
+        doing="the fix of interferences"
+        showRemoved={elsewhere === null}
       />
     </section>
   );

@@ -12,7 +12,8 @@
 //   groups of bodies meshed with common nodes on the faces where they meet (3.3, 7.1); Defeature
 //   (M20.10i): holes, fillets or chamfers up to a size, or faces picked, removed; Merge faces and
 //   Collapse edges: strip faces narrower than a width, or edges shorter than a length, taken out of
-//   the topology, offered from the small-feature list (4.5);
+//   the topology, offered from the small-feature list (4.5); Fix interferences (M22.13): the smaller
+//   of two bodies that overlap subtracted from the larger (3.2), every body or those chosen;
 // - each is checked before it is queued, with the worker's own refusals said first in words;
 // - a preparation's suppressed bodies, read from its recipe for the tree's suppressed rows (13.6),
 //   and the recipe that brings one back.
@@ -302,6 +303,55 @@ export function suppressStep(bodies: readonly number[], topology: Pick<Topology,
   const targets = topology.bodies.filter((b) => bodies.includes(b.tag)).map(bodyTarget);
   if (targets.some((t) => t === null)) return null;
   return { kind: "suppress_body", bodies: targets as [RecipeTarget, ...RecipeTarget[]] };
+}
+
+// --- Fix interferences (SPEC 3.2; M22.13, ADR-333) ------------------------------------------------
+
+/**
+ * The bodies the geometry check found overlapping (its interferences row, SPEC 3.2), each finding's
+ * bodies in order: the pairs the worker's step fixes, since it finds overlaps by the check's own line.
+ * Null where the topology has no check (an import from before M20.2b): the worker then decides.
+ */
+export function overlappingBodies(topology: Pick<Topology, "check">): number[][] | null {
+  const row = topology.check?.checks.find((c) => c.check === "interferences");
+  if (row === undefined) return null;
+  return row.items.map((item) => [...new Set(item.bodies)].sort((a, b) => a - b)).filter((bodies) => bodies.length > 0);
+}
+
+/**
+ * Why the interferences of the bodies chosen (every body with none) cannot be fixed, or null: as
+ * the worker refuses, said before the job is queued (a single body chosen, no two of them that
+ * overlap, a body of a pair that shares a face with another, which the fix would give faces of its
+ * own again). A cut that would leave a body in pieces, or nothing of it, is said by the preview.
+ */
+export function fixInterferencesProblem(
+  bodies: readonly number[],
+  topology: Pick<Topology, "bodies" | "faces" | "check">,
+  label: (tag: number) => string = (tag) => `Body ${tag}`,
+): string | null {
+  if (!canPrepare(topology)) return NO_FINGERPRINTS;
+  if (topology.bodies.length < 2) return "Fix interferences needs two bodies or more that overlap; this model has one.";
+  if (bodies.length === 1) return "Choose two bodies or more, or none to fix every body that overlaps another.";
+  const chosen = new Set(bodies.length === 0 ? topology.bodies.map((b) => b.tag) : bodies);
+  const found = overlappingBodies(topology);
+  if (found === null) return null;
+  const pairs = found.filter((pair) => pair.every((tag) => chosen.has(tag)));
+  if (pairs.length === 0) {
+    return bodies.length === 0
+      ? "No two bodies overlap: the geometry check lists no interference, so there is nothing to fix. Bodies that only touch are bonded where they touch."
+      : "No two of the bodies chosen overlap: the geometry check lists no interference between them. Choose the bodies it names, or none.";
+  }
+  const sharing = sharesFace(topology, [...new Set(pairs.flat())]);
+  if (sharing !== null) return sharedRefusal(sharing, "Fixing interferences", label);
+  return null;
+}
+
+/** The fix-interferences step, or null while fixInterferencesProblem has a problem with it. */
+export function fixInterferencesStep(bodies: readonly number[], topology: Pick<Topology, "bodies" | "faces" | "check">): NewStep | null {
+  if (fixInterferencesProblem(bodies, topology) !== null) return null;
+  const targets = topology.bodies.filter((b) => bodies.includes(b.tag)).map(bodyTarget);
+  if (targets.some((t) => t === null)) return null;
+  return { kind: "fix_interferences", bodies: targets as RecipeTarget[] };
 }
 
 // --- Share topology (SPEC 3.3, 7.1; M20.10g, ADR-246) --------------------------------------------
