@@ -953,6 +953,27 @@
   gap: 6px;
 }
 
+/* Open in the workbench and Copy to my projects (M21.6, ADR-320), the copy in the accent colour. */
+.case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.case-actions .case-copy,
+.case-actions .case-copy:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.case-actions .case-copy:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
 .case-lead {
   margin: 0 0 10px;
   color: var(--muted);
