@@ -182,6 +182,26 @@ def test_a_combination_sums_the_stresses_at_the_integration_points(tmp_path: Pat
         theirs.principal3.point,
     )
     assert values(lift.fields.displacement) == pytest.approx(-values(two.fields.displacement))
+    # The spread round the nodal peak (M21.15) is measured round the combination's own peak from
+    # its summed points: turned round, the same as the case's.
+    assert mine.spread is not None and theirs.spread is not None
+    assert mine.spread == pytest.approx(theirs.spread, rel=1e-9)
+    assert mine.warned == theirs.warned
+
+
+def test_a_combination_measures_the_spread_round_its_own_peak(tmp_path: Path) -> None:
+    """Ultimate (1.35 times load case 1 and 1.5 times load case 3) has a spread of its own, and
+    warns by the 10 % line and the spread together, as a run of its loads would."""
+    one, _, three, ultimate, _ = result_sets(setup(), tmp_path)
+    mine = ultimate.result.integration_points
+    assert mine is not None and mine.spread is not None
+    assert one.result.integration_points is not None
+    assert three.result.integration_points is not None
+    assert mine.spread not in (
+        one.result.integration_points.spread,
+        three.result.integration_points.spread,
+    )
+    assert mine.warned == (abs(mine.difference) > 0.10 and mine.spread > 0.05)
 
 
 def test_a_combination_has_a_safety_factor_from_its_summed_stress(tmp_path: Path) -> None:

@@ -12,7 +12,9 @@ A combination is the sum of its load cases' results, each times its factor. The 
 linear, so the displacement, the stress, the total and the mechanical strain at each node and the
 stress at each integration point add up, and so do the reactions and the loads' totals; the von
 Mises, Tresca and principal stresses, the equivalent strain, the safety factor, the extremes and
-the balance check are worked out from the sums, never summed themselves. A combination has no
+the balance check are worked out from the sums, never summed themselves; so is the spread of
+the stress round the nodal peak (results.spread, M21.15), measured round the combination's own
+peak from its summed stresses at the integration points. A combination has no
 error estimate: CalculiX's is a spread of the stress over an element's points against their
 largest, which does not add up. Its values carry the five significant digits of each case's
 result file, and the seven of each case's ``.dat`` file at the integration points.
@@ -41,12 +43,21 @@ from ..deck.loads.thermal import static_temperatures
 from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import SimulationSpec, SolveResult
 from .dat import DatError
-from .fields import NodalFields
+from .fields import NodalFields, von_mises_field
 from .frd import FrdError
 from .heat import THERMAL_LOADS
 from .integration import PointExtremes, _blocks, _numbers, read_point_extremes
 from .safety import safety_factor_field
-from .summary import Reaction, balance, body_densities, read_reactions, read_results, summarize
+from .spread import peak_patch
+from .summary import (
+    Reaction,
+    _argmax,
+    balance,
+    body_densities,
+    read_reactions,
+    read_results,
+    summarize,
+)
 from .totals import BodyTotals, read_body_totals
 
 _FRD_STEP = b"    1PSTEP"
@@ -344,6 +355,7 @@ def read_result_sets(
             yield SetResult(k + 1, "loadCase", case.id, case.name, fields, result)
         sets = [f"B{tag}" for tag in mesh.bodies]
         for j, (combination, total) in enumerate(zip(found, sums, strict=True)):
+            fields = total.fields(spec, mesh)
             points = None
             if asked.stress:
                 target = folder / f"combination-{j + 1}.dat"
@@ -354,9 +366,15 @@ def read_result_sets(
                     mesh.element_count,
                     target,
                 )
-                points = read_point_extremes(target, sets, mesh.element_count)
+                # The elements round the combination's own nodal von Mises peak keep their
+                # points, for its spread (M21.15), as read_results keeps a load case's.
+                points = read_point_extremes(
+                    target,
+                    sets,
+                    mesh.element_count,
+                    peak_patch(mesh, _argmax(von_mises_field(fields)))[1],
+                )
                 target.unlink()
-            fields = total.fields(spec, mesh)
             yield SetResult(
                 len(cases) + j + 1,
                 "combination",
