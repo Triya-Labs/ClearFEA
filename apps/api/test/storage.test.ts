@@ -4,7 +4,14 @@
 // charges nothing (ADR-169); and a rerun of a run's frozen setup that regenerates it. Since M23.5
 // (SPEC 15.6, ADR-322): what is in the trash, apart; the days of notice; and a run or a STEP upload
 // refused while what is outside the trash is at or over the limit, in words that say how much.
-import { type SimulationSpec, storageLimitWords, validateRunResponse, validateStorageResponse } from "@clearfea/spec";
+import {
+  countedBytes,
+  restoreLimitWords,
+  type SimulationSpec,
+  storageLimitWords,
+  validateRunResponse,
+  validateStorageResponse,
+} from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { createScheduledController } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
@@ -473,5 +480,87 @@ describe("the storage limit (SPEC 15.6, M23.5, ADR-322)", () => {
     await setting("storage_free_bytes", 1);
     const bobId = (await env.DB.prepare("SELECT id FROM users WHERE login = 'bob'").first<{ id: string }>())?.id ?? "";
     expect(await storageRefusal(env, bobId)).toBeNull();
+  });
+});
+
+/** A PNG header of the given size and `padding` bytes after it, which the API never reads. */
+function png(width: number, height: number, padding = 0): Uint8Array {
+  const bytes = new Uint8Array(33 + padding);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return bytes;
+}
+
+function put(path: string, bytes: Uint8Array): Promise<Response> {
+  return exports.default.fetch(`http://localhost${path}`, {
+    method: "PUT",
+    headers: { Cookie: alice, "Content-Type": "application/octet-stream", "Content-Length": String(bytes.byteLength) },
+    body: bytes,
+  });
+}
+
+describe("the storage limit holds what comes back from the trash and every upload (ADR-322 items 3 and 8)", () => {
+  it("refuses a project's restore at or over the limit, in words that say so, and takes it under", async () => {
+    // Work moved to the trash, three times over, each nearly the limit.
+    const projects = [await trashedProject(9_000), await trashedProject(9_000), await trashedProject(9_000)];
+    const counted = countedBytes(await storageOf(alice));
+    const limit = counted + 5_000;
+    await setting("storage_free_bytes", limit);
+    // The first comes back: what counts was under the limit.
+    expect((await call("POST", `/api/projects/${projects[0]}/restore`, alice)).status).toBe(200);
+    // The second does not: what counts is now over it.
+    const now = countedBytes(await storageOf(alice));
+    expect(now).toBe(counted + 9_000);
+    const response = await call("POST", `/api/projects/${projects[1]}/restore`, alice);
+    expect([response.status, await errorOf(response)]).toEqual([403, restoreLimitWords(now, limit)]);
+    const row = await env.DB.prepare("SELECT deleted_at FROM projects WHERE id = ?").bind(projects[1]).first<{ deleted_at: string | null }>();
+    expect(row?.deleted_at).not.toBeNull();
+    // Freeing space lets it come back.
+    expect((await call("POST", `/api/projects/${projects[0]}/trash`, alice)).status).toBe(200);
+    expect((await call("POST", `/api/projects/${projects[1]}/restore`, alice)).status).toBe(200);
+    // A project outside the trash is answered as before, at any storage.
+    await setting("storage_free_bytes", 0);
+    expect((await call("POST", `/api/projects/${projects[1]}/restore`, alice)).status).toBe(200);
+  });
+
+  it("refuses a folder's restore over the limit", async () => {
+    const made = await call("POST", "/api/folders", alice, { name: "Old work" });
+    expect(made.status).toBe(201);
+    const { folder } = (await made.json()) as { folder: { id: string } };
+    const project = await trashedProject(500, false);
+    expect((await call("PATCH", `/api/projects/${project}`, alice, { folderId: folder.id })).status).toBe(200);
+    expect((await call("POST", `/api/folders/${folder.id}/trash`, alice)).status).toBe(200);
+    await setting("storage_free_bytes", 0);
+    const response = await call("POST", `/api/folders/${folder.id}/restore`, alice);
+    expect(response.status).toBe(403);
+    expect(await errorOf(response)).toContain("so nothing can be taken out of the trash until you free space");
+    await setting("storage_free_bytes", 5 * GIB);
+    expect((await call("POST", `/api/folders/${folder.id}/restore`, alice)).status).toBe(200);
+  });
+
+  it("refuses a report figure and a project's thumbnail over the limit, before the body is read, and takes them under", async () => {
+    const run = await runRow(1);
+    const saved = await call("POST", `/api/simulations/${simulationId}/views`, alice, {
+      name: "Iso",
+      settings: { camera: { position: [0.3, 0.2, 0.4], target: [0, 0, 0] }, hiddenBodies: [], result: null },
+    });
+    expect(saved.status).toBe(201);
+    const { view } = (await saved.json()) as { view: { id: string } };
+    const project = await userProject(env.DB, aliceId);
+    const figure = `/api/runs/${run}/figures/view/${view.id}?caption=Iso&position=0`;
+    const thumbnail = `/api/projects/${project?.id}/thumbnail`;
+    await setting("storage_free_bytes", 0);
+    const before = (await env.FILES.list({ prefix: `owners/${aliceId}/` })).objects.length;
+    for (const path of [figure, thumbnail]) {
+      const response = await put(path, png(10, 10, 1_000));
+      expect(response.status, path).toBe(403);
+      expect(await errorOf(response)).toContain("new uploads and runs are refused until you free space");
+    }
+    expect((await env.FILES.list({ prefix: `owners/${aliceId}/` })).objects.length).toBe(before);
+    await setting("storage_free_bytes", 5 * GIB);
+    expect((await put(figure, png(10, 10))).status).toBe(200);
+    expect((await put(thumbnail, png(10, 10))).status).toBe(200);
   });
 });

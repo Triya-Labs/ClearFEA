@@ -16,6 +16,7 @@ import { deleteFigures, figureKey, listFigures, saveFigure } from "../db/report"
 import { getRun } from "../db/runs";
 import { getSimulation } from "../db/simulations";
 import { listViews } from "../db/views";
+import { refused, storageRefusal } from "../jobs/limits";
 import { imageInfo } from "../logo";
 import { requireUser, type SessionEnv } from "../session";
 import { refusesInTrash } from "./trash";
@@ -90,6 +91,10 @@ reportFigures.put("/:id/figures/:kind/:item", refusesInTrash("run"), async (c) =
   if (Number(c.req.header("Content-Length") ?? Number.NaN) > MAX_FIGURE_BYTES) return c.json({ error: tooLarge }, 413);
   const run = await solvedRun(c);
   if (run instanceof Response) return run;
+  // An upload like any other (SPEC 15.6, M23.5, ADR-322): refused over the storage limit before the
+  // body is read, since a run takes a figure per saved view, which have no number.
+  const over = await storageRefusal(c.env, c.var.userId);
+  if (over !== null) return refused(c, over);
   const known =
     kind === "support"
       ? run.spec.supports.some((s) => s.id === item)

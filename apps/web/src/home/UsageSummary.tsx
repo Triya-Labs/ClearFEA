@@ -86,6 +86,8 @@ export function UsageSummary({ onOpen }: { onOpen?: () => void }) {
 /** The lines that ask for the user's attention: over the storage limit, and raw output going soon. */
 function StorageNotices({ storage }: { storage: StorageView }) {
   const over = overStorageLimit(storage);
+  // At the limit is refused as over it is (SPEC 15.6, ADR-322 item 2), and said as it is.
+  const where = countedBytes(storage) > storage.freeBytes ? "Over the storage limit" : "At the storage limit";
   const going = goingSoonWords(storage, new Date());
   if (!over && going === null) return null;
   return (
@@ -93,7 +95,7 @@ function StorageNotices({ storage }: { storage: StorageView }) {
       {over && (
         <p className="home-usage-notice" data-testid="usage-over-limit">
           <TriangleAlert size={14} aria-hidden="true" />
-          <span>Over the storage limit: new uploads and runs are refused until you free space.</span>
+          <span>{where}: new uploads and runs are refused until you free space.</span>
         </p>
       )}
       {going !== null && (

@@ -56,7 +56,7 @@ export interface StorageRun {
  */
 export interface StorageView {
   /**
-   * Every file the user's records name, the trash's included.
+   * Every file the user's records name, the trash's included, less the files the system space holds, which copies of examples and verification cases name and which count against no one.
    */
   usedBytes: number;
   /**

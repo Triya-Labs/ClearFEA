@@ -98,17 +98,22 @@ export async function limitRefusal(env: Env, userId: string, type: JobType): Pro
 /**
  * Why the user may not add to what they store now (SPEC 15.6, M23.5, ADR-322), or null: what
  * their records name outside the trash, measured from the files, is at or over the limit
- * (`storage_free_bytes`). Asked before a run is queued and before a STEP upload is stored; nothing
- * else is refused for it (a mesh, a preparation or a report of work already made, a copy of an
- * example, which stores nothing). Like the queue limits, it is asked before the work is made, not
- * in one statement with it, so two requests at once can each pass.
+ * (`storage_free_bytes`). Asked before a run is queued, before a STEP upload, a report figure or a
+ * project's thumbnail is stored, and before a project or a folder is taken out of the trash (with
+ * `restoreLimitWords`); nothing else is refused for it (a mesh, a preparation or a report of work
+ * already made, a copy of an example, which stores nothing). Like the queue limits, it is asked
+ * before the work is made, not in one statement with it, so two requests at once can each pass.
  */
-export async function storageRefusal(env: Env, userId: string): Promise<Refusal | null> {
+export async function storageRefusal(
+  env: Env,
+  userId: string,
+  words: (counted: number, limit: number) => string = storageLimitWords,
+): Promise<Refusal | null> {
   if (UNLIMITED_RUNS.has(userId)) return null;
   const [settings, use] = await Promise.all([storageSettings(env.DB), measureStorage(env.DB, env.FILES, userId)]);
   const counted = countedBytes(use);
   if (counted < settings.freeBytes) return null;
-  return { error: storageLimitWords(counted, settings.freeBytes), status: 403 };
+  return { error: words(counted, settings.freeBytes), status: 403 };
 }
 
 function refusalOf(verdict: Verdict): Refusal | null {

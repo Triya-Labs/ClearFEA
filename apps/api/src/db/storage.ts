@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Storage per user (M8.6, ADR-086): what each user keeps in R2, measured from the files
 // themselves: those the records of the space the user acts in name, wherever they are stored
-// (M20.3e, db/storedFiles.ts; a file two records name counts for each, as its own copy would),
-// and the daily sweep that removes raw solver output past its retention period. Storage is never
+// (M20.3e, db/storedFiles.ts; a file two records name counts for each, as its own copy would,
+// except one the system space holds: examples and verification cases, and the copies of them,
+// count against no one, SPEC 15.6, ADR-322), and the daily sweep that removes raw solver output past its retention period. Storage is never
 // charged (SPEC 15.6, ADR-169); what is outside the trash is held to the limit, over which new
 // uploads and runs are refused (M23.5, ADR-322, jobs/limits.ts). Reads are scoped to the space the policy
 // gives (db/policy.ts, M19.4b); the sweep is the one caller that goes over every space, and it
@@ -12,8 +13,9 @@ import type { RunFileName, StorageKind, StoragePart } from "@clearfea/spec";
 import { scope } from "./policy";
 import { RAW_OUTPUT } from "./runs";
 import { storageSettings } from "./settings";
-import { namedFiles, removeRawOutput } from "./storedFiles";
+import { removeRawOutput, storedNamedFiles } from "./storedFiles";
 import { purgeTrash } from "./trash";
+import { SYSTEM_SPACE_ID } from "./users";
 
 /**
  * The kind of a stored file, from its key below owners/<id>/ (see the key functions in db/), or
@@ -86,15 +88,19 @@ export async function recordsInTrash(db: D1Database, userId: string): Promise<Re
  * Every file the records of the space the user acts in name, listed from R2 and added up by kind,
  * and the part of it that records in the trash name. A file is in the trash by the record whose
  * key it is given under (db/storedFiles.ts, namedFiles): a file two records name is counted once
- * for each, in the trash for the one that is.
+ * for each, in the trash for the one that is. A file stored in the system space's folder, which a
+ * copy of an example or a verification case names (M19.6b, M20.3e), is left out for every other
+ * space: what the system space holds is counted against no one (SPEC 15.6, ADR-322 item 9).
  */
 export async function measureStorage(db: D1Database, files: R2Bucket, userId: string): Promise<StorageUse> {
   const parts = new Map<StorageKind, StoragePart>(KINDS.map((kind) => [kind, { kind, bytes: 0, files: 0 }]));
   const rawBytesByRun = new Map<string, number>();
-  const [named, trashed] = await Promise.all([namedFiles(db, files, userId), recordsInTrash(db, userId)]);
+  const [named, trashed] = await Promise.all([storedNamedFiles(db, files, userId), recordsInTrash(db, userId)]);
+  const systems = scope(userId, "read") === SYSTEM_SPACE_ID ? null : `owners/${SYSTEM_SPACE_ID}/`;
   let usedBytes = 0;
   let trashBytes = 0;
   for (const file of named) {
+    if (systems !== null && file.stored.startsWith(systems)) continue;
     const kind = storageKind(file.key);
     const part = parts.get(kind);
     if (part === undefined) throw new Error(`No storage part for ${kind}.`);

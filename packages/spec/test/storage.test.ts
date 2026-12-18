@@ -9,6 +9,7 @@ import {
   overStorageLimit,
   rawOutputGoingSoon,
   rawOutputNoticeWords,
+  restoreLimitWords,
   type StorageRun,
   sizeText,
   storageLimitWords,
@@ -56,6 +57,9 @@ describe("the storage limit", () => {
       `Over the storage limit by 1 GiB: new uploads and runs are refused until you free space. ${FREE_SPACE_WORDS}`,
     );
     expect(overLimitLine(2 * GiB, 2 * GiB)).toMatch(/^At the storage limit: /);
+    expect(restoreLimitWords(3 * GiB, 2 * GiB)).toBe(
+      "You store 3 GiB outside the trash, over the 2 GiB each account may store, so nothing can be taken out of the trash until you free space. Move other projects you no longer need to the trash first, then restore this one. The Usage page lists what you store.",
+    );
   });
 });
 

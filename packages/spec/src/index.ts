@@ -326,6 +326,7 @@ export {
   overStorageLimit,
   rawOutputGoingSoon,
   rawOutputNoticeWords,
+  restoreLimitWords,
   sizeText,
   storageLimitWords,
 } from "./storage";

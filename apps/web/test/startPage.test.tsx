@@ -233,6 +233,24 @@ describe("the start page", () => {
     );
   });
 
+  it("says the user is at the storage limit when what counts equals it, which is refused as over it is", async () => {
+    serve({
+      "GET /api/storage": {
+        status: 200,
+        body: {
+          storage: { usedBytes: 3 * 1024 ** 3, trashBytes: 1024 ** 3, freeBytes: 2 * 1024 ** 3, retentionDays: 14, noticeDays: 3, parts: [], runs: [] },
+        },
+      },
+    });
+    render(<App />);
+    await loaded();
+    expect((await screen.findByTestId("usage-storage")).textContent).toBe("2 GiB");
+    expect(screen.getByTestId("usage-over-limit").textContent).toBe(
+      "At the storage limit: new uploads and runs are refused until you free space.",
+    );
+    expect(screen.queryByTestId("usage-raw-going")).toBeNull();
+  });
+
   it("says what to do when the usage cannot be read", async () => {
     serve({ "GET /api/storage": { status: 500, body: { error: "Storage is not reachable." } } });
     render(<App />);

@@ -66,7 +66,7 @@ class StorageView(BaseModel):
     )
     used_bytes: Annotated[int, Field(alias="usedBytes", ge=0)]
     """
-    Every file the user's records name, the trash's included.
+    Every file the user's records name, the trash's included, less the files the system space holds, which copies of examples and verification cases name and which count against no one.
     """
     trash_bytes: Annotated[int, Field(alias="trashBytes", ge=0)]
     """

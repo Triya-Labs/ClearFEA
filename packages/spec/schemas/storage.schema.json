@@ -40,7 +40,7 @@
       "additionalProperties": false,
       "required": ["usedBytes", "trashBytes", "freeBytes", "retentionDays", "noticeDays", "parts", "runs"],
       "properties": {
-        "usedBytes": { "description": "Every file the user's records name, the trash's included.", "type": "integer", "minimum": 0 },
+        "usedBytes": { "description": "Every file the user's records name, the trash's included, less the files the system space holds, which copies of examples and verification cases name and which count against no one.", "type": "integer", "minimum": 0 },
         "trashBytes": { "description": "The part of usedBytes that records in projects in the trash name. It does not count against the limit, and goes for good when the trash is purged.", "type": "integer", "minimum": 0 },
         "freeBytes": { "description": "The storage limit per user (the setting storage_free_bytes): new uploads and runs are refused while usedBytes less trashBytes is at or over it.", "type": "integer", "minimum": 0 },
         "retentionDays": { "description": "Days raw solver output is kept after a run ends unless the run is pinned.", "type": "integer", "minimum": 0 },

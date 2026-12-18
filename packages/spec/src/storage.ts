@@ -47,6 +47,16 @@ export function storageLimitWords(counted: number, limit: number): string {
   return `You store ${sizeText(counted)} outside the trash, ${where} the ${sizeText(limit)} each account may store, so new uploads and runs are refused until you free space. ${FREE_SPACE_WORDS} The Usage page lists what you store.`;
 }
 
+/**
+ * The refusal of taking a project or a folder out of the trash while what counts is at or over the
+ * limit: what is in the trash does not count, so a restore would bring back what the limit holds
+ * (M23.5, ADR-322 item 8).
+ */
+export function restoreLimitWords(counted: number, limit: number): string {
+  const where = counted > limit ? "over" : "at";
+  return `You store ${sizeText(counted)} outside the trash, ${where} the ${sizeText(limit)} each account may store, so nothing can be taken out of the trash until you free space. Move other projects you no longer need to the trash first, then restore this one. The Usage page lists what you store.`;
+}
+
 /** The Usage page's line while what counts is at or over the limit. */
 export function overLimitLine(counted: number, limit: number): string {
   const where = counted > limit ? `Over the storage limit by ${sizeText(counted - limit)}` : "At the storage limit";
