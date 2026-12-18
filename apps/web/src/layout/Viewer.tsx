@@ -38,7 +38,9 @@
 // and is still meshed and solved: hiding never changes the setup or a selection.
 // A path plot (M21.5, ADR-285) samples the quantity shown along a path of points typed, picked
 // on the model or its section, or taken from the probes, inside the run's volume mesh, and draws
-// the path over the model with a graph of the values along it.
+// the path over the model with a graph of the values along it. An XY plot (M21.5, ADR-319) draws
+// the value at a probe, a statistic over a face or a support's reaction against the run's result
+// sets or modes, reading each set's values on the surface as the set's own view does.
 
 import type {
   Axes,
@@ -146,13 +148,26 @@ import {
   type ViewerMenu,
 } from "../viewer/ModelView";
 import { DEFAULT_SAMPLES, PathError, type PathSamples, type Point3, pathPositions, pathValues, pointName, pointPosition, samplePath, valueAt } from "../viewer/path";
-import { lineCsv, pathCsv } from "../viewer/resultExport";
+import { lineCsv, pathCsv, xyCsv } from "../viewer/resultExport";
+import {
+  addProblem,
+  curveLabel,
+  curveUnit,
+  curveValue,
+  fieldsWanted,
+  shownValue,
+  surfaceValues,
+  type XyCurve,
+  type XySource,
+  xyAxisOf,
+} from "../viewer/xyPlot";
 import { extentOf, type LineOutcome, lineOutcome, MODAL_NO_STRESS, NO_STRESS, pointOf, throughWall } from "../viewer/classificationLines";
 import { type LineColumn, sampleLine } from "../viewer/linearisation";
 import { saveBlob } from "../saveBlob";
 import { captureName } from "./ResultRibbon";
 import { endAt, type LineEnd, LinearisePanel, newLine } from "./LinearisePanel";
 import { type PathPlot, PathPanel, type PathRow, pathPoints, rowOf, samplesOf } from "./PathPanel";
+import { type XyLine, XyPanel } from "./XyPanel";
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
 import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, VIEW_DIRECTIONS, ViewCube } from "../viewer/ViewCube";
 import { type Vertex, verticesOf } from "../viewer/vertices";
@@ -341,6 +356,7 @@ const BODY_GREY = "#b8c0c8";
 /** How long the viewer says why a key to hide changed nothing. */
 const HIDING_NOTE_MS = 6000;
 const NO_PANELS: ReadonlySet<ResultPanel> = new Set();
+const NO_UNITS: Readonly<Record<string, string>> = {};
 const NO_LINES: readonly ClassificationLine[] = [];
 const NO_SYSTEMS: readonly CoordinateSystem[] = [];
 const ignoreEdges = () => {};
@@ -906,9 +922,9 @@ export type ViewerBodies = {
 };
 
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
- * statistics of the quantity drawn, the iso-surface and threshold (M17.3), the path plot (M21.5),
- * Linearize (M21.1) and the safety factor tool (M21.11). */
-export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path" | "linearise" | "safety";
+ * statistics of the quantity drawn, the iso-surface and threshold (M17.3), the path plot and the
+ * XY plot (M21.5), Linearize (M21.1) and the safety factor tool (M21.11). */
+export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path" | "xy" | "linearise" | "safety";
 
 /**
  * The setup's classification lines (SPEC 11.4; M21.1, ADR-286), read on the run shown by the
@@ -1435,6 +1451,72 @@ function useVolume(
     void Promise.all(fetches);
   }, [source, run, set, runId, key, current, onSignedOut]);
   return current;
+}
+
+/** The result sets of a run of load cases an XY plot reads (M21.5, ADR-319): each set's fields of
+ * `names` on the run's surface, and whether one could not be read. */
+type SetFields = {
+  runId: string;
+  sets: ReadonlyMap<number, { names: ReadonlySet<string>; fields: ResultFields }>;
+  problem: string | null;
+};
+
+/**
+ * Reads the surface fields `names` of each of `sets` of run `run`, one set after another, keeping
+ * only those fields of each file: the XY plot's curves at probes and over faces (M21.5, ADR-319).
+ * A set read for fewer names is read again when more are asked for. Gives what is read so far,
+ * how many sets are still to read, and a problem that stops the reading.
+ */
+function useSetFields(
+  source: ViewerSource,
+  run: string | null,
+  sets: readonly number[] | null,
+  names: readonly string[],
+  onSignedOut: (problem: string) => void,
+): { fields: ReadonlyMap<number, ResultFields>; reading: number; problem: string | null } {
+  const [state, setState] = useState<SetFields | null>(null);
+  const current = state !== null && state.runId === run ? state : null;
+  const setsKey = sets === null || sets.length === 0 ? null : sets.join(",");
+  const namesKey = names.join(",");
+  const missing = useMemo(() => {
+    if (setsKey === null || namesKey === "") return [];
+    const wanted = namesKey.split(",");
+    return setsKey
+      .split(",")
+      .map(Number)
+      .filter((set) => {
+        const got = current?.sets.get(set);
+        return got === undefined || wanted.some((name) => !got.names.has(name));
+      });
+  }, [setsKey, namesKey, current]);
+  const next = current?.problem ? undefined : missing[0];
+  useEffect(() => {
+    if (run === null || next === undefined) return;
+    const wanted = namesKey.split(",");
+    let live = true;
+    const base = (was: SetFields | null): SetFields => (was !== null && was.runId === run ? was : { runId: run, sets: new Map(), problem: null });
+    void source.runFields(run, next).then((reply) => {
+      if (!live) return;
+      if (reply.kind === "signedOut") return onSignedOut(reply.problem);
+      if (reply.kind === "error") return setState((was) => ({ ...base(was), problem: reply.problem }));
+      try {
+        const parsed = parseResultFields(reply.value);
+        const kept = new Map([...parsed.fields].filter(([name]) => wanted.includes(name)));
+        setState((was) => {
+          const b = base(was);
+          return { ...b, sets: new Map(b.sets).set(next, { names: new Set(wanted), fields: { vertexCount: parsed.vertexCount, fields: kept } }) };
+        });
+      } catch (error) {
+        if (!(error instanceof ResultFieldsError)) throw error;
+        setState((was) => ({ ...base(was), problem: error.message }));
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [source, run, next, namesKey, onSignedOut]);
+  const fields = useMemo(() => new Map([...(current?.sets ?? new Map()).entries()].map(([set, got]) => [set, got.fields])), [current]);
+  return { fields, reading: current?.problem ? 0 : missing.length, problem: current?.problem ?? null };
 }
 
 /** The box around a volume mesh's nodes. */
@@ -2229,6 +2311,9 @@ export function Viewer({
   const [hovered, setHovered] = useState<number | null>(null);
   /** Probed surface vertices of the run shown, in the order they were placed. */
   const [probes, setProbes] = useState<number[]>([]);
+  /** The XY plot's curves (M21.5, ADR-319), in the order they were added, and the next curve's key. */
+  const [xyCurves, setXyCurves] = useState<XyCurve[]>([]);
+  const nextCurve = useRef(1);
   /** The path plot's points (M21.5), whether a click places the next one, and the samples asked for. */
   const [pathRows, setPathRows] = useState<PathRow[]>([]);
   const [pathPicking, setPathPicking] = useState(false);
@@ -2343,11 +2428,12 @@ export function Viewer({
     // A path's points are places on one geometry; they stay from run to run of it.
     setPathRows([]);
   }
-  // Probes belong to the run they were placed on.
+  // Probes belong to the run they were placed on, and so do the XY plot's curves.
   const [probedRun, setProbedRun] = useState(runId);
   if (probedRun !== runId) {
     setProbedRun(runId);
     setProbes([]);
+    setXyCurves([]);
   }
   // The analysis mesh as of the key; read through a ref so its object identity does not reload.
   const analysisNow = useRef(analysis);
@@ -2823,6 +2909,103 @@ export function Viewer({
     if (pathPlot === null || contour === null || typeof contour === "string") return;
     const csv = pathCsv(pathPlot.samples, pathPlot.values, { label: contour.label, kind: contour.kind, unit: contour.unit }, pathLengthUnit);
     saveBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), captureName(`path ${contour.label}`, "csv"));
+  };
+  // The XY plot (SPEC 11.3; M21.5, ADR-319): each curve's value at each result set of a run of
+  // load cases, or each mode of a modal run. A set's values on the surface are its own file's (the
+  // set shown is the model's), read only for the fields the curves at probes and over faces need;
+  // a mode's are its shape in the run's one file. Each value is worked out as the result view, the
+  // Statistics panel and the Run panel work it out for that set or mode (viewer/xyPlot.ts).
+  const xyOpen = resultPanels.has("xy");
+  const xyAxis = useMemo(() => (result === null ? null : xyAxisOf(result.run)), [result]);
+  const xySets = useMemo(
+    () =>
+      !xyOpen || xyAxis === null || typeof xyAxis === "string" || xyAxis.kind !== "sets"
+        ? null
+        : xyAxis.points.map((p) => p.key).filter((key) => key !== set),
+    [xyOpen, xyAxis, set],
+  );
+  const xyNames = useMemo(() => fieldsWanted(xyCurves), [xyCurves]);
+  const setFields = useSetFields(source, runId, xySets, xyNames, onSignedOut);
+  const xyUnits = units ?? NO_UNITS;
+  const xyLengthUnit = units?.length ?? lengthUnit;
+  const supportNames = useMemo(() => new Map((runSpec?.supports ?? []).map((s) => [s.id, s.name])), [runSpec]);
+  const xyLines = useMemo<XyLine[]>(() => {
+    if (!xyOpen || xyAxis === null || typeof xyAxis === "string" || model === null || !model.results || runSpec === undefined) return [];
+    const surface = { positions: model.mesh.positions, indices: model.mesh.indices, faces: model.mesh.faces };
+    const size = diagonal(model.mesh.positions);
+    const sets = runResult?.resultSets ?? [];
+    const results = model.results;
+    // A quantity's values on the surface, once for each point, quantity and components however many curves read them.
+    const seen = new Map<string, Float32Array | null>();
+    const valuesAt = (key: number, quantity: Quantity, components: ResultComponents | null): Float32Array | null | undefined => {
+      const fields = xyAxis.kind === "modes" ? modeResults(results, key) : key === set ? results : setFields.fields.get(key);
+      if (fields === undefined) return undefined;
+      if (typeof fields === "string") return null;
+      const id = `${key}:${quantity}:${JSON.stringify(components)}`;
+      if (!seen.has(id)) {
+        const local = localOf(runSpec, components);
+        const frame = local !== null && typeof local !== "string" ? { frame: local.frame } : null;
+        seen.set(id, typeof local === "string" ? null : surfaceValues(fields, quantity, frame, model.mesh.positions, size));
+      }
+      return seen.get(id) ?? null;
+    };
+    return xyCurves.map((curve) => ({
+      key: curve.id,
+      label: curveLabel(curve, (id) => supportNames.get(id) ?? id, xyLengthUnit),
+      unit: curveUnit(curve, xyUnits, xyLengthUnit),
+      values: xyAxis.points.map((point) => {
+        const values = curve.source.kind === "reaction" || curve.quantity === null ? null : valuesAt(point.key, curve.quantity, curve.components);
+        if (values === undefined) return undefined;
+        // Each set's reactions are its own summary's; the first set's are the run's own.
+        const summary = xyAxis.kind === "sets" ? (sets.find((s) => s.set === point.key)?.result ?? null) : runResult;
+        const value = curveValue(curve, values, summary, surface);
+        return value === null ? null : shownValue(curve, value, xyUnits, xyLengthUnit);
+      }),
+    }));
+  }, [xyOpen, xyAxis, model, runSpec, runResult, set, setFields.fields, xyCurves, supportNames, xyUnits, xyLengthUnit]);
+  const xyStatus = (() => {
+    if (setFields.problem !== null) return setFields.problem;
+    if (setFields.reading > 0 && xySets !== null) {
+      return `Reading the values of the result sets: ${xySets.length - setFields.reading} of ${xySets.length} read…`;
+    }
+    return xyLines.some((line) => line.values.some((v) => v === null)) ? "A dash marks a point where the run has no such value." : "";
+  })();
+  const xyQuantity = (() => {
+    if (contour === null || typeof contour === "string") return { label: QUANTITIES[quantity].label, unit: "", problem: "Nothing is drawn to plot." };
+    const custom = quantity === "safetyFactor" && safety !== null;
+    return {
+      label: contour.label,
+      unit: contour.unit,
+      problem: custom
+        ? "The XY plot reads the safety factor the run stored, against yield. Set the safety factor tool back to it, or plot the von Mises stress."
+        : null,
+    };
+  })();
+  const xyCurveOf = (source: XySource) =>
+    source.kind === "reaction"
+      ? { source, quantity: null, components: null }
+      : { source, quantity: modal ? ("modeShape" as const) : quantity, components: modal ? null : components };
+  const addXyCurve = (source: XySource) => {
+    const next = xyCurveOf(source);
+    if (addProblem(xyCurves, next) !== null) return;
+    const label = next.quantity === null ? "" : xyQuantity.label;
+    setXyCurves([...xyCurves, { ...next, id: nextCurve.current++, quantityLabel: label }]);
+  };
+  const xySupports = useMemo(
+    () =>
+      (runSpec?.supports ?? [])
+        .filter((s) => (runResult?.reactions ?? []).some((r) => r.supportId === s.id))
+        .map((s) => ({ id: s.id, name: s.name })),
+    [runSpec, runResult],
+  );
+  const saveXy = () => {
+    if (xyAxis === null || typeof xyAxis === "string" || xyLines.length === 0) return;
+    const csv = xyCsv(
+      xyAxis,
+      xyLines.map((line) => ({ label: line.label, unit: line.unit, values: line.values.map((v) => (typeof v === "number" ? v : null)) })),
+      xyUnits.frequency ?? "Hz",
+    );
+    saveBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), captureName("xy plot", "csv"));
   };
   const legendShown = !!model?.results && contour !== null && typeof contour !== "string";
   // The statistics of what is drawn (M17.1), worked out only while their panel is open.
@@ -3892,6 +4075,29 @@ export function Viewer({
                 status={pathStatus}
                 onSave={savePath}
                 onClose={() => closePanel("path")}
+              />
+            )}
+            {legend && xyOpen && xyAxis !== null && typeof xyAxis !== "string" && model !== null && (
+              <XyPanel
+                axis={xyAxis}
+                lines={xyLines}
+                valueUnit={xyLines[0]?.unit ?? ""}
+                frequencyUnit={xyUnits.frequency ?? "Hz"}
+                lengthUnit={xyLengthUnit}
+                probes={probes.map((vertex) => {
+                  const p = model.mesh.positions;
+                  return { vertex, position: [p[3 * vertex] ?? 0, p[3 * vertex + 1] ?? 0, p[3 * vertex + 2] ?? 0] as const };
+                })}
+                faces={statisticsChoices.faces}
+                supports={xySupports}
+                quantity={xyQuantity}
+                problemOf={(source) => addProblem(xyCurves, xyCurveOf(source))}
+                onAdd={addXyCurve}
+                onRemove={(key) => setXyCurves(xyCurves.filter((c) => c.id !== key))}
+                onClear={() => setXyCurves([])}
+                status={xyStatus}
+                onSave={saveXy}
+                onClose={() => closePanel("xy")}
               />
             )}
             {legend && lineOpen && (

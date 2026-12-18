@@ -14,6 +14,7 @@ import type { DisplayMesh } from "./displayMesh";
 import type { PathSamples } from "./path";
 import type { ResultFields } from "./resultFields";
 import type { VolumeMesh } from "./section";
+import type { XyAxis } from "./xyPlot";
 
 /** The units an export writes, one per kind (the Run panel's result units, ADR-056); the error
  * estimate's `fraction` is written as a plain fraction when left out (M21.11). */
@@ -249,6 +250,28 @@ export function lineCsv(name: string, lin: Linearisation, lengthUnit: string, st
     const tensor = [0, 1, 2, 3, 4, 5].map((c) => lin.total[6 * k + c] ?? 0) as unknown as Parameters<typeof columnOf>[0];
     rows.push([length(lin.distance[k] ?? 0), ...at.map(length), ...LINE_COLUMNS.map((c) => stress(columnOf(tensor, c)))]);
   }
+  return `${BOM}${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
+}
+
+/**
+ * An XY plot as CSV (SPEC 11.3; M21.5, ADR-319): a row for each point of its axis, a result set's
+ * number, kind and name or a mode's number and natural frequency in `frequencyUnit`, then each
+ * curve's value in its display unit, already converted; empty where a curve has no value there.
+ */
+export function xyCsv(
+  axis: XyAxis,
+  curves: readonly { label: string; unit: string; values: readonly (number | null)[] }[],
+  frequencyUnit: string,
+): string {
+  const first = axis.kind === "sets" ? ["set", "kind", "name"] : ["mode", header("frequency", frequencyUnit)];
+  const rows = [[...first, ...curves.map((c) => header(c.label, c.unit))]];
+  axis.points.forEach((point, k) => {
+    const lead =
+      axis.kind === "sets"
+        ? [String(point.key), point.kind === "combination" ? "combination" : "load case", point.name]
+        : [String(point.key), value(fromSi(point.frequency ?? 0, frequencyUnit, "frequency"))];
+    rows.push([...lead, ...curves.map((c) => (c.values[k] == null ? "" : value(c.values[k] as number)))]);
+  });
   return `${BOM}${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
 }
 
