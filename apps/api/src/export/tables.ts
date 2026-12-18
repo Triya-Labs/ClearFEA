@@ -133,6 +133,13 @@ const DEFINITIONS: Record<ExportTable, Definition> = {
       number("Average CPUs"),
       number("Peak CPUs"),
       number("Disk written (bytes)"),
+      // SPEC 17.8's additions (M23.1a, ADR-325).
+      text("Slot class"),
+      text("Elements by type"),
+      number("Threads"),
+      number("Estimated time (s)"),
+      number("Estimated memory (bytes)"),
+      number("Estimator version"),
     ],
     // Tries claimed in the range, oldest first.
     rows: async (db, range, limit) =>
@@ -171,6 +178,16 @@ const DEFINITIONS: Record<ExportTable, Definition> = {
         t.cpuAverage,
         t.cpuPeak,
         t.diskWrittenBytes,
+        t.slotClass,
+        t.elementTypes === null
+          ? null
+          : Object.entries(t.elementTypes)
+              .map(([type, n]) => `${type} ${n}`)
+              .join("; "),
+        t.threads,
+        t.estimateSeconds,
+        t.estimateMemoryBytes,
+        t.estimatorVersion,
       ]),
   },
   events: {

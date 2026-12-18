@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What one user, and everyone together, may queue (M11.3, ADR-112), and the one place a server's
 // machines are told about new work from a request: after a route that queued a job. Every route
-// that queues a job checks `queueRefusal` first and is wrapped in `launchesMachines`. With MACHINES=vps the same check
-// refuses every job while the solver host is offline (M12.4, ADR-120). After this repository's
+// that queues a job checks `queueRefusal` first and is wrapped in `launchesMachines`. The same check
+// refuses every job while the solver is offline (M12.4, ADR-120; ADR-321 reading 5). After this repository's
 // own limits it asks the extension seam, where a server adds rules of its own (M18.2, SPEC
 // 17.14, ADR-166). The storage limit is one of this repository's own: a run, and a STEP upload
 // (whose route asks `storageRefusal` itself, before the file is stored), is refused while what its
@@ -10,9 +10,8 @@
 
 import { countedBytes, type JobType, storageLimitWords } from "@clearfea/spec";
 import type { Context, MiddlewareHandler } from "hono";
-import { latestHost } from "../db/hosts";
+import { solverOffline } from "../db/hosts";
 import { laneOf, queueCounts } from "../db/jobs";
-import { vpsMachines } from "../db/machines";
 import { queueLimits, storageSettings } from "../db/settings";
 import { measureStorage } from "../db/storage";
 import { isMetered } from "../billing/usage";
@@ -61,13 +60,13 @@ export const HOST_OFFLINE =
   "The solver is offline, so no new imports, meshes, runs or reports can start. The admin has been told on the admin page and restarts it by hand; try again later. Work already queued waits and starts when the solver is back.";
 
 /**
- * Why no job may be queued on this site now, or null: with MACHINES=vps, while the solver host
- * has not checked in for 2 minutes (M12.4, ADR-106 item 3). Elsewhere always null.
+ * Why no job may be queued on this site now, or null: while the solver is offline (M12.4, ADR-106
+ * item 3), which on a server any host has checked in to is while none has for
+ * `host_silent_seconds` (M23.1a, ADR-321 reading 5), whatever MACHINES says. A server no host has
+ * checked in to refuses nothing for it.
  */
 export async function hostRefusal(env: Env): Promise<string | null> {
-  if (!vpsMachines(env)) return null;
-  const host = await latestHost(env.DB);
-  return host?.online ? null : HOST_OFFLINE;
+  return (await solverOffline(env.DB)) ? HOST_OFFLINE : null;
 }
 
 /**
