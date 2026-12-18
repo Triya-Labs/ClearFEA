@@ -607,6 +607,29 @@ def box_gap(a: Any, b: Any) -> float:
     return math.sqrt(sum(max(0.0, a[i] - b[i + 3], b[i] - a[i + 3]) ** 2 for i in range(3)))
 
 
+#: Source boxes `within` compares at once: a block of entities by this many sources at a time.
+WITHIN_BLOCK = 64
+
+
+def within(boxes: Any, sources: Any, reach: float) -> Any:
+    """Whether each of ``boxes`` (n x 6) comes within ``reach`` of any of ``sources`` (m x 6), by
+    `box_gap` worked on every pair at once: the same sums in the same order, so the same answer
+    pair for pair, in a fraction of the time on a model of thousands of faces."""
+    import numpy as np
+
+    near = np.zeros(len(boxes), dtype=bool)
+    for start in range(0, len(sources), WITHIN_BLOCK):
+        block = sources[start : start + WITHIN_BLOCK]
+        apart = np.maximum(
+            np.maximum(
+                boxes[:, None, :3] - block[None, :, 3:], block[None, :, :3] - boxes[:, None, 3:]
+            ),
+            0.0,
+        )
+        near |= (np.sqrt((apart * apart).sum(axis=2)) <= reach).any(axis=1)
+    return near
+
+
 def near_only(build: Any) -> Any:
     """``build`` (the build_fields of the engine and ClearFEA), then each Threshold field of a Min
     that stops at its reach (``StopAtDistMax``) over a Distance field evaluated only on the curves
@@ -623,12 +646,20 @@ def near_only(build: Any) -> Any:
 
     def build_fields(*args: Any, **kwargs: Any) -> Any:
         import gmsh
+        import numpy as np
 
         notes = build(*args, **kwargs)
         field = gmsh.model.mesh.field
         boxes = {
             dim: {t: gmsh.model.getBoundingBox(dim, t) for _, t in gmsh.model.getEntities(dim)}
             for dim in (0, 1, 2, 3)
+        }
+        arrays = {
+            dim: (
+                sorted(boxes[dim]),
+                np.array([boxes[dim][t] for t in sorted(boxes[dim])], dtype=float).reshape(-1, 6),
+            )
+            for dim in (1, 2)
         }
         whole = gmsh.model.getBoundingBox(-1, -1)
         pad = NEAR_PAD * math.dist(whole[:3], whole[3:])
@@ -639,7 +670,7 @@ def near_only(build: Any) -> Any:
             children = [int(i) for i in field.getNumbers(container, "FieldsList")]
             for i, child_field in enumerate(children):
                 if child_field not in wrapped:
-                    restricted = _restricted(field, child_field, boxes, pad)
+                    restricted = _restricted(field, child_field, boxes, arrays, pad)
                     if restricted is None:
                         continue
                     wrapped[child_field] = restricted
@@ -651,11 +682,17 @@ def near_only(build: Any) -> Any:
 
 
 def _restricted(
-    field: Any, threshold: int, boxes: dict[int, dict[int, Any]], pad: float
+    field: Any,
+    threshold: int,
+    boxes: dict[int, dict[int, Any]],
+    arrays: dict[int, tuple[list[int], Any]],
+    pad: float,
 ) -> int | None:
     """A Restrict field around ``threshold`` listing the curves and faces within its reach and
     every point and volume (`near_only`); None for a field that is not a Threshold stopping at its
     reach over a Distance field."""
+    import numpy as np
+
     if field.getType(threshold) != "Threshold" or not field.getNumber(threshold, "StopAtDistMax"):
         return None
     distance = int(field.getNumber(threshold, "InField"))
@@ -673,12 +710,10 @@ def _restricted(
     restrict = field.add("Restrict")
     field.setNumber(restrict, "InField", threshold)
     field.setNumbers(restrict, "PointsList", sorted(boxes[0]))
+    from_boxes = np.array(sources, dtype=float).reshape(-1, 6)
     for option, dim in (("CurvesList", 1), ("SurfacesList", 2)):
-        near = [
-            tag
-            for tag, box in sorted(boxes[dim].items())
-            if any(box_gap(box, source) <= reach for source in sources)
-        ]
+        tags, entity_boxes = arrays[dim]
+        near = [tags[i] for i in np.flatnonzero(within(entity_boxes, from_boxes, reach))]
         field.setNumbers(restrict, option, near)
     field.setNumbers(restrict, "VolumesList", sorted(boxes[3]))
     field.setNumber(restrict, "IncludeBoundary", 0)
@@ -1036,82 +1071,9 @@ def held_hard(
     return build_fields
 
 
-#: What a try of the engine's child counted, for the next try of the same job (`Tried`).
-TRIED = "tried.json"
-
-
-class Tried:
-    """What this try counts of each body, kept in ``TRIED`` for the next try of the job, and what
-    the try before it counted (M20.58, ADR-318): the triangles foretold before the surface mesh
-    (`counting.before_surface`) and the real count of a body the engine refused after its volume
-    mesh, with the bodies whose narrow gaps or proximity the try left out."""
-
-    def __init__(self, job_dir: Path, ours: dict[str, Any]) -> None:
-        self.path = job_dir / TRIED
-        try:
-            before = json.loads(self.path.read_text())
-        except (OSError, ValueError):
-            before = {}
-        self.path.unlink(missing_ok=True)
-        self.before = before if isinstance(before, dict) else {}
-        self.now: dict[str, Any] = {
-            "narrowGapsLeftOut": sorted(int(b) for b in ours.get("narrowGapsLeftOut", [])),
-            "proximityOff": sorted(int(b) for b in ours.get("proximityOff", [])),
-            "proximityOffBeside": ours.get("proximityOffBeside", {}),
-            "foretold": {},
-            "real": {},
-        }
-
-    def _write(self) -> None:
-        self.path.write_text(json.dumps(self.now), encoding="utf-8")
-
-    def foretold(self, counts: dict[int, int], growth: float, cap: int) -> dict[int, int]:
-        """This try's triangles foretold kept; the bodies it would mesh over ``cap`` again
-        (`counting.again`): those whose narrow gaps this try leaves out and the try before did
-        not, where nothing else changed and the engine refused them after their volume mesh."""
-        self.now["foretold"] = {str(b): int(n) for b, n in counts.items()}
-        self._write()
-        before = self.before
-        if not before.get("real") or any(
-            before.get(key) != self.now[key] for key in ("proximityOff", "proximityOffBeside")
-        ):
-            return {}
-        left_out = set(self.now["narrowGapsLeftOut"]) - {
-            int(b) for b in before.get("narrowGapsLeftOut", [])
-        }
-        return counting.again(
-            {int(b): int(n) for b, n in before["real"].items()},
-            {int(b): int(n) for b, n in before.get("foretold", {}).items()},
-            counts,
-            left_out,
-            growth,
-            cap,
-        )
-
-    def refused(self, check: Any) -> Any:
-        """The engine's ``check_linear``, each body it refuses after its volume mesh kept with its
-        real count."""
-
-        def check_linear(*args: Any, **kwargs: Any) -> Any:
-            try:
-                return check(*args, **kwargs)
-            except Exception as error:
-                rows = getattr(error, "rows", None) or []
-                self.now["real"] = {
-                    str(int(r["body"])): int(r["elements"])
-                    for r in rows
-                    if isinstance(r.get("body"), int | float) and not r.get("hex")
-                }
-                self._write()
-                raise
-
-        return check_linear
-
-
-def before_the_surface(build: Any, engine_input: dict[str, Any], tried: Tried | None = None) -> Any:
+def before_the_surface(build: Any, engine_input: dict[str, Any]) -> Any:
     """``build`` (the engine's build_fields) held to `counting.before_surface` with the engine's
-    own sizes of proximity's faces, its per-body limit and its rows, and a body a try would mesh
-    over the limit again refused with them (``tried``, M20.58)."""
+    own sizes of proximity's faces, its per-body limit and its rows."""
     from mesh0_mesher.worker import part_cap
     from mesh0_mesher.worker.sizing import proximity_sizes
 
@@ -1133,7 +1095,6 @@ def before_the_surface(build: Any, engine_input: dict[str, Any], tried: Tried | 
         rows,
         lambda r: part_cap.message(r, "estimate"),
         log,
-        (lambda counts, growth: tried.foretold(counts, growth, cap_tets)) if tried else None,
     )
 
 
@@ -1187,8 +1148,6 @@ def main(argv: list[str]) -> int:
         else None
     )
     engine_build = mesh_worker.build_fields
-    # What this try counts, for the next, and what the try before counted (M20.58).
-    tried = Tried(job_dir, ours)
     if (
         ours.get("surfaceCount")
         and ours.get("proximityFloor") is not None
@@ -1196,7 +1155,7 @@ def main(argv: list[str]) -> int:
     ):
         # A body whose faces proximity capture sizes into far more triangles than its limit is
         # refused before its surface mesh is made (M20.47, ADR-284).
-        engine_build = before_the_surface(engine_build, engine_input, tried)
+        engine_build = before_the_surface(engine_build, engine_input)
     build = inside_bodies(sampled_as_before(engine_build), sizes, others)
     if ours.get("hard"):
         build = held_hard(build, ours["hard"], ours.get("regions", []), ours.get("divided"))
@@ -1240,7 +1199,6 @@ def main(argv: list[str]) -> int:
         again,
         count=bool(ours.get("surfaceCount")),
     )
-    part_cap.check_linear = tried.refused(part_cap.check_linear)
     # SPEC 4.11's curving rule in place of the engine's straightening (M20.9a).
     from mesh0_mesher.worker import high_order
 

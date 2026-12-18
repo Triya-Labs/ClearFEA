@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Mesh jobs that spent their time on work that changed nothing (M20.58, ADR-318).
 
-NIST's CTC 02 and CTC 04 ran past the robustness tests' five minutes of meshing. Three causes
-were work done for nothing, and each is taken away here without changing any mesh:
+NIST's CTC 02 and CTC 04 ran past the robustness tests' five minutes of meshing. Two causes were
+work done for nothing, and each is taken away here without changing any mesh:
 
 1. Gmsh measured every Distance field of a size that stops at its reach (proximity capture's
    gaps, ClearFEA's own local sizes) at every point of every curve and face it meshed, also where
@@ -10,22 +10,14 @@ were work done for nothing, and each is taken away here without changing any mes
    boxes come within its reach (`mesh_engine.near_only`): the sizes are the same everywhere, so
    the mesh is the same node for node.
 2. Each try of a mesh job searched the model for its narrow gaps again (`mesh_engine.found_once`).
-3. A try that leaves out a body's gaps narrower than the minimum (M20.25) meshed CTC 04's body
-   again for two and a half minutes, to the count it had: 89 triangles fewer on its faces, 1,571
-   tetrahedra fewer of 1,686,083 against a limit of 1,000,000. Such a try now refuses the body
-   before its surface mesh when even the fewest tetrahedra it could lose leave it past the margin
-   of every count before a volume mesh (`counting.again`, `mesh_engine.Tried`).
 """
 
 import hashlib
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
-import pytest
-
-from clearfea_worker.prep import counting, importing, mesh_engine, meshing
+from clearfea_worker.prep import importing, mesh_engine, meshing
 from clearfea_worker.prep.sizing import Sizing
 from clearfea_worker.spec.geometry_schema import Topology
 
@@ -205,163 +197,6 @@ def test_a_later_try_reads_the_gaps_the_first_found(tmp_path: Path) -> None:
         gmsh.finalize()
 
 
-# ---- a try that would mesh a body over its limit again -----------------------------------------
-
-
-CAP = 1_000_000
-
-
-def test_a_try_that_takes_a_few_triangles_from_a_body_far_over_its_limit_is_refused() -> None:
-    """CTC 04: 1,686,083 tetrahedra against 1,000,000, and the try without its two narrowest gaps
-    takes 89 triangles from its faces. At the Mechanical preset's growth (1.5) a triangle can take
-    40 tetrahedra with it: at least 1,682,523 are left, past 1.5 times the limit."""
-    assert counting.again({1: 1_686_083}, {1: 29_233}, {1: 29_144}, {1}, 1.5, CAP) == {1: 1_682_523}
-
-
-def test_a_try_that_takes_many_triangles_from_a_body_is_meshed() -> None:
-    """CTC 02: 1,142,989 tetrahedra, and the try without its nine narrowest gaps takes 30,948
-    triangles; it then meshed with 732,075."""
-    assert counting.again({1: 1_142_989}, {1: 101_146}, {1: 70_198}, {1}, 1.5, CAP) == {}
-
-
-def test_a_body_only_just_over_its_limit_or_at_a_smaller_growth_is_meshed() -> None:
-    # Over the limit, but not past its margin: meshed again, as before.
-    assert counting.again({1: 1_400_000}, {1: 1_000}, {1: 1_000}, {1}, 1.5, CAP) == {}
-    # At the Nonlinear preset's growth (1.2) a triangle can take 100 tetrahedra with it.
-    assert counting.again({1: 1_686_083}, {1: 29_233}, {1: 27_233}, {1}, 1.5, CAP) == {1: 1_606_083}
-    assert counting.again({1: 1_686_083}, {1: 29_233}, {1: 27_233}, {1}, 1.2, CAP) == {}
-    # Below the engine's least growth (1.05) the step is the engine's.
-    assert counting.again({1: 1_686_083}, {1: 100}, {1: 99}, {1}, 1.0, CAP) == {1: 1_685_683}
-
-
-def test_only_the_bodies_named_and_counted_in_both_tries_are_refused() -> None:
-    real, before, now = {1: 1_686_083, 2: 1_700_000}, {1: 29_233, 2: 10}, {1: 29_144, 2: 10}
-    assert counting.again(real, before, now, {2}, 1.5, CAP) == {2: 1_700_000}
-    # A body without a real count (refused by an estimate) or without triangles before.
-    assert counting.again({}, before, now, {1, 2}, 1.5, CAP) == {}
-    assert counting.again(real, {}, now, {1, 2}, 1.5, CAP) == {}
-    # A body that has no proximity sizes left lost every triangle it had: at least 516,763 left.
-    assert counting.again(real, before, {}, {1}, 1.5, CAP) == {}
-    assert counting.again({1: 2_700_000}, before, {}, {1}, 1.5, CAP) == {1: 2_700_000 - 40 * 29_233}
-
-
-def _ours(narrow: list[int], off: list[int] | None = None) -> dict[str, Any]:
-    return {"narrowGapsLeftOut": narrow, "proximityOff": off or []}
-
-
-def _refused(tried: mesh_engine.Tried, rows: list[dict[str, Any]]) -> None:
-    class Refused(Exception):
-        def __init__(self) -> None:
-            super().__init__("over")
-            self.rows = rows
-
-    def check(*args: Any) -> None:
-        raise Refused()
-
-    with pytest.raises(Refused):
-        tried.refused(check)(1_000_000, 2)
-
-
-def test_each_try_keeps_its_counts_for_the_next(tmp_path: Path) -> None:
-    first = mesh_engine.Tried(tmp_path, _ours([]))
-    assert first.foretold({1: 29_233}, 1.5, CAP) == {}
-    _refused(first, [{"body": 1, "elements": 1_686_083, "hex": False}])
-    kept = json.loads((tmp_path / mesh_engine.TRIED).read_text())
-    assert kept["foretold"] == {"1": 29_233} and kept["real"] == {"1": 1_686_083}
-    # The try without body 1's narrow gaps reads them, and refuses body 1.
-    second = mesh_engine.Tried(tmp_path, _ours([1]))
-    assert not (tmp_path / mesh_engine.TRIED).exists()
-    assert second.foretold({1: 29_144}, 1.5, CAP) == {1: 1_682_523}
-    # A try after that one (proximity off) has no real count before it.
-    third = mesh_engine.Tried(tmp_path, _ours([1], [1]))
-    assert third.foretold({}, 1.5, CAP) == {}
-
-
-def test_a_try_that_changes_anything_but_the_narrow_gaps_refuses_nothing(tmp_path: Path) -> None:
-    for before, now in (
-        (_ours([]), _ours([1], [2])),  # proximity also turned off on another body
-        (_ours([1]), _ours([1])),  # the same narrow gaps (thin walls sized, or without repair)
-    ):
-        tried = mesh_engine.Tried(tmp_path, before)
-        tried.foretold({1: 29_233}, 1.5, CAP)
-        _refused(tried, [{"body": 1, "elements": 1_686_083}])
-        assert mesh_engine.Tried(tmp_path, now).foretold({1: 29_144}, 1.5, CAP) == {}
-    # A refusal by an estimate (before the volume mesh) keeps no real count.
-    tried = mesh_engine.Tried(tmp_path, _ours([]))
-    tried.foretold({1: 29_233}, 1.5, CAP)
-    assert mesh_engine.Tried(tmp_path, _ours([1])).foretold({1: 29_144}, 1.5, CAP) == {}
-
-
-def test_a_body_a_try_would_mesh_over_its_limit_again_is_refused_before_its_surface_mesh() -> None:
-    def build(
-        settings: Any,
-        hmax: float,
-        hmin: float,
-        face_tags: set[int],
-        edge_tags: set[int],
-        vol_tags: set[int],
-        vertex_tags: set[int],
-        log: Any = print,
-        volume_map: dict[int, list[int]] | None = None,
-        proximity: list[tuple[int, int, float]] | None = None,
-        floor: float | None = None,
-        hmin_free: float | None = None,
-        own_bodies_only: bool = False,
-    ) -> list[str]:
-        return ["noted"]
-
-    def rows(over: dict[int, int], hmax: float, hmin: float, order: int) -> list[dict[str, Any]]:
-        return [{"body": b, "elements": n} for b, n in over.items()]
-
-    class Over(Exception):
-        def __init__(self, message: str, rows: list[dict[str, Any]]) -> None:
-            super().__init__(message)
-            self.rows = rows
-
-    logged: list[str] = []
-    told: list[tuple[dict[int, int], float]] = []
-
-    def tried(counts: dict[int, int], growth: float) -> dict[int, int]:
-        told.append((counts, growth))
-        return {7: 1_682_523}
-
-    wrapped = counting.before_surface(
-        build,
-        lambda *a: {1: (0.1, 0.05, True)},
-        lambda faces: ({1: 1.0}, {1: [7]}),
-        CAP,
-        Over,
-        rows,
-        str,
-        logged.append,
-        tried,
-    )
-    settings = SimpleNamespace(
-        global_settings=SimpleNamespace(
-            capture_proximity=True,
-            element_type="tetrahedral",
-            proximity_cells_across=1,
-            element_order=2,
-            growth_rate=1.5,
-        )
-    )
-    with pytest.raises(Over) as over:
-        wrapped(settings, 1.0, 0.1, {1}, set(), {7}, set(), proximity=[(1, 2, 0.05)])
-    assert over.value.rows == [
-        {
-            "body": 7,
-            "elements": 1_682_523,
-            counting.CLEARFEA_COUNT: True,
-            counting.BEFORE_SURFACE: True,
-        }
-    ]
-    assert told == [({7: 230}, 1.5)]
-    assert logged[-1] == (
-        "ClearFEA's count before the surface mesh: body 7 would be meshed over the limit again "
-        "without its narrow gaps, with at least 1,682,523 tetrahedra"
-    )
-
-
 # ---- through the job ---------------------------------------------------------------------------
 
 
@@ -390,3 +225,24 @@ def test_a_job_meshed_again_without_its_narrow_gaps_searched_for_them_once(
     assert lines.count("Proximity: the gaps found in the last try, read again") == 1
     written = json.loads((tmp_path / "mesh" / "engine" / mesh_engine.PROXIMITY).read_text())
     assert [p["kept"] for p in written] == [False]
+
+
+def test_the_boxes_within_reach_are_found_pair_for_pair_as_box_gap_finds_them() -> None:
+    """`within` (every pair at once) and `box_gap` (one pair) agree on every pair: boxes apart
+    along one axis, two or three, overlapping, touching, and at the reach exactly."""
+    import random
+
+    import numpy as np
+
+    rng = random.Random(58)
+
+    def box() -> list[float]:
+        low = [rng.choice([0.0, 1.0, 2.5, rng.uniform(-50, 50)]) for _ in range(3)]
+        return low + [c + rng.choice([0.0, 1.0, rng.uniform(0, 20)]) for c in low]
+
+    entities = [box() for _ in range(400)]
+    sources = [box() for _ in range(150)]
+    for reach in (0.0, 1.0, 1.5, 7.25, 30.0):
+        found = mesh_engine.within(np.array(entities), np.array(sources), reach)
+        expected = [any(mesh_engine.box_gap(e, s) <= reach for s in sources) for e in entities]
+        assert found.tolist() == expected
