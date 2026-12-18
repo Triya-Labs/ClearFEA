@@ -19,13 +19,17 @@
 // owner's path are not read.
 
 import { chosenMeshId, materialLibrary, namedMeshes, type SimulationSpec } from "@clearfea/spec";
+import { type Access, readAccess, visitorPrompt } from "../session/access";
 import { exampleCopyPath, visitedExample } from "./address";
 
-/** The prompt's words while a server's own wording (17.15) is not read yet (M22.2). */
-export const SIGN_IN_PROMPT = "Sign in to copy and run this model";
-
-/** The problem a refused write answers with, as a panel shows it. */
-export const READ_ONLY_PROBLEM = `This example is read-only. ${SIGN_IN_PROMPT}.`;
+/**
+ * The problem a refused write answers with, as a panel shows it, worded by who may get an account
+ * on this server as the prompt is (SPEC 17.15 `access`, M22.1a): "This example is read-only. Sign
+ * in to copy and run this model." on the open default.
+ */
+export function readOnlyProblem(access: Access): string {
+  return `This example is read-only. ${visitorPrompt(access)}.`;
+}
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -166,7 +170,7 @@ export async function visitorFetch(path: string, init: RequestInit = {}): Promis
     if (OPEN.some((open) => open.test(path))) return fetch(path, init);
     if (method === "POST" && path === exampleCopyPath(example)) return fetch(path, init);
     for (const listener of listeners) listener();
-    return jsonResponse({ error: READ_ONLY_PROBLEM }, 403);
+    return jsonResponse({ error: readOnlyProblem(await readAccess()) }, 403);
   }
   if (sentAsIs(method, path)) return fetch(path, init);
   const read = readOf(path) as Read;

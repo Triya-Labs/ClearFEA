@@ -10,6 +10,7 @@ import { Moon, Sun } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
+import { useAccess, wayIn } from "../session/access";
 import { ExamplesTab, LibraryChoice, type LibraryTab, useLibrary, VerificationTab } from "./Library";
 import "./home.css";
 
@@ -44,6 +45,8 @@ export function VisitorHome({
   const [tab, setTab] = useState<LibraryTab>(openOn ?? "examples");
   const [chosen, setChosen] = useState<string | null>(null);
   const library = useLibrary(onSignedOut);
+  // The way in follows who may get an account on this server (SPEC 17.15 `access`, M22.1a).
+  const access = useAccess();
 
   return (
     <div className="home-shell home-shell-visitor">
@@ -74,8 +77,8 @@ export function VisitorHome({
       <main className="home-main" aria-label={tab === "examples" ? "Examples" : "Verification"}>
         <section className="home-visitor-intro" aria-label="About these models">
           <p>
-            Open any of these models without an account: its setup, mesh and stored results, read-only. Sign in to copy one
-            to your projects, change it and run it.
+            Open any of these models without an account: its setup, mesh and stored results, read-only. {wayIn(access)} to
+            copy one to your projects, change it and run it.
           </p>
         </section>
         <div className="home-tabs" role="tablist" aria-label="Start page">
