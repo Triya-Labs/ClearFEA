@@ -6,10 +6,10 @@
 // counters; and it exports to the same file byte for byte. Also: no statement over D1's limit, a
 // row longer than that put back in pieces, an export larger than one part uploaded in parts, the
 // exports past the setting's days removed and no others, a failed export leaving every earlier one,
-// the trigger running the export alone, and migration 0059's undo script. Also: a text holding
-// U+0000, rowids past 2^53 over more than one page of sizes, a table's rows read before those of
-// the tables it names (so rows written during the export never leave one without its parent), and
-// a table without a rowid refused.
+// the trigger running the export alone, and migration 0059's undo script (and M23.5's 0064's, also
+// a setting's row). Also: a text holding U+0000, rowids past 2^53 over more than one page of
+// sizes, a table's rows read before those of the tables it names (so rows written during the
+// export never leave one without its parent), and a table without a rowid refused.
 import { applyD1Migrations, createScheduledController } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -511,5 +511,25 @@ describe("migration 0059, the days an export is kept (ADR-280)", () => {
     expect((await db.prepare("SELECT name FROM d1_migrations WHERE name LIKE '0059%'").all()).results).toEqual([]);
     await applyD1Migrations(db, through("0059"));
     expect((await db.prepare("SELECT value FROM settings WHERE name = 'database_export_days'").first<{ value: number }>())?.value).toBe(30);
+  });
+});
+
+// Migration 0064 is M23.5's (ADR-322), tried here beside 0059's with the same helpers: a setting's row.
+describe("migration 0064, the days of notice before raw output is removed (ADR-322)", () => {
+  it("adds one setting of 3 days, and its undo script takes it out", async () => {
+    const db = env.DB;
+    await emptied(db);
+    await applyD1Migrations(db, through("0063"));
+    const settings = async () => (await db.prepare("SELECT name, value FROM settings ORDER BY name").all<Row>()).results;
+    const before = await settings();
+    await applyD1Migrations(db, through("0064"));
+    expect(await settings()).toEqual([...before, { name: "raw_output_notice_days", value: 3 }].sort((a, b) => String(a.name).localeCompare(String(b.name))));
+    const undo = script("0064-raw-output-notice-undo.sql");
+    expect(undo.length).toBe(2);
+    await db.batch(undo.map((sql) => db.prepare(sql)));
+    expect(await settings()).toEqual(before);
+    expect((await db.prepare("SELECT name FROM d1_migrations WHERE name LIKE '0064%'").all()).results).toEqual([]);
+    await applyD1Migrations(db, through("0064"));
+    expect((await db.prepare("SELECT value FROM settings WHERE name = 'raw_output_notice_days'").first<{ value: number }>())?.value).toBe(3);
   });
 });

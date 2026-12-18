@@ -137,7 +137,7 @@ function serve(listed: Record<string, Reply>) {
     "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
     "GET /api/storage": {
       status: 200,
-      body: { storage: { usedBytes: 0, freeBytes: 2 * 1024 ** 3, retentionDays: 14, parts: [], runs: [] } },
+      body: { storage: { usedBytes: 0, trashBytes: 0, freeBytes: 2 * 1024 ** 3, retentionDays: 14, noticeDays: 3, parts: [], runs: [] } },
     },
     "GET /api/projects/p2/page": { status: 200, body: pageOf() },
     // The workbench of p2, which has no geometry.

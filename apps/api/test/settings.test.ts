@@ -90,7 +90,7 @@ describe("the Settings tab (M13.3)", () => {
     expect(await actions()).toEqual([
       { message: 'Changed "Days in the trash" from 30 days to 14 days.', name: "trash_retention_days", from: 30, to: 14 },
       {
-        message: 'Changed "Free storage per user" from 2 GiB to 10 GiB.',
+        message: 'Changed "Storage per user" from 2 GiB to 10 GiB.',
         name: "storage_free_bytes",
         from: 2 * 2 ** 30,
         to: 10 * 2 ** 30,

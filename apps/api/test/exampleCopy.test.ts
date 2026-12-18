@@ -513,6 +513,28 @@ describe("copy to my projects", () => {
     expect(job).toEqual({ type: "noop", status: "succeeded", machine_size: null, claimed_by: null, billed_seconds: null, space_id: aliceId });
   });
 
+  it("counts against no one: a copy adds nothing to the user's storage, and the system space's holds the files (SPEC 15.6, ADR-322)", async () => {
+    type Storage = { storage: { usedBytes: number; trashBytes: number; parts: Array<{ kind: string; bytes: number; files: number }> } };
+    const storage = async (cookie: string) => {
+      const { usedBytes, trashBytes, parts } = (await json<Storage>(await call("GET", "/api/storage", { cookie }))).storage;
+      return { usedBytes, trashBytes, parts };
+    };
+    const hers = await storage(alice);
+    const named = (await namedFiles(env.DB, env.FILES, aliceId)).length;
+    const another = await copied(alice);
+    // The copy's records name the example's files, which the data download still holds for her...
+    expect((await namedFiles(env.DB, env.FILES, aliceId)).length).toBeGreaterThan(named);
+    // ...but none of them is counted against her, and the copy's run lists no raw output of hers.
+    const after = await storage(alice);
+    expect(after).toEqual(hers);
+    const runs = (await json<{ storage: { runs: Array<{ id: string; bytes: number }> } }>(await call("GET", "/api/storage", { cookie: alice }))).storage.runs;
+    expect(runs.find((run) => run.id === another.runId)?.bytes).toBe(0);
+    // The system account's own storage counts the example's files, which its space holds.
+    const theirs = await storage(system);
+    expect(theirs.usedBytes).toBeGreaterThan(0);
+    expect(theirs.parts.find((part) => part.kind === "rawOutput")?.bytes).toBeGreaterThan(0);
+  });
+
   it("left the example as it was, row by row and file by file", async () => {
     expect(await systemSnapshot()).toBe(before);
   });
