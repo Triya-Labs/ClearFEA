@@ -21,6 +21,10 @@
 // Around the block the sides and fillets follow each other 3, 7, 4, 8, 5, 9, 6, 10, each meeting
 // the next along a vertical edge where they are tangent; every one of them meets the top and the
 // bottom at a square edge.
+//
+// The blend block (M22.9, blendBlockMesh below) is drawn the same way, for Flood blends: a block
+// whose corner is rounded by two fillets in a row and whose top end bulges as a cylinder split in
+// three, which meets the sides at a corner and is no fillet.
 
 import type { DisplayMesh } from "../src/viewer/displayMesh";
 import type { ExpandFace } from "../src/viewer/expand";
@@ -35,10 +39,10 @@ type Point = [number, number];
 /** A straight run or a quarter-circle fillet of the outline, in mm, with its face tag. */
 type Run = { tag: number; points: Point[] };
 
-function arc(centre: Point, radius: number, from: number, tag: number): Run {
+function arc(centre: Point, radius: number, from: number, tag: number, sweep = 90, steps = STEPS): Run {
   const points: Point[] = [];
-  for (let k = 0; k <= STEPS; k++) {
-    const angle = ((from + (90 * k) / STEPS) * Math.PI) / 180;
+  for (let k = 0; k <= steps; k++) {
+    const angle = ((from + (sweep * k) / steps) * Math.PI) / 180;
     // Rounded so the arc's ends are the very points the straight runs give.
     const at = (v: number) => Math.round(v * 1e9) / 1e9;
     points.push([at(centre[0] + radius * Math.cos(angle)), at(centre[1] + radius * Math.sin(angle))]);
@@ -72,10 +76,10 @@ function wall(run: Run): Patch {
   return { tag: run.tag, positions, triangles };
 }
 
-/** The top or bottom: a fan from the block's middle over every outline point. */
-function cap(tag: number, z: number): Patch {
-  const ring: Point[] = OUTLINE.flatMap((run) => run.points.slice(0, -1));
-  const positions = [20 * MM, 15 * MM, z * MM];
+/** The top or bottom: a fan from a point inside over every outline point. */
+function cap(tag: number, z: number, outline: readonly Run[] = OUTLINE, middle: Point = [20, 15]): Patch {
+  const ring: Point[] = outline.flatMap((run) => run.points.slice(0, -1));
+  const positions = [middle[0] * MM, middle[1] * MM, z * MM];
   for (const [x, y] of ring) positions.push(x * MM, y * MM, z * MM);
   const triangles: number[] = [];
   for (let k = 0; k < ring.length; k++) {
@@ -138,7 +142,93 @@ export const FILLETED_BLOCK_FACES: ReadonlyMap<number, ExpandFace> = new Map(
       [9, quarter(5), 5],
       [10, quarter(5), 5],
     ] as const
-  ).map(([tag, mm2, radius]) => [tag, { tag, area: mm2 * MM * MM, bodies: [1], ...(radius !== null && { radius: radius * MM }) }]),
+  ).map(([tag, mm2, radius]) => [
+    tag,
+    {
+      tag,
+      area: mm2 * MM * MM,
+      bodies: [1],
+      type: radius === null ? "plane" : "cylinder",
+      gmshType: radius === null ? "Plane" : "Cylinder",
+      ...(radius !== null && { radius: radius * MM }),
+    },
+  ]),
+);
+
+/*
+ * The blend block (M22.9), 20 mm high like the filleted block, its outline counter-clockwise:
+ *
+ *   3 side y = 0, x 0 to 30                         plane
+ *   4 fillet r 5 about (30, 5), -90° to -45°         cylinder, in three steps of 15°
+ *   5 fillet r 10, -45° to 0°, tangent to 4 there    cylinder, in three steps of 15°; its centre
+ *     lies on the line from 4's centre through the point they share, 5 mm further on
+ *   6 side x = 36.46 (5's end), up to y = 30         plane
+ *   7, 8, 9 the top end, one cylinder of radius 25 split in three, bulging up from (36.46, 30)
+ *     to (0, 30), each piece in two steps of 15.6°: it meets 6 and 10 at a corner of 43.2°
+ *  10 side x = 0, y 30 to 0                          plane; a square corner with 3
+ *   1 bottom, 2 top
+ *
+ * As drawn, 3 meets 4, 4 meets 5 and 5 meets 6 smoothly (7.5°, 15° and 7.5°), 7, 8 and 9
+ * continue each other (15.6°), and the bulge meets the sides at 51.0°. So 4 and 5 are blends,
+ * each meeting two faces of another kind or radius smoothly; 7, 8 and 9 meet only each other
+ * smoothly, the same cylinder past its splits, and are none.
+ */
+const SPLIT = 5 * Math.SQRT1_2;
+const filletA = arc([30, 5], 5, -90, 4, 45, 3);
+const filletB = arc([30 - SPLIT, 5 + SPLIT], 10, -45, 5, 45, 3);
+const [rightX, rightY] = filletB.points.at(-1) as Point;
+/** The bulge: radius 25 through (rightX, 30) and (0, 30), its centre below the chord's middle. */
+const BULGE = 25;
+const bulgeCentre: Point = [rightX / 2, 30 - Math.sqrt(BULGE ** 2 - (rightX / 2) ** 2)];
+const bulgeFrom = (Math.atan2(30 - bulgeCentre[1], rightX - bulgeCentre[0]) * 180) / Math.PI;
+const bulgeSweep = 180 - 2 * bulgeFrom;
+const bulge = [7, 8, 9].map((tag, k) => arc(bulgeCentre, BULGE, bulgeFrom + (k * bulgeSweep) / 3, tag, bulgeSweep / 3, 2));
+// The arcs' ends rounded alike, so each run starts at the very point the one before ends.
+const atRun = (run: Run, k: number) => run.points.at(k) as Point;
+const BLEND_OUTLINE: Run[] = [
+  { tag: 3, points: [[0, 0], atRun(filletA, 0)] },
+  filletA,
+  { ...filletB, points: [atRun(filletA, -1), ...filletB.points.slice(1)] },
+  { tag: 6, points: [[rightX, rightY], atRun(bulge[0] as Run, 0)] },
+  ...bulge.map((run, k) => (k === 0 ? run : { ...run, points: [atRun(bulge[k - 1] as Run, -1), ...run.points.slice(1)] })),
+  { tag: 10, points: [atRun(bulge[2] as Run, -1), [0, 0]] },
+];
+
+/** The blend block's display mesh. */
+export function blendBlockMesh(): DisplayMesh {
+  const patches = [cap(1, 0, BLEND_OUTLINE, [18, 15]), cap(2, H, BLEND_OUTLINE, [18, 15]), ...BLEND_OUTLINE.map(wall)].sort(
+    (a, b) => a.tag - b.tag,
+  );
+  return meshOf(patches);
+}
+
+/** Every face of the blend block as topology.json lists it: one body, each cylinder its radius. */
+export const BLEND_BLOCK_FACES: ReadonlyMap<number, ExpandFace> = new Map(
+  (
+    [
+      [1, "plane", null],
+      [2, "plane", null],
+      [3, "plane", null],
+      [4, "cylinder", 5],
+      [5, "cylinder", 10],
+      [6, "plane", null],
+      [7, "cylinder", BULGE],
+      [8, "cylinder", BULGE],
+      [9, "cylinder", BULGE],
+      [10, "plane", null],
+    ] as const
+  ).map(([tag, type, radius]) => [
+    tag,
+    {
+      tag,
+      // Areas do not take part in the blends; a nominal one each.
+      area: 1e-4,
+      bodies: [1],
+      type,
+      gmshType: type === "plane" ? "Plane" : "Cylinder",
+      ...(radius !== null && { radius: radius * MM }),
+    },
+  ]),
 );
 
 /** A display mesh as the bytes of display.bin (packages/spec/display-mesh.md), to serve it. */

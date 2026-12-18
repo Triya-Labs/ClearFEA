@@ -130,7 +130,15 @@ What you change in a panel is shown at once everywhere (the tree's marks, the vi
 
 **Box select.** **B**, or **Box** beside the filter, makes a left drag draw a box: from left to right it takes what lies wholly inside, from right to left what it touches, and only what can be seen. Shift and Ctrl add and remove as for a click.
 
-**The right click.** A right click on the model opens a menu: **Select other**, which lists what lies under the pointer from front to back so that a face behind another can be picked, and, in Advanced mode, **Invert selection**. In Advanced mode too, **Expand** (on the menu and on the selection bar) adds to the faces selected the tangent faces, across edges that bend by no more than an angle you set (20° by default), every shown face of the same area, or every shown fillet of the same radius as a fillet selected (cylinders, spheres and tori whose radius is within a thousandth of it).
+**The right click.** A right click on the model opens a menu: **Select other**, which lists what lies under the pointer from front to back so that a face behind another can be picked, and, in Advanced mode, **Invert selection**. In Advanced mode too, **Expand** (on the menu and on the selection bar) adds to the faces selected:
+
+- **Extend to adjacent**: the faces that meet the selection along an edge that bends by no more than an angle you set (20° by default), one ring at a time; press it again for the next.
+- **Extend to limits**: the same, again and again until nothing more meets the selection that smoothly: every tangent face.
+- **Flood blends**: the fillets joined to the selection, and the fillets joined to those. A fillet here is a face with a radius that meets the faces on both of its sides smoothly, within the same angle, as a fillet rounds an edge; a hole's wall or a shaft's is not one, though it has a radius. From a face it takes the fillets round it; from a fillet, the fillets it runs into.
+- **Same area**: every shown face of the same area.
+- **Same fillet radius**: every shown fillet of the same radius as a fillet selected (cylinders, spheres and tori whose radius is within a thousandth of it).
+
+Hidden faces are neither taken nor crossed.
 
 ![Faces selected, and the menu of a right click](images/guide/10-selection.jpg)
 

@@ -4361,15 +4361,17 @@ details > summary {
   font-variant-numeric: tabular-nums;
 }
 
-/* Expand selection (M19.11c): two ways to expand, the angle limit beside the tangent one. */
+/* Expand selection (M19.11c, M22.9): the three that follow the angle limit, wrapped onto two
+   lines, the limit under them, then same area and same fillet radius. */
 .viewer-expand {
   max-width: 300px;
 }
 
 .viewer-expand-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
 }
 
 .viewer-expand-row button {
