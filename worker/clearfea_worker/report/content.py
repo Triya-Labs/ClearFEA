@@ -18,7 +18,7 @@ from ..deck.common import DeckError, outputs, solved_setup
 from ..deck.coordinates import system_axes
 from ..deck.elements import line_load_hourglass
 from ..deck.loads.thermal import by_formula
-from ..results.summary import POINT_DIFFERENCE_LIMIT
+from ..results.summary import POINT_DIFFERENCE_LIMIT, SPREAD_LIMIT
 from ..spec.geometry_schema import Topology
 from ..spec.report_schema import (
     ReportJobFigure,
@@ -1313,6 +1313,7 @@ class _Builder:
             difference = points.difference
             side = "above" if difference > 0 else "below"
             share = format_number(abs(difference) * 100)
+            spread = points.spread
             nodal = ""
             if r.von_mises is not None:
                 largest = self.si(r.von_mises.max.value, "pressure")
@@ -1320,6 +1321,12 @@ class _Builder:
                     f"The largest nodal von Mises stress, {largest}, is {share} % {side} the "
                     "largest at the integration points. "
                 )
+                if spread is not None:
+                    nodal += (
+                        "Each element's own stress at the nodes round it, extrapolated from its "
+                        f"points, is within {format_number(spread * 100)} % of the averaged one "
+                        "there. "
+                    )
             blocks += [
                 Table(
                     "Largest stresses at the integration points",
@@ -1340,11 +1347,19 @@ class _Builder:
                     "solver's input, from 1."
                 ),
             ]
-            if points.warned:
+            limit = format_number(POINT_DIFFERENCE_LIMIT * 100)
+            refine = (
+                "Refine the mesh where the stress peaks and run again: a peak that holds is "
+                "converged, one that keeps rising is a singularity (a sharp corner, or a load or "
+                "support on an edge or a point), not a stress to rely on."
+            )
+            if points.warned and spread is None:
+                # Solved before M21.15, or a hexahedron at the peak is the only element
+                # through a wall the stress changes across (results.spread.spans_a_wall): the
+                # 10 % line alone, and its words.
                 blocks.append(
                     Paragraph(
-                        "Warning: the two differ by more than "
-                        f"{format_number(POINT_DIFFERENCE_LIMIT * 100)} %. The nodal value is "
+                        f"Warning: the two differ by more than {limit} %. The nodal value is "
                         "extrapolated from points inside the elements, so the two differ where the "
                         "stress changes steeply: at a concentration, but also where it changes "
                         "evenly through a few elements, as in bending through a thin wall, where "
@@ -1353,6 +1368,34 @@ class _Builder:
                         "peak that holds is converged, one that keeps rising is a singularity (a "
                         "sharp corner, or a load or support on an edge or a point), not a stress "
                         "to rely on."
+                    )
+                )
+            elif points.warned and spread is not None:
+                blocks.append(
+                    Paragraph(
+                        f"Warning: the two differ by more than {limit} %, and the elements round "
+                        f"the peak disagree there by up to {format_number(spread * 100)} %, more "
+                        f"than {format_number(SPREAD_LIMIT * 100)} %. Where the elements follow "
+                        "the stress, as in bending through a few elements, they agree and the "
+                        "difference is only how deep inside them the points lie. Here they do not, "
+                        "so the mesh is too coarse for the stress where it peaks, the stress there "
+                        "is singular, or two materials meet there and the stress jumps between "
+                        f"them. {refine}"
+                    )
+                )
+            elif (
+                spread is not None
+                and abs(difference) > POINT_DIFFERENCE_LIMIT
+                and spread <= SPREAD_LIMIT
+            ):
+                blocks.append(
+                    Paragraph(
+                        f"The two differ by more than {limit} %, but the elements round the peak "
+                        "agree there: the difference comes from how deep inside the elements the "
+                        "points lie, as in bending through a few elements, and the nodal value is "
+                        "the better of the two. Elements that agree do not show that the mesh is "
+                        "fine enough for the peak: where it matters, refine the mesh there and "
+                        "check that the peak holds."
                     )
                 )
         if r.stress_error is not None:

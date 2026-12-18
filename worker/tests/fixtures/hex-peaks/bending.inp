@@ -1,0 +1,172 @@
+** ClearFEA solver input, deck format 7. Generated from the simulation's
+** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).
+** Geometry 00000000-0000-4000-8000-000000000021
+*HEADING
+ClearFEA linear static analysis
+** 51 nodes, 4 C3D20R elements
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 0.01, 0.0, 0.0
+3, 0.01, 0.005, 0.0
+4, 0.0, 0.005, 0.0
+5, 0.0, 0.0, 0.01
+6, 0.01, 0.0, 0.01
+7, 0.01, 0.005, 0.01
+8, 0.0, 0.005, 0.01
+9, 0.005, 0.0, 0.0
+10, 0.0, 0.0025, 0.0
+11, 0.0, 0.0, 0.005
+12, 0.01, 0.0025, 0.0
+13, 0.01, 0.0, 0.005
+14, 0.005, 0.005, 0.0
+15, 0.01, 0.005, 0.005
+16, 0.0, 0.005, 0.005
+17, 0.005, 0.0, 0.01
+18, 0.0, 0.0025, 0.01
+19, 0.01, 0.0025, 0.01
+20, 0.005, 0.005, 0.01
+21, 0.01, 0.01, 0.0
+22, 0.0, 0.01, 0.0
+23, 0.01, 0.01, 0.01
+24, 0.0, 0.01, 0.01
+25, 0.0, 0.0075, 0.0
+26, 0.01, 0.0075, 0.0
+27, 0.005, 0.01, 0.0
+28, 0.01, 0.01, 0.005
+29, 0.0, 0.01, 0.005
+30, 0.0, 0.0075, 0.01
+31, 0.01, 0.0075, 0.01
+32, 0.005, 0.01, 0.01
+33, 0.02, 0.0, 0.0
+34, 0.02, 0.005, 0.0
+35, 0.02, 0.0, 0.01
+36, 0.02, 0.005, 0.01
+37, 0.015, 0.0, 0.0
+38, 0.02, 0.0025, 0.0
+39, 0.02, 0.0, 0.005
+40, 0.015, 0.005, 0.0
+41, 0.02, 0.005, 0.005
+42, 0.015, 0.0, 0.01
+43, 0.02, 0.0025, 0.01
+44, 0.015, 0.005, 0.01
+45, 0.02, 0.01, 0.0
+46, 0.02, 0.01, 0.01
+47, 0.02, 0.0075, 0.0
+48, 0.015, 0.01, 0.0
+49, 0.02, 0.01, 0.005
+50, 0.02, 0.0075, 0.01
+51, 0.015, 0.01, 0.01
+** Body 1
+*ELEMENT, TYPE=C3D20R, ELSET=B1
+1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 14, 10, 17, 19, 20,
+18, 11, 13, 15, 16
+2, 4, 3, 21, 22, 8, 7, 23, 24, 14, 26, 27, 25, 20, 31, 32,
+30, 16, 15, 28, 29
+3, 2, 33, 34, 3, 6, 35, 36, 7, 37, 38, 40, 12, 42, 43, 44,
+19, 13, 39, 41, 15
+4, 3, 34, 45, 21, 7, 36, 46, 23, 40, 47, 48, 26, 44, 50, 51,
+31, 15, 41, 49, 28
+** Frictionless support end "Held end", faces 1; normals 1: (-1.0, 0.0, 0.0)
+*NSET, NSET=S1
+1, 4, 5, 8, 10, 11, 16, 18, 22, 24, 25, 29, 30
+** Frictionless support side "Side", faces 5; normals 5: (0.0, 0.0, -1.0)
+*NSET, NSET=S2
+1, 2, 3, 4, 9, 10, 12, 14, 21, 22, 25, 26, 27, 33, 34, 37
+38, 40, 45, 47, 48
+** Elastic support soft "Soft", faces 3: foundation stiffness 0.0001 N/mm³ = 100000.0 N/m^3
+*NSET, NSET=S3
+1, 2, 5, 6, 9, 11, 13, 17, 33, 35, 37, 39, 42
+** Nodes held by prescribed displacements and frictionless supports, grouped
+** by how they are held; a *TRANSFORM gives a group its own directions 1 to 3
+*NSET, NSET=C1
+1, 4, 10, 22, 25
+*NSET, NSET=C2
+2, 3, 9, 12, 14, 21, 26, 27, 33, 34, 37, 38, 40, 45, 47, 48
+*NSET, NSET=C3
+5, 8, 11, 16, 18, 24, 29, 30
+*NSET, NSET=RALL
+1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 14, 16, 18, 21, 22, 24
+25, 26, 27, 29, 30, 33, 34, 37, 38, 40, 45, 47, 48
+** Elastic supports: a grounded spring per node and face along the face's
+** normal at the node, stiffness = foundation stiffness x the node's share of
+** the face area (N/m)
+*ELEMENT, TYPE=SPRING1, ELSET=K1
+5, 1
+7, 5
+*ELEMENT, TYPE=SPRING1, ELSET=K2
+6, 2
+*ELEMENT, TYPE=SPRING1, ELSET=K3
+8, 6
+*ELEMENT, TYPE=SPRING1, ELSET=K4
+9, 9
+10, 11
+12, 17
+17, 42
+*ELEMENT, TYPE=SPRING1, ELSET=K5
+11, 13
+*ELEMENT, TYPE=SPRING1, ELSET=K6
+13, 33
+14, 35
+*ELEMENT, TYPE=SPRING1, ELSET=K7
+15, 37
+16, 39
+** Material steel "Steel"
+*MATERIAL, NAME=M1
+*ELASTIC
+200000000000.0, 0.3
+*SOLID SECTION, ELSET=B1, MATERIAL=M1
+*SPRING, ELSET=K1
+2
+0.39473684210526316
+*SPRING, ELSET=K2
+2
+0.7894736842105264
+*SPRING, ELSET=K3
+2
+0.7894736842105263
+*SPRING, ELSET=K4
+2
+2.1052631578947367
+*SPRING, ELSET=K5
+2
+4.2105263157894735
+*SPRING, ELSET=K6
+2
+0.3947368421052632
+*SPRING, ELSET=K7
+2
+2.105263157894737
+** Pressure by formula moment "End moment", faces 2: p(x, y, z) = -20*(y-5) (MPa, x, y and z
+** in mm, global axes), on the undeformed faces, positive towards the body, written as nodal
+** loads
+*STEP
+*STATIC, SOLVER=PASTIX
+*BOUNDARY
+C1, 1, 1
+C1, 3, 3
+C2, 3, 3
+C3, 1, 1
+*CLOAD
+33, 1, 138.8888888888888
+35, 1, 138.88888888888883
+38, 1, -833.3333333333333
+39, 1, -1111.111111111111
+43, 1, -833.3333333333334
+45, 1, -138.88888888888903
+46, 1, -138.88888888888903
+47, 1, 833.3333333333333
+49, 1, 1111.1111111111063
+50, 1, 833.3333333333334
+*NODE FILE
+U
+*EL FILE
+S, E, ERR
+*EL PRINT, ELSET=B1
+S
+*NODE PRINT, NSET=S3, GLOBAL=YES
+U
+*NODE PRINT, NSET=RALL, GLOBAL=YES
+RF
+*EL PRINT, ELSET=B1, TOTALS=ONLY
+EVOL
+*END STEP

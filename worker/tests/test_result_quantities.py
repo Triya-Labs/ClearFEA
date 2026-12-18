@@ -228,8 +228,9 @@ def test_uniform_stress_holds_every_integration_point_at_the_stress() -> None:
     assert 1 <= points.von_mises.point <= 8
     x, y, z = points.von_mises.position
     assert 0.0 < x < 0.02 and 0.0 < y < 0.01 and 0.0 < z < 0.01
-    # The nodal maximum is the stress too: no difference, no warning.
+    # The nodal maximum is the stress too: no difference, no spread, no warning.
     assert abs(points.difference) < NOISE and not points.warned
+    assert points.spread is not None and points.spread < NOISE
     assert result.stress_error is not None
     assert result.stress_error.max.value == pytest.approx(0.0, abs=NOISE)
     assert result.stress_error.at_peak == pytest.approx(0.0, abs=NOISE)
@@ -277,6 +278,8 @@ def test_the_largest_values_at_the_points_are_those_of_the_file() -> None:
     assert result.von_mises is not None
     nodal = result.von_mises.max.value
     assert points.difference == pytest.approx((nodal - top[0]) / top[0], rel=1e-12)
+    # Two elements meeting on a face, whose own stresses there are far apart (M21.15).
+    assert points.spread is not None and points.spread > 0.05
     assert points.warned == (abs(points.difference) > 0.10)
 
 

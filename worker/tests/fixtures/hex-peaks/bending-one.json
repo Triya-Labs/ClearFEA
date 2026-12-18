@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": "00000000-0000-4000-8000-000000000021",
+  "bodies": [
+    {
+      "tag": 1,
+      "material": "steel"
+    }
+  ],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel",
+      "model": "isotropic_elastic",
+      "youngsModulus": {
+        "value": 200,
+        "unit": "GPa"
+      },
+      "poissonsRatio": 0.3
+    }
+  ],
+  "mesh": {
+    "size": {
+      "value": 5,
+      "unit": "mm"
+    }
+  },
+  "supports": [
+    {
+      "id": "end",
+      "type": "frictionless",
+      "name": "Held end",
+      "faces": [
+        1
+      ]
+    },
+    {
+      "id": "side",
+      "type": "frictionless",
+      "name": "Side",
+      "faces": [
+        5
+      ]
+    },
+    {
+      "id": "soft",
+      "type": "elastic",
+      "name": "Soft",
+      "faces": [
+        3
+      ],
+      "stiffness": {
+        "value": 0.0001,
+        "unit": "N/mm\u00b3"
+      }
+    }
+  ],
+  "loads": [
+    {
+      "id": "moment",
+      "type": "pressure_formula",
+      "name": "End moment",
+      "faces": [
+        2
+      ],
+      "formula": {
+        "expression": "-20*(y-5)",
+        "lengthUnit": "mm",
+        "unit": "MPa"
+      }
+    }
+  ]
+}
