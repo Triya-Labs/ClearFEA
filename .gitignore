@@ -56,5 +56,7 @@ Thumbs.db
 !worker/tests/fixtures/modal/*.dat
 !worker/tests/fixtures/hex-mixed/*.frd
 !worker/tests/fixtures/hex-mixed/*.dat
+!worker/tests/fixtures/load-cases/*.frd
+!worker/tests/fixtures/load-cases/*.dat
 !worker/tests/fixtures/hex-peaks/*.frd
 !worker/tests/fixtures/hex-peaks/*.dat

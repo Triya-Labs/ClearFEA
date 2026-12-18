@@ -11,6 +11,8 @@ import {
   type CompleteResponse,
   type HeartbeatResponse,
   type HostCheckInResponse,
+  resultSetNames,
+  type SimulationSpec,
   validateClaimRequest,
   validateCompleteRequest,
   validateContainerStats,
@@ -261,7 +263,15 @@ const resultChecks: Partial<Record<Job["type"], (result: unknown, job: Job) => {
     return { ok: checked.ok && checked.value.preview === (job.params?.preview !== false) };
   },
   mesh: validateMeshResult,
-  solve: validateSolveResult,
+  // A run of load cases has a result set for each load case and combination of its setup, in its
+  // order (M21.4, ADR-317); any other run has none.
+  solve: (result, job) => {
+    const checked = validateSolveResult(result);
+    if (!checked.ok) return checked;
+    const spec = (job.params?.spec ?? { analysis: "linear_static" }) as Pick<SimulationSpec, "analysis" | "loadCases" | "combinations">;
+    const got = (checked.value.resultSets ?? []).map(({ set, kind, id, name }) => ({ set, kind, id, name }));
+    return { ok: JSON.stringify(got) === JSON.stringify(resultSetNames(spec)) };
+  },
   report: validateReportJobResult,
 };
 

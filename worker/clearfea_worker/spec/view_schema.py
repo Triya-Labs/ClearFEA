@@ -200,6 +200,12 @@ class ViewResult(BaseModel):
     """
     The mode a view of a modal run's mode shape shows, from 1 (M6.2); left out for other quantities.
     """
+    result_set: Annotated[str | None, Field(alias="resultSet", pattern="^[A-Za-z0-9_-]{1,64}$")] = (
+        None
+    )
+    """
+    The load case or combination a view of a run with load cases shows, by its id in the setup (M21.4, ADR-317); left out for the first load case and for runs without load cases. A run without that id shows its first.
+    """
     cut: ViewCut | None
     components: ResultComponents | None = None
     """

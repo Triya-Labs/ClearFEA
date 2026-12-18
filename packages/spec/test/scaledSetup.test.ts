@@ -490,6 +490,8 @@ describe("every typed value of the setup is sorted for a scale", () => {
     "MeshSizing.growth": "no length",
     "MeshRepair.targetSicn": "no length",
     "MeshRepair.targetEdgeRatio": "no length",
+    // a load combination's factor on a load case's results (M21.4, ADR-317)
+    "LoadCombinationTerm.factor": "no length",
   };
   const TYPED = new Set(["Quantity", "OptionalQuantity", "AxisPoint", "Components", "Formula", "DisplacementComponent", "PropertyTable", "ExpansionTable"]);
   const defs = (simulationSchema as unknown as { $defs: Record<string, Record<string, unknown>> }).$defs;

@@ -9,6 +9,7 @@
 
 import { isIterative, SOLVER_LABELS, specSolver } from "./estimator";
 import { formulaProblem } from "./formula";
+import { loadCaseProblems } from "./loadCases";
 import type { Load, MeshGateRule, MeshQuality, SimulationSpec, Support } from "./generated/simulation";
 import { sizingSetMissing } from "./meshSizing";
 import { forceScope } from "./selections";
@@ -513,6 +514,8 @@ export function preRunProblems(given: SimulationSpec, topology?: TopologyTags): 
       "There is no load, so every result would be zero. Add a load under Loads, or give a prescribed displacement a value other than zero.",
     );
   }
+  // Load cases (M21.4, ADR-317): each solvable, every load in one, every combination of them.
+  for (const problem of loadCaseProblems(spec, movesByDisplacement(spec))) add(problem.item, problem.message);
   for (const load of spec.loads) {
     const wrong = wrongAnalysisMessage(spec, load);
     if (wrong !== null) {

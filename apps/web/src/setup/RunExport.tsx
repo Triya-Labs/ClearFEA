@@ -24,9 +24,9 @@ function save(parts: BlobPart[], type: string, name: string): void {
   saveBlob(new Blob(parts, { type }), name);
 }
 
-/** The run's mesh and its values at every node, or the problem in plain words. */
-async function meshAndNodes(runId: string) {
-  const [mesh, nodes] = await Promise.all([fetchRunMesh(runId), fetchRunNodes(runId)]);
+/** The run's mesh and its values at every node (of result set `set`, M21.4), or the problem in plain words. */
+async function meshAndNodes(runId: string, set: number | undefined) {
+  const [mesh, nodes] = await Promise.all([fetchRunMesh(runId), fetchRunNodes(runId, set)]);
   if (mesh.kind !== "ok") throw new Error(mesh.problem);
   if (nodes.kind !== "ok") throw new Error(nodes.problem);
   return { mesh: parseVolumeMesh(mesh.value), nodes: parseResultFields(nodes.value) };
@@ -54,9 +54,28 @@ export function exportsOf(
   ];
 }
 
-/** Makes one export file of the run and saves it; gives the file's name, or throws the problem. */
-export async function exportRun(kind: ExportKind, run: RunView, result: SolveResult, units: ExportUnits): Promise<string> {
-  const base = `clearfea-run-${run.id.slice(0, 8)}`;
+/**
+ * The end of an export file's name for result set `set` of a run of load cases (M21.4): the set's
+ * name, lower case, words joined by hyphens; nothing for a run without sets.
+ */
+export function setSuffix(result: SolveResult, set: number | undefined): string {
+  const sets = result.resultSets ?? [];
+  if (sets.length === 0) return "";
+  const name = sets[(set ?? 1) - 1]?.name ?? sets[0]?.name ?? "";
+  const slug = name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return `-${slug === "" ? `set-${set ?? 1}` : slug}`;
+}
+
+/**
+ * Makes one export file of the run and saves it; gives the file's name, or throws the problem. A
+ * run of load cases exports the result set `set` shown, `result` being its summary (M21.4).
+ */
+export async function exportRun(kind: ExportKind, run: RunView, result: SolveResult, units: ExportUnits, set?: number): Promise<string> {
+  const base = `clearfea-run-${run.id.slice(0, 8)}${setSuffix(result, set)}`;
   if (kind === "heatFlows") {
     save([heatFlowsCsv(result, run.spec, units)], "text/csv;charset=utf-8", `${base}-heat-flows.csv`);
     return `${base}-heat-flows.csv`;
@@ -65,9 +84,9 @@ export async function exportRun(kind: ExportKind, run: RunView, result: SolveRes
     save([reactionsCsv(result, run.spec, units)], "text/csv;charset=utf-8", `${base}-reactions.csv`);
     return `${base}-reactions.csv`;
   }
-  const { mesh, nodes } = await meshAndNodes(run.id);
+  const { mesh, nodes } = await meshAndNodes(run.id, set);
   if (kind === "bundle") {
-    const [surface, fields] = await Promise.all([fetchRunSurface(run.id), fetchRunFields(run.id)]);
+    const [surface, fields] = await Promise.all([fetchRunSurface(run.id), fetchRunFields(run.id, set)]);
     if (surface.kind !== "ok") throw new Error(surface.problem);
     if (fields.kind !== "ok") throw new Error(fields.problem);
     const frequencies = run.spec.analysis === "modal" ? (result.frequencies ?? []) : null;
@@ -96,10 +115,14 @@ export function RunExport({
   units,
   thermal = false,
   thermalStress = false,
+  set,
 }: {
   run: RunView;
+  /** The summary of the result set shown (resultOfSet). */
   result: SolveResult;
   units: ExportUnits;
+  /** The result set of a run of load cases exported (M21.4), the first when left out. */
+  set?: number;
   /** A steady-state thermal run (M5.1): temperatures and heat fluxes at the nodes, and heat
    * flows instead of reactions and loads (M5.3). */
   thermal?: boolean;
@@ -114,7 +137,7 @@ export function RunExport({
   const start = (kind: Kind) => {
     setBusy(kind);
     setProblem(null);
-    exportRun(kind, run, result, units)
+    exportRun(kind, run, result, units, set)
       .catch((error: unknown) => setProblem(error instanceof Error ? error.message : String(error)))
       .finally(() => setBusy(null));
   };

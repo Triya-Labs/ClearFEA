@@ -133,7 +133,7 @@ shared.get("/:token/surface", async (c) => {
 
 shared.get("/:token/fields", async (c) => {
   const run = await sharedRun(c);
-  return run instanceof Response ? run : resultFiles.file(c.env.FILES, run, "fields.bin");
+  return run instanceof Response ? run : resultFiles.fields(c.env.FILES, run, c.req.query("set"));
 });
 
 shared.get("/:token/mesh", async (c) => {
@@ -143,5 +143,5 @@ shared.get("/:token/mesh", async (c) => {
 
 shared.get("/:token/nodes", async (c) => {
   const run = await sharedRun(c);
-  return run instanceof Response ? run : resultFiles.nodes(c.env.FILES, run, c.req.query("field"));
+  return run instanceof Response ? run : resultFiles.nodes(c.env.FILES, run, c.req.query("field"), c.req.query("set"));
 });

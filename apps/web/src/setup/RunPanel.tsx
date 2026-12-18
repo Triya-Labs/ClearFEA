@@ -33,6 +33,7 @@
 import {
   atStopCeiling,
   BODIES_NOT_COUNTED_WORDS,
+  combinationWords,
   DEFAULT_STOP_MULTIPLIER,
   type ElementOrder,
   frozenRunSolver,
@@ -65,6 +66,7 @@ import {
   SOLVERS,
   FREQUENCY_RANGE_NOT_COVERED,
   outputsOf,
+  resultOfSet,
   rigidModesWords,
   runReportNotes,
   runSolverProblem,
@@ -120,7 +122,7 @@ import type { SafetySettings } from "../viewer/safety";
 import { RawOutput } from "./RawOutput";
 import { BodiesTable, SummaryTable } from "./ResultTables";
 import { hasWarnings, RunChecks, type RunWarning } from "./RunChecks";
-import { RunExport } from "./RunExport";
+import { RunExport, setSuffix } from "./RunExport";
 import { ShareLink } from "./ShareLink";
 import { type ItemStatus, sameSpec } from "./spec";
 import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
@@ -484,6 +486,9 @@ export type ResultChoice = {
   quantity: Quantity;
   deformation: Deformation;
   mode: number;
+  /** The result set of a run of load cases shown, from 1: a load case, or a combination after
+   * them (M21.4, ADR-317); left out for the first, and for a run without sets. */
+  set?: number;
   /** Whether the deformed shape moves: a mode shape swings, a static shape grows (M17.2). */
   animate: boolean;
   /** Whether the motion is held at the frame shown (M17.2). */
@@ -542,6 +547,65 @@ export function ComponentsField({
 /** True when a run's result choice can be shown in a system's components (M16.2). */
 export function offersComponents(run: Pick<RunView, "spec">, quantity: Quantity): boolean {
   return (run.spec.coordinateSystems ?? []).length > 0 && isDirected(quantity);
+}
+
+/**
+ * What a result set of a run of load cases is called in the lists that choose it (M21.4, ADR-317):
+ * "Load case: Pressure", or "Combination: Ultimate".
+ */
+export function resultSetLabel(entry: { kind: "loadCase" | "combination"; name: string }): string {
+  return `${entry.kind === "loadCase" ? "Load case" : "Combination"}: ${entry.name}`;
+}
+
+/**
+ * The choice of result set of a run of load cases (M21.4, ADR-317): each load case, then each
+ * combination; nothing for a run without sets. In the ribbon (`ribbon`) the label is a span above
+ * the menu, as its other fields.
+ */
+export function ResultSetField({
+  result,
+  set,
+  onChange,
+  ribbon = false,
+}: {
+  result: SolveResult;
+  set: number | undefined;
+  onChange: (set: number) => void;
+  ribbon?: boolean;
+}) {
+  const sets = result.resultSets ?? [];
+  if (sets.length === 0) return null;
+  return (
+    <label className={ribbon ? "ribbon-field" : undefined}>
+      {ribbon ? <span>Result set</span> : "Result set"}
+      <select value={set ?? 1} onChange={(event) => onChange(Number(event.target.value))}>
+        {sets.map((entry) => (
+          <option key={entry.set} value={entry.set}>
+            {resultSetLabel(entry)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/**
+ * What the Run panel says of the result set shown (M21.4): a load case's loads, or how a
+ * combination is worked out from the load cases; null for a run without sets.
+ */
+export function resultSetNote(run: Pick<RunView, "spec">, result: SolveResult, set: number | undefined): string | null {
+  const entry = (result.resultSets ?? [])[(set ?? 1) - 1];
+  if (entry === undefined) return null;
+  const cases = run.spec.loadCases ?? [];
+  if (entry.kind === "loadCase") {
+    const names = (cases.find((c) => c.id === entry.id)?.loads ?? [])
+      .map((id) => run.spec.loads.find((l) => l.id === id)?.name)
+      .filter((name): name is string => name !== undefined);
+    return `Load case "${entry.name}": ${names.length === 0 ? "no load" : names.join(", ")}, solved as a static step of its own on the same supports.`;
+  }
+  const combination = (run.spec.combinations ?? []).find((c) => c.id === entry.id);
+  const words = combination === undefined ? "" : ` = ${combinationWords(combination, cases)}`;
+  return `Combination "${entry.name}"${words}: worked out by ClearFEA from the load cases' results after the solve, value by value, so it has no error estimate.`;
 }
 
 /** A modal run's mode shape has no true scale (M6.2). */
@@ -1252,17 +1316,25 @@ export function RunResults({
   /** The bodies' names (bodyLabels) for the bodies' table; "Body n" where none is given. */
   bodyLabels?: ReadonlyMap<number, string>;
 }) {
-  const fileName = `clearfea-run-${run.id.slice(0, 8)}`;
+  const fileName = `clearfea-run-${run.id.slice(0, 8)}${setSuffix(result, choice.set)}`;
   const nameOf = (body: number) => bodyLabels?.get(body) ?? `Body ${body}`;
   const thermal = isThermalRun(run);
   const thermalStress = isThermalStressRun(run);
   const modal = isModalRun(run);
-  const quantities = runQuantities(run);
+  // The quantities of the result set shown (M21.4): a combination has no error estimate.
+  const quantities = runQuantities({ spec: run.spec, result });
+  const setNote = resultSetNote(run, result, choice.set);
   return (
     <>
       {!modal && (
         <fieldset className="result-choice">
           <legend>Show on the model</legend>
+          <ResultSetField result={result} set={choice.set} onChange={(set) => onChoiceChange({ ...choice, set })} />
+          {setNote !== null && (
+            <p className="field-hint" role="note" aria-label="Result set">
+              {setNote}
+            </p>
+          )}
           <label>
             Quantity
             <select
@@ -1568,7 +1640,8 @@ export function RunPanel({
   bodyLabels?: ReadonlyMap<number, string>;
 }) {
   const solving = run.status === "solving";
-  const result = run.status === "succeeded" ? run.result : null;
+  // A run of load cases shows the result set chosen (M21.4, ADR-317).
+  const result = run.status === "succeeded" && run.result != null ? resultOfSet(run.result, choice.set) : null;
   // A steady-state thermal run (M5.1) has temperatures only; a thermal stress run (M5.4) has
   // the structural results and the temperatures and heat flows of its thermal step, or the
   // temperatures a formula gave (M21.14).
@@ -1602,7 +1675,9 @@ export function RunPanel({
           bodyLabels={bodyLabels}
         />
       )}
-      {result && <RunExport run={run} result={result} units={units} thermal={thermal} thermalStress={thermalStress} />}
+      {result && (
+        <RunExport run={run} result={result} units={units} thermal={thermal} thermalStress={thermalStress} set={choice.set} />
+      )}
       {/* Sibling keys must differ: two children with the run's id as key left stale copies behind. */}
       {result && <ShareLink key={`share-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
       <RawOutput

@@ -13,7 +13,7 @@ import { Viewer } from "../layout/Viewer";
 import { useDisplayUnits } from "../setup/displayUnits";
 import { ORDERS, type ResultChoice, RunResults, utc } from "../setup/RunPanel";
 import { UnitSystemProvider } from "../units/system";
-import { runChoice } from "../viewer/resultFields";
+import { runChoice, runOfSet } from "../viewer/resultFields";
 
 type State = { kind: "loading" } | { kind: "failed"; problem: string } | { kind: "shown"; shared: SharedRunResponse };
 
@@ -71,7 +71,9 @@ export function SharedRunPage({ token }: { token: string }) {
     );
   }
 
-  const { run, simulationName } = state.shared;
+  const { run: whole, simulationName } = state.shared;
+  // A run of load cases shows one result set at a time (M21.4, ADR-317).
+  const run = runOfSet(whole, choice.set);
   const shown = runChoice(run, choice);
   const count = (n: number | null) => (n === null ? "?" : n.toLocaleString("en-US"));
   return (

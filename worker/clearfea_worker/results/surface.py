@@ -333,9 +333,21 @@ def write_viewer_files(
     surface = extract_surface(mesh)
     surface_path = out_dir / "surface.bin"
     write_display(surface_path, surface.patches)
-    every_node = node_fields(fields)
-    fields_path = out_dir / "fields.bin"
-    write_fields(fields_path, len(surface.nodes), surface_fields(surface, every_node))
-    nodes_path = out_dir / "nodes.bin"
-    write_fields(nodes_path, fields.node_count, every_node)
+    fields_path, nodes_path = write_set_files(surface, fields, out_dir, 1)
     return ViewerFiles(surface_path, fields_path, nodes_path)
+
+
+def write_set_files(
+    surface: Surface, fields: NodalFields | ThermalFields | ModalFields, out_dir: Path, number: int
+) -> tuple[Path, Path]:
+    """Writes one result set's fields on ``surface`` and at every node into ``out_dir``: set 1
+    (every run without load cases) as fields.bin and nodes.bin, each later set of a run of load
+    cases (M21.4, ADR-317) as fields-<number>.bin and nodes-<number>.bin, beside the one
+    surface.bin they share."""
+    suffix = "" if number == 1 else f"-{number}"
+    every_node = node_fields(fields)
+    fields_path = out_dir / f"fields{suffix}.bin"
+    write_fields(fields_path, len(surface.nodes), surface_fields(surface, every_node))
+    nodes_path = out_dir / f"nodes{suffix}.bin"
+    write_fields(nodes_path, fields.node_count, every_node)
+    return fields_path, nodes_path

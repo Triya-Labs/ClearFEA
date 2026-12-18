@@ -127,6 +127,7 @@ export {
   type RunKind,
   runSolverProblem,
   runSolvers,
+  runSteps,
   type SizeCapture,
   type SizedBody,
   type SizedFace,
@@ -141,6 +142,20 @@ export {
   specRunKind,
   specSolver,
 } from "./estimator";
+export {
+  combinationWords,
+  factorSum,
+  hasLoadCases,
+  loadCaseProblems,
+  MAX_COMBINATIONS,
+  MAX_LOAD_CASES,
+  type ResultSetName,
+  resultOfSet,
+  resultSetId,
+  resultSetNames,
+  resultSetOf,
+  shownSet,
+} from "./loadCases";
 export {
   checkReportNotes,
   coarserFaceFollowed,

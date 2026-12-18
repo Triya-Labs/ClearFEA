@@ -17,6 +17,7 @@ export const HELP_TOPICS = {
   load: "loads",
   scope: "9-model-supports-and-loads",
   suppressed: "suppressing-and-the-worksheets",
+  loadCases: "load-cases-and-combinations",
   coordinates: "coordinate-systems",
   selections: "saved-selections",
   prepare: "split-imprint-and-suppress",

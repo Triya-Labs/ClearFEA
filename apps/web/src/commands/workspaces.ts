@@ -138,7 +138,7 @@ export function placeOf(item: string, spec: SimulationSpec | null, runHasResults
   if (item === "bonds") return at("model", "Connections");
   if (item === "materials") return at("model", "Materials");
   if (item === "supports") return at("model", "Supports");
-  if (item === "loads") return at("model", "Loads");
+  if (item === "loads" || item === "loadCases") return at("model", "Loads");
   if (item === "control" || item === "runs") return at("solve", "Solve");
   if (item === "run") return runHasResults ? at("results", "Results") : at("solve", "Solve");
   if (item === "report") return at("results", "Report");

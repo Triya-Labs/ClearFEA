@@ -186,14 +186,17 @@ export function loadEdges(load: Load): readonly number[] {
 
 /**
  * The setup as the solver gets it (SPEC 8.2, 9.2; M21.9, ADR-312): without its suppressed supports
- * and loads. The worker's deck generator leaves out the same items (deck.common.solved_setup).
+ * and loads, and its load cases (M21.4, ADR-317) without the suppressed loads they name. The
+ * worker's deck generator leaves out the same items (deck.common.solved_setup).
  */
-export function solvedSetup<T extends Pick<SimulationSpec, "supports" | "loads">>(spec: T): T {
+export function solvedSetup<T extends Pick<SimulationSpec, "supports" | "loads"> & Partial<Pick<SimulationSpec, "loadCases">>>(spec: T): T {
   if (!spec.supports.some((s) => s.suppressed === true) && !spec.loads.some((l) => l.suppressed === true)) return spec;
+  const gone = new Set(spec.loads.filter((l) => l.suppressed === true).map((l) => l.id));
   return {
     ...spec,
     supports: spec.supports.filter((s) => s.suppressed !== true),
     loads: spec.loads.filter((l) => l.suppressed !== true),
+    ...(spec.loadCases === undefined ? {} : { loadCases: spec.loadCases.map((c) => ({ ...c, loads: c.loads.filter((id) => !gone.has(id)) })) }),
   };
 }
 
@@ -989,6 +992,8 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     ...namedMeshes(spec).flatMap((m) => (m.local ?? []).map((l) => ({ id: l.id, label: `local mesh size "${l.name}"` }))),
     ...savedSelections(spec).map((s) => ({ id: s.id, label: `saved selection "${s.name}"` })),
     ...(spec.classificationLines ?? []).map((l) => ({ id: l.id, label: `classification line "${l.name}"` })),
+    ...(spec.loadCases ?? []).map((c) => ({ id: c.id, label: `load case "${c.name}"` })),
+    ...(spec.combinations ?? []).map((c) => ({ id: c.id, label: `combination "${c.name}"` })),
   ];
   for (const entry of items) {
     if (ids.has(entry.id)) add(entry.id, `The id "${entry.id}" of ${entry.label} is used by another item; ids must be unique.`);

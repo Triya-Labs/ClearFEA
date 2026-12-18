@@ -1305,3 +1305,76 @@ def test_a_line_not_read_says_why_and_the_section_says_when_there_are_none() -> 
     # Without lines, sent or unsent, the section is left out even when it is asked for.
     without = texts(build(static_params(sections=["linearisation"])))
     assert "Linearisation tables" not in without
+
+
+def load_cases_params() -> dict[str, Any]:  # M21.4, ADR-317
+    """The static run with a second pressure, two load cases and a combination, each set's
+    result its own (the second load case's twice the first's, the combination their sum)."""
+    params = static_params()
+    run = params["run"]
+    spec = run["spec"]
+    spec["loads"].append({**spec["loads"][0], "id": "l2", "name": "Pressure 2", "faces": [3]})
+    spec["loadCases"] = [
+        {"id": "lc-1", "name": "Dead", "loads": ["l1"]},
+        {"id": "lc-2", "name": "Live", "loads": ["l2"]},
+    ]
+    spec["combinations"] = [
+        {
+            "id": "co-1",
+            "name": "Ultimate",
+            "terms": [{"loadCase": "lc-1", "factor": 1.35}, {"loadCase": "lc-2", "factor": -1.5}],
+        }
+    ]
+    first = run["result"]
+
+    def scaled(k: float) -> dict[str, Any]:
+        result = json.loads(json.dumps(first))
+        result["displacement"]["max"]["value"] *= k
+        result["vonMises"]["max"]["value"] *= k
+        result["loads"][0]["force"] = [2000.0 * k, 0, 0]
+        result["balance"]["appliedForce"] = [2000.0 * k, 0, 0]
+        result["balance"]["reactionForce"] = [-2000.0 * k, 0, 0]
+        return result
+
+    run["result"] = {
+        **first,
+        "resultSets": [
+            {"set": 1, "kind": "loadCase", "id": "lc-1", "name": "Dead", "result": first},
+            {"set": 2, "kind": "loadCase", "id": "lc-2", "name": "Live", "result": scaled(2)},
+            {
+                "set": 3,
+                "kind": "combination",
+                "id": "co-1",
+                "name": "Ultimate",
+                "result": scaled(3),
+            },
+        ],
+    }
+    return params
+
+
+def test_a_run_of_load_cases_lists_them_and_prints_each_ones_results() -> None:  # M21.4
+    text = texts(build(load_cases_params()))
+    assert "Load cases, each solved as a static step of its own" in text
+    assert "1 | Dead | Pressure 1" in text
+    assert "2 | Live | Pressure 2" in text
+    assert "Ultimate | 1.35 × Dead − 1.5 × Live" in text
+    for label in ('Load case "Dead"', 'Load case "Live"', 'Combination "Ultimate"'):
+        assert f"Reactions: {label}" in text
+        assert f"Balance check: {label}" in text
+        assert f"Smallest and largest values at the nodes, {label}" in text
+    # Each set's own numbers: the combination's applied force is three times the first's.
+    forces = [line for line in text.split("\n") if line.startswith("Applied force |")]
+    assert forces == [f"Applied force | ({f}, 0, 0) N" for f in (2000, 4000, 6000)]
+    assert text.count("Nodes are numbered from 1 in the run's mesh") == 1
+    assumed = texts(build({**load_cases_params(), "sections": ["assumptions"]}))
+    assert "Each load case is solved as a static step of its own" in assumed
+    # A run without load cases reads as before.
+    plain = texts(build(static_params()))
+    assert "Load cases" not in plain
+    assert "Reactions: " not in plain
+
+
+def test_the_combination_words_are_the_browsers() -> None:  # M21.4
+    source = (REPO / "packages" / "spec" / "src" / "loadCases.ts").read_text()
+    assert '"−" : " − "' in source and '" + "' in source and "× ${name}" in source

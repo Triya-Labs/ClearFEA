@@ -62,6 +62,7 @@ import type {
   ViewLegend,
   ViewSettings,
 } from "@clearfea/spec";
+import { resultSetId, resultSetOf } from "@clearfea/spec";
 import { bodyLabels as labelBodies } from "@clearfea/spec";
 import {
   ArrowRightLeft,
@@ -234,9 +235,10 @@ export interface ViewerSource {
   /** The topology of a preparation of the geometry (M20.10b), or the geometry's own for none. */
   topology(geometryId: string, preparationId: string | null): Promise<ApiResult<Topology>>;
   runSurface(runId: string): Promise<ApiResult<ArrayBuffer>>;
-  runFields(runId: string): Promise<ApiResult<ArrayBuffer>>;
+  /** The values on the surface of result set ``set`` of a run of load cases (M21.4), the first when left out. */
+  runFields(runId: string, set?: number): Promise<ApiResult<ArrayBuffer>>;
   runMesh(runId: string): Promise<ApiResult<ArrayBuffer>>;
-  runNodeField(runId: string, field: string): Promise<ApiResult<ArrayBuffer>>;
+  runNodeField(runId: string, field: string, set?: number): Promise<ApiResult<ArrayBuffer>>;
 }
 
 /** The signed-in owner's routes. */
@@ -258,6 +260,10 @@ export type ResultDisplay = {
   units: Readonly<Record<string, string>>;
   /** The mode a modal run's shape is shown for, from 1 (M6.2); unused for other runs. */
   mode: number;
+  /** The result set of a run of load cases shown, from 1 (M21.4, ADR-317): a load case or a
+   * combination; left out for the first, and for a run without sets. ``run.result`` is that
+   * set's summary (resultOfSet). */
+  set?: number;
   /** Whether the deformed shape moves (M17.2): a modal run's mode shape swings (M6.2), a static
    * run's deformed shape grows from the undeformed one and back. */
   animate: boolean;
@@ -1360,6 +1366,7 @@ export function planeOf(setting: CutSetting, box: { lo: number[]; hi: number[] }
 
 /** The run's volume mesh and its fields at every node, fetched one field at a time (M3.4). */
 type Volume = {
+  /** The run and its result set (M21.4) the fields are of: `${runId}:${set}`. */
   runId: string;
   mesh: VolumeMesh | null;
   fields: Map<string, ResultField>;
@@ -1367,16 +1374,18 @@ type Volume = {
 };
 
 /**
- * Fetches the run's mesh and the named fields at every node, once each, while `wanted` is not
- * null; keeps what it has fetched until the run changes.
+ * Fetches the run's mesh and the named fields at every node of its result set `set` (M21.4), once
+ * each, while `wanted` is not null; keeps what it has fetched until the run or the set changes.
  */
 function useVolume(
   source: ViewerSource,
-  runId: string | null,
+  run: string | null,
+  set: number,
   wanted: readonly string[] | null,
   onSignedOut: (problem: string) => void,
 ): Volume | null {
   const [volume, setVolume] = useState<Volume | null>(null);
+  const runId = run === null ? null : `${run}:${set}`;
   const current = volume !== null && volume.runId === runId ? volume : null;
   const asked = useRef(new Set<string>());
   const key = wanted === null ? null : wanted.join(",");
@@ -1389,7 +1398,7 @@ function useVolume(
     if (!asked.current.has("mesh")) {
       asked.current.add("mesh");
       fetches.push(
-        source.runMesh(runId).then((reply) => {
+        source.runMesh(run as string).then((reply) => {
           if (reply.kind === "signedOut") return onSignedOut(reply.problem);
           if (reply.kind === "error") return fail(reply.problem);
           try {
@@ -1406,7 +1415,7 @@ function useVolume(
       if (asked.current.has(name)) continue;
       asked.current.add(name);
       fetches.push(
-        source.runNodeField(runId, name).then((reply) => {
+        source.runNodeField(run as string, name, set).then((reply) => {
           if (reply.kind === "signedOut") return onSignedOut(reply.problem);
           if (reply.kind === "error") return fail(reply.problem);
           try {
@@ -1424,7 +1433,7 @@ function useVolume(
       );
     }
     void Promise.all(fetches);
-  }, [source, runId, key, current, onSignedOut]);
+  }, [source, run, set, runId, key, current, onSignedOut]);
   return current;
 }
 
@@ -2167,7 +2176,7 @@ export function Viewer({
   /** The open simulation, whose saved views the viewer lists (M3.6); null for none. */
   simulationId?: string | null;
   /** Shows another quantity, deformation or mode, when a saved view brings them back. */
-  onResultChange?: (next: Pick<ResultDisplay, "quantity" | "deformation" | "mode" | "components" | "legend" | "safety">) => void;
+  onResultChange?: (next: Pick<ResultDisplay, "quantity" | "deformation" | "mode" | "set" | "components" | "legend" | "safety">) => void;
   onSignedOut: (problem: string) => void;
   /** Where the topology and the run's files are read from: the owner's routes unless given. */
   source?: ViewerSource;
@@ -2318,8 +2327,10 @@ export function Viewer({
   const viewable = geometry !== null && VIEWABLE.includes(geometry.status);
   const analysis = viewable && mesh !== null && mesh.status === "ready" && mesh.geometryId === geometry.id ? mesh : null;
   const runId = viewable && result?.run.status === "succeeded" ? result.run.id : null;
+  // The result set of a run of load cases drawn (M21.4, ADR-317): its own values on the same surface.
+  const set = result?.set ?? 1;
   const key = viewable
-    ? `${geometry.id}:${geometry.scaling}:${runId !== null ? `run:${runId}` : (analysis?.id ?? "geometry")}:${preparationId ?? "first"}`
+    ? `${geometry.id}:${geometry.scaling}:${runId !== null ? `run:${runId}:${set}` : (analysis?.id ?? "geometry")}:${preparationId ?? "first"}`
     : null;
   const id = geometry?.id;
   // Body tags belong to one preparation of one geometry (M20.10b).
@@ -2357,7 +2368,7 @@ export function Viewer({
           : preparationId === null
             ? fetchDisplayMesh(id)
             : fetchPreparationDisplay(id, preparationId);
-    const fields = runId !== null ? source.runFields(runId) : Promise.resolve(null);
+    const fields = runId !== null ? source.runFields(runId, set) : Promise.resolve(null);
     void Promise.all([surface, source.topology(id, preparationId), fields]).then(([display, topology, values]) => {
       if (!current) return;
       for (const reply of [display, topology, values]) {
@@ -2387,7 +2398,7 @@ export function Viewer({
     return () => {
       current = false;
     };
-  }, [key, id, runId, source, onSignedOut, preparationId]);
+  }, [key, id, runId, set, source, onSignedOut, preparationId]);
 
   const model = load.kind === "shown" ? load.model : null;
   latest.current.bodies = model?.bodies ?? [];
@@ -2506,7 +2517,7 @@ export function Viewer({
     const drawnField = safety === null ? [quantityField] : ["vonMises", "principalStress"];
     return [...new Set([...displacement, ...drawnField, ...stress])];
   }, [cutSetting, inside, lineOpen, modal, model, quantityField, safety]);
-  const loaded = useVolume(source, runId, wanted, onSignedOut);
+  const loaded = useVolume(source, runId, set, wanted, onSignedOut);
   // With the safety factor tool, its field at every node: each node's limit the weakest of the
   // bodies whose elements hold it, as the stored safety factor's (results/safety.py).
   const volume = useMemo(() => {
@@ -2563,9 +2574,9 @@ export function Viewer({
   const [isoLevel, setIsoLevel] = useState<number | null>(null);
   const [band, setBand] = useState<{ min: number; max: number } | null>(null);
   // Both belong to the quantity they were set on.
-  const [insideOf, setInsideOf] = useState(`${runId}:${quantity}:${mode}`);
-  if (insideOf !== `${runId}:${quantity}:${mode}`) {
-    setInsideOf(`${runId}:${quantity}:${mode}`);
+  const [insideOf, setInsideOf] = useState(`${runId}:${set}:${quantity}:${mode}`);
+  if (insideOf !== `${runId}:${set}:${quantity}:${mode}`) {
+    setInsideOf(`${runId}:${set}:${quantity}:${mode}`);
     setIsoLevel(null);
     setBand(null);
   }
@@ -3428,6 +3439,8 @@ export function Viewer({
               extremes,
               cut: cutSetting,
               ...(modal ? { mode } : {}),
+              // The load case or combination drawn, by its id (M21.4); left out for the first.
+              ...(resultSetId(runResult, set) !== undefined ? { resultSet: resultSetId(runResult, set) } : {}),
               ...(components !== null && isDirected(quantity) ? { components } : {}),
               ...(legendChoice !== null ? { legend: legendSettings(legendChoice) } : {}),
               ...(safety !== null ? { safety } : {}),
@@ -3457,6 +3470,7 @@ export function Viewer({
         quantity: shows.quantity,
         deformation: shows.deformation,
         mode: shows.mode ?? 1,
+        set: resultSetOf(runResult, shows.resultSet) ?? 1,
         components: shows.components ?? null,
         legend: shows.legend ?? null,
         safety: shows.safety ?? null,

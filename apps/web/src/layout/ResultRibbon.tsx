@@ -95,7 +95,7 @@ export function useResultCommands({
     const result = run?.result;
     if (run === null || result === null || result === undefined) return;
     setExporting(kind);
-    exportRun(kind, run, result, units)
+    exportRun(kind, run, result, units, choice.set)
       .then((file) => toast.show(`Saved ${file}.`))
       .catch((error: unknown) => problem(error instanceof Error ? error.message : String(error)))
       .finally(() => setExporting(null));

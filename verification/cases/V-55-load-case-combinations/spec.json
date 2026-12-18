@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case value)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3
+    }
+  ],
+  "supports": [{ "id": "clamp", "type": "fixed", "name": "Clamped end", "faces": ["clamped-end"] }],
+  "loads": [
+    {
+      "id": "tip-load",
+      "type": "force",
+      "name": "Tip load",
+      "faces": ["free-end"],
+      "x": { "value": 0, "unit": "N" },
+      "y": { "value": -1, "unit": "kN" },
+      "z": { "value": 0, "unit": "N" }
+    },
+    {
+      "id": "pull",
+      "type": "force",
+      "name": "Pull along the bar",
+      "faces": ["free-end"],
+      "x": { "value": 4000, "unit": "N" },
+      "y": { "value": 0, "unit": "N" },
+      "z": { "value": 0, "unit": "N" }
+    }
+  ],
+  "loadCases": [
+    { "id": "bending", "name": "Bending", "loads": ["tip-load"] },
+    { "id": "tension", "name": "Tension", "loads": ["pull"] },
+    { "id": "both", "name": "Both loads", "loads": ["tip-load", "pull"] }
+  ],
+  "combinations": [
+    {
+      "id": "sum",
+      "name": "Bending + tension",
+      "terms": [
+        { "loadCase": "bending", "factor": 1 },
+        { "loadCase": "tension", "factor": 1 }
+      ]
+    },
+    {
+      "id": "factored",
+      "name": "Factored",
+      "terms": [
+        { "loadCase": "bending", "factor": 1.35 },
+        { "loadCase": "tension", "factor": 1.5 }
+      ]
+    },
+    {
+      "id": "reversed",
+      "name": "Bending reversed",
+      "terms": [
+        { "loadCase": "bending", "factor": -1 },
+        { "loadCase": "tension", "factor": 0.5 }
+      ]
+    }
+  ],
+  "mesh": { "size": { "value": 4, "unit": "mm" } }
+}

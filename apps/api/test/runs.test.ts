@@ -960,6 +960,118 @@ describe("a finished solve job", () => {
   });
 });
 
+describe("a run of load cases (M21.4, ADR-317)", () => {
+  /** Alice's meshed simulation with two load cases of a pressure each and a combination of them. */
+  async function withLoadCases(): Promise<string> {
+    const id = await meshed();
+    const view = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!view.ok) throw new Error(view.errors.join(" "));
+    const spec = view.value.simulation.spec;
+    const [pressure] = spec.loads;
+    if (pressure?.type !== "pressure") throw new Error("The fixture's first load is not a pressure.");
+    const edited: SimulationSpec = {
+      ...spec,
+      loads: [pressure, { ...pressure, id: "pressure-2", name: "Pressure 2", faces: [2] }],
+      loadCases: [
+        { id: "lc-1", name: "Pressure", loads: [pressure.id] },
+        { id: "lc-2", name: "Pressure on face 2", loads: ["pressure-2"] },
+      ],
+      combinations: [
+        {
+          id: "co-1",
+          name: "Ultimate",
+          terms: [
+            { loadCase: "lc-1", factor: 1.35 },
+            { loadCase: "lc-2", factor: 1.5 },
+          ],
+        },
+      ],
+    };
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { json: edited, cookie: alice })).status).toBe(200);
+    return id;
+  }
+
+  const SETS: SolveResult["resultSets"] = [
+    { set: 1, kind: "loadCase", id: "lc-1", name: "Pressure", result: SOLVED },
+    { set: 2, kind: "loadCase", id: "lc-2", name: "Pressure on face 2", result: SOLVED },
+    { set: 3, kind: "combination", id: "co-1", name: "Ultimate", result: SOLVED },
+  ];
+  const SET_FILES = ["fields-2.bin", "nodes-2.bin", "fields-3.bin", "nodes-3.bin"];
+
+  it("is estimated as one static step per load case, in one step's memory", async () => {
+    const id = await withLoadCases();
+    const response = await call("GET", `/api/simulations/${id}/estimate`, { cookie: alice });
+    const body = validateEstimateResponse(await response.json());
+    if (!body.ok) throw new Error(body.errors.join(" "));
+    const one = estimateMesh(7108, 2);
+    const two = estimateMesh(7108, 2, "pastix", { analysis: "linear_static", loadCases: 2 });
+    expect(body.value.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds, memoryBytes: one.memoryBytes });
+    expect(two.seconds).toBeGreaterThanOrEqual(2 * one.seconds - 1);
+    const run = await runOf(await startRun(id));
+    expect(run.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds });
+  });
+
+  it("gives the worker a slot for each later result set's viewer files, and needs them all", async () => {
+    const id = await withLoadCases();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    const uploads = job.transfers.filter((t) => t.direction === "upload").map((t) => t.name);
+    expect(uploads.slice(-SET_FILES.length)).toEqual(SET_FILES);
+    await upload(job, [...RUN_FILES, "fields-2.bin", "nodes-2.bin"]);
+    await complete(job.id, { status: "succeeded", result: { ...SOLVED, resultSets: SETS } });
+    expect(await getJob(env.DB, aliceId, job.id)).toMatchObject({ failureCause: "outputs_missing" });
+    expect((await readRun(run.id)).status).toBe("failed");
+  });
+
+  it("refuses a result whose sets are not the setup's load cases and combinations, in order", async () => {
+    const id = await withLoadCases();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, [...RUN_FILES, ...SET_FILES]);
+    const swapped = [SETS[1], SETS[0], SETS[2]].map((s, k) => ({ ...s, set: k + 1 }));
+    await complete(job.id, { status: "succeeded", result: { ...SOLVED, resultSets: swapped } });
+    expect((await readRun(run.id)).problem).toContain("invalid_result");
+    // A run of a setup without load cases has no result sets.
+    const plain = await meshed();
+    const second = await runOf(await startRun(plain));
+    const other = await claim("solve");
+    await upload(other, RUN_FILES);
+    await complete(other.id, { status: "succeeded", result: { ...SOLVED, resultSets: SETS } });
+    expect((await readRun(second.id)).problem).toContain("invalid_result");
+  });
+
+  it("serves each result set's viewer files by ?set=, the first set's as the run's own", async () => {
+    const id = await withLoadCases();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, [...RUN_FILES, ...SET_FILES]);
+    await complete(job.id, { status: "succeeded", result: { ...SOLVED, resultSets: SETS } });
+    const done = await readRun(run.id);
+    expect(done.status).toBe("succeeded");
+    expect(done.result?.resultSets?.map((s) => s.name)).toEqual(["Pressure", "Pressure on face 2", "Ultimate"]);
+    for (const [query, name] of [
+      ["", "fields.bin"],
+      ["?set=1", "fields.bin"],
+      ["?set=2", "fields-2.bin"],
+      ["?set=3", "fields-3.bin"],
+    ]) {
+      const response = await call("GET", `/api/runs/${run.id}/fields${query}`, { cookie: alice });
+      expect(response.status).toBe(200);
+      expect(new TextDecoder().decode(await response.arrayBuffer())).toBe(`${name} content`);
+    }
+    const nodes = await call("GET", `/api/runs/${run.id}/nodes?set=3`, { cookie: alice });
+    expect(new TextDecoder().decode(await nodes.arrayBuffer())).toBe("nodes-3.bin content");
+    for (const set of ["4", "0", "2x", "../fields"]) {
+      for (const file of ["fields", "nodes"]) {
+        const response = await call("GET", `/api/runs/${run.id}/${file}?set=${encodeURIComponent(set)}`, { cookie: alice });
+        expect(response.status).toBe(404);
+        expect(((await response.json()) as { error: string }).error).toBe(`This run has no result set ${set}.`);
+      }
+    }
+    expect((await call("GET", `/api/runs/${run.id}/fields?set=2`, { cookie: bob })).status).toBe(404);
+  });
+});
+
 describe("a worker that stops checking in (M8.4)", () => {
   /** Moves the solve job's last heartbeat back by this many seconds, and its claim 30 s before that. */
   async function silentFor(jobId: string, seconds: number): Promise<void> {

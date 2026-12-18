@@ -51,6 +51,12 @@ export interface RunKind {
   analysis: AnalysisType;
   /** Modes a modal run finds; ignored for other analyses. */
   modes?: number | null;
+  /**
+   * The load cases a linear static run solves, one static step each (M21.4, ADR-317); absent,
+   * null or 1 for one. Each step is a solve of its own on the same matrix, so the time is that
+   * many times one step's and the memory one step's.
+   */
+  loadCases?: number | null;
 }
 
 /** A linear static run: the estimate of a spec that says nothing else. */
@@ -59,9 +65,19 @@ export const STATIC_RUN: RunKind = { analysis: "linear_static" };
 /** The most modes a modal setup may ask for (simulation.schema.json); modal limits are for it. */
 export const MAX_MODES = 100;
 
-/** What a spec's run solves. A modal setup with no number of modes yet counts the most. */
-export function specRunKind(spec: Pick<SimulationSpec, "analysis" | "modes">): RunKind {
-  return spec.analysis === "modal" ? { analysis: "modal", modes: spec.modes ?? MAX_MODES } : { analysis: spec.analysis };
+/**
+ * What a spec's run solves. A modal setup with no number of modes yet counts the most; a linear
+ * static one with load cases (M21.4) one step per case.
+ */
+export function specRunKind(spec: Pick<SimulationSpec, "analysis" | "modes"> & Partial<Pick<SimulationSpec, "loadCases">>): RunKind {
+  if (spec.analysis === "modal") return { analysis: "modal", modes: spec.modes ?? MAX_MODES };
+  const cases = spec.analysis === "linear_static" ? (spec.loadCases?.length ?? 0) : 0;
+  return cases > 1 ? { analysis: spec.analysis, loadCases: cases } : { analysis: spec.analysis };
+}
+
+/** The static steps a run of `kind` solves: one per load case, at least one. */
+export function runSteps(kind: RunKind): number {
+  return kind.analysis === "linear_static" ? Math.max(1, kind.loadCases ?? 1) : 1;
 }
 
 type Model = { kind: "static"; model: AnalysisModel } | { kind: "modal"; model: ModalModel; modes: number };
@@ -214,7 +230,8 @@ export interface MeshEstimate {
 /**
  * What a solve of a mesh with `nodes` nodes of element `order` is fitted to need with `solver`:
  * a linear static one unless `kind` says otherwise. The static job time is fitted per element
- * order (M8.9); memory, and a modal run's model, are for both orders. A mesh with 20-node
+ * order (M8.9), and counted once per load case (M21.4); memory, and a modal run's model, are for
+ * both orders. A mesh with 20-node
  * hexahedra is estimated at its other nodes plus its hexahedral nodes times what each was
  * measured to count as, one figure for memory and one for time (M20.50, ADR-292). Throws when
  * `solver` cannot solve a run of `kind` (runSolverProblem says why).
@@ -234,8 +251,10 @@ export function estimateMesh(
     const { model } = found;
     return {
       memoryBytes: Math.ceil(powerLaw(model.peakMemoryBytes, memoryNodes)),
+      // One solve per load case (M21.4, ADR-317): the fit is a job of one step, so a job of
+      // several is counted as that many, the safe side (the job's own start is counted again).
       seconds: Math.ceil(
-        powerLaw(order === 1 ? model.jobSecondsByOrder.order1 : model.jobSecondsByOrder.order2, timeNodes),
+        runSteps(kind) * powerLaw(order === 1 ? model.jobSecondsByOrder.order1 : model.jobSecondsByOrder.order2, timeNodes),
       ),
       extrapolated: memoryNodes > model.fittedNodes[1],
     };

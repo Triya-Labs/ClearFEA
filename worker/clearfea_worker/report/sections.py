@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..deck.cases import has_load_cases
 from ..spec.simulation_schema import (
     CentrifugalLoad,
     CylindricalSupport,
@@ -351,6 +352,16 @@ def model_assumptions(spec: SimulationSpec, bonded: bool) -> list[str]:  # noqa:
             out.append(
                 "A centrifugal load is the steady body force of a constant rotation; the "
                 "stiffening and softening a rotation brings are not modelled."
+            )
+        if has_load_cases(spec):
+            # Load cases and combinations (SPEC 9.1; M21.4, ADR-317).
+            out.append(
+                "Each load case is solved as a static step of its own on the same supports and "
+                "mesh, its loads alone; a prescribed displacement acts in every load case. Each "
+                "combination is the load cases' results added with its factors after the solve "
+                "(linear superposition, which holds for a linear elastic, small-deformation "
+                "model); its equivalent and principal stresses and its safety factor are worked "
+                "out from the combined stresses, and it has no error estimate."
             )
     if analysis == "modal":
         out.append(

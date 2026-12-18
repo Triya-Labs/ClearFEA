@@ -177,6 +177,20 @@ const RESULT_HEADER = 16;
 const RESULT_FIELD = 36;
 
 /**
+ * A result set's viewer file (M21.4, ADR-317): with no set, or set 1, the run's fields.bin or
+ * nodes.bin, which every run has; a later set of a run of load cases has fields-<set>.bin and
+ * nodes-<set>.bin, which the run stored. A 404 for a set the run does not have.
+ */
+function setFile(run: Run, kind: "fields" | "nodes", set: string | undefined): RunFile | Response {
+  if (set === undefined || set === "1") return `${kind}.bin`;
+  const name = `${kind}-${set}.bin`;
+  if (!/^[1-9][0-9]?$/.test(set) || !run.files.includes(name)) {
+    return Response.json({ error: `This run has no result set ${set}.` }, { status: 404 });
+  }
+  return name;
+}
+
+/**
  * The viewer's files of a succeeded run, read from its owner's storage. The owner's routes below
  * and the share link's (routes/shareLinks.ts, M8.7) serve the same files through these.
  */
@@ -186,6 +200,12 @@ export const resultFiles = {
     const object = await files.get(runFileKey(run, file));
     if (object === null) return missing(file);
     return binary(object.body, object.size);
+  },
+
+  /** A result set's values at each surface vertex: ``set`` from ?set=, absent for the first (M21.4). */
+  async fields(files: R2Bucket, run: Run, set: string | undefined): Promise<Response> {
+    const file = setFile(run, "fields", set);
+    return file instanceof Response ? file : resultFiles.file(files, run, file);
   },
 
   /**
@@ -204,7 +224,9 @@ export const resultFiles = {
    * result-fields file holding that one field, read from storage by range, so the viewer fetches
    * only what it draws: on the largest models the whole file is hundreds of megabytes.
    */
-  async nodes(files: R2Bucket, run: Run, name: string | undefined): Promise<Response> {
+  async nodes(files: R2Bucket, run: Run, name: string | undefined, set?: string): Promise<Response> {
+    const file = setFile(run, "nodes", set);
+    if (file instanceof Response) return file;
     if (!run.files.includes("nodes.bin")) {
       return Response.json(
         {
@@ -214,20 +236,20 @@ export const resultFiles = {
         { status: 404 },
       );
     }
-    const key = runFileKey(run, "nodes.bin");
+    const key = runFileKey(run, file);
     if (name === undefined) {
       const object = await files.get(key);
-      if (object === null) return missing("nodes.bin");
+      if (object === null) return missing(file);
       return binary(object.body, object.size);
     }
     const head = await files.get(key, { range: { offset: 0, length: RESULT_HEADER } });
-    if (head === null) return missing("nodes.bin");
+    if (head === null) return missing(file);
     const header = new DataView(await head.arrayBuffer());
     const nodes = header.getUint32(8, true);
     const count = header.getUint32(12, true);
     const tableBytes = count * RESULT_FIELD;
     const table = await files.get(key, { range: { offset: RESULT_HEADER, length: tableBytes } });
-    if (table === null) return missing("nodes.bin");
+    if (table === null) return missing(file);
     const rows = new Uint8Array(await table.arrayBuffer());
     let offset = RESULT_HEADER + tableBytes;
     for (let k = 0; k < count; k++) {
@@ -240,7 +262,7 @@ export const resultFiles = {
         continue;
       }
       const values = await files.get(key, { range: { offset, length } });
-      if (values === null) return missing("nodes.bin");
+      if (values === null) return missing(file);
       // The same layout with a one-row table: header, this field's row, its values.
       const prefix = new Uint8Array(RESULT_HEADER + RESULT_FIELD);
       prefix.set(new Uint8Array(header.buffer));
@@ -275,8 +297,11 @@ async function viewerFile(c: Context<SessionEnv>, file: RunFile): Promise<Respon
 /** The mesh's outer surface, in the display mesh format (packages/spec/display-mesh.md). */
 runs.get("/:id/surface", (c) => viewerFile(c, "surface.bin"));
 
-/** Result values at each surface vertex (packages/spec/result-fields.md). */
-runs.get("/:id/fields", (c) => viewerFile(c, "fields.bin"));
+/** Result values at each surface vertex (packages/spec/result-fields.md); ?set=<k> a result set's (M21.4). */
+runs.get("/:id/fields", async (c) => {
+  const run = await succeededRun(c);
+  return run instanceof Response ? run : resultFiles.fields(c.env.FILES, run, c.req.query("set"));
+});
 
 /** The volume mesh the run was solved on, for cut planes (M3.4, ADR-053). */
 runs.get("/:id/mesh", async (c) => {
@@ -284,10 +309,10 @@ runs.get("/:id/mesh", async (c) => {
   return run instanceof Response ? run : resultFiles.mesh(c.env.FILES, run);
 });
 
-/** Result values at every node of the run's mesh, whole or with ?field=<name> one field. */
+/** Result values at every node of the run's mesh, whole or with ?field=<name> one field; ?set=<k> a result set's (M21.4). */
 runs.get("/:id/nodes", async (c) => {
   const run = await succeededRun(c);
-  return run instanceof Response ? run : resultFiles.nodes(c.env.FILES, run, c.req.query("field"));
+  return run instanceof Response ? run : resultFiles.nodes(c.env.FILES, run, c.req.query("field"), c.req.query("set"));
 });
 
 /** The run's files the owner may read as text. */

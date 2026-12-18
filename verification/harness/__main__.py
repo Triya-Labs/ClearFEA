@@ -11,6 +11,7 @@ JSON, to --out. Exit status 1 if any check fails.
 
 import argparse
 import json
+import math
 import subprocess
 import sys
 import tempfile
@@ -44,6 +45,8 @@ from .cases import (
     name_edges,
     name_faces,
     reaction,
+    result_set_ids,
+    set_terms,
     share_recipe,
     split_step,
     unexpected_warnings,
@@ -171,22 +174,35 @@ def balance_rows(
     surface: Surface,
     run: dict[str, Any],
     topology: dict[str, Any] | None = None,
+    result_set: dict[str, Any] | None = None,
 ) -> None:
     """The force balance rows of a structural run: reactions against the applied load from
     the case's own integration, and the run's own balance check. ``topology`` gives a line
-    load's edge lengths (M21.3)."""
+    load's edge lengths (M21.3). ``result_set``, one of a run of load cases' sets (M21.4,
+    ADR-317), reads that set's reactions and balance check against its own applied load: a
+    load case's loads, or a combination's load cases' each times its factor."""
     lengths = {e["tag"]: e["length"] for e in (topology or {}).get("edges") or []}
-    load, gross = applied_load(spec, surface, lengths)
-    forces = [r["force"] for r in run["result"]["reactions"]]
+    if result_set is None:
+        result, label = run["result"], ""
+        load, gross = applied_load(spec, surface, lengths)
+    else:
+        result, label = result_set["result"], f", {set_label(result_set)}"
+        load, gross = [0.0, 0.0, 0.0], 0.0
+        for setup, factor in set_terms(spec, result_set["id"]):
+            part, size = applied_load(setup, surface, lengths)
+            load = [a + factor * b for a, b in zip(load, part, strict=True)]
+            gross += abs(factor) * size
+    forces = [r["force"] for r in result["reactions"]]
     total = [sum(f[i] for f in forces) for i in range(3)]
-    check = run["result"].get("balance")
+    check = result.get("balance")
     if check is None:
         raise CaseError("The run's result has no balance check.")
     miss, size = balance(load, gross, forces, check["forceScale"])
-    imbalance = miss / size
+    # A set with no load and no reaction (a combination of zero factors) is balanced.
+    imbalance = miss / size if size > 0 else (0.0 if miss == 0 else math.inf)
     outcome.rows.append(
         Row(
-            "Reactions balance the applied load",
+            f"Reactions balance the applied load{label}",
             "applied " + ", ".join(f"{c:.5g}" for c in load) + " N",
             "reactions " + ", ".join(f"{c:.5g}" for c in total) + " N",
             f"{100 * imbalance:.4f} % of {size:.5g} N",
@@ -199,7 +215,7 @@ def balance_rows(
     worst = max(check["forceRatio"], check["momentRatio"])
     outcome.rows.append(
         Row(
-            "The run's balance check closes",
+            f"The run's balance check closes{label}",
             "force and moment",
             f"force {100 * check['forceRatio']:.2g} %, moment {100 * check['momentRatio']:.2g} %",
             f"{100 * worst:.4f} %",
@@ -307,6 +323,59 @@ def conformity_row(data: bytes) -> Row:
         "",
         "exact",
         loose == 0 and more == 0,
+    )
+
+
+def set_label(result_set: dict[str, Any]) -> str:
+    """A result set's name as the Run panel gives it (M21.4)."""
+    kind = "load case" if result_set["kind"] == "loadCase" else "combination"
+    return f'{kind} "{result_set["name"]}"'
+
+
+#: The fields two result sets of the same loads must hold alike (M21.4): those that add up, and
+#: the von Mises stress, worked out from the stress.
+SAME_FIELDS = ("displacement", "stress", "strain", "vonMises")
+
+
+def same_results_row(
+    entry: dict[str, Any],
+    sets: dict[str, dict[str, Any]],
+    fields: dict[str, dict[str, list[tuple[float, ...]]]],
+) -> Row:
+    """The row of a case's ``sameResults`` entry (M21.4, ADR-317): result set ``set`` against
+    ``as`` on every surface vertex, each field's largest difference over the largest size of a
+    component of that field in ``as``, and each support's reaction force and moment against the
+    force and moment scales of ``as``'s balance check. The worst of them against the tolerance."""
+    a, b = sets[entry["set"]], sets[entry["as"]]
+    mine, theirs = fields[entry["set"]], fields[entry["as"]]
+    gaps: dict[str, float] = {}
+    for name in SAME_FIELDS:
+        if name not in theirs:
+            continue
+        if name not in mine:
+            gaps[name] = math.inf
+            continue
+        scale = max(abs(c) for v in theirs[name] for c in v)
+        gap = max(abs(x - y) for u, v in zip(mine[name], theirs[name], strict=True)
+                  for x, y in zip(u, v, strict=True))  # fmt: skip
+        gaps[name] = gap / scale if scale > 0 else gap
+    check = b["result"]["balance"]
+    force = moment = 0.0
+    for r, s in zip(a["result"]["reactions"], b["result"]["reactions"], strict=True):
+        assert r["supportId"] == s["supportId"]
+        force = max(force, max(abs(x - y) for x, y in zip(r["force"], s["force"], strict=True)))
+        moment = max(moment, max(abs(x - y) for x, y in zip(r["moment"], s["moment"], strict=True)))
+    # Scales of 0 belong to a set with no load and no reaction (a combination of zero factors).
+    gaps["reaction force"] = force / check["forceScale"] if check["forceScale"] > 0 else force
+    gaps["reaction moment"] = moment / check["momentScale"] if check["momentScale"] > 0 else moment
+    worst = max(gaps, key=gaps.__getitem__)
+    return Row(
+        f"{set_label(a)[0].upper()}{set_label(a)[1:]} holds the results of {set_label(b)}",
+        f"every field and reaction within {entry['tolerance']:g} of its largest",
+        ", ".join(f"{name} {gap:.1e}" for name, gap in gaps.items()),
+        f"{gaps[worst]:.1e} ({worst})",
+        f"{entry['tolerance']:g}",
+        gaps[worst] <= entry["tolerance"],
     )
 
 
@@ -518,6 +587,45 @@ def run_case(
         outcome.rows.append(conformity_row(api.bytes(f"/api/runs/{rid}/mesh")))
     surface = read_surface(api.bytes(f"/api/runs/{rid}/surface"))
     fields = read_fields(api.bytes(f"/api/runs/{rid}/fields"), len(surface.positions))
+    # A run of load cases (M21.4, ADR-317): each load case and combination is a result set with
+    # its own summary and fields; a check reads the set it names, set 1's fields are fields.bin.
+    sets = {s["id"]: s for s in run["result"].get("resultSets") or []}
+    expected_sets = (
+        [c["id"] for c in spec["loadCases"]] + [c["id"] for c in spec.get("combinations") or []]
+        if result_set_ids(spec)
+        else []
+    )
+    if expected_sets or sets:
+        ordered = sorted(sets.values(), key=lambda s: s["set"])
+        found = [s["id"] for s in ordered]
+        numbered = [s["set"] for s in ordered] == list(range(1, len(ordered) + 1))
+        outcome.rows.append(
+            Row(
+                "Result sets of the run, in order",
+                ", ".join(expected_sets),
+                ", ".join(found),
+                "",
+                "equal",
+                found == expected_sets and numbered,
+            )
+        )
+    set_fields: dict[str, dict[str, list[tuple[float, ...]]]] = {}
+
+    def fields_of(set_id: str | None) -> dict[str, list[tuple[float, ...]]]:
+        if set_id is not None and set_id not in sets:
+            raise CaseError(f"The run has no result set {set_id}.")
+        if set_id is None or sets[set_id]["set"] == 1:
+            return fields
+        if set_id not in set_fields:
+            data = api.bytes(f"/api/runs/{rid}/fields?set={sets[set_id]['set']}")
+            set_fields[set_id] = read_fields(data, len(surface.positions))
+        return set_fields[set_id]
+
+    def result_of(set_id: str | None) -> dict[str, Any]:
+        if set_id is not None and set_id not in sets:
+            raise CaseError(f"The run has no result set {set_id}.")
+        return run["result"] if set_id is None else sets[set_id]["result"]
+
     log = api.bytes(f"/api/runs/{rid}/files/solver.log").decode("utf-8", "replace")
     if case.preparation is not None and "shareTopology" in case.preparation:
         deck = api.bytes(f"/api/runs/{rid}/files/deck.inp").decode("utf-8", "replace")
@@ -535,6 +643,18 @@ def run_case(
     # Checks inside the body read the run's mesh and its values at every node (M3.4).
     nodes = None
     positions: list[tuple[float, float, float]] | None = None
+    set_nodes: dict[str, dict[str, list[tuple[float, ...]]]] = {}
+
+    def nodes_of(set_id: str | None) -> dict[str, list[tuple[float, ...]]] | None:
+        if set_id is None or sets[set_id]["set"] == 1 or positions is None:
+            return nodes
+        if set_id not in set_nodes:
+            data = api.bytes(f"/api/runs/{rid}/nodes?set={sets[set_id]['set']}")
+            set_nodes[set_id] = read_fields(
+                data, len(positions), f"nodes-{sets[set_id]['set']}.bin"
+            )
+        return set_nodes[set_id]
+
     if any(check.inside for check in case.checks):
         positions = read_mesh_positions(api.bytes(f"/api/runs/{rid}/mesh"))
         whole = api.bytes(f"/api/runs/{rid}/nodes")
@@ -557,8 +677,9 @@ def run_case(
         )
 
     for check in case.checks:
+        result = result_of(check.result_set)
         if check.quantity == "frequency":
-            value, error = frequency_error(check, run["result"].get("frequencies", []))
+            value, error = frequency_error(check, result.get("frequencies", []))
             limit = check.tolerance[tier]
             against = "" if check.relative_to is None else f" of mode {check.relative_to}"
             outcome.rows.append(
@@ -575,13 +696,29 @@ def run_case(
             )
             continue
         if check.load is not None:
-            value = heat_flow(check, run["result"].get("heatFlows", []))
+            value = heat_flow(check, result.get("heatFlows", []))
             outcome.rows.append(measured_row(check, tier, value, f"load {check.load}"))
         elif check.support is not None:
-            value = reaction(check, run["result"]["reactions"])
+            value = reaction(check, result["reactions"])
             outcome.rows.append(measured_row(check, tier, value, f"support {check.support}"))
         else:
-            outcome.rows.append(field_row(check, tier, surface, fields, tags, positions, nodes))
+            outcome.rows.append(
+                field_row(
+                    check,
+                    tier,
+                    surface,
+                    fields_of(check.result_set),
+                    tags,
+                    positions,
+                    nodes_of(check.result_set),
+                )
+            )
+    for entry in case.same_results:
+        if entry["set"] not in sets or entry["as"] not in sets:
+            raise CaseError(f"The run has no result set {entry['set']} or {entry['as']}.")
+        outcome.rows.append(
+            same_results_row(entry, sets, {entry[k]: fields_of(entry[k]) for k in ("set", "as")})
+        )
 
     # Automatic checks on every case (docs/VERIFICATION.md): the force balance of a structural
     # run, the heat balance of a steady-state thermal one (M5.3), both for a thermal stress run
@@ -592,7 +729,12 @@ def run_case(
     if spec["analysis"] in ("steady_thermal", "thermal_stress") and not by_formula:
         heat_balance_rows(outcome, spec, surface, run)
     if spec["analysis"] in ("linear_static", "thermal_stress"):
-        balance_rows(outcome, spec, surface, run, topology)
+        if sets:
+            # Each load case's and combination's own (M21.4, ADR-317).
+            for one in sorted(sets.values(), key=lambda s: s["set"]):
+                balance_rows(outcome, spec, surface, run, topology, one)
+        else:
+            balance_rows(outcome, spec, surface, run, topology)
     if spec["analysis"] == "modal":
         found = len(run["result"].get("frequencies", []))
         outcome.rows.append(

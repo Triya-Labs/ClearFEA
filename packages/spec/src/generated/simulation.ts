@@ -41,7 +41,7 @@ export type FaceTags = number[];
  */
 export type EdgeTags = number[];
 /**
- * linear_static: small-displacement linear elastic static analysis, one load step. steady_thermal: steady-state heat conduction, one step (M5.1, ADR-064), with convection and radiation from faces (M5.2); it solves temperatures only, so it uses thermal loads and no supports. thermal_stress: a steady-state thermal step followed by a linear static step on the temperatures it solved, in one deck (M5.4, ADR-067); it uses supports, the structural loads other than a uniform temperature change, and the thermal loads, and needs the spec's stressFreeTemperature. With the spec's temperatureField (M21.14, ADR-293) its static step takes the temperatures that field gives instead, there is no thermal step, and it takes no thermal load. modal: the natural frequencies of the bodies as they are held, one *FREQUENCY step (M6.1, ADR-070); it uses supports and no loads, and needs the spec's modes; bodies no support holds have rigid-body modes at or near zero.
+ * linear_static: small-displacement linear elastic static analysis, one load step, or one static step per load case when the spec has loadCases (M21.4, ADR-317). steady_thermal: steady-state heat conduction, one step (M5.1, ADR-064), with convection and radiation from faces (M5.2); it solves temperatures only, so it uses thermal loads and no supports. thermal_stress: a steady-state thermal step followed by a linear static step on the temperatures it solved, in one deck (M5.4, ADR-067); it uses supports, the structural loads other than a uniform temperature change, and the thermal loads, and needs the spec's stressFreeTemperature. With the spec's temperatureField (M21.14, ADR-293) its static step takes the temperatures that field gives instead, there is no thermal step, and it takes no thermal load. modal: the natural frequencies of the bodies as they are held, one *FREQUENCY step (M6.1, ADR-070); it uses supports and no loads, and needs the spec's modes; bodies no support holds have rigid-body modes at or near zero.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "AnalysisType".
@@ -316,7 +316,7 @@ export type RunStatus = "solving" | "succeeded" | "failed" | "cancelled" | "stop
  * via the `definition` "RunFileName".
  */
 export type RunFileName =
-  "deck.inp" | "solver.log" | "results.frd" | "results.dat" | "surface.bin" | "fields.bin" | "nodes.bin";
+  ("deck.inp" | "solver.log" | "results.frd" | "results.dat" | "surface.bin" | "fields.bin" | "nodes.bin") | string;
 /**
  * open: waiting for the user, who accepts it (the simulation moves to the new preparation) or keeps the simulation where it is (SPEC 3.4 rule 5); accepted; kept; superseded: the simulation moved by another report, so this one no longer applies.
  *
@@ -1523,6 +1523,44 @@ export interface FrequencyRange {
   upper: OptionalQuantity;
 }
 /**
+ * A load case of a linear static analysis (SPEC 9.1; M21.4, ADR-317): the loads it applies, by id. The run solves one static step for each load case, on the same supports, bonds and mesh, with only its loads. A load may be in more than one load case; a suppressed load named here is left out of it, as of the setup.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "LoadCase".
+ */
+export interface LoadCase {
+  id: ItemId;
+  name: ItemName;
+  /**
+   * @maxItems 1000
+   */
+  loads: ItemId[];
+}
+/**
+ * One load case of a combination and the factor its results are multiplied by: any finite number, negative for a load case acting the other way, 0 leaving it out.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "LoadCombinationTerm".
+ */
+export interface LoadCombinationTerm {
+  loadCase: ItemId;
+  factor: number;
+}
+/**
+ * A load-case combination (SPEC 9.1; M21.4, ADR-317): the sum of the results of its load cases, each times its factor, which the run works out from the load cases' results by superposition, never by another solve. Exact for a linear static analysis, whose results are linear in its loads. Each term names a load case of the setup, each at most once.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "LoadCombination".
+ */
+export interface LoadCombination {
+  id: ItemId;
+  name: ItemName;
+  /**
+   * @maxItems 100
+   */
+  terms: LoadCombinationTerm[];
+}
+/**
  * Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1551,6 +1589,14 @@ export interface SimulationSpec {
    */
   solver?: "pastix" | "spooles" | "iterative_cholesky" | "iterative_scaling";
   outputRequests?: OutputRequests1;
+  /**
+   * The load cases of a linear static analysis, in the order they are solved and shown (SPEC 9.1; M21.4, ADR-317), at most 10 (the checks before a run). Absent or empty, as in every setup saved before M21.4, the run solves every load together in one step, as before. Read only by a linear static analysis.
+   */
+  loadCases?: LoadCase[];
+  /**
+   * The load-case combinations of a linear static analysis, in the order they are shown (SPEC 9.1; M21.4, ADR-317), worked out after the load cases are solved, at most 10 (the checks before a run). Absent or empty for none. Read only with load cases.
+   */
+  combinations?: LoadCombination[];
   /**
    * Where the static step of a thermal stress analysis takes its temperatures (M21.14, ADR-293): absent or null, from its thermal step, which solves them from the thermal loads, as before; a TemperatureField, from a formula, with no thermal step and no thermal load. Read only by a thermal stress analysis.
    */
@@ -2822,6 +2868,12 @@ export interface SolveResult {
   safetyFactor?: {
     min: NodeValue;
   };
+  /**
+   * A run of a setup with load cases (M21.4, ADR-317): the result of each load case, in the setup's order, then of each combination, each a summary of its own. The summary's own values above are those of the first load case, the first set. Absent for a run without load cases.
+   *
+   * @maxItems 100
+   */
+  resultSets?: ResultSet[];
   software: SolveSoftware;
 }
 /**
@@ -2870,6 +2922,19 @@ export interface BalanceCheck1 {
   momentScale: number;
   forceRatio: number;
   momentRatio: number;
+}
+/**
+ * The results of one load case or combination of a run (M21.4, ADR-317). id and name are the load case's or the combination's in the run's setup; set is its number among the run's sets, from 1, which names its viewer files (fields.bin and nodes.bin for set 1, fields-<set>.bin and nodes-<set>.bin after it). result is its summary, in the same units as the run's: a combination's displacement, stress and strain at each node and at each integration point, and its reactions and loads, are the sum of its load cases', each times its factor, and every other value is derived from those; it has no error estimate, which is not linear in the loads, and the same nodes, bodies and software as the run.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "ResultSet".
+ */
+export interface ResultSet {
+  set: number;
+  kind: "loadCase" | "combination";
+  id: ItemId;
+  name: ItemName;
+  result: SolveResult;
 }
 /**
  * Versions that solved the run.
@@ -3067,13 +3132,17 @@ export interface RunEstimate {
    */
   solver?: "pastix" | "spooles" | "iterative_cholesky" | "iterative_scaling";
   /**
-   * linear_static: small-displacement linear elastic static analysis, one load step. steady_thermal: steady-state heat conduction, one step (M5.1, ADR-064), with convection and radiation from faces (M5.2); it solves temperatures only, so it uses thermal loads and no supports. thermal_stress: a steady-state thermal step followed by a linear static step on the temperatures it solved, in one deck (M5.4, ADR-067); it uses supports, the structural loads other than a uniform temperature change, and the thermal loads, and needs the spec's stressFreeTemperature. With the spec's temperatureField (M21.14, ADR-293) its static step takes the temperatures that field gives instead, there is no thermal step, and it takes no thermal load. modal: the natural frequencies of the bodies as they are held, one *FREQUENCY step (M6.1, ADR-070); it uses supports and no loads, and needs the spec's modes; bodies no support holds have rigid-body modes at or near zero.
+   * linear_static: small-displacement linear elastic static analysis, one load step, or one static step per load case when the spec has loadCases (M21.4, ADR-317). steady_thermal: steady-state heat conduction, one step (M5.1, ADR-064), with convection and radiation from faces (M5.2); it solves temperatures only, so it uses thermal loads and no supports. thermal_stress: a steady-state thermal step followed by a linear static step on the temperatures it solved, in one deck (M5.4, ADR-067); it uses supports, the structural loads other than a uniform temperature change, and the thermal loads, and needs the spec's stressFreeTemperature. With the spec's temperatureField (M21.14, ADR-293) its static step takes the temperatures that field gives instead, there is no thermal step, and it takes no thermal load. modal: the natural frequencies of the bodies as they are held, one *FREQUENCY step (M6.1, ADR-070); it uses supports and no loads, and needs the spec's modes; bodies no support holds have rigid-body modes at or near zero.
    */
   analysis?: "linear_static" | "steady_thermal" | "thermal_stress" | "modal";
   /**
    * The modes a modal estimate is for (M6.3); absent for other analyses.
    */
   modes?: number;
+  /**
+   * The load cases a linear static estimate is for, each solved as a static step of its own (M21.4, ADR-317): its time is that many times one step's. Absent for one.
+   */
+  loadCases?: number;
 }
 /**
  * Answer to GET /api/simulations/{id}/estimate: the estimate for the simulation's current ready mesh.
@@ -3229,6 +3298,14 @@ export interface SimulationSpec1 {
    */
   solver?: "pastix" | "spooles" | "iterative_cholesky" | "iterative_scaling";
   outputRequests?: OutputRequests1;
+  /**
+   * The load cases of a linear static analysis, in the order they are solved and shown (SPEC 9.1; M21.4, ADR-317), at most 10 (the checks before a run). Absent or empty, as in every setup saved before M21.4, the run solves every load together in one step, as before. Read only by a linear static analysis.
+   */
+  loadCases?: LoadCase[];
+  /**
+   * The load-case combinations of a linear static analysis, in the order they are shown (SPEC 9.1; M21.4, ADR-317), worked out after the load cases are solved, at most 10 (the checks before a run). Absent or empty for none. Read only with load cases.
+   */
+  combinations?: LoadCombination[];
   /**
    * Where the static step of a thermal stress analysis takes its temperatures (M21.14, ADR-293): absent or null, from its thermal step, which solves them from the thermal loads, as before; a TemperatureField, from a formula, with no thermal step and no thermal load. Read only by a thermal stress analysis.
    */
@@ -3583,6 +3660,9 @@ export const SolverValues = ["pastix", "spooles", "iterative_cholesky", "iterati
 export const validateSolver = validator<Solver>(schema, "Solver");
 export const validateOutputRequests = validator<OutputRequests>(schema, "OutputRequests");
 export const validateFrequencyRange = validator<FrequencyRange>(schema, "FrequencyRange");
+export const validateLoadCase = validator<LoadCase>(schema, "LoadCase");
+export const validateLoadCombinationTerm = validator<LoadCombinationTerm>(schema, "LoadCombinationTerm");
+export const validateLoadCombination = validator<LoadCombination>(schema, "LoadCombination");
 export const validateSimulationSpec = validator<SimulationSpec>(schema, "SimulationSpec");
 export const validateEntityFingerprint = validator<EntityFingerprint>(schema, "EntityFingerprint");
 export const validateSpecFingerprints = validator<SpecFingerprints>(schema, "SpecFingerprints");
@@ -3646,13 +3726,13 @@ export const validateBalanceCheck = validator<BalanceCheck>(schema, "BalanceChec
 export const validateHeatFlow = validator<HeatFlow>(schema, "HeatFlow");
 export const validateHeatBalance = validator<HeatBalance>(schema, "HeatBalance");
 export const validateSolveResult = validator<SolveResult>(schema, "SolveResult");
+export const validateResultSet = validator<ResultSet>(schema, "ResultSet");
 export const RunStatusValues = ["solving", "succeeded", "failed", "cancelled", "stopped"] as const satisfies readonly RunStatus[];
 export const validateRunStatus = validator<RunStatus>(schema, "RunStatus");
 export const validateStopLimit = validator<StopLimit>(schema, "StopLimit");
 export const validateRunProgress = validator<RunProgress>(schema, "RunProgress");
 export const validateRunSoftware = validator<RunSoftware>(schema, "RunSoftware");
 export const validateRunMesh = validator<RunMesh>(schema, "RunMesh");
-export const RunFileNameValues = ["deck.inp", "solver.log", "results.frd", "results.dat", "surface.bin", "fields.bin", "nodes.bin"] as const satisfies readonly RunFileName[];
 export const validateRunFileName = validator<RunFileName>(schema, "RunFileName");
 export const validateRunSlot = validator<RunSlot>(schema, "RunSlot");
 export const validateRunFailure = validator<RunFailure>(schema, "RunFailure");

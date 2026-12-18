@@ -58,8 +58,9 @@ export function sharedSource(token: string): ViewerSource {
   return {
     topology: (): Promise<ApiResult<Topology>> => apiRequest("GET", sharedPath(token, "/topology"), validateTopology),
     runSurface: () => apiBinary(sharedPath(token, "/surface")),
-    runFields: () => apiBinary(sharedPath(token, "/fields")),
+    runFields: (_runId, set) => apiBinary(sharedPath(token, set !== undefined && set > 1 ? `/fields?set=${set}` : "/fields")),
     runMesh: () => apiBinary(sharedPath(token, "/mesh")),
-    runNodeField: (_runId, field) => apiBinary(sharedPath(token, `/nodes?field=${encodeURIComponent(field)}`)),
+    runNodeField: (_runId, field, set) =>
+      apiBinary(sharedPath(token, `/nodes?field=${encodeURIComponent(field)}${set !== undefined && set > 1 ? `&set=${set}` : ""}`)),
   };
 }

@@ -20,6 +20,7 @@ import {
   supportKinds,
   type Topology,
 } from "@clearfea/spec";
+import { resultSetOf, shownSet } from "@clearfea/spec";
 import { fetchDisplayMesh, fetchTopology } from "../api/geometries";
 import { meshPreparation } from "../api/meshes";
 import { fetchPreparationDisplay, fetchPreparationTopology } from "../api/preparations";
@@ -54,6 +55,7 @@ import {
   type ResultFields,
   parseResultFields,
   runChoice,
+  runOfSet,
 } from "../viewer/resultFields";
 import { cutMesh, parseVolumeMesh, sectionPositions, type VolumeMesh } from "../viewer/section";
 import { bodyLimits, isStoredSafety, nodeSafety, safetySettings, surfaceSafety } from "../viewer/safety";
@@ -73,9 +75,13 @@ export function itemCaption(name: string, kind: string): string {
 }
 
 /** What a saved view draws, for its caption: the quantity (or mode) of a result view, else the model. */
-function viewCaption(view: SavedView, run: Pick<RunView, "spec" | "result">): string {
+function viewCaption(view: SavedView, whole: Pick<RunView, "spec" | "result">): string {
   const shows = view.settings.result;
   if (shows === null) return `Model, view ${quoted(view.name)}`;
+  // A run of load cases (M21.4): the load case or combination the view shows, after the quantity.
+  const set = shownSet(whole.result, resultSetOf(whole.result, shows.resultSet));
+  const run = runOfSet(whole, set);
+  const entry = set === undefined ? undefined : whole.result?.resultSets?.[set - 1];
   const { quantity, mode, components } = runChoice(run, {
     quantity: shows.quantity,
     deformation: shows.deformation,
@@ -88,7 +94,8 @@ function viewCaption(view: SavedView, run: Pick<RunView, "spec" | "result">): st
     : local === null || typeof local === "string"
       ? QUANTITIES[quantity].label
       : componentLabel(quantity, local.components, local.name);
-  return `${what}, view ${quoted(view.name)}`;
+  const of = entry === undefined ? "" : `, ${entry.kind === "loadCase" ? "load case" : "combination"} ${quoted(entry.name)}`;
+  return `${what}${of}, view ${quoted(view.name)}`;
 }
 
 /**
@@ -375,25 +382,34 @@ export async function captureFigures(args: {
     if (typeof topo === "string") return topo;
     return { mesh, topology: topo, normals: faceNormals(mesh) };
   });
-  const results = once(async () => {
-    const [surface, fields] = await Promise.all([fetchRunSurface(run.id), fetchRunFields(run.id)]);
-    const mesh = replyValue(surface, parseDisplayMesh);
-    const values = replyValue(fields, parseResultFields);
-    if (typeof mesh === "string") return mesh;
-    if (typeof values === "string") return values;
-    return { mesh, values };
-  });
-  const volume = once(async () => replyValue(await fetchRunMesh(run.id), parseVolumeMesh));
-  const nodeFields = new Map<string, () => Loaded<ResultField>>();
-  const nodeField = (name: string) => {
-    let load = nodeFields.get(name);
+  // Each result set's files of a run of load cases (M21.4), fetched once each.
+  const surfaceOnce = once(async () => replyValue(await fetchRunSurface(run.id), parseDisplayMesh));
+  const resultSets = new Map<number, () => Loaded<{ mesh: DisplayMesh; values: ResultFields }>>();
+  const results = (set: number) => {
+    let load = resultSets.get(set);
     if (load === undefined) {
       load = once(async () => {
-        const parsed = replyValue(await fetchRunNodeField(run.id, name), parseResultFields);
+        const [mesh, fields] = await Promise.all([surfaceOnce(), fetchRunFields(run.id, set)]);
+        const values = replyValue(fields, parseResultFields);
+        if (typeof mesh === "string") return mesh;
+        if (typeof values === "string") return values;
+        return { mesh, values };
+      });
+      resultSets.set(set, load);
+    }
+    return load();
+  };
+  const volume = once(async () => replyValue(await fetchRunMesh(run.id), parseVolumeMesh));
+  const nodeFields = new Map<string, () => Loaded<ResultField>>();
+  const nodeField = (name: string, set: number) => {
+    let load = nodeFields.get(`${set}:${name}`);
+    if (load === undefined) {
+      load = once(async () => {
+        const parsed = replyValue(await fetchRunNodeField(run.id, name, set), parseResultFields);
         if (typeof parsed === "string") return parsed;
         return parsed.fields.get(name) ?? `The run's values at every node have no ${name}. Run the simulation again.`;
       });
-      nodeFields.set(name, load);
+      nodeFields.set(`${set}:${name}`, load);
     }
     return load();
   };
@@ -492,9 +508,9 @@ async function drawView(
     run: RunView;
     units: Readonly<Record<string, string>>;
     geometry: () => Loaded<Geometry>;
-    results: () => Loaded<{ mesh: DisplayMesh; values: ResultFields }>;
+    results: (set: number) => Loaded<{ mesh: DisplayMesh; values: ResultFields }>;
     volume: () => Loaded<VolumeMesh>;
-    nodeField: (name: string) => Loaded<ResultField>;
+    nodeField: (name: string, set: number) => Loaded<ResultField>;
   },
 ): Promise<{ legend: LegendContent | null } | string> {
   const { camera, hiddenBodies, result: shows } = saved.settings;
@@ -514,8 +530,11 @@ async function drawView(
     return { legend: null };
   }
 
-  const { run, units } = data;
-  const solved = await data.results();
+  // The load case or combination the view was saved on (M21.4), the first when the run has no such set.
+  const set = shownSet(data.run.result, resultSetOf(data.run.result, shows.resultSet)) ?? 1;
+  const run = runOfSet(data.run, set);
+  const { units } = data;
+  const solved = await data.results(set);
   if (typeof solved === "string") return solved;
   const modal = isModalRun(run);
   const choice = runChoice(run, {
@@ -550,13 +569,13 @@ async function drawView(
     if (typeof mesh === "string") return mesh;
     let field: ResultField | string;
     if (safety !== null && limits !== null) {
-      const vonMises = await data.nodeField("vonMises");
+      const vonMises = await data.nodeField("vonMises", set);
       if (typeof vonMises === "string") return vonMises;
-      const principal = await data.nodeField("principalStress");
+      const principal = await data.nodeField("principalStress", set);
       if (typeof principal === "string") return principal;
       field = nodeSafety(mesh, new Map([["vonMises", vonMises], ["principalStress", principal]]), limits, safety);
     } else {
-      field = await data.nodeField(modal ? modeField(choice.mode) : QUANTITIES[choice.quantity].field);
+      field = await data.nodeField(modal ? modeField(choice.mode) : QUANTITIES[choice.quantity].field, set);
     }
     if (typeof field === "string") return field;
     const plane = planeOf(shows.cut, boxOf(mesh));
@@ -589,7 +608,7 @@ async function drawView(
   if (cut !== null && contour.cut !== null) {
     let displacement: ResultField | null = null;
     if (contour.scale !== null) {
-      const field = await data.nodeField(modal ? modeField(choice.mode) : "displacement");
+      const field = await data.nodeField(modal ? modeField(choice.mode) : "displacement", set);
       if (typeof field === "string") return field;
       displacement = field;
     }
