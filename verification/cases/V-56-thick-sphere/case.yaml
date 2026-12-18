@@ -24,7 +24,8 @@ mesh:
   full: { value: 2.5, unit: mm } # about 73,000 elements, sixteen through the wall
 # The solution is Lamé's for the whole sphere (reference.md): the displacement is radial
 # everywhere, and the stress at a point is σr along the radius and σθ in every direction across it.
-# Tolerances are Tier A's on both tiers: 0.5 percent on displacement, 2 percent on stress.
+# Tolerances are Tier A's on both tiers, 0.5 percent on displacement and 2 percent on stress,
+# and the full tier holds stresses to 1 percent, as V-01's and the other Lamé cases' full tiers do.
 checks:
   # The displacement is radial, so its size is the radial displacement on the whole face.
   - name: Radial displacement of the bore
@@ -42,17 +43,17 @@ checks:
     quantity: vonMises
     face: bore
     reference: { value: 17.142857, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   - name: von Mises stress at the outside, σθ
     quantity: vonMises
     face: outside
     reference: { value: 2.142857, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   - name: Radial stress at the bore is σ3 = −p
     quantity: principal.3
     face: bore
     reference: { value: -100, unit: bar }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   # Where a sphere meets the plane z = 0, z runs across the radius: σzz is the hoop stress there.
   # The two hoop stresses are equal, so σ1 would be the larger of two values that differ only by
   # the mesh; a component in one direction is not.
@@ -61,13 +62,13 @@ checks:
     face: bore
     box: { min: [0, 0, 0], max: [40, 40, 0] }
     reference: { value: 7.142857, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   - name: Hoop stress at the outside, σzz where it meets the plane z = 0
     quantity: stress.zz
     face: outside
     box: { min: [0, 0, 0], max: [80, 80, 0] }
     reference: { value: 2.142857, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   # Through the wall, one node on each axis: on an axis the radius runs along that axis, so the
   # radial stress is the normal stress along it and the hoop stress the normal stress across it.
   - name: Radial stress at r = 50 mm, σxx on the x axis
@@ -75,37 +76,37 @@ checks:
     face: plane-z
     box: { min: [49.9, 0, 0], max: [50.1, 0, 0] }
     reference: { value: -4.422857, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   - name: Hoop stress at r = 50 mm, σyy on the x axis
     quantity: stress.yy
     face: plane-z
     box: { min: [49.9, 0, 0], max: [50.1, 0, 0] }
     reference: { value: 4.354286, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   - name: Radial stress at r = 60 mm, σyy on the y axis
     quantity: stress.yy
     face: plane-z
     box: { min: [0, 59.9, 0], max: [0, 60.1, 0] }
     reference: { value: -1.957672, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   - name: Hoop stress at r = 60 mm, σzz on the y axis
     quantity: stress.zz
     face: plane-z
     box: { min: [0, 59.9, 0], max: [0, 60.1, 0] }
     reference: { value: 3.121693, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   - name: Radial stress at r = 70 mm, σzz on the z axis
     quantity: stress.zz
     face: plane-x
     box: { min: [0, 0, 69.9], max: [0, 0, 70.1] }
     reference: { value: -0.703873, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   - name: Hoop stress at r = 70 mm, σxx on the z axis
     quantity: stress.xx
     face: plane-x
     box: { min: [0, 0, 69.9], max: [0, 0, 70.1] }
     reference: { value: 2.494794, unit: MPa }
-    tolerance: { coarse: 0.02, full: 0.02 }
+    tolerance: { coarse: 0.02, full: 0.01 }
   # The hoop stress across the plane z = 0, summed and weighted by place: the support's reaction
   # holds it, so these two read the whole wall's σθ without taking stresses to the nodes.
   - name: Hoop force across the plane z = 0, p π a² / 4

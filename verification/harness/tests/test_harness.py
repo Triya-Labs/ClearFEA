@@ -1028,6 +1028,18 @@ def test_v56_references_are_lames_thick_sphere() -> None:
     assert spec["materials"][0]["youngsModulus"] == {"value": 200000, "unit": "MPa"}
     p, ri, ro, e, nu = 10e6, 0.04, 0.08, 200e9, spec["materials"][0]["poissonsRatio"]
     assert [s["type"] for s in spec["supports"]] == ["frictionless"] * 3
+    # The radii are the model's: the geometry's script and the faces' boxes, which the harness
+    # finds the faces by, both say them.
+    script = (case.folder / "geometry.py").read_text()
+    assert "INNER, OUTER = 40.0, 80.0" in script
+    assert case.faces["bore"].hi == pytest.approx((ri, ri, ri), abs=1e-12)
+    assert case.faces["outside"].hi == pytest.approx((ro, ro, ro), abs=1e-12)
+    # Tier A's tolerances on both tiers, and the full tier's stresses at 1 percent, as V-01's.
+    for check in case.checks:
+        if check.quantity.startswith(("vonMises", "principal.", "stress.")):
+            assert check.tolerance == {"coarse": 0.02, "full": 0.01}
+        if check.quantity == "displacement":
+            assert check.tolerance == {"coarse": 0.005, "full": 0.005}
     big_a = p * ri**3 / (ro**3 - ri**3)
     big_b = big_a * ro**3
 
