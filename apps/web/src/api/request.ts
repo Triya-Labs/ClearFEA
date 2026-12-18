@@ -3,13 +3,16 @@
 // and a distinct outcome for "not signed in" so the app can show the sign-in form. On an
 // example's page every request goes through the read-only workbench's reader (M19.7b). A refusal
 // keeps the time it gives to try again (`retryAt`, M22.4), which the screens show beside its words.
+// "Not signed in" keeps a server's own words for a sign-in it refused, which only the answer of
+// `GET /api/session` carries (M22.1b), for the sign-in screen.
 
-import { validateErrorResponse, type Validation } from "@clearfea/spec";
+import { validateErrorResponse, validateSignedOutResponse, type Validation } from "@clearfea/spec";
 import { visitorFetch } from "../visit/reader";
 
 export type ApiResult<T> =
   | { kind: "ok"; value: T }
-  | { kind: "signedOut"; problem: string }
+  /** `refusal`: a server's own words for a sign-in it just refused, as the API gave them once (M22.1b). */
+  | { kind: "signedOut"; problem: string; refusal?: string }
   | { kind: "error"; problem: string; retryAt?: string };
 
 /**
@@ -51,10 +54,17 @@ export function isAccessRedirect(response: Response): boolean {
  * The result of an answer that is not ok: the API's own words, or ours where it gave none, and the
  * time it gives to try again (M22.4), kept only where it is a time a date can be made of.
  */
-function failure(response: Response, json: unknown): { kind: "signedOut"; problem: string } | { kind: "error"; problem: string; retryAt?: string } {
+function failure(
+  response: Response,
+  json: unknown,
+): { kind: "signedOut"; problem: string; refusal?: string } | { kind: "error"; problem: string; retryAt?: string } {
   const error = validateErrorResponse(json);
   const problem = error.ok ? error.value.error : `${unreachable} (HTTP ${response.status})`;
-  if (response.status === 401) return { kind: "signedOut", problem };
+  if (response.status === 401) {
+    const signedOut = validateSignedOutResponse(json);
+    const refusal = signedOut.ok ? signedOut.value.refusal : undefined;
+    return refusal === undefined ? { kind: "signedOut", problem } : { kind: "signedOut", problem, refusal };
+  }
   const retryAt = error.ok ? error.value.retryAt : undefined;
   return retryAt !== undefined && Number.isFinite(Date.parse(retryAt)) ? { kind: "error", problem, retryAt } : { kind: "error", problem };
 }

@@ -3625,6 +3625,17 @@ fieldset.field {
   border: 1px solid rgb(37 99 235 / 25%);
 }
 
+/* A server's bot-check (M22.1b): its script draws in this element, above the buttons. */
+.signin-challenge {
+  display: flex;
+  justify-content: center;
+}
+
+/* A check that did not load leaves its place empty: no gap above the words that say so. */
+.signin-challenge.unavailable {
+  display: none;
+}
+
 /* Google's sign-in button: white with the "G", as Google's branding guidelines ask. */
 .signin-form .google-button {
   display: flex;
