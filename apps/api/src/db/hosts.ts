@@ -108,13 +108,27 @@ export async function recordCheckIn(db: D1Database, host: string, checkIn: Check
 }
 
 /**
- * The solver host a worker id belongs to: the compute manager claims as `<host>-solve` and
- * `<host>-light` (ADR-121), so a worker so named is that host's. Any other worker is named as
- * it names itself.
+ * SQL: whether the worker id `worker` is one of the slots of the host named `name`. Each slot of a
+ * compute manager claims as `<host>-<class>-<n>` (M23.1b, ADR-328: `solver-1-standard-1`,
+ * `solver-1-quick-2`), and a manager from before M23.1b as `<host>-solve` and `<host>-light`
+ * (ADR-121). Both arguments are SQL expressions; a host name holds no character of a pattern.
+ */
+export function slotOfHostSql(worker: string, name: string): string {
+  const rest = `substr(${worker}, length(${name}) + 2)`;
+  const digitsOff = `rtrim(${rest}, '0123456789')`;
+  return `(substr(${worker}, 1, length(${name}) + 1) = ${name} || '-'
+           AND (${rest} IN ('solve', 'light')
+                OR (${digitsOff} IN ('standard-', 'quick-', 'light-') AND length(${digitsOff}) < length(${rest}))))`;
+}
+
+/**
+ * The solver host a worker id belongs to: a worker id of one of a host's slots is that host's
+ * (`slotOfHostSql`), the longest host name winning where two could be meant. Any other worker is
+ * named as it names itself.
  */
 export async function hostOfWorker(db: D1Database, workerId: string): Promise<string> {
   const row = await db
-    .prepare("SELECT name FROM hosts WHERE ?1 = name || '-solve' OR ?1 = name || '-light' ORDER BY length(name) DESC LIMIT 1")
+    .prepare(`SELECT name FROM hosts WHERE ${slotOfHostSql("?1", "name")} ORDER BY length(name) DESC LIMIT 1`)
     .bind(workerId)
     .first<{ name: string }>();
   return row?.name ?? workerId;

@@ -27,6 +27,14 @@ _complete_request: TypeAdapter[Any] = TypeAdapter(CompleteRequest)
 #: Where the Access stand-in sends a request without the service token.
 ACCESS_LOGIN = "/cdn-cgi/access/login"
 
+#: What a claim for a slot of each class is given, as the API's `typesForSlot` gives it (M23.1a):
+#: a Quick slot nothing until the lanes of M23.2a.
+SLOT_TYPES: dict[str, tuple[str, ...]] = {
+    "standard": ("solve",),
+    "quick": (),
+    "light": ("noop", "import", "prepare", "mesh", "report"),
+}
+
 
 class FakeApi:
     def __init__(self, token: str = "t", access: tuple[str, str] | None = None) -> None:
@@ -48,6 +56,9 @@ class FakeApi:
         self.uploads: dict[tuple[str, str], bytes] = {}
         #: Transfers of a file name to answer with a server error before one succeeds.
         self.transfer_failures: dict[str, int] = {}
+        #: When set, the API is one from before M23.1a: its closed schemas refuse a check-in's
+        #: slot table and image tag and a claim's slot class (HTTP 400).
+        self.older = False
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
@@ -98,8 +109,15 @@ class FakeApi:
         self.calls.append((path, body))
         if path == "/internal/jobs/claim":
             ClaimRequest.model_validate(body)
+            if self.older and "slotClass" in body:
+                return 400, {"error": "Body does not match the schema: slotClass is not allowed"}
+            # A slot of a class is given only what its class takes (M23.1a, ADR-325).
+            slot_class = body.get("slotClass")
+            types = [
+                t for t in body["jobTypes"] if slot_class is None or t in SLOT_TYPES[slot_class]
+            ]
             for job in self.queue:
-                if job["type"] in body["jobTypes"]:
+                if job["type"] in types:
                     self.queue.remove(job)
                     job["status"] = "claimed"
                     keys = ("id", "type", "targetId", "params", "transfers")
@@ -108,6 +126,8 @@ class FakeApi:
             return 204, None
         if path == "/internal/hosts/check-in":
             HostCheckIn.model_validate(body)
+            if self.older and ("slots" in body or "imageTag" in body):
+                return 400, {"error": "Body does not match the schema: slots is not allowed"}
             return 200, _checked(HostCheckInResponse, {"intervalSeconds": 30})
         parts = path.split("/")  # ['', 'internal', 'jobs', id, action]
         job = self.jobs[parts[3]]

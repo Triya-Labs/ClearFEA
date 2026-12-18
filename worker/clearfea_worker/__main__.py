@@ -69,6 +69,10 @@ def run_manager() -> int:
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     try:
         Manager(settings, DockerClient(settings.docker_socket)).run(stop)
+    except ConfigError as error:
+        # A slot table the machine cannot hold (M23.1b): said once in words, then stopped.
+        print(error, file=sys.stderr)
+        return 2
     except DockerError as error:
         print(error, file=sys.stderr)
         return 1

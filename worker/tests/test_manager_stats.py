@@ -107,9 +107,9 @@ def test_a_job_containers_statistics_are_sampled_and_sent_when_it_ends() -> None
     [(job_id, body)] = api.container_stats
     assert job_id == "s1"
     assert body == {
-        "workerId": "vps1-solve",
+        "workerId": "vps1-standard-1",
         "host": "vps1",
-        "lane": "solve",
+        "lane": "standard-1",
         "image": "clearfea-worker",
         "exitCode": 0,
         "outOfMemory": False,
@@ -133,8 +133,8 @@ def test_a_killed_container_is_sent_with_its_exit_code(oom: bool) -> None:
         manager.tick()
     [(_, body)] = api.container_stats
     assert (body["workerId"], body["lane"], body["exitCode"], body["outOfMemory"]) == (
-        "vps1-light",
-        "light",
+        "vps1-light-1",
+        "light-1",
         137,
         oom,
     )

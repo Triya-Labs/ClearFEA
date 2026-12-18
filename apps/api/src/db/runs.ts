@@ -33,6 +33,7 @@ import type {
   Solver,
   StopLimit,
 } from "@clearfea/spec";
+import { slotOfHostSql } from "./hosts";
 import { getJob, type Job, newJob } from "./jobs";
 import { RETENTION_DAYS_SQL } from "./settings";
 import { NO_SPACE, scope } from "./policy";
@@ -302,7 +303,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        jobs.machine_size AS job_machine_size, jobs.billed_seconds AS job_billed_seconds,
                        jobs.peak_memory_bytes AS job_peak_memory_bytes,
                        COALESCE((SELECT h.name FROM hosts h
-                                  WHERE jobs.claimed_by = h.name || '-solve' OR jobs.claimed_by = h.name || '-light'
+                                  WHERE ${slotOfHostSql("jobs.claimed_by", "h.name")}
                                   ORDER BY length(h.name) DESC LIMIT 1), jobs.claimed_by) AS job_host,
                        (EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id AND l.kind = 'use')
                         AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id AND l.kind = 'return'))

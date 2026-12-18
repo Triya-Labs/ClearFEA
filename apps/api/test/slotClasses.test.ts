@@ -4,7 +4,8 @@
 // a check-in without them (a manager from before M23.1b) is read as table 1; a claim names the
 // class of the slot it is for and is given only the jobs that class takes, a Quick slot nothing
 // yet; each try records its slot class and SPEC 17.8's additions, which the Tries CSV carries;
-// and migration 0065 is tried on a database filled as the workbench leaves one. The refusal while
+// and migration 0065 is tried on a database filled as the workbench leaves one. A slot's worker
+// id, `<host>-<class>-<n>` since M23.1b (ADR-328), is read as its host's. The refusal while
 // the solver is offline, and the setting `host_silent_seconds` that times it, are tried in
 // vps.test.ts; the open default's pick and load in extensions.test.ts.
 import {
@@ -20,7 +21,9 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/buildWorker";
+import { hostOfWorker } from "../src/db/hosts";
 import { createJob } from "../src/db/jobs";
+import { getRun } from "../src/db/runs";
 import { elementTypesOf, threadsOf } from "../src/db/stats";
 import type { Env } from "../src/env";
 import { type Extensions, openDefaults } from "../src/extensions";
@@ -223,6 +226,65 @@ describe("a claim by slot class (M23.1a, SPEC 17.5)", () => {
   });
 });
 
+describe("a slot's worker id (M23.1b, ADR-328)", () => {
+  beforeEach(fresh);
+
+  it("is read as its host's, in the form of M23.1b and in the lanes' form before it", async () => {
+    for (const host of ["solver-1", "solver-1-light", "a.b_c"]) await checkIn({ host });
+    const read = async (workerId: string) => [workerId, await hostOfWorker(env.DB, workerId)];
+    const ids = [
+      "solver-1-standard-1",
+      "solver-1-quick-2",
+      "solver-1-light-12",
+      "solver-1-solve",
+      "solver-1-light",
+      "a.b_c-standard-1",
+      // A host's name that ends as another's slot: the longer name wins.
+      "solver-1-light-light-1",
+      // Not a slot of any host: a worker is its own host.
+      "solver-1-standard-",
+      "solver-1-standard",
+      "solver-1-heavy-1",
+      "solver-1-standard-1x",
+      "solver-2-standard-1",
+      "worker-7",
+    ];
+    expect(await Promise.all(ids.map(read))).toEqual([
+      ["solver-1-standard-1", "solver-1"],
+      ["solver-1-quick-2", "solver-1"],
+      ["solver-1-light-12", "solver-1"],
+      ["solver-1-solve", "solver-1"],
+      ["solver-1-light", "solver-1"],
+      ["a.b_c-standard-1", "a.b_c"],
+      ["solver-1-light-light-1", "solver-1-light"],
+      ["solver-1-standard-", "solver-1-standard-"],
+      ["solver-1-standard", "solver-1-standard"],
+      ["solver-1-heavy-1", "solver-1-heavy-1"],
+      ["solver-1-standard-1x", "solver-1-standard-1x"],
+      ["solver-2-standard-1", "solver-2-standard-1"],
+      ["worker-7", "worker-7"],
+    ]);
+  });
+
+  it("names its host to the server's scheduler", async () => {
+    await checkIn({ host: "vps-1", slots: TABLE });
+    const seen: unknown[] = [];
+    const built = buildApp({
+      ...openDefaults,
+      scheduler: {
+        ...openDefaults.scheduler,
+        pick: (bindings, host, waiting) => {
+          seen.push(host.name);
+          return openDefaults.scheduler.pick(bindings, host, waiting);
+        },
+      },
+    });
+    const noop = await createJob(env.DB, BOB, "noop");
+    expect(await claim("vps-1-light-2", ["noop"], "light", built)).toBe(noop.id);
+    expect(seen).toEqual(["vps-1"]);
+  });
+});
+
 // Last among the tests on the workbench's database: the run's job stays, as its ledger entry names it.
 describe("a try's statistics (M23.1a, SPEC 17.8)", () => {
   it("name a run's slot class, elements by type, threads and estimate, in the admin's tries and the Tries CSV", async () => {
@@ -254,10 +316,12 @@ describe("a try's statistics (M23.1a, SPEC 17.8)", () => {
          VALUES (?, ?, ?, ?, ?, ?, 'solving', ?, ?)`,
       ).bind(runId, BOB, space, simulationId, meshId, JSON.stringify(spec), job.id, JSON.stringify(estimate)),
     ]);
-    expect(await claim("vps-1-solve", ["solve"], "standard")).toBe(job.id);
+    expect(await claim("vps-1-standard-1", ["solve"], "standard")).toBe(job.id);
+    // The run names the host its slot is on (M23.1b).
+    expect((await getRun(env.DB, BOB, runId))?.slot.host).toBe("vps-1");
     const done = await call("POST", `/internal/jobs/${job.id}/complete`, {
       json: {
-        workerId: "vps-1-solve",
+        workerId: "vps-1-standard-1",
         status: "failed",
         failureCategory: "user_fault",
         failureCause: "solver_failed",
