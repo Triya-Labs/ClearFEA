@@ -66,9 +66,10 @@ type PrepStepKind = Literal[
     "face_split",
     "scale",
     "leave_loose_faces",
+    "fix_interferences",
 ]
 """
-The eleven kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6), and leaving the file's loose faces out (3.2, ADR-243). Mesh settings are never recipe steps.
+The twelve kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6), leaving the file's loose faces out (3.2, ADR-243) and fixing interferences (3.2, M22.13, ADR-333). Mesh settings are never recipe steps.
 """
 
 
@@ -244,6 +245,20 @@ class LeaveLooseFacesStep(BaseModel):
     kind: Literal["leave_loose_faces"]
 
 
+class FixInterferencesStep(BaseModel):
+    """
+    Fix interferences (SPEC 3.2, M22.13, ADR-333): where two of the bodies overlap, by more than the geometry check's interference line, the smaller (by volume) is subtracted from the larger on the engine's kernel, so the larger keeps only the space the smaller does not fill; the two are then imprinted on each other and bonded where they meet, as touching bodies are. A larger body overlapped by several smaller ones loses the space of each; the smaller keep their faces and volumes. bodies: the bodies to take part, every body when empty; a pair is fixed when both of its bodies are listed. The step fails when no two of them overlap, when a cut would leave a body in pieces or nothing of it, or when one of them shares faces with another body.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: StepId
+    kind: Literal["fix_interferences"]
+    bodies: list[RecipeTarget]
+
+
 type PrepStep = (
     HealStep
     | SplitStep
@@ -256,6 +271,7 @@ type PrepStep = (
     | FaceSplitStep
     | ScaleStep
     | LeaveLooseFacesStep
+    | FixInterferencesStep
 )
 
 
@@ -383,7 +399,7 @@ class PrepRemoved(BaseModel):
 
 class PrepBodyVolume(BaseModel):
     """
-    A body a defeature step changed (M20.53, ADR-298): its tag in the model before the step, which a defeature keeps, and its volume before and after the step in cubic metres, as the engine's kernel measures it.
+    A body a defeature step changed (M20.53, ADR-298), or a body of a pair a fix of interferences fixed (M22.13, ADR-333): its tag in the model before the step, which both steps keep, and its volume before and after the step in cubic metres, as the engine's kernel measures it.
     """
 
     model_config = ConfigDict(
@@ -393,6 +409,20 @@ class PrepBodyVolume(BaseModel):
     body: Annotated[int, Field(ge=1)]
     volume_before: Annotated[float, Field(alias="volumeBefore", ge=0.0)]
     volume_after: Annotated[float, Field(alias="volumeAfter", ge=0.0)]
+
+
+class PrepOverlap(BaseModel):
+    """
+    Two bodies a fix of interferences found overlapping (M22.13, ADR-333): the larger, which lost the space they shared, and the smaller, by their tags in the model before the step, which the step keeps, and the volume they shared in cubic metres, as the engine's kernel measures it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    larger: Annotated[int, Field(ge=1)]
+    smaller: Annotated[int, Field(ge=1)]
+    volume: Annotated[float, Field(ge=0.0)]
 
 
 class PrepFeature(BaseModel):
@@ -529,7 +559,7 @@ class PrepareParams(BaseModel):
 
 class PrepStepOutcome(BaseModel):
     """
-    What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres. bodyVolumes: for defeature, each body the step changed and its volume before and after (M20.53, ADR-298).
+    What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint and a fix of interferences, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres. bodyVolumes: for defeature, each body the step changed and its volume before and after (M20.53, ADR-298); for a fix of interferences, each body of a pair it fixed, the smaller ones unchanged (M22.13, ADR-333). overlaps: for a fix of interferences, each pair it fixed and the volume they shared.
     """
 
     model_config = ConfigDict(
@@ -555,6 +585,7 @@ class PrepStepOutcome(BaseModel):
     kept_features: Annotated[int | None, Field(alias="keptFeatures", ge=0)] = None
     deviation: Annotated[float | None, Field(ge=0.0)] = None
     body_volumes: Annotated[list[PrepBodyVolume] | None, Field(alias="bodyVolumes")] = None
+    overlaps: list[PrepOverlap] | None = None
 
 
 class PrepareResult(BaseModel):

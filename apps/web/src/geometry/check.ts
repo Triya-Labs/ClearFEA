@@ -86,6 +86,7 @@ export function healingText(options: HealingOptions): string {
 export type CheckAction =
   | { kind: "heal"; label: string; options: Partial<HealingOptions> }
   | { kind: "leaveLoose"; label: string }
+  | { kind: "fixInterferences"; label: string }
   | { kind: "reupload"; label: string }
   | { kind: "unavailable"; label: string; reason: string };
 
@@ -96,6 +97,7 @@ export function surfacesOnly(topology: Pick<Topology, "healing">): boolean {
 
 const REUPLOAD: CheckAction = { kind: "reupload", label: "Upload again" };
 const LEAVE_LOOSE: CheckAction = { kind: "leaveLoose", label: "Leave the loose faces out" };
+const FIX_INTERFERENCES: CheckAction = { kind: "fixInterferences", label: "Fix interferences" };
 
 /**
  * Whether an open sheet's findings include faces of the file in no solid: the finding that names
@@ -110,7 +112,7 @@ export function hasLooseFaces(items: readonly Pick<CheckItem, "bodies" | "faces"
  * Sew and close is offered only where the file was made only of surfaces, since sewing never
  * acts on a file that has solids (SPEC 3.1). Faces of the file in no solid (`loose`) can be left
  * out, carrying on with the solids alone (M20.22, ADR-243), or fixed in the CAD system and
- * uploaded again.
+ * uploaded again. Bodies that overlap are fixed by Fix interferences (M22.13, ADR-333).
  */
 export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">, loose = false): CheckAction[] {
   switch (kind) {
@@ -136,7 +138,9 @@ export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">, 
     case "small_faces":
       return [{ kind: "heal", label: "Remove spot and strip faces", options: { fixSmallFaces: true } }];
     case "interferences":
-      return [{ kind: "unavailable", label: "Fix interferences", reason: "Fix interferences is not available in the workbench yet." }];
+      // A step of a new preparation (M22.13, ADR-333): the smaller of two bodies that overlap
+      // subtracted from the larger, previewed before it is applied (SPEC 3.2, 3.8).
+      return [FIX_INTERFERENCES];
     default:
       return [];
   }

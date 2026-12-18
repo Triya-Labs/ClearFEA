@@ -246,12 +246,12 @@ describe("bodies that cross each other (SPEC 4.5's fourth row, as ADR-304 reads 
   it("warns that each is meshed whole, names them, and offers Suppress body; Fix interferences greyed", () => {
     const warning = crossingWarning(crossing(), label, mm);
     expect(warning?.text).toBe(
-      "Body 1 (Bracket) and Body 2 (Bracket) cross each other deeper than the bond tolerance of 0.1 mm. Each is meshed whole and they are bonded only where their faces touch, not across the space they share, which is counted twice in the mass. Remove the overlap in your CAD system, or suppress one of the two.",
+      "Body 1 (Bracket) and Body 2 (Bracket) cross each other deeper than the bond tolerance of 0.1 mm. Each is meshed whole and they are bonded only where their faces touch, not across the space they share, which is counted twice in the mass. Fix interferences subtracts the smaller from the larger; or remove the overlap in your CAD system, or suppress one of the two.",
     );
     // Crossing 1 mm deep, as E-17's blocks and the pilot heat sink's fins do, the import finds no
     // bond between them at all: nothing passes between the two, which the warning says.
     expect(crossingWarning({ ...crossing(), bonds: [bond([3, 1], 0.05 * MM)] } as unknown as Crossing, label, mm)?.text).toBe(
-      "Body 1 (Bracket) and Body 2 (Bracket) cross each other deeper than the bond tolerance of 0.1 mm. Each is meshed whole and no bond joins them, so no load or heat passes from one to the other, and the space they share is counted twice in the mass. Remove the overlap in your CAD system, or suppress one of the two.",
+      "Body 1 (Bracket) and Body 2 (Bracket) cross each other deeper than the bond tolerance of 0.1 mm. Each is meshed whole and no bond joins them, so no load or heat passes from one to the other, and the space they share is counted twice in the mass. Fix interferences subtracts the smaller from the larger; or remove the overlap in your CAD system, or suppress one of the two.",
     );
     expect(warning?.evidence).toEqual({ situation: "crossing", bodies: [1, 2], faces: [], edges: [], actions: ["suppress", "fix_interferences"] });
     const actions = failureActions(warning?.evidence as FailureEvidence, { topology: topology(), readOnly: false });
@@ -265,7 +265,7 @@ describe("bodies that cross each other (SPEC 4.5's fourth row, as ADR-304 reads 
     const heatsink = { ...crossing([2, 3, 4].map((n) => item([1, n]))), bonds: [] } as Crossing;
     const fins = crossingWarning({ ...heatsink, bodies: [1, 2, 3, 4, 5].map((tag) => ({ tag, faces: [] })) } as unknown as Crossing, (t) => `Body ${t}`, mm);
     expect(fins?.text).toBe(
-      "3 pairs of bodies cross each other deeper than the bond tolerance of 0.1 mm: Body 1 and Body 2; Body 1 and Body 3; Body 1 and Body 4. Each body is meshed whole and no bond joins the two of a pair, so no load or heat passes between them, and the space two share is counted twice in the mass. Remove the overlaps in your CAD system, or suppress one body of each pair.",
+      "3 pairs of bodies cross each other deeper than the bond tolerance of 0.1 mm: Body 1 and Body 2; Body 1 and Body 3; Body 1 and Body 4. Each body is meshed whole and no bond joins the two of a pair, so no load or heat passes between them, and the space two share is counted twice in the mass. Fix interferences subtracts the smaller of each pair from the larger; or remove the overlaps in your CAD system, or suppress one body of each pair.",
     );
     const someJoined = { ...heatsink, bodies: [1, 2, 3, 4, 5].map((tag) => ({ tag, faces: [] })), bonds: [bond([1, 2], 0)] } as unknown as Crossing;
     expect(crossingWarning(someJoined, (t) => `Body ${t}`, mm)?.text).toContain(

@@ -116,6 +116,9 @@ export const GEOMETRY_PANELS: readonly string[] = [
   "suppress",
   // Leave loose faces out, opened from Check geometry's open sheet (M20.22).
   "loose",
+  // Fix interferences (M22.13), opened from Check geometry's interferences and the crossing
+  // bodies' Warning, never from the ribbon.
+  "interferences",
   // Defeature, Merge faces and Collapse edges (M20.10i), also opened from Small features.
   "defeature",
   "merge",

@@ -23,7 +23,7 @@ export type RecipeVector = [number, number, number];
  */
 export type StepId = string;
 /**
- * The eleven kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6), and leaving the file's loose faces out (3.2, ADR-243). Mesh settings are never recipe steps.
+ * The twelve kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6), leaving the file's loose faces out (3.2, ADR-243) and fixing interferences (3.2, M22.13, ADR-333). Mesh settings are never recipe steps.
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepStepKind".
@@ -39,7 +39,8 @@ export type PrepStepKind =
   | "suppress_body"
   | "face_split"
   | "scale"
-  | "leave_loose_faces";
+  | "leave_loose_faces"
+  | "fix_interferences";
 /**
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepStep".
@@ -55,7 +56,8 @@ export type PrepStep =
   | SuppressBodyStep
   | FaceSplitStep
   | ScaleStep
-  | LeaveLooseFacesStep;
+  | LeaveLooseFacesStep
+  | FixInterferencesStep;
 /**
  * SPEC 3.4 rule 3: matched, the entity is found in the new preparation (as one entity, or as the pieces it was cut into, or as the one it was merged into); ambiguous, more than one entity fits and the user chooses; unmatched, none fits.
  *
@@ -242,6 +244,17 @@ export interface LeaveLooseFacesStep {
   kind: "leave_loose_faces";
 }
 /**
+ * Fix interferences (SPEC 3.2, M22.13, ADR-333): where two of the bodies overlap, by more than the geometry check's interference line, the smaller (by volume) is subtracted from the larger on the engine's kernel, so the larger keeps only the space the smaller does not fill; the two are then imprinted on each other and bonded where they meet, as touching bodies are. A larger body overlapped by several smaller ones loses the space of each; the smaller keep their faces and volumes. bodies: the bodies to take part, every body when empty; a pair is fixed when both of its bodies are listed. The step fails when no two of them overlap, when a cut would leave a body in pieces or nothing of it, or when one of them shares faces with another body.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "FixInterferencesStep".
+ */
+export interface FixInterferencesStep {
+  id: StepId;
+  kind: "fix_interferences";
+  bodies: RecipeTarget[];
+}
+/**
  * A prep recipe, version 1: its steps, applied in order to the file as uploaded.
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
@@ -350,7 +363,7 @@ export interface PrepRemoved {
   edges: number[];
 }
 /**
- * What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres. bodyVolumes: for defeature, each body the step changed and its volume before and after (M20.53, ADR-298).
+ * What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint and a fix of interferences, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change). features, removedFeatures and keptFeatures: for defeature, merge faces and collapse edges, what the step found and whether each went (M20.10i, ADR-294). deviation: for merge faces and collapse edges, how far the mesh may leave the CAD shape at what they took out, in metres. bodyVolumes: for defeature, each body the step changed and its volume before and after (M20.53, ADR-298); for a fix of interferences, each body of a pair it fixed, the smaller ones unchanged (M22.13, ADR-333). overlaps: for a fix of interferences, each pair it fixed and the volume they shared.
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepStepOutcome".
@@ -377,6 +390,7 @@ export interface PrepStepOutcome {
   keptFeatures?: number;
   deviation?: number;
   bodyVolumes?: PrepBodyVolume[];
+  overlaps?: PrepOverlap[];
 }
 /**
  * A feature a defeature, merge faces or collapse edges step found (M20.10i, ADR-294): a hole, fillet or chamfer the engine recognised, a group of faces listed, a strip face or a short edge. size in metres: a hole's largest diameter, a fillet's radius, a chamfer's or a strip's width, an edge's length, the square root of a group of faces' area. faces and edges: its faces and edges in the model before the step, by their tags there. status: removed, or kept, with the reason. body and volumeChange: for a feature of a defeature step, the body it is on, by its tag in the model before the step, and how much removing it changed that body's volume, in cubic metres (more than 0 where the body grew, as when a hole is filled; 0 for a feature kept); the changes of a body's features add up to its own (M20.53, ADR-298).
@@ -395,7 +409,7 @@ export interface PrepFeature {
   volumeChange?: number;
 }
 /**
- * A body a defeature step changed (M20.53, ADR-298): its tag in the model before the step, which a defeature keeps, and its volume before and after the step in cubic metres, as the engine's kernel measures it.
+ * A body a defeature step changed (M20.53, ADR-298), or a body of a pair a fix of interferences fixed (M22.13, ADR-333): its tag in the model before the step, which both steps keep, and its volume before and after the step in cubic metres, as the engine's kernel measures it.
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepBodyVolume".
@@ -404,6 +418,17 @@ export interface PrepBodyVolume {
   body: number;
   volumeBefore: number;
   volumeAfter: number;
+}
+/**
+ * Two bodies a fix of interferences found overlapping (M22.13, ADR-333): the larger, which lost the space they shared, and the smaller, by their tags in the model before the step, which the step keeps, and the volume they shared in cubic metres, as the engine's kernel measures it.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepOverlap".
+ */
+export interface PrepOverlap {
+  larger: number;
+  smaller: number;
+  volume: number;
 }
 /**
  * Result summary of a prepare job: the model the recipe makes (its counts, size and box; the display mesh's triangles when it was stored, not in a preview) and each step's outcome. A preview's counts are the counts of the preparation the same recipe makes.
@@ -521,7 +546,7 @@ export const validateRecipeVector = validator<RecipeVector>(schema, "RecipeVecto
 export const validateRecipeFingerprint = validator<RecipeFingerprint>(schema, "RecipeFingerprint");
 export const validateRecipeTarget = validator<RecipeTarget>(schema, "RecipeTarget");
 export const validateStepId = validator<StepId>(schema, "StepId");
-export const PrepStepKindValues = ["heal", "split", "imprint", "share_topology", "defeature", "merge_faces", "collapse_edges", "suppress_body", "face_split", "scale", "leave_loose_faces"] as const satisfies readonly PrepStepKind[];
+export const PrepStepKindValues = ["heal", "split", "imprint", "share_topology", "defeature", "merge_faces", "collapse_edges", "suppress_body", "face_split", "scale", "leave_loose_faces", "fix_interferences"] as const satisfies readonly PrepStepKind[];
 export const validatePrepStepKind = validator<PrepStepKind>(schema, "PrepStepKind");
 export const validateHealStep = validator<HealStep>(schema, "HealStep");
 export const validateSplitStep = validator<SplitStep>(schema, "SplitStep");
@@ -534,6 +559,7 @@ export const validateSuppressBodyStep = validator<SuppressBodyStep>(schema, "Sup
 export const validateFaceSplitStep = validator<FaceSplitStep>(schema, "FaceSplitStep");
 export const validateScaleStep = validator<ScaleStep>(schema, "ScaleStep");
 export const validateLeaveLooseFacesStep = validator<LeaveLooseFacesStep>(schema, "LeaveLooseFacesStep");
+export const validateFixInterferencesStep = validator<FixInterferencesStep>(schema, "FixInterferencesStep");
 export const validatePrepStep = validator<PrepStep>(schema, "PrepStep");
 export const validatePrepRecipe = validator<PrepRecipe>(schema, "PrepRecipe");
 export const validatePrepareParams = validator<PrepareParams>(schema, "PrepareParams");
@@ -550,6 +576,7 @@ export const validatePrepCounts = validator<PrepCounts>(schema, "PrepCounts");
 export const validatePrepRemoved = validator<PrepRemoved>(schema, "PrepRemoved");
 export const validatePrepStepOutcome = validator<PrepStepOutcome>(schema, "PrepStepOutcome");
 export const validatePrepBodyVolume = validator<PrepBodyVolume>(schema, "PrepBodyVolume");
+export const validatePrepOverlap = validator<PrepOverlap>(schema, "PrepOverlap");
 export const validatePrepFeature = validator<PrepFeature>(schema, "PrepFeature");
 export const validatePrepareResult = validator<PrepareResult>(schema, "PrepareResult");
 export const validateFoundBond = validator<FoundBond>(schema, "FoundBond");
