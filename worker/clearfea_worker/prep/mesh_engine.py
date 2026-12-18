@@ -511,12 +511,13 @@ FOUND = "proximity-found.json"
 def found_once(find: Any, job_dir: Path, model: Path) -> Any:
     """``find`` (the engine's find_proximity), its pairs kept in ``FOUND`` and read back by a later
     try of the same job that asks the same of the same model (M20.58, ADR-318). Each try of a mesh
-    job (M20.25's tries without narrow gaps or with proximity off, M20.47's thin walls; the
-    never-worse mesh without repair has a folder of its own and searches again) is a new child that loads the same model and searched it again: a pair
-    of faces is measured with the kernel's distance between whole faces, which took 7 to 11 s a
-    try on NIST's CTC 02 and CTC 04. The search reads nothing but the model in Gmsh and its
-    arguments, so the key is those arguments, the model file's SHA-256 and every face's tag,
-    bodies, edges and box as Gmsh holds them; any other key searches again."""
+    job (M20.25's tries without narrow gaps or with proximity off, M20.47's thin walls) is a new
+    child that loads the same model and searched it again; the never-worse mesh without repair
+    has a folder of its own and searches again. A pair of faces is measured with the kernel's
+    distance between whole faces, which took 7 to 11 s a try on NIST's CTC 02 and CTC 04. The
+    search reads nothing but the model in Gmsh and its arguments, so the key is those arguments,
+    the model file's SHA-256 and every face's tag, bodies, edges and box as Gmsh holds them; any
+    other key searches again."""
 
     def find_proximity(*args: Any, **kwargs: Any) -> list[tuple[int, int, float]]:
         import gmsh
