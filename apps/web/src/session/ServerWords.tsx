@@ -12,13 +12,25 @@ const ADDRESS = "[A-Za-z0-9\\-._~:/?#@!$&*+,;=%]";
 
 /**
  * An `https://` address with a host, or a path of this site: one `/`, then anything but a second
- * `/` or a `\`, which a browser reads as another site's address. A path counts only at the start
- * of a word, so the `/` of "and/or" is not one.
+ * `/` or a `\`, which a browser reads as another site's address. Either counts only as a whole
+ * word: at the start of one, so the `/` of "and/or" and the end of "blob:https://…" are not
+ * addresses, and up to its end, so an address that runs on into a letter of another alphabet or a
+ * `\` is left as text and never drawn as a link to its first part.
  */
-const LINK = new RegExp(`https://[A-Za-z0-9]${ADDRESS}*|(?<![^\\s(])/(?![/\\\\])${ADDRESS}+`, "g");
+const LINK = new RegExp(`(?<![^\\s(])(?:https://[A-Za-z0-9]${ADDRESS}*|/(?![/\\\\])${ADDRESS}+)(?!${ADDRESS}|[^\\x00-\\x7F]|\\\\)`, "g");
 
 /** The punctuation of the sentence around an address, which is not part of it. */
-const AFTER = /[.,;:!?]+$/;
+const AFTER = ".,;:!?";
+
+/** A name and password in front of the host (`https://name@host`), which can pass for the host. */
+const USER_INFO = /^https:\/\/[^/?#]*@/;
+
+/** The address without the sentence's punctuation after it. */
+function withoutAfter(address: string): string {
+  let end = address.length;
+  while (end > 0 && AFTER.includes(address.charAt(end - 1))) end -= 1;
+  return address.slice(0, end);
+}
 
 export type WordPart = { kind: "text"; text: string } | { kind: "link"; href: string };
 
@@ -27,9 +39,9 @@ export function wordParts(words: string): WordPart[] {
   const parts: WordPart[] = [];
   let at = 0;
   for (const match of words.matchAll(LINK)) {
-    const href = match[0].replace(AFTER, "");
+    const href = withoutAfter(match[0]);
     // A path must name something: "/" alone, or with only punctuation after it, stays text.
-    if (href === "/" || href === "https://") continue;
+    if (href === "/" || href === "https://" || USER_INFO.test(href)) continue;
     const start = match.index;
     if (start > at) parts.push({ kind: "text", text: words.slice(at, start) });
     parts.push({ kind: "link", href });

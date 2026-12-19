@@ -374,6 +374,9 @@ describe("a server's words (ADR-323 reading 5)", () => {
       "Open //evil.example/x or /\\evil.example/x",
       "This and/or that; 3/4 done; a / b",
       "mailto:someone@example.org",
+      "blob:https://example.org/1 and http://example.org/?to=https://example.org/x",
+      "https://ex\u0430mple.org/x and /app\u2215x and /x\\y",
+      "https://example.org@evil.example/x and https://example.org:pw@evil.example",
     ]) {
       expect(wordParts(words)).toEqual([{ kind: "text", text: words }]);
     }
