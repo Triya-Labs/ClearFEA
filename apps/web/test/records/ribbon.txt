@@ -89,7 +89,7 @@ workspace Prepare
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
   tabs: Materials (shown), Connections, Supports, Loads, Analysis, Tools
   tab Materials
@@ -143,7 +143,7 @@ workspace Model
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
@@ -185,7 +185,7 @@ workspace Solve
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
   tabs: Results (shown), Report, Tools
   tab Results
@@ -224,7 +224,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Linear static, one body, mesh and run not ready
 workspace Prepare
@@ -313,7 +313,7 @@ workspace Prepare
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
   tabs: Materials, Connections, Supports, Loads, Analysis (shown), Tools
   tab Materials
@@ -388,7 +388,7 @@ workspace Model
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
@@ -430,7 +430,7 @@ workspace Solve
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
   tabs: Results (shown), Report, Tools
   tab Results
@@ -470,7 +470,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Linear static, two bodies, ready, a job solving
 workspace Prepare
@@ -559,7 +559,7 @@ workspace Prepare
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
   tabs: Materials, Connections (shown), Supports, Loads, Analysis, Tools
   tab Materials
@@ -634,7 +634,7 @@ workspace Model
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
@@ -676,7 +676,7 @@ workspace Solve
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
   tabs: Results (shown), Report, Tools
   tab Results
@@ -716,7 +716,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Steady-state thermal
 workspace Prepare
@@ -805,7 +805,7 @@ workspace Prepare
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
   tabs: Materials (shown), Connections, Supports, Loads, Analysis, Tools
   tab Materials
@@ -863,7 +863,7 @@ workspace Model
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
@@ -905,7 +905,7 @@ workspace Solve
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
   tabs: Results (shown), Report, Tools
   tab Results
@@ -945,7 +945,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Thermal stress
 workspace Prepare
@@ -1034,7 +1034,7 @@ workspace Prepare
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
   tabs: Materials (shown), Connections, Supports, Loads, Analysis, Tools
   tab Materials
@@ -1114,7 +1114,7 @@ workspace Model
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
@@ -1156,7 +1156,7 @@ workspace Solve
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
   tabs: Results (shown), Report, Tools
   tab Results
@@ -1196,7 +1196,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Thermal stress, temperatures given by a formula
 workspace Prepare
@@ -1285,7 +1285,7 @@ workspace Prepare
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
   tabs: Materials, Connections, Supports, Loads, Analysis (shown), Tools
   tab Materials
@@ -1358,7 +1358,7 @@ workspace Model
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
@@ -1400,7 +1400,7 @@ workspace Solve
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
   tabs: Results (shown), Report, Tools
   tab Results
@@ -1440,7 +1440,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Modal
 workspace Prepare
@@ -1529,7 +1529,7 @@ workspace Prepare
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
   tabs: Materials (shown), Connections, Supports, Loads, Analysis, Tools
   tab Materials
@@ -1588,7 +1588,7 @@ workspace Model
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
   tabs: Solve (shown), Tools
   tab Solve
@@ -1630,7 +1630,7 @@ workspace Solve
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
   tabs: Results (shown), Report, Tools
   tab Results
@@ -1670,7 +1670,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a static run
 workspace Results
@@ -1752,7 +1752,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a static run with a coordinate system: a directed quantity, undeformed, a fixed range, every panel open, no node file
 workspace Results
@@ -1836,7 +1836,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a static run, the shape moving
 workspace Results
@@ -1918,7 +1918,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a static run, the motion held
 workspace Results
@@ -2000,7 +2000,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a static run while a video is recorded
 workspace Results
@@ -2082,7 +2082,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a static run while a file is prepared
 workspace Results
@@ -2164,7 +2164,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a run without a result record
 workspace Results
@@ -2242,7 +2242,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a thermal run
 workspace Results
@@ -2314,7 +2314,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a thermal run solved before heat flows were kept
 workspace Results
@@ -2386,7 +2386,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a thermal stress run
 workspace Results
@@ -2469,7 +2469,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## Results of a modal run
 workspace Results
@@ -2546,7 +2546,7 @@ workspace Results
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
-      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+      command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
 ## The workspace, the tab and the command marked for each tree item open
   geometry: Prepare: Geometry (shown), Mesh, Tools; marked: Geometry / Import STEP

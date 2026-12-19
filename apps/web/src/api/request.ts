@@ -85,6 +85,18 @@ export function apiRequest<T>(
   });
 }
 
+/**
+ * A request to a route of the site's own that is no part of a person's work (Feedback's note,
+ * M22.6a): sent as it is, so neither the hold on an account held to reading (M22.2) nor an
+ * example's read-only page (M19.7b), which both answer a write in the page, stops it. Whom the
+ * route answers is the site's to say. It sends to a path under `/api/x/` and to no other.
+ */
+export function siteRequest<T>(method: string, path: string, validate: ((value: unknown) => Validation<T>) | null, body: unknown): Promise<ApiResult<T>> {
+  // Only a server's own routes: a request to one of this repository's never goes round the two.
+  if (!path.startsWith("/api/x/")) return Promise.resolve({ kind: "error", problem: `${path} is not a route of this site's own.` });
+  return send(path, validate, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, true);
+}
+
 /** Sends a file as the raw request body, as the upload routes expect. */
 export function apiUpload<T>(
   path: string,
@@ -103,14 +115,16 @@ async function send<T>(
   path: string,
   validate: ((value: unknown) => Validation<T>) | null,
   init: RequestInit,
+  /** Whether it goes as it is (`siteRequest`). */
+  asItIs = false,
 ): Promise<ApiResult<T>> {
   // An account held to reading (M22.2): what is not a read, and not the account's own, is answered
   // here with the reason its controls are greyed with, and never sent.
-  const held = heldRefusal(init.method ?? "GET", path);
+  const held = asItIs ? null : heldRefusal(init.method ?? "GET", path);
   if (held !== null) return { kind: "error", problem: held };
   let response: Response;
   try {
-    response = await visitorFetch(path, { ...init, credentials: "same-origin", redirect: "manual" });
+    response = await (asItIs ? fetch : visitorFetch)(path, { ...init, credentials: "same-origin", redirect: "manual" });
   } catch {
     return { kind: "error", problem: unreachable };
   }

@@ -97,7 +97,7 @@ class Capabilities(BaseModel):
     """
     feedback: str
     """
-    Where the Feedback command sends its note: an address to open.
+    Where the Feedback command's note goes (SPEC 13.3, 22.1; M22.6a). A path under `/api/x/` is a route of the server's own, mounted through the extension seam's `routes`: the note is sent to it with POST as FeedbackNote and it answers with FeedbackResponse, or refuses as any route refuses (ErrorResponse of jobs.schema.json: its words, and `retryAt` where it gives a time). Which accounts reach the route is settled by the gate the server puts in front of it: behind the exported `requireAccountHolder` it answers every signed-in account, one held to reading (waiting, suspended, set to be deleted) too, and refuses a visitor; behind `requireUser` it refuses an account held to reading, which the Feedback dialog lets send; with no gate it answers anyone, a visitor too, without knowing who asks and without the request limit, so it limits repeats itself. Any other address is opened in a new tab, and the workbench sends nothing itself: one starting with https://, or a path of this same site starting with /, to which the note and what goes with it are added as the query parameter `body`; an address of a GitHub repository's issues is opened as its new-issue form. An address of neither kind is not opened, nor is any other path under `/api/`. This repository's answer is its own issues.
     """
     links: Links
     """
@@ -106,6 +106,73 @@ class Capabilities(BaseModel):
     commits: Commits
     """
     The footer's "running" line: this repository's commit, and a second one if the server adds its own.
+    """
+
+
+class Window(BaseModel):
+    """
+    The size of the browser window's page area, in CSS pixels.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    width: Annotated[int, Field(ge=0, le=100000)]
+    height: Annotated[int, Field(ge=0, le=100000)]
+
+
+class FeedbackNote(BaseModel):
+    """
+    Body of the POST to the route a server names in `feedback` (SPEC 13.3, 17.15, 22.1; M22.6a): what the person typed, and what the Feedback dialog showed them beside it before it went. Nothing else is sent: no name of a project, simulation or file, no model, setup or result. The request carries the session's cookie where there is one, so a route behind one of the exported gates knows which account sent it; the web app sends one for an account held to reading and for a visitor who is not signed in too, and the route's gate says whom it answers.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    note: Annotated[str, Field(max_length=4000, min_length=1)]
+    """
+    What the person typed, as plain text.
+    """
+    project_id: Annotated[str | None, Field(alias="projectId", max_length=200, min_length=1)] = None
+    """
+    The id of the project open in the workbench, or of the example read there; left out where none is open.
+    """
+    run_id: Annotated[str | None, Field(alias="runId", max_length=200, min_length=1)] = None
+    """
+    The id of the run shown, as GET /api/runs/:id names it; left out where none is shown.
+    """
+    page: Annotated[str, Field(max_length=500, min_length=1)]
+    """
+    The path of the page the note was written on, without its query or fragment.
+    """
+    browser: Annotated[str, Field(max_length=1000)]
+    """
+    The browser's description of itself (its User-Agent string).
+    """
+    window: Window
+    """
+    The size of the browser window's page area, in CSS pixels.
+    """
+    commit: Annotated[str, Field(max_length=200, min_length=1)]
+    """
+    The workbench's commit, as `commits.workbench` gives it.
+    """
+
+
+class FeedbackResponse(BaseModel):
+    """
+    A 2xx answer of the route a server names in `feedback`: the server's words, which the Feedback dialog shows as plain text.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    message: Annotated[str, Field(max_length=2000, min_length=1)]
+    """
+    What the server did with the note, in plain words. Shown as text: nothing in it is drawn as markup or as a link.
     """
 
 

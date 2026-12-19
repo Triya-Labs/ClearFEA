@@ -71,6 +71,7 @@ export function Shell({ workspace, shown, result }: { workspace: Workspace; show
     onHome: nothing,
     onNewProject: nothing,
     onKeyboardMap: nothing,
+    onFeedback: nothing,
     onModelInfo: nothing,
     onCheckModel: nothing,
     quality: { unavailable: null, coloured: false, report: nothing, worst: nothing, colour: nothing, section: nothing },
