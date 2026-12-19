@@ -1,14 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+// The pieces of src/ui: the loading skeleton, the empty state and the toasts (M17.4), and, since
+// M25.2, the shared controls and the theme that follows the device (M25.2, ADR-348 items 1, 2 and 9;
+// SPEC 13.7, 13.11): each control's keys and the names a screen reader gets, the ? mark's text
+// reached without a pointer, the fields of src/ui held to their twins of src/setup/fields.tsx
+// report for report, the settings panel's Enter and Esc through the new fields as
+// panelContract.test.tsx holds them through the old, and the theme followed, changed with the
+// device, and a stored choice kept.
+/// <reference types="node" />
+
+import type { Quantity, SimulationSpec } from "@clearfea/spec";
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { Box } from "lucide-react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type ReactNode, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SettingsPanel } from "../src/layout/SettingsPanel";
+import { chosenTheme, DEFAULT_THEME, deviceTheme, storedTheme, THEME_KEY, useTheme } from "../src/layout/theme";
+import * as old from "../src/setup/fields";
+import { helpUrl } from "../src/setup/help";
+import { FIX_FIRST_TEXT, UNSAVED_TEXT } from "../src/setup/panelContract";
 import { EmptyState } from "../src/ui/EmptyState";
+import { Gallery } from "../src/ui/Gallery";
+import * as ui from "../src/ui/index";
 import { Loading } from "../src/ui/Loading";
 import { TOAST_MS, ToastProvider, useToast } from "../src/ui/Toasts";
+import { UnitSystemProvider } from "../src/units/system";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("design pass building blocks (M17.4)", () => {
@@ -73,5 +95,1147 @@ describe("design pass building blocks (M17.4)", () => {
     render(<Trigger text="Nobody sees this." />);
     fireEvent.click(screen.getByRole("button", { name: "Show" }));
     expect(screen.queryByText("Nobody sees this.")).toBeNull();
+  });
+});
+
+/** What a screen reader reads as a control's description: the text of the ids it names. */
+function description(el: Element): string {
+  return (el.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((id) => id !== "")
+    .map((id) => document.getElementById(id)?.textContent ?? `(no element ${id})`)
+    .join(" ");
+}
+
+/* ---- The theme ---- */
+
+/** A device that asks for a theme, and can be told to ask for the other. */
+function device(asks: "light" | "dark") {
+  const listeners = new Set<() => void>();
+  const query = {
+    media: "(prefers-color-scheme: dark)",
+    matches: asks === "dark",
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  };
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => query),
+  );
+  return {
+    listeners,
+    ask(next: "light" | "dark") {
+      query.matches = next === "dark";
+      act(() => {
+        for (const listener of [...listeners]) listener();
+      });
+    },
+  };
+}
+
+describe("the theme follows the device (SPEC 13.11, ADR-348 item 9)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    delete document.documentElement.dataset.theme;
+  });
+
+  it.each(["light", "dark"] as const)("opens %s on a device that asks for it, in the workbench and on the landing page, and stores nothing", (asks) => {
+    device(asks);
+    expect(deviceTheme()).toBe(asks);
+    expect(storedTheme()).toBe(asks);
+    // The workbench's own default is dark and the landing page's light; the device wins over both.
+    expect(renderHook(() => useTheme()).result.current[0]).toBe(asks);
+    expect(document.documentElement.dataset.theme).toBe(asks);
+    expect(renderHook(() => useTheme("light")).result.current[0]).toBe(asks);
+    expect(window.localStorage.getItem(THEME_KEY)).toBeNull();
+  });
+
+  it("changes when the device's setting changes, while no theme is chosen", () => {
+    const d = device("light");
+    const { result } = renderHook(() => useTheme());
+    expect(result.current[0]).toBe("light");
+    d.ask("dark");
+    expect(result.current[0]).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    d.ask("light");
+    expect(result.current[0]).toBe("light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(window.localStorage.getItem(THEME_KEY)).toBeNull();
+  });
+
+  it.each([
+    ["light", "dark"],
+    ["dark", "light"],
+  ] as const)("keeps a stored %s theme on a device that asks for %s, and when the device changes", (stored, asks) => {
+    window.localStorage.setItem(THEME_KEY, stored);
+    const d = device(asks);
+    expect(chosenTheme()).toBe(stored);
+    const { result } = renderHook(() => useTheme());
+    expect(result.current[0]).toBe(stored);
+    expect(renderHook(() => useTheme("light")).result.current[0]).toBe(stored);
+    // A chosen theme is not listening to the device at all.
+    expect(d.listeners.size).toBe(0);
+    d.ask(stored);
+    d.ask(asks);
+    expect(result.current[0]).toBe(stored);
+    expect(document.documentElement.dataset.theme).toBe(stored);
+    expect(window.localStorage.getItem(THEME_KEY)).toBe(stored);
+  });
+
+  it("stores a theme only when one is chosen, under ADR-203's key, and then stops following the device", () => {
+    const d = device("dark");
+    const { result } = renderHook(() => useTheme());
+    expect(result.current[0]).toBe("dark");
+    expect(d.listeners.size).toBe(1);
+    act(() => result.current[1]("light"));
+    expect(result.current[0]).toBe("light");
+    expect(window.localStorage.getItem("clearfea.theme")).toBe("light");
+    expect(d.listeners.size).toBe(0);
+    d.ask("light");
+    d.ask("dark");
+    expect(result.current[0]).toBe("light");
+    // The next visit reads the choice, whatever the device asks for.
+    expect(renderHook(() => useTheme()).result.current[0]).toBe("light");
+  });
+
+  it("stops listening to the device when the page goes", () => {
+    const d = device("dark");
+    const { unmount } = renderHook(() => useTheme());
+    expect(d.listeners.size).toBe(1);
+    unmount();
+    expect(d.listeners.size).toBe(0);
+  });
+
+  it("shows the page's own default where a browser cannot say what its device asks for", () => {
+    // No matchMedia at all (this test's own browser), and one that does not know the question.
+    expect(deviceTheme()).toBeNull();
+    expect(DEFAULT_THEME).toBe("dark");
+    expect(renderHook(() => useTheme()).result.current[0]).toBe("dark");
+    expect(renderHook(() => useTheme("light")).result.current[0]).toBe("light");
+    vi.stubGlobal("matchMedia", () => ({ media: "not all", matches: false, addEventListener() {}, removeEventListener() {} }));
+    expect(deviceTheme()).toBeNull();
+    expect(renderHook(() => useTheme()).result.current[0]).toBe("dark");
+    // Anything else in the browser's store is no choice.
+    window.localStorage.setItem(THEME_KEY, "sepia");
+    expect(chosenTheme()).toBeNull();
+    expect(storedTheme("light")).toBe("light");
+  });
+});
+
+/* ---- The colours and the type ---- */
+
+describe("ui.css (ADR-348 item 1)", () => {
+  const css = readFileSync(join(import.meta.dirname, "../src/ui/ui.css"), "utf8");
+  const block = (selector: string) => {
+    const start = css.indexOf(`${selector} {`);
+    expect(start, selector).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf("\n}", start));
+  };
+  const tokens = (text: string) => [...text.matchAll(/^\s*(--ui-[a-z0-9-]+):\s*([^;]+);/gm)].map((m): [string, string] => [m[1] as string, m[2] as string]);
+  const isColour = (value: string) => /#[0-9a-f]{3,8}\b|rgb\(/.test(value);
+
+  it("gives every colour of the light theme a colour in the dark theme", () => {
+    const light = tokens(block(":root")).filter(([, value]) => isColour(value));
+    const dark = new Set(tokens(block(':root[data-theme="dark"]')).map(([name]) => name));
+    expect(light.length).toBeGreaterThan(20);
+    expect(light.map(([name]) => name).filter((name) => !dark.has(name))).toEqual([]);
+  });
+
+  it("has one spacing scale, one type scale and Inter, and uses them", () => {
+    const names = new Set(tokens(block(":root")).map(([name]) => name));
+    for (const n of [1, 2, 3, 4, 5, 6]) expect(names.has(`--ui-space-${n}`)).toBe(true);
+    for (const size of ["xs", "sm", "md", "lg", "xl"]) expect(names.has(`--ui-text-${size}`)).toBe(true);
+    expect(block(":root")).toMatch(/--ui-font: Inter,/);
+    // Outside the tokens, no font size is a number of its own and no family is named.
+    const rules = css.slice(css.indexOf(".ui-vh"));
+    expect(rules.match(/font-size: (?!var\(--ui-text-)[^;]+;/g)).toBeNull();
+    expect(rules.match(/font-family: (?!var\(--ui-font\))[^;]+;/g)).toBeNull();
+  });
+
+  it("has no monospaced typeface, no capital-letter labels and no table rules", () => {
+    expect(css).not.toMatch(/monospace|text-transform/);
+    expect(block(".ui-table th,\n.ui-table td")).toMatch(/border: 0;/);
+  });
+
+  it("names every class ui-, so nothing in styles.css reaches a control and no control reaches outside", () => {
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const classes = [...rules.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1] as string).filter((name) => !/^\d/.test(name));
+    expect(classes.filter((name) => !name.startsWith("ui-"))).toEqual([]);
+  });
+});
+
+/* ---- The parts ---- */
+
+describe("the buttons", () => {
+  it("are of three kinds, never submit a form, and pass on what a button takes", () => {
+    const pressed = vi.fn();
+    const submitted = vi.fn();
+    render(
+      <form onSubmit={submitted}>
+        <ui.Button kind="main" onClick={pressed}>
+          Run
+        </ui.Button>
+        <ui.Button>Export</ui.Button>
+        <ui.Button kind="quiet" danger disabled aria-keyshortcuts="Delete">
+          Remove
+        </ui.Button>
+      </form>,
+    );
+    const run = screen.getByRole("button", { name: "Run" });
+    expect(run.className).toBe("ui-button ui-button-main");
+    expect(run.getAttribute("type")).toBe("button");
+    fireEvent.click(run);
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(submitted).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Export" }).className).toBe("ui-button ui-button-plain");
+    const remove = screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement;
+    expect(remove.className).toBe("ui-button ui-button-quiet ui-button-danger");
+    expect(remove.disabled).toBe(true);
+    expect(remove.getAttribute("aria-keyshortcuts")).toBe("Delete");
+  });
+});
+
+describe("the folding group", () => {
+  it("folds and unfolds from its heading, a button that says which it is", () => {
+    render(
+      <>
+        <ui.Group title="Definition" count={2}>
+          <span>inside definition</span>
+        </ui.Group>
+        <ui.Group title="Advanced" defaultOpen={false}>
+          <span>inside advanced</span>
+        </ui.Group>
+      </>,
+    );
+    const definition = screen.getByRole("button", { name: /^Definition/ });
+    const advanced = screen.getByRole("button", { name: "Advanced" });
+    // A heading holds each, so a screen reader lists the groups of a panel.
+    expect(definition.closest("h3")).not.toBeNull();
+    expect(definition.getAttribute("aria-expanded")).toBe("true");
+    expect(advanced.getAttribute("aria-expanded")).toBe("false");
+    const body = (button: HTMLElement) => document.getElementById(button.getAttribute("aria-controls") as string) as HTMLElement;
+    expect(body(definition).hidden).toBe(false);
+    expect(body(advanced).hidden).toBe(true);
+    expect(body(advanced).textContent).toBe("inside advanced");
+    // A button takes Enter and Space by itself; the press is what both give.
+    fireEvent.click(advanced);
+    expect(advanced.getAttribute("aria-expanded")).toBe("true");
+    expect(body(advanced).hidden).toBe(false);
+    fireEvent.click(definition);
+    expect(definition.getAttribute("aria-expanded")).toBe("false");
+    expect(body(definition).hidden).toBe(true);
+  });
+
+  it("unfolds when a field inside it shows a problem, so what stops a save is in sight", () => {
+    render(
+      <ui.Group title="Advanced" defaultOpen={false}>
+        <ui.TextField label="Name" value="" onChange={() => {}} />
+      </ui.Group>,
+    );
+    expect(screen.getByRole("button", { name: "Advanced" }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByLabelText("Name").getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+describe("the property row and its ? mark", () => {
+  const HINT = "The total force on the faces, along X.";
+
+  function Row({ onPanelKey }: { onPanelKey?: (key: string) => void }) {
+    return (
+      // biome-ignore lint/a11y/noStaticElementInteractions: stands for the settings panel, which listens for its keys.
+      <div onKeyDown={(event) => onPanelKey?.(event.key)}>
+        <ui.PropertyRow name="X component" htmlFor="x" help="load" hint={HINT} hintId="x-hint">
+          <input id="x" aria-describedby="x-hint" />
+        </ui.PropertyRow>
+      </div>
+    );
+  }
+
+  it("names the field by the row's name and gives the hidden text as its description", () => {
+    render(<Row />);
+    const field = screen.getByLabelText("X component");
+    expect(field.id).toBe("x");
+    // One label only: the ? mark is not a second name of the field.
+    expect(screen.getAllByLabelText("X component")).toHaveLength(1);
+    expect(description(field)).toBe(HINT);
+    // The sentence is not drawn in the pane, and is still found by its words.
+    expect(screen.getByText(HINT).className).toBe("ui-vh");
+  });
+
+  it("opens the field's text and its manual link from the keyboard, and Esc closes it and nothing else", () => {
+    const panelKeys: string[] = [];
+    render(<Row onPanelKey={(key) => panelKeys.push(key)} />);
+    const mark = screen.getByRole("button", { name: "Help on X component" });
+    expect(mark.getAttribute("aria-expanded")).toBe("false");
+    expect(mark.getAttribute("aria-haspopup")).toBe("dialog");
+    // In the Tab order as any button is.
+    expect(mark.tabIndex).toBe(0);
+    mark.focus();
+    fireEvent.click(mark);
+    expect(mark.getAttribute("aria-expanded")).toBe("true");
+    const card = screen.getByRole("dialog", { name: "Help on X component" });
+    // Not modal: the panel under it stays in use.
+    expect(card.getAttribute("aria-modal")).toBeNull();
+    expect(within(card).getByText(HINT)).toBeTruthy();
+    // The text is on the page once, and still the field's description.
+    expect(screen.getAllByText(HINT)).toHaveLength(1);
+    expect(description(screen.getByLabelText("X component"))).toBe(HINT);
+    const link = within(card).getByRole("link", { name: "User guide: X component" }) as HTMLAnchorElement;
+    expect(link.href).toBe(helpUrl("load"));
+    expect(link.target).toBe("_blank");
+    expect(link.dataset.help).toBe("load");
+    // The keys are on the link: Enter follows it, with no pointer.
+    expect(document.activeElement).toBe(link);
+    fireEvent.keyDown(link, { key: "Enter" });
+    fireEvent.keyDown(link, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mark.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(mark);
+    // The panel saw Enter, which is not its own on a link, and never saw Esc: its draft stays.
+    expect(panelKeys).toEqual(["Enter"]);
+  });
+
+  it("closes on a press elsewhere, on a second press of the mark, and when the keys leave it", () => {
+    render(
+      <>
+        <Row />
+        <button type="button">elsewhere</button>
+      </>,
+    );
+    const mark = screen.getByRole("button", { name: "Help on X component" });
+    fireEvent.click(mark);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "elsewhere" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(mark);
+    // A press on the mark itself is the mark's: it closes once, not twice.
+    fireEvent.pointerDown(mark);
+    fireEvent.click(mark);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(mark);
+    const link = screen.getByRole("link");
+    fireEvent.blur(link, { relatedTarget: screen.getByRole("button", { name: "elsewhere" }) });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("draws a text without a topic, a topic without a text, and no mark for neither", () => {
+    render(
+      <>
+        <ui.PropertyRow name="Text only" hint="Only words.">
+          <ui.RowText>1</ui.RowText>
+        </ui.PropertyRow>
+        <ui.PropertyRow name="Topic only" help="mesh">
+          <ui.RowText>2</ui.RowText>
+        </ui.PropertyRow>
+        <ui.PropertyRow name="Neither">
+          <ui.RowText figures>3</ui.RowText>
+        </ui.PropertyRow>
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Help on Text only" }));
+    expect(within(screen.getByRole("dialog")).queryByRole("link")).toBeNull();
+    // With no link to take them, the keys are on the card itself, and Esc still closes it.
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Help on Topic only" }));
+    expect((within(screen.getByRole("dialog")).getByRole("link") as HTMLAnchorElement).href).toBe(helpUrl("mesh"));
+    expect(screen.queryByRole("button", { name: "Help on Neither" })).toBeNull();
+    // A row without a field is a group named by its name, with its value inside.
+    expect(within(screen.getByRole("group", { name: "Neither" })).getByText("3").className).toContain("ui-figures");
+  });
+
+  it("is marked, with its short reason, only when it is given a state", () => {
+    render(
+      <>
+        <ui.PropertyRow name="Fine" reason="never shown without words of its own">
+          <ui.RowText>ok</ui.RowText>
+        </ui.PropertyRow>
+        <ui.PropertyRow name="Mesh quality" state="warn" reason="3.1 % of the elements are outside the warning limits.">
+          <ui.RowText>Warnings</ui.RowText>
+        </ui.PropertyRow>
+      </>,
+    );
+    expect(screen.getByRole("group", { name: "Fine" }).dataset.state).toBeUndefined();
+    const marked = screen.getByRole("group", { name: "Mesh quality" });
+    expect(marked.dataset.state).toBe("warn");
+    expect(within(marked).getByRole("status").textContent).toBe("3.1 % of the elements are outside the warning limits.");
+  });
+});
+
+describe("the pop-over's place", () => {
+  it("is under its control with their right edges in line, over it when there is no room under, and inside the window", async () => {
+    const { popoverPlace } = ui;
+    const window = { width: 1280, height: 720 };
+    const size = { width: 300, height: 100 };
+    expect(popoverPlace({ left: 1000, right: 1020, top: 200, bottom: 220 }, size, window)).toEqual({ left: 720, top: 226 });
+    expect(popoverPlace({ left: 1000, right: 1020, top: 680, bottom: 700 }, size, window)).toEqual({ left: 720, top: 574 });
+    expect(popoverPlace({ left: 40, right: 60, top: 200, bottom: 220 }, size, window).left).toBe(8);
+    expect(popoverPlace({ left: 1270, right: 1290, top: 200, bottom: 220 }, size, window).left).toBe(972);
+    // Too tall for either side: under, where the window scrolls to it.
+    expect(popoverPlace({ left: 500, right: 520, top: 40, bottom: 60 }, { width: 300, height: 700 }, window).top).toBe(66);
+  });
+});
+
+describe("the tick, the table, the card and the pane's foot", () => {
+  it("names a tick by its words and reports a press", () => {
+    const changed = vi.fn();
+    render(
+      <ui.Tick checked={false} onChange={(event) => changed(event.target.checked)}>
+        Keep the raw output
+      </ui.Tick>,
+    );
+    const box = screen.getByRole("checkbox", { name: "Keep the raw output" }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    expect(changed).toHaveBeenCalledWith(true);
+  });
+
+  it("draws values that are only read as a table a screen reader can walk, numbers to the right", () => {
+    render(
+      <ui.ValueTable
+        caption="Reactions at the supports"
+        captionHidden
+        corner="Support"
+        columns={[{ name: "X", unit: "kN" }, { name: "Y", unit: "kN" }, { name: "Note", text: true }]}
+        rows={[
+          { name: "Fixed end", values: ["-30.000", "0.000", "held"] },
+          { name: "Applied", values: ["30.000", "0.000", ""] },
+        ]}
+      />,
+    );
+    const table = screen.getByRole("table", { name: "Reactions at the supports" });
+    expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Support", "XkN", "YkN", "Note"]);
+    expect(within(table).getAllByRole("rowheader").map((th) => th.textContent)).toEqual(["Fixed end", "Applied"]);
+    const cells = within(table).getAllByRole("cell");
+    expect(cells.map((td) => td.textContent)).toEqual(["-30.000", "0.000", "held", "30.000", "0.000", ""]);
+    expect(cells.map((td) => td.className)).toEqual(["ui-table-number", "ui-table-number", "", "ui-table-number", "ui-table-number", ""]);
+  });
+
+  it("makes a card with a title a region of that name, with its foot after what scrolls", () => {
+    render(
+      <ui.FloatingCard
+        title="Pull"
+        tag="Force"
+        foot={
+          <ui.PaneFoot note="Saved">
+            <ui.Button kind="main">Run</ui.Button>
+          </ui.PaneFoot>
+        }
+      >
+        <span>rows</span>
+      </ui.FloatingCard>,
+    );
+    const card = screen.getByRole("region", { name: "Pull" });
+    expect(within(card).getByRole("heading", { name: "Pull", level: 2 })).toBeTruthy();
+    expect(within(card).getByText("Force").className).toBe("ui-card-tag");
+    const foot = within(card).getByRole("contentinfo");
+    expect(within(foot).getByText("Saved")).toBeTruthy();
+    expect(within(foot).getByRole("button", { name: "Run" })).toBeTruthy();
+    expect([...card.children].map((child) => child.className)).toEqual(["ui-card-head", "ui-card-body", "ui-pane-foot"]);
+    cleanup();
+    render(<ui.FloatingCard label="Probes">list</ui.FloatingCard>);
+    expect(screen.getByRole("region", { name: "Probes" })).toBeTruthy();
+  });
+});
+
+describe("the dialog", () => {
+  function Asking({ onAnswer }: { onAnswer: (answer: string) => void }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Run
+        </button>
+        {open && (
+          <ui.Dialog
+            title="Run with 2 warnings"
+            tone="warn"
+            note="These points are unusual and are recorded with the run."
+            onClose={() => {
+              setOpen(false);
+              onAnswer("closed");
+            }}
+            foot={
+              <>
+                <ui.Button onClick={() => onAnswer("cancel")}>Cancel</ui.Button>
+                <ui.Button kind="main" onClick={() => onAnswer("run")}>
+                  Accept and run
+                </ui.Button>
+              </>
+            }
+          >
+            <ui.DialogItem>Mesh 1: 3.1 % of the elements are outside the warning limits.</ui.DialogItem>
+            <ui.Tick data-autofocus="">I have read these warnings</ui.Tick>
+          </ui.Dialog>
+        )}
+      </>
+    );
+  }
+
+  it("is modal, named by its title and described by its note, and takes the keys to the control marked for them", () => {
+    render(<Asking onAnswer={() => {}} />);
+    const run = screen.getByRole("button", { name: "Run" });
+    run.focus();
+    fireEvent.click(run);
+    const dialog = screen.getByRole("dialog", { name: "Run with 2 warnings" });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(description(dialog)).toBe("These points are unusual and are recorded with the run.");
+    expect(dialog.dataset.tone).toBe("warn");
+    expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "I have read these warnings" }));
+  });
+
+  it("keeps Tab inside it, both ways round", () => {
+    render(<Asking onAnswer={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    const dialog = screen.getByRole("dialog");
+    const tick = screen.getByRole("checkbox");
+    const accept = screen.getByRole("button", { name: "Accept and run" });
+    accept.focus();
+    expect(fireEvent.keyDown(accept, { key: "Tab" })).toBe(false);
+    expect(document.activeElement).toBe(tick);
+    expect(fireEvent.keyDown(tick, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(accept);
+    // Between its controls Tab is the browser's own.
+    tick.focus();
+    expect(fireEvent.keyDown(tick, { key: "Tab" })).toBe(true);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("closes on Esc and on a press beside it, gives the keys back, and lets no key through to what is under it", () => {
+    const answers: string[] = [];
+    const under = vi.fn();
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: stands for the workbench, which listens for its keys.
+      <div onKeyDown={under}>
+        <Asking onAnswer={(answer) => answers.push(answer)} />
+      </div>,
+    );
+    const run = screen.getByRole("button", { name: "Run" });
+    run.focus();
+    fireEvent.click(run);
+    fireEvent.keyDown(screen.getByRole("checkbox"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(run);
+    expect(under).not.toHaveBeenCalled();
+    fireEvent.click(run);
+    // A press on the dialog itself is not a press beside it.
+    fireEvent.pointerDown(screen.getByRole("dialog"));
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    fireEvent.pointerDown(screen.getByRole("dialog").parentElement as HTMLElement);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(answers).toEqual(["closed", "closed"]);
+  });
+});
+
+/* ---- The fields, held to their twins ---- */
+
+const BODIES = [
+  { tag: 1, material: "m" },
+  { tag: 2, material: "m" },
+  { tag: 3, material: "m" },
+];
+
+const SELECTIONS: Pick<SimulationSpec, "selections"> = {
+  selections: [
+    { id: "sel-1", name: "Flange", entity: "faces", tags: [3, 7] },
+    { id: "sel-2", name: "Rim", entity: "edges", tags: [5] },
+    { id: "sel-3", name: "Shell", entity: "bodies", tags: [1, 2] },
+  ] as never,
+};
+
+const TUBE = { coordinateSystems: [{ id: "cs-1", name: "Tube axis" }] } as unknown as SimulationSpec;
+const NO_SYSTEMS = {} as SimulationSpec;
+
+/** A step of a script: something done to a field, by the name a user finds it by. */
+type Step =
+  | { type: string; into: string }
+  | { choose: string; in: string }
+  | { press: string; on: string }
+  | { leave: string }
+  | { focus: string }
+  | { click: string }
+  | { tick: string };
+
+function run(step: Step) {
+  if ("type" in step) fireEvent.change(screen.getByLabelText(step.into), { target: { value: step.type } });
+  else if ("choose" in step) fireEvent.change(screen.getByLabelText(step.in), { target: { value: step.choose } });
+  else if ("press" in step) fireEvent.keyDown(screen.getByLabelText(step.on), { key: step.press });
+  else if ("leave" in step) fireEvent.blur(screen.getByLabelText(step.leave));
+  else if ("focus" in step) fireEvent.focus(screen.getByLabelText(step.focus));
+  else if ("click" in step) fireEvent.click(screen.getByRole("button", { name: step.click }));
+  else fireEvent.click(screen.getByRole("checkbox", { name: step.tick }));
+}
+
+type Fields = typeof old | typeof ui;
+
+/** One field, drawn the same way from either folder, and what is done to it. */
+type Case = {
+  name: string;
+  /** The field's label, where its text field is read after the script. */
+  label?: string;
+  draw: (f: Fields, report: (value: unknown) => void, value: never) => ReactNode;
+  initial: unknown;
+  script: readonly Step[];
+};
+
+const CASES: readonly Case[] = [
+  {
+    name: "QuantityField: a bare number, a number with its unit, a refused text, another unit",
+    label: "Size",
+    initial: { value: 5, unit: "mm" },
+    draw: (f, report, value) => <f.QuantityField label="Size" kind="length" positive help="meshSize" hint="A hint." value={value} onChange={report} />,
+    script: [
+      { focus: "Size" },
+      { type: "4", into: "Size" },
+      { type: "0.2 in", into: "Size" },
+      { press: "Enter", on: "Size" },
+      { type: "25 m", into: "Size" },
+      { type: "25 mx", into: "Size" },
+      { type: "-1", into: "Size" },
+      { type: "", into: "Size" },
+      { type: "3", into: "Size" },
+      { choose: "m", in: "Size unit" },
+      { type: "1 ksi", into: "Size" },
+      { leave: "Size" },
+    ],
+  },
+  {
+    name: "QuantityField: empty, with the system's unit offered and another picked",
+    label: "Force",
+    initial: null,
+    draw: (f, report, value) => <f.QuantityField label="Force" kind="force" help="load" value={value} onChange={report} />,
+    script: [{ choose: "kN", in: "Force unit" }, { type: "2.5", into: "Force" }, { type: "1 lbf", into: "Force" }, { leave: "Force" }, { type: "x", into: "Force" }],
+  },
+  {
+    name: "NumberField: bounds, whole numbers and what is not a number",
+    label: "Modes",
+    initial: 10,
+    draw: (f, report, value) => (
+      <f.NumberField label="Modes" help="modal" hint="A hint." whole range={{ above: 0, below: 201 }} value={value} onChange={report} />
+    ),
+    script: [
+      { type: "12", into: "Modes" },
+      { type: "2.5", into: "Modes" },
+      { type: "0", into: "Modes" },
+      { type: "201", into: "Modes" },
+      { type: "1e", into: "Modes" },
+      { type: "", into: "Modes" },
+      { type: "200", into: "Modes" },
+    ],
+  },
+  {
+    name: "NumberField: inclusive bounds with their own words, and an upper bound that is allowed",
+    label: "Growth",
+    initial: null,
+    draw: (f, report, value) => (
+      <>
+        <f.NumberField label="Growth" placeholder="1.6" within={{ min: 1, max: 3 }} value={value} onChange={report} />
+        <f.NumberField label="Ratio" range={{ above: -1, below: 0.5, orEqual: true }} value={0.3} onChange={report} />
+        <f.NumberField label="Factor" range={{ above: 0, below: Number.POSITIVE_INFINITY }} value={1} onChange={report} />
+      </>
+    ),
+    script: [
+      { type: "1", into: "Growth" },
+      { type: "3.5", into: "Growth" },
+      { type: "3", into: "Growth" },
+      { type: "0.5", into: "Ratio" },
+      { type: "0.6", into: "Ratio" },
+      { type: "-1", into: "Ratio" },
+      { type: "0", into: "Factor" },
+      { type: "7", into: "Factor" },
+    ],
+  },
+  {
+    name: "TextField: a name, trimmed, never empty",
+    label: "Name",
+    initial: "Base",
+    draw: (f, report, value) => <f.TextField label="Name" help="support" rename value={value} onChange={report} />,
+    script: [
+      { type: "Clamp", into: "Name" },
+      { type: "", into: "Name" },
+      { type: "   ", into: "Name" },
+      { type: "  Left clamp ", into: "Name" },
+    ],
+  },
+  {
+    name: "FormulaField: every change reported, readable or not",
+    label: "Temperature",
+    initial: "20 + 0.5 * z",
+    draw: (f, report, value) => (
+      <f.FormulaField label="Temperature" help="thermalStress" hint="A formula in x, y and z." example="100 * x" value={value} onChange={report} />
+    ),
+    script: [
+      { type: "20 +", into: "Temperature" },
+      { type: "", into: "Temperature" },
+      { type: "sin(x) * 3", into: "Temperature" },
+      { type: "y ** 2", into: "Temperature" },
+    ],
+  },
+  {
+    name: "UnitField: the units of its kind, and a stored unit the table does not list",
+    initial: "furlong",
+    draw: (f, report, value) => <f.UnitField label="Length in" kind="length" help="units" value={value} onChange={report} />,
+    script: [{ choose: "mm", in: "Length in" }, { choose: "in", in: "Length in" }],
+  },
+  {
+    name: "FacesField: the viewer's selection taken and removed",
+    initial: [7],
+    draw: (f, report, value) => <f.FacesField faces={value} selection={new Set([9, 3])} onChange={report} />,
+    script: [{ click: "Use the 2 selected faces" }, { click: "Remove all faces" }],
+  },
+  {
+    name: "TagsField: edges, one selected, with the setup's saved selections offered",
+    initial: [],
+    draw: (f, report, value) => (
+      <f.TagsField
+        tags={value}
+        selection={new Set([5])}
+        noun={{ label: "Edges", one: "edge", many: "edges" }}
+        scoping={f.scopingOf(SELECTIONS, "edges", {}, (selection) => report({ selection }))}
+        onChange={report}
+      />
+    ),
+    script: [{ click: "Use the selected edge" }, { choose: "sel-2", in: "Edges from" }, { choose: "", in: "Edges from" }],
+  },
+  {
+    name: "BodiesField: ticked and unticked, kept in order",
+    initial: [2],
+    draw: (f, report, value) => <f.BodiesField bodies={BODIES} tags={value} onChange={report} />,
+    script: [{ tick: "Body 3" }, { tick: "Body 1" }, { tick: "Body 2" }],
+  },
+  {
+    name: "AxesField: global, or one of the setup's coordinate systems",
+    initial: null,
+    draw: (f, report, value) => <f.AxesField spec={TUBE} value={value} onChange={report} />,
+    script: [{ choose: "cs-1", in: "Axes" }, { choose: "", in: "Axes" }],
+  },
+];
+
+/** Draws a case's field with a value that follows what it reports, as a panel's draft does. */
+function play(fields: Fields, c: Case) {
+  const reports: unknown[] = [];
+  function Harness() {
+    const [value, setValue] = useState(c.initial);
+    return (
+      <UnitSystemProvider value="metric-mm">
+        {c.draw(
+          fields,
+          (next) => {
+            reports.push(next);
+            // A scoping's answer is not the field's value.
+            if (next === null || typeof next !== "object" || !("selection" in next)) setValue(next);
+          },
+          value as never,
+        )}
+      </UnitSystemProvider>
+    );
+  }
+  render(<Harness />);
+  /** What the page shows of the fields after each step: text, the problem mark, and the lists' choices. */
+  const seen: unknown[] = [];
+  const look = () =>
+    [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")].map((el) => ({
+      value: el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value,
+      invalid: el.getAttribute("aria-invalid") === "true",
+      disabled: el.disabled,
+      options: el instanceof HTMLSelectElement ? [...el.options].map((o) => `${o.value}=${o.textContent}`) : undefined,
+      attributes: ["maxlength", "inputmode", "placeholder", "data-rename", "spellcheck", "autocomplete"].map((a) => el.getAttribute(a)),
+    }));
+  seen.push(look());
+  for (const step of c.script) {
+    run(step);
+    seen.push(look());
+  }
+  const buttons = [...document.querySelectorAll("button")]
+    .filter((b) => !b.classList.contains("ui-help"))
+    .map((b) => `${b.textContent}${b.disabled ? " (off)" : ""}`);
+  cleanup();
+  return { reports, seen, buttons };
+}
+
+describe("a field of src/ui does what its twin of src/setup/fields.tsx does", () => {
+  it("has a twin for every field and helper the panels import", () => {
+    const twins = Object.keys(old).sort();
+    expect(twins).toEqual(
+      ["AxesField", "BodiesField", "FacesField", "FormulaField", "NumberField", "QuantityField", "TagsField", "TextField", "UnitField", "scopingOf"].sort(),
+    );
+    for (const name of twins) expect(typeof (ui as Record<string, unknown>)[name], name).toBe("function");
+  });
+
+  it.each(CASES)("$name", (c) => {
+    const before = play(old, c);
+    const after = play(ui, c);
+    // The same reports in the same order: what reaches the panel's draft is unchanged.
+    expect(after.reports).toEqual(before.reports);
+    expect(before.reports.length).toBeGreaterThan(0);
+    // The same text, problem marks, choices and attributes in every field after every step.
+    expect(after.seen).toEqual(before.seen);
+    expect(after.buttons).toEqual(before.buttons);
+  });
+
+  it("scopes a field by the setup's saved selections as its twin does", () => {
+    for (const entity of ["faces", "edges", "bodies"] as const) {
+      for (const item of [{}, { selection: "sel-1" }, { selection: "sel-2" }, { selection: "gone" }]) {
+        const a = old.scopingOf(SELECTIONS, entity, item, () => {});
+        const b = ui.scopingOf(SELECTIONS, entity, item, () => {});
+        expect({ selections: b.selections, value: b.value }).toEqual({ selections: a.selections, value: a.value });
+      }
+    }
+  });
+});
+
+describe("where a field of src/ui draws what its twin printed under it", () => {
+  it("puts a field's hint behind the ? mark, word for word, with its manual link, and keeps it the field's description", () => {
+    render(
+      <UnitSystemProvider value="metric-mm">
+        <ui.QuantityField label="Size" kind="length" help="meshSize" hint="The size the mesher aims for." value={null} onChange={() => {}} />
+        <ui.NumberField label="Modes" help="modal" hint="How many modes are found." value={10} onChange={() => {}} />
+        <ui.FormulaField label="Temperature" help="thermalStress" hint="A formula in x, y and z." value="20" onChange={() => {}} />
+        <ui.SelectField label="Solver" help="solver" hint="Direct solvers need more memory." value="a" onChange={() => {}} options={[{ value: "a", label: "A" }]} />
+        <ui.TickField label="Suppressed" help="suppressed" hint="Left out of the run." checked={false} onChange={() => {}} />
+      </UnitSystemProvider>,
+    );
+    const hints: [string, string, string][] = [
+      ["Size", "The size the mesher aims for.", "meshSize"],
+      ["Modes", "How many modes are found.", "modal"],
+      ["Temperature", "A formula in x, y and z.", "thermalStress"],
+      ["Solver", "Direct solvers need more memory.", "solver"],
+      ["Suppressed", "Left out of the run.", "suppressed"],
+    ];
+    for (const [label, hint, topic] of hints) {
+      expect(description(screen.getByLabelText(label)), label).toBe(hint);
+      expect(screen.getByText(hint).className, label).toBe("ui-vh");
+      const mark = screen.getByRole("button", { name: `Help on ${label}` });
+      fireEvent.click(mark);
+      const card = screen.getByRole("dialog", { name: `Help on ${label}` });
+      expect(within(card).getByText(hint).tagName).toBe("P");
+      expect((within(card).getByRole("link") as HTMLAnchorElement).href).toBe(helpUrl(topic as never));
+      fireEvent.keyDown(card, { key: "Escape" });
+      expect(document.activeElement).toBe(mark);
+    }
+  });
+
+  it("says a refused value's reason under the value, first in the field's description, and marks the row", () => {
+    render(
+      <UnitSystemProvider value="metric-mm">
+        <ui.QuantityField label="Size" kind="length" positive hint="The size the mesher aims for." value={{ value: 5, unit: "mm" }} onChange={() => {}} />
+        <ui.NumberField label="Modes" whole value={10} onChange={() => {}} />
+        <ui.TextField label="Name" value="Base" onChange={() => {}} />
+        <ui.FormulaField label="Temperature" value="20" onChange={() => {}} />
+      </UnitSystemProvider>,
+    );
+    const row = (label: string) => screen.getByLabelText(label).closest(".ui-row") as HTMLElement;
+    for (const label of ["Size", "Modes", "Name", "Temperature"]) {
+      expect(row(label).dataset.state, label).toBeUndefined();
+      expect(row(label).querySelector(".ui-row-reason"), label).toBeNull();
+    }
+    const refused: [string, string, string][] = [
+      ["Size", "-1", "Enter a value greater than 0. The size the mesher aims for."],
+      ["Modes", "2.5", "Enter a whole number, for example 10."],
+      ["Name", "", "Enter a name."],
+      ["Temperature", "", "Enter the formula, for example 20 + 0.5 * z."],
+    ];
+    for (const [label, text, said] of refused) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: text } });
+      expect(screen.getByLabelText(label).getAttribute("aria-invalid"), label).toBe("true");
+      expect(description(screen.getByLabelText(label)), label).toBe(said);
+      expect(row(label).dataset.state, label).toBe("error");
+    }
+    // A value typed with its unit says what it will be shown as, and is no problem.
+    fireEvent.change(screen.getByLabelText("Size"), { target: { value: "1 in" } });
+    expect(row("Size").dataset.state).toBeUndefined();
+    expect(row("Size").querySelector(".ui-row-reason")?.textContent).toBe("= 25.4 mm");
+  });
+
+  it("puts a physical value's unit inside its field, named after the field", () => {
+    render(
+      <UnitSystemProvider value="metric-mm">
+        <ui.QuantityField label="X component" kind="force" value={{ value: 30, unit: "kN" }} onChange={() => {}} />
+      </UnitSystemProvider>,
+    );
+    const value = screen.getByLabelText("X component");
+    const unit = screen.getByLabelText("X component unit") as HTMLSelectElement;
+    expect(unit.value).toBe("kN");
+    expect(value.parentElement).toBe(unit.parentElement);
+    expect(value.parentElement?.className).toBe("ui-quantity");
+  });
+
+  it("says how many faces a field holds and which, and what to do about none behind the ? mark", () => {
+    const { rerender } = render(<ui.FacesField faces={[]} selection={new Set()} onChange={() => {}} />);
+    const faces = () => screen.getByRole("group", { name: "Faces" });
+    expect(within(faces()).getByText("None yet")).toBeTruthy();
+    expect(screen.getByText("None yet. Click faces in the viewer, then use them here.").className).toBe("ui-vh");
+    rerender(<ui.FacesField faces={[7, 3]} selection={new Set()} onChange={() => {}} />);
+    expect(within(faces()).getByText("2 faces")).toBeTruthy();
+    expect(within(faces()).getByText("3, 7")).toBeTruthy();
+    rerender(<ui.FacesField faces={[7]} selection={new Set()} onChange={() => {}} />);
+    expect(within(faces()).getByText("1 face")).toBeTruthy();
+    // Scoped by a saved selection: no buttons, and the words about it behind the mark.
+    rerender(
+      <ui.FacesField
+        faces={[3, 7]}
+        selection={new Set()}
+        onChange={() => {}}
+        scoping={ui.scopingOf(SELECTIONS, "faces", { selection: "sel-1" }, () => {})}
+      />,
+    );
+    expect(within(faces()).queryByRole("button", { name: /selected/ })).toBeNull();
+    expect(
+      screen.getByText('The faces of saved selection "Flange": change what it holds under Saved selections, or pick in the viewer instead.'),
+    ).toBeTruthy();
+    expect((screen.getByLabelText("Faces from") as HTMLSelectElement).value).toBe("sel-1");
+  });
+
+  it("shows bodies as ticks under their count, off while a saved selection scopes them", () => {
+    const { rerender } = render(<ui.BodiesField bodies={BODIES} tags={[1, 3]} onChange={() => {}} />);
+    const bodies = () => screen.getByRole("group", { name: "Bodies" });
+    expect(within(bodies()).getByText("2 of 3")).toBeTruthy();
+    expect(within(bodies()).getAllByRole("checkbox").map((box) => (box as HTMLInputElement).checked)).toEqual([true, false, true]);
+    rerender(
+      <ui.BodiesField bodies={BODIES} tags={[1, 2]} onChange={() => {}} scoping={ui.scopingOf(SELECTIONS, "bodies", { selection: "sel-3" }, () => {})} />,
+    );
+    expect(within(bodies()).getAllByRole("checkbox").every((box) => (box as HTMLInputElement).disabled)).toBe(true);
+    expect(screen.getByText('The bodies of saved selection "Shell".')).toBeTruthy();
+  });
+
+  it("shows Global as a value that is only read while the setup has no coordinate system", () => {
+    render(<ui.AxesField spec={NO_SYSTEMS} value={null} onChange={() => {}} />);
+    expect(within(screen.getByRole("group", { name: "Axes" })).getByText("Global")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByText("Components are along the global axes. Add a coordinate system to give other directions.").className).toBe("ui-vh");
+  });
+
+  it("reports a list's choice and a tick's press, and marks a list only when it is given a state", () => {
+    const chosen = vi.fn();
+    const ticked = vi.fn();
+    render(
+      <>
+        <ui.SelectField
+          label="Solver"
+          value="pastix"
+          onChange={chosen}
+          state="warn"
+          reason="The iterative solver gives no modes."
+          options={[
+            { value: "pastix", label: "PaStiX" },
+            { value: "old", label: "Old", disabled: true },
+          ]}
+          groups={[{ label: "Iterative", options: [{ value: "cg", label: "Conjugate gradient" }] }]}
+        />
+        <ui.TickField label="Suppressed" checked={false} onChange={ticked} />
+      </>,
+    );
+    const list = screen.getByLabelText("Solver") as HTMLSelectElement;
+    expect([...list.options].map((o) => [o.value, o.disabled])).toEqual([["pastix", false], ["old", true], ["cg", false]]);
+    expect(list.querySelector("optgroup")?.label).toBe("Iterative");
+    fireEvent.change(list, { target: { value: "cg" } });
+    expect(chosen).toHaveBeenCalledWith("cg");
+    // A Warning is no problem that stops a save.
+    expect(list.getAttribute("aria-invalid")).toBeNull();
+    expect(description(list)).toBe("The iterative solver gives no modes.");
+    fireEvent.click(screen.getByLabelText("Suppressed"));
+    expect(ticked).toHaveBeenCalledWith(true);
+  });
+});
+
+/* ---- The panel contract through the new fields ---- */
+
+type Draft = { name: string; modes: number | null; size: Quantity | null; formula: string; solver: string; suppressed: boolean };
+
+const STORED: Draft = { name: "Base", modes: 10, size: { value: 5, unit: "mm" }, formula: "20", solver: "pastix", suppressed: false };
+
+/**
+ * A settings panel of the new fields over a draft, as `useSimulation` holds one (ADR-204): what is
+ * changed is a draft until the panel saves it, and a discard draws the panel again from what is
+ * stored. `saved` is every setup the panel stored.
+ */
+function Panel({ saved }: { saved: Draft[] }) {
+  const [stored, setStored] = useState(STORED);
+  const [draft, setDraft] = useState(STORED);
+  const [discards, setDiscards] = useState(0);
+  const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }));
+  return (
+    <UnitSystemProvider value="metric-mm">
+      <SettingsPanel
+        unsaved={JSON.stringify(draft) !== JSON.stringify(stored)}
+        onSave={() => {
+          saved.push(draft);
+          setStored(draft);
+        }}
+        onDiscard={() => {
+          setDraft(stored);
+          setDiscards((n) => n + 1);
+        }}
+      >
+        <ui.FloatingCard key={discards} title="Item">
+          <ui.Group title="Definition">
+            <ui.TextField label="Name" value={draft.name} onChange={(name) => set({ name })} />
+            <ui.NumberField label="Modes" whole hint="How many modes are found." help="modal" value={draft.modes} onChange={(modes) => set({ modes })} />
+            <ui.QuantityField label="Size" kind="length" positive hint="The size." help="meshSize" value={draft.size} onChange={(size) => set({ size })} />
+            <ui.FormulaField label="Temperature" value={draft.formula} onChange={(formula) => set({ formula })} />
+            <ui.SelectField
+              label="Solver"
+              value={draft.solver}
+              onChange={(solver) => set({ solver })}
+              options={[
+                { value: "pastix", label: "PaStiX" },
+                { value: "spooles", label: "SPOOLES" },
+              ]}
+            />
+            <ui.TickField label="Suppressed" checked={draft.suppressed} onChange={(suppressed) => set({ suppressed })} />
+          </ui.Group>
+        </ui.FloatingCard>
+      </SettingsPanel>
+    </UnitSystemProvider>
+  );
+}
+
+type Kind = { label: string; before: string; after: string; invalid: string | null; stored: (d: Draft) => unknown; expected: unknown };
+
+const KINDS: readonly Kind[] = [
+  { label: "Name", before: "Base", after: "Clamp", invalid: "", stored: (d) => d.name, expected: "Clamp" },
+  { label: "Modes", before: "10", after: "12", invalid: "2.5", stored: (d) => d.modes, expected: 12 },
+  { label: "Size", before: "5", after: "4", invalid: "-1", stored: (d) => d.size, expected: { value: 4, unit: "mm" } },
+  { label: "Temperature", before: "20", after: "20 + x", invalid: null, stored: (d) => d.formula, expected: "20 + x" },
+  { label: "Solver", before: "pastix", after: "spooles", invalid: null, stored: (d) => d.solver, expected: "spooles" },
+];
+
+describe.each(KINDS)("the panel contract through the new $label field (ADR-204)", (k) => {
+  const settings = () => within(screen.getByRole("complementary", { name: "Settings" }));
+  const field = () => settings().getByLabelText(k.label, { exact: true }) as HTMLInputElement | HTMLSelectElement;
+
+  it("puts the stored value back on Esc, and stores nothing", () => {
+    const saved: Draft[] = [];
+    render(<Panel saved={saved} />);
+    fireEvent.change(field(), { target: { value: k.after } });
+    expect(field().value).toBe(k.after);
+    expect(settings().getByText(UNSAVED_TEXT)).toBeTruthy();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(field().value).toBe(k.before);
+    expect(settings().queryByText(UNSAVED_TEXT)).toBeNull();
+    expect(saved).toEqual([]);
+  });
+
+  it("stores the value on Enter, once", () => {
+    const saved: Draft[] = [];
+    render(<Panel saved={saved} />);
+    fireEvent.change(field(), { target: { value: k.after } });
+    expect(saved).toEqual([]);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(saved).toHaveLength(1);
+    expect(k.stored(saved[0] as Draft)).toEqual(k.expected);
+    expect(settings().queryByText(UNSAVED_TEXT)).toBeNull();
+    expect(field().value).toBe(k.after);
+  });
+
+  it.skipIf(k.invalid === null)("never stores an invalid value on Enter, and says which field to put right", () => {
+    const saved: Draft[] = [];
+    render(<Panel saved={saved} />);
+    fireEvent.change(field(), { target: { value: k.invalid ?? "" } });
+    expect(field().getAttribute("aria-invalid")).toBe("true");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(settings().getByRole("alert").textContent).toBe(FIX_FIRST_TEXT);
+    expect(document.activeElement).toBe(field());
+    expect(saved).toEqual([]);
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(field().value).toBe(k.before);
+    expect(saved).toEqual([]);
+  });
+});
+
+describe("the panel contract and the parts round the new fields (ADR-204)", () => {
+  const settings = () => within(screen.getByRole("complementary", { name: "Settings" }));
+
+  it("stores a value typed with its unit converted, and shows it so", () => {
+    const saved: Draft[] = [];
+    render(<Panel saved={saved} />);
+    const size = () => settings().getByLabelText("Size") as HTMLInputElement;
+    fireEvent.change(size(), { target: { value: "0.2 in" } });
+    fireEvent.keyDown(size(), { key: "Enter" });
+    expect(saved.map((d) => d.size)).toEqual([{ value: 5.08, unit: "mm" }]);
+    expect(size().value).toBe("5.08");
+  });
+
+  it("saves on Enter in a physical value's unit list and on a tick, as in any list or field", () => {
+    const saved: Draft[] = [];
+    render(<Panel saved={saved} />);
+    fireEvent.change(settings().getByLabelText("Size unit"), { target: { value: "m" } });
+    fireEvent.keyDown(settings().getByLabelText("Size unit"), { key: "Enter" });
+    fireEvent.click(settings().getByLabelText("Suppressed"));
+    fireEvent.keyDown(settings().getByLabelText("Suppressed"), { key: "Enter" });
+    expect(saved.map((d) => [d.size, d.suppressed])).toEqual([
+      [{ value: 5, unit: "m" }, false],
+      [{ value: 5, unit: "m" }, true],
+    ]);
+  });
+
+  it("leaves Enter to the ? mark and the group's heading, and Esc in an open ? mark to the mark", () => {
+    const saved: Draft[] = [];
+    render(<Panel saved={saved} />);
+    fireEvent.change(settings().getByLabelText("Modes"), { target: { value: "12" } });
+    const mark = settings().getByRole("button", { name: "Help on Modes" });
+    fireEvent.keyDown(mark, { key: "Enter" });
+    fireEvent.keyDown(settings().getByRole("button", { name: "Definition" }), { key: "Enter" });
+    expect(saved).toEqual([]);
+    fireEvent.click(mark);
+    const card = screen.getByRole("dialog", { name: "Help on Modes" });
+    fireEvent.keyDown(within(card).getByRole("link"), { key: "Enter" });
+    fireEvent.keyDown(within(card).getByRole("link"), { key: "Escape" });
+    // The mark closed; the draft is still there, unsaved.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(saved).toEqual([]);
+    expect((settings().getByLabelText("Modes") as HTMLInputElement).value).toBe("12");
+    expect(settings().getByText(UNSAVED_TEXT)).toBeTruthy();
+    // Esc on the mark once it is closed is the panel's again.
+    fireEvent.keyDown(mark, { key: "Escape" });
+    expect((settings().getByLabelText("Modes") as HTMLInputElement).value).toBe("10");
+  });
+
+  it("leaves Enter and Esc in a dialog opened from the panel to the dialog", () => {
+    const saved: Draft[] = [];
+    function WithDialog() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <Panel saved={saved} />
+          {open && (
+            <ui.Dialog title="Run with 1 warning" onClose={() => setOpen(false)}>
+              <input aria-label="Reason" />
+            </ui.Dialog>
+          )}
+        </>
+      );
+    }
+    render(<WithDialog />);
+    fireEvent.change(settings().getByLabelText("Modes"), { target: { value: "12" } });
+    fireEvent.keyDown(screen.getByLabelText("Reason"), { key: "Enter" });
+    expect(saved).toEqual([]);
+    fireEvent.keyDown(screen.getByLabelText("Reason"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((settings().getByLabelText("Modes") as HTMLInputElement).value).toBe("12");
+  });
+});
+
+/* ---- Every control, once ---- */
+
+describe("the gallery", () => {
+  it("draws every control of src/ui, each field with one name of its own", () => {
+    render(
+      <UnitSystemProvider value="metric-mm">
+        <Gallery dialog />
+      </UnitSystemProvider>,
+    );
+    for (const name of ["ui-card", "ui-group", "ui-row", "ui-help", "ui-input", "ui-select", "ui-quantity", "ui-tick", "ui-table", "ui-pane-foot", "ui-dialog"]) {
+      expect(document.querySelector(`.${name}`), name).not.toBeNull();
+    }
+    for (const kind of ["main", "plain", "quiet"]) expect(document.querySelector(`.ui-button-${kind}`), kind).not.toBeNull();
+    expect(screen.getByRole("dialog", { name: "Run with 2 warnings" })).toBeTruthy();
+    // Every field and list is named, by its row's label or its own.
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")) {
+      const named = el.labels !== null && el.labels.length > 0 ? el.labels.length : el.getAttribute("aria-label") !== null ? 1 : 0;
+      expect(named, el.outerHTML).toBe(1);
+    }
+    // Every description a field names is on the page.
+    for (const el of document.querySelectorAll("[aria-describedby]")) expect(description(el), el.outerHTML).not.toContain("(no element");
   });
 });

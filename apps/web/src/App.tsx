@@ -98,6 +98,7 @@ import { HeldFields } from "./session/HeldFields";
 import { HeldContext, heldOf as accountHold, heldProps, holdWrites, useHeld } from "./session/held";
 import { ModeSwitch } from "./layout/ModeSwitch";
 import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
+import { Notifications, useRunTelling } from "./layout/Notifications";
 import { countsOf, type MeshNote, type Message, messagesOf, warnedRows } from "./layout/messages";
 import { UsageMeter } from "./layout/UsageMeter";
 import { useResultCommands } from "./layout/ResultRibbon";
@@ -226,6 +227,8 @@ import {
   tourRunState,
 } from "./workbench/firstRun";
 import { JobStrip, useProjectJobs } from "./workbench/JobStrip";
+import { type EndedRun, forgetNotices } from "./jobs/runNotices";
+import { runQueued } from "./jobs/runWatch";
 import { type NewOn, SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels";
 import { useProjectContents } from "./workbench/useProjectContents";
 import { type PromptAction, SignInPrompt } from "./workbench/SignInPrompt";
@@ -448,6 +451,18 @@ export function App() {
     setProfileOpen(false);
   }, []);
 
+  // The notifications (SPEC 13.8, M22.6b): a run of the signed-in person's that ends is told once,
+  // on whatever page of the app is open, and a told run opens in its project's workbench.
+  const openEnded = useCallback(
+    (run: EndedRun) => {
+      if (currentPage().kind !== "project" || window.location.pathname !== projectPath(run.projectId)) navigate(projectPath(run.projectId));
+      setOpening({ projectId: run.projectId, simulationId: run.simulationId, runId: run.runId, told: run.status });
+    },
+    [navigate],
+  );
+  useRunTelling(signedInId, openEnded, signedOut);
+
+
   // An example's reads go to its read-only routes, which ask for a session only where the server
   // serves no visitors, or once a signed-in user's session has ended: the sign-in form then.
   const exampleSignedOut = useCallback(
@@ -459,6 +474,8 @@ export function App() {
   );
 
   async function leave() {
+    // What this browser keeps of the person's runs for the bell goes with them (M22.6b).
+    if (signedInId !== null) forgetNotices(signedInId);
     await signOut();
     signedOut();
   }
@@ -548,6 +565,15 @@ export function App() {
       }
     />
   );
+  // The bell (SPEC 13.1, M22.6b), for a signed-in person, on every page with a title bar: beside the
+  // user menu on the pages that have no place of its own for it.
+  const bell = user === null ? undefined : <Notifications userId={user.id} onOpen={openEnded} />;
+  const bellAndUserMenu = (
+    <>
+      {bell}
+      {userMenu}
+    </>
+  );
   const openCopy = (copy: ExampleCopyResponse) => {
     navigate(projectPath(copy.project.id));
     setOpening({ projectId: copy.project.id, simulationId: copy.simulationId, runId: copy.runId });
@@ -633,7 +659,7 @@ export function App() {
           signedIn={user !== null}
           onCopied={openCopy}
           onSignIn={() => setSigningIn(true)}
-          userMenu={userMenu}
+          userMenu={bellAndUserMenu}
           statusBar={<StatusBar />}
           overlays={overlays}
           notice={notice}
@@ -664,6 +690,7 @@ export function App() {
             setStartNew(true);
           }}
           userMenu={userMenu}
+          bell={bell}
           notice={notice}
           overlays={overlays}
         />
@@ -691,6 +718,7 @@ export function App() {
             setStartNew(true);
           }}
           userMenu={userMenu}
+          bell={bell}
           notice={notice}
           overlays={overlays}
         />
@@ -711,7 +739,7 @@ export function App() {
           }}
           onHome={() => navigate(WORKBENCH_PATH)}
           onSignedOut={signedOut}
-          userMenu={userMenu}
+          userMenu={bellAndUserMenu}
           notice={notice}
           statusBar={<StatusBar />}
           overlays={overlays}
@@ -727,7 +755,7 @@ export function App() {
         onProjectPage={(id) => navigate(projectPagePath(id))}
         onSignedOut={signedOut}
         statusBar={<StatusBar />}
-        userMenu={userMenu}
+        userMenu={bellAndUserMenu}
         notice={notice}
         startNew={startNew}
         defaultUnitSystem={defaultUnitSystem}
@@ -780,9 +808,10 @@ export type Visiting = {
 /**
  * A run to open on its results once its project's workbench opens: a copy of an example (M19.7c).
  * With `tour`, the copy of the tutorial made from its "start here" mark (M19.14a): it opens on its
- * geometry with the first-run overlay instead.
+ * geometry with the first-run overlay instead. With `told`, a run opened from the notifications
+ * (M22.6b), by how it ended: it opens on its own panel, in a workbench already open too.
  */
-type Opening = { projectId: string; simulationId: string; runId: string; tour?: boolean };
+type Opening = { projectId: string; simulationId: string; runId: string; tour?: boolean; told?: EndedRun["status"] };
 
 /** A mapping report to read (SPEC 3.8 rule 6, M20.10b): which simulation's, and which. */
 type Review = { simulationId: string; reportId: string };
@@ -819,6 +848,7 @@ function Workbench({
   onNewProject,
   onOpenCase,
   userMenu,
+  bell,
   notice,
   overlays,
 }: {
@@ -828,7 +858,7 @@ function Workbench({
   /** Given for an example opened read-only. */
   visitor?: Visiting;
   /** The simulation and run to open on its results, once: a copy of an example just made; with the tour, on its geometry. */
-  openOn?: Pick<Opening, "simulationId" | "runId" | "tour">;
+  openOn?: Pick<Opening, "simulationId" | "runId" | "tour" | "told">;
   /** The mode the user's simulations open in unless one names its own (SPEC 0.6). */
   userMode: InterfaceMode;
   theme: Theme;
@@ -847,6 +877,8 @@ function Workbench({
   onOpenCase?: (id: string) => void;
   /** The title bar's user menu. */
   userMenu: ReactNode;
+  /** The title bar's notifications bell (M22.6b); none for a visitor. */
+  bell?: ReactNode;
   /** The line under the title bar, while the account is set to be deleted (M24.14). */
   notice?: ReactNode;
   overlays: ReactNode;
@@ -1129,7 +1161,20 @@ function Workbench({
   // The named mesh whose panel is open, or whose local size is.
   const openMesh =
     spec === null ? undefined : (namedMeshOf(spec, selected) ?? localSizeMesh(spec, selected) ?? controlMesh(spec, selected));
-  const runs = useRun(setup.kind === "open" ? setup.id : null, signedOut);
+  // A run queued here is watched until it ends, and told then (SPEC 13.8, M22.6b).
+  const runs = useRun(setup.kind === "open" ? setup.id : null, signedOut, (queued) => {
+    if (user === null) return;
+    runQueued(user.id, {
+      runId: queued.id,
+      projectId,
+      projectName: project.state.kind === "open" ? project.state.project.name : "",
+      simulationId: queued.simulationId,
+      simulationName: simulationList.find((s) => s.id === queued.simulationId)?.name ?? "",
+      number: queued.number ?? null,
+      // By this browser's clock, which is the one that later says how old the entry is.
+      queuedAt: new Date().toISOString(),
+    });
+  });
   const solver = spec === null ? DEFAULT_SOLVER : specSolver(spec);
   const estimate = useEstimate(
     setup.kind === "open" ? setup.id : null,
@@ -1158,7 +1203,7 @@ function Workbench({
   // An example opens on its stored run's results (SPEC 13.4), once, as its view "Example" shows
   // them (ADR-181); the person moves about from there. So does a copy of one just made (M19.7c),
   // whose saved views are the example's.
-  const opensOnResults = readOnly || (openOn !== undefined && openOn.tour !== true);
+  const opensOnResults = readOnly || (openOn !== undefined && openOn.tour !== true && openOn.told === undefined);
   const openedOnResults = useRef(false);
   const exampleViews = useViews(opensOnResults && setup.kind === "open" ? setup.id : null, signedOut);
   // Undefined while the views load; null when there is none, or they could not be read.
@@ -2618,6 +2663,18 @@ function Workbench({
     }
   }, [wantedRun, runs.runs, showListed]);
 
+  // A run opened from the notifications (M22.6b), once the project's simulations are listed: its
+  // simulation and its own panel, on its results where it has them, as the job strip opens one.
+  const toldOpened = useRef<unknown>(null);
+  useEffect(() => {
+    if (openOn?.told === undefined || toldOpened.current === openOn) return;
+    if (!simulationList.some((s) => s.id === openOn.simulationId)) return;
+    toldOpened.current = openOn;
+    pickSimulation(openOn.simulationId, "run", openOn.told === "succeeded");
+    setWantedRun(openOn.runId);
+    setSettingsShown(true);
+  });
+
   // The run of the simulation that is solving, if one is; only one is followed at a time.
   const solvingRun = runs.runs.find((r) => r.status === "solving") ?? null;
   const solving = solvingRun !== null;
@@ -3486,6 +3543,7 @@ function Workbench({
         switcher={<WorkspaceSwitcher workspace={workspace} marks={marks} onChange={setWorkspace} />}
         search={<CommandSearchButton onOpen={() => setSearchOpen(true)} />}
         help={<HelpMenu context={commandContext} />}
+        bell={bell}
         userMenu={userMenu}
         theme={theme}
         onTheme={setTheme}

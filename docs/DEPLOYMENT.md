@@ -314,7 +314,9 @@ The run estimate, the element limits and the solver's thread count are checked o
 
 The rows name the benchmark's own id (`bench-` with the date and time it started and four characters), never the site's address or a host's name; the benchmark's projects are put in the trash of the two accounts when it ends. Keys narrow the set when one row is to be measured again, for example `pastix-50k pastix-50k-t2` (`verification/harness/benchmark.py` lists them).
 
-A host of another size than the one in 4.1 is measured with the same set. If its rows disagree with the committed laws, the long benchmark below, at the host with a shell, is the maintainer's question (ADR-321 reading 2).
+**The set is sized to your host** (M23.4c, ADR-352). The benchmark asks the site for the slot tables its hosts checked in (4.2) and chooses its block sizes from the memory of the Standard slot: where the largest solve of a solver's rows would not fit that slot, by the same margin the run estimate uses, that solver's sizes are all made coarser by one ratio, so it still measures as many sizes; the spare meshes follow the Light slot's memory. On a host of the size in 4.1, or a larger one, the sizes are exactly the full set's; with several hosts, the smallest Standard and Light slots among those checking in decide, since a job may go to any of them. The top of the run's summary page says which slot memory the sizes were chosen for, and, when any size differs from the full set's, a table of each row's size in the full set, the size it was run at and why. A row keeps its key (`pastix-130k` is still the largest PaStiX row, at whatever size it ran). You do nothing for this; a site that names no slot table (no host checking in, or a release from before M23.4c) is given the full set.
+
+A host of another size than the one in 4.1 is measured with the same set, sized to it as above. If its rows disagree with the committed laws, the long benchmark below, at the host with a shell, is the maintainer's question (ADR-321 reading 2).
 
 ##### The long benchmark at the host
 

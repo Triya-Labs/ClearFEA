@@ -322,6 +322,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // What the browser keeps of the runs queued in a test (M22.6b) is not the next test's.
+  window.localStorage.removeItem("clearfea.notifications.a");
 });
 
 describe("setup tree", () => {
@@ -2093,6 +2095,47 @@ describe("run", () => {
     expect(settings().getByText("A run of this simulation is solving. Run again once it has finished.")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
+  });
+
+  // Notifications (SPEC 13.8, 10.6; M22.6b): the person is asked about the browser's own
+  // notifications when their first run is queued, never when the page loads, and the run is
+  // watched from then under the project's and the simulation's names.
+  it("asks about browser notifications once Run has queued a run, not when the page opens", async () => {
+    const requestPermission = vi.fn(async () => "granted" as const);
+    vi.stubGlobal("Notification", { permission: "default", requestPermission });
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const button = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    // The page is open and ready to run: the bell is there, and nothing has been asked.
+    expect(header().getByRole("button", { name: "Notifications" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Browser notifications" })).toBeNull();
+    expect(window.localStorage.getItem("clearfea.notifications.a")).toBeNull();
+    fireEvent.click(button);
+    const card = within(await screen.findByRole("dialog", { name: "Browser notifications" }));
+    expect(requestPermission).not.toHaveBeenCalled();
+    fireEvent.click(card.getByRole("button", { name: "Allow browser notifications" }));
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+    const kept = JSON.parse(window.localStorage.getItem("clearfea.notifications.a") ?? "{}") as { asked: boolean; watching: unknown[] };
+    expect(kept.asked).toBe(true);
+    expect(kept.watching).toEqual([
+      {
+        runId: "r1",
+        projectId: "p1",
+        projectName: project().name,
+        simulationId: "s1",
+        simulationName: simulation().name,
+        number: 1,
+        queuedAt: expect.any(String),
+      },
+    ]);
   });
 
   // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, 10.5 row 11): a mesh with more than 0.2 percent
