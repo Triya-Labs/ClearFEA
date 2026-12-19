@@ -6,6 +6,7 @@
 // PublishResponse of capabilities.schema.json.
 
 import { type PublishRequest, type PublishResponse, validatePublishResponse } from "@clearfea/spec";
+import { siteAddress } from "./address";
 import { type ApiResult, apiRequest } from "./request";
 
 export const PUBLISH_PATH = "/api/x/publish";
@@ -22,9 +23,5 @@ export function publishRun(runId: string): Promise<ApiResult<PublishResponse>> {
  * else (no script, no other scheme, no name before the host).
  */
 export function publishAddress(url: string | undefined): string | null {
-  if (url === undefined) return null;
-  const trimmed = url.trim();
-  if (/^https:\/\/[^\s/@]+(\/\S*)?$/.test(trimmed)) return trimmed;
-  if (/^\/(?![/\\])\S*$/.test(trimmed)) return trimmed;
-  return null;
+  return siteAddress(url);
 }

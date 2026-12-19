@@ -149,10 +149,13 @@ export interface ExtraRoutes {
  *             time), shown in the server's words
  *
  * The web app sends it only for a succeeded run, with the session's cookie, and makes nothing
- * public itself. The route is the server's own in full: it knows who asks through the gates this
- * package's entry exports (`requireAccountHolder`), and it checks itself that the run is the
- * asker's and may be published, since an id in a request proves neither. This repository mounts
- * no such route and answers `publish: false`.
+ * public itself. The route is the server's own in full: it knows who asks through the gate this
+ * package's entry exports for every route but the account's own (`requireUser`), which refuses an
+ * account held to reading (waiting, suspended or set to be deleted) as it does on this
+ * repository's routes; the web app's greyed button is no lock. `requireAccountHolder` would let
+ * such an account publish. The route checks itself that the run is the asker's and may be
+ * published, since an id in a request proves neither. This repository mounts no such route and
+ * answers `publish: false`.
  */
 export type { Capabilities } from "@clearfea/spec";
 

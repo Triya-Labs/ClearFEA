@@ -222,7 +222,7 @@ describe("with publish on, the run's panel", () => {
     render(panel(SUCCEEDED, true));
     const section = await screen.findByRole("region", { name: "Publish" });
     expect(within(section).getByRole("button", { name: "Publish" })).toBeTruthy();
-    expect(section.textContent).toContain("sends this run's identifier to this site and nothing else");
+    expect(section.textContent).toContain("Only the run's identifier is sent");
     // After the share link, before the raw output.
     const order = screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
     expect(order.indexOf("Publish")).toBe(order.indexOf("Share") + 1);
@@ -302,6 +302,11 @@ describe("with publish on, the run's panel", () => {
     "/\\elsewhere.example",
     "confirm/abc",
     "https://library.example.com/a b",
+    "https://\\/library.example.com@elsewhere.example/",
+    "https://\\/elsewhere.example/confirm",
+    "https://library.example.com\\@elsewhere.example/",
+    "https://library.example.com:99999/",
+    "https://%",
   ])("does not open or link an address that is neither https nor a path of this site: %s", async (url) => {
     expect(publishAddress(url)).toBeNull();
     serve(true, () => new Response(JSON.stringify({ message: SITE_WORDS, url }), { status: 200 }));

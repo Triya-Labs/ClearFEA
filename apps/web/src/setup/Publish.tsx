@@ -46,8 +46,9 @@ export function Publish({ runId, onSignedOut }: { runId: string; onSignedOut?: (
     <section aria-label="Publish">
       <h3 className="pane-subtitle">Publish</h3>
       <p className="field-hint">
-        Publish sends this run's identifier to this site and nothing else. What is published, and under which terms, is
-        this site's to say: its answer is shown here, and its own page, if it has one, opens in a new tab.
+        Publish asks this site to make this run public. Only the run's identifier is sent, since this site already
+        holds the run. What is published, and under which terms, is this site's to say: its answer is shown here, and
+        its own page, if it has one, opens in a new tab.
       </p>
       <button type="button" onClick={() => void publish()} {...heldProps(held, busy)}>
         {busy ? "Publishing…" : "Publish"}

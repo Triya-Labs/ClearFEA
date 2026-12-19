@@ -41,7 +41,6 @@ import {
   grantSeconds,
   LOAD_CACHE_SECONDS,
   openDefaults as exportedDefaults,
-  requireAccountHolder,
   requireUser,
   type Seam,
   type SessionEnv,
@@ -511,7 +510,7 @@ const FAKE_PUBLISH_REFUSED = "This test server publishes one run a day for an ac
  * `GET /api/x/me` answers the signed-in user's id behind `requireUser`, and `POST /api/x/grant`
  * gives the signed-in user time through `grantSeconds`, with the fake as the seam. Its
  * capabilities say `publish`, so it mounts the route that capability names (M22.5b, ADR-344):
- * `POST /api/x/publish` behind `requireAccountHolder`, noting who asked and for which run.
+ * `POST /api/x/publish` behind `requireUser`, noting who asked and for which run.
  */
 function recording(): { ext: Extensions; calls: Noted[]; names: () => string[]; of: (name: string) => unknown[][] } {
   const calls: Noted[] = [];
@@ -546,7 +545,7 @@ function recording(): { ext: Extensions; calls: Noted[]; names: () => string[]; 
         });
         extra.route("/api/x/grant", own);
         const publish = new Hono<SessionEnv>();
-        publish.post("/", requireAccountHolder, async (c) => {
+        publish.post("/", requireUser, async (c) => {
           const asked = validatePublishRequest(await c.req.json().catch(() => null));
           if (!asked.ok) return c.json({ error: "This test server needs the run's id to publish it." }, 400);
           calls.push({ name: "routes.publish", args: [c.var.userId, asked.value.runId] });
@@ -1369,6 +1368,15 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
       expect((await call(built, "POST", "/api/x/publish", { cookie: bob, json: body })).status, JSON.stringify(body)).toBe(400);
     }
     expect((await call(built, "POST", "/api/x/publish", { json: request })).status).toBe(401);
+    expect(seen.of("routes.publish")).toHaveLength(2);
+    // An account held to reading is refused at the gate in the server's words, as on this
+    // repository's routes: the web app's greyed button is not what stops it.
+    const waiting: Extensions = {
+      ...seen.ext,
+      entitlements: { ...seen.ext.entitlements, standing: async (_env, asked) => (asked === BOB ? { standing: "waiting", message: WAITING_WORDS } : { standing: "active" }) },
+    };
+    const held = await call(buildApp(waiting), "POST", "/api/x/publish", { cookie: bob, json: request });
+    expect([held.status, await held.json()]).toEqual([403, { error: WAITING_WORDS }]);
     expect(seen.of("routes.publish")).toHaveLength(2);
     // This repository mounts no such route and says so in its capabilities.
     expect((await call(app, "POST", "/api/x/publish", { cookie: bob, json: request })).status).toBe(404);
