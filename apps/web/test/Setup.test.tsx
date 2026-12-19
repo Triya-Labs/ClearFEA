@@ -20,6 +20,7 @@ import {
   type RunProgress,
   type RunView,
   runChecks,
+  scaleSetup,
   type SimulationSpec,
   type SimulationView,
   type SolveResult,
@@ -2650,6 +2651,100 @@ describe("run", () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Run with 2 warnings" }));
     expect(dialog.getAllByRole("listitem")[0]?.textContent).toMatch(/^Young's modulus of material "Steel" is 0\.3 GPa, outside /);
     expect(posts(fetchMock)).toHaveLength(2);
+  });
+
+  // A setup whose displacement a scale kept as typed: one Warning with Keep as typed.
+  const pulled: SimulationSpec = (() => {
+    const base = {
+      ...supported,
+      supports: [
+        ...supported.supports,
+        { id: "moved", type: "displacement", name: "Pulled", faces: [7], x: { value: 0.2, unit: "mm" }, y: "free", z: "free" },
+      ],
+    } as unknown as SimulationSpec;
+    const scaled = scaleSetup(base, 2).spec;
+    return { ...scaled, mesh: supported.mesh };
+  })();
+
+  it("closes when Keep as typed ends its last Warning, and does not open by itself for a later one (M25.6, second read)", async () => {
+    const { route } = saves();
+    const fetchMock = serve(
+      routes([simulation(pulled)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "PUT /api/simulations/s1/spec": route,
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    fireEvent.click(settings().getByRole("button", { name: "Run" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Run with 1 warning" }));
+    // Keyboard: the box has the keys first.
+    expect(document.activeElement).toBe(dialog.getByRole("checkbox"));
+    fireEvent.click(dialog.getByRole("button", { name: "Keep as typed" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Run with/ })).toBeNull());
+    expect(posts(fetchMock)).toEqual([]);
+    // Later, without pressing Run, a Warning appears: Young's modulus typed as 0.2 GPa.
+    fireEvent.click(tree().getByRole("button", { name: /^Steel,/ }));
+    fireEvent.change(await settings().findByLabelText("Young's modulus"), { target: { value: "0.2" } });
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    expect(screen.queryByRole("dialog", { name: /^Run with/ }), "no Run was pressed").toBeNull();
+  });
+
+  it("asks again, unticked, for the Warnings left when one is kept as typed in the dialog (M25.6)", async () => {
+    const { route } = saves();
+    const soft: SimulationSpec = { ...pulled, materials: pulled.materials.map((m) => ({ ...m, youngsModulus: { value: 200, unit: "MPa" } })) };
+    const fetchMock = serve(
+      routes([simulation(soft)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "PUT /api/simulations/s1/spec": route,
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("2 to accept at Run"));
+    fireEvent.click(settings().getByRole("button", { name: "Run" }));
+    let dialog = within(await screen.findByRole("dialog", { name: "Run with 2 warnings" }));
+    fireEvent.click(dialog.getByRole("checkbox"));
+    fireEvent.click(dialog.getByRole("button", { name: "Keep as typed" }));
+    dialog = within(await screen.findByRole("dialog", { name: "Run with 1 warning" }));
+    expect((dialog.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    expect(dialog.getByRole("button", { name: "Accept and run" })).toHaveProperty("disabled", true);
+    fireEvent.click(dialog.getByRole("checkbox"));
+    fireEvent.click(dialog.getByRole("button", { name: "Accept and run" }));
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    const body = JSON.parse(posts(fetchMock)[0] ?? "{}");
+    expect(body.acknowledgeMeshWarnings).toBeUndefined();
+    expect(body.acknowledgeWarnings).toHaveLength(1);
+    expect(String(body.acknowledgeWarnings[0])).toMatch(/^sanity:/);
+  });
+
+  it("opens from the command search's Run and sends nothing until accepted (M25.6)", async () => {
+    const fetchMock = serve(
+      routes([simulation(pulled)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    fireEvent.keyDown(window, { key: "k", code: "KeyK", ctrlKey: true });
+    const field = within(screen.getByRole("dialog", { name: "Search commands" })).getByRole("combobox", { name: "Search commands" });
+    fireEvent.change(field, { target: { value: "run" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    const dialog = within(await screen.findByRole("dialog", { name: "Run with 1 warning" }));
+    expect(posts(fetchMock)).toEqual([]);
+    // Esc in the dialog closes only it.
+    fireEvent.keyDown(dialog.getByRole("checkbox"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(posts(fetchMock)).toEqual([]);
   });
 
   it("stops a run whose supports leave the part free to move, and lists a Warning of a value out of range (M21.8)", async () => {

@@ -1531,7 +1531,8 @@ function Workbench({
    */
   function meshWaitWords(): string | null {
     if (setup.kind !== "open" || mesh === null || mesh.status !== "ready" || !meshIsCurrent(setup.spec, mesh)) return null;
-    if (!warningsNeeded || mesh.elementCount === null || mesh.quality?.gate?.verdict !== "warn") return null;
+    // An unknown element count is held as meshWarningsHeld holds it, and its words say so.
+    if (!warningsNeeded || mesh.quality?.gate?.verdict !== "warn") return null;
     return meshGateProblem(mesh.quality, mesh.elementCount, false, bodyLabels);
   }
 
@@ -1576,7 +1577,8 @@ function Workbench({
    */
   function acceptAndRun(stopMultiplier: number) {
     setRunAsk(null);
-    if (warningsNeeded && mesh !== null) setAcknowledgedMesh(mesh.id);
+    // Only a gate the dialog listed is acknowledged.
+    if (meshWaitWords() !== null && mesh !== null) setAcknowledgedMesh(mesh.id);
     const checks = preRunChecks();
     if (warningsOf(checks).length > 0) setAcknowledgedChecks(acknowledgementKey(checks));
     void startRun(stopMultiplier, true);
@@ -2731,7 +2733,7 @@ function Workbench({
     // The ids of the Warnings ticked for, which the API holds the run for (M21.8); `accepted` is
     // the dialog at Run's tick, given in the same press (M25.6), before the state holds it.
     const acknowledged = accepted || checksAcknowledged() ? warningsOf(preRunChecks()).map((c) => c.id) : [];
-    const meshAcknowledged = accepted ? warningsNeeded && mesh !== null : warningsAcknowledged;
+    const meshAcknowledged = accepted ? meshWaitWords() !== null : warningsAcknowledged;
     if (!(await commitSetup())) return;
     const made = await runs.start(undefined, stopMultiplier, meshAcknowledged, acknowledged);
     openItem(made ? "run" : "control", spec, false);
@@ -3617,6 +3619,12 @@ function Workbench({
     choice.start?.();
   }
 
+  // The dialog at Run is open only while what Run was pressed for still asks (M25.6): an ask whose
+  // Warnings all went (kept as typed, a setup or a simulation changed) is dropped, never left to
+  // open the dialog by itself when a later Warning comes.
+  const asking = runAsk !== null && setup.kind === "open" && runAsks();
+  if (runAsk !== null && !asking) setRunAsk(null);
+
   return (
     <ModeContext.Provider value={mode}>
     <SimulationModeContext.Provider value={simulationMode}>
@@ -3879,7 +3887,7 @@ function Workbench({
           onClose={() => setMeshExportOpen(false)}
         />
       )}
-      {runAsk !== null && setup.kind === "open" && runAsks() && (
+      {asking && runAsk !== null && setup.kind === "open" && (
         <RunDialog
           key={acceptKey()}
           warnings={[
