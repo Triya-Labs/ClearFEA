@@ -228,6 +228,8 @@ test("E-18: load cases and combinations, solved in one run and chosen in the res
   await test.step("an XY plot of a probe and of the reactions against the result sets, saved as CSV (M21.5)", async () => {
     // XY plot is an Advanced command (SPEC 13.3, L2); E-18 runs in Advanced, the default.
     const probes = page.getByRole("region", { name: "Probes", exact: true });
+    // Probe is a tool, off when a run is opened (M25.1).
+    await page.getByRole("toolbar", { name: "Ribbon", exact: true }).getByRole("button", { name: "Probe", exact: true }).click();
     await clickFace(page, top);
     const rows = probes.getByRole("listitem");
     await expect(rows).toHaveCount(1);

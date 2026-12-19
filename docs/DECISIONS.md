@@ -6951,6 +6951,25 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **What it changes.** `docs/DECISIONS.md` (this record), `docs/SPEC.md` (the places listed), `docs/PLAN.md` (M25, its place in the order, and the lines of M22.7, M22.10, M23.2b, M24.5, M24.6 and M24.11 that wait for it), `docs/SPEC-STATUS.md` (the rows whose task column gains an M25 task), `docs/PROGRESS.md`, `docs/images/interface-polish/` (four pictures).
 
+### ADR-349: The Probe tool is kept with the result panels, a viewer without a ribbon has a toggle for it of its own, and a task of M25 runs the browser tests it touches
+
+**Date:** 2026-12-19. **Status:** accepted (M25.1). **Decides what ADR-348 item 3 leaves open;** it changes nothing of it.
+
+**Context.** ADR-348 item 3 makes Probe a button of the Results tab with a pressed state, off until chosen. Two things it does not say. The ribbon and the viewer are drawn by different components, and the viewer alone knew of probes. And a shared run's page draws the viewer with no ribbon: there, a click on the model probed, and with a tool that only the ribbon turns on nobody could probe again.
+
+**Decision.**
+
+1. *Where the tool's state is.* Whether the tool is on is the member `"probe"` of the result panels the workbench already keeps for the ribbon and the viewer (`ResultPanel`, `apps/web/src/layout/Viewer.tsx`). The ribbon's Probe button reads it for its pressed state and toggles it as it toggles a panel; the viewer places a probe only while it is there. It opens no panel. No new property passes through `App.tsx`.
+2. *The viewer's own toggle, where there is no ribbon.* A viewer that is given no result panels (a shared run's page) keeps the state itself, off when the page opens, and its tool strip has a Probe toggle beside Min and max, so that a reader of a shared run can still probe, by choosing to. In the workbench the strip does not repeat the ribbon's button: with one tool more the strip is taller than the viewer at 1280 by 720, and M25.7b redraws it.
+3. *When it turns off.* A second press of its control, Esc outside a field or dialog (after a box being drawn and an open menu, which Esc takes first), and whenever another run is shown, so that a run always opens with it off. Esc in full screen also leaves full screen, as before. The probes placed are untouched by all three; they still belong to the run they were placed on (ADR-052).
+4. *What shows it.* The pointer over the model is a cross hair while the tool is on. The Probes box is drawn only while the tool is on or a probe is placed; its hint only while the tool is on and nothing is probed yet. While a path's or a classification line's Pick is on, a click places that point, as before, whatever the tool's state.
+
+5. *Which browser tests a task of M25 runs.* Decided by the maintainer on 2026-12-19, while this task's whole `make e2e` ran for a change two tests drive: a task of M25 runs, before its pull request opens, the browser tests that drive what it changes, by name, and names them in the pull request; the whole of `make e2e` only where its change reaches what most of the tests drive (the ribbon, the frame, the Run panel), and in the closing task, M25.10b. The phase-end run at the milestone's close holds every test, as before. This replaces the sentence "Every task ends with `make e2e`" of ADR-348's consequences; `docs/PLAN.md` M25 says the same.
+
+**Not chosen.** *The state in the viewer alone, worked through the viewer's tools as Min and max is*: the ribbon's button would have no pressed state, which item 3 asks for. *A new property through the workbench*: `App.tsx` is shared by every task of M25, and the panels already travel the same way. *No toggle in the viewer*: a shared run's page would lose probing. *The toggle in the workbench's strip too*: measured, its last tool is cut off at 1280 by 720.
+
+**What it changes.** `apps/web/src/layout/Viewer.tsx`, `apps/web/src/commands/results.tsx`, the Probe entry of `apps/web/test/records/ribbon.txt`, `apps/web/test/Viewer.test.tsx`, E-01 and E-18 (each presses Probe before it probes; no assertion removed), `docs/USER_GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/SPEC-STATUS.md`, `docs/PLAN.md` (M25's rule on the browser tests). No schema, no migration, nothing of the solver input, the results or a run's record.
+
 ### ADR-350: The shared controls are built beside the old fields, each twin held to its original by one script played through both; a field's text stays its description while it is behind the ? mark
 
 2026-12-19 · M25.2. Web app only: `apps/web/src/ui/`, `apps/web/src/layout/theme.ts`, a comment in the landing page, one line of the browser tests' configuration, `apps/web/test/ui.test.tsx`. No panel, route, schema, migration, policy, ledger, seam, worker or solver input is changed. ADR-348 items 1, 2 and 9 decided what is built; these are the technical choices it left to the task, each the simpler of the answers there were.

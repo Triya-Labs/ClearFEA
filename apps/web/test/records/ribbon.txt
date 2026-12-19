@@ -1699,6 +1699,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
@@ -1783,6 +1784,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed true
@@ -1865,6 +1867,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
@@ -1947,6 +1950,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
@@ -2029,6 +2033,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
@@ -2111,6 +2116,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
@@ -2193,6 +2199,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
@@ -2262,6 +2269,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
@@ -2334,6 +2342,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
@@ -2415,6 +2424,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false
@@ -2498,6 +2508,7 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       parts "Probe"
+        command "Probe" | tooltip "Click the model to read the value at the nearest node; press again or Escape to stop" | icon lucide-locate | pressed false
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are and the mean, over what is drawn or over one face or body with its integral" | icon lucide-chart-no-axes-column | pressed false

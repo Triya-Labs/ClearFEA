@@ -8,7 +8,8 @@
 // deformed shape, with a legend; faces are then not picked. While a local mesh size on edges is
 // open (M2.8), it draws the geometry's edges and a click adds or removes an edge instead. On
 // results (M3.3) it marks the smallest and largest value of the quantity shown, and a click
-// adds a probe at the nearest surface node, listed with its value and position. A cut plane
+// adds a probe at the nearest surface node, listed with its value and position, while the Probe
+// tool is on (M25.1, ADR-348 item 3: off until chosen, turned off by a second press or Escape). A cut plane
 // (M3.4, ADR-053) across x, y or z hides the model on one side and colours the section the
 // plane makes through the run's volume mesh, from the run's values at every node. Bodies can
 // be hidden in every mode (M3.6, ADR-055), and the camera, hidden bodies and the result display
@@ -86,6 +87,7 @@ import {
   FileSpreadsheet,
   Info,
   Layers3,
+  Locate,
   Maximize,
   Shrink,
   Paintbrush,
@@ -796,12 +798,15 @@ export function markersOf(contour: Contour, probes: readonly number[], extremes:
 function Probes({
   contour,
   probes,
+  on,
   positions,
   lengthUnit,
   onClear,
 }: {
   contour: Contour;
   probes: readonly number[];
+  /** Whether the Probe tool is on: only then does a click place a probe, and the hint say so. */
+  on: boolean;
   /** Undeformed vertex positions, in metres. */
   positions: Float32Array;
   lengthUnit: string;
@@ -809,6 +814,8 @@ function Probes({
 }) {
   const where = (vertex: number) =>
     [0, 1, 2].map((axis) => shortNumber(fromSi(positions[vertex * 3 + axis] ?? 0, lengthUnit, "length"))).join(", ");
+  // With the tool off and nothing probed there is nothing to say (M25.1).
+  if (probes.length === 0 && !on) return null;
   return (
     <section className="viewer-probes" aria-label="Probes">
       {probes.length === 0 ? (
@@ -953,8 +960,10 @@ export type ViewerBodies = {
 
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
  * statistics of the quantity drawn, the iso-surface and threshold (M17.3), the path plot and the
- * XY plot (M21.5), Linearize (M21.1) and the safety factor tool (M21.11). */
-export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path" | "xy" | "linearise" | "safety";
+ * XY plot (M21.5), Linearize (M21.1) and the safety factor tool (M21.11). "probe" is the Probe
+ * tool (M25.1, ADR-348 item 3), which opens nothing: while it is in the set a click on the model
+ * places a probe, and the ribbon's button is pressed. */
+export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path" | "xy" | "linearise" | "safety" | "probe";
 
 /**
  * The setup's classification lines (SPEC 11.4; M21.1, ADR-286), read on the run shown by the
@@ -2455,8 +2464,23 @@ export function Viewer({
   };
   // The pick handler must see the latest selection without recreating the scene; the filter in
   // force is set below, once the model is known.
-  const latest = useRef({ selections, previewing, inForce: null as SelectionFilter | null, bodies: [] as readonly number[] });
-  latest.current = { ...latest.current, selections, previewing };
+  const latest = useRef({ selections, previewing, inForce: null as SelectionFilter | null, bodies: [] as readonly number[], probing: false });
+  // The Probe tool (M25.1, ADR-348 item 3): off until chosen. Whoever keeps the result panels
+  // keeps it with them, so the ribbon's button shows it pressed; a viewer without them (a shared
+  // run's page) keeps it itself.
+  const [ownProbing, setOwnProbing] = useState(false);
+  const probing = onResultPanelsChange === undefined ? ownProbing : resultPanels.has("probe");
+  const setProbing = (on: boolean) => {
+    if (onResultPanelsChange === undefined) return setOwnProbing(on);
+    if (on === resultPanels.has("probe")) return;
+    const next = new Set(resultPanels);
+    if (on) next.add("probe");
+    else next.delete("probe");
+    onResultPanelsChange(next);
+  };
+  const probeTool = useRef({ probing, setProbing });
+  probeTool.current = { probing, setProbing };
+  latest.current = { ...latest.current, selections, previewing, probing };
 
   useEffect(() => {
     const host = canvasHost.current;
@@ -2483,8 +2507,11 @@ export function Viewer({
           if (now.previewing || now.inForce === null) return;
           setMenu(opened);
         },
-        // A second click on a probed node removes its probe.
-        onProbe: (vertex) => setProbes((was) => (was.includes(vertex) ? was.filter((v) => v !== vertex) : [...was, vertex])),
+        // Only while the Probe tool is on (M25.1). A second click on a probed node removes its probe.
+        onProbe: (vertex) => {
+          if (!latest.current.probing) return;
+          setProbes((was) => (was.includes(vertex) ? was.filter((v) => v !== vertex) : [...was, vertex]));
+        },
         onPoint: (point) => pointPicked.current(point),
       });
     } catch {
@@ -2528,6 +2555,11 @@ export function Viewer({
     setProbes([]);
     setXyCurves([]);
   }
+  // A run opens with the Probe tool off (M25.1), whatever it was on the run shown before.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when another run is shown, not when the tool changes
+  useEffect(() => {
+    probeTool.current.setProbing(false);
+  }, [runId]);
   // The analysis mesh as of the key; read through a ref so its object identity does not reload.
   const analysisNow = useRef(analysis);
   analysisNow.current = analysis;
@@ -3699,6 +3731,8 @@ export function Viewer({
       }
       // No key below fires while the user types in a field or a dialog is open (M19.12a).
       if (inField(event.target)) return;
+      // Escape turns the Probe tool off (M25.1); the probes placed stay.
+      if (shellKeyOf(event)?.id === "shell.escape" && probeTool.current.probing) probeTool.current.setProbing(false);
       if (shellKeyOf(event)?.id === "shell.escape" && now.inForce !== null && now.selections[now.inForce].tags.size > 0) clear();
       // The viewer's own keys (SPEC 3.5, 13.10): fit, the views, hide, isolate and show, and the
       // render mode, in place of the browser's own use of the function keys.
@@ -3926,7 +3960,7 @@ export function Viewer({
 
   return (
     <main className="pane pane-viewer" aria-label="3D viewer">
-      <div className="viewer-canvas" ref={canvasHost} hidden={!shown} />
+      <div className="viewer-canvas" ref={canvasHost} hidden={!shown} style={probing && legend ? { cursor: "crosshair" } : undefined} />
       {message !== null && (
         <p
           className={`viewer-message ${load.kind === "failed" || typeof contour === "string" ? "form-problem" : "pane-empty"}`}
@@ -4038,6 +4072,14 @@ export function Viewer({
               <Scissors size={18} aria-hidden="true" />
               <span className="tool-label">Cut plane</span>
             </label>
+            {/* Where the ribbon holds the Probe tool the strip does not repeat it (ADR-349). */}
+            {legend && onResultPanelsChange === undefined && (
+              <label className="tool tool-toggle" title="Click the model to read the value at the nearest node; press again or Escape to stop">
+                <input type="checkbox" className="tool-check" checked={probing} onChange={(event) => setProbing(event.target.checked)} />
+                <Locate size={18} aria-hidden="true" />
+                <span className="tool-label">Probe</span>
+              </label>
+            )}
             {legend && (
               <label className="tool tool-toggle" title="Mark the smallest and largest value">
                 <input
@@ -4342,6 +4384,7 @@ export function Viewer({
               <Probes
                 contour={legend}
                 probes={probes}
+                on={probing}
                 positions={model.mesh.positions}
                 lengthUnit={units?.length ?? lengthUnit}
                 onClear={() => setProbes([])}

@@ -320,7 +320,14 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const min = page.locator(".viewer-marker-min");
     await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/);
     await expect(min).toHaveText(/^Min [\d.e+-]+ MPa$/);
+    // Probe is a tool, off when a run is opened (M25.1, ADR-348 item 3): nothing asks for a
+    // click until it is pressed.
     const probes = page.getByRole("region", { name: "Probes", exact: true });
+    const probe = page.getByRole("toolbar", { name: "Ribbon", exact: true }).getByRole("button", { name: "Probe", exact: true });
+    await expect(probe).toHaveAttribute("aria-pressed", "false");
+    await expect(probes).toHaveCount(0);
+    await probe.click();
+    await expect(probe).toHaveAttribute("aria-pressed", "true");
     await expect(probes).toHaveText("Click the model to probe the value at the nearest node.");
     await clickFace(page, top);
     // A node of the top face: its undeformed z is 10 mm.
@@ -331,6 +338,11 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     expect(value).toBeGreaterThanOrEqual(number(await min.textContent()));
     expect(value).toBeLessThanOrEqual(number(await max.textContent()));
     await page.screenshot({ path: `${OUT}/e01-probe.png` });
+    // Escape turns the tool off; the probe placed stays listed and marked.
+    await page.keyboard.press("Escape");
+    await expect(probe).toHaveAttribute("aria-pressed", "false");
+    await expect(row).toHaveCount(1);
+    await expect(page.locator(".viewer-marker-probe")).toHaveCount(1);
   });
 
   await test.step("cut the model across x and then y (M3.4)", async () => {
@@ -522,6 +534,9 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const probes = page.getByRole("region", { name: "Probes", exact: true });
     const clear = probes.getByRole("button", { name: "Clear probes" });
     if ((await clear.count()) > 0) await clear.click();
+    const probe = ribbon.getByRole("button", { name: "Probe", exact: true });
+    if ((await probe.getAttribute("aria-pressed")) !== "true") await probe.click();
+    await expect(probe).toHaveAttribute("aria-pressed", "true");
     await clickFace(page, top);
     await clickFace(page, top, true);
     const rows = probes.getByRole("listitem");
