@@ -179,7 +179,10 @@ export function Feedback({ projectId, runId, onClose }: { projectId: string | nu
                   </p>
                 </section>
                 {read.target.kind === "route" && (
-                  <p className="field-hint">Send gives this site your note and the lines above. Its answer is shown here.</p>
+                  <p className="field-hint">
+                    Send gives this site your note and the lines above. If you are signed in, this site can tell which
+                    account the note came from. Its answer is shown here.
+                  </p>
                 )}
                 {read.target.kind === "open" && (
                   <p className="field-hint">

@@ -48,6 +48,9 @@ const GITHUB_ISSUES = /^(\/[^/]+\/[^/]+\/issues)\/?$/;
 export function feedbackTarget(feedback: string): FeedbackTarget {
   const trimmed = feedback.trim();
   if (ROUTE.test(trimmed)) return { kind: "route", path: trimmed };
+  // A path of the API that is no such route (a slash at its end, a query, another prefix) is a
+  // mistake in the site's answer, not a page with a form: the note is not put into a GET of it.
+  if (/^\/api(\/|$)/i.test(trimmed)) return { kind: "none" };
   const address = siteAddress(trimmed);
   if (address === null) return { kind: "none" };
   if (address.startsWith("/")) return { kind: "open", address, host: null };
@@ -97,13 +100,14 @@ export function noteText(note: string, details: Omit<FeedbackNote, "note">): str
 
 /**
  * The address to open for a note: the target's, with the text as its `body`. Null where it would
- * be longer than a form's site reads (ADDRESS_LIMIT).
+ * be longer than a form's site reads (ADDRESS_LIMIT). A path of this site is opened as a whole
+ * address of this origin: written again as a path, one whose dot segments leave two slashes at its
+ * start (`/a/..//host/`) would be read as an address of another site.
  */
 export function addressWithNote(target: Extract<FeedbackTarget, { kind: "open" }>, note: string, details: Omit<FeedbackNote, "note">): string | null {
-  const own = target.host === null;
   const read = new URL(target.address, window.location.origin);
   read.searchParams.set("body", noteText(note, details));
-  const address = own ? `${read.pathname}${read.search}${read.hash}` : read.toString();
+  const address = read.toString();
   return address.length > ADDRESS_LIMIT ? null : address;
 }
 

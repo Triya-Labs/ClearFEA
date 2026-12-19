@@ -12,6 +12,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { ADDRESS_LIMIT, NOTE_LIMIT, addressWithNote, detailRows, feedbackDetails, feedbackTarget, noteText } from "../src/api/feedback";
+import { siteRequest } from "../src/api/request";
 import { WRITING_COMMANDS } from "../src/commands/held";
 import { command } from "../src/commands/registry";
 import { Feedback } from "../src/layout/Feedback";
@@ -109,11 +110,15 @@ describe("where the note goes", () => {
   it("opens any other https:// address or path of this site as written", () => {
     expect(feedbackTarget("https://example.org/contact")).toEqual({ kind: "open", address: "https://example.org/contact", host: "example.org" });
     expect(feedbackTarget("/feedback")).toEqual({ kind: "open", address: "/feedback", host: null });
-    // A path under /api that is not the site's own prefix, or one with a query, is no route to send to.
-    expect(feedbackTarget("/api/projects")).toEqual({ kind: "open", address: "/api/projects", host: null });
-    expect(feedbackTarget("/api/x/feedback?to=elsewhere").kind).toBe("open");
-    expect(feedbackTarget("/api/x/../projects").kind).toBe("open");
   });
+
+  // A path of the API that is not a route under the site's own prefix is no page with a form either.
+  it.each(["/api/projects", "/api/x/feedback?to=elsewhere", "/api/x/../projects", "/api/x/feedback/", "/api/x/", "/API/x/feedback", "/api"])(
+    "neither sends to nor opens the API path %j",
+    (address) => {
+      expect(feedbackTarget(address)).toEqual({ kind: "none" });
+    },
+  );
 
   it.each(["", "mailto:someone@example.org", "http://example.org/contact", "javascript:alert(1)", "//example.org/x", "https://name@example.org/x", "/\\example.org"])(
     "neither sends to nor opens %j",
@@ -229,6 +234,14 @@ describe("a site whose capabilities name a route of its own", () => {
     expect(sent.filter((request) => request.method === "POST").map((request) => request.path)).toEqual([ROUTE]);
   });
 
+  it("goes round the hold and the read-only page for a route of the site's own only", async () => {
+    const sent = serve(ROUTE);
+    holdWrites("Your account is on the waiting list.");
+    const refused = await siteRequest("DELETE", "/api/projects/prj_1", null, {});
+    expect(refused).toEqual({ kind: "error", problem: "/api/projects/prj_1 is not a route of this site's own." });
+    expect(sent).toEqual([]);
+  });
+
   it("is no command that writes: it stays pressable for an account held to reading", () => {
     expect(WRITING_COMMANDS.has("tools.feedback")).toBe(false);
   });
@@ -279,7 +292,14 @@ describe("any other address", () => {
     expect(far.searchParams.get("topic")).toBe("clearfea");
     expect(far.searchParams.get("body")).toBe(noteText(NOTE, details));
     const near = addressWithNote(own, NOTE, details) ?? "";
-    expect(near.startsWith("/feedback?body=")).toBe(true);
+    expect(near.startsWith(`${window.location.origin}/feedback?body=`)).toBe(true);
+    // A path whose dot segments leave two slashes at its start is still a page of this site.
+    for (const path of ["/a/..//example.org/x", "/a/..\\\\example.org/x", "/./\\example.org", "/%2e%2e//example.org", "/.//"]) {
+      const target = feedbackTarget(path);
+      if (target.kind !== "open") throw new Error(`${path} is opened`);
+      expect(target.host).toBeNull();
+      expect(new URL(addressWithNote(target, NOTE, details) ?? "").origin).toBe(window.location.origin);
+    }
     serve("/feedback");
     const { box } = await dialog();
     expect(box.getByText(/Open the form opens one on a page of this site in a new tab/)).toBeTruthy();
