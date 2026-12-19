@@ -123,7 +123,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await material.getByLabel("Name", { exact: true }).fill("Steel");
     await material.getByLabel("Young's modulus", { exact: true }).fill("200");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.3");
     await expect(material.getByRole("checkbox", { name: "Base" })).toBeChecked();
     await expect(material.getByRole("checkbox", { name: "Lug" })).toBeChecked();
     await saved(page);
@@ -133,7 +133,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await material.getByLabel("Name", { exact: true }).fill("Aluminium");
     await material.getByLabel("Young's modulus", { exact: true }).fill("70");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.33");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.33");
     await saved(page);
 
     // The Lug is made of the second material, picked in the Bodies group.
@@ -275,7 +275,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   await test.step("heat crosses the bond in a thermal stress analysis (M5.6)", async () => {
     await treeRow(page, "Analysis settings").click();
     const analysis = settings.getByRole("region", { name: "Analysis settings", exact: true });
-    await analysis.getByRole("radio", { name: "Thermal stress" }).check();
+    await analysis.getByLabel("Analysis type", { exact: true }).selectOption({ label: "Thermal stress" });
     await analysis.getByLabel("Stress-free temperature", { exact: true }).fill("20");
     await saved(page);
 
@@ -365,11 +365,11 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await expect(treeRow(page, "E-03 second look")).toBeVisible();
     await expect(treeRow(page, "Run 1")).toHaveCount(0);
     await treeRow(page, "Analysis settings").click();
-    await expect(settings.getByRole("region", { name: "Analysis settings", exact: true }).getByRole("radio", { name: "Linear static" })).toBeChecked();
+    await expect(settings.getByRole("region", { name: "Analysis settings", exact: true }).getByLabel("Analysis type", { exact: true })).toHaveValue("linear_static");
 
     await tree.getByRole("button", { name: "Static structural", exact: true }).click();
     await expect(treeRow(page, "Run 2")).toBeVisible();
     await treeRow(page, "Analysis settings").click();
-    await expect(settings.getByRole("region", { name: "Analysis settings", exact: true }).getByRole("radio", { name: "Thermal stress" })).toBeChecked();
+    await expect(settings.getByRole("region", { name: "Analysis settings", exact: true }).getByLabel("Analysis type", { exact: true })).toHaveValue("thermal_stress");
   });
 });

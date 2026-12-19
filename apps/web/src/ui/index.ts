@@ -17,10 +17,13 @@
 // - A property is one row: `PropertyRow`, or one of the fields, which draw their own row. The
 //   fields of ../setup/fields.tsx each have a twin here with the same name and properties, so a
 //   panel moves by importing from "../ui" instead; the sentence it gave as `hint` is then behind
-//   the row's ? mark, word for word, with the manual link of its `help` topic.
+//   the row's ? mark, word for word, with the manual link of its `help` topic. A text that belongs
+//   to a group or to the whole panel is the `hint` of the `Group` or of the `FloatingCard`.
 // - A value that is only read is `<PropertyRow name="Type"><RowText>Force</RowText></PropertyRow>`,
 //   and several of them with numbers are a `ValueTable`.
-// - A row is marked only when its value fails a check: `state` and a short `reason`.
+// - A row is marked only when its value fails a check: `state` and a short `reason`. What a
+//   panel has to say that is no row's (a Warning of the mesh, a job at work) is a `Notice`: one
+//   line, with the way to the detail as its `action`.
 // - A panel has one `main` button, in its `PaneFoot`; other actions are `plain`, and a small
 //   action inside a row is `quiet`.
 // - A question before the work goes on is a `Dialog`; a note beside a control is a `Popover`.
@@ -33,6 +36,8 @@ export {
   FloatingCard,
   Group,
   HelpMark,
+  Notice,
+  type NoticeKind,
   PaneFoot,
   PropertyRow,
   type RowState,
@@ -51,6 +56,7 @@ export {
   QuantityField,
   type Scoping,
   SelectField,
+  SliderField,
   type SelectOption,
   scopingOf,
   TagsField,

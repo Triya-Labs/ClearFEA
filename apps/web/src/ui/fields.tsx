@@ -26,7 +26,7 @@ import {
   type SimulationSpec,
   unitsTable,
 } from "@clearfea/spec";
-import { useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import type { HelpTopic } from "../setup/help";
 import { readQuantity } from "../units/parse";
 import { type QuantityKind, useSystemUnit } from "../units/system";
@@ -79,7 +79,7 @@ export function QuantityField({
   kind: QuantityKind;
   value: Quantity | null;
   onChange: (value: Quantity | null) => void;
-  hint?: string;
+  hint?: ReactNode;
   /** Only values greater than zero are reported. */
   positive?: boolean;
   /** The user guide's topic of the field's help link. */
@@ -227,7 +227,7 @@ export function NumberField({
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
-  hint?: string;
+  hint?: ReactNode;
   /** Exclusive bounds; a value outside them is shown as a problem and not reported. */
   range?: Bounds;
   /** Whole numbers only (M6.1: the number of modes). */
@@ -339,7 +339,7 @@ export function FormulaField({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  hint?: string;
+  hint?: ReactNode;
   /** A formula of the kind asked for, which the reason gives while the field is empty. */
   example?: string;
 }) {
@@ -402,7 +402,7 @@ export function SelectField({
   onChange: (value: string) => void;
   options: readonly SelectOption[];
   groups?: readonly { label: string; options: readonly SelectOption[] }[];
-  hint?: string;
+  hint?: ReactNode;
   disabled?: boolean;
   /** Marks the row when the choice fails a check, with its short reason. */
   state?: "error" | "warn";
@@ -480,7 +480,7 @@ export function TickField({
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  hint?: string;
+  hint?: ReactNode;
   disabled?: boolean;
 }) {
   const id = useId();
@@ -497,6 +497,57 @@ export function TickField({
           onChange={(event) => onChange(event.target.checked)}
         />
       </span>
+    </PropertyRow>
+  );
+}
+
+/**
+ * The slider as a row (M25.4): a whole number on a short scale, its value in figures beside the
+ * track. The arrow keys move it, as any range input's; `valueText` is what a screen reader says
+ * for the value ("5 of 10").
+ */
+export function SliderField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  valueText,
+  hint,
+  help,
+  disabled = false,
+}: {
+  help?: HelpTopic;
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min: number;
+  max: number;
+  step?: number;
+  valueText?: string;
+  hint?: ReactNode;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  return (
+    <PropertyRow name={label} htmlFor={id} help={help} hint={hint} hintId={`${id}-hint`}>
+      <input
+        id={id}
+        type="range"
+        className="ui-slider"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={disabled}
+        aria-valuetext={valueText}
+        aria-describedby={hint === undefined ? undefined : `${id}-hint`}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+      <output htmlFor={id} className="ui-slider-value ui-figures">
+        {value}
+      </output>
     </PropertyRow>
   );
 }

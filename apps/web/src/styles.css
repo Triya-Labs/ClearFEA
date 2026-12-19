@@ -489,10 +489,6 @@ input[type="range"] {
   border-radius: var(--radius-md);
 }
 
-.bond[aria-current="true"] {
-  background: var(--accent-soft);
-}
-
 .field {
   display: flex;
   flex-direction: column;
@@ -762,77 +758,6 @@ input[type="range"] {
   width: 100%;
 }
 
-/* The Supports and Loads worksheets (M21.9): a suppressed item's row is greyed. */
-.setup-worksheet td {
-  font-size: 0.9em;
-  vertical-align: top;
-}
-
-.setup-worksheet-suppressed th,
-.setup-worksheet-suppressed td {
-  color: var(--muted);
-}
-
-.bond-list {
-  list-style: none;
-  margin: 0 0 8px;
-  padding: 0;
-}
-
-.bond {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 6px;
-  border-bottom: 1px solid var(--border);
-}
-
-.bond-removed .link-button,
-.bond-removed .bond-facts {
-  color: var(--muted);
-}
-
-.bond-actions {
-  display: flex;
-  gap: 4px;
-  margin-top: 2px;
-}
-
-/* The review list of SPEC 7.1 (M20.13b): a row's tick, review mark and name on one line. */
-.bond-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.bond-mark {
-  flex: none;
-  color: var(--muted);
-}
-
-.bond-accepted .bond-mark {
-  color: var(--accent);
-}
-
-.bond-warned .bond-mark {
-  color: var(--warn);
-}
-
-.bond-summary {
-  margin: 0 0 6px;
-  font-weight: 600;
-}
-
-/* A Warning of the last run about a bond: the orange of SPEC 13.6. */
-.bond-warning {
-  margin: 4px 0;
-  padding: 4px 6px;
-  border-left: 3px solid var(--warn);
-  background: color-mix(in srgb, var(--warn) 8%, transparent);
-  font-size: var(--text-sm);
-}
-
 /* A run whose largest nodal von Mises stress is more than 10 % from the largest at the
    integration points (SPEC 11.1, M21.7): the orange of SPEC 13.6. */
 .points-warning {
@@ -894,78 +819,6 @@ input[type="range"] {
   margin-top: 6px;
 }
 
-/* A face set to follow in two bonds (SPEC 7.1 UX item 3, M20.27): the Error that stops the run. */
-.bond-failed .bond-mark {
-  color: var(--error);
-}
-
-.bond-error {
-  margin: 4px 0;
-  padding: 4px 6px;
-  border-left: 3px solid var(--error);
-  background: color-mix(in srgb, var(--error) 8%, transparent);
-  font-size: var(--text-sm);
-}
-
-.bond-actions {
-  flex-wrap: wrap;
-}
-
-/* The colours a shown bond's faces are drawn in. */
-.bond-swatch {
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  margin-right: 3px;
-  border-radius: 2px;
-  vertical-align: -0.05em;
-}
-
-.bond-swatch-blue {
-  background: #1c7ed6;
-}
-
-.bond-swatch-pink {
-  background: #e64980;
-}
-
-.bond-bulk,
-.bond-redetect {
-  margin: 8px 0 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.bond-bulk {
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.bond-select-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.bond-redetect {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.bond-redetect legend {
-  float: left;
-  padding: 0;
-  font-weight: 600;
-}
-
-.bond-redetect legend + * {
-  clear: left;
-}
-
 .field-actions-column {
   flex-direction: column;
   align-items: flex-start;
@@ -1004,12 +857,6 @@ input[type="range"] {
 .setup-axes dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
-}
-
-.component-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 
 .checkbox {
@@ -1096,122 +943,9 @@ fieldset.field {
   padding: 6px 10px 8px;
 }
 
-/* The material library (M2.9): the chosen material's values and source. */
-.material-chooser {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-top: 1px solid var(--border);
-  padding-top: 4px;
-}
-
-.material-chooser .pane-subtitle {
-  margin-bottom: 0;
-}
-
-/* A library material's table against temperature (M21.10): its name, range and graph. */
-.material-table {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.material-table-title {
-  margin: 0;
-  font-size: inherit;
-  font-weight: 600;
-}
-
-.material-table .field-hint {
-  margin: 0;
-}
-
 /* The Mesh panel's note that its mesh was reused (M2.10). */
 .mesh-reused {
   margin: 0 0 8px;
-}
-
-/* A material property against temperature (M5.5): a small table of temperature and value. */
-.property-table {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.property-table table {
-  border-collapse: collapse;
-  width: 100%;
-}
-
-.property-table th,
-.property-table td {
-  text-align: left;
-  font-weight: normal;
-  padding: 2px 4px 2px 0;
-}
-
-.property-table thead th {
-  color: var(--muted);
-  font-size: 0.85em;
-}
-
-.property-table td input {
-  width: 100%;
-  min-width: 0;
-}
-
-.property-table td input[aria-invalid="true"] {
-  border-color: var(--error);
-}
-
-/* The graph of a property table (M21.10): one line in the accent colour, recessive axes. */
-.property-graph {
-  margin: 0;
-}
-
-.property-graph svg {
-  display: block;
-  width: 100%;
-  max-width: 360px;
-  height: auto;
-}
-
-.property-graph-axis {
-  stroke: var(--border-strong);
-  stroke-width: 1;
-}
-
-.property-graph-tick {
-  fill: var(--muted);
-  font-size: 10px;
-}
-
-.property-graph-line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-
-.property-graph-beyond {
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-  opacity: 0.6;
-}
-
-.property-graph-dot {
-  fill: var(--accent);
-  stroke: var(--pane);
-  stroke-width: 2;
-}
-
-.property-graph-hit {
-  fill: transparent;
-}
-
-.property-graph-point:hover .property-graph-dot {
-  r: 5;
 }
 
 .visually-hidden {
@@ -3645,7 +3379,6 @@ fieldset.field {
 .pane-settings .setup-panel {
   gap: 14px;
 }
-
 
 .pane-settings fieldset.field,
 .setup-components,

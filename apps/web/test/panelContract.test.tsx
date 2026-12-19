@@ -643,14 +643,29 @@ describe("help links (SPEC 13.7)", () => {
     // The report's options load first.
     if (row === "Report") await settings().findByLabelText("Document number");
     const panel = screen.getByRole("complementary", { name: "Settings" });
-    const fields = [...panel.querySelectorAll<HTMLElement>(".setup-panel input, .setup-panel select")].filter(
+    const fields = [...panel.querySelectorAll<HTMLElement>(":is(.setup-panel, .ui-card) input, :is(.setup-panel, .ui-card) select")].filter(
       (f) => !(f instanceof HTMLInputElement && f.type === "file") && f.closest(".viewer") === null,
     );
     expect(fields.length).toBeGreaterThan(0);
     for (const f of fields) {
+      const name = `${row}: ${f.getAttribute("aria-label") ?? f.id}`;
+      // A row of the Details grid (M25.5): the link is behind the row's ? mark, there while it is open.
+      const gridRow = f.closest(".ui-row");
+      if (gridRow !== null) {
+        const mark = gridRow.querySelector<HTMLButtonElement>(".ui-help");
+        expect(mark, name).toBeTruthy();
+        fireEvent.click(mark as HTMLButtonElement);
+        const link = document.body.querySelector<HTMLAnchorElement>("a[data-help]");
+        expect(link, name).toBeTruthy();
+        expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
+        expect(link?.textContent).toMatch(/^User guide: /);
+        fireEvent.click(mark as HTMLButtonElement);
+        expect(document.body.querySelector("a[data-help]"), name).toBeNull();
+        continue;
+      }
       const holder = f.closest(".field-help, .material-choice");
       const link = holder?.querySelector<HTMLAnchorElement>(":scope > .help-link");
-      expect(link, `${row}: ${f.getAttribute("aria-label") ?? f.id}`).toBeTruthy();
+      expect(link, name).toBeTruthy();
       expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
       expect(link?.textContent).toMatch(/^Help on /);
       expect(link?.hasAttribute("aria-label")).toBe(false);

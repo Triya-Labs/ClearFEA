@@ -538,6 +538,76 @@ describe("the tick, the table, the card and the pane's foot", () => {
   });
 });
 
+describe("the notice, the slider and the texts of a group and of a card (M25.4)", () => {
+  it("says a failed check as an alert and anything else as a status, with the way to the detail", () => {
+    const open = vi.fn();
+    render(
+      <>
+        <ui.Notice kind="warn" label="Mesh quality" action={<ui.Button kind="quiet" onClick={open}>Quality report</ui.Button>}>
+          2 elements are outside the warning limits.
+        </ui.Notice>
+        <ui.Notice kind="error">The mesh could not be made.</ui.Notice>
+        <ui.Notice kind="info" role="note">
+          Reused the mesh made earlier.
+        </ui.Notice>
+      </>,
+    );
+    const warn = screen.getByRole("status", { name: "Mesh quality" });
+    expect(warn.getAttribute("data-kind")).toBe("warn");
+    expect(warn.textContent).toBe("2 elements are outside the warning limits.Quality report");
+    fireEvent.click(within(warn).getByRole("button", { name: "Quality report" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert").textContent).toBe("The mesh could not be made.");
+    expect(screen.getByRole("note").getAttribute("data-kind")).toBe("info");
+  });
+
+  it("moves the slider with its row's name and says its value in words", () => {
+    const changed = vi.fn();
+    render(<ui.SliderField label="Fineness" min={1} max={10} value={5} valueText="5 of 10" hint="1 is very coarse, 10 very fine." onChange={changed} />);
+    const slider = screen.getByRole("slider", { name: "Fineness" }) as HTMLInputElement;
+    expect(slider.getAttribute("aria-valuetext")).toBe("5 of 10");
+    expect(document.getElementById(slider.getAttribute("aria-describedby") as string)?.textContent).toBe("1 is very coarse, 10 very fine.");
+    expect(screen.getByRole("status").textContent).toBe("5");
+    fireEvent.change(slider, { target: { value: "7" } });
+    expect(changed).toHaveBeenCalledWith(7);
+  });
+
+  it("keeps a group's text behind the ? mark of its heading, beside its action, and the fold still folds", () => {
+    const add = vi.fn();
+    render(
+      <ui.Group title="Local sizes" count={1} hint="A smaller size on faces, edges or bodies." help="meshSize" action={<ui.Button kind="quiet" onClick={add}>Add</ui.Button>}>
+        <span>rows</span>
+      </ui.Group>,
+    );
+    const fold = screen.getByRole("button", { name: /^Local sizes/ });
+    // The text is there for a reader and not drawn until the mark is opened.
+    expect(screen.getByText("A smaller size on faces, edges or bodies.").className).toBe("ui-vh");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Help on Local sizes" }));
+    const help = screen.getByRole("dialog", { name: "Help on Local sizes" });
+    expect(within(help).getByText("A smaller size on faces, edges or bodies.")).toBeTruthy();
+    expect(within(help).getByRole("link").getAttribute("data-help")).toBe("meshSize");
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("keeps a card's own text behind the ? mark of its head, and names a card by its label over its title", () => {
+    render(
+      <ui.FloatingCard title="Mesh 1" label="Mesh" hint="A run uses the mesh marked for runs." help="mesh">
+        rows
+      </ui.FloatingCard>,
+    );
+    const card = screen.getByRole("region", { name: "Mesh" });
+    expect(within(card).getByRole("heading", { name: "Mesh 1", level: 2 })).toBeTruthy();
+    expect(within(card).getByText("A run uses the mesh marked for runs.").className).toBe("ui-vh");
+    fireEvent.click(within(card).getByRole("button", { name: "Help on Mesh" }));
+    expect(within(screen.getByRole("dialog", { name: "Help on Mesh" })).getByText("A run uses the mesh marked for runs.")).toBeTruthy();
+  });
+});
+
 describe("the dialog", () => {
   function Asking({ onAnswer }: { onAnswer: (answer: string) => void }) {
     const [open, setOpen] = useState(false);

@@ -230,7 +230,7 @@ test("E-16: split a plate, suppress a half, defeature its hole, sweep it with he
     const material = page.getByRole("region", { name: "Material", exact: true });
     await material.getByLabel("Young's modulus", { exact: true }).fill("200");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.3");
     await saveWithEnter(page);
 
     await treeRow(page, "Supports").click();
