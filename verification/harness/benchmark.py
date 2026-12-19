@@ -10,6 +10,12 @@ docs/DEPLOYMENT.md 4.3); nothing is run at the host. It needs the server's verif
 the benchmark runs as the verification account, which alone may name a run's solver threads, and
 as the system account, a second owner (SPEC 17.5: an owner has one running job per lane).
 
+The set is sized to the host (M23.4c, ADR-352): the server is asked for the slot tables its
+hosts checked in, and where the Standard slot's memory would not hold the full set's largest
+solves by the estimate's own margin, each law's sizes are scaled down together (``sized``), the
+fillers with the Light slot's memory. A host of table 1, or a server that names no table, is
+given the full set exactly. ``results.md`` says which sizes were chosen and why.
+
 What it does, in order:
 
 1. Reads the estimate against actual of every run the system space holds (the examples and the
@@ -40,6 +46,7 @@ projects go to the trash. Exit status 1 if a row could not be measured.
 
 import argparse
 import json
+import math
 import os
 import re
 import secrets
@@ -49,7 +56,7 @@ import threading
 import time
 import urllib.error
 from collections.abc import Callable, Generator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -58,7 +65,7 @@ from .__main__ import start_run
 from .cases import CaseError, build_spec, name_edges, name_faces
 from .client import ApiError, Client
 from .examples import read_manifest
-from .limits import LimitCase, end_faces, spec_for, write_block
+from .limits import ESTIMATOR, LimitCase, end_faces, spec_for, write_block
 
 GIB = 2**30
 #: The block's elements per cubic millimetre of mesh size, from M20.50's engine meshes of the
@@ -155,6 +162,231 @@ FILLERS: tuple[tuple[float, int], ...] = (
     *((size, 2) for size in (6.2, 5.0, 4.2, 3.3, 2.8, 2.4, 2.2, 2.0)),
     *((size, 1) for size in (3.2, 2.5, 2.0, 1.7, 1.5, 1.3)),
 )
+
+
+# The sizes for the host ---------------------------------------------------------------------------
+
+#: Nodes per ten-node tetrahedron of the block (M20.50's engine meshes).
+BLOCK_NODES_PER_TETRAHEDRON = 1.42
+#: The memory of table 1's Light slot (SPEC 10.4), in which the fillers and the full set's meshes
+#: were chosen and have run.
+LIGHT_MEMORY_OF_TABLE_1 = 4 * GIB
+#: A block mesh is never chosen coarser than this, in mm: four elements through the block's 50 mm.
+#: A Standard slot that would need a coarser one is too small to measure.
+COARSEST_MM = 12.5
+
+Fillers = tuple[tuple[float, int], ...]
+
+
+class TooSmall(RuntimeError):
+    """The host's slots hold no set of sizes worth measuring."""
+
+
+def swept(size_mm: float) -> tuple[int, int]:
+    """The block swept at ``size_mm``: its 20-node hexahedra and their nodes."""
+    nx, ny, nz = (math.ceil(side / size_mm) for side in (100, 100, 50))
+    corners = (nx + 1) * (ny + 1) * (nz + 1)
+    edges = nx * (ny + 1) * (nz + 1) + (nx + 1) * ny * (nz + 1) + (nx + 1) * (ny + 1) * nz
+    return nx * ny * nz, corners + edges
+
+
+def nominal_elements(method: str, size_mm: float) -> float:
+    """The elements a block mesh of this size is expected to have."""
+    if method == "hexahedra":
+        return float(swept(size_mm)[0])
+    return BLOCK_ELEMENTS_AT_ONE_MM / size_mm**3
+
+
+def _law(term: dict[str, float], nodes: float) -> float:
+    return term["constant"] + term["coefficient"] * nodes ** term["exponent"]
+
+
+def peak_memory(item: Item, size_mm: float, table: dict[str, Any]) -> float:
+    """The solver's peak memory, in bytes, that the estimator's laws give a block item meshed at
+    ``size_mm``: the estimate the server itself makes (packages/spec/src/estimator.ts), on the
+    block's nominal counts."""
+    kind = "modal" if item.analysis == "modal" else "linear_static"
+    model = table["analyses"][kind][item.solver or "pastix"]
+    if item.method == "hexahedra":
+        nodes = model["hexahedralNodes"]["memory"] * swept(size_mm)[1]
+    else:
+        nodes = BLOCK_NODES_PER_TETRAHEDRON * nominal_elements(item.method, size_mm)
+    peak = _law(model["peakMemoryBytes"], nodes)
+    if kind == "modal":
+        peak += (item.modes or 0) * _law(model["peakMemoryBytesPerMode"], nodes)
+    return peak
+
+
+def memory_fits(peak: float, memory: float, table: dict[str, Any]) -> bool:
+    """The estimator's own rule (memoryFits of estimator.ts): the peak times the margin within
+    the share of the memory the solver may use."""
+    return peak * table["memoryMargin"] <= memory * table["usableMemoryFraction"]
+
+
+def light_holds(elements: float, order: int, light: float | None, fillers: Fillers) -> bool:
+    """Whether a mesh job of this many elements is taken to fit a Light slot of ``light`` bytes.
+    No law of a mesh job's memory is fitted yet (M23.3b), so a smaller Light slot than table 1's
+    is taken to hold the full set's largest mesh of the order (its finest filler) in proportion
+    to its memory; one as large holds every mesh of the full set, as it has."""
+    if light is None or light >= LIGHT_MEMORY_OF_TABLE_1:
+        return True
+    largest = max(BLOCK_ELEMENTS_AT_ONE_MM / size**3 for size, o in fillers if o == order)
+    return elements <= largest * light / LIGHT_MEMORY_OF_TABLE_1
+
+
+@dataclass(frozen=True)
+class Sizing:
+    """The set as it is run on this host, and why each block size is what it is."""
+
+    items: tuple[Item, ...]
+    fillers: Fillers
+    standard: int | None  # bytes of the Standard slot the sizes are chosen for; None: not known
+    light: int | None
+    words: str  # where the two figures come from, for results.md
+    chosen: tuple[dict[str, Any], ...] = ()  # one row per block item
+
+
+AS_FULL = "as in the full set"
+
+
+def sized(
+    items: tuple[Item, ...],
+    fillers: Fillers,
+    standard: int | None,
+    light: int | None,
+    table: dict[str, Any],
+    words: str = "",
+) -> Sizing:
+    """The set for a host whose Standard slots have ``standard`` bytes and Light slots ``light``.
+
+    A law is the block items of one solver, analysis and method (PaStiX on tetrahedra with its
+    two-thread pairs, the hexahedra, the modal rows, each other solver's one row). Where the
+    law's finest mesh fits the Standard slot by the estimator's margin (and the Light slot that
+    makes it), the law keeps the full set's sizes exactly. Where it does not, the finest size is
+    made coarser in steps of 0.1 mm until it fits, and every size of the law is made coarser by
+    the same ratio, so the law keeps as many sizes as in the full set, spread over the same
+    ratio of element counts, and a two-thread pair stays on its one-thread mesh. The fillers are
+    made coarser by the Light slot's memory, and moved off any size an item now meshes. With
+    ``standard`` None (no table known) nothing is changed."""
+    blocks = [i for i in items if i.model == "block" and i.size_mm is not None]
+    laws: dict[tuple[Any, ...], list[Item]] = {}
+    for item in blocks:
+        laws.setdefault((item.solver, item.analysis, item.method), []).append(item)
+    sizes: dict[str, float] = {}
+    why: dict[str, str] = {}
+    for members in laws.values():
+        finest = min(m.size_mm for m in members if m.size_mm is not None)
+        at_finest = [m for m in members if m.size_mm == finest]
+
+        def in_standard(size: float, held: list[Item] = at_finest) -> bool:
+            return standard is None or all(
+                memory_fits(peak_memory(m, size, table), standard, table) for m in held
+            )
+
+        def in_light(size: float, held: list[Item] = at_finest) -> bool:
+            return all(
+                light_holds(nominal_elements(m.method, size), m.order, light, fillers) for m in held
+            )
+
+        size = finest
+        reason = (
+            "the largest its law's solve may be in the Standard slot's memory, by the "
+            "estimate's margin"
+            if not in_standard(size)
+            else "the largest mesh the Light slot is taken to hold"
+        )
+        while not (in_standard(size) and in_light(size)):
+            size = round(size + 0.1, 1)
+            if size * max(m.size_mm or 0 for m in members) / finest > COARSEST_MM:
+                raise TooSmall(
+                    "The host's slots are too small for the benchmark: a Standard slot of "
+                    f"{_gib(standard) or 'unknown'} GiB and a Light slot of "
+                    f"{_gib(light) or 'unknown'} GiB would hold only block meshes coarser than "
+                    f"{COARSEST_MM:g} mm, which measure nothing. Give the slots more memory "
+                    "in the host's slot table and run the benchmark again."
+                )
+        ratio = size / finest
+        for m in members:
+            assert m.size_mm is not None
+            if size == finest:
+                sizes[m.key], why[m.key] = m.size_mm, AS_FULL
+            elif m.size_mm == finest:
+                sizes[m.key], why[m.key] = size, reason
+            else:
+                sizes[m.key] = round(m.size_mm * ratio, 1)
+                why[m.key] = f"coarser by the ratio of its law's largest, {ratio:.2f}"
+    changed = any(sizes[i.key] != i.size_mm for i in blocks)
+    new_items = tuple(
+        replace(i, size_mm=sizes[i.key]) if i.key in sizes and sizes[i.key] != i.size_mm else i
+        for i in items
+    )
+    new_fillers = fillers
+    if changed or (light is not None and light < LIGHT_MEMORY_OF_TABLE_1):
+        scale = 1.0
+        if light is not None and light < LIGHT_MEMORY_OF_TABLE_1:
+            scale = (LIGHT_MEMORY_OF_TABLE_1 / light) ** (1 / 3)
+        taken = {(i.size_mm, i.order) for i in new_items if i.size_mm is not None}
+        moved: list[tuple[float, int]] = []
+        for size, order in fillers:
+            # Rounded up: never finer than the Light slot is taken to hold.
+            size = math.ceil(round(size * scale * 10, 6)) / 10
+            while (size, order) in taken:
+                size = round(size + 0.1, 1)
+            taken.add((size, order))
+            moved.append((size, order))
+        new_fillers = tuple(moved)
+    chosen = tuple(
+        {
+            "key": i.key,
+            "fullSizeMillimetres": old.size_mm,
+            "sizeMillimetres": i.size_mm,
+            "elements": int(round(nominal_elements(i.method, i.size_mm or 0.0), -2)),
+            "estimatedPeakBytes": int(peak_memory(i, i.size_mm or 0.0, table)),
+            "why": why[i.key],
+        }
+        for old, i in zip(items, new_items, strict=True)
+        if i.key in sizes
+    )
+    return Sizing(new_items, new_fillers, standard, light, words, chosen)
+
+
+def slot_memory(api: Client) -> tuple[int | None, int | None, str]:
+    """The memory of the smallest Standard slot and of the smallest Light slot among the hosts
+    that are checking in to the server with a slot table, and words on where they come from. A
+    solve may go to any host, so the smallest slot of a class is the one a size must fit. (None,
+    None, why) when the server names no table: an API from before M23.4c, or no host with one."""
+    try:
+        hosts = api.json("GET", "/api/jobs/slots")["hosts"]
+    except (ApiError, KeyError, TypeError, *NETWORK) as error:
+        status = getattr(error, "status", None)
+        cause = "an API from before M23.4c" if status == 404 else f"it answered: {error}"
+        return (
+            None,
+            None,
+            f"The server did not say its hosts' slot tables ({cause}), so the full set is run.",
+        )
+    tables = [host["slots"] for host in hosts if host.get("slots")]
+
+    def smallest(slot_class: str) -> int | None:
+        found = [
+            entry["memoryBytes"]
+            for table in tables
+            for entry in table
+            if entry.get("slotClass") == slot_class
+        ]
+        return min(found) if found else None
+
+    standard, light = smallest("standard"), smallest("light")
+    if standard is None:
+        return None, None, "No host has checked in a slot table, so the full set is run."
+    count = "1 host" if len(tables) == 1 else f"{len(tables)} hosts"
+    return (
+        standard,
+        light,
+        f"The sizes are chosen for a Standard slot of {_gib(standard)} GiB and a Light slot of "
+        f"{_gib(light) or 'unknown'} GiB: the smallest of each class in the slot tables that "
+        f"{count} checked in.",
+    )
 
 
 def benchmark_id(now: datetime | None = None) -> str:
@@ -356,6 +588,8 @@ class Owner:
     solves: list[tuple[Item, dict[str, Any], dict[str, Any]]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     fillers_used: set[tuple[float, int]] = field(default_factory=set)
+    #: The filler meshes this host's Light slot is given (``sized``).
+    fillers: Fillers = FILLERS
     rate: float = FIRST_MESH_RATE  # mesh seconds per element, as measured so far
     work: Path = Path(".")
     #: The block's STEP file, written once before the pipelines start: Gmsh is not to be called
@@ -491,7 +725,7 @@ def run_task(run: dict[str, Any]) -> Task:
 def pick_filler(owner: Owner, remaining: float) -> tuple[float, int] | None:
     """The largest filler not made yet whose mesh is expected to end within ``remaining``
     seconds (at least 20), else the smallest one left; None when every one is made."""
-    left = [f for f in FILLERS if f not in owner.fillers_used]
+    left = [f for f in owner.fillers if f not in owner.fillers_used]
     if not left:
         return None
 
@@ -781,11 +1015,38 @@ def thread_lines(rows: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
+def sizing_lines(sizing: dict[str, Any] | None) -> list[str]:
+    """Which block sizes were run on this host and why (M23.4c): nothing for a report without
+    the record."""
+    if not sizing:
+        return []
+    lines = [sizing["words"], ""]
+    chosen = sizing["chosen"]
+    if not chosen:
+        return lines
+    if all(row["why"] == AS_FULL for row in chosen) and not sizing["fillersChanged"]:
+        return [*lines, "Every block size and filler is the full set's.", ""]
+    lines += [
+        "A row keeps its key from the full set; its size and elements here are what was run.",
+        "",
+        "| Row | Full set mm | Run at mm | Elements, about | Estimated peak GiB | Why |",
+        "| --- | ---: | ---: | ---: | ---: | --- |",
+    ]
+    for row in chosen:
+        lines.append(
+            f"| {row['key']} | {row['fullSizeMillimetres']:g} | {row['sizeMillimetres']:g}"
+            f" | {row['elements']} | {_gib(row['estimatedPeakBytes'])} | {row['why']} |"
+        )
+    fillers = ", ".join(f"{size:g} mm (order {order})" for size, order in sizing["fillers"])
+    return [*lines, "", f"Filler meshes: {fillers}.", ""]
+
+
 def table(report: dict[str, Any]) -> str:
     """The benchmark's tables in Markdown: no verdict, numbers only."""
     lines = [
         f"Benchmark {report['benchmark']}, {report['date']}: {report['minutes']} minutes.",
         "",
+        *sizing_lines(report.get("sizing")),
         "Stored runs of the system space, estimate against actual (no solver time):",
         "",
         *_part_lines(report["parts"]["stored"]),
@@ -820,8 +1081,12 @@ def table(report: dict[str, Any]) -> str:
 # The whole run ------------------------------------------------------------------------------------
 
 
-def collect(owners: list[Owner], bench: str, date: str) -> dict[str, Any]:
-    """The rows of every owner's pipeline, with each mesh job's seconds from its Usage page."""
+def collect(
+    owners: list[Owner], bench: str, date: str, items: tuple[Item, ...] = SHORT
+) -> dict[str, Any]:
+    """The rows of every owner's pipeline, with each mesh job's seconds from its Usage page.
+    ``items`` is the set as it was sized for the host: a thread row is one whose mesh a
+    two-thread item of it shares."""
     solves: list[dict[str, Any]] = []
     threads: list[dict[str, Any]] = []
     hexsteps: list[dict[str, Any]] = []
@@ -862,7 +1127,7 @@ def collect(owners: list[Owner], bench: str, date: str) -> dict[str, Any]:
                 continue
             paired = any(
                 o.size_mm == item.size_mm and o.method == item.method and o.threads == 2
-                for o in SHORT
+                for o in items
             )
             if item.solver == "pastix" and paired:
                 threads.append(row)
@@ -925,8 +1190,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=1800.0, help="seconds per job")
     parser.add_argument("--out", type=Path, default=None, help="folder for the rows and table")
     args = parser.parse_args(argv)
-    items = [i for i in SHORT if not args.keys or i.key in args.keys]
-    if not items:
+    if args.keys and not any(i.key in args.keys for i in SHORT):
         keys = ", ".join(i.key for i in SHORT)
         print(f"No item matches {args.keys}. Items: {keys}.", file=sys.stderr)
         return 2
@@ -945,6 +1209,22 @@ def main(argv: list[str] | None = None) -> int:
 
     reader = Client(args.api)
     reader.sign_in_system()
+    standard, light, words = slot_memory(reader)
+    try:
+        sizing = sized(SHORT, FILLERS, standard, light, json.loads(ESTIMATOR.read_text()), words)
+    except TooSmall as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    print(f"[benchmark] {words}", flush=True)
+    for row in sizing.chosen:
+        if row["why"] != AS_FULL:
+            print(
+                f"[benchmark] {row['key']}: {row['sizeMillimetres']:g} mm in place of "
+                f"{row['fullSizeMillimetres']:g} mm ({row['why']})",
+                flush=True,
+            )
+    # The keys narrow the set after it is sized, so a row measured again alone is the same row.
+    items = [i for i in sizing.items if not args.keys or i.key in args.keys]
     print(f"[benchmark] {bench}: reading the stored runs", flush=True)
     stored = stored_rows(reader, bench, date)
 
@@ -969,6 +1249,7 @@ def main(argv: list[str] | None = None) -> int:
                     project["project"]["id"],
                     work=work,
                     block_file=block_file,
+                    fillers=sizing.fillers,
                 )
             )
         for index, owner in enumerate(owners):
@@ -993,7 +1274,7 @@ def main(argv: list[str] | None = None) -> int:
         trash(owners, [])
         raise
 
-    rows = collect(owners, bench, date)
+    rows = collect(owners, bench, date, sizing.items)
     trash(owners, rows["problems"])
     rows["problems"] = [without_ids(p) for p in rows["problems"]]
     report = {
@@ -1001,6 +1282,14 @@ def main(argv: list[str] | None = None) -> int:
         "date": date,
         "minutes": round((time.monotonic() - started) / 60),
         "items": [i.key for i in items],
+        "sizing": {
+            "standardMemoryBytes": sizing.standard,
+            "lightMemoryBytes": sizing.light,
+            "words": sizing.words,
+            "chosen": list(sizing.chosen),
+            "fillers": [list(f) for f in sizing.fillers],
+            "fillersChanged": sizing.fillers != FILLERS,
+        },
         "parts": {"stored": stored, "finer": rows.pop("finer")},
         **rows,
     }

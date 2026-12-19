@@ -19,13 +19,18 @@ from harness import benchmark
 from harness.benchmark import (
     BLOCK_ELEMENTS_AT_ONE_MM,
     FILLERS,
+    GIB,
+    LIGHT_MEMORY_OF_TABLE_1,
     SHORT,
     Item,
     Owner,
+    TooSmall,
     collect,
     guarded_pipeline,
     main,
     run_pipeline,
+    sized,
+    slot_memory,
     stop_for,
     without_ids,
     write,
@@ -156,6 +161,254 @@ def test_the_fillers_are_meshes_no_item_makes() -> None:
     assert len(set(FILLERS)) == len(FILLERS)
 
 
+# The sizes for the host (M23.4c, ADR-352) --------------------------------------------------------
+
+#: The memory of table 1's Standard slot (SPEC 10.4, infra/vps/manager.env.example).
+STANDARD_OF_TABLE_1 = 17 * GIB
+
+
+def law_of(item: Item) -> tuple[Any, ...]:
+    return (item.solver, item.analysis, item.method)
+
+
+def peak_by_the_table(item: Item) -> float:
+    """An item's peak memory by the committed laws, worked out here apart from the module."""
+    assert item.size_mm is not None and item.solver is not None
+    kind = "modal" if item.analysis == "modal" else "linear_static"
+    model = ESTIMATOR["analyses"][kind][item.solver]
+    if item.method == "hexahedra":
+        nodes = model["hexahedralNodes"]["memory"] * hexahedra(item.size_mm)[1]
+    else:
+        nodes = BLOCK_ELEMENTS_AT_ONE_MM / item.size_mm**3 * TETRAHEDRAL_NODES_PER_ELEMENT
+    peak = law(model["peakMemoryBytes"], nodes)
+    if kind == "modal":
+        peak += (item.modes or 0) * law(model["peakMemoryBytesPerMode"], nodes)
+    return peak
+
+
+def holds(item: Item, memory: float) -> bool:
+    return (
+        peak_by_the_table(item) * ESTIMATOR["memoryMargin"]
+        <= memory * ESTIMATOR["usableMemoryFraction"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("standard", "light"),
+    [
+        (STANDARD_OF_TABLE_1, LIGHT_MEMORY_OF_TABLE_1),
+        (18 * GIB, 8 * GIB),
+        (64 * GIB, 4 * GIB),
+        (None, None),
+        (STANDARD_OF_TABLE_1, None),
+    ],
+)
+def test_a_slot_as_large_as_table_1s_is_given_the_full_set_exactly(
+    standard: int | None, light: int | None
+) -> None:
+    sizing = sized(SHORT, FILLERS, standard, light, ESTIMATOR)
+    assert sizing.items == SHORT
+    assert sizing.fillers == FILLERS
+    assert all(row["why"] == benchmark.AS_FULL for row in sizing.chosen)
+    assert len(sizing.chosen) == sum(item.model == "block" for item in SHORT)
+
+
+@pytest.mark.parametrize("standard", [14 * GIB, 10 * GIB, 6 * GIB, 4 * GIB, 2 * GIB])
+def test_a_smaller_standard_slot_is_given_sizes_that_fit_it(standard: int) -> None:
+    sizing = sized(SHORT, FILLERS, standard, LIGHT_MEMORY_OF_TABLE_1, ESTIMATOR)
+    assert [i.key for i in sizing.items] == [i.key for i in SHORT]
+    laws: dict[tuple[Any, ...], list[tuple[Item, Item]]] = {}
+    for old, new in zip(SHORT, sizing.items, strict=True):
+        if old.model != "block":
+            assert new == old  # the examples are the examples
+            continue
+        # Nothing but the size changes, and no mesh is made finer.
+        assert new.size_mm is not None and old.size_mm is not None
+        assert new.size_mm >= old.size_mm
+        assert new == Item(**{**old.__dict__, "size_mm": new.size_mm})
+        assert holds(new, standard), new.key
+        laws.setdefault(law_of(old), []).append((old, new))
+    for members in laws.values():
+        # A law keeps as many sizes as the full set gives it, in the same order.
+        before = sorted({old.size_mm for old, _ in members if old.size_mm})
+        after = sorted({new.size_mm for _, new in members if new.size_mm})
+        assert len(after) == len(before)
+        mapping = {old.size_mm: new.size_mm for old, new in members}
+        assert [mapping[size] for size in before] == after
+        finest_old, finest_new = before[0], after[0]
+        largest = next(new for old, new in members if old.size_mm == finest_old)
+        if finest_new == finest_old:
+            assert after == before  # the law fits as it is: the full set's sizes
+            continue
+        # The largest is as large as fits: one step of 0.1 mm finer does not.
+        finer = Item(**{**largest.__dict__, "size_mm": round(finest_new - 0.1, 1)})
+        assert not holds(finer, standard), largest.key
+        # The law's sizes keep their ratios, to the 0.1 mm they are rounded to.
+        for size in before:
+            assert abs(mapping[size] - size * finest_new / finest_old) <= 0.05 + 1e-9
+    pastix = [i for i in sizing.items if law_of(i) == ("pastix", "linear_static", "tetrahedra")]
+    one = sorted({i.size_mm for i in pastix if i.threads == 1 and i.size_mm})
+    two = sorted({i.size_mm for i in pastix if i.threads == 2 and i.size_mm})
+    assert len(one) == 4 and len(two) == 2 and set(two) <= set(one)
+    assert any(i.size_mm != o.size_mm for i, o in zip(sizing.items, SHORT, strict=True))
+    # No filler is a mesh an item makes, or the server would reuse it and run no job.
+    assert not {(i.size_mm, i.order) for i in sizing.items} & set(sizing.fillers)
+    assert len(set(sizing.fillers)) == len(FILLERS)
+    # What results.md is told: each block item, its size in the full set and here, and why.
+    rows = {row["key"]: row for row in sizing.chosen}
+    for old, new in zip(SHORT, sizing.items, strict=True):
+        if old.model == "block":
+            row = rows[old.key]
+            assert row["fullSizeMillimetres"] == old.size_mm
+            assert row["sizeMillimetres"] == new.size_mm
+            assert (row["why"] == benchmark.AS_FULL) == (new.size_mm == old.size_mm)
+            assert abs(row["estimatedPeakBytes"] / peak_by_the_table(new) - 1) < 1e-6
+
+
+def test_the_full_sets_largest_solves_do_not_fit_a_slot_of_10_gib() -> None:
+    # Why the rule is needed: PaStiX's largest block is estimated at about 14 GB with the margin.
+    largest = next(item for item in SHORT if item.key == "pastix-130k")
+    assert holds(largest, STANDARD_OF_TABLE_1)
+    assert not holds(largest, 10 * GIB)
+    sizing = sized(SHORT, FILLERS, 10 * GIB, LIGHT_MEMORY_OF_TABLE_1, ESTIMATOR)
+    chosen = next(item for item in sizing.items if item.key == "pastix-130k")
+    assert chosen.size_mm is not None and 2.6 < chosen.size_mm <= 3.2
+    # The other solvers' one row each and the modal rows fit 10 GiB as they are.
+    for key in ("spooles-25k", "modal-15k", "modal-25k", "cholesky-50k", "scaling-50k"):
+        old = next(item for item in SHORT if item.key == key)
+        assert next(item for item in sizing.items if item.key == key) == old
+
+
+def test_a_smaller_light_slot_is_given_coarser_fillers_and_meshes() -> None:
+    light = 1 * GIB
+    sizing = sized(SHORT, FILLERS, STANDARD_OF_TABLE_1, light, ESTIMATOR)
+    assert len(sizing.fillers) == len(FILLERS) == len(set(sizing.fillers))
+    share = light / LIGHT_MEMORY_OF_TABLE_1
+    for order in (1, 2):
+        full = max(BLOCK_ELEMENTS_AT_ONE_MM / s**3 for s, o in FILLERS if o == order)
+        for size, o in sizing.fillers:
+            if o == order:
+                assert BLOCK_ELEMENTS_AT_ONE_MM / size**3 <= full * share * 1.0001
+        for item in sizing.items:
+            if item.model == "block" and item.order == order and item.method == "tetrahedra":
+                assert item.size_mm is not None
+                assert BLOCK_ELEMENTS_AT_ONE_MM / item.size_mm**3 <= full * share * 1.0001
+    assert [f[1] for f in sizing.fillers] == [f[1] for f in FILLERS]
+    assert all(new[0] > old[0] for new, old in zip(sizing.fillers, FILLERS, strict=True))
+    assert not {(i.size_mm, i.order) for i in sizing.items} & set(sizing.fillers)
+    # The largest tetrahedral meshes are over a quarter of the largest filler's elements.
+    changed = [i.key for i, o in zip(sizing.items, SHORT, strict=True) if i.size_mm != o.size_mm]
+    assert "pastix-130k" in changed
+    why = {row["key"]: row["why"] for row in sizing.chosen}
+    assert "Light slot" in why["pastix-130k"]
+
+
+def test_slots_that_hold_no_set_worth_measuring_stop_the_benchmark() -> None:
+    with pytest.raises(TooSmall, match="too small"):
+        sized(SHORT, FILLERS, 256 * 2**20, LIGHT_MEMORY_OF_TABLE_1, ESTIMATOR)
+
+
+class Tables:
+    """A server that answers the slot tables alone."""
+
+    def __init__(self, answer: Any) -> None:
+        self.answer = answer
+
+    def json(self, method: str, path: str, body: Any = None) -> Any:
+        assert (method, path) == ("GET", "/api/jobs/slots")
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def slots(standard: int, light: int, quick: int | None = None) -> list[dict[str, Any]]:
+    entries = [("standard", standard), ("light", light)]
+    if quick is not None:
+        entries.append(("quick", quick))
+    return [
+        {"slotClass": name, "count": 1, "cpus": 2, "memoryBytes": memory, "threads": 1}
+        for name, memory in entries
+    ]
+
+
+def test_the_sizes_are_for_the_smallest_slot_of_each_class_checked_in() -> None:
+    one = {"hosts": [{"slots": slots(10 * GIB, 4 * GIB, quick=3 * GIB)}]}
+    standard, light, words = slot_memory(Tables(one))  # type: ignore[arg-type]
+    assert (standard, light) == (10 * GIB, 4 * GIB)
+    assert "10.00 GiB" in words and "4.00 GiB" in words and "1 host " in words
+    # Two hosts and one whose manager sends no table: a solve may go to either slot.
+    three = {
+        "hosts": [
+            {"slots": slots(24 * GIB, 2 * GIB)},
+            {"slots": None},
+            {"slots": slots(12 * GIB, 8 * GIB)},
+        ]
+    }
+    standard, light, words = slot_memory(Tables(three))  # type: ignore[arg-type]
+    assert (standard, light) == (12 * GIB, 2 * GIB)
+    assert "2 hosts" in words
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"hosts": []},
+        {"hosts": [{"slots": None}]},
+        ApiError("There is no job with that id in your account.", 404),
+        ApiError("The server is busy.", 503),
+        urllib.error.URLError("reset"),
+    ],
+)
+def test_a_server_that_names_no_table_is_given_the_full_set(answer: Any) -> None:
+    standard, light, words = slot_memory(Tables(answer))  # type: ignore[arg-type]
+    assert standard is None and light is None
+    assert "the full set is run" in words
+    assert sized(SHORT, FILLERS, standard, light, ESTIMATOR, words).items == SHORT
+
+
+def sizing_record(sizing: benchmark.Sizing) -> dict[str, Any]:
+    return {
+        "standardMemoryBytes": sizing.standard,
+        "lightMemoryBytes": sizing.light,
+        "words": sizing.words,
+        "chosen": list(sizing.chosen),
+        "fillers": [list(f) for f in sizing.fillers],
+        "fillersChanged": sizing.fillers != FILLERS,
+    }
+
+
+def test_the_table_says_which_sizes_were_chosen_and_why() -> None:
+    words = "The sizes are chosen for a Standard slot of 10.00 GiB and a Light slot of 4.00 GiB."
+    small = sized(SHORT, FILLERS, 10 * GIB, 4 * GIB, ESTIMATOR, words)
+    text = "\n".join(benchmark.sizing_lines(sizing_record(small)))
+    assert words in text
+    row = next(r for r in small.chosen if r["key"] == "pastix-130k")
+    assert f"| pastix-130k | 2.6 | {row['sizeMillimetres']:g} |" in text
+    assert "the Standard slot's memory" in text and "as in the full set" in text
+    assert "Filler meshes:" in text
+    for word in ("pass", "fail", "compliant", "http"):
+        assert word not in text.lower()
+    full = sized(SHORT, FILLERS, STANDARD_OF_TABLE_1, 4 * GIB, ESTIMATOR, "Table 1.")
+    text = "\n".join(benchmark.sizing_lines(sizing_record(full)))
+    assert "Every block size and filler is the full set's." in text and "| Row |" not in text
+    # A report from before the record has no such lines.
+    assert benchmark.sizing_lines(None) == []
+
+
+def test_the_thread_rows_follow_the_sizes_chosen(tmp_path: Path) -> None:
+    sizing = sized(SHORT, FILLERS, 10 * GIB, 4 * GIB, ESTIMATOR)
+    rows = collect(measured_owners(sizing.items), "bench-x", "2026-12-18", sizing.items)
+    assert {row["key"] for row in rows["threads"]} == {
+        "pastix-50k",
+        "pastix-50k-t2",
+        "pastix-130k",
+        "pastix-130k-t2",
+    }
+    sizes = {row["sizeMillimetres"] for row in rows["threads"]}
+    assert len(sizes) == 2 and not sizes & {3.6, 2.6}
+    assert not rows["problems"]
+
+
 # The rows ----------------------------------------------------------------------------------------
 
 
@@ -215,11 +468,11 @@ def run_view(item: Item, mesh: dict[str, Any], run_id: str) -> dict[str, Any]:
     }
 
 
-def measured_owners() -> list[Owner]:
+def measured_owners(items: tuple[Item, ...] = SHORT) -> list[Owner]:
     owners = []
     for index, name in enumerate(benchmark.OWNERS):
         owner = Owner(name, None, "bench-x", "2026-12-18")  # type: ignore[arg-type]
-        for n, item in enumerate(i for i in SHORT if i.owner == index):
+        for n, item in enumerate(i for i in items if i.owner == index):
             mesh = mesh_view(item, f"m{index}-{n}")
             owner.made.append((item.key, item, mesh))
             owner.solves.append((item, mesh, run_view(item, mesh, f"r{index}-{n}")))
@@ -658,6 +911,7 @@ def test_a_benchmark_stopped_by_hand_puts_its_projects_in_the_trash(
     monkeypatch.setattr(benchmark, "Client", Site)
     monkeypatch.setattr(benchmark, "sign_in", sign_in)
     monkeypatch.setattr(benchmark, "stored_rows", lambda *_: [])
+    monkeypatch.setattr(benchmark, "slot_memory", lambda _: (None, None, "No table."))
     monkeypatch.setattr(benchmark, "write_block", lambda path: path.write_bytes(b"ISO-10303-21;"))
     with pytest.raises(KeyboardInterrupt):
         main(["--api", "http://127.0.0.1:1", "--out", str(tmp_path)])

@@ -5,6 +5,7 @@
 
 import {
   type FailureEvidence,
+  type HostSlotTablesResponse,
   type JobListResponse,
   type JobResponse,
   type JobView,
@@ -12,11 +13,13 @@ import {
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { readBody } from "../body";
+import { onlineSlotTables } from "../db/hosts";
 import { createJob, failureEvidenceOf, getJob, type Job, listJobs } from "../db/jobs";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
 import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
+import { TOKEN_ACCOUNTS } from "../session/verification";
 
 export const jobs = new Hono<SessionEnv>();
 
@@ -63,6 +66,17 @@ jobs.post("/", launchesMachines, async (c) => {
 jobs.get("/", async (c) => {
   const list = await listJobs(c.env.DB, c.var.userId);
   return c.json({ jobs: list.map(view) } satisfies JobListResponse);
+});
+
+/**
+ * The slot tables of the solver hosts that are checking in (M23.4c, ADR-352), for the host
+ * benchmark, which sizes its models by the Standard slot's memory: given to the verification and
+ * system accounts only, without the hosts' names. To anyone else the route does not exist.
+ */
+jobs.get("/slots", async (c) => {
+  const tokenAccounts: readonly string[] = Object.values(TOKEN_ACCOUNTS);
+  if (!tokenAccounts.includes(c.var.userId)) return c.notFound();
+  return c.json({ hosts: await onlineSlotTables(c.env.DB) } satisfies HostSlotTablesResponse);
 });
 
 jobs.get("/:id", async (c) => {
