@@ -4,7 +4,7 @@ ClearFEA is a workbench for finite element analysis in the browser. You bring a 
 
 You need a laptop or desktop with a current Chrome, Edge, Firefox or Safari and a mouse or trackpad. There is nothing to install. The workbench is made for a larger screen; the start page reads on a phone too.
 
-ClearFEA is an analysis tool. It gives numbers for the model you set up and never says whether a design is acceptable: that judgement stays with the engineer.
+ClearFEA is an analysis tool. It gives numbers for the model you set up and never says whether a design is acceptable: that judgement stays with the engineer. What it does not analyse, and the conditions under which a result can be wrong without anything failing, are on the [known limitations](LIMITATIONS.md) page.
 
 <!-- The pictures in docs/images/guide/ are taken by the browser test E-15 (apps/web/e2e/e15-user-guide.e2e.ts), which every `make e2e` runs; it writes them over the committed ones with CLEARFEA_WRITE_GUIDE=1. apps/web/test/guidePictures.test.ts holds the list of pictures, the guide and the folder in step. -->
 
@@ -499,6 +499,6 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | An example says "Sign in to copy and run this model" | Examples are read-only. Sign in, then **Copy to my projects** in the title bar. |
 | The status bar says your job is in the queue | Others' jobs go first; yours starts by itself, even if you close the page. |
 | "The solver is offline, so no new imports, meshes, runs or reports can start" | The solver server stopped; its administrator restarts it. Work already queued waits and starts when it is back. |
-| "Google sign-in could not start: the server answered HTTP 403", with a company filter's name | Your company's web filter blocks the site. Ask your IT to allow your ClearFEA server's domain, or sign in from another network. |
+| "Google sign-in could not start: the site answered HTTP 403", with a company filter's name | Your company's web filter blocks the site. Ask your IT to allow your ClearFEA server's domain, or sign in from another network. |
 
 When something is wrong in ClearFEA itself, tell whoever runs your server, with what you did, what you expected, a screenshot and, for a run, a read-only link to it (section 12). Do not share geometry you are not allowed to share.

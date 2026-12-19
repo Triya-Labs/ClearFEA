@@ -43,7 +43,7 @@ export const CHALLENGE_WAITING = "The buttons wait for the check above.";
 
 /** The screen's words when the check could not be loaded. */
 export const CHALLENGE_UNAVAILABLE =
-  "The check this server asks for before a sign-in did not load, so the buttons wait. Reload the page; if it happens again, tell whoever runs this server.";
+  "The sign-in check did not load, so the buttons wait. Reload the page to try again.";
 
 /** The script loaded for each address, once a page. */
 const loaded = new Map<string, Promise<ChallengeWidget | null>>();

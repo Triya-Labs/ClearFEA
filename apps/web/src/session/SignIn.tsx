@@ -160,8 +160,7 @@ export function SignIn({
           {heading}
           {providers.length === 0 ? (
             <p className="signin-beta">
-              This site offers no way to sign in yet: no sign-in provider is set up on its server. Tell the person who
-              runs it.
+              This site offers no way to sign in yet: no sign-in provider is set up. Tell the site's administrator.
             </p>
           ) : (
             <p className="signin-beta">{accessLine(access, names(providers))}</p>
