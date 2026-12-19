@@ -696,12 +696,12 @@ describe("the read-only workbench", () => {
   it("says plainly when the address names no example", async () => {
     serve({
       ...visitorRoutes(),
-      [visit("project")]: { status: 404, json: { error: "There is no example with this id on this server." } },
-      [visit("geometry")]: { status: 404, json: { error: "There is no example with this id on this server." } },
-      [visit("simulation")]: { status: 404, json: { error: "There is no example with this id on this server." } },
+      [visit("project")]: { status: 404, json: { error: "There is no example with this id on this site." } },
+      [visit("geometry")]: { status: 404, json: { error: "There is no example with this id on this site." } },
+      [visit("simulation")]: { status: 404, json: { error: "There is no example with this id on this site." } },
     });
     render(<App />);
     expect(await screen.findByRole("heading", { name: "This example cannot be opened" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("There is no example with this id on this server.");
+    expect(screen.getByRole("alert").textContent).toBe("There is no example with this id on this site.");
   });
 });

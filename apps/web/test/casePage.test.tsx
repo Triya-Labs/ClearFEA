@@ -350,11 +350,11 @@ describe("a case's page", () => {
   it("says when the server holds no such case, and an example's id is not a case", async () => {
     serve({});
     open("V-99");
-    expect(await screen.findByText(/This server holds no verification case V-99\./)).toBeTruthy();
+    expect(await screen.findByText(/This site holds no verification case V-99\./)).toBeTruthy();
     cleanup();
     serve({});
     open("plate-with-hole");
-    expect(await screen.findByText(/This server holds no verification case plate-with-hole\./)).toBeTruthy();
+    expect(await screen.findByText(/This site holds no verification case plate-with-hole\./)).toBeTruthy();
   });
 
   it("still gives the result when the stored run's record cannot be read", async () => {
