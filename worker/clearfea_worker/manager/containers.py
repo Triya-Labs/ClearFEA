@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """What a job container is: its hardened configuration, its labels and how the claimed job
-reaches it (M12.1, ADR-107 item 3). Pure functions, so the hardening is tested without Docker."""
+reaches it (M12.1, ADR-107 item 3; M24.15, ADR-337: no network, no credential). Pure functions, so
+the hardening is tested without Docker."""
 
 import base64
 import gzip
@@ -10,6 +11,7 @@ from typing import Any
 
 from ..api import ClaimedJob
 from .config import ManagerSettings, Slot
+from .messages import INPUTS, JOB_IO, OUTPUTS, RELAYED
 
 #: The variable that carries the claimed job into its container, as gzip-compressed JSON in
 #: base64. One environment string may be up to 128 KiB on Linux; a job is a few kilobytes.
@@ -25,6 +27,12 @@ SLOT_LABEL = "clearfea.slot"
 LANE_LABEL = "clearfea.lane"
 JOB_LABEL = "clearfea.job"
 JOB_TYPE_LABEL = "clearfea.job.type"
+#: On a container whose files and messages the manager relays (M24.15): what it is, the worker id
+#: that holds its job, and the claim as the API gave it, with its links, so that a restarted
+#: manager can finish the job. A container reads none of its labels: it has no Docker socket.
+IO_LABEL = "clearfea.job.io"
+WORKER_LABEL = "clearfea.worker"
+CLAIM_LABEL = "clearfea.claim"
 
 #: The worker image's own user (worker/Dockerfile), and where each job container's scratch
 #: volume is mounted; the image creates /scratch owned by that user, which Docker copies to a
@@ -52,6 +60,17 @@ def decode_job(encoded: str) -> ClaimedJob:
     return ClaimedJob.model_validate_json(gzip.decompress(base64.b64decode(encoded)))
 
 
+def without_links(job: ClaimedJob) -> ClaimedJob:
+    """The claim as its container sees it: every file by its name and direction, and in place of
+    its link where the manager puts it (downloads) or where the job leaves it (uploads)."""
+    folder = {"download": INPUTS, "upload": OUTPUTS}
+    transfers = [
+        t.model_copy(update={"url": f"file://{SCRATCH}/{folder[t.direction]}/{t.name}"})
+        for t in job.transfers
+    ]
+    return job.model_copy(update={"transfers": transfers})
+
+
 def resource_name(job_id: str) -> str:
     """The container's and its scratch volume's name: Docker allows [a-zA-Z0-9_.-] after the
     first character."""
@@ -72,6 +91,7 @@ OLDER_LANES = {"standard-1": "solve", "light-1": "light"}
 
 
 def labels(settings: ManagerSettings, slot: Slot, job: ClaimedJob) -> dict[str, str]:
+    """The labels of a job's scratch volume, and with relayed_labels its container's."""
     found = {
         HOST_LABEL: settings.host,
         SLOT_LABEL: slot.name,
@@ -83,15 +103,41 @@ def labels(settings: ManagerSettings, slot: Slot, job: ClaimedJob) -> dict[str, 
     return found
 
 
+def relayed_labels(settings: ManagerSettings, slot: Slot, job: ClaimedJob) -> dict[str, str]:
+    return {
+        **labels(settings, slot, job),
+        IO_LABEL: RELAYED,
+        WORKER_LABEL: worker_id(settings, slot),
+        CLAIM_LABEL: encode_job(job),
+    }
+
+
 def container_worker_id(info: dict[str, Any] | None) -> str | None:
-    """The worker id a job container was given (its ``CLEARFEA_WORKER_ID``), under which its job
-    was claimed; None when it cannot be read."""
-    env = ((info or {}).get("Config") or {}).get("Env") or []
-    for item in env:
+    """The worker id a job container's job was claimed under: its label, or the
+    ``CLEARFEA_WORKER_ID`` a manager from before M24.15 gave it; None when it cannot be read."""
+    config = (info or {}).get("Config") or {}
+    held = (config.get("Labels") or {}).get(WORKER_LABEL)
+    if held:
+        return str(held)
+    for item in config.get("Env") or []:
         name, _, value = str(item).partition("=")
         if name == "CLEARFEA_WORKER_ID" and value:
             return value
     return None
+
+
+def relayed(labels_found: dict[str, str]) -> bool:
+    """Whether a container's files and messages are this manager's to relay: one made since
+    M24.15. One a manager from before made does its own transfers and heartbeats."""
+    return labels_found.get(IO_LABEL) == RELAYED
+
+
+def claim_of(labels_found: dict[str, str]) -> ClaimedJob | None:
+    """The claim a relayed container's job was given, with its links; None when unreadable."""
+    try:
+        return decode_job(labels_found[CLAIM_LABEL])
+    except (KeyError, ValueError):
+        return None
 
 
 def container_spec(
@@ -103,22 +149,18 @@ def container_spec(
 ) -> dict[str, Any]:
     """The Engine API body that creates the job's container: the worker image running
     `python -m clearfea_worker job` for this one job, as a non-root user with no capabilities, a
-    read-only root file system, its own scratch volume, hard memory and process limits, no swap,
-    its slot's CPUs and outbound network only (ADR-107 item 3)."""
-    worker = settings.worker
+    read-only root file system, its own scratch volume, hard memory and process limits, no swap
+    and its slot's CPUs (ADR-107 item 3); and since M24.15 with no network and no credential:
+    nothing of the API's address, no worker token, no Access token and no transfer link. The
+    manager moves the job's files through Docker's archive calls and relays its messages, which
+    the job writes to its standard output, held by the container's log options (ADR-337)."""
     env = {
-        "CLEARFEA_API_URL": worker.api_url,
-        "CLEARFEA_WORKER_TOKEN": worker.worker_token,
-        "CLEARFEA_WORKER_ID": worker_id(settings, slot),
-        "CLEARFEA_HEARTBEAT_SECONDS": str(worker.heartbeat_seconds),
-        JOB_VARIABLE: encode_job(job),
+        JOB_VARIABLE: encode_job(without_links(job)),
+        JOB_IO: RELAYED,
         # Job files, raw output among them, go to the scratch volume, not to memory.
         "TMPDIR": SCRATCH,
         "HOME": SCRATCH,
     }
-    if worker.access_client_id and worker.access_client_secret:
-        env["CLEARFEA_ACCESS_CLIENT_ID"] = worker.access_client_id
-        env["CLEARFEA_ACCESS_CLIENT_SECRET"] = worker.access_client_secret
     host_config: dict[str, Any] = {
         "Memory": slot.memory_bytes,
         # Equal to Memory: no swap, so a job over its slot's memory is stopped, not slowed.
@@ -131,10 +173,14 @@ def container_spec(
         "Mounts": [
             {"Type": "volume", "Source": resource_name(job.id), "Target": SCRATCH},
         ],
-        "NetworkMode": settings.network,
-        # Reaps the solver's and LibreOffice's child processes, and passes signals on.
+        # No network at all, the loopback interface aside (SPEC 17.9 item 1, ADR-334 item 2).
+        "NetworkMode": "none",
+        # Reaps the solver's and LibreOffice's child processes, and passes signals on: a stop or
+        # a cancel reaches the job as SIGTERM.
         "Init": True,
         "RestartPolicy": {"Name": "no"},
+        # The log store the manager reads the job's messages from; Docker's own default driver
+        # may be one it cannot read back.
         "LogConfig": {"Type": "json-file", "Config": {"max-size": "10m", "max-file": "2"}},
     }
     if slot.cpuset is not None:
@@ -142,16 +188,13 @@ def container_spec(
     else:
         # Docker refuses more CPUs than the host has, which a small development machine may.
         host_config["NanoCpus"] = int(min(slot.cpus, host_cpus) * 1e9)
-    if settings.network != "host":
-        # Docker Desktop's name for the host, where `make dev`'s API listens.
-        host_config["ExtraHosts"] = ["host.docker.internal:host-gateway"]
     return {
         "Image": image_id,
         "Cmd": ["job"],
         "User": JOB_USER,
         "WorkingDir": SCRATCH,
         "Env": [f"{name}={value}" for name, value in env.items()],
-        "Labels": labels(settings, slot, job),
+        "Labels": relayed_labels(settings, slot, job),
         "HostConfig": host_config,
     }
 

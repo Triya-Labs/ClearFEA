@@ -12,8 +12,9 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from pydantic import BaseModel, ValidationError
 
@@ -178,6 +179,45 @@ class ApiClient:
 
         self._transfer(url, send)
 
+    def fetch(self, url: str, into: Callable[[BinaryIO, int], None]) -> None:
+        """Streams the file at a transfer URL into ``into`` with its length in bytes, read as it
+        comes: the compute manager writes it into a job container's scratch volume (M24.15).
+        Tried again as a download is; ``into`` writes the whole file again each time."""
+
+        def fetch() -> None:
+            request = urllib.request.Request(url, method="GET", headers=self._headers(url))
+            with urllib.request.urlopen(request, timeout=self._timeout) as response:
+                kind = response.headers.get("Content-Type", "")
+                if url.startswith(f"{self._base_url}/") and kind.startswith("text/html"):
+                    raise self._blocked(response.status)
+                length = response.headers.get("Content-Length")
+                if length is None or not length.isdigit():
+                    raise ApiError(f"Transfer {url} came without its length (Content-Length).")
+                into(response, int(length))
+
+        self._transfer(url, fetch)
+
+    def send(
+        self, url: str, source: Callable[[int], AbstractContextManager[tuple[BinaryIO, int]]]
+    ) -> None:
+        """Sends a file to a transfer URL from a stream: ``source(attempt)`` opens the stream and
+        gives its length for each try, the first one counted 0 (M24.15: the manager sends a job's
+        output as Docker's archive hands it over, and reads it again for a second try)."""
+        tries = iter(range(len(TRANSFER_RETRY_PAUSES) + 1))
+
+        def send() -> None:
+            with source(next(tries)) as (stream, size):
+                headers = {
+                    **self._headers(url),
+                    "Content-Type": "application/octet-stream",
+                    "Content-Length": str(size),
+                }
+                request = urllib.request.Request(url, data=stream, method="PUT", headers=headers)
+                with urllib.request.urlopen(request, timeout=self._timeout) as response:
+                    response.read()
+
+        self._transfer(url, send)
+
     def _transfer(self, url: str, attempt: Callable[[], None]) -> None:
         """Runs ``attempt``, again after each pause of TRANSFER_RETRY_PAUSES while it fails in
         a way a retry can fix."""
@@ -298,17 +338,25 @@ class ApiClient:
 
     def heartbeat(self, job_id: str, stage: str | None, log: str = "") -> HeartbeatAction:
         """Reports the job alive at ``stage``, with any log text written since the last one."""
+        # None: this worker no longer holds the job. It was queued again after the worker went
+        # silent (M12.2, ADR-108) and may be another's now, so this worker gives up on it.
+        return self.held_heartbeat(job_id, stage, log) or "cancel"
+
+    def held_heartbeat(
+        self, job_id: str, stage: str | None, log: str = ""
+    ) -> HeartbeatAction | None:
+        """A heartbeat that tells a job this worker no longer holds (cancelled meanwhile, failed
+        as lost, claimed again: HTTP 404 or 409) apart from one asked to stop or cancel: None.
+        The compute manager kills a job container at once on None (M24.15)."""
         path = f"/jobs/{job_id}/heartbeat"
         extra = {"log": log} if log else {}
         request = HeartbeatRequest(worker_id=self._worker_id, stage=stage, **extra)
         try:
             _, body = self._post(path, request)
         except ApiError as error:
-            if error.status != 404:
+            if error.status not in (404, 409):
                 raise
-            # This worker no longer holds the job: it was queued again after the worker went
-            # silent (M12.2, ADR-108) and may be another's now, so this worker gives up on it.
-            return "cancel"
+            return None
         return self._parse(HeartbeatResponse, path, body).action
 
     def succeed(

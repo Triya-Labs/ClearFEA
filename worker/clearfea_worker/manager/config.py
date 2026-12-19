@@ -9,6 +9,7 @@ already has (``CLEARFEA_SOLVE_*`` as its one Standard slot, ``CLEARFEA_LIGHT_*``
 slot), so a host whose settings file names nothing new runs as it did (ADR-321 reading 4).
 """
 
+import logging
 import os
 import re
 import socket
@@ -111,9 +112,6 @@ class ManagerSettings:
     #: Whether the table is CLEARFEA_SLOT_TABLE's, checked against the machine at start; table 1
     #: read from the lanes' settings is not, as those settings never were.
     table_given: bool = False
-    #: Docker network of the job containers: "bridge" (outbound only, no published ports) on
-    #: the VPS, "host" where the API listens on the host's loopback (make dev on Linux).
-    network: str = "bridge"
     docker_socket: str = "/var/run/docker.sock"
     #: Most processes and threads in one job container.
     pids_limit: int = 1024
@@ -126,6 +124,9 @@ class ManagerSettings:
     #: A job container still running after this long is killed: above the 12-hour stop-limit
     #: ceiling, so it only catches a job that stopped answering its heartbeats.
     job_max_seconds: float = 13 * 3600.0
+    #: How long a job container may go on after the API asked it to stop or cancel and the
+    #: manager passed that on as SIGTERM, before the manager kills it (M24.15, ADR-337).
+    stop_grace_seconds: float = 60.0
     #: The file system whose free space the check-ins report (M12.3); None: ``scratch_path``,
     #: else Docker's data directory when the manager can see it, else its own root.
     disk_path: str | None = None
@@ -407,8 +408,13 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
             "CLEARFEA_HOST_NAME must be 1 to 64 letters, digits, dots, dashes or underscores, "
             f"got {host!r}."
         )
-    network = env.get("CLEARFEA_JOB_NETWORK", "").strip() or "bridge"
     pids = _positive(env, "CLEARFEA_JOB_PIDS_LIMIT", 1024)
+    if env.get("CLEARFEA_JOB_NETWORK", "").strip():
+        # A host's settings file from before M24.15 may name it; nothing needs it now.
+        logging.getLogger(__name__).info(
+            "CLEARFEA_JOB_NETWORK is no longer read: a job container has no network (M24.15). "
+            "Its line in the settings file may go."
+        )
     raw_table = env.get(SLOT_TABLE, "").strip()
     # A table given replaces the lanes' settings, which are then not read at all.
     table = (
@@ -422,12 +428,12 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
         image=env.get("CLEARFEA_JOB_IMAGE", "").strip() or "clearfea-worker",
         table=table,
         table_given=bool(raw_table),
-        network=network,
         docker_socket=env.get("CLEARFEA_DOCKER_SOCKET", "").strip() or "/var/run/docker.sock",
         pids_limit=int(pids),
         poll_seconds=worker.poll_seconds,
         idle_poll_max_seconds=_positive(env, "CLEARFEA_IDLE_POLL_MAX_SECONDS", 15.0),
         job_max_seconds=_positive(env, "CLEARFEA_JOB_MAX_SECONDS", 13 * 3600.0),
+        stop_grace_seconds=_positive(env, "CLEARFEA_STOP_GRACE_SECONDS", 60.0),
         disk_path=env.get("CLEARFEA_HOST_DISK_PATH", "").strip() or None,
         scratch_path=env.get("CLEARFEA_SCRATCH_PATH", "").strip() or None,
         scratch_min_free_bytes=parse_memory("CLEARFEA_SCRATCH_MIN_FREE", min_free)

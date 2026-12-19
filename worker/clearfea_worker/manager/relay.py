@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""One try of a job whose files and messages the compute manager relays (M24.15, ADR-337): what
+the manager holds of it while its container is filled, runs and is emptied, and the time it
+reports for it."""
+
+import threading
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from typing import Literal
+
+from ..api import ApiClient, ClaimedJob
+from ..spec.jobs_schema import Metering
+from .messages import JobOutcome, OutputReader
+
+#: Where a try is: its inputs going in (a thread of its own), its container running (the main
+#: loop), its outputs going out and its outcome reported (a thread of its own), or over.
+Phase = Literal["filling", "running", "finishing", "done"]
+
+#: The most a try's time may be, as the API takes it (jobs.schema.json, Metering.billableMs).
+MAX_BILLABLE_MS = 2_592_000_000
+
+
+@dataclass
+class LogCursor:
+    """Where the manager is in a container's log store. Docker gives the frames at the time asked
+    for again (its ``since`` takes them in), and a line cut into 16 KiB frames has one time for
+    every frame, so the frames already read at the last time are counted and passed over."""
+
+    at_ns: int = 0
+    seen_at: int = 0
+
+    def new(self, frames: Iterable[tuple[int, bytes]]) -> Iterator[tuple[int, bytes]]:
+        skip, at = self.seen_at, self.at_ns
+        for time_ns, payload in frames:
+            if time_ns < at:
+                continue
+            if time_ns == at and skip > 0:
+                skip -= 1
+                continue
+            if time_ns == self.at_ns:
+                self.seen_at += 1
+            else:
+                self.at_ns, self.seen_at = time_ns, 1
+            yield time_ns, payload
+
+
+@dataclass
+class Try:
+    """One try of a relayed job in a slot."""
+
+    #: The claim as the API gave it, with its links: the only source of the job's id, its files'
+    #: names and their links. The container's output never names any of them.
+    job: ClaimedJob
+    #: The worker id that holds the job, and a client that speaks as it.
+    holder: str
+    client: ApiClient
+    container: str
+    phase: Phase = "filling"
+    reader: OutputReader = field(default_factory=OutputReader)
+    cursor: LogCursor = field(default_factory=LogCursor)
+    #: When the manager began the job's first download and ended its last upload (seconds on the
+    #: wall clock): the span ADR-033's meter covers, measured by the manager.
+    began: float | None = None
+    ended: float | None = None
+    #: Seconds between the container's end, by Docker's clock, and the start of its outputs'
+    #: upload, which nobody's work filled: the wait for the manager's next look, or for a manager
+    #: to be there at all when the job ended while none ran. Left out of the time reported.
+    unwatched: float = 0.0
+    #: Whether the container was started, and why the manager could not fill it.
+    started: bool = False
+    fill_failed: str | None = None
+    #: When a stop or a cancel was asked (the manager's clock), and whether the container was
+    #: killed after the grace that followed it, or after the manager's ceiling.
+    stop_asked: float | None = None
+    killed_after_grace: bool = False
+    timed_out: bool = False
+    #: Set once the API answers that this worker no longer holds the job: nothing more is sent.
+    gone: bool = False
+    #: When the next heartbeat is due (the manager's clock); none is sent once reporting begins.
+    next_beat: float = 0.0
+    reporting: bool = False
+    beat_lock: threading.Lock = field(default_factory=threading.Lock)
+
+    @property
+    def stage(self) -> str | None:
+        """The stage a heartbeat names: the manager's own while it moves the files, the job's
+        while it runs."""
+        if self.phase == "filling":
+            return "downloading"
+        if self.phase == "finishing":
+            return "uploading"
+        return self.reader.stage
+
+    def metering(self, outcome: JobOutcome | None, memory_limit: int | None) -> Metering:
+        """The time the manager measured, from its first download to its last upload, less a
+        solve's crashed attempt as the job reports it, never more than the manager's measure
+        (ADR-033, ADR-108); and the job's peak memory, which no container holds past its limit."""
+        measured = 0
+        if self.began is not None and self.ended is not None:
+            span = self.ended - self.began - max(0.0, self.unwatched)
+            measured = -(-max(0, round(span * 1e6)) // 1000)
+        uncharged = 0
+        if outcome is not None and self.job.type == "solve":
+            uncharged = min(outcome.uncharged_ms, measured)
+        billable = min(measured - uncharged, MAX_BILLABLE_MS)
+        peak = None if outcome is None else outcome.peak_memory_bytes
+        if peak is not None and memory_limit:
+            peak = min(peak, memory_limit)
+        if peak is None:
+            return Metering(billable_ms=billable)
+        return Metering(billable_ms=billable, peak_memory_bytes=peak)
+
+
+def refused_words(what: str) -> str:
+    """The failure's words for an output the manager does not upload."""
+    return (
+        f"{what} The compute manager uploads only the files the job was given to write, so this "
+        "try's results were not kept. This is a fault in ClearFEA, not in your setup; run it "
+        "again, and report it if it fails the same way."
+    )
