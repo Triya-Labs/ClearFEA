@@ -117,6 +117,7 @@ export type Snapshot = {
 };
 
 /** Options for a ModelView that draws report figures rather than the interactive viewer. */
+/** `background`: a figure's colour, or "transparent" for a figure painted on a ground of its own. */
 export type ModelViewOptions = { pixelRatio?: number; background?: string };
 
 /** Where the camera is and what it looks at, in metres (a saved view's camera, M3.6). */
@@ -214,6 +215,14 @@ function dotTexture(): DataTexture {
 
 /** The direction the camera looks from by default. */
 export const ISOMETRIC: readonly [number, number, number] = [1, 0.8, 1.2];
+
+/** The unit direction the camera looks from; looking straight down y, the camera's up (y) would
+ * be undefined, so it leans a little. */
+function lookingFrom(from: readonly [number, number, number]): Vector3 {
+  const direction = new Vector3(...from).normalize();
+  if (Math.abs(direction.y) > 0.999) direction.set(0.02, Math.sign(direction.y), 0.02).normalize();
+  return direction;
+}
 
 /** A press that moves less than this many pixels before release is a click, not an orbit. */
 const CLICK_SLOP_PX = 4;
@@ -440,10 +449,12 @@ export class ModelView {
     options: ModelViewOptions = {},
   ) {
     this.interactive = options.background === undefined;
-    // The interactive viewer draws over the gradient behind its canvas; a figure on its colour.
-    this.renderer = new WebGLRenderer({ antialias: true, alpha: this.interactive, preserveDrawingBuffer: false });
+    // The interactive viewer draws over the gradient behind its canvas; a figure on its colour,
+    // or clear ("transparent") for a report figure painted on its own ground (M25.9 follow-up).
+    const clear = this.interactive || options.background === "transparent";
+    this.renderer = new WebGLRenderer({ antialias: true, alpha: clear, preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(options.pixelRatio ?? window.devicePixelRatio);
-    if (this.interactive) this.renderer.setClearColor(COLOURS.background, 0);
+    if (clear) this.renderer.setClearColor(COLOURS.background, 0);
     else this.renderer.setClearColor(new Color(options.background));
     container.appendChild(this.renderer.domElement);
     this.markerLayer = document.createElement("div");
@@ -558,16 +569,45 @@ export class ModelView {
     const sphere = this.shownSphere();
     if (!sphere) return;
     const radius = Math.max(sphere.radius, 1e-6);
+    const distance = (radius / Math.sin((this.camera.fov * Math.PI) / 360)) * margin;
+    this.place(sphere.center, lookingFrom(from), distance, radius, aside);
+  }
+
+  /** Frames a report figure (M25.9 follow-up): from the direction given, as close as lets the
+   * corners of the shown model's box fill `fill` of the picture's height or width, whichever is
+   * reached first, with the model drawn `aside` of the width right of the middle as resetView
+   * does. A long, thin part fills its figure where the bounding sphere left it small. */
+  frameFigure(from: readonly [number, number, number], fill: number, aside = 0): void {
+    const box = this.shownBox();
+    if (box === null) return;
+    const centre = box.getCenter(new Vector3());
+    const direction = lookingFrom(from);
+    const right = new Vector3().crossVectors(new Vector3(0, 1, 0), direction).normalize();
+    const up = new Vector3().crossVectors(direction, right);
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    // The model's half of the width, on the side the aside leaves it least of.
+    const across = half * this.camera.aspect * fill * (1 - 2 * Math.abs(aside));
+    const tall = half * fill;
+    let distance = 0;
+    const corner = new Vector3();
+    for (const x of [box.min.x, box.max.x])
+      for (const y of [box.min.y, box.max.y])
+        for (const z of [box.min.z, box.max.z]) {
+          corner.set(x, y, z).sub(centre);
+          const toward = corner.dot(direction);
+          distance = Math.max(distance, toward + Math.abs(corner.dot(right)) / across, toward + Math.abs(corner.dot(up)) / tall);
+        }
+    const radius = Math.max(box.getSize(new Vector3()).length() / 2, 1e-6);
+    this.place(centre, direction, Math.max(distance, radius * 1.05), radius, aside);
+  }
+
+  private place(centre: Vector3, direction: Vector3, distance: number, radius: number, aside: number): void {
     const fov = (this.camera.fov * Math.PI) / 180;
-    const distance = (radius / Math.sin(fov / 2)) * margin;
-    const direction = new Vector3(...from).normalize();
-    // Looking straight down y, the camera's up (y) would be undefined: lean it a little.
-    if (Math.abs(direction.y) > 0.999) direction.set(0.02, Math.sign(direction.y), 0.02).normalize();
-    this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
+    this.camera.position.copy(centre).addScaledVector(direction, distance);
     this.camera.near = distance / 100;
     this.camera.far = distance * 100;
     this.camera.updateProjectionMatrix();
-    this.controls.target.copy(sphere.center);
+    this.controls.target.copy(centre);
     if (aside !== 0) {
       // The model is drawn `aside` of the picture's width to the right of its middle, which
       // leaves the left for a result plot's legend (M25.9): the camera and its target move left.
@@ -1434,6 +1474,19 @@ export class ModelView {
   }
 
   /** The sphere around the shown faces' vertices (the whole model when none is hidden). */
+  /** The box of the model's shown vertices, or of the whole surface where none is hidden. */
+  private shownBox(): Box3 | null {
+    const geometry = this.surface?.geometry;
+    if (!geometry) return null;
+    const positions = geometry.getAttribute("position");
+    const box = new Box3();
+    const point = new Vector3();
+    for (let v = 0; v < positions.count; v++) {
+      if (this.hiddenFaces.size === 0 || !this.vertexHidden(v)) box.expandByPoint(point.fromBufferAttribute(positions, v));
+    }
+    return box.isEmpty() ? null : box;
+  }
+
   private shownSphere(): Sphere | null {
     const geometry = this.surface?.geometry;
     const whole = geometry?.boundingSphere ?? null;
