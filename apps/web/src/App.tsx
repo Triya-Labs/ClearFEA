@@ -96,7 +96,8 @@ import { DeletionNotice, sessionDeletion } from "./layout/DeletionNotice";
 import { AccountNotices, StandingNotice } from "./layout/StandingNotice";
 import { HeldFields } from "./session/HeldFields";
 import { HeldContext, heldOf as accountHold, heldProps, holdWrites, useHeld } from "./session/held";
-import { ModeSwitch } from "./layout/ModeSwitch";
+import { developerView } from "./layout/developer";
+import { ModeMenu, type SimulationMode, SimulationModeContext } from "./layout/ModeSwitch";
 import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
 import { Notifications, useRunTelling } from "./layout/Notifications";
 import { countsOf, type MeshNote, type Message, messagesOf, warnedRows } from "./layout/messages";
@@ -106,7 +107,7 @@ import { type Reveal, Ribbon } from "./layout/Ribbon";
 import { useToast } from "./ui/Toasts";
 import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryStatusOf, SimulationTree } from "./layout/SimulationTree";
-import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
+import { selectionText, StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerLines, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
@@ -328,6 +329,7 @@ function groupOf(spec: SimulationSpec, id: string): Group | null {
  * verification case's page at /app/verification/<id> (M21.6) opens as an example does.
  */
 export function App() {
+  const toast = useToast();
   const [session, setSession] = useState<SessionState>({ kind: "checking" });
   const [page, setPage] = useState<Page>(currentPage);
   // The Usage page (M8.1, M18.4), drawn over the page so the page keeps its state.
@@ -540,6 +542,21 @@ export function App() {
     ) : (
       (standingLine ?? deletionLine ?? undefined)
     );
+  // The person's own interface mode, set from the user menu (M25.8, ADR-348 item 8) with the
+  // profile's own request; it shows at once and goes back if the server does not store it.
+  const changeUserMode = (next: InterfaceMode) => {
+    const before = userMode;
+    setUserMode(next);
+    void saveProfile({ interfaceMode: next }).then((result) => {
+      if (result.kind === "ok") {
+        setUserMode(result.value.interfaceMode);
+        return;
+      }
+      setUserMode(before);
+      if (result.kind === "signedOut") signedOut(result.problem);
+      else toast.show(result.problem, "problem");
+    });
+  };
   // The title bar's user menu (SPEC 13.1, M19.2c), on the home and in the workbench; a visitor
   // reading an example has Sign in in its place (M19.7b).
   const userMenu =
@@ -551,6 +568,7 @@ export function App() {
     ) : (
     <UserMenu
       user={user}
+      mode={{ mode: userMode, onChange: changeUserMode, held: held?.reason ?? null }}
       onSignOut={leave}
       onUsage={openUsage}
       onProfile={openProfile}
@@ -1130,6 +1148,22 @@ function Workbench({
   );
   // Simple or Advanced (SPEC 0.6, 13.2 rule 5; M19.2d): the open simulation's own mode, else the user's.
   const mode = setup.kind === "open" ? modeOf(simulation.mode, userMode) : userMode;
+  // The open simulation's mode, for the title bar's menus (M25.8, ADR-348 item 8): the user menu
+  // sets it beside the person's own, and a visitor's menu beside Sign in sets it for the page.
+  const setSimulationMode = simulation.setMode;
+  const simulationMode = useMemo<SimulationMode | null>(
+    () =>
+      setup.kind === "open"
+        ? { mode, own: simulation.mode, user: userMode, onChange: (own) => void setSimulationMode(own), pageOnly: locked }
+        : null,
+    [setup.kind, mode, simulation.mode, userMode, setSimulationMode, locked],
+  );
+  // A mode the server did not store is said where it is seen, since the menu has closed by then.
+  const modeProblem = simulation.modeProblem;
+  useEffect(() => {
+    if (modeProblem !== undefined) toast.show(modeProblem, "problem");
+  }, [modeProblem, toast]);
+
   const spec = setup.kind === "open" ? setup.spec : null;
   // The items whose L2 or L3 settings are not their defaults, badged in Simple mode (SPEC 0.6).
   const advancedNow = useMemo(() => (spec === null ? new Map<string, readonly string[]>() : advancedChanges(spec)), [spec]);
@@ -3528,6 +3562,7 @@ function Workbench({
 
   return (
     <ModeContext.Provider value={mode}>
+    <SimulationModeContext.Provider value={simulationMode}>
     <UnitSystemProvider value={unitSystem}>
     <div
       className={`shell${treeShown ? "" : " shell-no-tree"}${settingsShown ? "" : " shell-no-settings"}${viewerFull ? " shell-viewer-full" : ""}`}
@@ -3535,7 +3570,6 @@ function Workbench({
       <AppHeader
         project={project.state.kind === "open" ? project.state.project.name : null}
         onHome={onHome}
-        geometry={geometry}
         setup={setup}
         save={simulation.save}
         appMenu={<AppMenu context={commandContext} projectId={projectId} onOpenProject={onOpenProject} onProjectPage={onProjectPage} />}
@@ -3544,7 +3578,7 @@ function Workbench({
         search={<CommandSearchButton onOpen={() => setSearchOpen(true)} />}
         help={<HelpMenu context={commandContext} />}
         bell={bell}
-        userMenu={userMenu}
+        userMenu={user === null ? <><ModeMenu />{userMenu}</> : userMenu}
         theme={theme}
         onTheme={setTheme}
         treeShown={treeShown}
@@ -3662,19 +3696,9 @@ function Workbench({
         unsaved={simulation.save.kind === "unsaved" || simulation.save.kind === "invalid" || simulation.save.kind === "failed"}
         onSave={() => void commitSetup()}
         onDiscard={simulation.discard}
-        modeSwitch={
-          setup.kind === "open" && !showGeometry ? (
-            <>
-              <ModeSwitch
-                mode={mode}
-                own={simulation.mode}
-                user={userMode}
-                problem={simulation.modeProblem}
-                onChange={simulation.setMode}
-                pageOnly={locked}
-              />
-              {mode === "simple" && advancedNow.has(selected) && <AdvancedNote changes={advancedNow.get(selected) ?? []} />}
-            </>
+        note={
+          setup.kind === "open" && !showGeometry && mode === "simple" && advancedNow.has(selected) ? (
+            <AdvancedNote changes={advancedNow.get(selected) ?? []} />
           ) : undefined
         }
       >
@@ -3699,7 +3723,8 @@ function Workbench({
             scaled={stepBase === null ? undefined : { factor: scaledBy(stepBase), preparation: preparationName(stepBase) }}
             onReadOnly={readOnly ? () => setPrompt("edit") : undefined}
           />
-          {showGeometry && !readOnly && <TestJobs onSignedOut={signedOut} />}
+          {/* For developers only (ADR-348 item 12): asked for with ?developer in the address. */}
+          {developerView() && showGeometry && !readOnly && <TestJobs onSignedOut={signedOut} />}
         </div>
         <Fragment key={`${promptClosed}-${simulation.discards}`}>
           {readOnly || heldPanelOwn(selected) ? itemPanel : <HeldFields>{itemPanel}</HeldFields>}
@@ -3730,6 +3755,7 @@ function Workbench({
           />
         }
         qualityBadge={qualityMesh?.quality ?? null}
+        hasMesh={qualityMesh !== null}
         checked={checkedWords()}
       />
       {!(dockOpen && dockTab === "messages") && (
@@ -3829,16 +3855,21 @@ function Workbench({
           selection: selectionText(selection.size, edgeSelection.size, bodySelection.size, vertexSelection.size),
           jobs: <JobStrip jobs={projectJobs.jobs} problem={projectJobs.problem} onOpen={openJob} />,
           counts: countsOf(messages),
+          dockOpen,
           onMessages: () => {
             pop.dismiss();
-            setDockTab("messages");
-            setDockOpen(true);
+            if (dockOpen) {
+              setDockOpen(false);
+            } else {
+              setDockTab("messages");
+              setDockOpen(true);
+            }
           },
-          engines: engineText(run, runs.runs),
         }}
       />
     </div>
     </UnitSystemProvider>
+    </SimulationModeContext.Provider>
     </ModeContext.Provider>
   );
 }
