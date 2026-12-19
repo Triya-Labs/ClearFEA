@@ -5,7 +5,8 @@
 // path, with the value at each of its points and the smallest and largest; and its CSV file.
 // The sampling itself is viewer/path.ts.
 
-import { Crosshair, FileSpreadsheet, MapPin, Plus, Trash2, X } from "lucide-react";
+import { Crosshair, FileSpreadsheet, MapPin, Plus, Trash2, } from "lucide-react";
+import { FloatingCard } from "../ui";
 import { type PointerEvent as ReactPointerEvent, useState } from "react";
 import { tick } from "../setup/PropertyGraph";
 import { fromSi, toSi } from "../units/convert";
@@ -197,13 +198,7 @@ export function PathPanel({
   const extremes = plot === null ? null : pathExtremes(plot.values);
   const where = (k: number) => `${tick(fromSi(plot?.samples.distance[k] ?? 0, lengthUnit, "length"))} ${lengthUnit} along`;
   return (
-    <section className="viewer-panel viewer-path" aria-label="Path plot">
-      <div className="viewer-panel-title">
-        Path plot
-        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the path plot" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Path plot" className="viewer-card viewer-path" onClose={onClose} closeLabel="Close the path plot">
       <div className="viewer-statistics-quantity">{quantity.unit === "1" ? quantity.label : `${quantity.label} (${quantity.unit})`}</div>
       {rows.length > 0 && (
         <table className="viewer-path-points" aria-label="Points of the path">
@@ -337,6 +332,6 @@ export function PathPanel({
         </>
       )}
       <span className="viewer-hint">On the undeformed model. A point on a node takes the node's value, as a probe there shows.</span>
-    </section>
+    </FloatingCard>
   );
 }

@@ -7,8 +7,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  type Contour,
   type Deformation,
   hiddenFacesOf,
+  legendNotesOf,
+  NODAL_NOTE,
   type ResultPanel,
   seeThroughFacesOf,
   toggleFace,
@@ -16,6 +19,8 @@ import {
   type ViewerCapture,
   type ViewerTools,
 } from "../src/layout/Viewer";
+import { HINTS_KEY } from "../src/layout/hints";
+import { BRITTLE_WARNING } from "../src/viewer/safety";
 import type { SelectionFilter } from "../src/commands/selection";
 import { NO_VIDEO } from "../src/viewer/capture";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
@@ -288,6 +293,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // The hints seen are the browser's (M25.7b); each test starts in a browser that has seen none.
+  window.localStorage.removeItem(HINTS_KEY);
 });
 
 describe("viewer", () => {
@@ -693,12 +700,19 @@ describe("result view", () => {
     const view = scene.instances[0];
     // The tool is off whenever a run is opened, whatever the panels held; the other panels stay.
     await vi.waitFor(() => expect([...panels]).toEqual(["legend"]));
-    // The ribbon holds the tool, so the viewer's strip does not repeat it; off, a click places nothing.
-    expect(screen.queryByLabelText("Probe")).toBeNull();
+    // The strip's Probe and the ribbon's work the same state (M25.7b, ADR-359); off, a click places nothing.
+    const strip = () => screen.getByLabelText("Probe") as HTMLInputElement;
+    expect(strip().checked).toBe(false);
     act(() => view?.events.onProbe?.(4));
     expect(screen.queryByLabelText("Probes")).toBeNull();
     // The ribbon's button puts "probe" into the panels, and a click probes.
     pressProbe();
+    expect(panels.has("probe")).toBe(true);
+    expect(strip().checked).toBe(true);
+    // The strip's toggle turns it off, and on again, in the panels the ribbon reads.
+    fireEvent.click(strip());
+    expect(panels.has("probe")).toBe(false);
+    fireEvent.click(strip());
     expect(panels.has("probe")).toBe(true);
     expect(screen.getByLabelText("Probes").textContent).toMatch(/^Click the model to probe/);
     act(() => view?.events.onProbe?.(4));
@@ -3214,5 +3228,125 @@ describe("the mesh's quality view (M20.9c)", () => {
     await vi.waitFor(() => expect(scene.instances[0]?.meshes.length).toBeGreaterThan(0));
     expect(screen.queryByRole("region", { name: "Mesh quality view" })).toBeNull();
     expect(scene.instances[0]?.overlays.every((drawn) => drawn.length === 0)).toBe(true);
+  });
+});
+
+describe("the model view's tools, legend and hints (M25.7b, ADR-348 item 11, ADR-359)", () => {
+  /** What the legend reads: the text a sighted person sees, without what is kept for a screen reader. */
+  const seen = (element: Element) => {
+    const copy = element.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll(".ui-vh")) hidden.remove();
+    return copy.textContent ?? "";
+  };
+
+  it("draws the tools as icons, each named for a screen reader and in its tooltip", async () => {
+    serve(results);
+    render(<ResultHarness quantity="vonMises" deformation="auto" />);
+    await screen.findByLabelText("Legend");
+    const strip = screen.getByRole("toolbar", { name: "View tools" });
+    const tools = { "Reset view": "button", Style: "button", "Cut plane": "checkbox", Probe: "checkbox", "Min and max": "checkbox" } as const;
+    for (const [name, role] of Object.entries(tools)) {
+      const tool = within(strip).getByRole(role, { name });
+      const holder = tool.closest(".tool");
+      // The name is not drawn; the tooltip leads with it.
+      expect(holder?.querySelector(".tool-label")?.textContent).toBe(name);
+      expect(holder?.getAttribute("title")).toMatch(new RegExp(`^${name}: `));
+      expect(holder?.querySelector("svg")).not.toBeNull();
+    }
+  });
+
+  it("keeps the words nodal average, a warning and the shape in view, and the other notes behind the ? mark", () => {
+    const contour = {
+      edges: [0, 1, 2],
+      colours: ["#0000ff", "#ff0000"],
+      continuous: false,
+      smallestRed: false,
+      label: "Von Mises stress",
+      unit: "MPa",
+      kind: "pressure",
+      about: [
+        NODAL_NOTE,
+        "Largest in the model: 200 MPa at the integration points, 240 MPa at the nodes (+20.0 %)",
+        "Warning: more than 10 % apart; refine the mesh where the stress peaks",
+        "Log scale",
+      ],
+      cap: null,
+      capWhat: "Factors",
+      fixed: null,
+      drawn: { min: 0, max: 2e6 },
+      deformable: true,
+      scale: 100,
+      modeShape: false,
+      exaggeration: 1,
+    } as unknown as Contour;
+    expect(legendNotesOf(contour)).toEqual({
+      inView: ["Warning: more than 10 % apart; refine the mesh where the stress peaks"],
+      behind: [
+        NODAL_NOTE,
+        "Largest in the model: 200 MPa at the integration points, 240 MPa at the nodes (+20.0 %)",
+        "Log scale",
+      ],
+      nodal: true,
+      shape: "Deformed shape, scale ×100",
+    });
+    // The safety factor tool's notes qualify what is drawn (SPEC 11.5): both stay in view.
+    const safety = {
+      ...contour,
+      deformable: false,
+      about: ["Reference only: worked out in the browser from the nodal stresses", BRITTLE_WARNING],
+    } as unknown as Contour;
+    expect(legendNotesOf(safety)).toEqual({
+      inView: ["Reference only: worked out in the browser from the nodal stresses", BRITTLE_WARNING],
+      behind: [],
+      nodal: false,
+      shape: null,
+    });
+  });
+
+  it("shows the legend's title, unit and bands, and every note still reaches a screen reader", async () => {
+    serve(results);
+    render(<ResultHarness quantity="vonMises" deformation="auto" />);
+    const legend = await screen.findByLabelText("Legend");
+    // Read whole, as a screen reader does, the title is as before.
+    expect(legend.querySelector(".viewer-legend-title")?.textContent).toBe("Von Mises stress (MPa)");
+    expect(legend.querySelector(".viewer-legend-unit")?.textContent).toBe("MPa");
+    expect(within(legend).getByRole("list", { name: "Legend values" }).querySelectorAll("li")).toHaveLength(9);
+    // In view: the words nodal average and the shape; the note itself behind the ? mark.
+    expect(seen(legend)).toContain("Nodal average");
+    expect(seen(legend)).toContain("Deformed shape, scale ×5");
+    expect(seen(legend)).not.toContain(NODAL_NOTE);
+    expect(legend.textContent).toContain(NODAL_NOTE);
+    fireEvent.click(within(legend).getByRole("button", { name: "Help on the legend" }));
+    expect(screen.getByRole("dialog", { name: "Help on the legend" }).textContent).toContain(NODAL_NOTE);
+  });
+
+  it("shows the selection's hint until something is selected once, then keeps it for a screen reader only", async () => {
+    serve(shown);
+    const first = render(<Harness view={geometry()} />);
+    const hint = await screen.findByText(/Click a face to select it/);
+    expect(hint.classList.contains("viewer-hint-seen")).toBe(false);
+    act(() => scene.instances[0]?.events.onPick(3));
+    expect(JSON.parse(window.localStorage.getItem(HINTS_KEY) ?? "[]")).toEqual(["select-face"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByText(/Click a face to select it/).classList.contains("viewer-hint-seen")).toBe(true);
+    // In a later visit too; the words are still there to be read.
+    first.unmount();
+    render(<Harness view={geometry()} />);
+    expect((await screen.findByText(/Click a face to select it/)).classList.contains("viewer-hint-seen")).toBe(true);
+  });
+
+  it("shows the Probe tool's hint until a probe has been placed once", async () => {
+    serve(results);
+    render(<ResultHarness quantity="vonMises" deformation="auto" />);
+    await screen.findByLabelText("Legend");
+    const view = scene.instances[0];
+    const tool = () => screen.getByLabelText("Probe") as HTMLInputElement;
+    fireEvent.click(tool());
+    const hint = () => screen.getByText("Click the model to probe the value at the nearest node.");
+    expect(hint().classList.contains("viewer-hint-seen")).toBe(false);
+    act(() => view?.events.onProbe?.(4));
+    fireEvent.click(screen.getByRole("button", { name: "Clear probes" }));
+    expect(hint().classList.contains("viewer-hint-seen")).toBe(true);
+    expect(JSON.parse(window.localStorage.getItem(HINTS_KEY) ?? "[]")).toEqual(["probe"]);
   });
 });

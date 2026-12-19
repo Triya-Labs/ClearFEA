@@ -198,15 +198,16 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     const lines = text.split("\n");
     expect(lines.filter((line) => /^\d+ {2}\S/.test(line))).toEqual([
       "1  Key results",
-      "2  About this report",
-      "3  Model",
-      "4  Reaction and balance check",
-      "5  Result plots",
-      "6  Minimum and maximum tables",
-      "7  Run warnings",
-      "8  Software and verification",
+      "2  Model",
+      "3  Reaction and balance check",
+      "4  Result plots",
+      "5  Minimum and maximum tables",
+      "6  Run warnings",
+      "7  Software and verification",
     ]);
-    expect(lines).toContain("Finite element analysis report");
+    // The opening statement as one unnumbered line of small type, word for word (M25.9 follow-up).
+    expect(lines.some((line) => line.startsWith("About this report. "))).toBe(true);
+    expect(lines).toContain("Finite element analysis report · Linear static");
     expect(lines).toContain("Von Mises stress, largest");
     expect(lines).toContain("Displacement, largest");
     expect(text).toContain("Figure 1. Fixed support 1");
@@ -257,29 +258,28 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
 
   // The Full record: the key results, then every section of SPEC 12.2 in its order but for the
   // run warnings moved; the linearisation tables are left out of a setup with no classification
-  // lines.
+  // lines. The opening statement is its unnumbered line after the key results.
   const headings = [
     "1  Key results",
-    "2  About this report",
-    "3  Project and revision",
-    "4  Revisions and sign-off",
-    "5  Scope and objective",
-    "6  Assumptions",
-    "7  Codes and standards referenced",
-    "8  Geometry and units",
-    "9  Materials",
-    "10  Mesh statistics",
-    "11  Connections",
-    "12  Loads and supports",
-    "13  Analysis settings",
-    "14  Solver settings and versions",
-    "15  Reaction and balance check",
-    "16  Run warnings",
-    "17  Minimum and maximum tables",
-    "18  Result plots",
-    "19  Conclusion",
-    "20  Appendix",
-    "21  Software and verification",
+    "2  Project and revision",
+    "3  Revisions and sign-off",
+    "4  Scope and objective",
+    "5  Assumptions",
+    "6  Codes and standards referenced",
+    "7  Geometry and units",
+    "8  Materials",
+    "9  Mesh statistics",
+    "10  Connections",
+    "11  Loads and supports",
+    "12  Analysis settings",
+    "13  Solver settings and versions",
+    "14  Reaction and balance check",
+    "15  Run warnings",
+    "16  Minimum and maximum tables",
+    "17  Result plots",
+    "18  Conclusion",
+    "19  Appendix",
+    "20  Software and verification",
   ];
   const word = report;
 
@@ -300,7 +300,7 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     const text = docxText(path);
     const lines = text.split("\n");
     expect(lines).toContain("Block under pressure");
-    expect(lines).toContain("Finite element analysis report");
+    expect(lines).toContain("Finite element analysis report · Linear static");
     expect(lines.filter((line) => /^\d+ {2}\S/.test(line))).toEqual(headings);
     expect(text).toContain("Figure 1. Fixed support 1");
     expect(text).toContain("Figure 2. Pressure 1");
