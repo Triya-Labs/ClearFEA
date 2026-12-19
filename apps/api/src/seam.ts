@@ -36,7 +36,11 @@ export function seamOf(c: Context): Seam {
   return { ext, waitUntil };
 }
 
-/** The header in which a sign-in screen's bot-check widget sends its token (SPEC 17.15, `signIn.challenge`). */
+/**
+ * The header in which a sign-in screen's bot-check widget sends its token (SPEC 17.15,
+ * `signIn.challenge`), with the request that starts a sign-in; the API keeps it for the
+ * provider's callback (session/kept.ts, M22.1b, ADR-336).
+ */
 export const CHALLENGE_HEADER = "X-ClearFEA-Challenge";
 
 const NOBODY: RequestMeta = { ip: null, country: null, userAgent: null };
@@ -46,18 +50,23 @@ const NOBODY: RequestMeta = { ip: null, country: null, userAgent: null };
  * Worker, the browser's own name for itself and a bot-check token if one was sent. Every field
  * is null where the request does not say (locally, and in tests), and all of them without a
  * request. Read from the request, so never trusted for anything that counts.
+ *
+ * `challengeToken`, where given, is the token in place of the header: at a provider's callback,
+ * a navigation that carries no header of the page's making, it is the token the API kept from the
+ * start of that sign-in, or null for none (M22.1b, ADR-323 reading 2). Without it the header is
+ * read, as on every other request.
  */
-export function requestMeta(request: Request | null | undefined): RequestMeta {
-  if (request == null) return NOBODY;
+export function requestMeta(request: Request | null | undefined, challengeToken?: string | null): RequestMeta {
+  if (request == null) return challengeToken == null ? NOBODY : { ...NOBODY, challengeToken };
   const header = (name: string) => request.headers.get(name)?.trim() || null;
   const cf = (request as { cf?: { country?: unknown } }).cf;
   const country = typeof cf?.country === "string" && cf.country !== "" ? cf.country : header("CF-IPCountry");
-  const challengeToken = header(CHALLENGE_HEADER);
+  const token = challengeToken === undefined ? header(CHALLENGE_HEADER) : challengeToken;
   return {
     ip: header("CF-Connecting-IP"),
     country,
     userAgent: header("User-Agent"),
-    ...(challengeToken !== null && { challengeToken }),
+    ...(token !== null && { challengeToken: token }),
   };
 }
 

@@ -621,7 +621,7 @@ class BodySweep(BaseModel):
 
 class EntityChange(BaseModel):
     """
-    An entity of the model before the step and what it became after it: none where the step removed it, one where it changed (a face a hole was cut from, filled in), more where the step cut it.
+    An entity of the model before the step and what it became after it: none where the step removed it, one where it changed (a face a hole was cut from, filled in, or a body or face another body was subtracted from), more where the step cut it.
     """
 
     model_config = ConfigDict(
@@ -659,7 +659,7 @@ class TopologyBody(BaseModel):
 
 class StepChanges(BaseModel):
     """
-    One defeature step's record of the model before it and after it: every body, face and edge it removed or changed, as the engine's kernel tracked it. An entity not listed was left exactly as it was.
+    One defeature or fix-interferences step's record of the model before it and after it: every body, face and edge it removed or changed, as the engine's kernel tracked it. An entity not listed was left exactly as it was.
     """
 
     model_config = ConfigDict(
@@ -737,5 +737,5 @@ class Topology(BaseModel):
     """
     changes: list[StepChanges | ScaleChange] | None = None
     """
-    What the defeature and scale steps of a preparation's recipe changed (SPEC 3.3, 3.8 rule 6; M20.10i, ADR-294; M20.14, ADR-306), one entry per such step in the recipe's order. The matcher between preparations follows it, back through the steps of the preparation mapped from and forward through the new one's, so that a face a removed hole was cut from, and its body, keep what was assigned to them, and every entity of a scaled model is found again. Absent for an import's preparation and for a recipe without a defeature or scale step.
+    What the defeature, scale and fix-interferences steps of a preparation's recipe changed (SPEC 3.3, 3.8 rule 6; M20.10i, ADR-294; M20.14, ADR-306; M22.13, ADR-333), one entry per such step in the recipe's order. The matcher between preparations follows it, back through the steps of the preparation mapped from and forward through the new one's, so that a face a removed hole was cut from, and its body, keep what was assigned to them, and every entity of a scaled model is found again. Absent for an import's preparation and for a recipe without a defeature, scale or fix-interferences step.
     """

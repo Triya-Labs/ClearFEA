@@ -186,6 +186,7 @@ import { useMappingReports, usePreparations, useSuppressedLabels } from "./geome
 import {
   CollapseEdgesPanel,
   DefeaturePanel,
+  FixInterferencesPanel,
   ImprintPanel,
   LeaveLooseFacesPanel,
   MergeFacesPanel,
@@ -244,7 +245,8 @@ import { type QualityActions, QualityPane, StatisticsPane } from "./layout/MeshQ
 
 type SessionState =
   | { kind: "checking" }
-  | { kind: "signedOut"; notice?: string }
+  /** `refusal`: a server's own words for a sign-in it just refused, which the API gave once (M22.1b). */
+  | { kind: "signedOut"; notice?: string; refusal?: string }
   | { kind: "signedIn"; user: SessionUser };
 
 /** The page the address names, as far as this component draws it: a project, else the home. */
@@ -284,14 +286,15 @@ const NODE_NAMES: Readonly<Record<string, string>> = {
   share: "Share topology",
   suppress: "Suppress body",
   loose: "Leave loose faces out",
+  interferences: "Fix interferences",
   defeature: "Defeature",
   merge: "Merge faces",
   collapse: "Collapse edges",
   scale: "Scale",
 };
 
-/** The Prepare steps whose panels build on the open simulation's preparation (M20.10c, M20.10g, M20.22, M20.10i, M20.14). */
-const STEP_ITEMS = ["split", "imprint", "share", "suppress", "loose", "defeature", "merge", "collapse", "scale"] as const;
+/** The Prepare steps whose panels build on the open simulation's preparation (M20.10c, M20.10g, M20.22, M20.10i, M20.14, M22.13). */
+const STEP_ITEMS = ["split", "imprint", "share", "suppress", "loose", "interferences", "defeature", "merge", "collapse", "scale"] as const;
 type StepItem = (typeof STEP_ITEMS)[number];
 const isStepItem = (item: string): item is StepItem => (STEP_ITEMS as readonly string[]).includes(item);
 
@@ -364,7 +367,7 @@ export function App() {
     fetchSession().then((result) => {
       if (!current) return;
       if (result.kind === "ok") setSession({ kind: "signedIn", user: result.value });
-      else if (result.kind === "signedOut") setSession({ kind: "signedOut" });
+      else if (result.kind === "signedOut") setSession({ kind: "signedOut", refusal: result.refusal });
       else setSession({ kind: "signedOut", notice: result.problem });
     });
     return () => {
@@ -459,6 +462,7 @@ export function App() {
         {session.kind === "signedOut" && (
           <SignIn
             notice={session.notice}
+            refused={session.refusal}
             onSignedIn={(user) => {
               setSession({ kind: "signedIn", user });
               setSigningIn(false);
@@ -1871,7 +1875,8 @@ function Workbench({
 
   /**
    * A Prepare step's panel (M20.10c): Split by plane, Imprint, Share topology (M20.10g), Suppress
-   * body, Leave loose faces out (M20.22), Defeature, Merge faces or Collapse edges (M20.10i, the
+   * body, Leave loose faces out (M20.22), Fix interferences (M22.13, from the check's interferences
+   * row and the crossing bodies' Warning), Defeature, Merge faces or Collapse edges (M20.10i, the
    * last three filled in by a small feature's action), Scale (M20.14, from the units line), added to the open simulation's preparation, the one the
    * viewer draws, or with no simulation open to the current preparation (M20.24). An example is
    * read only.
@@ -1925,6 +1930,7 @@ function Workbench({
       return <SharePanel key={key} {...props} swept={swept} />;
     }
     if (item === "loose") return <LeaveLooseFacesPanel key={key} {...props} />;
+    if (item === "interferences") return <FixInterferencesPanel key={key} {...props} />;
     // A small feature's action opens its step with the width, length or faces filled in (SPEC 4.5).
     const preset = stepPreset?.item === item ? stepPreset : null;
     const presetKey = `${key}:${preset === null ? "" : JSON.stringify(preset)}`;
@@ -1999,6 +2005,7 @@ function Workbench({
             if (readOnly) return setPrompt("edit");
             if (action.kind === "reupload") return openItem("geometry");
             if (action.kind === "leaveLoose") return openItem("loose");
+            if (action.kind === "fixInterferences") return openItem("interferences");
             setReimportPreset(action.options);
             openItem("reimport");
           }}
@@ -3051,11 +3058,11 @@ function Workbench({
       setSettingsShown(true);
       return;
     }
-    if (action === "split" || action === "suppress") {
+    if (action === "split" || action === "suppress" || action === "fix_interferences") {
       setSelection(new Set());
       setEdgeSelection(new Set());
       setBodySelection(new Set(evidence.bodies));
-      openItem(action);
+      openItem(action === "fix_interferences" ? "interferences" : action);
       setSettingsShown(true);
       return;
     }

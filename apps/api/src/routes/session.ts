@@ -5,9 +5,17 @@
 // Each way a session starts here asks the extension seam for the account's standing (M18.2,
 // SPEC 17.14, ADR-166): a banned account gets no session, and the session view carries the
 // standing of the others. A password or Google sign-in also asks the first-admin rule (M19.9,
-// ADR-186): `admin` in the session view is the user's role, never ADMIN_EMAIL itself.
+// ADR-186): `admin` in the session view is the user's role, never ADMIN_EMAIL itself. The
+// signed-out answer of `GET /api/session` carries, once, a server's own words for a sign-in it
+// refused, which the provider's callback kept for it (M22.1b, ADR-323 reading 3).
 
-import { type SessionResponse, type SessionUser, type SignInOptions, validateLoginRequest } from "@clearfea/spec";
+import {
+  type SessionResponse,
+  type SessionUser,
+  type SignedOutResponse,
+  type SignInOptions,
+  validateLoginRequest,
+} from "@clearfea/spec";
 import { type Context, Hono } from "hono";
 import { readBody } from "../body";
 import { pendingDeletion } from "../db/accounts";
@@ -25,7 +33,8 @@ import {
   standingOf,
   startSession,
 } from "../session";
-import { configuredProviders, PROVIDER_NAMES, providerAuth } from "../session/providers";
+import { cookieOf, forgetRefusal, overHttps, REFUSAL_COOKIE, takeRefusal } from "../session/kept";
+import { configuredProviders, PROVIDER_NAMES, providerAuth, providerSettings } from "../session/providers";
 import { verifyPassword } from "../session/password";
 import {
   ensureSystemUser,
@@ -204,12 +213,27 @@ async function tokenSignIn(c: Context<SessionEnv>, wanted: string): Promise<Resp
   return c.json({ user: sessionUser(user, account) } satisfies SessionResponse);
 }
 
+/**
+ * The words of a sign-in a server's own rule refused, which the provider's callback kept for this
+ * answer (M22.1b, session/kept.ts), or null. Read once: the answer clears the cookie whatever it
+ * says, and only the signed-out answer gives the words.
+ */
+async function keptRefusal(c: Context<SessionEnv>): Promise<string | null> {
+  if (cookieOf(c.req.raw, REFUSAL_COOKIE) === null) return null;
+  c.header("Set-Cookie", forgetRefusal(overHttps(c.req.raw)), { append: true });
+  const settings = providerSettings(c.env);
+  return authMode(c.env) === "google" && settings.ok ? takeRefusal(settings.secret, c.req.raw) : null;
+}
+
 session.get("/", async (c) => {
   const problem = configurationProblem(c.env);
   if (problem !== null) return c.json({ error: problem }, 503);
+  const refusal = await keptRefusal(c);
   const userId = await sessionUserId(c);
   const user = userId === null ? null : await getUser(c.env.DB, userId);
-  if (user === null) return c.json({ error: SIGNED_OUT_MESSAGE }, 401);
+  if (user === null) {
+    return c.json({ error: SIGNED_OUT_MESSAGE, ...(refusal !== null && { refusal }) } satisfies SignedOutResponse, 401);
+  }
   // An account banned since it signed in is told so in place of its session, as on every other route.
   const account = await standingOf(seamOf(c).ext, c.env, user.id);
   if (account.standing === "banned") return c.json({ error: account.message }, 403);

@@ -8,12 +8,13 @@ step anywhere but first. A recipe is never half-understood. It also finds a step
 model by their fingerprints (the tag is a hint) and translates the recipe into the engine's own
 (``mesh0.prep-recipe`` version 1, SPEC 3.8's last paragraph), for the steps the engine has.
 
-Version 1 holds the ten kinds of ADR-210 reading 6 from the start, and an eleventh since M20.22
+Version 1 holds the ten kinds of ADR-210 reading 6 from the start, an eleventh since M20.22
 (ADR-243): leave loose faces, which leaves the file's faces in no solid out by the user's choice
-and names no target. Heal, split, imprint and suppress body are applied since M20.3b, and every
-kind since M20.14 (ADR-306); a kind whose work has not arrived is refused as "not available yet"
-(`check_available`), so the version never changes for it. The engine's kinds that
-SPEC 4.12 holds back are refused with the block they arrive with.
+and names no target, and a twelfth since M22.13 (ADR-333): fix interferences, which subtracts
+each smaller body from each larger it overlaps (SPEC 3.2). Heal, split, imprint and suppress
+body are applied since M20.3b, and every kind since M20.14 (ADR-306); a kind whose work has not
+arrived is refused as "not available yet" (`check_available`), so the version never changes for
+it. The engine's kinds that SPEC 4.12 holds back are refused with the block they arrive with.
 
 Pure: no Gmsh, no engine import.
 """
@@ -31,6 +32,7 @@ from ..spec.prep_recipe_schema import (
     CollapseEdgesStep,
     DefeatureStep,
     FaceSplitStep,
+    FixInterferencesStep,
     HealStep,
     ImprintStep,
     LeaveLooseFacesStep,
@@ -59,13 +61,15 @@ STEP_MODELS: dict[str, type[BaseModel]] = {
     "face_split": FaceSplitStep,
     "scale": ScaleStep,
     "leave_loose_faces": LeaveLooseFacesStep,
+    "fix_interferences": FixInterferencesStep,
 }
 KINDS: tuple[str, ...] = tuple(STEP_MODELS)
 
 #: The kinds a prepare job applies (M20.3b; share topology since M20.6b). A kind not listed is
 #: refused as not available yet, until the task that brings it. Leave loose faces since M20.22
 #: (ADR-243); defeature, merge faces and collapse edges since M20.10i (ADR-294); face split and
-#: scale since M20.14 (ADR-306), which makes every kind of version 1 available.
+#: scale since M20.14 (ADR-306), which makes every kind of version 1 available; fix interferences
+#: since it was added (M22.13, ADR-333).
 AVAILABLE: frozenset[str] = frozenset(
     {
         "heal",
@@ -79,6 +83,7 @@ AVAILABLE: frozenset[str] = frozenset(
         "face_split",
         "scale",
         "leave_loose_faces",
+        "fix_interferences",
     }
 )
 
@@ -102,6 +107,7 @@ WORDS = {
     "face_split": "face split by plane",
     "scale": "scale",
     "leave_loose_faces": "leave loose faces out",
+    "fix_interferences": "fix interferences",
 }
 
 #: A target's fingerprint finds an entity whose centre is within this fraction of the model's
@@ -377,11 +383,11 @@ def _signature(target: RecipeTarget, kind: str) -> dict[str, Any]:
 def to_engine(recipe: PrepRecipe) -> dict[str, Any]:
     """The engine's recipe (``mesh0.prep-recipe`` version 1, in metres) for the steps it has a
     kind for. Heal is the engine's import settings, not a step of its recipe; imprint, suppress
-    body, face split, scale and leave loose faces are the workbench's own steps (ADR-210 reading
-    5, ADR-243, ADR-306) and have no engine kind. Defeature, merge faces and collapse edges run
-    on the engine's kernel inside the step's child, which names their faces by the kernel's own
-    fingerprints of the model as it stands before them (ADR-294), so they are not translated
-    here."""
+    body, face split, scale, leave loose faces and fix interferences are the workbench's own steps
+    (ADR-210 reading 5, ADR-243, ADR-306, ADR-333) and have no engine kind. Defeature, merge faces
+    and collapse edges run on the engine's kernel inside the step's child, which names their faces
+    by the kernel's own fingerprints of the model as it stands before them (ADR-294), so they are
+    not translated here."""
     steps: list[dict[str, Any]] = []
     for step in recipe.steps:
         if isinstance(step, SplitStep):

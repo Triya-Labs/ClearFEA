@@ -16,6 +16,8 @@ import {
   faceSplitProblem,
   faceSplitStep,
   IMPRINT_TOLERANCE,
+  fixInterferencesProblem,
+  fixInterferencesStep,
   imprintProblem,
   imprintStep,
   NO_FINGERPRINTS,
@@ -42,7 +44,7 @@ import {
   lengthText,
   unitFactor,
 } from "../src/geometry/prepSteps";
-import { ImprintPanel, LeaveLooseFacesPanel, ScalePanel, SplitPanel, SuppressedBodyPanel, SuppressPanel } from "../src/geometry/StepPanels";
+import { FixInterferencesPanel, ImprintPanel, LeaveLooseFacesPanel, ScalePanel, SplitPanel, SuppressedBodyPanel, SuppressPanel } from "../src/geometry/StepPanels";
 import { toSi } from "../src/units/convert";
 import { SimulationTree } from "../src/layout/SimulationTree";
 import { SUPPRESSED_NOTE } from "../src/setup/spec";
@@ -339,6 +341,41 @@ describe("Imprint (SPEC 3.3: tolerance 0.1 mm unless set, n interfaces found)", 
   });
 });
 
+/** A check whose interferences row lists these pairs (SPEC 3.2), as the import writes it. */
+function overlapping(...pairs: number[][]): Topology["check"] {
+  const items = pairs.map((bodies) => ({ text: `Bodies ${bodies.join(" and ")} overlap.`, bodies, faces: [], edges: [], value: 2e-7 }));
+  const row = { check: "interferences", severity: "warning", status: "checked", threshold: null, count: items.length, blocks: false, value: null, note: null, items };
+  return { blocked: false, checks: [row] } as unknown as Topology["check"];
+}
+
+describe("Fix interferences (SPEC 3.2: the smaller subtracted from the larger; M22.13)", () => {
+  it("fixes every pair the check found when no body is chosen, and names the bodies chosen by fingerprint", () => {
+    const t = topology({ check: overlapping([1, 2]) });
+    expect(fixInterferencesProblem([], t)).toBeNull();
+    expect(fixInterferencesStep([], t)).toEqual({ kind: "fix_interferences", bodies: [] });
+    expect(fixInterferencesStep([2, 1], t)).toEqual({ kind: "fix_interferences", bodies: [PLATE_TARGET, BLOCK_TARGET] });
+  });
+
+  it("refuses one body, a model of one body, and bodies the check found no overlap between, as the worker does", () => {
+    const t = topology({ check: overlapping([1, 2]) });
+    expect(fixInterferencesProblem([1], t)).toMatch(/^Choose two bodies or more/);
+    expect(fixInterferencesProblem([], topology({ bodies: [PLATE_BODY], check: overlapping() }))).toBe(
+      "Fix interferences needs two bodies or more that overlap; this model has one.",
+    );
+    expect(fixInterferencesProblem([], topology({ check: overlapping() }))).toMatch(/^No two bodies overlap: the geometry check lists no interference/);
+    const three = topology({ bodies: [...topology().bodies, { ...PLATE_BODY, tag: 3, fingerprint: { centre: [0.2, 0, 0], size: 1e-6, type: "solid", neighbours: [] } }], check: overlapping([1, 2]) });
+    expect(fixInterferencesProblem([1, 3], three)).toMatch(/^No two of the bodies chosen overlap/);
+    expect(fixInterferencesStep([1, 3], three)).toBeNull();
+    // A topology from before the check: the worker decides.
+    expect(fixInterferencesProblem([], topology())).toBeNull();
+  });
+
+  it("refuses a body of a pair that shares a face with another (share topology, an earlier step)", () => {
+    const shared = topology({ check: overlapping([1, 2]), faces: [...facesOf(1, 1, PLATE), { ...face(7, 2, BLOCK), bodies: [1, 2] }, ...facesOf(8, 2, BLOCK).slice(0, 5)] });
+    expect(fixInterferencesProblem([], shared, label)).toMatch(/^plate shares a face with body 2 \(share topology, an earlier step\)\. Fixing interferences would give it faces of its own again/);
+  });
+});
+
 describe("Suppress body (SPEC 3.3: left out of mesh and solve)", () => {
   it("needs a body, and keeps at least one", () => {
     expect(suppressProblem([], topology())).toBe("Choose the bodies to suppress.");
@@ -621,6 +658,51 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     fireEvent.click(screen.getByRole("checkbox", { name: "block" }));
     expect(screen.queryByText(/^Choose two bodies or more/)).toBeNull();
     expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("Fix interferences in Simple mode: every pair, previewed with each overlap and each body's volume before and after, unmarked (M22.13)", async () => {
+    const step = {
+      id: "fix-interferences-1",
+      kind: "fix_interferences",
+      removed: { bodies: [1, 2], faces: [6, 7, 8, 9, 10], edges: [] },
+      volumeBefore: 7e-5,
+      volumeAfter: 6.6e-5,
+      interfaces: 5,
+      overlaps: [{ larger: 1, smaller: 2, volume: 4e-6 }],
+      bodyVolumes: [
+        { body: 1, volumeBefore: 5e-5, volumeAfter: 4.6e-5 },
+        { body: 2, volumeBefore: 2e-5, volumeAfter: 2e-5 },
+      ],
+    };
+    const requests = stubRoutes(job(true, outcome(true, step, { bodies: 2, faces: 21, edges: 44 })), null);
+    render(
+      <ModeContext.Provider value="simple">
+        <FixInterferencesPanel {...panelProps({ topology: topology({ check: overlapping([1, 2]) }) })} />
+      </ModeContext.Provider>,
+    );
+    expect(screen.queryByRole("group", { name: "Bodies" })).toBeNull();
+    expect(screen.getByText("Every pair of bodies that overlap is fixed.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    expect(preview.textContent).toMatch(/Overlapsblock fills 4000 mm³ of plate, the larger: it would be taken from plate/);
+    expect(preview.textContent).toMatch(/Faces imprinted5, where the bodies meet face to face and are bonded/);
+    expect(preview.textContent).toMatch(/Volume of plate50000 mm³ before, 46000 mm³ after, -8\u00a0%/);
+    expect(preview.textContent).toMatch(/Volume of block20000 mm³ before, 20000 mm³ after, 0\u00a0%/);
+    // A body giving up 8 % of itself to the other is the fix, not a feature taken by mistake.
+    expect(within(preview).queryByRole("note", { name: "Large change of volume" })).toBeNull();
+    expect(preview.querySelector(".severity-warning")).toBeNull();
+    expect(requests.find((r) => r.key.endsWith("/preview"))?.body).toEqual({
+      recipe: { version: 1, steps: [{ id: "fix-interferences-1", kind: "fix_interferences", bodies: [] }] },
+    });
+  });
+
+  it("Fix interferences in Advanced mode: starts from the two bodies picked, and refuses one", () => {
+    render(<FixInterferencesPanel {...panelProps({ picked: [1, 2], topology: topology({ check: overlapping([1, 2]) }) })} />);
+    expect((screen.getByRole("checkbox", { name: "plate" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "block" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("checkbox", { name: "block" }));
+    expect(screen.getByText(/^Choose two bodies or more/)).toBeTruthy();
   });
 
   it("Suppress body: takes the selected body, refuses all of them, and applies", async () => {

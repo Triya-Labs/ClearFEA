@@ -8,7 +8,10 @@
 // the mesh's warning in Messages names both
 // bodies under its words and offers what SPEC 4.5's row "bodies crossing each other" says: Show,
 // which selects them in the viewer, Suppress body, which opens with both picked, and Fix
-// interferences, greyed with the reason, since the workbench does not have it yet.
+// interferences, which opens with both picked too (M22.13, ADR-333): previewed, it says the smaller
+// fills 200 mm³ of the larger, which goes from 8000 to 7800 mm³; applied, the simulation moves onto
+// the new preparation through its mapping report, its geometry check finds no interference, and
+// the mesh made again names no bodies crossing.
 //
 // Nothing here waits on a time that depends on the machine's speed: every wait is for a state the
 // screen reaches, with a generous upper bound.
@@ -34,10 +37,10 @@ function crossingRow(page: Page): Locator {
   return page.getByRole("table", { name: "Messages" }).getByRole("row").filter({ hasText: "cross each other deeper than the bond tolerance" });
 }
 
-test("E-17: a mesh of two bodies that cross names them in Messages and offers what to try", async ({ page }) => {
+test("E-17: a mesh of two bodies that cross names them in Messages, offers what to try, and Fix interferences mends it", async ({ page }) => {
   expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
-  // An import and a mesh job, through the worker.
-  test.setTimeout(6 * 60_000);
+  // An import, two prepare jobs and two mesh jobs, through the worker.
+  test.setTimeout(10 * 60_000);
 
   await test.step("sign in, upload the two blocks and start the setup", async () => {
     await page.goto("/app?sign-in");
@@ -79,8 +82,7 @@ test("E-17: a mesh of two bodies that cross names them in Messages and offers wh
     const actions = row.getByRole("group", { name: "What to try" });
     await expect(actions.getByRole("button")).toHaveText(["Show", "Suppress body", "Fix interferences"]);
     const fix = actions.getByRole("button", { name: "Fix interferences" });
-    await expect(fix).toHaveAttribute("aria-disabled", "true");
-    await expect(fix).toHaveAttribute("title", "Fix interferences is not available in the workbench yet.");
+    await expect(fix).not.toHaveAttribute("aria-disabled", "true");
     await page.screenshot({ path: `${OUT}/e17-messages.png` });
   });
 
@@ -100,5 +102,56 @@ test("E-17: a mesh of two bodies that cross names them in Messages and offers wh
     await expect(suppress.getByRole("checkbox")).toHaveCount(2);
     await expect(suppress.getByRole("checkbox", { checked: true })).toHaveCount(2);
     await page.screenshot({ path: `${OUT}/e17-suppress.png` });
+  });
+
+  await test.step("Fix interferences opens with both bodies picked, and its preview says what each body gives up", async () => {
+    if (!(await crossingRow(page).isVisible())) await page.getByRole("tab", { name: /^Messages, / }).click();
+    await crossingRow(page).getByRole("button", { name: "Fix interferences", exact: true }).click();
+    const fix = page.getByRole("region", { name: "Fix interferences", exact: true });
+    await expect(fix).toBeVisible();
+    await expect(fix.getByRole("checkbox")).toHaveCount(2);
+    await expect(fix.getByRole("checkbox", { checked: true })).toHaveCount(2);
+    await fix.getByRole("button", { name: "Preview", exact: true }).click();
+    const preview = fix.getByRole("region", { name: "Preview", exact: true });
+    await expect(preview).toBeVisible({ timeout: 120_000 });
+    // The larger gives up the 20 × 10 × 1 mm the smaller fills; the smaller is unchanged.
+    await expect(preview).toContainText(/Body 2[^,]* fills 200 mm³ of Body 1[^,]*, the larger: it would be taken from Body 1/);
+    await expect(preview).toContainText(/Volume of Body 1[^:]*8000 mm³ before, 7800 mm³ after, -2.5\u00a0%/);
+    await expect(preview).toContainText(/Volume of Body 2[^:]*2000 mm³ before, 2000 mm³ after, 0\u00a0%/);
+    await expect(preview).toContainText(/Faces imprinted\s*5, where the bodies meet face to face and are bonded/);
+    await expect(preview).toContainText(/After\s*2 bodies, 21 faces/);
+    await page.screenshot({ path: `${OUT}/e17-fix-preview.png` });
+  });
+
+  await test.step("applied, the simulation moves onto the new preparation, whose check finds no interference", async () => {
+    const fix = page.getByRole("region", { name: "Fix interferences", exact: true });
+    await fix.getByRole("button", { name: "Apply", exact: true }).click();
+    const report = page.getByRole("dialog", { name: "Mapping report" });
+    await expect(report).toBeVisible({ timeout: 180_000 });
+    await expect(report.getByRole("region", { name: "Applied" })).toContainText(/After\s*2 bodies, 21 faces/);
+    await page.screenshot({ path: `${OUT}/e17-fix-report.png` });
+    await report.getByRole("button", { name: "Accept and move the simulation" }).click();
+    await expect(report).toBeHidden({ timeout: 30_000 });
+    // The check of the preparation the simulation is on now (Geometry / Inspect).
+    await page.getByRole("banner").getByRole("tablist", { name: "Workspaces", exact: true }).getByRole("tab", { name: /^Prepare(,|$)/ }).click();
+    const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
+    await ribbon.getByRole("tab", { name: "Geometry", exact: true }).click();
+    await ribbon.getByRole("button", { name: "Check geometry", exact: true }).click();
+    const checks = page.getByRole("table", { name: "Checks" });
+    await expect(checks.locator('tr[data-check="interferences"]')).toContainText(/Interferences between bodies\s*None/);
+    await page.screenshot({ path: `${OUT}/e17-fixed-check.png` });
+  });
+
+  await test.step("the mesh made again names no bodies crossing", async () => {
+    await treeRow(page, "Mesh 1").click();
+    const mesh = page.getByRole("region", { name: "Mesh", exact: true });
+    await mesh.getByRole("button", { name: "Generate mesh" }).click();
+    await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 180_000 });
+    const messages = page.getByRole("tab", { name: /^Messages, / });
+    if (await messages.isVisible()) {
+      if (!(await page.getByRole("table", { name: "Messages" }).isVisible())) await messages.click();
+      await expect(crossingRow(page)).toHaveCount(0);
+    }
+    await page.screenshot({ path: `${OUT}/e17-fixed-mesh.png` });
   });
 });

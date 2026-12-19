@@ -174,7 +174,7 @@ def refused(data: Any) -> str:
     return error.value.message
 
 
-def test_version_one_holds_the_eleven_kinds() -> None:
+def test_version_one_holds_the_twelve_kinds() -> None:
     assert KINDS == (
         "heal",
         "split",
@@ -187,8 +187,10 @@ def test_version_one_holds_the_eleven_kinds() -> None:
         "face_split",
         "scale",
         "leave_loose_faces",
+        "fix_interferences",
     )
-    # Every kind of version 1 is applied since M20.14 (ADR-306).
+    # Every kind of version 1 is applied since M20.14 (ADR-306); fix interferences since it was
+    # added (M22.13, ADR-333).
     assert AVAILABLE == frozenset(KINDS)
 
 

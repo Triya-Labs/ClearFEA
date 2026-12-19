@@ -574,7 +574,8 @@ def _interferences(report: Row) -> CheckRow:
         _item(
             f"Bodies {int(row['body_a'])} and {int(row['body_b'])} overlap: each is meshed "
             "whole, joined to the other only where their faces touch, and the space they share "
-            "is counted twice in the mass. Remove the overlap in your CAD system.",
+            "is counted twice in the mass. Fix interferences subtracts the smaller from the "
+            "larger; or remove the overlap in your CAD system.",
             bodies=[int(row["body_a"]), int(row["body_b"])],
             faces=[int(f) for f in row.get("face_tags") or []],
             value=float(row.get("volume") or 0.0),

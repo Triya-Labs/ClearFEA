@@ -6153,12 +6153,14 @@ describe("the geometry check in the workbench (M20.10a)", () => {
       }),
     );
     render(<App />);
-    const start = (await screen.findByRole("button", { name: "Start setup" })) as HTMLButtonElement;
-    // The model as imported blocks; the current preparation, once read, does not.
-    await waitFor(() => expect(start.disabled).toBe(false));
+    await screen.findByRole("button", { name: "Start setup" });
     fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
     const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
-    expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2 · Leave loose faces out, the current preparation/);
+    // Start setup can also be pressed before any check has been read, so the test first waits for
+    // the panel's line, which appears once the current preparation's own check is read.
+    await waitFor(() => expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2 · Leave loose faces out, the current preparation/));
+    // The model as imported blocks; the current preparation, once read, does not.
+    expect((tree().getByRole("button", { name: "Start setup" }) as HTMLButtonElement).disabled).toBe(false);
     // The import's row is a note now: no block and no second Leave the loose faces out.
     expect(panel.getByText(/loose faces? (is|are) left out by Preparation 2 · Leave loose faces out, the current preparation/)).toBeTruthy();
     expect(panel.queryByRole("button", { name: "Leave the loose faces out" })).toBeNull();
@@ -6228,11 +6230,20 @@ describe("the geometry check in the workbench (M20.10a)", () => {
       faces: checked(false).faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
     };
     const applied: unknown[] = [];
+    // The current preparation's own topology is answered only once Split by plane is open, as on a
+    // busy machine, where it is read after the panel has opened.
+    let answerTopology = () => {};
+    const answered = new Promise<void>((answer) => {
+      answerTopology = answer;
+    });
     serve(
       routes([], {
         "GET /api/geometries/g1/topology": { status: 200, json: checked(false) },
         "GET /api/geometries/g1/preparations": { status: 200, json: list },
-        "GET /api/geometries/g1/preparations/prep-2/topology": { status: 200, json: current },
+        "GET /api/geometries/g1/preparations/prep-2/topology": async () => {
+          await answered;
+          return { status: 200, json: current };
+        },
         "GET /api/geometries/g1": { status: 200, json: { geometry: geometry({ unitLocked: true }) } },
         "POST /api/geometries/g1/preparations": (init) => {
           applied.push(JSON.parse(String(init?.body)));
@@ -6243,19 +6254,25 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     render(<App />);
     await screen.findByRole("button", { name: "Start setup" });
     const onCurrent = /^Added to Preparation 2 · Suppress body, the current preparation, which new simulations are set up on\. The viewer shows Preparation 1 · As imported/;
+    // A step's panel starts afresh once the current preparation's topology is read (its key names the
+    // preparation and whether it is read), so the test finds a panel again at each look: one kept
+    // from before that read is a panel the app has since taken out.
+    const panel = (name: string) => within(screen.getByRole("region", { name }));
 
     fireEvent.click(ribbon().getByRole("button", { name: "Split by plane" }));
-    const split = within(await screen.findByRole("region", { name: "Split by plane" }));
-    await waitFor(() => expect(split.getByText(onCurrent).textContent).toMatch(/, so choose the body here by name\.$/));
+    await screen.findByRole("region", { name: "Split by plane" });
+    expect(panel("Split by plane").queryByText(onCurrent)).toBeNull();
+    answerTopology();
+    await waitFor(() => expect(panel("Split by plane").getByText(onCurrent).textContent).toMatch(/, so choose the body here by name\.$/));
+    const split = panel("Split by plane");
     expect(within(split.getByLabelText("Body")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a body", "Plate", "Lug"]);
 
     fireEvent.click(ribbon().getByRole("button", { name: "Imprint" }));
-    const imprint = within(await screen.findByRole("region", { name: "Imprint" }));
-    await waitFor(() => expect(imprint.getByText(onCurrent)).toBeTruthy());
+    await waitFor(() => expect(panel("Imprint").getByText(onCurrent)).toBeTruthy());
 
     fireEvent.click(ribbon().getByRole("button", { name: "Suppress body" }));
-    const hide = within(await screen.findByRole("region", { name: "Suppress body" }));
-    await waitFor(() => expect(hide.getByText(onCurrent).textContent).toMatch(/, so choose the bodies here by name\.$/));
+    await waitFor(() => expect(panel("Suppress body").getByText(onCurrent).textContent).toMatch(/, so choose the bodies here by name\.$/));
+    const hide = panel("Suppress body");
     // Nothing picked in the viewer is taken: its tags are another model's.
     expect((hide.getByRole("button", { name: "Use the selected body" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(hide.getByRole("checkbox", { name: "Lug" }));

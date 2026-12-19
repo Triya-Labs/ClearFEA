@@ -60,13 +60,11 @@ const ACTION_TITLES: Record<FailureAction, string> = {
   suppress: "Open Suppress body with these bodies picked",
   tetrahedra: "Add a method of tetrahedra on these bodies",
   source: "Add a sweep of this body and pick its source and target faces",
-  fix_interferences: "Fix interferences",
+  fix_interferences: "Open Fix interferences with these bodies picked: the smaller of each pair subtracted from the larger",
   retry: "Generate the mesh again",
   report: "Copy what happened, to send to your server's administrator",
 };
 
-/** Why Fix interferences is greyed (SPEC 3.2; the geometry check says the same). */
-export const NOT_BUILT = "Fix interferences is not available in the workbench yet.";
 /** Why an action that needs the mesh's tags is greyed when the setup open is on another model. */
 export const ELSEWHERE = "Open the simulation whose mesh this was, on the preparation it was made from, to act on what stopped it.";
 /** Why an action that changes the setup is greyed in a read-only workbench. */
@@ -92,9 +90,10 @@ const ON_TAGS: ReadonlySet<FailureAction> = new Set([
   "suppress",
   "tetrahedra",
   "source",
+  "fix_interferences",
 ]);
 /** Actions that change nothing of the setup. */
-const READS: ReadonlySet<FailureAction> = new Set(["report", "fix_interferences"]);
+const READS: ReadonlySet<FailureAction> = new Set(["report"]);
 
 /** "1", "1 and 2", "1, 2 and 3", "1, 2, 3 and 4 more". */
 export function listed(tags: readonly number[], most = 4): string {
@@ -212,13 +211,13 @@ export function failureActions(evidence: FailureEvidence, context: FailureContex
   }
   for (const id of evidence.actions) {
     let unavailable: string | null = null;
-    if (id === "fix_interferences") unavailable = NOT_BUILT;
-    else if (context.readOnly && !READS.has(id)) unavailable = READ_ONLY;
+    if (context.readOnly && !READS.has(id)) unavailable = READ_ONLY;
     else if (ON_TAGS.has(id) && context.topology === null) unavailable = ELSEWHERE;
     else if ((id === "merge_faces" || id === "collapse_edges" || id === "defeature") && context.topology !== null) {
       const preset = stepPresetOf(id, evidence, context.topology);
       if ("unavailable" in preset) unavailable = preset.unavailable;
     } else if ((id === "split" || id === "source") && evidence.bodies.length === 0) unavailable = "No body is named.";
+    else if (id === "fix_interferences" && evidence.bodies.length < 2) unavailable = "No two bodies are named.";
     else if (id === "region" && evidence.point === undefined) unavailable = "The mesher did not say where it stopped.";
     actions.push({ id, label: ACTION_LABELS[id], title: ACTION_TITLES[id], unavailable });
   }

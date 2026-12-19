@@ -171,7 +171,8 @@ describe("the check's rows (SPEC 3.2)", () => {
     expect(actionsOf("small_faces", solids)).toEqual([
       { kind: "heal", label: "Remove spot and strip faces", options: { fixSmallFaces: true } },
     ]);
-    expect(actionsOf("interferences", solids)[0]?.kind).toBe("unavailable");
+    // Fix interferences, a step of a new preparation (M22.13, ADR-333).
+    expect(actionsOf("interferences", solids)).toEqual([{ kind: "fixInterferences", label: "Fix interferences" }]);
     for (const kind of ["tolerance", "gaps", "validation_properties"] as const) expect(actionsOf(kind, solids)).toEqual([]);
   });
 
@@ -394,7 +395,8 @@ describe("the check panel", () => {
     expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "heal", options: { fixDegenerated: true, fixSmallEdges: true, fixSmallFaces: true } }));
     fireEvent.click(screen.getByRole("button", { name: "Drop small edges" }));
     expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ options: { fixSmallEdges: true } }));
-    expect((screen.getByRole("button", { name: "Fix interferences" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Fix interferences" }));
+    expect(onAction).toHaveBeenLastCalledWith({ kind: "fixInterferences", label: "Fix interferences" });
     fireEvent.click(screen.getByRole("button", { name: "Body 1" }));
     expect(onShow).toHaveBeenLastCalledWith({ bodies: [1], faces: [], edges: [] });
   });
