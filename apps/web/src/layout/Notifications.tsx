@@ -88,7 +88,10 @@ function inView(): boolean {
  * notification, which opens the run.
  */
 function tell(userId: string, run: EndedRun, toast: ReturnType<typeof useToast>, onOpen: (run: EndedRun) => void): void {
-  if (inView() && window.location.pathname === projectPath(run.projectId)) return markRunSeen(userId, run.runId);
+  if (inView() && window.location.pathname === projectPath(run.projectId)) {
+    markRunSeen(userId, run.runId);
+    return;
+  }
   toast.show(endSentence(run), run.status === "succeeded" ? "done" : "problem");
   if (browserPermission() !== "granted" || inView()) return;
   try {
