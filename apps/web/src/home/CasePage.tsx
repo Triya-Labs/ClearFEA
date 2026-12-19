@@ -22,6 +22,7 @@ import { duration } from "../billing/estimate";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
 import { useAccess, wayIn } from "../session/access";
+import { useHeld } from "../session/held";
 import { Loading } from "../ui/Loading";
 import { caseText, pageText } from "./caseTexts";
 import { analysisName, comparedChecks, useLibrary } from "./Library";
@@ -245,6 +246,8 @@ function CaseContent({
 }) {
   // A visitor's way in follows who may get an account on this server (SPEC 17.15 `access`, M22.1a).
   const access = useAccess();
+  // An account held to reading cannot copy the case (M22.2): greyed with the reason.
+  const held = useHeld();
   const run = stored.kind === "ok" ? stored.run : null;
   return (
     <>
@@ -258,7 +261,7 @@ function CaseContent({
               <ExternalLink size={15} aria-hidden="true" />
               Open in the workbench
             </button>
-            <button type="button" className="case-copy" onClick={onCopy} disabled={copying}>
+            <button type="button" className="case-copy" onClick={onCopy} disabled={copying || held !== null} title={held ?? undefined}>
               {signedIn ? <Copy size={15} aria-hidden="true" /> : <LogIn size={15} aria-hidden="true" />}
               {signedIn ? (copying ? "Copying…" : "Copy to my projects") : `${wayIn(access)} to copy and run it`}
             </button>

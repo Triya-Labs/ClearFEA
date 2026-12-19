@@ -35,6 +35,7 @@ import { AdvancedMethod, AdvancedSizing, MethodField, SizingFields } from "./Mes
 import { hasGlobalSize, withSizing } from "./meshControls";
 import { type ItemStatus, meshIsCurrent, removeItem, scopeItem, updateLocalSize } from "./spec";
 import type { BeforeGenerate } from "./useEstimate";
+import { heldProps, useHeld } from "../session/held";
 
 /** One named mesh as the Mesh panel lists it. */
 export type MeshListing = {
@@ -56,6 +57,8 @@ export function MeshesPanel({
   onOpen: (id: string) => void;
   onAdd: () => void;
 }) {
+  // An account held to reading (M22.2) adds no mesh: greyed, with the reason.
+  const held = useHeld();
   return (
     <section className="setup-panel" aria-label="Mesh">
       <h2 className="pane-title">Mesh</h2>
@@ -82,7 +85,7 @@ export function MeshesPanel({
           </li>
         ))}
       </ul>
-      <button type="button" onClick={onAdd}>
+      <button type="button" onClick={onAdd} {...heldProps(held)}>
         Add mesh
       </button>
     </section>

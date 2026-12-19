@@ -107,6 +107,11 @@ export type CommandEntry<Context> = ActionCommand<Context> | ControlCommand<Cont
 export type WorkbenchContext = {
   /** The tree item open now: it marks the command that opened it. */
   selected: string;
+  /**
+   * For an account held to reading (M22.2): the reason the commands that write are greyed with,
+   * the words of the line under the title bar. Null or left out for any other account.
+   */
+  held?: string | null;
   /** Whether the setup has started, so its commands can work. */
   open: boolean;
   analysis: AnalysisType | null;

@@ -85,7 +85,7 @@ export function deletionTime(at: string): string {
 export function deletionHeldMessage(deletion: PendingDeletion): string {
   const set =
     deletion.requestedBy === "admin"
-      ? `An admin of this server set your account to be deleted after ${deletionTime(deletion.deleteAfter)}`
+      ? `The site's administrator set your account to be deleted after ${deletionTime(deletion.deleteAfter)}`
       : `Your account is set to be deleted after ${deletionTime(deletion.deleteAfter)}`;
   return `${set}, so you can open and read your work but not change it or start anything. You can still download your data, edit your profile and sign out. To keep your account, cancel the deletion on your Profile page.`;
 }

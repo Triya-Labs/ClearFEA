@@ -17,6 +17,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { Box } from "lucide-react";
 import { useMode } from "../commands/modes";
 import { healingText, NO_HEALING } from "./check";
+import { heldProps, useHeld } from "../session/held";
 
 const LENGTH_UNITS = Object.keys(unitsTable.kinds.length?.units ?? {});
 
@@ -104,6 +105,8 @@ export function GeometryPanel({
    */
   scaled?: { factor: number; preparation: string };
 }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   const advanced = useMode() === "advanced";
   // A scale of 1 (none, or steps that cancel out) is not said.
   const shownScale = scaled !== undefined && scaled.factor !== 1 ? scaled : undefined;
@@ -317,7 +320,7 @@ export function GeometryPanel({
         <form className="geometry-unit" onSubmit={confirm}>
           <label className="field">
             <span>Length unit of the file</span>
-            <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+            <select value={unit} onChange={(e) => setUnit(e.target.value)} {...heldProps(held)}>
               {unit === "" && <option value="">Choose a unit</option>}
               {LENGTH_UNITS.map((u) => (
                 <option key={u} value={u}>
@@ -326,7 +329,7 @@ export function GeometryPanel({
               ))}
             </select>
           </label>
-          <button type="submit" disabled={busy || unit === "" || unit === geometry?.confirmedUnit}>
+          <button type="submit" {...heldProps(held, busy || unit === "" || unit === geometry?.confirmedUnit)}>
             {geometry?.status === "ready" ? "Change unit" : "Confirm unit"}
           </button>
         </form>
@@ -339,13 +342,13 @@ export function GeometryPanel({
           </button>
         </p>
       )}
-      <label className="file-button">
+      <label className="file-button" title={held ?? undefined}>
         <span>{geometry === null ? "Upload a STEP file" : "Upload another STEP file"}</span>
         <input
           type="file"
           accept=".step,.stp"
           onChange={upload}
-          disabled={busy}
+          {...heldProps(held, busy)}
           onClick={
             onReadOnly === undefined
               ? undefined

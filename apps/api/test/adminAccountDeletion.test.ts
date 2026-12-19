@@ -214,7 +214,7 @@ describe("an admin asks for another user's account to be deleted", () => {
     expect(profile.deletion).toEqual({ requestedAt: deletion.requestedAt, deleteAfter: deletion.deleteAfter, requestedBy: "admin" });
     expect((await profileOf(erin)).deletion?.requestedBy).toBe("user");
     const held = await errorOf(await call("POST", "/api/projects", fay.cookie, { name: "New", folderId: null }), 403);
-    expect(held).toContain("An admin of this server set your account to be deleted after");
+    expect(held).toContain("The site's administrator set your account to be deleted after");
     expect(held).toContain("cancel the deletion on your Profile page");
     expect((await call("GET", "/api/projects", fay.cookie)).status).toBe(200);
 
@@ -281,7 +281,7 @@ describe("an admin asks for another user's account to be deleted", () => {
     // admin may read the dashboard and act on nothing.
     await adminView(await ask(alice, hal, { confirm: "hal@example.test", reason: "Left the team." }));
     expect(await errorOf(await ask(halAdmin, { id: aliceId }, { confirm: "alice@clearfea.test", reason: "Back at you." }), 403)).toContain(
-      "An admin of this server set your account to be deleted after",
+      "The site's administrator set your account to be deleted after",
     );
     expect((await call("GET", "/api/admin", halAdmin)).status).toBe(200);
   });
