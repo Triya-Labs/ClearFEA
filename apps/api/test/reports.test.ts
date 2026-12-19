@@ -9,6 +9,7 @@ import {
   validateClaimResponse,
   validateReportJobParams,
   validateRunReportResponse,
+  presetSections,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
@@ -194,7 +195,9 @@ describe("a run's report", () => {
     if (!checked.ok) throw new Error(checked.errors.join(" "));
     const params: ReportJobParams = checked.value;
     expect(params.runId).toBe(runId);
-    expect(params.sections).toContain("loadsSupports");
+    // Nothing saved for the report yet: it is the Summary (M25.9), whose model in brief prints
+    // the picture of each support and load.
+    expect(params.sections).toEqual(presetSections("summary"));
     expect(params.titleBlock.title).toBe("Bracket");
     expect(params.unitSystem).toBe("metric-mm"); // the project's, units.json's default
     expect(params.geometry).toEqual({ name: "block.step", unit: "mm", sha256: null });

@@ -40,8 +40,9 @@ from tests.test_report import png, static_params, texts, topology
 
 SNAPSHOTS = Path(__file__).resolve().parent / "snapshots" / "deck"
 
-#: Every section, in SPEC 12.2's order (ReportSection in report.schema.json).
-ALL = list(SECTION_TITLES)
+#: Every section a report could print before M25.9, in SPEC 12.2's order: what options saved
+#: before that task hold at most. Such a report prints as it did, cover page and all.
+ALL = [s for s in SECTION_TITLES if s not in ("keyResults", "model")]
 
 AUTHOR = {
     "revisions": [
@@ -382,7 +383,8 @@ def test_the_solver_input_s_units_print_beside_the_report_s() -> None:
     rows = {row[0]: row[1:] for row in units.rows}
     assert rows["Length"] == ["mm", "m"]
     assert rows["Pressure and stress"] == ["MPa", "Pa"]
-    assert "written in SI base units" in section(document, "Geometry and units")
+    # The table says it (M25.9): no paragraph says the two systems again.
+    assert "written in SI base units" not in section(document, "Geometry and units")
 
 
 # Files, manifest and content hash -----------------------------------------------------------

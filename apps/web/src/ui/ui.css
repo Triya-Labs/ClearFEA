@@ -461,6 +461,15 @@
   padding: 0 var(--ui-space-3);
 }
 
+/* A field of several lines (M25.9: the report's scope, assumptions and conclusion). */
+.ui-input.ui-input.ui-textarea {
+  flex: none;
+  height: auto;
+  min-height: calc(4 * var(--ui-line-height) * 1em);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  resize: vertical;
+}
+
 .ui-input::placeholder,
 .ui-quantity-value::placeholder {
   color: var(--ui-text-3);

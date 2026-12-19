@@ -2,10 +2,11 @@
 """Lays a ReportDocument out as a Word file (M7.3, ADR-077).
 
 A4 portrait in one column, so the PDF of M7.4 can follow it page for page: a cover with the logo,
-company name, title and title block; then numbered sections with numbered tables and figures; the
-title, document number and revision in every page header after the cover and "Page n of N" in
-every footer, with the run's id and the start of its content hash under it (M21.12). Only
-python-docx's own default template is used, with Arial text.
+company name, title and title block (or, for a report that opens on its key results, the title
+block at the head of the first page; M25.9, ADR-356); then numbered sections with numbered tables
+and figures; the title, document number and revision in every page header after the cover and
+"Page n of N" in every footer, with the run's id and the start of its content hash under it
+(M21.12). Only python-docx's own default template is used, with Arial text.
 """
 
 import re
@@ -23,7 +24,7 @@ from docx.shared import Mm, Pt, RGBColor
 from docx.table import Table as DocxTable
 from docx.text.paragraph import Paragraph as DocxParagraph
 
-from .content import Figure, Heading, Paragraph, ReportDocument, Table
+from .content import Figure, FigureRow, Heading, Paragraph, ReportDocument, Table, Tiles
 
 #: Page and print sizes.
 PAGE_WIDTH, PAGE_HEIGHT = Mm(210), Mm(297)
@@ -33,6 +34,13 @@ FIGURE_WIDTH_MM = 160
 #: Tallest a figure may print, so a figure and its caption fit on a page with its heading.
 FIGURE_MAX_HEIGHT_MM = 200
 LOGO_HEIGHT_MM = 18
+#: The logo's height over a title block that heads the first page (M25.9).
+LOGO_IN_LINE_MM = 12
+#: How many of the title block's lines, and of the key results, stand side by side.
+TITLE_BLOCK_ACROSS = 4
+TILES_ACROSS = 4
+#: The size of a key result's number.
+TILE_PT = 16
 LOGO_MAX_WIDTH_MM = 70
 
 #: Tables of up to this many rows are kept on one page.
@@ -53,10 +61,16 @@ def write_docx(document: ReportDocument, files: Path, path: Path, generated_at: 
     _styles(doc)
     _page(doc)
     _properties(doc, document, generated_at)
-    _cover(doc, document, files)
-    body = doc.add_section(WD_SECTION.NEW_PAGE)
-    body.different_first_page_header_footer = False
-    _header_footer(body, document)
+    if document.cover_in_line:
+        # A report that opens on its key results (M25.9, ADR-356): the title block heads the
+        # first page, which carries the header and footer like every other.
+        _header_footer(doc.sections[0], document)
+        _title_block(doc, document, files)
+    else:
+        _cover(doc, document, files)
+        body = doc.add_section(WD_SECTION.NEW_PAGE)
+        body.different_first_page_header_footer = False
+        _header_footer(body, document)
     tables = figures = 0
     for number, section in enumerate(document.sections, start=1):
         doc.add_heading(f"{number}  {section.title}", level=1)
@@ -71,6 +85,11 @@ def write_docx(document: ReportDocument, files: Path, path: Path, generated_at: 
             elif isinstance(block, Figure):
                 figures += 1
                 _figure(doc, block, figures, files)
+            elif isinstance(block, FigureRow):
+                _figure_row(doc, block, figures + 1, files)
+                figures += len(block.figures)
+            elif isinstance(block, Tiles):
+                _tiles(doc, block)
     doc.save(str(path))
     return figures
 
@@ -164,6 +183,84 @@ def _cover(doc: Document, document: ReportDocument, files: Path) -> None:  # typ
         _cell(cells[0], line.label, bold=True, fill=HEADER_FILL)
         _cell(cells[1], line.value)
     _widths(table, [1, 2], 120)
+
+
+def _title_block(doc: Document, document: ReportDocument, files: Path) -> None:  # type: ignore[valid-type]
+    """The title block at the head of the first page (M25.9): the logo and company, the title,
+    and the cover's lines in a table of up to four across, each name over its value."""
+    if document.logo is not None and document.logo_size is not None:
+        width, height = document.logo_size
+        logo_height = min(LOGO_IN_LINE_MM, LOGO_MAX_WIDTH_MM * height / width)
+        doc.add_paragraph().add_run().add_picture(
+            str(files / document.logo), height=Mm(logo_height)
+        )
+    if document.company:
+        company = doc.add_paragraph()
+        run = company.add_run(document.company)
+        run.font.size = Pt(11)
+        run.bold = True
+    doc.add_paragraph(document.title, style="Title")
+    subtitle = doc.add_paragraph()
+    subtitle.add_run("Finite element analysis report").font.size = Pt(12)
+    subtitle.paragraph_format.space_after = Pt(8)
+    lines = document.cover
+    for start in range(0, len(lines), TITLE_BLOCK_ACROSS):
+        row = lines[start : start + TITLE_BLOCK_ACROSS]
+        table = doc.add_table(rows=2, cols=len(row))
+        table.alignment = WD_TABLE_ALIGNMENT.LEFT
+        table.style = doc.styles["Table Grid"]
+        for cell, line in zip(table.rows[0].cells, row, strict=True):
+            _cell(cell, line.label, bold=True, fill=HEADER_FILL)
+        for cell, line in zip(table.rows[1].cells, row, strict=True):
+            _cell(cell, line.value)
+        _widths(table, [1] * len(row), TEXT_WIDTH_MM * len(row) / TITLE_BLOCK_ACROSS)
+        doc.add_paragraph().paragraph_format.space_after = Pt(0)
+
+
+def _tiles(doc: Document, block: Tiles) -> None:  # type: ignore[valid-type]
+    """The key results (M25.9): rows of up to four shaded cells, each a name, its value large with
+    the unit beside it, and a few words under it."""
+    for start in range(0, len(block.tiles), TILES_ACROSS):
+        row = block.tiles[start : start + TILES_ACROSS]
+        table = doc.add_table(rows=1, cols=len(row))
+        table.alignment = WD_TABLE_ALIGNMENT.LEFT
+        table.style = doc.styles["Table Grid"]
+        for cell, tile in zip(table.rows[0].cells, row, strict=True):
+            _cell(cell, tile.label, fill=NOTE_FILL)
+            value = cell.add_paragraph()
+            value.paragraph_format.space_after = Pt(1)
+            value.paragraph_format.line_spacing = 1.0
+            number = value.add_run(tile.value)
+            number.font.size = Pt(TILE_PT)
+            number.bold = True
+            number.font.color.rgb = DARK
+            if tile.unit:
+                value.add_run(f" {tile.unit}").font.size = Pt(TABLE_PT)
+            if tile.note:
+                note = cell.add_paragraph()
+                note.paragraph_format.space_after = Pt(1)
+                note.paragraph_format.line_spacing = 1.0
+                note.add_run(tile.note).font.size = Pt(8)
+        _widths(table, [1] * len(row), TEXT_WIDTH_MM * len(row) / TILES_ACROSS)
+        doc.add_paragraph().paragraph_format.space_after = Pt(2)
+
+
+def _figure_row(doc: Document, block: FigureRow, first: int, files: Path) -> None:  # type: ignore[valid-type]
+    """Figures side by side in a table without rules, each with its own number and caption."""
+    count = len(block.figures)
+    table = doc.add_table(rows=2, cols=count)
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    width = TEXT_WIDTH_MM / count
+    for index, figure in enumerate(block.figures):
+        picture = table.rows[0].cells[index].paragraphs[0]
+        picture.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        picture.paragraph_format.keep_with_next = True
+        picture.add_run().add_picture(str(files / figure.file), width=Mm(width - 4))
+        caption = table.rows[1].cells[index].paragraphs[0]
+        caption.style = doc.styles["Caption"]
+        caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        caption.add_run(f"Figure {first + index}. {figure.caption}")
+    _widths(table, [1] * count, TEXT_WIDTH_MM)
 
 
 def _header_footer(section, document: ReportDocument) -> None:

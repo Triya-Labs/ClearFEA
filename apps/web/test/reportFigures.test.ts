@@ -51,6 +51,38 @@ describe("planFigures", () => {
     expect(planFigures(run, options(["loadsSupports"], ["v1"]), views).map((f) => f.kind)).toEqual(["support", "load", "load"]);
     expect(planFigures(run, options(["project"], ["v1"]), views)).toEqual([]);
   });
+
+  it("draws each support and load for the model in brief as for Loads and supports (M25.9)", () => {
+    expect(planFigures(run, options(["model"], []), views).map((f) => f.kind)).toEqual(["support", "load", "load"]);
+  });
+
+  it("plans a plot of each main result of the run where no view is picked, and none beside picked views (M25.9)", () => {
+    const extreme = { value: 1, node: 0, position: [0, 0, 0] };
+    const solved = {
+      spec,
+      result: { nodes: 10, vonMises: { min: extreme, max: extreme }, displacement: { min: extreme, max: extreme } },
+    } as unknown as Pick<RunView, "spec" | "result">;
+    const planned = planFigures(solved, options(["results"], []), views);
+    expect(planned.map((f) => [f.kind, f.item, f.caption])).toEqual([
+      ["view", "auto-vonMises", "Von Mises stress"],
+      ["view", "auto-displacement", "Displacement magnitude"],
+    ]);
+    expect(planned.every((f) => f.kind === "view" && f.automatic === true && f.view.settings.result?.extremes === true)).toBe(true);
+    // A picked view is the author's choice of plots: nothing is drawn beside it.
+    expect(planFigures(solved, options(["results"], ["v1"]), views).map((f) => f.item)).toEqual(["v1"]);
+    // A run with no result, and a report without result plots, have none.
+    expect(planFigures(run, options(["results"], []), views)).toEqual([]);
+    expect(planFigures(solved, options(["keyResults"], []), views)).toEqual([]);
+    const modal = {
+      spec: { ...spec, analysis: "modal", loads: [] },
+      result: { nodes: 10, frequencies: [10, 20, 30, 40] },
+    } as unknown as Pick<RunView, "spec" | "result">;
+    expect(planFigures(modal, options(["results"], []), views).map((f) => [f.item, f.caption])).toEqual([
+      ["auto-mode-1", "Shape of mode 1"],
+      ["auto-mode-2", "Shape of mode 2"],
+      ["auto-mode-3", "Shape of mode 3"],
+    ]);
+  });
 });
 
 describe("itemCaption", () => {

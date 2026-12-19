@@ -579,11 +579,9 @@ def connections(b: "_Builder") -> list[Block]:
         )
         blocks.append(
             Paragraph(
-                f"Each pair was found{tolerance} and is tied: the nodes of the face that follows "
-                "take the displacement (and in a heat analysis the temperature) of the point of "
-                "the other face closest to them. Nodes not tied lie farther from the other face "
-                "than the tolerance; nodes held by supports, or shared where three bodies meet, "
-                "are counted with neither."
+                f"Each pair was found{tolerance} and is tied. Nodes not tied lie farther from "
+                "the other face than the tolerance; nodes held by supports, or shared where three "
+                "bodies meet, are counted with neither."
             )
         )
     else:
@@ -669,12 +667,7 @@ def analysis_settings(b: "_Builder") -> list[Block]:
             [2, 1, 1],
         )
     )
-    blocks.append(
-        Paragraph(
-            "Read from the run's solver input (deck.inp), which ClearFEA's deck generator wrote "
-            "from the setup and the mesh; the appendix lists every keyword line in order."
-        )
-    )
+    blocks.append(Paragraph("Read from the run's solver input (deck.inp)."))
     return blocks
 
 
@@ -690,10 +683,8 @@ def appendix(b: "_Builder") -> list[Block]:
         blocks.append(
             Paragraph(
                 "Every keyword line of the solver input, in order, with the number of data lines "
-                "under it; a long stretch of one or two keywords (such as a node set and a "
-                "*TRANSFORM for each node a cylindrical support holds) is one row. The data lines "
-                "themselves (node coordinates, elements, sets, equations and loads) are in "
-                "deck.inp, whose SHA-256 is given below."
+                "under it; a long stretch of one or two keywords is one row. The data lines "
+                "themselves are in deck.inp, whose SHA-256 is given below."
             )
         )
         blocks.append(
@@ -726,13 +717,12 @@ def appendix(b: "_Builder") -> list[Block]:
     )
     blocks.append(
         Paragraph(
-            "The run's owner downloads them in the workbench, from the run in the Run panel: "
-            "the solver input and the solver log, the raw solver output (results.frd and "
-            "results.dat) while it is kept, and the mesh and results as a VTK file (Export). The "
-            "VTK file is written in the browser from the stored mesh and results each time and is "
-            f"not stored, so it has no hash here. From the server: GET /api/runs/{run.id}/files/"
-            f"<file> for the solver input, log and raw output, and GET /api/runs/{run.id}/mesh "
-            "for the mesh, signed in as the owner."
+            "The run's owner downloads them from the run in the workbench's Run panel, or from "
+            f"the server, signed in as the owner: GET /api/runs/{run.id}/files/<file> for the "
+            f"solver input, log and raw output, and GET /api/runs/{run.id}/mesh for the mesh. "
+            "The raw solver output (results.frd and results.dat) is there while it is kept. The "
+            "mesh and results as a VTK file (Export) are written in the browser each time and "
+            "not stored, so they have no hash here."
         )
     )
     blocks.append(Heading("Run manifest"))
@@ -769,9 +759,8 @@ def appendix(b: "_Builder") -> list[Block]:
             "the lines below saved as a text file, each line ending in a line feed: one line for "
             "each file the run keeps as long as it is there (its solver input, mesh and solver "
             "log), written as the sha256sum program writes them. The raw solver output is not "
-            "part of it, as it is removed after its keeping time unless the run is pinned: so "
-            "every report of this run carries the same content hash. Saved under the names "
-            "below, the downloaded files can be checked against these lines with sha256sum -c."
+            "part of it. Saved under the names below, the downloaded files can be checked "
+            "against these lines with sha256sum -c."
         )
     )
     blocks += [Paragraph(line, "note") for line in b.files.manifest().splitlines()]

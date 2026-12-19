@@ -206,6 +206,19 @@ describe("report figures", () => {
     expect(await missing.json()).toEqual({ error: "There is no classification line in this simulation's setup with the id line-2." });
   });
 
+  it("take a plot of one of the run's main quantities, drawn where the report picks no saved view (M25.9)", async () => {
+    // The run's result holds the von Mises stress and the displacement, and no temperature.
+    const extreme = { value: 1, node: 0, position: [0, 0, 0] };
+    const result = { nodes: 100, vonMises: { min: extreme, max: extreme }, displacement: { min: extreme, max: extreme } };
+    await env.DB.prepare("UPDATE runs SET result = ? WHERE id = ?").bind(JSON.stringify(result), runId).run();
+    const saved = await call("PUT", figurePath("view", "auto-vonMises", "Von Mises stress"), { bytes: png(16, 10), cookie: alice });
+    expect(saved.status).toBe(200);
+    expect((await list()).map((f) => [f.kind, f.item])).toEqual([["view", "auto-vonMises"]]);
+    for (const item of ["auto-temperature", "auto-mode-1", "auto-"]) {
+      expect((await call("PUT", figurePath("view", item), { bytes: png(16, 10), cookie: alice })).status).toBe(404);
+    }
+  });
+
   it("refuse items the run does not have", async () => {
     for (const [kind, item] of [
       ["support", "pressure-1"],

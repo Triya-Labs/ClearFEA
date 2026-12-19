@@ -635,13 +635,10 @@ describe("help links (SPEC 13.7)", () => {
     "Body 1",
     "Solver",
     "Static structural",
-    "Report",
   ])("gives every field of the %s panel its help link", async (row) => {
     server();
     render(<App />);
     await open(row);
-    // The report's options load first.
-    if (row === "Report") await settings().findByLabelText("Document number");
     const panel = screen.getByRole("complementary", { name: "Settings" });
     const fields = [...panel.querySelectorAll<HTMLElement>(":is(.setup-panel, .ui-card) input, :is(.setup-panel, .ui-card) select")].filter(
       (f) => !(f instanceof HTMLInputElement && f.type === "file") && f.closest(".viewer") === null,
@@ -670,5 +667,27 @@ describe("help links (SPEC 13.7)", () => {
       expect(link?.textContent).toMatch(/^Help on /);
       expect(link?.hasAttribute("aria-label")).toBe(false);
     }
+  });
+
+  it("gives every field of the Report panel a ? mark that opens its help link (M25.9)", async () => {
+    // The Report panel is drawn from the shared controls (M25.2): a field's help is behind the ?
+    // mark of its row, or of the row that heads the list it is in, with the user guide's link.
+    server();
+    render(<App />);
+    await open("Report");
+    await settings().findByLabelText("Document number");
+    const panel = screen.getByRole("complementary", { name: "Settings" });
+    const fields = [...panel.querySelectorAll<HTMLElement>(".report-panel input, .report-panel select, .report-panel textarea")].filter(
+      (f) => !(f instanceof HTMLInputElement && f.type === "file"),
+    );
+    expect(fields.length).toBeGreaterThan(8);
+    for (const f of fields) {
+      const mark = f.closest(".ui-row")?.querySelector(".ui-help") ?? f.closest(".ui-group")?.querySelector(".ui-help");
+      expect(mark, f.getAttribute("aria-label") ?? f.id).toBeTruthy();
+      expect(mark?.textContent).toMatch(/^Help on /);
+    }
+    fireEvent.click(settings().getByRole("button", { name: "Help on Preset" }));
+    const link = document.querySelector<HTMLAnchorElement>(".ui-help-link");
+    expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
   });
 });

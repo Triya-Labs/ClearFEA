@@ -16,8 +16,10 @@ from clearfea_worker.report.content import (
     FREQUENCY_RANGE_NOT_COVERED,
     PREP_STEP_NAMES,
     Figure,
+    FigureRow,
     Paragraph,
     Table,
+    Tiles,
     build_report,
     report_date,
     rigid_modes_words,
@@ -271,6 +273,13 @@ def texts(document: Any) -> str:
                 out.extend(" | ".join(row) for row in [block.columns, *block.rows])
             elif isinstance(block, Paragraph | Figure):
                 out.append(block.caption if isinstance(block, Figure) else block.text)
+            elif isinstance(block, Tiles):
+                out.extend(
+                    " | ".join(part for part in (t.label, t.value, t.unit, t.note) if part)
+                    for t in block.tiles
+                )
+            elif isinstance(block, FigureRow):
+                out.extend(figure.caption for figure in block.figures)
             else:
                 out.append(block.text)
     return "\n".join(out)
@@ -431,7 +440,7 @@ def test_figures_follow_their_items() -> None:
     ]
     without = build(static_params(figures=[]))
     assert "No figure was drawn for this item." in texts(without)
-    assert "it has no result plots" in texts(without)
+    assert "No result plots were drawn for this report." in texts(without)
 
 
 def test_title_block_cover_and_header() -> None:
@@ -900,7 +909,8 @@ def test_the_mesh_section_says_what_the_quality_limits_found() -> None:
         "Mesh quality limits | 3 elements outside the warning limits, acknowledged when the run "
         "started" in text
     )
-    assert "Skewness above 0.9 (tetrahedra) (warning only, 3 elements)" in text
+    # The limits that counted are the rows of the table (M25.9): no paragraph lists them again.
+    assert "Skewness above 0.9 (tetrahedra) (warning only, 3 elements)" not in text
     assert "The limits describe the mesh, not the design." in text
     assert "Limit | Outside it | Count" in text
     assert "Skewness above 0.9 (tetrahedra) | Warning only | 3 elements" in text
@@ -1091,11 +1101,10 @@ def repaired(outcome: str = "improved", **changes: Any) -> dict[str, Any]:  # M2
 def test_the_mesh_section_says_what_automatic_repair_did() -> None:
     text = texts(build(repaired()))
     assert "Automatic repair | 83 elements at or below the target; 74 repaired, 9 left" in text
-    assert (
-        "on the patches around the tetrahedra it targets (straight-sided SICN at or below 0.01)"
-        in text
-    )
-    assert "Faces between bodies and bonded faces are not moved (2 faces here)." in text
+    # What was targeted and what was held, with the counts (M25.9): how the repair works is the
+    # user guide's to say.
+    assert "Automatic repair targets tetrahedra with straight-sided SICN at or below 0.01." in text
+    assert "It moved no node of the 2 faces between bodies and bonded faces." in text
     assert "Of 6,204 linear tetrahedra, 83 were targets before the repair and 9 after it." in text
     assert "The largest move of a node is 0.004 mm" in text
     assert (

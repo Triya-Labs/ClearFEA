@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Report options (M7.1, ADR-074): the sections a report can print, with their names, the order
-// they print in, the author's own text (M21.12, ADR-305) and the options a simulation starts with.
+// they print in, the author's own text (M21.12, ADR-305), the two presets (Summary and Full
+// record; M25.9, ADR-348 item 7, ADR-356), the plots drawn where no view is picked, and the
+// options a simulation starts with.
 // Pure: the API, the web app and, through the same schema, the report job share them.
 
 import type { DefaultTitleBlock } from "./generated/profile";
+import type { SimulationSpec, SolveResult } from "./generated/simulation";
 import {
   type ReportAuthorText,
   type ReportOptions,
@@ -17,11 +20,13 @@ import {
  * order, the order a report prints them in until its author moves them (M21.12, ADR-305).
  */
 export const reportSectionLabels: Record<ReportSection, string> = {
+  keyResults: "Key results",
   project: "Project and revision",
   revisions: "Revisions and sign-off",
   scope: "Scope and objective",
   assumptions: "Assumptions",
   codes: "Codes and standards referenced",
+  model: "Model in brief, with a picture of each support and load",
   geometry: "Geometry and units",
   materials: "Materials",
   mesh: "Mesh statistics",
@@ -59,7 +64,94 @@ export function authorTextOf(options: ReportOptions): ReportAuthorText {
 }
 
 /**
- * Every section, in SPEC 12.2's order, no views, no author text, the simulation's name as the
+ * The Summary (M25.9, ADR-348 item 7): the key results, the model in brief (its pictures,
+ * materials, the mesh with what its quality limits found, supports and loads), reactions and
+ * balance, the result plots, the largest and smallest values, the linearisation tables of a
+ * simulation that has classification lines, and the Warnings accepted for the run with the
+ * solver's own. What a new report prints.
+ */
+export const SUMMARY_SECTIONS: readonly ReportSection[] = ["keyResults", "model", "reactions", "results", "extremes", "linearisation", "warnings"];
+
+/**
+ * The Full record (M25.9, ADR-348 item 7): the key results, then every section of SPEC 12.2 in
+ * its order, as ADR-305 built them. The model in brief is the Summary's alone: the Full record
+ * prints the sections it draws from whole.
+ */
+export const FULL_RECORD_SECTIONS: readonly ReportSection[] = ReportSectionValues.filter((s) => s !== "model");
+
+/** The two presets of the report's sections, as the Report panel names them. */
+export type ReportPreset = "summary" | "full";
+export const reportPresetLabels: Record<ReportPreset, string> = { summary: "Summary", full: "Full record" };
+
+/** The sections a preset prints, in printing order. */
+export function presetSections(preset: ReportPreset): ReportSection[] {
+  return [...(preset === "summary" ? SUMMARY_SECTIONS : FULL_RECORD_SECTIONS)];
+}
+
+/**
+ * The preset whose sections these are, in its order; null for sections the author ticked or
+ * moved themselves, and for options saved before the presets, which keep what they hold.
+ */
+export function presetOf(sections: readonly ReportSection[]): ReportPreset | null {
+  const same = (preset: readonly ReportSection[]) => preset.length === sections.length && preset.every((s, i) => s === sections[i]);
+  return same(SUMMARY_SECTIONS) ? "summary" : same(FULL_RECORD_SECTIONS) ? "full" : null;
+}
+
+/** Whether a report of these sections draws a picture of each support and load. */
+export function printsItemFigures(sections: readonly ReportSection[]): boolean {
+  return sections.includes("loadsSupports") || sections.includes("model");
+}
+
+/** What begins the id of a plot drawn without a saved view: no saved view's id (a UUID) does. */
+export const AUTOMATIC_PLOT = "auto-";
+
+/** A result plot drawn where the report picks no saved view (M25.9, ADR-348 item 7, ADR-356). */
+export interface AutomaticPlot {
+  /** Its figure's item among the run's figures of kind view: "auto-vonMises", "auto-mode-2". */
+  id: string;
+  /** The quantity it draws, a ResultQuantity of view.schema.json. */
+  quantity: "vonMises" | "displacement" | "safetyFactor" | "temperature" | "heatFlux" | "modeShape";
+  /** The mode of a modal run's plot, from 1. */
+  mode?: number;
+}
+
+/** How many of a modal run's first modes are drawn. */
+export const AUTOMATIC_MODES = 3;
+
+/**
+ * The plots a report draws of a run's main quantities where its options pick no saved view, in
+ * printing order: von Mises stress and displacement, and the safety factor where the run has one
+ * (a yield strength is given); temperature and heat flux of a thermal run; a modal run's first
+ * modes. Only quantities the run's result holds, so a run whose output requests left stress out
+ * has no stress plot.
+ */
+export function automaticPlots(run: { spec: Pick<SimulationSpec, "analysis">; result: SolveResult | null }): AutomaticPlot[] {
+  const result = run.result;
+  if (result === null) return [];
+  const plot = (quantity: AutomaticPlot["quantity"]): AutomaticPlot => ({ id: `${AUTOMATIC_PLOT}${quantity}`, quantity });
+  if (run.spec.analysis === "modal") {
+    const modes = Math.min(AUTOMATIC_MODES, result.frequencies?.length ?? 0);
+    return Array.from({ length: modes }, (_, i) => ({ id: `${AUTOMATIC_PLOT}mode-${i + 1}`, quantity: "modeShape" as const, mode: i + 1 }));
+  }
+  // A run of load cases is drawn on its first load case, as a view saved without one is.
+  const shown = result.resultSets?.[0]?.result ?? result;
+  const plots: AutomaticPlot[] = [];
+  if (shown.vonMises != null) plots.push(plot("vonMises"));
+  if (shown.displacement != null) plots.push(plot("displacement"));
+  if (shown.safetyFactor != null) plots.push(plot("safetyFactor"));
+  if (shown.temperature != null) plots.push(plot("temperature"));
+  if (shown.heatFlux != null) plots.push(plot("heatFlux"));
+  return plots;
+}
+
+/** Whether `item` names an automatic plot of the run. */
+export function isAutomaticPlot(run: Parameters<typeof automaticPlots>[0], item: string): boolean {
+  return item.startsWith(AUTOMATIC_PLOT) && automaticPlots(run).some((p) => p.id === item);
+}
+
+/**
+ * The Summary's sections (M25.9, ADR-348 item 7; before, every section in SPEC 12.2's order),
+ * no views, no author text, the simulation's name as the
  * title, and the project's unit system, which the report prints every value in (M7.6, ADR-076);
  * the names the user's profile gives (M15.4, ADR-137) fill the title block's signatures.
  */
@@ -69,7 +161,7 @@ export function defaultReportOptions(
   names: DefaultTitleBlock = { preparedBy: "", checkedBy: "", approvedBy: "" },
 ): ReportOptions {
   return {
-    sections: [...ReportSectionValues],
+    sections: presetSections("summary"),
     views: [],
     titleBlock: {
       title: simulationName.slice(0, 200),

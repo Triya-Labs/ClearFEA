@@ -111,7 +111,33 @@ class Figure:
     height: int
 
 
-Block = Paragraph | Heading | Table | Figure
+@dataclass(frozen=True)
+class Tile:
+    """One of the key results: what it is, its value and unit, and a few words under it."""
+
+    label: str
+    value: str
+    unit: str = ""
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Tiles:
+    """The key results at a glance (M25.9, ADR-348 item 7): a row of large values, each under its
+    name. Every value is also in a table of the report; this block adds none."""
+
+    tiles: list[Tile]
+
+
+@dataclass(frozen=True)
+class FigureRow:
+    """Figures set side by side, each numbered and captioned as a figure of its own: the model in
+    brief's pictures of the supports and loads (M25.9)."""
+
+    figures: list[Figure]
+
+
+Block = Paragraph | Heading | Table | Figure | Tiles | FigureRow
 
 
 @dataclass(frozen=True)
@@ -145,9 +171,24 @@ class ReportDocument:
     #: 12.4; M21.12, ADR-305).
     footer: str = ""
 
-    def figures(self) -> list[Figure]:
-        return [b for s in self.sections for b in s.blocks if isinstance(b, Figure)]
+    #: True for a report that opens on its key results (M25.9, ADR-356): the title block heads
+    #: the first page and the sections follow on it. False for the cover page of its own that
+    #: reports without that section keep (options saved before M25.9).
+    cover_in_line: bool = False
 
+    def figures(self) -> list[Figure]:
+        out: list[Figure] = []
+        for section in self.sections:
+            for block in section.blocks:
+                if isinstance(block, Figure):
+                    out.append(block)
+                elif isinstance(block, FigureRow):
+                    out += block.figures
+        return out
+
+
+#: How many of a modal run's first natural frequencies the key results show.
+KEY_MODES = 3
 
 #: How many distinct solver warnings the report lists; the rest are counted.
 MAX_WARNINGS = 50
@@ -271,6 +312,213 @@ class _Builder:
 
     # Sections ---------------------------------------------------------------------------------
 
+    def tile(self, label: str, value: float, kind: str, note: str = "") -> Tile:
+        """A key result in the report's unit: the number large, its unit beside it."""
+        unit = self.units.unit(kind)
+        return Tile(label, self.number(value, kind), "" if unit == "1" else unit, note)
+
+    def key_results(self) -> list[Block]:
+        """The run's largest values at a glance (M25.9, ADR-348 item 7), each of a load case or
+        combination under its name (M21.4). Every one is also in a table of the report: the
+        extremes, the reactions and balance, or the natural frequencies. Numbers only."""
+        if self.spec.analysis == "modal":
+            frequencies = self.result.frequencies or []
+            tiles = [
+                self.tile(f"Mode {i + 1}", hz, "frequency", "natural frequency")
+                for i, hz in enumerate(frequencies[:KEY_MODES])
+            ]
+            tiles.append(Tile("Modes found", str(len(frequencies))))
+            return [Tiles(tiles)]
+        blocks: list[Block] = []
+        for label, r in self.result_sets():
+            tiles = []
+            if r.von_mises is not None:
+                tiles.append(
+                    self.tile(
+                        "Von Mises stress, largest",
+                        r.von_mises.max.value,
+                        "pressure",
+                        "nodal average",
+                    )
+                )
+            if r.displacement is not None:
+                tiles.append(self.tile("Displacement, largest", r.displacement.max.value, "length"))
+            if r.safety_factor is not None:
+                tiles.append(
+                    self.tile(
+                        "Safety factor, lowest", r.safety_factor.min.value, "ratio", "against yield"
+                    )
+                )
+            if r.temperature is not None:
+                tiles.append(
+                    self.tile("Temperature, highest", r.temperature.max.value, "temperature")
+                )
+                if r.von_mises is None:
+                    tiles.append(
+                        self.tile("Temperature, lowest", r.temperature.min.value, "temperature")
+                    )
+            if r.heat_flux is not None and r.von_mises is None:
+                tiles.append(self.tile("Heat flux, largest", r.heat_flux.max.value, "heatFlux"))
+            if r.balance is not None:
+                total = math.hypot(*r.balance.reaction_force)
+                tiles.append(
+                    self.tile(
+                        "Reaction force, total",
+                        _denoised(total, r.balance.force_scale),
+                        "force",
+                    )
+                )
+            elif r.heat_balance is not None:
+                tiles.append(self.tile("Heat in", r.heat_balance.heat_in, "heatFlow"))
+            if not tiles:
+                continue
+            if label is not None:
+                blocks.append(Heading(label))
+            blocks.append(Tiles(tiles))
+        return blocks
+
+    def model(self) -> list[Block]:  # noqa: C901 - one row per fact
+        """The model in brief (M25.9, ADR-348 item 7): a picture of each support and load, side by
+        side, and one table of the geometry, the materials, the mesh with what its quality limits
+        found, the supports, the loads and the analysis. The Full record's sections print each of
+        these whole; nothing here is in no other section."""
+        spec = self.spec
+        pictures = [
+            Figure(f.file, f.caption, f.width, f.height)
+            for kind, items in (("support", spec.supports), ("load", spec.loads))
+            for item in items
+            for f in [self.figures.get((kind, item.id))]
+            if f is not None
+        ]
+        blocks: list[Block] = [
+            FigureRow(pictures[i : i + 2]) if len(pictures) - i > 1 else pictures[i]
+            for i in range(0, len(pictures), 2)
+        ]
+        geometry = self.params.geometry.name
+        if self.topology is not None:
+            box = self.topology.bbox
+            extents = [box[3] - box[0], box[4] - box[1], box[5] - box[2]]
+            count = len(self.topology.bodies)
+            geometry += (
+                f", {count} {'body' if count == 1 else 'bodies'}, "
+                f"{self.units.vector_text(extents, 'length')} along x, y, z"
+            )
+        rows = [["Geometry", geometry]]
+        preparation = self.params.preparation
+        if preparation is not None and preparation.steps:
+            rows.append(["Preparation", _preparation_notes(preparation)])
+        used: dict[str, list[str]] = {}
+        for body in spec.bodies:
+            if body.material is not None:
+                used.setdefault(body.material, []).append(
+                    self.body_labels.get(body.tag, f"Body {body.tag}")
+                )
+        several = len(spec.materials) > 1
+        for m in spec.materials:
+            rows.append(["Material", self.material_line(m, used.get(m.id, []) if several else [])])
+        tied = [b for b in spec.bonds or [] if b.status != "removed"]
+        removed = len(spec.bonds or []) - len(tied)
+        if tied:
+            pairs = "1 bonded face pair" if len(tied) == 1 else f"{len(tied)} bonded face pairs"
+            # How many nodes the ties left free qualifies "tied": the connections section's
+            # counts, summed (second read of M25.9).
+            counted = {tuple(n.faces): n for n in self.result.bonds or []}
+            found = [counted.get((b.faces[0], b.faces[1])) for b in tied]
+            words = f"{pairs}, tied"
+            if found and all(n is not None for n in found):
+                held = [n for n in found if n is not None]
+                nodes = sum(n.nodes for n in held)
+                tied_nodes = sum(n.tied for n in held)
+                free = sum(n.unmatched for n in held)
+                words += f"; {tied_nodes:,} of {nodes:,} nodes tied, {free:,} not tied"
+            if removed:
+                words += f"; {removed} candidate {'bond' if removed == 1 else 'bonds'} removed"
+            rows.append(["Connections", words])
+        elif removed:
+            rows.append(["Connections", "Every candidate bond was removed: no faces are joined"])
+        elif self.topology is not None and len(self.topology.bodies) > 1:
+            rows.append(["Connections", "None: each body is held on its own"])
+        mesh = self.run.mesh
+        quality = (
+            None
+            if self.params.mesh_quality is None
+            else MeshQuality.model_validate(self.params.mesh_quality)
+        )
+        bodies = [] if quality is None else list(quality.bodies or [])
+        rows.append(
+            [
+                "Mesh",
+                f"{_count(mesh.element_count)} elements, {_count(mesh.node_count)} nodes; "
+                f"{self.element_order(bodies)}; global element size {self.element_size()}",
+            ]
+        )
+        # SPEC 4.3 and ADR-348 item 14: the Summary keeps what the mesh's quality limits found.
+        rows.append(["Mesh quality limits", self.gate_verdict(quality)])
+        for support in spec.supports:
+            facts = [f"{k} {v}" for k, v in self.axes_rows(support) + self.support_rows(support)]
+            edges = getattr(support, "edges", None) or []
+            where = [self.faces(support.faces)] if support.faces or not edges else []
+            where += [_edges(edges)] if edges else []
+            rows.append(
+                [
+                    "Support",
+                    f"{support.name}: {SUPPORT_KINDS[support.type]}, "
+                    + "; ".join([*facts, " and ".join(where)]),
+                ]
+            )
+        for load in spec.loads:
+            facts = [f"{k}: {v}" for k, v in self.axes_rows(load) + self.load_rows(load)]
+            faces = getattr(load, "faces", None)
+            edges = getattr(load, "edges", None)
+            if isinstance(load, ForceLoad) and load.points is not None:
+                facts.append(f"{len(load.points)} vertices")
+            elif edges:
+                facts.append(_edges(edges))
+            elif faces:
+                facts.append(self.faces(faces))
+            rows.append(["Load", f"{load.name}: {LOAD_KINDS[load.type]}, " + "; ".join(facts)])
+        if has_load_cases(spec):
+            names = {c.id: c.name for c in spec.load_cases or []}
+            rows.append(["Load cases", ", ".join(names.values())])
+            for c in spec.combinations or []:
+                rows.append(["Combination", f"{c.name}: {combination_words(c.terms, names)}"])
+        solver = self.result.solver or spec.solver or "spooles"
+        analysis = ANALYSIS_KINDS[spec.analysis]
+        if spec.analysis != "steady_thermal":
+            # As the analysis settings read it from the solver input, where it was read.
+            large = self.deck is not None and self.deck.nlgeom
+            analysis += ", large deflection (NLGEOM)" if large else ", small deformation"
+        if spec.analysis == "modal" and spec.modes:
+            analysis += f", {spec.modes} modes asked for"
+        calculix = self.run.software.calculix
+        analysis += (
+            f"; CalculiX{'' if calculix is None else ' ' + calculix} with {SOLVER_LABELS[solver]}"
+        )
+        rows.append(["Analysis", analysis])
+        rows.append(["Units of this report", self.units.name])
+        blocks.append(Table("Model", ["Item", "Value"], rows, [1, 4]))
+        return blocks
+
+    def material_line(self, m: IsotropicMaterial, bodies: list[str]) -> str:
+        """A material in one line of the model in brief: its elastic constants and, where given,
+        its yield strength and density, in the report's units."""
+        youngs = self.q(m.youngs_modulus, "pressure")
+        poisson = NOT_ENTERED if m.poissons_ratio is None else format_number(m.poissons_ratio)
+        if m.youngs_modulus is None and m.youngs_modulus_table and m.youngs_modulus_table.rows:
+            youngs = "varies with temperature"
+        if m.poissons_ratio is None and m.poissons_ratio_table and m.poissons_ratio_table.rows:
+            poisson = "varies with temperature"
+        parts = [f"E {youngs}", f"ν {poisson}"]
+        if m.yield_strength:
+            parts.append(f"yield strength {self.q(m.yield_strength, 'pressure')}")
+        if m.density:
+            parts.append(f"density {self.q(m.density, 'density')}")
+        if m.thermal_conductivity:
+            conductivity = self.q(m.thermal_conductivity, "thermalConductivity")
+            parts.append(f"thermal conductivity {conductivity}")
+        of = f" ({', '.join(bodies)})" if bodies else ""
+        return f"{m.name}{of}: " + ", ".join(parts)
+
     def project(self) -> list[Block]:
         t = self.params.title_block
         rows = [
@@ -331,14 +579,6 @@ class _Builder:
             kinds.insert(kinds.index("moment") + 1, "forcePerLength")
         # The deck's unit system beside the report's (SPEC 6.5, 12.2 section 6; M21.12, ADR-305).
         deck = ReportUnits.of(DECK_UNIT_SYSTEM)
-        blocks.append(
-            Paragraph(
-                f"Every value in this report is in the {self.units.name} system. The solver input "
-                "is written in SI base units (m, kg, s, K and the units made of them: N, Pa, J, "
-                "W), whatever units values were entered or are shown in; ClearFEA converts them "
-                "at the edges through one table of units."
-            )
-        )
         blocks.append(
             Table(
                 "Units used in this report and in the solver input",
@@ -430,6 +670,31 @@ class _Builder:
             rows,
         )
 
+    def element_order(self, bodies: list[MeshBody]) -> str:
+        """The mesh's element order and types in words: "Second order (10-node tetrahedra,
+        C3D10)", with the hexahedra of swept bodies (M20.8a) beside any tetrahedral body."""
+        mesh = self.run.mesh
+        hexahedra = [b for b in bodies if _value(b.element) == "C3D20"]
+        hex_name = "C3D20" if _value(self.spec.mesh.integration) == "full" else "C3D20R"
+        if mesh.order == 2 and hexahedra:
+            return (
+                f"Second order (20-node hexahedra, {hex_name})"
+                if len(hexahedra) == len(bodies)
+                else f"Second order (20-node hexahedra, {hex_name}, and 10-node tetrahedra, C3D10)"
+            )
+        return (
+            "Second order (10-node tetrahedra, C3D10)"
+            if mesh.order == 2
+            else "First order (4-node tetrahedra, C3D4)"
+        )
+
+    def element_size(self) -> str:
+        """The mesh's global element size, or the fineness that gave it (M20.4c)."""
+        mesh = self.run.mesh
+        if mesh.size is None and mesh.sizing is not None:
+            return f"From fineness {mesh.sizing.fineness} of 10"
+        return self.q(mesh.size, "length")
+
     def mesh(self) -> list[Block]:
         mesh = self.run.mesh
         quality = (
@@ -441,25 +706,9 @@ class _Builder:
         hexahedra = [b for b in bodies if _value(b.element) == "C3D20"]
         full = _value(self.spec.mesh.integration) == "full"
         hex_name = "C3D20" if full else "C3D20R"
-        if mesh.order == 2 and hexahedra:
-            # Swept bodies (M20.8a): 20-node hexahedra beside any tetrahedral body.
-            order = (
-                f"Second order (20-node hexahedra, {hex_name})"
-                if len(hexahedra) == len(bodies)
-                else f"Second order (20-node hexahedra, {hex_name}, and 10-node tetrahedra, C3D10)"
-            )
-        else:
-            order = (
-                "Second order (10-node tetrahedra, C3D10)"
-                if mesh.order == 2
-                else "First order (4-node tetrahedra, C3D4)"
-            )
+        order = self.element_order(bodies)
         sizing = mesh.sizing
-        size = (
-            f"From fineness {sizing.fineness} of 10"
-            if mesh.size is None and sizing is not None
-            else self.q(mesh.size, "length")
-        )
+        size = self.element_size()
         rows = []
         preparation = self.params.preparation
         if preparation is not None:
@@ -603,15 +852,12 @@ class _Builder:
         )
         if target is not None and target.max_edge_ratio is not None:
             what += ", or longest over shortest edge above " + format_number(target.max_edge_ratio)
-        text = (
-            "Automatic repair runs between the linear mesh and the quadratic step, on the patches "
-            f"around the tetrahedra it targets ({what}) only: first local surgery, then a re-mesh "
-            "of a patch with its surface held, then one re-mesh with a finer local size. A "
-            "result is kept only when it leaves no more elements outside the mesh quality limits "
-            "than before. Faces between bodies and bonded faces are not moved"
-        )
+        # What was targeted and what was held, with the counts; how the repair works is the user
+        # guide's to say (M25.9, ADR-348 item 7).
+        text = f"Automatic repair targets tetrahedra with {what}."
         locked = repair.locked_faces or 0
-        text += f" ({locked:,} faces here)." if locked else "."
+        if locked:
+            text += f" It moved no node of the {locked:,} faces between bodies and bonded faces."
         # A repair that was not kept moved nothing in this mesh, which is the mesh made without
         # repair: its numbers are said of the repaired mesh that was set aside.
         set_aside = _value(repair.outcome) == "not_kept"
@@ -699,19 +945,6 @@ class _Builder:
             return []
         gate = quality.gate
         blocks: list[Block] = []
-        counted = [r for r in gate.rules if r.count > 0]
-        if counted:
-            blocks.append(
-                Paragraph(
-                    "Mesh quality limits that counted elements or nodes: "
-                    + "; ".join(
-                        f"{r.label} ({GATE_LEVELS[_value(r.level)].lower()}, "
-                        f"{r.count:,} {_value(r.unit)})"
-                        for r in counted
-                    )
-                    + ". The limits describe the mesh, not the design."
-                )
-            )
         blocks.append(
             Table(
                 "Mesh quality limits",
@@ -723,6 +956,7 @@ class _Builder:
                 [3, 1, 1],
             )
         )
+        blocks.append(Paragraph(GATE_NOTE))
         metrics = [m for m in quality.metrics or [] if _value(m.metric) in METRIC_NAMES]
         if metrics:
             blocks.append(
@@ -1059,10 +1293,6 @@ class _Builder:
                 [[name, value or "(not recorded)"] for name, value in versions],
                 [1, 2],
             ),
-            Paragraph(
-                "The solver input was written by ClearFEA's deck generator from the setup in this "
-                "report and the run's mesh; both are kept unchanged with the run."
-            ),
             *self._footer_hash(),
         ]
 
@@ -1081,9 +1311,7 @@ class _Builder:
             Paragraph(
                 f"Every page's footer carries the run's id and the first {FOOTER_HASH_CHARACTERS} "
                 "characters of its content hash: the SHA-256 of the lines the sha256sum program "
-                f"writes for the run's {listed}, in that order, each line ending in a line feed. "
-                "These are files the run keeps as long as it is there, so every report of the run "
-                "carries the same hash."
+                f"writes for the run's {listed}, in that order, each line ending in a line feed."
             )
         ]
 
@@ -1094,9 +1322,7 @@ class _Builder:
             if f.kind == "view"
         ]
         if not blocks:
-            blocks.append(
-                Paragraph("No result views were picked for this report, so it has no result plots.")
-            )
+            blocks.append(Paragraph("No result plots were drawn for this report."))
         return blocks
 
     def reactions(self) -> list[Block]:
@@ -1252,9 +1478,8 @@ class _Builder:
             Paragraph(
                 "The force out of balance is the size of the sum of applied loads and reactions "
                 "over the larger of the loads' gross size and the reactions' total size; the "
-                "moment is measured likewise. They show how closely the solved model is in "
-                "equilibrium. Force and moment components smaller than one millionth of these "
-                "scales print as 0 in this section."
+                "moment is measured likewise. Force and moment components smaller than one "
+                "millionth of these scales print as 0 in this section."
             ),
         ]
 
@@ -1520,10 +1745,7 @@ class _Builder:
         if first is not None:
             # A run of load cases (M21.4, ADR-317): the browser reads the lines on the first set.
             blocks.append(
-                Paragraph(
-                    f'The lines are read on the run\'s first load case, "{first.name}". Linearize '
-                    "in the results reads them on the load case or combination shown."
-                )
+                Paragraph(f'The lines are read on the run\'s first load case, "{first.name}".')
             )
         for line in params.lines:
             blocks += self.line_blocks(line)
@@ -1718,9 +1940,15 @@ class _Builder:
         opening = [s for s in params.statements if s.id == OPENING_STATEMENT]
         closing = [s for s in params.statements if s.id != OPENING_STATEMENT]
         sections: list[Section] = []
-        if opening:
-            sections.append(Section(opening[0].title, [Paragraph(opening[0].text, "note")]))
+        # A report that prints its key results opens on them, and the opening statement follows
+        # them, word for word (M25.9, ADR-356); any other opens on the statement, as before.
+        after_first = bool(params.sections) and params.sections[0] == "keyResults"
+        about = [Section(opening[0].title, [Paragraph(opening[0].text, "note")])] if opening else []
+        if not after_first:
+            sections += about
         builders = {
+            "keyResults": self.key_results,
+            "model": self.model,
             "project": self.project,
             "geometry": self.geometry,
             "materials": self.materials,
@@ -1745,10 +1973,15 @@ class _Builder:
             if name == "reactions" and self.spec.analysis == "steady_thermal":
                 title = "Heat balance check"
             blocks = builders[name]()
-            if not blocks and name in LEFT_OUT_WHEN_EMPTY:
+            if not blocks and (name in LEFT_OUT_WHEN_EMPTY or name == "keyResults"):
                 # Scope, codes and conclusion are the author's alone: none written, none printed.
                 continue
             sections.append(Section(title, blocks))
+            if after_first and name == "keyResults":
+                sections += about
+        if after_first and not any(s.title == SECTION_TITLES["keyResults"] for s in sections):
+            # The run has no key result to print (its section was left out as empty).
+            sections = about + sections
         if params.notes:
             sections.append(Section("Notes on accuracy", _texts(params.notes)))
         if closing:
@@ -1940,6 +2173,9 @@ def _preparation_notes(preparation: ReportPreparation) -> str:
 # report's row "Mesh quality limits" says when a run did.
 GATE_LEVELS = {"fail": "Blocks a run", "warn": "Warning only"}
 
+#: What stands under the mesh quality limits wherever a report prints them.
+GATE_NOTE = "The limits describe the mesh, not the design."
+
 METRIC_NAMES = {
     "jacobian": "Jacobian ratio",
     "scaled_jacobian": "Scaled Jacobian",
@@ -2017,7 +2253,13 @@ def build_report(
     if run.status != "succeeded" or run.result is None:
         raise ValueError("A report is made from a run that has succeeded.")
     t = params.title_block
+    in_line = "keyResults" in params.sections
+    spec_analysis = ANALYSIS_KINDS[run.spec.analysis]
     lines = [
+        # The title block of a report that opens on its key results also names the project and
+        # the analysis, which the cover page left to the first section (M25.9).
+        *([TitleLine("Project", params.project_name)] if in_line else []),
+        *([TitleLine("Analysis", spec_analysis)] if in_line else []),
         TitleLine("Document number", t.document_number),
         TitleLine("Revision", t.revision),
         TitleLine("Date", report_date(params.generated_at)),
@@ -2045,6 +2287,7 @@ def build_report(
         header=header,
         sections=_Builder(params, run, topology, log, deck, files).build(),
         footer=footer_line(run.id, files if files is not None else RunFiles()),
+        cover_in_line=in_line,
     )
 
 
