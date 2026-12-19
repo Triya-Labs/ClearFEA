@@ -20,7 +20,9 @@ import { useStatement } from "../billing/ledger";
 import { isMetered, type JobUse } from "../billing/usage";
 import type { WaitingJob } from "../extensions";
 import { QUEUE_PAUSED_SQL } from "./settings";
-import { NO_SPACE, scope } from "./policy";
+import { NO_SPACE, SYSTEM_ACCOUNT_ID, scope } from "./policy";
+import { SYSTEM_SPACE_ID } from "./users";
+import { VERIFICATION_USER_ID } from "../session/verification";
 import { repairSpaces } from "./spaces";
 
 export interface Job {
@@ -414,11 +416,27 @@ const UNDER_RUNNING_LIMIT = (job: string) => `(SELECT COUNT(*) FROM jobs held
                 < (SELECT value FROM settings WHERE name = 'queue_running_per_user')`;
 
 /**
+ * A job may start on idle capacity only, when it is the system account's (SPEC 13.4, 19.2; M24.9,
+ * ADR-338): the examples loader's uploads, meshes, solves and reports, its refresh of the stored
+ * runs among them, wait while a job of any other account waits in their lane, whether or not that
+ * job can start now. Another account's job never waits for them. The verification account's jobs
+ * are not a user's: they do not hold the system account's back, so the two take turns as any two
+ * owners do, which the host benchmark runs on (M23.4a, ADR-324). The ids are constants of the code,
+ * written into the statement.
+ */
+const ON_IDLE_CAPACITY = (job: string) => `(${job}.owner_id <> '${SYSTEM_ACCOUNT_ID}' OR NOT EXISTS (
+                  SELECT 1 FROM jobs other
+                   WHERE other.status = 'queued'
+                     AND other.owner_id NOT IN ('${SYSTEM_ACCOUNT_ID}', '${VERIFICATION_USER_ID}')
+                     AND ${laneSql("other.type")} = ${laneSql(`${job}.type`)}))`;
+
+/**
  * The queued jobs a claim may start now, at most `limit`, in the order the claim has always taken
  * them, so the first is the job the claim took before the seam (M12.1, ADR-121). Only jobs of the
  * given types, of the worker's machine size when it names one (M10.6, ADR-099: the default size's
  * worker also gets the jobs that have no size), whose owner is under `queue_running_per_user` in
- * their lane (M11.3, ADR-112); none while the admin has paused the queue (M13.2, ADR-127). Each
+ * their lane (M11.3, ADR-112); none while the admin has paused the queue (M13.2, ADR-127); the
+ * system account's only while no other account's job waits in their lane (M24.9, ADR-338). Each
  * job is described by what decides its turn and nothing of its inputs.
  */
 export async function waitingJobs(
@@ -454,6 +472,7 @@ export async function waitingJobs(
           AND space_id IS NOT NULL
           AND ${QUEUE_PAUSED_SQL} = 0
           AND ${UNDER_RUNNING_LIMIT("candidate")}
+          AND ${ON_IDLE_CAPACITY("candidate")}
         -- then first in, first out.
         ORDER BY owner_busy, owner_served_at, created_at, id
         LIMIT ?`,
@@ -473,9 +492,10 @@ export async function waitingJobs(
 
 /**
  * Marks one queued job as claimed by this worker and returns it, or null when it can no longer
- * be claimed: another claim took it, it was cancelled, the queue was paused or its owner reached
- * `queue_running_per_user` in its lane meanwhile. A single UPDATE statement, so two workers can
- * never claim the same job.
+ * be claimed: another claim took it, it was cancelled, the queue was paused, its owner reached
+ * `queue_running_per_user` in its lane, or, for a job of the system account, another account's
+ * job came to wait in its lane meanwhile. A single UPDATE statement, so two workers can never
+ * claim the same job.
  */
 export async function claimQueuedJob(
   db: D1Database,
@@ -491,6 +511,7 @@ export async function claimQueuedJob(
        WHERE id = ? AND status = 'queued' AND space_id IS NOT NULL
          AND ${QUEUE_PAUSED_SQL} = 0
          AND ${UNDER_RUNNING_LIMIT("jobs")}
+         AND ${ON_IDLE_CAPACITY("jobs")}
        RETURNING *`,
     )
     .bind(workerId, software === null ? null : JSON.stringify(software), jobId)
@@ -844,7 +865,9 @@ export async function queuedJobs(db: D1Database): Promise<QueuedJob[]> {
  * its machine size, oldest first as `claimJob` takes them, and that size (the default size for a
  * job that has none, as in `queuedJobs`). On the solver host (`byLane`, M12.4, ADR-120) every job
  * of a lane waits for that lane whatever its size, so the place is among the queued jobs of its
- * lane. Other users' jobs are only counted. Null when the job is not the user's or no longer queued.
+ * lane. Other users' jobs are only counted, and the system space's, which are the system account's
+ * alone, are not counted ahead of a job of another space, since they wait while it does (M24.9,
+ * ADR-338). Null when the job is not the user's or no longer queued.
  */
 export async function queuePlace(
   db: D1Database,
@@ -863,6 +886,7 @@ export async function queuePlace(
               (SELECT COUNT(*) FROM jobs ahead
                 WHERE ahead.status = 'queued'
                   AND ${sameQueue}
+                  AND (jobs.space_id = '${SYSTEM_SPACE_ID}' OR ahead.space_id IS NOT '${SYSTEM_SPACE_ID}')
                   AND (ahead.created_at < jobs.created_at
                        OR (ahead.created_at = jobs.created_at AND ahead.id <= jobs.id))) AS position
          FROM jobs WHERE jobs.id = ? AND jobs.space_id = ? AND jobs.status = 'queued'`,

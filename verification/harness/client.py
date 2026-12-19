@@ -48,6 +48,10 @@ def access_headers(env: dict[str, str] | None = None) -> dict[str, str]:
 class Client:
     def __init__(self, base: str) -> None:
         self.base = base.rstrip("/")
+        #: Seconds a job may wait in the queue before `wait`'s timeout starts to count: 0 counts
+        #: the queue as before. The examples loader sets it, since the system account's jobs
+        #: wait for idle capacity (M24.9, ADR-338).
+        self.queue_patience = 0.0
         self.access = access_headers()
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
@@ -135,11 +139,15 @@ class Client:
         )
 
     def wait(self, path: str, key: str, busy: set[str], timeout: float) -> dict[str, Any]:
-        """Polls GET path until body[key].status leaves `busy`; returns body[key]."""
+        """Polls GET path until body[key].status leaves `busy`; returns body[key]. While the
+        answer's `wait` says its job is queued, and for at most `queue_patience` seconds, the
+        timeout does not count: it is for the job's work, not for its turn."""
         deadline = time.monotonic() + timeout
+        patient_until = time.monotonic() + self.queue_patience
         while True:
             try:
-                item = self.json("GET", path)[key]
+                body = self.json("GET", path)
+                item = body[key]
             except (urllib.error.URLError, ConnectionError, TimeoutError) as error:
                 # A dropped connection to the live site mid-poll is not the job's answer: try again
                 # until the deadline (an HTTPError is an answer, raised as ApiError by _send).
@@ -149,6 +157,9 @@ class Client:
                 continue
             if item is not None and item["status"] not in busy:
                 return item
+            queued = (body.get("wait") or {}).get("status") == "queued"
+            if queued and time.monotonic() < patient_until:
+                deadline = time.monotonic() + timeout
             if time.monotonic() > deadline:
                 raise ApiError(
                     f"{path} is still {item and item['status']} after {timeout:.0f} s. "

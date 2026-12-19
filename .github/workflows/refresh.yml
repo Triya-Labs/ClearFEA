@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Refresh the examples (M24.9; SPEC 13.4, 19.2, 19.6; ADR-338): once a week, Live checks' examples
+# suite with --all against the site this copy of the repository deploys (the variable
+# CLEARFEA_DOMAIN that Deploy your own reads), signed in as the system account with the
+# VERIFY_TOKEN secret. The loader loads a definition again only when it changed or when the site's
+# workers run other versions than those that made its stored run, and every job of the system
+# account runs on idle capacity, never while another account's job waits in its lane. A failed
+# load keeps the stored run and raises the event "Example not stored". A copy of the repository
+# that names no site skips the run. Can also be started by hand from the Actions tab.
+name: Refresh the examples
+
+on:
+  schedule:
+    # Sundays at 03:00 UTC, after the night's database export.
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    name: Refresh the examples
+    if: vars.CLEARFEA_DOMAIN != ''
+    uses: ./.github/workflows/live-checks.yml
+    with:
+      site: https://${{ vars.CLEARFEA_DOMAIN }}
+      suite: examples
+      cases: --all
+    secrets: inherit
