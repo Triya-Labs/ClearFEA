@@ -11,6 +11,7 @@ import re
 import shutil
 import struct
 from pathlib import Path
+from typing import Any
 
 import pytest
 from clearfea_worker.units import to_si
@@ -1640,3 +1641,54 @@ def test_a_block_case_s_mesh_has_every_element_face_used_twice_or_on_a_cad_face(
     hanging = conformity_row(written(outer[1:]))
     assert not hanging.ok
     assert hanging.computed.endswith("1 once inside the body, 0 more than twice")
+
+
+def test_a_wait_does_not_count_the_queue_while_the_client_is_patient(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The system account's jobs wait for idle capacity (M24.9, ADR-338): the examples loader's
+    timeout is for a job's work, and counts the queue only past the client's queue patience."""
+    from harness import client as client_module
+    from harness.client import ApiError, Client
+
+    now = [0.0]
+    monkeypatch.setattr(client_module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(
+        client_module.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + 100.0)
+    )
+
+    def answers(queued_polls: int, running_polls: int) -> Any:
+        left = [queued_polls, running_polls]
+
+        def answer(self: Any, method: str, path: str, body: Any = None) -> dict[str, Any]:
+            if left[0] > 0:
+                left[0] -= 1
+                return {"run": {"status": "solving"}, "wait": {"status": "queued"}}
+            if left[1] > 0:
+                left[1] -= 1
+                return {"run": {"status": "solving"}, "wait": {"status": "running"}}
+            return {"run": {"status": "succeeded"}}
+
+        return answer
+
+    api = Client("http://localhost")
+    # As before: 2000 s in the queue is over a timeout of 900 s.
+    monkeypatch.setattr(Client, "json", answers(20, 2))
+    with pytest.raises(ApiError, match="still solving after 900 s"):
+        api.wait("/api/runs/r", "run", {"solving"}, 900.0)
+    # Patient: the same wait in the queue, then 200 s of work, ends with the run.
+    now[0] = 0.0
+    api.queue_patience = 14400.0
+    monkeypatch.setattr(Client, "json", answers(20, 2))
+    assert api.wait("/api/runs/r", "run", {"solving"}, 900.0)["status"] == "succeeded"
+    # The work itself is still held to the timeout,
+    now[0] = 0.0
+    monkeypatch.setattr(Client, "json", answers(20, 20))
+    with pytest.raises(ApiError, match="still solving after 900 s"):
+        api.wait("/api/runs/r", "run", {"solving"}, 900.0)
+    # and the queue to the patience.
+    now[0] = 0.0
+    monkeypatch.setattr(Client, "json", answers(1000, 0))
+    with pytest.raises(ApiError, match="still solving after 900 s"):
+        api.wait("/api/runs/r", "run", {"solving"}, 900.0)
+    assert 14400.0 < now[0] <= 14400.0 + 900.0 + 200.0

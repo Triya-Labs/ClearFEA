@@ -10,6 +10,7 @@
 // no space for anyone else. Reading the catalogue reads only this table.
 
 import type { Example, ExampleChecks, ExampleFailure, ExampleKind } from "@clearfea/spec";
+import { eventStatement, type NewEvent } from "./events";
 import { scope } from "./policy";
 
 interface ExampleRow {
@@ -111,25 +112,61 @@ export async function storeExampleRun(db: D1Database, userId: string, stored: St
   return result.meta.changes === 1;
 }
 
+/** A load whose checks were not all met, as the loader reported it. */
+export interface FailedLoad {
+  id: string;
+  kind: ExampleKind;
+  fingerprint: string;
+  runId: string;
+  /** The run's job, which the event names. */
+  jobId: string;
+  checks: ExampleChecks;
+}
+
+/**
+ * The event a load whose checks were not all met raises (SPEC 13.4; M24.9, ADR-338): about the
+ * system account, whose load it was, and the run's job, naming the checks not met by name only
+ * (their values stay in the catalogue's last failure), and the stored run that stays, if any.
+ */
+export function failedLoadEvent(userId: string, failed: FailedLoad, storedRunId: string | null): NewEvent {
+  const unmet = failed.checks.filter((check) => !check.ok).map((check) => check.name);
+  const what = failed.kind === "verification" ? "verification case" : "example";
+  const stays =
+    storedRunId === null
+      ? "it had no stored run, so nothing is stored for it"
+      : `its stored run ${storedRunId} stays`;
+  const checks = failed.checks.length === 1 ? "check" : "checks";
+  return {
+    kind: "example_not_stored",
+    level: "warning",
+    userId,
+    jobId: failed.jobId,
+    message: `The ${what} ${failed.id} was loaded and did not meet ${unmet.length} of its ${failed.checks.length} ${checks} (run ${failed.runId}); ${stays}.`,
+    detail: { example: failed.id, kind: failed.kind, runId: failed.runId, storedRunId, fingerprint: failed.fingerprint, unmet },
+  };
+}
+
 /**
  * Keeps a load whose checks were not all met beside the definition's stored run, which stays
- * (SPEC 13.4). The run must be one of the space the user writes, as for a stored run. Returns
- * false when the definition has no stored run yet (a first load that failed keeps nothing) or the
- * run is not the user's to write.
+ * (SPEC 13.4), and raises its event in the same batch (M24.9, ADR-338). The caller has found the
+ * run in the space the user writes, as for a stored run; the statement checks it again. Returns
+ * false when the definition has no stored run yet: a first load that failed keeps nothing, and
+ * still raises its event.
  */
-export async function keepFailedLoad(
-  db: D1Database,
-  userId: string,
-  failed: { id: string; fingerprint: string; runId: string; checks: ExampleChecks },
-): Promise<boolean> {
-  const result = await db
-    .prepare(
-      `UPDATE examples
-          SET last_failure = json_object('at', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'fingerprint', ?1,
-                                         'runId', ?2, 'checks', json(?3))
-        WHERE id = ?4 AND EXISTS (SELECT 1 FROM runs WHERE runs.id = ?2 AND runs.space_id = ?5)`,
-    )
-    .bind(failed.fingerprint, failed.runId, JSON.stringify(failed.checks), failed.id, scope(userId, "write"))
-    .run();
-  return result.meta.changes === 1;
+export async function keepFailedLoad(db: D1Database, userId: string, failed: FailedLoad): Promise<boolean> {
+  const space = scope(userId, "write");
+  const held = await getExample(db, failed.id);
+  const [kept] = await db.batch([
+    db
+      .prepare(
+        `UPDATE examples
+            SET last_failure = json_object('at', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'fingerprint', ?1,
+                                           'runId', ?2, 'checks', json(?3))
+          WHERE id = ?4 AND EXISTS (SELECT 1 FROM runs WHERE runs.id = ?2 AND runs.space_id = ?5)`,
+      )
+      .bind(failed.fingerprint, failed.runId, JSON.stringify(failed.checks), failed.id, space),
+    // Raised whether or not a stored run stays.
+    eventStatement(db, failedLoadEvent(userId, failed, held?.runId ?? null)),
+  ]);
+  return (kept?.meta.changes ?? 0) === 1;
 }

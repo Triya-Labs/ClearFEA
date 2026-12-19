@@ -488,6 +488,10 @@ export interface JobView {
   createdAt: string;
   claimedAt: string | null;
   finishedAt: string | null;
+  /**
+   * The versions of the worker that claimed the job, as its claim named them (ADR-032); null before a claim, or when the claim named none. The examples loader reads a no-op job's to learn what the server's workers run now (M24.9, ADR-338). Absent from a server from before M24.9.
+   */
+  software?: WorkerSoftware | null;
 }
 /**
  * What stopped a failed mesh job, by entity (M20.9d, ADR-304); absent for any other job, and for one that failed without it.
