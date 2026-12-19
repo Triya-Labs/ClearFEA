@@ -1557,6 +1557,10 @@ fieldset.field {
   overflow-wrap: anywhere;
 }
 
+.publish-refusal {
+  margin-top: 8px;
+}
+
 .shared-name {
   font-weight: 600;
   margin: 0 0 8px;

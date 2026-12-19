@@ -66,7 +66,9 @@ export function Publish({ runId, onSignedOut }: { runId: string; onSignedOut?: (
           .
         </p>
       )}
-      <RefusalNote refusal={refusal} />
+      <div className="publish-refusal">
+        <RefusalNote refusal={refusal} />
+      </div>
     </section>
   );
 }
