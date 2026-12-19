@@ -95,6 +95,25 @@ function drawMarker(
   context.fillText(text, left + 8 * k, top + 17 * k);
 }
 
+/** The least width a legend's notes are wrapped to, in pixels of a figure 1600 wide. */
+const NOTE_WIDTH = 380;
+
+/** A note as the lines that fit `across`, broken between words; a word wider than that stays whole. */
+function wrapped(context: CanvasRenderingContext2D, note: string, across: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of note.split(" ")) {
+    const longer = line === "" ? word : `${line} ${word}`;
+    if (line !== "" && context.measureText(longer).width > across) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = longer;
+    }
+  }
+  return line === "" ? lines : [...lines, line];
+}
+
 function drawLegend(context: CanvasRenderingContext2D, legend: LegendContent, k = 1) {
   const left = 24 * k;
   const top = 24 * k;
@@ -105,9 +124,13 @@ function drawLegend(context: CanvasRenderingContext2D, legend: LegendContent, k 
   context.font = `${24 * k}px ${FONT}`;
   const rowWidth = Math.max(0, ...legend.rows.map((r) => context.measureText(r.text).width)) + swatch + 12 * k;
   context.font = `${20 * k}px ${FONT}`;
-  const noteWidth = Math.max(0, ...legend.notes.map((n) => context.measureText(n).width));
+  // A note longer than the legend's rows is wrapped (M25.9), so the legend stays a column at the
+  // picture's side and does not lie across the model.
+  const across = Math.max(titleWidth, rowWidth, NOTE_WIDTH * k);
+  const notes = legend.notes.flatMap((note) => wrapped(context, note, across));
+  const noteWidth = Math.max(0, ...notes.map((n) => context.measureText(n).width));
   const width = Math.max(titleWidth, rowWidth, noteWidth) + 32 * k;
-  const height = (16 + 38) * k + legend.rows.length * row + legend.notes.length * 30 * k + 16 * k;
+  const height = (16 + 38) * k + legend.rows.length * row + notes.length * 30 * k + 16 * k;
   context.fillStyle = "rgb(255 255 255 / 92%)";
   context.fillRect(left, top, width, height);
   context.lineWidth = 1;
@@ -135,7 +158,7 @@ function drawLegend(context: CanvasRenderingContext2D, legend: LegendContent, k 
     y += row;
   }
   context.font = `${20 * k}px ${FONT}`;
-  for (const note of legend.notes) {
+  for (const note of notes) {
     context.fillText(note, left + 16 * k, y + 15 * k);
     y += 30 * k;
   }

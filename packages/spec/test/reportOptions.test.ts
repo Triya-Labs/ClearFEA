@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Report options (M7.1, ADR-074): defaults, printing order and the schema's limits; the sections
-// in the author's order and the author's own text (M21.12, ADR-305).
+// in the author's order and the author's own text (M21.12, ADR-305); the Summary and Full record
+// presets and the plots drawn without a saved view (M25.9, ADR-348 item 7, ADR-356).
 import { describe, expect, it } from "vitest";
 import { ReportSectionValues, validateReportBranding, validateReportOptions } from "../src/generated/report";
+import type { SolveResult } from "../src/generated/simulation";
 import {
   authorTextOf,
+  automaticPlots,
   chosenInOrder,
+  FULL_RECORD_SECTIONS,
+  isAutomaticPlot,
+  presetOf,
+  presetSections,
+  printsItemFigures,
+  SUMMARY_SECTIONS,
   defaultReportOptions,
   emptyAuthorText,
   emptyRevision,
@@ -16,9 +25,10 @@ import {
 } from "../src/reportOptions";
 
 describe("report options", () => {
-  it("start with every section, no views, the simulation's name as the title and the given unit system", () => {
+  it("start as the Summary, with no views, the simulation's name as the title and the given unit system", () => {
     const options = defaultReportOptions("Bracket", "us-in");
-    expect(options.sections).toEqual([...ReportSectionValues]);
+    expect(options.sections).toEqual(["keyResults", "model", "reactions", "results", "extremes", "linearisation", "warnings"]);
+    expect(presetOf(options.sections)).toBe("summary");
     expect(options.views).toEqual([]);
     expect(options.titleBlock.title).toBe("Bracket");
     expect(options.unitSystem).toBe("us-in");
@@ -36,11 +46,61 @@ describe("report options", () => {
     expect(stored.views).toEqual(["b", "a"]);
   });
 
-  it("list every section in SPEC 12.2's order by default, with no author text", () => {
-    const options = defaultReportOptions("A", "metric-mm");
-    expect(options.sections.slice(0, 5)).toEqual(["project", "revisions", "scope", "assumptions", "codes"]);
-    expect(options.sections.slice(-2)).toEqual(["conclusion", "appendix"]);
-    expect(options.authorText).toEqual(emptyAuthorText());
+  it("hold every section of SPEC 12.2 in its order in the Full record, after the key results, with no author text", () => {
+    const full = presetSections("full");
+    expect(full.slice(0, 6)).toEqual(["keyResults", "project", "revisions", "scope", "assumptions", "codes"]);
+    expect(full.slice(-2)).toEqual(["conclusion", "appendix"]);
+    // Every section but the model in brief, which is the Summary's short form of four of them.
+    expect(full).toEqual(ReportSectionValues.filter((s) => s !== "model"));
+    expect(presetOf(full)).toBe("full");
+    expect(defaultReportOptions("A", "metric-mm").authorText).toEqual(emptyAuthorText());
+  });
+
+  it("name a preset only for its own sections in its own order", () => {
+    expect(presetOf(SUMMARY_SECTIONS)).toBe("summary");
+    expect(presetOf(FULL_RECORD_SECTIONS)).toBe("full");
+    expect(presetOf([...SUMMARY_SECTIONS].reverse())).toBeNull();
+    expect(presetOf([...SUMMARY_SECTIONS, "appendix"])).toBeNull();
+    // Options saved before the presets keep what they hold and are neither.
+    const before = ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "warnings"] as const;
+    expect(presetOf(before)).toBeNull();
+    expect(storedReportOptions({ ...defaultReportOptions("A", "si"), sections: [...before] }).sections).toEqual([...before]);
+  });
+
+  it("draw a picture of each support and load for the model in brief as for loads and supports", () => {
+    expect(printsItemFigures(SUMMARY_SECTIONS)).toBe(true);
+    expect(printsItemFigures(["loadsSupports"])).toBe(true);
+    expect(printsItemFigures(["results", "mesh"])).toBe(false);
+  });
+
+  it("plot the run's main quantities where no view is picked: only those its result holds", () => {
+    const value = { value: 1, node: 0, position: [0, 0, 0] };
+    const result = (r: Partial<SolveResult>) => ({ nodes: 1, elements: 1, ...r }) as SolveResult;
+    const run = (analysis: string, r: Partial<SolveResult> | null) => ({ spec: { analysis } as never, result: r === null ? null : result(r) });
+    const ids = (analysis: string, r: Partial<SolveResult> | null) => automaticPlots(run(analysis, r)).map((p) => p.id);
+    const stress = { vonMises: { min: value, max: value }, displacement: { max: value } } as Partial<SolveResult>;
+    expect(ids("linear_static", stress)).toEqual(["auto-vonMises", "auto-displacement"]);
+    expect(ids("linear_static", { ...stress, safetyFactor: { min: value } } as Partial<SolveResult>)).toEqual([
+      "auto-vonMises",
+      "auto-displacement",
+      "auto-safetyFactor",
+    ]);
+    // Output requests that left the stress out leave its plot out.
+    expect(ids("linear_static", { displacement: { max: value } } as Partial<SolveResult>)).toEqual(["auto-displacement"]);
+    expect(ids("steady_thermal", { temperature: { min: value, max: value }, heatFlux: { max: value } } as Partial<SolveResult>)).toEqual([
+      "auto-temperature",
+      "auto-heatFlux",
+    ]);
+    expect(automaticPlots(run("modal", { frequencies: [10, 20, 30, 40] }))).toEqual([
+      { id: "auto-mode-1", quantity: "modeShape", mode: 1 },
+      { id: "auto-mode-2", quantity: "modeShape", mode: 2 },
+      { id: "auto-mode-3", quantity: "modeShape", mode: 3 },
+    ]);
+    expect(ids("modal", { frequencies: [10] })).toEqual(["auto-mode-1"]);
+    expect(ids("linear_static", null)).toEqual([]);
+    expect(isAutomaticPlot(run("linear_static", stress), "auto-vonMises")).toBe(true);
+    expect(isAutomaticPlot(run("linear_static", stress), "auto-temperature")).toBe(false);
+    expect(isAutomaticPlot(run("linear_static", stress), "3f2c")).toBe(false);
   });
 
   it("read options saved before the author's text as holding none, and store them with none", () => {
@@ -54,11 +114,13 @@ describe("report options", () => {
     // Options saved before M21.12 hold the old eleven in the old order: the new ones fall in place.
     const old = ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "linearisation", "warnings"] as const;
     expect(sectionList(old)).toEqual([
+      "keyResults",
       "project",
       "revisions",
       "scope",
       "assumptions",
       "codes",
+      "model",
       "geometry",
       "materials",
       "mesh",
@@ -76,16 +138,19 @@ describe("report options", () => {
     ]);
     // Moved by the author, the chosen ones keep their order and every section is listed once.
     const moved = sectionList(["warnings", "project"]);
-    expect(moved.slice(0, 2)).toEqual(["warnings", "project"]);
+    // An unticked section is listed where the standard order has it: the key results lead.
+    expect(moved.slice(0, 3)).toEqual(["keyResults", "warnings", "project"]);
     expect(moved).toHaveLength(ReportSectionValues.length);
     expect(new Set(moved).size).toBe(ReportSectionValues.length);
     expect(sectionList([])).toEqual([...ReportSectionValues]);
   });
 
   it("move a section up or down among them all, and store the chosen ones in that order", () => {
-    const list = sectionList(defaultReportOptions("A", "si").sections);
-    const down = moveSection(list, 0, 1);
+    const list = sectionList(presetSections("full").slice(1));
+    expect(list.slice(0, 2)).toEqual(["keyResults", "project"]);
+    const down = moveSection(list.slice(1), 0, 1);
     expect(down.slice(0, 2)).toEqual(["revisions", "project"]);
+    expect(down).toHaveLength(list.length - 1);
     expect(moveSection(list, 0, -1)).toEqual(list);
     expect(moveSection(list, list.length - 1, 1)).toEqual(list);
     expect(chosenInOrder(down, new Set(["project", "conclusion", "revisions"]))).toEqual(["revisions", "project", "conclusion"]);

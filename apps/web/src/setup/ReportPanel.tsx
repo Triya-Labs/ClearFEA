@@ -1,15 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Report panel (M7.1, ADR-074): which sections the report prints and in what order (M21.12,
-// ADR-305), the saved views it draws as result plots, the title block, the author's own text
-// (revisions, scope, assumptions, codes, conclusion; M21.12), the unit system it prints in (M7.6,
-// ADR-076), and the user's company name and logo. Options are saved per simulation, the company name and logo once per user.
-// Below them, the report's figures are drawn for the latest solved run (M7.2). Generating the
-// report comes with M7.3.
+// The Report panel (M7.1, ADR-074): the preset (Summary or Full record; M25.9, ADR-348 item 7),
+// which sections the report prints and in what order (M21.12, ADR-305), the saved views it draws
+// as result plots (or, with none picked, the plots of the run's main quantities), the title
+// block, the author's own text (revisions, scope, assumptions, codes, conclusion; M21.12), the
+// unit system it prints in (M7.6, ADR-076), and the user's company name and logo. Options are
+// saved per simulation, the company name and logo once per user. The report's figures are drawn
+// for the latest solved run (M7.2) and the report made from it (M7.3).
+//
+// A Details grid since M25.9 (ADR-348 item 2): groups of rows from ../ui, a name and a value to
+// a row, the texts that stood under the fields behind their ? marks, and one main button, Make
+// the report, in the pane's foot beside Save report options.
 
-import type { ReportBranding, ReportOptions, RunView, SavedView, TitleBlock } from "@clearfea/spec";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  automaticPlots,
+  presetOf,
+  presetSections,
+  type ReportBranding,
+  type ReportOptions,
+  type ReportPreset,
+  reportPresetLabels,
+  type RunView,
+  type SavedView,
+  type TitleBlock,
+} from "@clearfea/spec";
+import { useEffect, useRef, useState } from "react";
 import { useOwnSettings } from "../layout/SettingsPanel";
-import { WithHelp } from "./help";
 import {
   deleteLogo,
   fetchBranding,
@@ -20,13 +35,23 @@ import {
   uploadLogo,
 } from "../api/report";
 import type { ApiResult } from "../api/request";
+import { Button, FloatingCard, Group, PaneFoot, PropertyRow, RowText, SelectField, Tick } from "../ui";
+import { Loading } from "../ui/Loading";
 import { UNIT_SYSTEMS } from "../units/system";
+import { QUANTITIES } from "../viewer/resultFields";
 import { Notes } from "./ItemPanels";
-import { ReportFigures, type ReportSetupLines } from "./ReportFigures";
-import { ReportAuthorFields, ReportSectionList, withoutEmptyCodes } from "./ReportText";
+import { type ReportSetupLines, useReportMaking } from "./ReportFigures";
+import {
+  LineRow,
+  ReportAuthorFields,
+  ReportRevisionFields,
+  ReportSectionList,
+  SECTIONS_HINT,
+  withoutEmptyCodes,
+} from "./ReportText";
 import type { ItemStatus } from "./spec";
 import { useViews } from "./useViews";
-import { Loading } from "../ui/Loading";
+import "./report.css";
 
 const titleFields: { field: keyof TitleBlock; label: string }[] = [
   { field: "title", label: "Report title" },
@@ -41,42 +66,23 @@ type Loaded = { kind: "loading" } | { kind: "failed"; problem: string } | { kind
 
 type Outcome = { kind: "ok"; message: string } | { kind: "failed"; problem: string } | null;
 
-function PlainField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input id={id} value={value} maxLength={200} onChange={(event) => onChange(event.target.value)} />
-    </div>
-  );
-}
+/** What the preset's ? mark says. */
+export const PRESET_HINT =
+  "Summary prints the key results, the model in brief, reactions and the balance check, result plots, the largest and smallest values and the warnings. Full record prints every section, with the solver settings, the solver input's listing, the run files' hashes and the versions. Choosing one sets the ticked sections; tick or move a section under Sections to print your own.";
 
-/** The unit system the report prints every value in (M7.6, ADR-076). */
-function ReportUnitsField({ value, onChange }: { value: string; onChange: (unitSystem: string) => void }) {
-  const id = useId();
-  return (
-    <fieldset className="setup-bodies">
-      <legend>Units</legend>
-      <div className="field">
-        <label htmlFor={id}>Report unit system</label>
-        <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
-          {UNIT_SYSTEMS.map((system) => (
-            <option key={system.id} value={system.id}>
-              {system.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <span className="field-hint">
-        Every value in the report prints in this system, whatever units the results are shown in here. Setup values typed in
-        another unit also print as entered.
-      </span>
-    </fieldset>
-  );
-}
+/** What the result plots' ? mark says. */
+export const PLOTS_HINT =
+  "With no saved view picked, the report draws a plot of each main result of the run by itself. Save views of the results in the viewer's Views menu, then pick them here, to print your own in their place, in the order picked.";
 
 function viewLabel(view: SavedView): string {
   return view.settings.result === null ? `${view.name} (geometry)` : view.name;
+}
+
+/** The plots drawn without a saved view, as the panel names them: "Von Mises stress, Displacement magnitude". */
+export function automaticPlotNames(run: RunView): string {
+  return automaticPlots(run)
+    .map((plot) => (plot.mode === undefined ? QUANTITIES[plot.quantity].label : `Mode ${plot.mode}`))
+    .join(", ");
 }
 
 export function ReportPanel({
@@ -118,6 +124,15 @@ export function ReportPanel({
       ? { unsaved, save: () => saveNow.current(), discard: () => (discarded.current = true) }
       : null,
   );
+  const making = useReportMaking({
+    run,
+    geometryId,
+    options: loaded.kind === "ok" ? loaded.options : null,
+    views: views.list.kind === "ok" ? views.list.views : null,
+    unsaved,
+    lines,
+    onSignedOut,
+  });
   const leaving = useRef({ unsaved, save: () => {} });
   leaving.current = { unsaved: unsaved && !discarded.current, save: () => saveNow.current() };
   useEffect(
@@ -157,8 +172,7 @@ export function ReportPanel({
 
   if (loaded.kind !== "ok" || options === null) {
     return (
-      <section className="setup-panel" aria-label="Report">
-        <h2 className="pane-title">Report</h2>
+      <FloatingCard title="Report" className="report-panel">
         {loaded.kind === "failed" ? (
           <p className="form-problem" role="alert">
             {loaded.problem}
@@ -166,7 +180,7 @@ export function ReportPanel({
         ) : (
           <Loading label="Loading the report options…" />
         )}
-      </section>
+      </FloatingCard>
     );
   }
 
@@ -216,146 +230,168 @@ export function ReportPanel({
   const viewList = views.list;
   const byId = new Map(viewList.kind === "ok" ? viewList.views.map((v) => [v.id, v]) : []);
   const resultsOn = options.sections.includes("results");
+  const preset = presetOf(options.sections);
+  const solved = run?.status === "succeeded" ? run : null;
+  const automatic = solved === null ? "" : automaticPlotNames(solved);
 
   return (
-    <section className="setup-panel" aria-label="Report">
-      <h2 className="pane-title">Report</h2>
+    <FloatingCard
+      title="Report"
+      className="report-panel"
+      foot={
+        <PaneFoot
+          note={
+            outcome === null ? (
+              changed ? (
+                "Not saved"
+              ) : null
+            ) : (
+              <span className={outcome.kind === "ok" ? undefined : "form-problem"} role={outcome.kind === "ok" ? "status" : "alert"}>
+                {outcome.kind === "ok" ? outcome.message : outcome.problem}
+              </span>
+            )
+          }
+        >
+          <Button onClick={() => void save()} disabled={saving || !changed}>
+            Save report options
+          </Button>
+          {making.make}
+        </PaneFoot>
+      }
+    >
       <Notes status={status} />
-      <WithHelp topic="report" label="Sections">
-        <ReportSectionList sections={options.sections} onChange={(sections) => edit({ ...options, sections })} />
-      </WithHelp>
-      <WithHelp topic="report" label="Saved views for the result plots">
-      <fieldset className="setup-bodies" disabled={!resultsOn}>
-        <legend>Saved views for the result plots</legend>
+      <Group title="Contents">
+        <SelectField
+          label="Preset"
+          help="report"
+          hint={PRESET_HINT}
+          value={preset ?? "custom"}
+          onChange={(value) => {
+            if (value !== "custom") edit({ ...options, sections: presetSections(value as ReportPreset) });
+          }}
+          options={[
+            { value: "summary", label: reportPresetLabels.summary },
+            { value: "full", label: reportPresetLabels.full },
+            ...(preset === null ? [{ value: "custom", label: "Your own sections" }] : []),
+          ]}
+        />
+        <SelectField
+          label="Report unit system"
+          help="units"
+          hint="Every value in the report prints in this system, whatever units the results are shown in here. Setup values typed in another unit also print as entered."
+          value={options.unitSystem}
+          onChange={(unitSystem) => edit({ ...options, unitSystem })}
+          options={UNIT_SYSTEMS.map((system) => ({ value: system.id, label: system.name }))}
+        />
+        <PropertyRow name="Result plots" help="report" hint={PLOTS_HINT}>
+          <RowText muted={!resultsOn}>
+            {!resultsOn
+              ? "Not printed"
+              : options.views.length > 0
+                ? options.views.map((id) => byId.get(id)?.name ?? "…").join(", ")
+                : automatic === ""
+                  ? "Drawn automatically"
+                  : `Automatic: ${automatic}`}
+          </RowText>
+        </PropertyRow>
         {viewList.kind === "loading" && <Loading label="Loading the saved views…" lines={2} compact />}
         {viewList.kind === "failed" && (
-          <span className="form-problem" role="alert">
+          <p className="form-problem" role="alert">
             {viewList.problem}
-          </span>
+          </p>
         )}
-        {viewList.kind === "ok" && viewList.views.length === 0 && (
-          <span className="field-hint">
-            No saved views yet. Save views of the results in the viewer's Views menu, then pick them here.
-          </span>
+        {viewList.kind === "ok" && viewList.views.length > 0 && (
+          <fieldset className="report-views" disabled={!resultsOn}>
+            <legend className="ui-vh">Saved views for the result plots</legend>
+            {viewList.views.map((view) => (
+              <Tick key={view.id} checked={options.views.includes(view.id)} onChange={(event) => toggleView(view.id, event.target.checked)}>
+                {viewLabel(view)}
+              </Tick>
+            ))}
+          </fieldset>
         )}
-        {viewList.kind === "ok" &&
-          viewList.views.map((view) => (
-            <label key={view.id} className="checkbox">
-              <input
-                type="checkbox"
-                checked={options.views.includes(view.id)}
-                onChange={(event) => toggleView(view.id, event.target.checked)}
-              />
-              {viewLabel(view)}
-            </label>
-          ))}
-        {options.views.length > 0 && (
-          <span className="field-hint">
-            Drawn in the order picked: {options.views.map((id) => byId.get(id)?.name ?? "…").join(", ")}.
-          </span>
-        )}
-        {!resultsOn && <span className="field-hint">Turn on Result plots to pick views.</span>}
-      </fieldset>
-      </WithHelp>
-      <WithHelp topic="report" label="Title block">
-      <fieldset className="setup-bodies">
-        <legend>Title block</legend>
+      </Group>
+      <Group title="Sections" count={options.sections.length} defaultOpen={preset === null}>
+        <PropertyRow name="Printing order" help="report" hint={SECTIONS_HINT}>
+          <RowText muted>{preset === null ? "Your own" : reportPresetLabels[preset]}</RowText>
+        </PropertyRow>
+        <ReportSectionList sections={options.sections} onChange={(sections) => edit({ ...options, sections })} />
+      </Group>
+      <Group title="Title block">
         {titleFields.map(({ field, label }) => (
-          <PlainField
+          <LineRow
             key={field}
             label={label}
             value={options.titleBlock[field]}
             onChange={(value) => edit({ ...options, titleBlock: { ...options.titleBlock, [field]: value } })}
           />
         ))}
-      </fieldset>
-      </WithHelp>
-      <WithHelp topic="report" label="Report text">
+      </Group>
+      <Group title="Revisions" count={options.authorText?.revisions.length ?? 0} defaultOpen={false}>
+        <ReportRevisionFields options={options} onChange={(authorText) => edit({ ...options, authorText })} />
+      </Group>
+      <Group title="Report text" defaultOpen={false}>
         <ReportAuthorFields options={options} onChange={(authorText) => edit({ ...options, authorText })} />
-      </WithHelp>
-      <WithHelp topic="units" label="Units">
-        <ReportUnitsField value={options.unitSystem} onChange={(unitSystem) => edit({ ...options, unitSystem })} />
-      </WithHelp>
-      <WithHelp topic="report" label="Company">
-      <fieldset className="setup-bodies">
-        <legend>Company</legend>
-        <PlainField
+      </Group>
+      <Group title="Company" defaultOpen={false}>
+        <LineRow
           label="Company name"
+          hint="The company name and logo are yours: every report you make carries them."
           value={companyName}
           onChange={(value) => {
             setCompanyName(value);
             setOutcome(null);
           }}
         />
-        <span className="field-hint">The company name and logo are yours: every report you make carries them.</span>
-        <div className="field">
-          <span>Logo</span>
+        <PropertyRow
+          name="Logo"
+          help="report"
+          hint="A PNG or JPEG of at most 1 MB."
+          under={
+            <div className="ui-row-under">
+              <label className="ui-button ui-button-plain report-file">
+                <span>{branding.logo === null ? "Upload a logo" : "Replace the logo"}</span>
+                <input
+                  type="file"
+                  className="ui-vh"
+                  accept="image/png,image/jpeg"
+                  disabled={logoBusy}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void logo(() => uploadLogo(file), "The logo was not uploaded", "Logo uploaded.");
+                  }}
+                />
+              </label>
+              {branding.logo !== null && (
+                <Button kind="quiet" danger disabled={logoBusy} onClick={() => void logo(deleteLogo, "The logo was not removed", "Logo removed.")}>
+                  Remove the logo
+                </Button>
+              )}
+            </div>
+          }
+        >
           {branding.logo === null ? (
-            <span className="field-hint">No logo. A PNG or JPEG of at most 1 MB.</span>
+            <RowText muted>No logo</RowText>
           ) : (
             <>
               <img className="report-logo" src={logoPath(branding.logo.updatedAt)} alt="Your logo" />
-              <span className="field-hint">
-                {branding.logo.contentType === "image/png" ? "PNG" : "JPEG"}, {branding.logo.width} × {branding.logo.height}{" "}
-                pixels
-              </span>
+              <RowText muted>
+                {branding.logo.contentType === "image/png" ? "PNG" : "JPEG"}, {branding.logo.width} × {branding.logo.height} pixels
+              </RowText>
             </>
           )}
-          <div className="field-actions">
-            <label className="file-button">
-              <span>{branding.logo === null ? "Upload a logo" : "Replace the logo"}</span>
-              <input
-                type="file"
-                accept="image/png,image/jpeg"
-                disabled={logoBusy}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (file) void logo(() => uploadLogo(file), "The logo was not uploaded", "Logo uploaded.");
-                }}
-              />
-            </label>
-            {branding.logo !== null && (
-              <button
-                type="button"
-                disabled={logoBusy}
-                onClick={() => void logo(deleteLogo, "The logo was not removed", "Logo removed.")}
-              >
-                Remove the logo
-              </button>
-            )}
-          </div>
-          {logoOutcome && (
-            <span
-              className={logoOutcome.kind === "ok" ? "field-hint" : "form-problem"}
-              role={logoOutcome.kind === "ok" ? "status" : "alert"}
-            >
-              {logoOutcome.kind === "ok" ? logoOutcome.message : logoOutcome.problem}
-            </span>
-          )}
-        </div>
-      </fieldset>
-      </WithHelp>
-      <div className="field-actions">
-        <button type="button" onClick={() => void save()} disabled={saving || !changed}>
-          Save report options
-        </button>
-      </div>
-      {outcome && (
-        <p className={outcome.kind === "ok" ? "field-hint" : "form-problem"} role={outcome.kind === "ok" ? "status" : "alert"}>
-          {outcome.kind === "ok" ? outcome.message : outcome.problem}
-        </p>
-      )}
-
-      <ReportFigures
-        run={run}
-        geometryId={geometryId}
-        options={loaded.options}
-        views={viewList.kind === "ok" ? viewList.views : null}
-        unsaved={changed}
-        lines={lines}
-        onSignedOut={onSignedOut}
-      />
-    </section>
+        </PropertyRow>
+        {logoOutcome && (
+          <p className={logoOutcome.kind === "ok" ? "report-note" : "form-problem"} role={logoOutcome.kind === "ok" ? "status" : "alert"}>
+            {logoOutcome.kind === "ok" ? logoOutcome.message : logoOutcome.problem}
+          </p>
+        )}
+      </Group>
+      <Group title="Figures" defaultOpen={false}>
+        {making.figures}
+      </Group>
+      <Group title="Word and PDF report">{making.report}</Group>
+    </FloatingCard>
   );
 }

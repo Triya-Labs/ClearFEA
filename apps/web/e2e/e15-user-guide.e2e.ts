@@ -112,7 +112,7 @@ test("E-15: the user guide's walk, from a visitor's start page through the tutor
     await picture(page, "07-tour-result");
     await next.click();
     await expect(overlay.getByRole("heading", { name: "Make the report" })).toBeVisible();
-    const word = page.getByRole("region", { name: "Report" }).getByRole("group", { name: "Word and PDF report" });
+    const word = page.getByRole("region", { name: "Report" });
     await word.getByRole("button", { name: "Make the report" }).click();
     await expect(word.getByRole("link", { name: "Download the Word report" })).toBeVisible({ timeout: 180_000 });
     await picture(page, "08-tour-report");

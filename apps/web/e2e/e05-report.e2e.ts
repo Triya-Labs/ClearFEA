@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E-05 (docs/VERIFICATION.md): a report made and downloaded through the UI (M7.3, M7.4). A block is
-// set up and solved as in E-01, a result view is saved, the title block is filled in, and "Make the
+// set up and solved as in E-01 and a result view is saved. The Report panel opens on the Summary
+// (M25.9), which is made first, with its plots drawn without a saved view, and held to six pages;
+// then the Full record is chosen, the title block is filled in, and "Make the
 // report" draws the figures, has the worker make the report and offers its Word file and PDF for
 // download. Since M21.12 the author's revision row, scope, code and conclusion are entered and a
 // section moved. The DOCX is opened as the zip of WordprocessingML it is and checked for its cover,
@@ -170,8 +172,61 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
   });
 
   const report = settings.getByRole("region", { name: "Report", exact: true });
-  await test.step("fill in the title block and pick the view", async () => {
+  /** A group of the Report panel, by its heading (the shared controls' Group, M25.2). */
+  const group = (title: string) => report.locator(".ui-group").filter({ has: page.getByRole("button", { name: new RegExp(`^${title}`) }) });
+  const unfold = (title: string) => report.getByRole("button", { name: new RegExp(`^${title}`), expanded: false }).click();
+
+  // The report of a new simulation is the Summary (M25.9, ADR-348 item 7): the key results, the
+  // model in brief, reactions, the result plots drawn without a saved view, the extremes and
+  // the warnings, in at most six pages.
+  await test.step("make the Summary as the panel opens it and download both files", async () => {
     await treeRow(page, "Report").click();
+    await expect(report.getByLabel("Preset", { exact: true })).toHaveValue("summary");
+    await expect(report.getByText("Automatic: Von Mises stress, Displacement magnitude")).toBeVisible();
+    await page.screenshot({ path: `${OUT}/e05-report-panel-summary.png` });
+    await report.getByRole("button", { name: "Make the report" }).click();
+    // The support, the pressure, and a plot of the stress and of the displacement.
+    await unfold("Figures");
+    await expect(group("Figures").getByText("Drew 4 figures.")).toBeVisible({ timeout: 60_000 });
+    const link = report.getByRole("link", { name: "Download the Word report" });
+    await expect(link).toBeVisible({ timeout: 120_000 });
+    const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+    const path = `${OUT}/e05-summary.docx`;
+    await download.saveAs(path);
+    const text = docxText(path);
+    const lines = text.split("\n");
+    expect(lines.filter((line) => /^\d+ {2}\S/.test(line))).toEqual([
+      "1  Key results",
+      "2  About this report",
+      "3  Model",
+      "4  Reaction and balance check",
+      "5  Result plots",
+      "6  Minimum and maximum tables",
+      "7  Run warnings",
+      "8  Software and verification",
+    ]);
+    expect(lines).toContain("Finite element analysis report");
+    expect(lines).toContain("Von Mises stress, largest");
+    expect(lines).toContain("Displacement, largest");
+    expect(text).toContain("Figure 1. Fixed support 1");
+    expect(text).toContain("Figure 2. Pressure 1");
+    expect(text).toContain("Figure 3. Von Mises stress");
+    expect(text).toContain("Figure 4. Displacement magnitude");
+    // ADR-348 item 14: the Summary keeps what the mesh's quality limits found.
+    expect(lines[lines.indexOf("Mesh quality limits") + 1]).toBe("No element outside the mesh quality limits");
+    expect(text).not.toMatch(/\b(PASS|FAIL)\b|compliant/i);
+    expect(execFileSync("unzip", ["-p", path, "word/footer*.xml"], { encoding: "utf-8" })).toMatch(/Content hash [0-9a-f]{16}/);
+    const pdfLink = report.getByRole("link", { name: "Download the PDF report" });
+    const [pdfDownload] = await Promise.all([page.waitForEvent("download"), pdfLink.click()]);
+    await pdfDownload.saveAs(`${OUT}/e05-summary.pdf`);
+    const pdf = readFileSync(`${OUT}/e05-summary.pdf`);
+    const pages = pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? [];
+    expect(pages.length).toBeGreaterThanOrEqual(2);
+    expect(pages.length).toBeLessThanOrEqual(6);
+  });
+
+  await test.step("choose the Full record, fill in the title block and pick the view", async () => {
+    await report.getByLabel("Preset", { exact: true }).selectOption("full");
     await report.getByLabel("Report title", { exact: true }).fill("Block under pressure");
     await report.getByLabel("Document number", { exact: true }).fill("CF-E05-001");
     await report.getByLabel("Revision", { exact: true }).fill("B");
@@ -179,58 +234,62 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     await report.getByRole("checkbox", { name: "Overall" }).check();
     // The author's own text and a section moved (M21.12): a revision row, the scope, a code and
     // the conclusion; the run warnings printed after the balance check.
+    await unfold("Revisions");
     await report.getByRole("button", { name: "Add a revision" }).click();
     const row = report.getByRole("group", { name: "Row 1", exact: true });
     await row.getByLabel("Revision", { exact: true }).fill("B");
     await row.getByLabel("Date", { exact: true }).fill("2026-12-17");
     await row.getByLabel("Description", { exact: true }).fill("Issued for review");
+    await unfold("Report text");
     await report.getByRole("textbox", { name: "Scope and objective" }).fill("Stress in the block under a 1 MPa pressure on its top face.");
     await report.getByRole("button", { name: "Add a code or standard" }).click();
     await report.getByLabel("Code 1", { exact: true }).fill("EN 13445-3");
     await report.getByRole("textbox", { name: "Conclusion" }).fill("The largest stress is at the fixed end.");
+    await unfold("Sections");
     await report.getByRole("button", { name: "Move Run warnings down" }).click();
-    await report.getByRole("group", { name: "Sections", exact: true }).screenshot({ path: `${OUT}/e05-report-sections.png` });
-    await report.getByRole("group", { name: "Revisions", exact: true }).screenshot({ path: `${OUT}/e05-report-revisions.png` });
-    await report.getByRole("group", { name: "Report text", exact: true }).screenshot({ path: `${OUT}/e05-report-text.png` });
+    await group("Sections").screenshot({ path: `${OUT}/e05-report-sections.png` });
+    await group("Revisions").screenshot({ path: `${OUT}/e05-report-revisions.png` });
+    await group("Report text").screenshot({ path: `${OUT}/e05-report-text.png` });
     await report.getByRole("button", { name: "Save report options" }).click();
     await expect(report.getByText("Report options saved.")).toBeVisible();
   });
 
-  // Every section of SPEC 12.2 a new simulation's report prints, in its order but for the run
-  // warnings moved; the linearisation tables are left out of a setup with no classification lines.
+  // The Full record: the key results, then every section of SPEC 12.2 in its order but for the
+  // run warnings moved; the linearisation tables are left out of a setup with no classification
+  // lines.
   const headings = [
-    "1  About this report",
-    "2  Project and revision",
-    "3  Revisions and sign-off",
-    "4  Scope and objective",
-    "5  Assumptions",
-    "6  Codes and standards referenced",
-    "7  Geometry and units",
-    "8  Materials",
-    "9  Mesh statistics",
-    "10  Connections",
-    "11  Loads and supports",
-    "12  Analysis settings",
-    "13  Solver settings and versions",
-    "14  Reaction and balance check",
-    "15  Run warnings",
-    "16  Minimum and maximum tables",
-    "17  Result plots",
-    "18  Conclusion",
-    "19  Appendix",
-    "20  Software and verification",
+    "1  Key results",
+    "2  About this report",
+    "3  Project and revision",
+    "4  Revisions and sign-off",
+    "5  Scope and objective",
+    "6  Assumptions",
+    "7  Codes and standards referenced",
+    "8  Geometry and units",
+    "9  Materials",
+    "10  Mesh statistics",
+    "11  Connections",
+    "12  Loads and supports",
+    "13  Analysis settings",
+    "14  Solver settings and versions",
+    "15  Reaction and balance check",
+    "16  Run warnings",
+    "17  Minimum and maximum tables",
+    "18  Result plots",
+    "19  Conclusion",
+    "20  Appendix",
+    "21  Software and verification",
   ];
-  const word = report.getByRole("group", { name: "Word and PDF report" });
+  const word = report;
 
   await test.step("make the report and download the Word file", async () => {
     await word.getByRole("button", { name: "Make the report" }).click();
     // The figures are drawn first: the support, the pressure and the view.
-    await expect(report.getByRole("group", { name: "Figures" }).getByText("Drew 3 figures.")).toBeVisible({
-      timeout: 60_000,
-    });
+    await expect(group("Figures").getByText("Drew 3 figures.")).toBeVisible({ timeout: 60_000 });
     const link = word.getByRole("link", { name: "Download the Word report" });
+    // The Summary's files are offered until the new report is made.
+    await expect(word.getByText("Making the report…")).toBeVisible({ timeout: 60_000 });
     await expect(link).toBeVisible({ timeout: 120_000 });
-    await word.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/e05-report-panel.png` });
     const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
     expect(download.suggestedFilename()).toBe("CF-E05-001 Block under pressure rev B.docx");

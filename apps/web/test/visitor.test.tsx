@@ -356,8 +356,13 @@ async function openExample() {
 
 /** Closes the prompt when it is open. */
 function closePrompt() {
-  const open = screen.queryByRole("dialog");
-  if (open !== null) fireEvent.click(within(open).getByRole("button", { name: "Keep looking" }));
+  // A ? mark of the shared controls opens a dialog of its own, the field's help (M25.2): Esc
+  // closes it, and the sign-in prompt is the dialog with Keep looking.
+  for (const open of screen.queryAllByRole("dialog")) {
+    const keep = within(open).queryByRole("button", { name: "Keep looking" });
+    if (keep !== null) fireEvent.click(keep);
+    else fireEvent.keyDown(open, { key: "Escape" });
+  }
 }
 
 beforeEach(() => {
