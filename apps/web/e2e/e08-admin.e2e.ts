@@ -66,16 +66,16 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await expect(page.getByRole("button", { name: "Sign in with GitHub" })).toBeVisible();
     await expect(page.getByLabel("Password")).toHaveCount(0);
     // The open default's access, the allowlist, words the screen (M22.1a, ADR-323 reading 1).
-    await expect(page.getByText("Sign in with the Google or GitHub account whose address this server's operator added.")).toBeVisible();
+    await expect(page.getByText("Sign in with the Google or GitHub account whose address is on this site's list.")).toBeVisible();
     await page.screenshot({ path: `${OUT}/e08-google-sign-in.png` });
   });
 
   await test.step("an address that is not on the server's list is told so, and the code leaves the address bar", async () => {
     await page.goto("/app?error=NOT_INVITED&error_description=x");
-    await expect(page.getByRole("alert")).toContainText("This Google account's address is not on this server's list of people who may sign in");
+    await expect(page.getByRole("alert")).toContainText("This Google account's address is not on this site's list of people who may sign in");
     await expect(page).toHaveURL(/\/app$/);
     await page.goto("/app?via=github&error=NOT_INVITED&error_description=x");
-    await expect(page.getByRole("alert")).toContainText("This GitHub account's address is not on this server's list of people who may sign in");
+    await expect(page.getByRole("alert")).toContainText("This GitHub account's address is not on this site's list of people who may sign in");
     await expect(page).toHaveURL(/\/app$/);
     await page.screenshot({ path: `${OUT}/e08-not-invited.png` });
     await page.unroute("/api/capabilities");

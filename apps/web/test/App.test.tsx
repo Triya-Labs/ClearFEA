@@ -239,7 +239,7 @@ describe("Google sign-in (M10.3)", () => {
     serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": google });
     render(<App />);
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "This Google account's address is not on this server's list of people who may sign in. Ask whoever runs this server",
+      "This Google account's address is not on this site's list of people who may sign in. Ask the site's administrator",
     );
     expect(window.location.search).toBe("");
   });
@@ -271,7 +271,7 @@ describe("Google sign-in (M10.3)", () => {
       .getAllByRole("button")
       .map((button) => button.textContent);
     expect(buttons).toEqual(["Sign in with Google", "Sign in with GitHub"]);
-    expect(screen.getByText("Sign in with the Google or GitHub account whose address this server's operator added.")).toBeTruthy();
+    expect(screen.getByText("Sign in with the Google or GitHub account whose address is on this site's list.")).toBeTruthy();
     expect(screen.queryByLabelText("Password")).toBeNull();
     fireEvent.click(github);
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://github.com/login/oauth/authorize?client_id=c&state=s"));
@@ -299,7 +299,7 @@ describe("Google sign-in (M10.3)", () => {
     serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": offered(["google", "github"]) });
     render(<App />);
     const alert = (await screen.findByRole("alert")).textContent ?? "";
-    expect(alert).toContain("This GitHub account's address is not on this server's list of people who may sign in.");
+    expect(alert).toContain("This GitHub account's address is not on this site's list of people who may sign in.");
     expect(alert).toContain("GitHub must have verified it");
     expect(window.location.search).toBe("");
   });
@@ -316,7 +316,7 @@ describe("Google sign-in (M10.3)", () => {
   it("says plainly that no provider is set up when the server lists none", async () => {
     serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": offered([]) });
     render(<App />);
-    expect(await screen.findByText(/no sign-in provider is set up on its server/)).toBeTruthy();
+    expect(await screen.findByText(/no sign-in provider is set up\. Tell the site's administrator\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
     expect(screen.queryByLabelText("Password")).toBeNull();
   });

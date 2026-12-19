@@ -285,7 +285,7 @@ describe("GitHub sign-in", () => {
     // The error address keeps the provider the sign-in screen named, for its words.
     expect(location.searchParams.get("via")).toBe("github");
     expect(location.searchParams.get("error")).toBe("NOT_INVITED");
-    expect(location.searchParams.get("error_description")).toContain("This GitHub account's address is not on this server's list of people who may sign in.");
+    expect(location.searchParams.get("error_description")).toContain("This GitHub account's address is not on this site's list of people who may sign in.");
     expect((await sessionUser(jar)).status).toBe(401);
     expect(await count("SELECT COUNT(*) AS n FROM users")).toBe(0);
     expect((await events()).map((e) => [e.kind, e.level, e.user_id, e.message, e.detail])).toEqual([

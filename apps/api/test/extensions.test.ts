@@ -126,7 +126,7 @@ describe("open defaults: people", () => {
   it("asks the same of a GitHub address, and refuses it in words that name GitHub (M19.8)", async () => {
     const github = (email: string, emailVerified = true) => ({ email, emailVerified, provider: "github" });
     const refused = { allow: false, status: 403, error: notInvitedMessage("github") };
-    expect(refused.error).toContain("This GitHub account's address is not on this server's list of people who may sign in.");
+    expect(refused.error).toContain("This GitHub account's address is not on this site's list of people who may sign in.");
     expect(await openDefaults.abuse.checkSignUp(env, github("Alice@ClearFEA.test"), META)).toEqual({ allow: true });
     expect(await openDefaults.abuse.checkSignUp(env, github("mallory@example.com"), META)).toEqual(refused);
     expect(await openDefaults.abuse.checkSignUp(env, github("alice@clearfea.test", false), META)).toEqual(refused);

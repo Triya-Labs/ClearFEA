@@ -63,8 +63,8 @@ export const NOT_INVITED = "NOT_INVITED";
  */
 export function notInvitedMessage(provider: Provider): string {
   return provider === "github"
-    ? "This GitHub account's address is not on this server's list of people who may sign in. Only the account's primary email address counts, and GitHub must have verified it. Ask whoever runs this server to add that exact address, or sign in with an account whose address is on the list."
-    : "This Google account's address is not on this server's list of people who may sign in. Ask whoever runs this server to add that exact address, or sign in with an account whose address is on the list.";
+    ? "This GitHub account's address is not on this site's list of people who may sign in. Only the account's primary email address counts, and GitHub must have verified it. Ask the site's administrator to add that exact address, or sign in with an account whose address is on the list."
+    : "This Google account's address is not on this site's list of people who may sign in. Ask the site's administrator to add that exact address, or sign in with an account whose address is on the list.";
 }
 
 export const NOT_INVITED_MESSAGE = notInvitedMessage("google");
