@@ -24,6 +24,7 @@ import {
   type SolveResult,
   withFingerprints,
 } from "@clearfea/spec";
+import { rowValue } from "./rows";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
@@ -346,7 +347,8 @@ function pressEnter() {
   const panel = screen.getByRole("complementary", { name: "Settings" });
   const field = panel.querySelector<HTMLElement>(
     // A panel of the Details grid is a card (M25.5); the panels not yet moved keep their own class.
-    ':is(.setup-panel, .ui-card) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), :is(.setup-panel, .ui-card) select',
+    // A field of a form (the geometry's unit, with its own Confirm) and a slider are not the panel's to save (M25.4).
+    ':is(.setup-panel, .ui-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select):not(form *)',
   );
   if (field !== null) fireEvent.keyDown(field, { key: "Enter" });
   else {
@@ -1594,7 +1596,7 @@ describe("mesh", () => {
     await waitFor(() => expect(sent.at(-1)?.mesh.order).toBe(1));
 
     // On faces: the selected face, then a size.
-    fireEvent.click(settings().getByRole("button", { name: "Add a local size on faces" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a local size on faces", hidden: true }));
     expect(tree().getByRole("button", { name: "Local size 1, incomplete" }).getAttribute("title")).toBe("Enter the local size.");
     expect(settings().getByText("7")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Size"), { target: { value: "1" } });
@@ -1607,7 +1609,7 @@ describe("mesh", () => {
 
     // On edges: the viewer draws the geometry's edges and a click picks one.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
-    fireEvent.click(settings().getByRole("button", { name: "Add a local size on edges" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a local size on edges", hidden: true }));
     expect(scene.geometryEdges.at(-1)).toEqual([5, 6]);
     expect(await screen.findByText(/Click an edge to select it/)).toBeTruthy();
     act(() => scene.events[0]?.onPick(6));
@@ -1618,7 +1620,7 @@ describe("mesh", () => {
 
     // On bodies: a single-body geometry's body, shown by its faces.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
-    fireEvent.click(settings().getByRole("button", { name: "Add a local size on bodies" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a local size on bodies", hidden: true }));
     expect(scene.geometryEdges.at(-1)).toBeNull();
     expect(scene.selections.at(-1)).toEqual([3, 7]);
     expect(settings().getByRole("checkbox", { name: "Body 1" })).toHaveProperty("checked", true);
@@ -1655,7 +1657,7 @@ describe("mesh", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, complete" }));
-    const summary = await settings().findByRole("region", { name: "Mesh quality" });
+    const summary = await settings().findByRole("region", { name: "Mesh quality", hidden: true });
     expect(within(summary).getByText("0.183")).toBeTruthy();
     expect(within(summary).getByText("0.742")).toBeTruthy();
     expect(within(summary).getByText("0.912")).toBeTruthy();
@@ -1677,7 +1679,7 @@ describe("mesh", () => {
     // The scene is given the mesh in an effect, which can run just after the text appears.
     await waitFor(() => expect(scene.edges.at(-1)).toBe("elements"));
     expect(fetchMock.mock.calls.some(([path]) => path === "/api/meshes/m1/display")).toBe(true);
-    expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", true);
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", true);
 
     // Back on the geometry the viewer draws the faces again.
     fireEvent.click(tree().getByRole("button", { name: "bracket.step, complete" }));
@@ -1702,7 +1704,7 @@ describe("mesh", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, has a problem" }));
     expect(settings().getAllByText(problem)).toHaveLength(1);
-    expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", false);
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", false);
   });
 });
 
@@ -1800,12 +1802,12 @@ describe("mesh reuse (M2.10)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
     expect(settings().queryByText(/^Reused the mesh/)).toBeNull();
     // The mesh loads after the tree item opens; wait for its button (it was a race).
-    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
     expect(
       await settings().findByText("Reused the mesh made earlier with these settings. Nothing was meshed or counted again."),
     ).toBeTruthy();
     expect(tree().getByRole("button", { name: "Mesh 1, complete" })).toBeTruthy();
-    expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", true);
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", true);
   });
 
   it("does not say so for a new mesh", async () => {
@@ -2562,7 +2564,7 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     fireEvent.click(within(await settings().findByRole("region", { name: "Warnings" })).getByRole("button", { name: "Open the mesh" }));
-    expect(await settings().findByRole("button", { name: "Generate mesh again" })).toBeTruthy();
+    expect(await settings().findByRole("button", { name: "Generate mesh" })).toBeTruthy();
   });
 
   it("does not warn for a body that only lost its narrowest gaps, or for a mesh the settings have moved on from (M20.29)", async () => {
@@ -5934,7 +5936,7 @@ describe("hidden bodies (M19.11d)", () => {
     // The mesh and the run are asked for as they would be with every body shown, and hiding
     // saved nothing to the setup.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
-    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
     await waitFor(() => expect(meshRequests).toEqual([{ meshId: "mesh-1" }]));
     expect(scene.hidden.at(-1)).toEqual([7]);
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
@@ -6022,7 +6024,7 @@ describe("a body's own see-through (M22.8)", () => {
     // The mesh and the run are asked for as they would be with every body solid, and the
     // see-through body saved nothing to the setup.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
-    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
     await waitFor(() => expect(meshRequests).toEqual([{ meshId: "mesh-1" }]));
     expect(scene.seeThrough.at(-1)).toEqual([7]);
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
@@ -6371,7 +6373,8 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     fireEvent.click(panel.getByRole("button", { name: "Leave the loose faces out" }));
     const leave = within(await screen.findByRole("region", { name: "Leave loose faces out" }));
     // Built on the current preparation, so its suppressed body stays suppressed.
-    expect(leave.getByText(/^Added to/).textContent).toBe("Added to Preparation 2 · Suppress body.");
+    expect(rowValue("Added to", await screen.findByRole("region", { name: "Leave loose faces out" }))).toBe("Preparation 2 · Suppress body");
+    expect(leave.getByText(/^Added to Prep/).textContent).toBe("Added to Preparation 2 · Suppress body.");
   });
 
   it("builds Split by plane, Imprint and Suppress body on the current preparation while no simulation is open, keeping its steps (M20.24)", async () => {

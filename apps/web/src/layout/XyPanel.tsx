@@ -6,7 +6,8 @@
 // colour and marker of its own, with a legend, a table of the values (the plot's table view) and
 // its CSV file. What each value is comes from viewer/xyPlot.ts.
 
-import { FileSpreadsheet, Plus, Trash2, X } from "lucide-react";
+import { FileSpreadsheet, Plus, Trash2, } from "lucide-react";
+import { FloatingCard } from "../ui";
 import { type PointerEvent as ReactPointerEvent, useState } from "react";
 import { tick } from "../setup/PropertyGraph";
 import { fromSi } from "../units/convert";
@@ -284,13 +285,7 @@ export function XyPanel({
   const shownQuantity = quantity.unit === "1" || quantity.unit === "" ? quantity.label : `${quantity.label} (${quantity.unit})`;
   const what = axis.kind === "modes" ? `${axis.points.length} modes` : `${axis.points.length} result sets`;
   return (
-    <section className="viewer-panel viewer-xy" aria-label="XY plot">
-      <div className="viewer-panel-title">
-        XY plot
-        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the XY plot" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="XY plot" className="viewer-card viewer-xy" onClose={onClose} closeLabel="Close the XY plot">
       <div className="viewer-statistics-quantity">
         Against {axis.kind === "modes" ? "mode number" : "load case and combination"}: {what}
       </div>
@@ -445,6 +440,6 @@ export function XyPanel({
           ? "A mode shape is scaled to a largest displacement of 1, so its values are relative."
           : "Each value is the result set's own, as the result view, the Statistics panel and the Run panel show it for that set."}
       </span>
-    </section>
+    </FloatingCard>
   );
 }

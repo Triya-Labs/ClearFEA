@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter } from "./home";
+import { newProject, saveWithEnter, unfold } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -136,6 +136,7 @@ test("E-09: a fixed support on edges picked in the viewer", async ({ page }) => 
   await test.step("mesh and run; the edges' reaction balances the pressure", async () => {
     await treeRow(page, "Mesh 1").click();
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
+    await unfold(mesh, "Advanced");
     await mesh.getByLabel("Global size", { exact: true }).fill("5");
     await mesh.getByLabel("Global size unit").selectOption("mm");
     await saved(page);

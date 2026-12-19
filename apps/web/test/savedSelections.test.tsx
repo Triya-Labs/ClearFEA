@@ -4,6 +4,7 @@
 // load scoped by a saved selection, and what Saved selection (N) saves.
 
 import { emptySimulationSpec, type Load, type SavedSelection, type SimulationSpec, type Topology } from "@clearfea/spec";
+import { rowValue } from "./rows";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cadNamesText, ORIGIN_NAMES, SavedSelectionPanel, SavedSelectionsPanel } from "../src/geometry/SelectionPanels";
@@ -134,15 +135,15 @@ describe("one saved selection's panel", () => {
     show(spec(), rim);
     const readout = document.querySelector<HTMLElement>('[aria-label="What it holds"]') as HTMLElement;
     expect(within(readout).getByText("2 edges")).toBeTruthy();
-    expect(within(readout).getByText("Length")).toBeTruthy();
-    expect(within(readout).getByText("150 mm")).toBeTruthy();
-    expect(within(readout).getByText("Manual")).toBeTruthy();
+    expect(rowValue("Length", readout)).toBe("150 mm");
+    // What kind of selection it is stands with its name, under Definition.
+    expect(rowValue("Type")).toBe("Manual");
   });
 
   it("takes the viewer's selection in place of what it holds, and changes the load it scopes", () => {
     const scoped = spec({ loads: [scopeItem(spec(), { ...pressure, selection: "selection-1" }, "selection-1")] });
     const { onChange } = show(scoped, ends, [5, 6]);
-    expect(screen.getByText(/Scopes/).textContent).toMatch(/Pressure 1/);
+    expect(rowValue("Scopes")).toMatch(/Pressure 1/);
     fireEvent.click(screen.getByRole("button", { name: "Use the 2 selected faces" }));
     const next = onChange.mock.calls[0]?.[0] as SimulationSpec;
     expect(next.selections?.[0]?.tags).toEqual([5, 6]);

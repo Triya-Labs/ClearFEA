@@ -1,0 +1,746 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The model view (M25.7b, ADR-348 items 3 and 11, ADR-359): what floats over the model canvas.
+   Top left, the selection filter and the line about what is under the pointer, then the legend;
+   top right, the view cube and the tool strip of icons; beside the strip, the cards the tools
+   and the ribbon open (M25.2's FloatingCard); along the bottom, the selection or the probes.
+   Drawn with the tokens of ../ui/ui.css in both themes. The cards' own contents (a path's table,
+   a statistics list) keep their rules in styles.css until their tasks move them. */
+
+/* ---- Top left: the selection filter, the lines over the model and the legend under them ---- */
+
+.viewer-chips {
+  position: absolute;
+  top: var(--ui-space-4);
+  left: var(--ui-space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+  max-width: calc(100% - 200px);
+  max-height: calc(100% - 110px);
+  pointer-events: none;
+  font-family: var(--ui-font);
+}
+
+.viewer-hover,
+.viewer-mesh {
+  max-width: 100%;
+  overflow: hidden;
+  padding: var(--ui-space-1) var(--ui-space-3);
+  border-radius: var(--ui-radius-pill);
+  background: color-mix(in srgb, var(--ui-card) 88%, transparent);
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+}
+
+.viewer-hover:empty {
+  display: none;
+}
+
+.viewer-mesh {
+  color: var(--ui-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The selection filter (M19.11a) and Box select (M19.11b): one segmented row of icons and short
+   words, the one in force pressed. A filter that does not apply is greyed. */
+.viewer-filter {
+  display: flex;
+  gap: var(--ui-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  pointer-events: auto;
+}
+
+/* The filter and Box select drawn as one row of icons, a thin line between them. */
+.viewer-pick.viewer-pick {
+  gap: var(--ui-space-1);
+  flex-wrap: nowrap;
+  padding: 3px;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  pointer-events: auto;
+}
+
+.viewer-pick .viewer-filter {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.viewer-pick .viewer-filter + .viewer-filter {
+  padding-left: var(--ui-space-1);
+  border-left: 1px solid var(--ui-line);
+  border-radius: 0;
+}
+
+.viewer-filter-tool.viewer-filter-tool {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: none;
+  color: var(--ui-text-2);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-sm);
+  cursor: pointer;
+}
+
+.viewer-filter-tool.viewer-filter-tool:hover:not(:disabled) {
+  background: var(--ui-field);
+  color: var(--ui-text);
+}
+
+.viewer-filter-tool.viewer-filter-tool[aria-pressed="true"] {
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+
+.viewer-filter-tool:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+.viewer-filter-tool.viewer-filter-tool:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* What is hidden (M19.11d): a count with Show all, or why a key to hide changed nothing. */
+.viewer-hidden {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  max-width: 100%;
+  padding: 3px 3px 3px var(--ui-space-4);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  pointer-events: auto;
+}
+
+.viewer-hidden > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.viewer-hidden-note {
+  padding-right: var(--ui-space-3);
+  color: var(--ui-text-2);
+}
+
+.viewer-hidden button {
+  height: 24px;
+  padding: 0 var(--ui-space-4);
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-field);
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.viewer-hidden button:hover {
+  background: var(--ui-field-hover);
+}
+
+.viewer-hint {
+  color: var(--ui-text-2);
+}
+
+/* ---- The legend ---- */
+
+/* Opaque, since a contour's strong colours behind a see-through card read as a smudge. */
+.viewer-legend {
+  min-height: 0;
+  max-width: 230px;
+  margin-top: var(--ui-space-2);
+  overflow-y: auto;
+  padding: var(--ui-space-4) var(--ui-space-4) var(--ui-space-3);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--ui-line-height);
+  pointer-events: auto;
+}
+
+.viewer-legend-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+  margin-bottom: var(--ui-space-3);
+}
+
+.viewer-legend-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-strong);
+}
+
+.viewer-legend-unit {
+  margin-left: var(--ui-space-3);
+  padding: 0 var(--ui-space-3);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-field);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-medium);
+  white-space: nowrap;
+}
+
+.viewer-legend ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.viewer-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* "to" between a band's ends is drawn as a dash, its text unchanged. */
+.viewer-legend-to {
+  font-size: 0;
+}
+
+.viewer-legend-to::before {
+  content: "\2013";
+  margin: 0 0.3em;
+  font-size: var(--ui-text-sm);
+}
+
+.viewer-legend-swatch {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 18px;
+}
+
+.viewer-legend li:first-child .viewer-legend-swatch {
+  border-radius: 4px 4px 0 0;
+}
+
+.viewer-legend li:last-child .viewer-legend-swatch {
+  border-radius: 0 0 4px 4px;
+}
+
+.viewer-legend-note {
+  margin-top: var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-xs);
+}
+
+.viewer-legend-note + .viewer-legend-note,
+.viewer-legend-note + .viewer-legend-foot .viewer-legend-note {
+  margin-top: var(--ui-space-1);
+}
+
+/* The shape drawn, with the ? mark at its end (the approved picture of Results). */
+.viewer-legend-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-3);
+}
+
+.viewer-legend-foot .viewer-legend-note {
+  margin-top: 0;
+}
+
+.viewer-legend-foot .ui-help {
+  order: 2;
+  margin-left: auto;
+}
+
+/* A warning stays in view (ADR-303, ADR-315, SPEC 11.5) and reads as one. */
+.viewer-legend-warning {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-warn-soft);
+  color: var(--ui-warn);
+}
+
+/* ---- Top right: the view cube and the tool strip ---- */
+
+.view-cube {
+  --cube-size: 36px;
+  --cube-half: 18px;
+  position: absolute;
+  top: var(--ui-space-4);
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.view-cube-stage {
+  width: var(--cube-size);
+  height: var(--cube-size);
+  perspective: 420px;
+}
+
+.view-cube-body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.view-cube-face.view-cube-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #a3adc0;
+  border-radius: var(--ui-radius-sm);
+  background: rgb(248 250 252 / 94%);
+  color: #475569;
+  font-family: var(--ui-font);
+  font-size: 6.5px;
+  font-weight: var(--ui-weight-strong);
+  backface-visibility: hidden;
+}
+
+:root[data-theme="dark"] .view-cube-face.view-cube-face {
+  border-color: #3a4660;
+  background: rgb(30 39 58 / 94%);
+  color: #b7c1d3;
+}
+
+.view-cube-face.view-cube-face:hover:not(:disabled) {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+
+/* Beside the cube's lower left corner, so the strip under it starts high. */
+.view-cube-home.view-cube-home {
+  position: absolute;
+  bottom: 0;
+  left: -28px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text-2);
+}
+
+.view-cube-home.view-cube-home:hover {
+  color: var(--ui-accent-text);
+}
+
+.axis-triad {
+  position: absolute;
+  left: var(--ui-space-3);
+  bottom: var(--ui-space-3);
+  width: 76px;
+  height: 76px;
+  pointer-events: none;
+}
+
+.axis-triad-origin {
+  fill: var(--ui-text-3);
+}
+
+.axis-triad text {
+  font-family: var(--ui-font);
+}
+
+/* The tool strip: one column of icons under the cube, each named in its tooltip and to a screen
+   reader, pressed while on. */
+.viewer-toolbar {
+  position: absolute;
+  top: 76px;
+  right: var(--ui-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+}
+
+.tool.tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: none;
+  color: var(--ui-text-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tool.tool:hover:not(:disabled) {
+  background: var(--ui-field);
+  color: var(--ui-text);
+}
+
+.tool.tool[aria-pressed="true"],
+.tool-toggle.tool-toggle:has(.tool-check:checked) {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+.tool.tool:focus-visible,
+.tool-toggle:has(.tool-check:focus-visible) {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+/* The checkbox covers its tool, so a click anywhere on the tool lands on it. */
+.tool-check {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* The tool's name: read by a screen reader and shown in the tooltip, not drawn. */
+.tool-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A thin line between the strip's groups: the view, the result's marks, the model's display. */
+.tool-gap {
+  height: 1px;
+  margin: var(--ui-space-1) var(--ui-space-2);
+  background: var(--ui-line);
+}
+
+/* How many bodies are shown, while some are hidden. */
+.tool-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  padding: 0 3px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  line-height: 13px;
+}
+
+/* ---- The cards beside the strip ---- */
+
+/* Under the cube's line and left of the strip, so a card never covers the cube. */
+.viewer-panels {
+  position: absolute;
+  top: 84px;
+  right: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ui-space-3);
+  max-height: calc(100% - 96px);
+  overflow: auto;
+  pointer-events: none;
+}
+
+.viewer-panels > * {
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
+/* A card of the model view: M25.2's FloatingCard, with its contents in one column. */
+.viewer-card.ui-card {
+  min-width: 248px;
+  max-width: 320px;
+  max-height: none;
+}
+
+.viewer-card .ui-card-head {
+  padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-2) var(--ui-space-4);
+}
+
+.viewer-card .ui-card-title {
+  font-size: var(--ui-text-md);
+}
+
+.viewer-card .ui-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  padding: 0 var(--ui-space-4) var(--ui-space-4);
+  font-size: var(--ui-text-sm);
+}
+
+.viewer-card ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The bare fields and buttons inside a card take the shared controls' look; the selectors name the
+   card's class twice to win over styles.css's rules for the bare elements (see ../ui/ui.css). */
+.viewer-card.viewer-card select,
+.viewer-card.viewer-card input[type="text"],
+.viewer-card.viewer-card input[type="number"],
+.viewer-card.viewer-card input:not([type]) {
+  height: var(--ui-control-height);
+  padding: 0 var(--ui-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-field);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-sm);
+}
+
+.viewer-card.viewer-card select:hover,
+.viewer-card.viewer-card input:hover {
+  background: var(--ui-field-hover);
+}
+
+.viewer-card.viewer-card select:focus-visible,
+.viewer-card.viewer-card input:focus-visible {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: var(--ui-focus);
+}
+
+.viewer-card.viewer-card button:not([class*="ui-"]):not(.viewer-panel-close) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: 28px;
+  padding: 0 var(--ui-space-4);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-card);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-sm);
+  cursor: pointer;
+}
+
+.viewer-card.viewer-card button:not([class*="ui-"]):not(.viewer-panel-close):hover:not(:disabled) {
+  background: var(--ui-field);
+}
+
+.viewer-card.viewer-card button:not([class*="ui-"]):not(.viewer-panel-close)[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+.viewer-card.viewer-card button:not([class*="ui-"]):not(.viewer-panel-close):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.viewer-card.viewer-statistics,
+.viewer-card.viewer-path {
+  max-width: 340px;
+}
+
+.viewer-card.viewer-xy {
+  max-width: 380px;
+}
+
+.viewer-card.viewer-linearise {
+  max-width: 640px;
+}
+
+/* ---- Along the bottom: the selection or the probes ---- */
+
+.viewer-footer {
+  position: absolute;
+  right: 72px;
+  bottom: var(--ui-space-4);
+  left: 96px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  container-type: inline-size;
+}
+
+.viewer-footer > * {
+  pointer-events: auto;
+}
+
+.viewer-selection,
+.viewer-probes {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  max-width: 100%;
+  overflow: hidden;
+  padding: var(--ui-space-2) var(--ui-space-2) var(--ui-space-2) var(--ui-space-4);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-selection:has(.viewer-hint),
+.viewer-probes:has(.viewer-hint) {
+  padding: var(--ui-space-2) var(--ui-space-4);
+}
+
+/* Box select's hint (M19.11b) is longer than the bar's line on a narrow viewer: it wraps. */
+.viewer-selection:has(.viewer-hint-box) {
+  border-radius: var(--ui-radius);
+  text-align: center;
+  white-space: normal;
+}
+
+/* A hint that has done its work once (ADR-359) is kept for a screen reader only, and the bar
+   that held nothing else is not drawn. */
+.viewer-selection:has(> .viewer-hint-seen),
+.viewer-probes:has(> .viewer-hint-seen:only-child) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+}
+
+.viewer-selection > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.viewer-selection > svg {
+  flex: none;
+  color: var(--ui-text-3);
+}
+
+.viewer-selection button,
+.viewer-probes button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+  height: 26px;
+  padding: 0 var(--ui-space-3);
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-field);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-sm);
+  cursor: pointer;
+}
+
+.viewer-selection button:hover,
+.viewer-probes button:hover {
+  background: var(--ui-field-hover);
+}
+
+.viewer-selection button[aria-pressed="true"] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+.viewer-probes {
+  align-items: flex-end;
+  max-height: 40vh;
+  overflow: auto;
+  border-radius: var(--ui-radius);
+  white-space: normal;
+}
+
+.viewer-probes ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+  line-height: 19px;
+}
+
+/* One row, as drawn, down to the 1280 px window's viewer (ADR-359); on a narrower viewer
+   (M19.11c) the selection's count keeps a line of its own above its buttons, rather than being
+   cut short beside them. */
+@container (max-width: 430px) {
+  .viewer-selection:not(:has(.viewer-hint)) {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: var(--ui-space-2);
+    padding-left: var(--ui-space-3);
+    border-radius: var(--ui-radius);
+  }
+
+  .viewer-selection:not(:has(.viewer-hint)) > svg {
+    display: none;
+  }
+
+  .viewer-selection:not(:has(.viewer-hint)) > span {
+    flex-basis: 100%;
+    text-align: center;
+  }
+}

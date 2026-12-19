@@ -73,11 +73,11 @@ import type {
 import { resultSetId, resultSetOf } from "@clearfea/spec";
 import { bodyLabels as labelBodies } from "@clearfea/spec";
 import {
+  ArrowDownUp,
   ArrowRightLeft,
   Blend,
   Boxes,
   Check,
-  Crosshair,
   CircleDot,
   Droplets,
   Equal,
@@ -95,8 +95,10 @@ import {
   Spline,
   SquareDashedMousePointer,
   StepForward,
-  X,
 } from "lucide-react";
+import { FloatingCard, HelpMark } from "../ui";
+import { useHints } from "./hints";
+import "./viewer.css";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MutableRefObject,
@@ -691,7 +693,7 @@ export function contourOf(
   const band = (v: number) => (smallestRed ? 1 - place(v) : place(v));
   const coordinates = values.map(band);
   const about = [
-    ...(averaged ? ["Nodal-averaged: extrapolated from the integration points"] : []),
+    ...(averaged ? [NODAL_NOTE] : []),
     ...(safety === null ? pointNotes(display.quantity, display.result, (v) => withUnit(shortNumber(fromSi(v, unit, kind)), unit)) : []),
     // The tool's field is worked out here from the nodal stresses: reference only (SPEC 11.5).
     ...(safety === null ? [] : ["Reference only: worked out in the browser from the nodal stresses"]),
@@ -799,6 +801,7 @@ function Probes({
   contour,
   probes,
   on,
+  hintSeen,
   positions,
   lengthUnit,
   onClear,
@@ -807,6 +810,8 @@ function Probes({
   probes: readonly number[];
   /** Whether the Probe tool is on: only then does a click place a probe, and the hint say so. */
   on: boolean;
+  /** True once a probe has been placed in this browser: the hint is then for a screen reader only (M25.7b). */
+  hintSeen: boolean;
   /** Undeformed vertex positions, in metres. */
   positions: Float32Array;
   lengthUnit: string;
@@ -819,7 +824,9 @@ function Probes({
   return (
     <section className="viewer-probes" aria-label="Probes">
       {probes.length === 0 ? (
-        <span className="viewer-hint">Click the model to probe the value at the nearest node.</span>
+        <span className={hintSeen ? "viewer-hint viewer-hint-seen" : "viewer-hint"}>
+          Click the model to probe the value at the nearest node.
+        </span>
       ) : (
         <>
           <ol>
@@ -882,27 +889,86 @@ export function legendOf(contour: Contour): LegendContent {
   return { title: contour.unit === "1" ? contour.label : `${contour.label} (${contour.unit})`, rows, notes };
 }
 
+/** The note a nodal-averaged contour carries (SPEC 11.1; M21.7). */
+export const NODAL_NOTE = "Nodal-averaged: extrapolated from the integration points";
+
+/**
+ * Which of a legend's notes stay in view (M25.7b, ADR-348 item 11): the words "nodal average"
+ * on a nodal-averaged contour, every warning (the integration points' difference, ADR-303 and
+ * ADR-315; the brittle theories'), the safety factor tool's "reference only" (SPEC 11.5) and the
+ * shape drawn. The others, each word for word, are behind the legend's ? mark.
+ */
+export function legendNotesOf(contour: Contour): { inView: string[]; behind: string[]; nodal: boolean; shape: string | null } {
+  const { notes } = legendOf(contour);
+  const shape = contour.deformable ? (notes.at(-1) ?? null) : null;
+  const rest = shape === null ? notes : notes.slice(0, -1);
+  const kept = (note: string) => note.startsWith("Warning:") || note === BRITTLE_WARNING || note.startsWith("Reference only");
+  return {
+    inView: rest.filter(kept),
+    behind: rest.filter((note) => !kept(note)),
+    nodal: rest.includes(NODAL_NOTE),
+    shape,
+  };
+}
+
+/** A band's "a to b", drawn "a – b" as the approved picture draws it; "to" is still its text, which a
+ * screen reader reads, the tests compare and a copy takes. */
+function bandWords(text: string) {
+  const [low, high] = text.split(" to ");
+  if (high === undefined) return text;
+  return (
+    <span>
+      {low}
+      <span className="viewer-legend-to"> to </span>
+      {high}
+    </span>
+  );
+}
+
+/** The legend over the model: its title and unit, the bands, and the notes that stay in view;
+ * the rest behind its ? mark, which a screen reader reads as the legend's description. */
 function Legend({ contour }: { contour: Contour }) {
-  const { title, rows, notes } = legendOf(contour);
+  const { rows } = legendOf(contour);
+  const { inView, behind, nodal, shape } = legendNotesOf(contour);
   return (
     <section className="viewer-legend" aria-label="Legend">
-      <div className="viewer-legend-title">{title}</div>
-      <ol>
+      <div className="viewer-legend-head">
+        <div className="viewer-legend-title">
+          {contour.label}
+          {contour.unit !== "1" && (
+            <>
+              <span className="ui-vh"> (</span>
+              <span className="viewer-legend-unit">{contour.unit}</span>
+              <span className="ui-vh">)</span>
+            </>
+          )}
+        </div>
+      </div>
+      <ol aria-label="Legend values">
         {rows.map((row) => (
           <li key={row.text}>
             <span
               className="viewer-legend-swatch"
               style={{ background: row.gradient === undefined ? row.colour : `linear-gradient(to top, ${row.gradient.join(", ")})` }}
             />
-            {row.text}
+            {bandWords(row.text)}
           </li>
         ))}
       </ol>
-      {notes.map((note) => (
-        <div key={note} className="viewer-legend-note">
+      {nodal && <div className="viewer-legend-note">Nodal average</div>}
+      {inView.map((note) => (
+        <div key={note} className="viewer-legend-note viewer-legend-warning" role="note">
           {note}
         </div>
       ))}
+      {(shape !== null || behind.length > 0) && (
+        // The ? mark is drawn after the shape but comes first in the page, so the legend's text still
+        // ends with the shape drawn, as the browser tests read it.
+        <div className="viewer-legend-foot">
+          {behind.length > 0 && <HelpMark label="the legend" text={behind.join("\n")} />}
+          {shape !== null && <div className="viewer-legend-note">{shape}</div>}
+        </div>
+      )}
     </section>
   );
 }
@@ -1010,13 +1076,7 @@ function LegendPanel({
   };
   const suffix = unit === "1" ? "" : ` (${unit})`;
   return (
-    <section className="viewer-panel viewer-legend-panel" aria-label="Legend range">
-      <div className="viewer-panel-title">
-        Legend range
-        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the legend range" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Legend range" className="viewer-card viewer-legend-panel" onClose={onClose} closeLabel="Close the legend range">
       <label className="viewer-option">
         <input type="radio" name="legend-range" checked={!fixed} onChange={() => onChange({ ...legend, range: null })} />
         Values drawn ({shown(contour, contour.drawn.min)} to {shown(contour, contour.drawn.max)})
@@ -1055,7 +1115,7 @@ function LegendPanel({
       </div>
       {problem !== null && <span className="form-problem">{problem}</span>}
       <span className="viewer-hint">Values beyond a fixed range take the end colours. The range stays while you look at other runs.</span>
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -1155,13 +1215,7 @@ function StatisticsPanel({
   };
   const canSave = over.kind === "drawn" ? statistics !== null : figures !== null;
   return (
-    <section className="viewer-panel viewer-statistics" aria-label="Statistics">
-      <div className="viewer-panel-title">
-        Statistics
-        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the statistics" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Statistics" className="viewer-card viewer-statistics" onClose={onClose} closeLabel="Close the statistics">
       <div className="viewer-statistics-quantity">{quantityText}</div>
       <label className="viewer-field">
         Over
@@ -1270,7 +1324,7 @@ function StatisticsPanel({
           </button>
         </div>
       )}
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -1351,18 +1405,12 @@ function IsoPanel({
   status: string;
 }) {
   return (
-    <section className="viewer-panel viewer-iso" aria-label="Iso-surface">
-      <div className="viewer-panel-title">
-        Iso-surface
-        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the iso-surface" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Iso-surface" className="viewer-card viewer-iso" onClose={onClose} closeLabel="Close the iso-surface">
       <ValueField label="Value" contour={contour} value={level} onChange={onChange} />
       <div className="viewer-cut-status" role="status">
         {status}
       </div>
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -1381,13 +1429,7 @@ function ThresholdPanel({
   status: string;
 }) {
   return (
-    <section className="viewer-panel viewer-threshold" aria-label="Threshold">
-      <div className="viewer-panel-title">
-        Threshold
-        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the threshold" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Threshold" className="viewer-card viewer-threshold" onClose={onClose} closeLabel="Close the threshold">
       <ValueField label="From" contour={contour} value={range.min} onChange={(min) => onChange({ ...range, min })} />
       <ValueField label="To" contour={contour} value={range.max} onChange={(max) => onChange({ ...range, max })} />
       {range.max < range.min && <span className="form-problem">The upper end must not be below the lower one.</span>}
@@ -1395,7 +1437,7 @@ function ThresholdPanel({
         {status}
       </div>
       <span className="viewer-hint">An element is kept when the mean of its corner nodes' values is in the range.</span>
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -1654,8 +1696,9 @@ function FilterTools({
             }
             onClick={() => onChoose(entry.id)}
           >
-            <Icon size={14} aria-hidden="true" />
-            {entry.name}
+            <Icon size={16} aria-hidden="true" />
+            {/* An icon in the strip, its name in the tooltip and for a screen reader (M25.7b). */}
+            <span className="ui-vh">{entry.name}</span>
           </button>
         );
       })}
@@ -1738,13 +1781,7 @@ function SelectionInformation({
     });
   }
   return (
-    <section className="viewer-panel viewer-information" aria-label="Selection information">
-      <div className="viewer-panel-title">
-        Selection information
-        <button type="button" className="viewer-panel-close" title="Close (I)" aria-label="Close the selection information" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Selection information" className="viewer-card viewer-information" onClose={onClose} closeLabel="Close the selection information">
       {rows.length === 0 ? (
         <span className="viewer-hint">
           No {entry.many} selected. Click {entry.one === "edge" ? "an edge" : `a ${entry.one}`} to select it, or press Ctrl+A to select all shown.
@@ -1779,7 +1816,7 @@ function SelectionInformation({
           </table>
         </>
       )}
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -1847,13 +1884,7 @@ function ExpandPanel({
   const limit = tangentLimitOf(limitText);
   const none = count === 0;
   return (
-    <section className="viewer-panel viewer-expand" aria-label="Expand selection">
-      <div className="viewer-panel-title">
-        Expand selection
-        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close expand selection" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Expand selection" className="viewer-card viewer-expand" onClose={onClose} closeLabel="Close expand selection">
       <div className="viewer-expand-row">
         {(["adjacent", "limits", "blends"] as const).map((how) => {
           const Icon = EXTEND_ICONS[how];
@@ -1918,7 +1949,7 @@ function ExpandPanel({
                   ? NOTHING_ADDED[outcome.how]
                   : `Added ${outcome.count === 1 ? "1 face" : `${outcome.count} faces`}.`}
       </span>
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -2047,8 +2078,7 @@ function SelectionMenu({
 
 function StylePanel({ style, onChange }: { style: DisplayStyle; onChange: (next: DisplayStyle) => void }) {
   return (
-    <section className="viewer-panel viewer-styles" aria-label="Display style">
-      <div className="viewer-panel-title">Display style</div>
+    <FloatingCard title="Display style" className="viewer-card viewer-styles">
       {DISPLAY_STYLES.map((option) => (
         <label key={option.style} className="viewer-option">
           <input
@@ -2060,7 +2090,7 @@ function StylePanel({ style, onChange }: { style: DisplayStyle; onChange: (next:
           {option.label}
         </label>
       ))}
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -2079,13 +2109,7 @@ function CutPanel({
   status: string;
 }) {
   return (
-    <section className="viewer-panel viewer-cut" aria-label="Cut plane">
-      <div className="viewer-panel-title">
-        Section
-        <button type="button" className="viewer-panel-close" title="Remove the cut plane" aria-label="Remove the cut plane" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Section" label="Cut plane" className="viewer-card viewer-cut" onClose={onClose} closeLabel="Remove the cut plane">
       <div className="viewer-cut-row">
         <span>Across</span>
         {AXES.map((name, axis) => (
@@ -2124,7 +2148,7 @@ function CutPanel({
       <div className="viewer-cut-status" role="status">
         {status}
       </div>
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -2154,8 +2178,7 @@ function BodiesPanel({
 }) {
   const shownCount = bodies.length - hidden.size;
   return (
-    <section className="viewer-panel viewer-bodies" aria-label="Bodies">
-      <div className="viewer-panel-title">Bodies</div>
+    <FloatingCard title="Bodies" className="viewer-card viewer-bodies">
       <ul>
         {bodies.map((tag) => {
           const shown = !hidden.has(tag);
@@ -2215,7 +2238,7 @@ function BodiesPanel({
       <button type="button" disabled={hidden.size === 0} onClick={() => onChange(new Set())}>
         Show all
       </button>
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -2244,8 +2267,7 @@ function ViewsPanel({
   };
   const trimmed = name.trim();
   return (
-    <section className="viewer-panel viewer-views" aria-label="Saved views">
-      <div className="viewer-panel-title">Saved views</div>
+    <FloatingCard title="Saved views" className="viewer-card viewer-views">
       {list.kind === "loading" && <Loading label="Loading the saved views…" lines={2} compact />}
       {list.kind === "failed" && <span className="form-problem">{list.problem}</span>}
       {list.kind === "ok" && list.views.length === 0 && (
@@ -2291,7 +2313,7 @@ function ViewsPanel({
         </button>
       </form>
       {note !== null && <span className="viewer-views-note" role="status">{note}</span>}
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -3932,6 +3954,18 @@ export function Viewer({
         );
   const picking = filterEntry(inForce ?? "faces");
   const sorted = [...selections[inForce ?? "faces"].tags].sort((a, b) => a - b);
+  // A tool's hint is in view until it has done its work once in this browser (M25.7b, ADR-359).
+  const hints = useHints();
+  const { learnt } = hints;
+  const selectHint = `select-${picking.one}`;
+  useEffect(() => {
+    if (sorted.length === 0) return;
+    learnt(selectHint);
+    if (boxOn) learnt("box");
+  }, [sorted.length, selectHint, boxOn, learnt]);
+  useEffect(() => {
+    if (probes.length > 0) learnt("probe");
+  }, [probes.length, learnt]);
   const listed = (tags: readonly number[]) =>
     inForce === "bodies" ? tags.map((tag) => labels.get(tag) ?? `Body ${tag}`).join(", ") : tags.join(", ");
 
@@ -3990,8 +4024,8 @@ export function Viewer({
                     }
                     onClick={() => setBoxing((was) => !was)}
                   >
-                    <SquareDashedMousePointer size={14} aria-hidden="true" />
-                    Box
+                    <SquareDashedMousePointer size={16} aria-hidden="true" />
+                    <span className="ui-vh">Box</span>
                   </button>
                 </fieldset>
               </div>
@@ -4020,8 +4054,8 @@ export function Viewer({
                 )}
               </div>
             )}
+            {legend && <Legend contour={legend} />}
           </div>
-          {legend && <Legend contour={legend} />}
           <ViewCube
             subscribe={subscribe}
             onLookFrom={(from) => view.current?.resetView(from)}
@@ -4032,7 +4066,7 @@ export function Viewer({
             <button
               type="button"
               className="tool"
-              title="Isometric view of the whole model (Numpad 0; A, F7 or a double click on the background frames it from where you look)"
+              title="Reset view: an isometric view of the whole model (Numpad 0; A, F7 or a double click on the background frames it from where you look)"
               onClick={() => view.current?.resetView()}
             >
               <Maximize size={18} aria-hidden="true" />
@@ -4044,7 +4078,7 @@ export function Viewer({
                 className="tool"
                 aria-pressed={fullScreen.on}
                 aria-keyshortcuts="F11"
-                title={fullScreen.on ? "Bring back the tree, panels and ribbon (F11 or Escape)" : "Give the viewer the whole screen (F11)"}
+                title={fullScreen.on ? "Full screen: bring back the tree, panels and ribbon (F11 or Escape)" : "Full screen: give the viewer the whole screen (F11)"}
                 onClick={fullScreen.onToggle}
               >
                 {fullScreen.on ? <Shrink size={18} aria-hidden="true" /> : <Expand size={18} aria-hidden="true" />}
@@ -4056,13 +4090,36 @@ export function Viewer({
               className="tool"
               aria-pressed={panel === "style"}
               aria-keyshortcuts="F6"
-              title="Shaded, see-through or lines alone (F6 moves to the next)"
+              title="Style: shaded, see-through or lines alone (F6 moves to the next)"
               onClick={() => toggle("style")}
             >
               <Paintbrush size={18} aria-hidden="true" />
               <span className="tool-label">Style</span>
             </button>
-            <label className="tool tool-toggle" title="Cut the model with a plane and look inside">
+            {legend && <span className="tool-gap" aria-hidden="true" />}
+            {/* The Probe tool (ADR-349): the ribbon's button and this one work the same state.
+                With the tools drawn as icons the strip has room for it at 1280 by 720 (M25.7b). */}
+            {legend && (
+              <label className="tool tool-toggle" title="Probe: click the model to read the value at the nearest node; press again or Escape to stop">
+                <input type="checkbox" className="tool-check" checked={probing} onChange={(event) => setProbing(event.target.checked)} />
+                <Locate size={18} aria-hidden="true" />
+                <span className="tool-label">Probe</span>
+              </label>
+            )}
+            {legend && (
+              <label className="tool tool-toggle" title="Min and max: mark the smallest and largest value">
+                <input
+                  type="checkbox"
+                  className="tool-check"
+                  checked={extremes}
+                  onChange={(event) => setExtremes(event.target.checked)}
+                />
+                <ArrowDownUp size={18} aria-hidden="true" />
+                <span className="tool-label">Min and max</span>
+              </label>
+            )}
+            <span className="tool-gap" aria-hidden="true" />
+            <label className="tool tool-toggle" title="Cut plane: cut the model with a plane and look inside">
               <input
                 type="checkbox"
                 className="tool-check"
@@ -4072,35 +4129,20 @@ export function Viewer({
               <Scissors size={18} aria-hidden="true" />
               <span className="tool-label">Cut plane</span>
             </label>
-            {/* Where the ribbon holds the Probe tool the strip does not repeat it (ADR-349). */}
-            {legend && onResultPanelsChange === undefined && (
-              <label className="tool tool-toggle" title="Click the model to read the value at the nearest node; press again or Escape to stop">
-                <input type="checkbox" className="tool-check" checked={probing} onChange={(event) => setProbing(event.target.checked)} />
-                <Locate size={18} aria-hidden="true" />
-                <span className="tool-label">Probe</span>
-              </label>
-            )}
-            {legend && (
-              <label className="tool tool-toggle" title="Mark the smallest and largest value">
-                <input
-                  type="checkbox"
-                  className="tool-check"
-                  checked={extremes}
-                  onChange={(event) => setExtremes(event.target.checked)}
-                />
-                <Crosshair size={18} aria-hidden="true" />
-                <span className="tool-label">Min and max</span>
-              </label>
-            )}
             {bodyList !== null && (
               <button
                 type="button"
                 className="tool"
                 aria-pressed={panel === "bodies"}
-                title="Show or hide bodies (F9 hides the bodies selected, Ctrl+F9 shows only them, Shift+F9 shows all)"
+                title="Bodies: show or hide bodies (F9 hides the bodies selected, Ctrl+F9 shows only them, Shift+F9 shows all)"
                 onClick={() => toggle("bodies")}
               >
                 <Boxes size={18} aria-hidden="true" />
+                {hiddenBodies.size > 0 && (
+                  <span className="tool-badge" aria-hidden="true">
+                    {bodyList.length - hiddenBodies.size}/{bodyList.length}
+                  </span>
+                )}
                 <span className="tool-label">
                   Bodies{hiddenBodies.size > 0 ? ` (${bodyList.length - hiddenBodies.size} of ${bodyList.length})` : ""}
                 </span>
@@ -4111,7 +4153,7 @@ export function Viewer({
                 type="button"
                 className="tool"
                 aria-pressed={panel === "views"}
-                title="Save the camera, hidden bodies and result display, and go back to them"
+                title="Views: save the camera, hidden bodies and result display, and go back to them"
                 onClick={() => toggle("views")}
               >
                 <Eye size={18} aria-hidden="true" />
@@ -4385,6 +4427,7 @@ export function Viewer({
                 contour={legend}
                 probes={probes}
                 on={probing}
+                hintSeen={hints.seen("probe")}
                 positions={model.mesh.positions}
                 lengthUnit={units?.length ?? lengthUnit}
                 onClear={() => setProbes([])}
@@ -4393,7 +4436,9 @@ export function Viewer({
             {!legend && inForce !== null && (
               <section className="viewer-selection" aria-label={`Selected ${picking.many}`}>
                 {sorted.length === 0 ? (
-                  <span className={boxOn ? "viewer-hint viewer-hint-box" : "viewer-hint"}>
+                  <span
+                    className={`${boxOn ? "viewer-hint viewer-hint-box" : "viewer-hint"}${hints.seen(boxOn ? "box" : selectHint) ? " viewer-hint-seen" : ""}`}
+                  >
                     {boxOn
                       ? `Drag to the right for the ${picking.many} wholly inside, to the left for those it touches. Shift adds, Ctrl removes.`
                       : `Click ${picking.one === "edge" ? "an edge" : `a ${picking.one}`} to select it. Drag to orbit, scroll to zoom.`}

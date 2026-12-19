@@ -6,6 +6,7 @@
 // selections of elements, and a new simulation's repair.
 
 import { readFileSync } from "node:fs";
+import { rowValue } from "./rows";
 import { resolve } from "node:path";
 import { emptySimulationSpec, type MeshView, meshSizingSet, type SavedSelection, selectionProblems, type Topology } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -331,10 +332,9 @@ describe("saved selections of elements (SPEC 4.4)", () => {
     const onShow = vi.fn();
     const spec = { ...emptySimulationSpec("g1", topology), selections: [selection] };
     render(<SavedSelectionPanel spec={spec} selection={selection} topology={topology} status={undefined} picked={new Set()} onChange={vi.fn()} onShow={onShow} onOpen={vi.fn()} meshName="Mesh 1" />);
-    const readout = screen.getByLabelText("What it holds").textContent;
-    expect(readout).toContain("Holds2 elements");
-    expect(readout).toContain("MeshMesh 1");
-    expect(screen.getByText("Elements 1 and 5")).toBeTruthy();
+    const readout = screen.getByLabelText("What it holds");
+    expect(rowValue("Holds", readout)).toBe("2 elements · Elements 1 and 5");
+    expect(rowValue("Mesh", readout)).toBe("Mesh 1");
     expect(screen.queryByRole("button", { name: /Use the selected/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show in the viewer" }));
     expect(onShow).toHaveBeenCalled();

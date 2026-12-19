@@ -26,6 +26,7 @@ import {
   worstElements,
 } from "../viewer/meshQuality";
 import { sweptWords } from "../setup/meshControls";
+import { Button, SelectField } from "../ui";
 import { bodiesOfElements } from "../viewer/meshElements";
 import type { QualityColour, QualityLegend, QualityView, ShownElements } from "../viewer/qualityView";
 import { colourChoices } from "../viewer/qualityView";
@@ -82,21 +83,12 @@ export function ViewerQualityPanel({
           <X size={14} aria-hidden="true" />
         </button>
       </div>
-      <label className="viewer-quality-colour">
-        <span>Colour by</span>
-        <select
-          aria-label="Colour by"
-          value={view.colour}
-          onChange={(event) => onChange({ ...view, colour: event.target.value as QualityColour, locate: null })}
-        >
-          <option value="gate">Quality limits</option>
-          {choices.map((m) => (
-            <option key={m} value={m}>
-              {METRICS[m].label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SelectField
+        label="Colour by"
+        value={view.colour}
+        options={[{ value: "gate", label: "Quality limits" }, ...choices.map((m) => ({ value: m, label: METRICS[m].label }))]}
+        onChange={(colour) => onChange({ ...view, colour: colour as QualityColour, locate: null })}
+      />
       {legend?.kind === "gate" && (
         <ul className="viewer-quality-keys" aria-label="Colours">
           {GATE_KEYS.map((key, k) => (
@@ -129,37 +121,34 @@ export function ViewerQualityPanel({
                 : `${view.show.label}: shows ${count(drawn)} of ${elements(view.show.elements.length)}.`}
       </p>
       {view.show !== null && (
-        <button type="button" onClick={() => onChange({ ...view, show: null, locate: null })}>
+        <Button onClick={() => onChange({ ...view, show: null, locate: null })}>
           Show every element
-        </button>
+        </Button>
       )}
       {worstOf !== null && worst.length > 0 && (
         <div className="viewer-quality-worst">
           <div className="viewer-quality-worst-title">
             <span>Worst elements by {METRICS[worstOf].label.toLowerCase()}</span>
             {!showsWorst && (
-              <button
-                type="button"
+              <Button
                 onClick={() =>
                   onChange({ ...view, show: { label: `Worst ${worst.length} by ${METRICS[worstOf].label.toLowerCase()}`, elements: worst.map((w) => w.element) } })
                 }
               >
                 Show only these
-              </button>
+              </Button>
             )}
           </div>
           <ol aria-label="Worst elements">
             {worst.map((w, k) => (
               <li key={`${w.shape}-${w.element}`}>
-                <button
-                  type="button"
-                  className="link-button"
+                <Button kind="quiet"
                   title={`Point the view at element ${w.element + 1}`}
                   aria-current={view.locate?.element === w.element ? "true" : undefined}
                   onClick={() => onChange({ ...view, locate: { element: w.element, n: (view.locate?.n ?? 0) + 1 } })}
                 >
                   {k + 1}. {metricText(worstOf, w.value, lengthUnit)}
-                </button>
+                </Button>
                 <span className="viewer-hint">
                   element {w.element + 1}, body {w.body}
                   {w.shape === "hexahedron" ? ", hexahedron" : ""}
@@ -242,41 +231,38 @@ export function QualityPane({
       {files?.kind === "failed" && <p className="dock-empty">{files.problem}</p>}
       {files?.kind === "loading" && <p className="dock-empty">Reading each element's quality…</p>}
       <div className="dock-quality-actions">
-        <button type="button" onClick={actions.onColour}>
+        <Button onClick={actions.onColour}>
           Colour by quality
-        </button>
-        <button type="button" onClick={() => actions.onWorst()} disabled={summary.metrics === undefined}>
+        </Button>
+        <Button onClick={() => actions.onWorst()} disabled={summary.metrics === undefined}>
           Worst elements
-        </button>
-        <button type="button" disabled={failed === null || failed.length === 0} onClick={() => show("Failed elements", failed, "gate")}>
+        </Button>
+        <Button disabled={failed === null || failed.length === 0} onClick={() => show("Failed elements", failed, "gate")}>
           Isolate failed elements
-        </button>
-        <button type="button" disabled={warned === null || warned.length === 0} onClick={() => show("Warned elements", warned, "gate")}>
+        </Button>
+        <Button disabled={warned === null || warned.length === 0} onClick={() => show("Warned elements", warned, "gate")}>
           Isolate warned elements
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
           disabled={ready === null || failed === null || failed.length === 0}
           onClick={() => ready !== null && failed !== null && actions.onIsolateBodies(bodiesOfElements(ready.mesh, failed))}
         >
           Isolate failed element bodies
-        </button>
+        </Button>
         {actions.onSave !== undefined && (
           <>
-            <button
-              type="button"
+            <Button
               disabled={failed === null || failed.length === 0}
               onClick={() => failed !== null && setNote(actions.onSave?.({ label: "Failed elements", elements: failed }) ?? null)}
             >
               Create saved selection of failed elements
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               disabled={warned === null || warned.length === 0}
               onClick={() => warned !== null && setNote(actions.onSave?.({ label: "Warned elements", elements: warned }) ?? null)}
             >
               Create saved selection of warned elements
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -307,14 +293,12 @@ export function QualityPane({
                 </td>
                 <td>
                   {rule.unit === "elements" && rule.count > 0 && (
-                    <button
-                      type="button"
-                      className="link-button"
+                    <Button kind="quiet"
                       disabled={ready === null}
                       onClick={() => ready !== null && show(rule.label, rowElements(ready.quality, rule.id), "gate")}
                     >
                       Show
-                    </button>
+                    </Button>
                   )}
                 </td>
               </tr>
@@ -343,9 +327,9 @@ export function QualityPane({
             {rows.map(({ metric, info, warned: w, failed: f }) => (
               <tr key={`${metric.metric}-${metric.shape}`}>
                 <td>
-                  <button type="button" className="link-button" title={`Histogram of ${info.label.toLowerCase()}`} onClick={() => setHistogramOf(metric.metric)}>
+                  <Button kind="quiet" title={`Histogram of ${info.label.toLowerCase()}`} onClick={() => setHistogramOf(metric.metric)}>
                     {info.label}
-                  </button>
+                  </Button>
                 </td>
                 <td>{metric.shape === "hexahedron" ? "Hexahedra" : "Tetrahedra"}</td>
                 <td>{metricText(metric.metric, metric.min, lengthUnit)}</td>

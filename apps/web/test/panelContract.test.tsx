@@ -640,29 +640,34 @@ describe("help links (SPEC 13.7)", () => {
     render(<App />);
     await open(row);
     const panel = screen.getByRole("complementary", { name: "Settings" });
-    const fields = [...panel.querySelectorAll<HTMLElement>(":is(.setup-panel, .ui-card) input, :is(.setup-panel, .ui-card) select")].filter(
+    // A panel drawn from the shared controls (M25.4) keeps the link behind the ? mark of the field's
+    // row, or of the group the row is in: the mark is pressed, and the link read where it opens.
+    const marked = [...panel.querySelectorAll<HTMLElement>(".ui-card input, .ui-card select")].filter(
       (f) => !(f instanceof HTMLInputElement && f.type === "file") && f.closest(".viewer") === null,
     );
-    expect(fields.length).toBeGreaterThan(0);
-    for (const f of fields) {
+    for (const f of marked) {
       const name = `${row}: ${f.getAttribute("aria-label") ?? f.id}`;
-      // A row of the Details grid (M25.5): the link is behind the row's ? mark, there while it is open.
-      const gridRow = f.closest(".ui-row");
-      if (gridRow !== null) {
-        const mark = gridRow.querySelector<HTMLButtonElement>(".ui-help");
-        expect(mark, name).toBeTruthy();
-        fireEvent.click(mark as HTMLButtonElement);
-        const link = document.body.querySelector<HTMLAnchorElement>("a[data-help]");
-        expect(link, name).toBeTruthy();
-        expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
-        expect(link?.textContent).toMatch(/^User guide: /);
-        fireEvent.click(mark as HTMLButtonElement);
-        expect(document.body.querySelector("a[data-help]"), name).toBeNull();
-        continue;
-      }
+      const mark =
+        f.closest(".ui-row")?.querySelector<HTMLElement>(".ui-help") ??
+        f.closest(".ui-group")?.querySelector<HTMLElement>(".ui-group-action .ui-help") ??
+        f.closest(".ui-card")?.querySelector<HTMLElement>(".ui-card-head .ui-help");
+      expect(mark, name).toBeTruthy();
+      expect(mark?.textContent).toMatch(/^Help on /);
+      fireEvent.click(mark as HTMLElement);
+      const link = document.querySelector<HTMLAnchorElement>("a[data-help]");
+      expect(link, name).toBeTruthy();
+      expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
+      fireEvent.click(mark as HTMLElement);
+      expect(document.querySelector("a[data-help]")).toBeNull();
+    }
+    const fields = [...panel.querySelectorAll<HTMLElement>(".setup-panel input, .setup-panel select")].filter(
+      (f) => !(f instanceof HTMLInputElement && f.type === "file") && f.closest(".viewer") === null,
+    );
+    expect(fields.length + marked.length).toBeGreaterThan(0);
+    for (const f of fields) {
       const holder = f.closest(".field-help, .material-choice");
       const link = holder?.querySelector<HTMLAnchorElement>(":scope > .help-link");
-      expect(link, name).toBeTruthy();
+      expect(link, `${row}: ${f.getAttribute("aria-label") ?? f.id}`).toBeTruthy();
       expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
       expect(link?.textContent).toMatch(/^Help on /);
       expect(link?.hasAttribute("aria-label")).toBe(false);

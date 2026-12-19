@@ -490,7 +490,12 @@ describe("the read-only workbench", () => {
     expect(banner().getByRole("button", { name: "Copy to my projects" })).toBeTruthy();
     expect(banner().queryByRole("button", { name: "User menu" })).toBeNull();
     // The view "Example" asks for the displacement.
-    expect(await screen.findByText("Displacement magnitude (mm)")).toBeTruthy();
+    // The legend's title and unit are two parts since M25.7b; read whole they say the same.
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Legend" }).querySelector(".viewer-legend-title")?.textContent).toBe(
+        "Displacement magnitude (mm)",
+      ),
+    );
     expect(settings().getByLabelText("Run results").textContent).toContain("Largest von Mises stress");
     expect(prompt()).toBeNull();
     expect(sent(fetchMock).filter((request) => !VISITOR_PATHS.some((path) => path.test(request)))).toEqual([]);
@@ -579,7 +584,7 @@ describe("the read-only workbench", () => {
     expect(dialog.textContent).toContain("Generating a mesh needs a copy of this model of your own.");
     closePrompt();
     // The mesh's own button waits, as for an owner, while the mesh is made with its settings.
-    expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", true);
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", true);
     expect(sent(fetchMock).filter((request) => !request.startsWith("GET "))).toEqual([]);
   });
 
@@ -659,7 +664,12 @@ describe("the read-only workbench", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/app/p/u-p1"));
     await waitFor(() => expect(banner().queryByText("Example, read-only")).toBeNull());
     await waitFor(() => expect(banner().getByRole("tab", { name: /^Results/ }).getAttribute("aria-selected")).toBe("true"));
-    expect(await screen.findByText("Displacement magnitude (mm)")).toBeTruthy();
+    // The legend's title and unit are two parts since M25.7b; read whole they say the same.
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Legend" }).querySelector(".viewer-legend-title")?.textContent).toBe(
+        "Displacement magnitude (mm)",
+      ),
+    );
     expect(settings().getByLabelText("Run results").textContent).toContain("Largest von Mises stress");
     expect(settings().getByTestId("run-copied").textContent).toBe(
       "Copied from the example “Plate with a hole”. No solver ran for this copy, so it used no solver time.",

@@ -12,13 +12,16 @@
 //   simulation, Keep where it is leaves it, and Decide later leaves the report open, so the
 //   Geometry node keeps its "outdated" mark.
 
+import { ClipboardCheck, History } from "lucide-react";
 import type { AcceptMappingResponse, MappingItem, MappingReportView, PrepareResult, SimulationSpec, Topology } from "@clearfea/spec";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { acceptMappingReport, keepMappingReport, readMappingReport } from "../api/mappings";
 import { fetchPreparationTopology } from "../api/preparations";
 import type { ApiResult } from "../api/request";
 import { useOwnSettings } from "../layout/SettingsPanel";
 import { utc } from "../setup/RunPanel";
+import { Button, FloatingCard, Group, Notice, PaneFoot, PropertyRow, ReadRow } from "../ui";
+import { Lines } from "./parts";
 import { StepOutcome } from "./PrepareJob";
 import { carriedAcrossScale, type CarriedSetup } from "./prepSteps";
 import {
@@ -99,53 +102,60 @@ export function PreparationsPanel({
   // An account held to reading (M22.2): what writes here is greyed, with the reason.
   const held = useHeld();
   return (
-    <section className="setup-panel preparations" aria-label="Preparations">
-      <h2 className="pane-title">Preparations</h2>
-      <p className="field-hint">
-        How {geometryName} was prepared, first to last. A preparation is never changed: each step applied makes a new one, and
-        the ones before it stay. Going back to one makes it current again; no simulation moves with it, since a simulation
-        moves only when you accept its mapping report.
-      </p>
-      {rows.length === 0 ? (
-        <p className="field-hint">The preparations are loading.</p>
-      ) : (
-        <ol className="preparation-list">
-          {rows.map((row) => (
-            <li key={row.id} className={`preparation-row${row.current ? " preparation-current" : ""}`} data-preparation={row.number}>
-              <div className="preparation-head">
-                <button type="button" className="link-button preparation-name" onClick={() => onOpen(row.id)}>
-                  {row.name}
-                </button>
-                {row.current && <span className="tree-badge">current</span>}
-              </div>
-              {row.renamed && <p className="field-hint preparation-numbered">{row.numbered}</p>}
-              <ul className="check-items">
-                {row.steps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ul>
-              <p className="field-hint">
-                {[counts(row), row.simulations.length === 0 ? "no simulation set up on it" : `set up on it: ${row.simulations.join(", ")}`]
-                  .filter((part) => part !== "")
-                  .join("; ")}
-              </p>
-              {!row.current && !readOnly && (
-                <div className="field-actions">
-                  <button type="button" {...heldProps(held, busy)} onClick={() => onMakeCurrent(row.id)}>
-                    Go back to {row.name}
-                  </button>
+    <FloatingCard
+      className="prepare-card"
+      title="Preparations"
+      icon={<History size={16} />}
+      help="prepare"
+      hint={
+        <>
+          How {geometryName} was prepared, first to last. A preparation is never changed: each step applied makes a new one, and the
+          ones before it stay. Going back to one makes it current again; no simulation moves with it, since a simulation moves only
+          when you accept its mapping report.
+        </>
+      }
+      foot={
+        <Lines>
+          {rows.length === 0 && <Notice kind="info">The preparations are loading.</Notice>}
+          {problem && <Notice kind="error">{problem}</Notice>}
+        </Lines>
+      }
+    >
+      {rows.length > 0 && (
+        <Group title="History" count={rows.length}>
+          <ol className="prepare-list prepare-list-plain prepare-history">
+            {rows.map((row) => (
+              <li key={row.id} data-preparation={row.number} data-current={row.current ? "" : undefined}>
+                <div className="prepare-actions">
+                  <Button kind="quiet" onClick={() => onOpen(row.id)}>
+                    {row.name}
+                  </Button>
+                  {row.current && <span className="ui-card-tag">current</span>}
                 </div>
-              )}
-            </li>
-          ))}
-        </ol>
+                {row.renamed && <span className="prepare-list-muted">{row.numbered}</span>}
+                <ul className="prepare-list prepare-list-muted">
+                  {row.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ul>
+                <span className="prepare-list-muted">
+                  {[counts(row), row.simulations.length === 0 ? "no simulation set up on it" : `set up on it: ${row.simulations.join(", ")}`]
+                    .filter((part) => part !== "")
+                    .join("; ")}
+                </span>
+                {!row.current && !readOnly && (
+                  <div className="prepare-actions">
+                    <Button kind="quiet" {...heldProps(held, busy)} onClick={() => onMakeCurrent(row.id)}>
+                      Go back to {row.name}
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        </Group>
       )}
-      {problem && (
-        <p className="form-problem" role="alert">
-          {problem}
-        </p>
-      )}
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -196,73 +206,93 @@ export function PreparationPanel({
     event.preventDefault();
     latest.current.rename();
   }
+  const nameId = useId();
   return (
-    <section className="setup-panel" aria-label="Preparation">
-      <h2 className="pane-title">{row.name}</h2>
-      <form onSubmit={submit}>
-        <label className="field">
-          Name
-          <input
-            type="text"
-            value={name}
-            maxLength={100}
-            data-rename=""
-            placeholder={row.numbered}
-            {...heldProps(held, readOnly)}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <p className="field-hint">Left empty, it is called by its number and its last step: {row.numbered}.</p>
-        {!readOnly && (
-          <button type="submit" {...heldProps(held, busy || !unsaved)}>
-            Rename
-          </button>
-        )}
-      </form>
-      <h3 className="pane-subtitle">Steps</h3>
-      <ul className="check-items">
-        {row.steps.map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ul>
-      <dl className="geometry-facts">
-        <dt>Model</dt>
-        <dd>{counts(row) || "…"}</dd>
-        <dt>Made</dt>
-        <dd>{utc(row.createdAt)}</dd>
-        <dt>Set up on it</dt>
-        <dd>{row.simulations.length === 0 ? "No simulation" : row.simulations.join(", ")}</dd>
-      </dl>
-      {review !== null && (
-        <div className="preparation-review" role="status">
-          <p className="field-hint">
-            {review.simulation} is set up on an older preparation, and its mapping report to this one is open.
-          </p>
-          <button type="button" onClick={review.onOpen}>
-            Open the mapping report
-          </button>
-        </div>
-      )}
-      <div className="field-actions">
-        {row.current ? (
-          <p className="field-hint">This is the geometry's current preparation.</p>
-        ) : (
-          !readOnly && (
-            <button type="button" {...heldProps(held, busy)} onClick={onMakeCurrent}>
-              Go back to this preparation
-            </button>
-          )
-        )}
-        <button type="button" className="link-button" onClick={onHistory}>
-          All preparations
-        </button>
-      </div>
-      {problem && (
-        <p className="form-problem" role="alert">
-          {problem}
-        </p>
-      )}
-    </section>
+    <FloatingCard
+      className="prepare-card"
+      title={row.name}
+      icon={<History size={16} />}
+      label="Preparation"
+      tag={row.current ? "Current" : "Preparation"}
+      names="wrap"
+      help="prepare"
+      hint={row.current ? "This is the geometry's current preparation." : undefined}
+      foot={
+        <>
+          <Lines>
+            {review !== null && (
+              <Notice
+                kind="info"
+                role="status"
+                action={
+                  <Button kind="quiet" onClick={review.onOpen}>
+                    Open the mapping report
+                  </Button>
+                }
+              >
+                {review.simulation} is set up on an older preparation, and its mapping report to this one is open.
+              </Notice>
+            )}
+            {problem && <Notice kind="error">{problem}</Notice>}
+          </Lines>
+          <PaneFoot>
+            <Button onClick={onHistory}>All preparations</Button>
+            {!row.current && !readOnly && (
+              <Button kind="main" {...heldProps(held, busy)} onClick={onMakeCurrent}>
+                Go back to this preparation
+              </Button>
+            )}
+          </PaneFoot>
+        </>
+      }
+    >
+      <Group title="Definition">
+        <form className="prepare-contents" onSubmit={submit}>
+          <PropertyRow
+            name="Name"
+            htmlFor={nameId}
+            hintId={`${nameId}-hint`}
+            hint={<>Left empty, it is called by its number and its last step: {row.numbered}.</>}
+            under={
+              !readOnly ? (
+                <div className="ui-row-under">
+                  <Button kind="quiet" type="submit" {...heldProps(held, busy || !unsaved)}>
+                    Rename
+                  </Button>
+                </div>
+              ) : undefined
+            }
+          >
+            <input
+              id={nameId}
+              type="text"
+              className="ui-input"
+              value={name}
+              maxLength={100}
+              data-rename=""
+              placeholder={row.numbered}
+              aria-describedby={`${nameId}-hint`}
+              {...heldProps(held, readOnly)}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </PropertyRow>
+        </form>
+        <ReadRow name="Model" figures>
+          {counts(row) || "…"}
+        </ReadRow>
+        <ReadRow name="Made" figures>
+          {utc(row.createdAt)}
+        </ReadRow>
+        <ReadRow name="Set up on it">{row.simulations.length === 0 ? "No simulation" : row.simulations.join(", ")}</ReadRow>
+      </Group>
+      <Group title="Steps" count={row.steps.length}>
+        <ul className="prepare-list">
+          {row.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ul>
+      </Group>
+    </FloatingCard>
   );
 }
 
@@ -401,33 +431,33 @@ export function MappingReportPanel({
     const scopes = selectionScopes(spec, item);
     const chosen = choices.get(item.key);
     return (
-      <li key={item.key} className={`mapping-item${shown === item.key ? " mapping-item-shown" : ""}`} data-item={item.key}>
-        <div className="mapping-item-head">
+      <li key={item.key} className="prepare-item" data-shown={shown === item.key ? "" : undefined} data-item={item.key}>
+        <div className="prepare-actions">
           <span>
             <strong>{what}</strong> · was {was}
           </span>
           {item.status !== "unmatched" && item.tag !== null && (item.status === "matched" ? item.tags.length > 0 : item.candidates.length > 0) && (
-            <button type="button" className="link-button" title={`Show ${what} on the new preparation`} onClick={() => show(item, chosen)}>
+            <Button kind="quiet" title={`Show ${what} on the new preparation`} onClick={() => show(item, chosen)}>
               Show
-            </button>
+            </Button>
           )}
         </div>
-        {scopes.length > 0 && <p className="field-hint">Scopes {scopes.join(", ")}, which follow it.</p>}
-        {item.status === "matched" && <p className="field-hint">{matchedText(item)}.</p>}
-        {item.status === "unmatched" && <p className="field-hint">Left out: not found in the new preparation.</p>}
-        {item.note !== undefined && <p className="field-hint mapping-note">{item.note}</p>}
+        {scopes.length > 0 && <span className="prepare-list-muted">Scopes {scopes.join(", ")}, which follow it.</span>}
+        {item.status === "matched" && <span className="prepare-list-muted">{matchedText(item)}.</span>}
+        {item.status === "unmatched" && <span className="prepare-list-muted">Left out: not found in the new preparation.</span>}
+        {item.note !== undefined && <span className="prepare-list-muted">{item.note}</span>}
         {item.status === "ambiguous" && (
-          <fieldset className="mapping-choice" {...heldProps(held, !open || busy)}>
-            <legend className="visually-hidden">Where {what} goes</legend>
+          <fieldset className="ui-choices" {...heldProps(held, !open || busy)}>
+            <legend className="ui-vh">Where {what} goes</legend>
             {item.candidates.map((tag) => (
-              <label key={tag} className="checkbox">
+              <label key={tag} className="ui-choice">
                 <input type="radio" name={item.key} checked={chosen === tag} onChange={() => choose(item, tag)} />
-                {entitiesText(item.entity, [tag])}
+                <span>{entitiesText(item.entity, [tag])}</span>
               </label>
             ))}
-            <label className="checkbox">
+            <label className="ui-choice">
               <input type="radio" name={item.key} checked={chosen === null} onChange={() => choose(item, null)} />
-              Leave it out
+              <span>Leave it out</span>
             </label>
           </fieldset>
         )}
@@ -436,115 +466,135 @@ export function MappingReportPanel({
   };
 
   return (
-    <section className="setup-panel mapping-report" role="dialog" aria-modal="false" aria-label="Mapping report">
-      <h2 className="pane-title">Mapping report</h2>
-      {applied !== null && (
-        <div className="mapping-applied">
-          {applied.result !== null && (
-            // The step's removed entities carry the tags of the model before it, not of the new
-            // preparation the viewer shows while the report is read: no Show here.
-            <StepOutcome
-              result={applied.result}
-              preview={false}
-              imported={applied.imported}
-              onShow={null}
-              bodyLabel={(tag) => applied.labels?.get(tag) ?? `Body ${tag}`}
-            />
-          )}
-          {applied.before !== null && report?.status === "open" && (
-            <>
-              <p className="field-hint">
-                Go back makes {applied.before} current again and keeps {simulationName} on {fromName}.
-              </p>
-              <div className="field-actions">
-                <button type="button" {...heldProps(held, busy)} onClick={() => void goBack()}>
-                  Go back to {applied.before}
-                </button>
-              </div>
-              {backProblem && (
-                <p className="form-problem" role="alert">
-                  {backProblem}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      )}
-      <p className="field-hint">
-        {simulationName} is set up on {fromName}. {toName} is newer: this is where each of its references would go there. Nothing
-        moves until you accept. The viewer shows {toName}; Show marks an item on it.
-      </p>
-      {Math.abs(scale - 1) > 1e-9 && (
-        <ScaledSetup
-          scale={scale}
-          toName={toName}
-          fromName={fromName}
-          carried={carriedAcrossScale(spec, scale)}
-          redetected={spec.bondDetection?.redetected === true}
-        />
-      )}
-      {report === null ? (
-        <p className="field-hint">{problem === undefined ? "Reading the report…" : ""}</p>
-      ) : (
-        <>
-          <p className="mapping-counts" role="status">
-            {GROUPS.map((group) => `${groups[group].length} ${GROUP_NAMES[group].toLowerCase()}`).join(", ")}
-          </p>
-          {GROUPS.map((group) => {
-            const listed = groups[group];
-            if (listed.length === 0) return null;
-            const heading = `${GROUP_NAMES[group]} (${listed.length})`;
-            if (group === "matched") {
-              return (
-                <details key={group} className="mapping-group" data-group={group} open={listed.length <= MATCHED_OPEN_UP_TO}>
-                  <summary className="pane-subtitle">{heading}</summary>
-                  <p className="field-hint">{GROUP_HINTS[group]}</p>
-                  <ul className="mapping-items">{listed.map(row)}</ul>
-                </details>
-              );
-            }
-            return (
-              <section key={group} className="mapping-group" data-group={group} aria-label={GROUP_NAMES[group]}>
-                <h3 className="pane-subtitle">{heading}</h3>
-                <p className="field-hint">{GROUP_HINTS[group]}</p>
-                <ul className="mapping-items">{listed.map(row)}</ul>
-              </section>
-            );
-          })}
-          {items.length === 0 && <p className="field-hint">This simulation names nothing of the model yet: accepting only moves it.</p>}
-          {open ? (
-            <>
-              {waiting.length > 0 && (
-                <p className="field-hint" role="status">
+    <section className="prepare-contents" role="dialog" aria-modal="false" aria-label="Mapping report">
+      <FloatingCard
+        className="prepare-card"
+        title="Mapping report"
+        icon={<ClipboardCheck size={16} />}
+        names="wrap"
+        help="prepare"
+        hint={
+          <>
+            {simulationName} is set up on {fromName}. {toName} is newer: this is where each of its references would go there. Nothing
+            moves until you accept. The viewer shows {toName}; Show marks an item on it.
+          </>
+        }
+        foot={
+          <>
+            <Lines>
+              {report === null && problem === undefined && <Notice kind="info">Reading the report…</Notice>}
+              {report !== null && open && waiting.length > 0 && (
+                <Notice kind="warn">
                   {waiting.length === 1 ? "One ambiguous item needs" : `${waiting.length} ambiguous items need`} a choice before you can accept.
-                </p>
+                </Notice>
               )}
-              <div className="field-actions">
-                <button type="button" {...heldProps(held, busy || waiting.length > 0)} onClick={() => void accept()}>
-                  Accept and move the simulation
-                </button>
-                <button type="button" {...heldProps(held, busy)} onClick={() => void keep()}>
-                  Keep it where it is
-                </button>
-                <button type="button" className="link-button" disabled={busy} onClick={onLater}>
-                  Decide later
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="field-hint">This report is closed ({report.status}).</p>
-          )}
-        </>
-      )}
-      {problem && (
-        <div className="form-problem" role="alert">
-          <p>{problem}</p>
-          {/* A setup changed since the report was read is read again, so its items are the setup's. */}
-          <button type="button" className="link-button" disabled={busy} onClick={() => setReads((n) => n + 1)}>
-            Read the report again
-          </button>
-        </div>
-      )}
+              {report !== null && !open && <Notice kind="info">This report is closed ({report.status}).</Notice>}
+              {backProblem && <Notice kind="error">{backProblem}</Notice>}
+              {problem && (
+                <Notice
+                  kind="error"
+                  action={
+                    // A setup changed since the report was read is read again, so its items are the setup's.
+                    <Button kind="quiet" disabled={busy} onClick={() => setReads((n) => n + 1)}>
+                      Read the report again
+                    </Button>
+                  }
+                >
+                  {problem}
+                </Notice>
+              )}
+            </Lines>
+            {report !== null && (
+              <PaneFoot
+                note={<span role="status">{GROUPS.map((group) => `${groups[group].length} ${GROUP_NAMES[group].toLowerCase()}`).join(", ")}</span>}
+              >
+                {open && (
+                  <>
+                    <Button kind="quiet" disabled={busy} onClick={onLater}>
+                      Decide later
+                    </Button>
+                    <Button {...heldProps(held, busy)} onClick={() => void keep()}>
+                      Keep it where it is
+                    </Button>
+                    <Button kind="main" {...heldProps(held, busy || waiting.length > 0)} onClick={() => void accept()}>
+                      Accept and move the simulation
+                    </Button>
+                  </>
+                )}
+              </PaneFoot>
+            )}
+          </>
+        }
+      >
+        {applied !== null && (
+          <>
+            {applied.result !== null && (
+              // The step's removed entities carry the tags of the model before it, not of the new
+              // preparation the viewer shows while the report is read: no Show here.
+              <StepOutcome
+                result={applied.result}
+                preview={false}
+                imported={applied.imported}
+                onShow={null}
+                bodyLabel={(tag) => applied.labels?.get(tag) ?? `Body ${tag}`}
+              />
+            )}
+            {applied.before !== null && report?.status === "open" && (
+              <Group title="Before the step">
+                <ReadRow
+                  name="Was current"
+                  hint={
+                    <>
+                      Go back makes {applied.before} current again and keeps {simulationName} on {fromName}.
+                    </>
+                  }
+                  actions={
+                    <Button kind="quiet" {...heldProps(held, busy)} onClick={() => void goBack()}>
+                      Go back to {applied.before}
+                    </Button>
+                  }
+                >
+                  {applied.before}
+                </ReadRow>
+              </Group>
+            )}
+          </>
+        )}
+        {Math.abs(scale - 1) > 1e-9 && (
+          <ScaledSetup
+            scale={scale}
+            toName={toName}
+            fromName={fromName}
+            carried={carriedAcrossScale(spec, scale)}
+            redetected={spec.bondDetection?.redetected === true}
+          />
+        )}
+        {report !== null && (
+          <>
+            {GROUPS.map((group) => {
+              const listed = groups[group];
+              if (listed.length === 0) return null;
+              return (
+                <section key={group} className="prepare-contents" data-group={group} aria-label={GROUP_NAMES[group]}>
+                  <Group
+                    title={GROUP_NAMES[group]}
+                    count={listed.length}
+                    hint={GROUP_HINTS[group]}
+                    defaultOpen={group !== "matched" || listed.length <= MATCHED_OPEN_UP_TO}
+                  >
+                    <ul className="prepare-list prepare-list-plain prepare-items">{listed.map(row)}</ul>
+                  </Group>
+                </section>
+              );
+            })}
+            {items.length === 0 && (
+              <Lines>
+                <Notice kind="info">This simulation names nothing of the model yet: accepting only moves it.</Notice>
+              </Lines>
+            )}
+          </>
+        )}
+      </FloatingCard>
     </section>
   );
 }
@@ -578,38 +628,44 @@ function ScaledSetup({
     </ul>
   );
   return (
-    <div className="scale-warning" role="note" aria-label="The model is scaled">
-      <p>
-        {toName} scales the model by {factor} against {fromName}. Supports, loads and other assignments follow their faces, as listed
-        below.
-        {carried.places.length + carried.sizes.length === 0 ? " This setup gives no place or size on the model in lengths." : " Accepting scales what this setup gives on the model with it:"}
-      </p>
-      {carried.places.length > 0 && (
-        <section aria-label="Places scaled">
-          <p>Places on the model:</p>
-          {list(carried.places)}
-        </section>
-      )}
-      {carried.sizes.length > 0 && (
-        <section aria-label="Sizes scaled">
-          <p>Element sizes, so that the mesh follows the model:</p>
-          {list(carried.sizes)}
-        </section>
-      )}
-      {carried.kept.length > 0 && (
-        <section aria-label="Kept as typed">
+    <div className="prepare-contents" role="note" aria-label="The model is scaled">
+      <Group title="The model is scaled">
+        <div className="prepare-prose">
           <p>
-            Kept as you typed them, since scaling cannot tell a motion or a formula's physics from a place on the model. Check each: until
-            you change it or keep it as typed, a run asks you to confirm it.
+            {toName} scales the model by {factor} against {fromName}. Supports, loads and other assignments follow their faces, as listed
+            below.
+            {carried.places.length + carried.sizes.length === 0
+              ? " This setup gives no place or size on the model in lengths."
+              : " Accepting scales what this setup gives on the model with it:"}
           </p>
-          {list(carried.kept)}
-        </section>
-      )}
-      <p>
-        Pressures, forces, moments, loads per length, accelerations, temperatures and materials keep their values: they do not depend on
-        the model's size.
-        {redetected ? ` The bonds you found with Re-detect become ${toName}'s own candidates: use Re-detect again for another tolerance.` : ""}
-      </p>
+          {carried.places.length > 0 && (
+            <section aria-label="Places scaled">
+              <p>Places on the model:</p>
+              {list(carried.places)}
+            </section>
+          )}
+          {carried.sizes.length > 0 && (
+            <section aria-label="Sizes scaled">
+              <p>Element sizes, so that the mesh follows the model:</p>
+              {list(carried.sizes)}
+            </section>
+          )}
+          {carried.kept.length > 0 && (
+            <section aria-label="Kept as typed">
+              <p>
+                Kept as you typed them, since scaling cannot tell a motion or a formula's physics from a place on the model. Check each:
+                until you change it or keep it as typed, a run asks you to confirm it.
+              </p>
+              {list(carried.kept)}
+            </section>
+          )}
+          <p>
+            Pressures, forces, moments, loads per length, accelerations, temperatures and materials keep their values: they do not depend
+            on the model's size.
+            {redetected ? ` The bonds you found with Re-detect become ${toName}'s own candidates: use Re-detect again for another tolerance.` : ""}
+          </p>
+        </div>
+      </Group>
     </div>
   );
 }

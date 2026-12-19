@@ -8,6 +8,7 @@
 // What they read is the shown geometry's `topology.json`, the model as imported, which is what
 // the viewer draws and what a new simulation is set up on (ADR-224 item 8).
 
+import { Bandage, RefreshCw, ScanSearch, ZoomIn } from "lucide-react";
 import type { HealingOptions, Topology } from "@clearfea/spec";
 import { useEffect, useState } from "react";
 import { useMode } from "../commands/modes";
@@ -16,7 +17,9 @@ import { RefusalNote } from "../jobs/RefusalNote";
 import { type AppliedStep, countsText, MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
 import { featureActions, type StepPreset } from "./prepSteps";
 import { SeverityIcon } from "../layout/Dock";
+import { Button, FloatingCard, Group, HelpMark, Notice, PaneFoot, ReadRow, TickField } from "../ui";
 import { short, type SizeUnits, useSizeUnits } from "../units/sizes";
+import { Lines, roomy } from "./parts";
 import {
   type BodyRowView,
   bodyRows,
@@ -88,12 +91,11 @@ export function GeometryCheckPanel({
   const rows = checkRows(topology, current?.leavesLoose ? current.name : null);
   if (rows === null) {
     return (
-      <section className="setup-panel geometry-check" aria-label="Check geometry">
-        <h2 className="pane-title">Check geometry</h2>
-        <p className="field-hint">
-          This geometry was imported before the workbench checked geometry. Upload the file again to check it.
-        </p>
-      </section>
+      <FloatingCard className="prepare-card" title="Check geometry">
+        <Lines>
+          <Notice kind="info">This geometry was imported before the workbench checked geometry. Upload the file again to check it.</Notice>
+        </Lines>
+      </FloatingCard>
     );
   }
   const block = simulationBlock(topology, true);
@@ -101,64 +103,87 @@ export function GeometryCheckPanel({
   for (const row of rows) counts[row.severity] += row.kind === "tolerance" ? 0 : row.count;
   const bodies = bodyRows(topology, rows);
   const leftOut = leftOutNote(rows);
+  const clear = current === null && block === null;
   return (
-    <section className="setup-panel geometry-check" aria-label="Check geometry">
-      <h2 className="pane-title">Check geometry</h2>
-      {current !== null && (
-        <p className={current.block === null ? "field-hint" : "form-problem"} role="status" data-current-check="">
-          {current.block === null
-            ? `New simulations are set up on ${current.name}, the current preparation, whose check finds no error: a simulation can be set up on it. The rows below check ${current.shown}.`
-            : `New simulations are set up on ${current.name}, the current preparation. ${current.block} The rows below check ${current.shown}.`}
-        </p>
-      )}
-      {current !== null ? null : block !== null ? (
-        <p className="form-problem" role="alert">
-          {block}
-        </p>
-      ) : (
-        <p className="field-hint">
-          No error: a simulation can be set up on this geometry.{" "}
-          {leftOut !== null && "Faces of the file in no solid are left out of the model, as the open sheet's row says. "}
-          {counts.warning + counts.info === 0
-            ? "Nothing else was found."
-            : `${plural(counts.warning, "warning")} and ${plural(counts.info, "note")} below are worth a look before meshing.`}
-        </p>
-      )}
-      <table className="check-table" aria-label="Checks">
-        <thead>
-          <tr>
-            <th scope="col">
-              <span className="visually-hidden">Severity</span>
-            </th>
-            <th scope="col">Check</th>
-            <th scope="col">Found</th>
-            {advanced && <th scope="col">Threshold</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <CheckRowLine key={row.kind} row={row} units={units} advanced={advanced} onShow={onShow} onAction={onAction} />
-          ))}
-        </tbody>
-      </table>
-      <h3 className="pane-subtitle">By body</h3>
-      <table className="check-table" aria-label="Bodies checked">
-        <thead>
-          <tr>
-            <th scope="col">
-              <span className="visually-hidden">Severity</span>
-            </th>
-            <th scope="col">Body</th>
-            <th scope="col">Found</th>
-          </tr>
-        </thead>
-        <tbody>
-          {bodies.map((body) => (
-            <BodyLine key={body.tag} body={body} label={labels.get(body.tag) ?? `Body ${body.tag}`} onShow={onShow} />
-          ))}
-        </tbody>
-      </table>
-    </section>
+    <FloatingCard
+      className="prepare-card"
+      title="Check geometry"
+      icon={<ScanSearch size={16} />}
+      hint={
+        clear ? (
+          <>
+            No error: a simulation can be set up on this geometry.{" "}
+            {leftOut !== null && "Faces of the file in no solid are left out of the model, as the open sheet's row says. "}
+            {counts.warning + counts.info === 0
+              ? "Nothing else was found."
+              : `${plural(counts.warning, "warning")} and ${plural(counts.info, "note")} below are worth a look before meshing.`}
+          </>
+        ) : undefined
+      }
+      foot={
+        <>
+          <Lines>
+            {current !== null && (
+              <div className="prepare-contents" data-current-check="">
+                <Notice kind={current.block === null ? "info" : "error"} role="status">
+                  {current.block === null
+                    ? `New simulations are set up on ${current.name}, the current preparation, whose check finds no error: a simulation can be set up on it. The rows below check ${current.shown}.`
+                    : `New simulations are set up on ${current.name}, the current preparation. ${current.block} The rows below check ${current.shown}.`}
+                </Notice>
+              </div>
+            )}
+            {current === null && block !== null && <Notice kind="error">{block}</Notice>}
+          </Lines>
+          {clear && (
+            <PaneFoot
+              note={`No error${counts.warning > 0 ? `, ${plural(counts.warning, "warning")}` : ""}${counts.info > 0 ? `, ${plural(counts.info, "note")}` : ""}`}
+            />
+          )}
+        </>
+      }
+    >
+      <Group title="Checks">
+        <div className="prepare-table">
+          <table className="ui-table" aria-label="Checks">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="ui-vh">Severity</span>
+                </th>
+                <th scope="col">Check</th>
+                <th scope="col">Found</th>
+                {advanced && <th scope="col">Threshold</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <CheckRowLine key={row.kind} row={row} units={units} advanced={advanced} onShow={onShow} onAction={onAction} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Group>
+      <Group title="By body" count={bodies.length} defaultOpen={bodies.length > 1}>
+        <div className="prepare-table">
+          <table className="ui-table" aria-label="Bodies checked">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="ui-vh">Severity</span>
+                </th>
+                <th scope="col">Body</th>
+                <th scope="col">Found</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bodies.map((body) => (
+                <BodyLine key={body.tag} body={body} label={labels.get(body.tag) ?? `Body ${body.tag}`} onShow={onShow} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Group>
+    </FloatingCard>
   );
 }
 
@@ -179,69 +204,85 @@ function CheckRowLine({
 }) {
   const found = row.count > 0 && row.kind !== "tolerance";
   const value = row.kind === "tolerance" ? quantityText(row.value, "length", units) : null;
+  const state = !found ? undefined : row.severity === "error" ? "error" : row.severity === "warning" ? "warn" : undefined;
+  const poles = advanced && row.poles > 0;
+  // The open sheet's note is a finding (faces of the file left out of the model), said in its row
+  // in both modes; any other row's note says how the check works, behind its ? mark.
+  const finding = row.kind === "open_sheet" && row.note !== null;
+  const note = advanced && row.kind !== "open_sheet" && row.note !== null;
+  // What the row has to say beside its findings, behind its ? mark.
+  const text =
+    poles || note ? (
+      <>
+        {poles &&
+          `${plural(row.poles, "edge")} of no length where a round face closes in a point ${row.poles === 1 ? "is" : "are"} left out: there is nothing to fix there.`}
+        {poles && note && " "}
+        {note && row.note}
+      </>
+    ) : undefined;
   return (
     <>
-      <tr className={`check-row${found ? ` check-row-${row.severity}` : ""}`} data-check={row.kind}>
+      <tr data-state={state} data-check={row.kind}>
         <td>
           {found ? (
             <>
               <SeverityIcon severity={row.severity} />
-              <span className="visually-hidden">{SEVERITY_NAMES[row.severity]}</span>
+              <span className="ui-vh">{SEVERITY_NAMES[row.severity]}</span>
             </>
           ) : null}
         </td>
         <th scope="row">
           {row.name}
-          {row.blocks && <span className="check-blocks"> blocks a simulation</span>}
+          {row.blocks && <span className="prepare-list-muted"> blocks a simulation</span>}
         </th>
-        <td>{value ?? findingsText(row)}</td>
-        {advanced && <td className="check-threshold">{quantityText(row.threshold, row.quantity, units)}</td>}
+        <td>
+          {value ?? findingsText(row)}
+          {!advanced && <HelpMark label={row.name} text={text} />}
+        </td>
+        {advanced && (
+          <td>
+            {quantityText(row.threshold, row.quantity, units)}
+            <HelpMark label={row.name} text={text} />
+          </td>
+        )}
       </tr>
-      {(found || row.actions.length > 0 || ((advanced || row.kind === "open_sheet") && row.note !== null) || (advanced && row.poles > 0)) && (
-        <tr className="check-detail" data-check-detail={row.kind}>
+      {(found || row.actions.length > 0 || finding) && (
+        <tr className="prepare-detail" data-check-detail={row.kind}>
           <td />
           <td colSpan={advanced ? 3 : 2}>
             {found && (
-              <ul className="check-items">
+              <ul className="prepare-list prepare-list-plain">
                 {row.items.map((item, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: findings have no id; their order is the report's.
                   <li key={i}>
                     <span>{item.text}</span>
                     {showable(item.target) && (
-                      <button type="button" className="link-button" onClick={() => onShow(item.target)}>
+                      <Button kind="quiet" onClick={() => onShow(item.target)}>
                         Show
-                      </button>
+                      </Button>
                     )}
                   </li>
                 ))}
               </ul>
             )}
-            {advanced && row.poles > 0 && (
-              <p className="field-hint">
-                {plural(row.poles, "edge")} of no length where a round face closes in a point {row.poles === 1 ? "is" : "are"} left
-                out: there is nothing to fix there.
-              </p>
-            )}
-            {(advanced || row.kind === "open_sheet") && row.note !== null && <p className="field-hint">{row.note}</p>}
+            {finding && <span>{row.note}</span>}
             {row.actions.length > 0 && (
-              <div className="check-actions">
+              <div className="prepare-actions">
                 {row.actions.map((action) => (
-                  <button
+                  <Button
                     key={action.label}
-                    type="button"
+                    kind="quiet"
                     disabled={action.kind === "unavailable"}
                     title={action.kind === "unavailable" ? action.reason : undefined}
                     onClick={() => onAction(action)}
                   >
                     {action.label}
-                  </button>
+                  </Button>
                 ))}
                 {row.actions
                   .filter((action): action is Extract<CheckAction, { kind: "unavailable" }> => action.kind === "unavailable")
                   .map((action) => (
-                    <span key={action.label} className="field-hint">
-                      {action.reason}
-                    </span>
+                    <HelpMark key={action.label} label={action.label} text={action.reason} />
                   ))}
               </div>
             )}
@@ -253,20 +294,21 @@ function CheckRowLine({
 }
 
 function BodyLine({ body, label, onShow }: { body: BodyRowView; label: string; onShow: (target: Target) => void }) {
+  const state = body.worst === "error" ? "error" : body.worst === "warning" ? "warn" : undefined;
   return (
-    <tr className={`check-row${body.worst === null ? "" : ` check-row-${body.worst}`}`} data-body={body.tag}>
+    <tr data-state={state} data-body={body.tag}>
       <td>
         {body.worst !== null && (
           <>
             <SeverityIcon severity={body.worst} />
-            <span className="visually-hidden">{SEVERITY_NAMES[body.worst]}</span>
+            <span className="ui-vh">{SEVERITY_NAMES[body.worst]}</span>
           </>
         )}
       </td>
       <th scope="row">
-        <button type="button" className="link-button" title={`Show ${label}`} onClick={() => onShow({ bodies: [body.tag], faces: [], edges: [] })}>
+        <Button kind="quiet" title={`Show ${label}`} onClick={() => onShow({ bodies: [body.tag], faces: [], edges: [] })}>
           {label}
-        </button>
+        </Button>
       </th>
       <td>{body.checks.length === 0 ? "Nothing found" : body.checks.map((kind) => CHECK_NAMES[kind]).join(", ")}</td>
     </tr>
@@ -292,71 +334,83 @@ export function SmallFeaturesPanel({
   const advanced = useMode() === "advanced";
   const list = smallFeatures(topology);
   const acts = advanced && onAction !== undefined;
+  const polesText =
+    list !== null && list.poles > 0
+      ? `${plural(list.poles, "edge")} of no length, where a round face closes in a point, ${list.poles === 1 ? "is" : "are"} left out: there is nothing to fix there.`
+      : undefined;
   return (
-    <section className="setup-panel" aria-label="Small features">
-      <h2 className="pane-title">Small features</h2>
-      {list === null ? (
-        <p className="field-hint">
-          This geometry was imported before the workbench listed small features. Upload the file again to list them.
-        </p>
-      ) : list.features.length === 0 ? (
-        <p className="field-hint">No small feature: no edge, face or body is small enough to force tiny elements.</p>
-      ) : (
-        <>
-          <p className="field-hint">
-            Each forces small elements around it. Merge or remove what does not matter to the result, or accept it: a small
-            feature does not stop a simulation. Press a row to see it in the viewer.
+    <FloatingCard
+      className="prepare-card"
+      title="Small features"
+      icon={<ZoomIn size={16} />}
+      hint={
+        list !== null && list.features.length > 0 ? (
+          <>
+            Each forces small elements around it. Merge or remove what does not matter to the result, or accept it: a small feature
+            does not stop a simulation. Press a row to see it in the viewer.
             {acts
               ? " Merge, Collapse and Remove open the step with its width, length or face filled in, to preview before it is applied."
               : " In Advanced mode each row offers Merge faces, Collapse edges or Defeature."}
-          </p>
-          <table className="check-table" aria-label="Small features">
-            <thead>
-              <tr>
-                <th scope="col">Feature</th>
-                <th scope="col">Size</th>
-                <th scope="col">Threshold</th>
-                <th scope="col">What to try</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.features.map((feature) => (
-                <tr key={`${feature.kind}-${feature.tag}`} className="check-row" data-feature={`${feature.kind}-${feature.tag}`}>
-                  <th scope="row">
-                    <button type="button" className="link-button" onClick={() => onShow(feature.target)}>
-                      {feature.name} {feature.tag}
-                    </button>
-                  </th>
-                  <td>{quantityText(feature.value, FEATURE_QUANTITY[feature.kind], units)}</td>
-                  <td>{quantityText(feature.threshold, FEATURE_QUANTITY[feature.kind], units)}</td>
-                  <td>
-                    {feature.hint}
-                    {acts &&
-                      featureActions(feature, topology).map((action) => (
-                        <button
-                          key={action.name}
-                          type="button"
-                          className="link-button"
-                          onClick={() => onAction(action.preset)}
-                          aria-label={`${action.name} ${feature.name.toLowerCase()} ${feature.tag}`}
-                        >
-                          {action.name}
-                        </button>
-                      ))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
+          </>
+        ) : undefined
+      }
+    >
+      {list === null ? (
+        <Lines>
+          <Notice kind="info">This geometry was imported before the workbench listed small features. Upload the file again to list them.</Notice>
+        </Lines>
+      ) : (
+        <Group title="Features" count={list.features.length} hint={polesText}>
+          {list.features.length === 0 ? (
+            <ReadRow name="Small features" hint="No small feature: no edge, face or body is small enough to force tiny elements.">
+              None
+            </ReadRow>
+          ) : (
+            <div className="prepare-table">
+              <table className="ui-table" aria-label="Small features">
+                <thead>
+                  <tr>
+                    <th scope="col">Feature</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">Threshold</th>
+                    <th scope="col">What to try</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.features.map((feature, row) => (
+                    <tr key={`${feature.kind}-${feature.tag}`} data-feature={`${feature.kind}-${feature.tag}`}>
+                      <th scope="row">
+                        <Button kind="quiet" onClick={() => onShow(feature.target)}>
+                          {feature.name} {feature.tag}
+                        </Button>
+                      </th>
+                      <td>{quantityText(feature.value, FEATURE_QUANTITY[feature.kind], units)}</td>
+                      <td>{quantityText(feature.threshold, FEATURE_QUANTITY[feature.kind], units)}</td>
+                      <td>
+                        <span className="prepare-actions">
+                        <HelpMark label={`what to try, row ${row + 1}`} text={feature.hint} />
+                        {acts &&
+                          featureActions(feature, topology).map((action) => (
+                            <Button
+                              key={action.name}
+                              kind="quiet"
+                              onClick={() => onAction(action.preset)}
+                              aria-label={`${action.name} ${feature.name.toLowerCase()} ${feature.tag}`}
+                            >
+                              {action.name}
+                            </Button>
+                          ))}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Group>
       )}
-      {list !== null && list.poles > 0 && (
-        <p className="field-hint">
-          {plural(list.poles, "edge")} of no length, where a round face closes in a point, {list.poles === 1 ? "is" : "are"} left
-          out: there is nothing to fix there.
-        </p>
-      )}
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -374,25 +428,26 @@ function HealingFields({
   legend: string;
 }) {
   return (
-    <fieldset className="healing-options">
-      <legend>{legend}</legend>
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a box of its own; the group's heading is drawn by Group.
+    <div className="prepare-contents" role="group" aria-label={legend}>
       {HEALING_OPTIONS.map(({ key, name, hint }) => {
         const sewing = key === "sewFaces" || key === "makeSolids";
         return (
-          <label key={key} className="checkbox" title={hint}>
-            <input
-              type="checkbox"
-              checked={options[key]}
-              onChange={(event) => onChange({ ...options, [key]: event.target.checked })}
-            />
-            <span>
-              {name}
-              {sewing && surfaces === false && <span className="field-hint"> (acts only on a file made only of surfaces)</span>}
-            </span>
-          </label>
+          <TickField
+            key={key}
+            label={name}
+            checked={options[key]}
+            hint={
+              <>
+                {hint}
+                {sewing && surfaces === false && " (acts only on a file made only of surfaces)"}
+              </>
+            }
+            onChange={(checked) => onChange({ ...options, [key]: checked })}
+          />
         );
       })}
-    </fieldset>
+    </div>
   );
 }
 
@@ -415,44 +470,60 @@ export function HealingOptionsPanel({
 }) {
   const healing = topology?.healing;
   return (
-    <section className="setup-panel" aria-label="Healing options">
-      <h2 className="pane-title">Healing options</h2>
-      <p className="field-hint">
-        OpenCASCADE's healing as Gmsh names it, chosen for each import and all off unless chosen. Sewing and making solids act
-        only on a file made only of surfaces, so touching solid bodies are never merged.
-      </p>
-      {topology !== null && (
+    <FloatingCard
+      className="prepare-card"
+      title="Healing options"
+      icon={<Bandage size={16} />}
+      names="wrap"
+      hint={
         <>
-          <h3 className="pane-subtitle">This geometry's import</h3>
-          {healing === undefined ? (
-            <p className="field-hint">This geometry was imported before healing options were recorded.</p>
-          ) : (
-            <dl className="geometry-facts" aria-label="This geometry's import">
-              <dt>Options</dt>
-              <dd>{healingText(healing.options)}</dd>
-              <dt>Read from the file</dt>
-              <dd>{countsText(healing.before)}</dd>
-              <dt>As imported</dt>
-              <dd>{countsText(healing.after)}</dd>
-            </dl>
-          )}
-          {onReimport !== null && (
-            <div className="field-actions">
-              <button type="button" onClick={onReimport}>
-                Re-import with options
-              </button>
-            </div>
-          )}
+          OpenCASCADE's healing as Gmsh names it, chosen for each import and all off unless chosen. Sewing and making solids act only
+          on a file made only of surfaces, so touching solid bodies are never merged.
         </>
+      }
+      foot={
+        <PaneFoot>
+          <Button kind="main" onClick={onUpload}>
+            {healingOn(next) ? "Upload a STEP file with these options" : "Upload a STEP file"}
+          </Button>
+        </PaneFoot>
+      }
+    >
+      {topology !== null && (
+        <section className="prepare-contents" aria-label="This geometry's import">
+          <Group
+            title="This geometry's import"
+            defaultOpen={roomy()}
+            action={
+              onReimport !== null ? (
+                <Button kind="quiet" onClick={onReimport}>
+                  Re-import with options
+                </Button>
+              ) : undefined
+            }
+          >
+            {healing === undefined ? (
+              <ReadRow name="Options" muted hint="This geometry was imported before healing options were recorded.">
+                Not recorded
+              </ReadRow>
+            ) : (
+              <>
+                <ReadRow name="Options">{healingText(healing.options)}</ReadRow>
+                <ReadRow name="Read from the file" figures>
+                  {countsText(healing.before)}
+                </ReadRow>
+                <ReadRow name="As imported" figures>
+                  {countsText(healing.after)}
+                </ReadRow>
+              </>
+            )}
+          </Group>
+        </section>
       )}
-      <h3 className="pane-subtitle">The next upload</h3>
-      <HealingFields options={next} onChange={onNextChange} surfaces={null} legend="Healing options of the next upload" />
-      <div className="field-actions">
-        <button type="button" onClick={onUpload}>
-          {healingOn(next) ? "Upload a STEP file with these options" : "Upload a STEP file"}
-        </button>
-      </div>
-    </section>
+      <Group title="The next upload">
+        <HealingFields options={next} onChange={onNextChange} surfaces={null} legend="Healing options of the next upload" />
+      </Group>
+    </FloatingCard>
   );
 }
 
@@ -489,40 +560,42 @@ export function ReimportPanel({
   const { asked, result, running, busy } = job;
   const surfaces = surfacesOnly(topology);
   return (
-    <section className="setup-panel" aria-label="Re-import with options">
-      <h2 className="pane-title">Re-import with options</h2>
-      <p className="field-hint">
-        Reads this geometry's file again with the healing options below and keeps the result as a new preparation; the model as
-        imported is kept, and you can go back to it. Preview first to see what the options would change.
-      </p>
-      <HealingFields
-        options={options}
-        onChange={setOptions}
-        surfaces={topology.healing === undefined ? null : surfaces}
-        legend="Healing options"
-      />
-      <p className="field-hint">
-        {healingOn(imported) ? `The import used: ${healingText(imported)}.` : "The import used no healing options."}
-      </p>
-      <div className="field-actions">
-        <button type="button" disabled={busy || running} onClick={() => void job.ask(healRecipe(options), true)}>
-          Preview
-        </button>
-        <button type="button" disabled={busy || running} onClick={() => void job.ask(healRecipe(options), false)}>
-          Apply
-        </button>
-      </div>
-      {running && (
-        <p className="field-hint" role="status">
-          {asked?.preview ? "Previewing" : "Applying"} the healing options…
-        </p>
-      )}
-      <MachineStartNote wait={running ? (job.answer?.wait ?? null) : null} />
-      {job.failed && (
-        <p className="form-problem" role="alert">
-          {job.answer?.job.failureMessage ?? "The healing options could not be applied."}
-        </p>
-      )}
+    <FloatingCard
+      className="prepare-card"
+      title="Re-import with options"
+      icon={<RefreshCw size={16} />}
+      names="wrap"
+      hint={
+        <>
+          Reads this geometry's file again with the healing options below and keeps the result as a new preparation; the model as
+          imported is kept, and you can go back to it. Preview first to see what the options would change.
+        </>
+      }
+      foot={
+        <>
+          <Lines>
+            {running && <Notice kind="info">{asked?.preview ? "Previewing" : "Applying"} the healing options…</Notice>}
+            <MachineStartNote wait={running ? (job.answer?.wait ?? null) : null} />
+            {job.failed && <Notice kind="error">{job.answer?.job.failureMessage ?? "The healing options could not be applied."}</Notice>}
+            <RefusalNote refusal={job.problem} />
+          </Lines>
+          <PaneFoot>
+            <Button disabled={busy || running} onClick={() => void job.ask(healRecipe(options), true)}>
+              Preview
+            </Button>
+            <Button kind="main" disabled={busy || running} onClick={() => void job.ask(healRecipe(options), false)}>
+              Apply
+            </Button>
+          </PaneFoot>
+        </>
+      }
+    >
+      <Group title="Healing options">
+        <HealingFields options={options} onChange={setOptions} surfaces={topology.healing === undefined ? null : surfaces} legend="Healing options" />
+        <ReadRow name="The import used" muted={!healingOn(imported)}>
+          {healingOn(imported) ? `${healingText(imported)}.` : "no healing options."}
+        </ReadRow>
+      </Group>
       {result !== null && asked !== null && (
         <StepOutcome
           result={result}
@@ -543,7 +616,6 @@ export function ReimportPanel({
           onGoBack={() => void job.goBack()}
         />
       )}
-      <RefusalNote refusal={job.problem} />
-    </section>
+    </FloatingCard>
   );
 }

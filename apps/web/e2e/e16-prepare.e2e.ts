@@ -17,7 +17,7 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, readyToRun, saveWithEnter } from "./home";
+import { newProject, readyToRun, saveWithEnter, unfold } from "./home";
 
 // A step that cannot be done fails at once, not at the end of the test's ten minutes.
 test.use({ actionTimeout: 30_000 });
@@ -290,12 +290,14 @@ test("E-16: split a plate, suppress a half, defeature its hole, sweep it with he
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
     // A new simulation's method is Automatic (M20.10f): a body that sweeps gets hexahedra.
     await expect(mesh.getByLabel("Method", { exact: true })).toHaveValue("automatic");
+    await unfold(mesh, "Advanced");
     await mesh.getByLabel("Global size", { exact: true }).fill("5");
     await mesh.getByLabel("Global size unit").selectOption("mm");
     await saveWithEnter(page);
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 180_000 });
 
+    await unfold(mesh, "Advanced");
     await mesh.getByRole("button", { name: "Show sweepable bodies" }).click();
     const bodies = page.getByRole("table", { name: "Bodies and their sweep classes" }).getByRole("row");
     // The header and the one body left.

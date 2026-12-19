@@ -15,6 +15,7 @@ import {
   type SimulationView,
   type Topology,
 } from "@clearfea/spec";
+import { rowValue } from "./rows";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { placeOf } from "../src/commands/workspaces";
@@ -190,7 +191,7 @@ describe("the history (SPEC 3.8 rule 8)", () => {
         onMakeCurrent={onMakeCurrent}
       />,
     );
-    const rows = document.querySelectorAll<HTMLElement>(".preparation-row");
+    const rows = document.querySelectorAll<HTMLElement>("[data-preparation]");
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toMatch(/As imported: the model as the import read it.*2 bodies, 12 faces; set up on it: Bracket/);
     expect(rows[1]?.textContent).toMatch(/Preparation 2 · Split by planecurrent1\. Split by plane3 bodies, 14 faces; no simulation set up on it/);
@@ -425,7 +426,7 @@ describe("the mapping report (SPEC 3.4 rule 3, 3.8 rule 6)", () => {
     // tags are the model's before it and the viewer shows the new preparation.
     const outcome = within(box).getByRole("region", { name: "Applied" });
     expect(outcome.textContent).toMatch(/Before1 body, 6 faces, 12 edgesAfter2 bodies, 11 faces, 20 edges/);
-    expect(outcome.textContent).toMatch(/Took away or replaced: 1 body, 2 faces, 0 edges\./);
+    expect(rowValue("Took away or replaced", outcome)).toBe("1 body, 2 faces, 0 edges");
     expect(within(outcome).queryByRole("button", { name: "Show" })).toBeNull();
     expect(box.textContent).toMatch(/Go back makes Preparation 1 · As imported current again and keeps Bracket on Preparation 1 · As imported\./);
 
