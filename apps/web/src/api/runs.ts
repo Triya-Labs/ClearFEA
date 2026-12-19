@@ -155,3 +155,33 @@ export async function rerunRun(runId: string): Promise<ApiResult<RunView>> {
   const result = await apiRequest("POST", `/api/runs/${encodeURIComponent(runId)}/rerun`, validateRunResponse);
   return result.kind === "ok" ? { kind: "ok", value: result.value.run } : result;
 }
+
+/** How a run stands for the watch that tells its end (M22.6b): its status once the API answers it. */
+export type RunEnd =
+  | { kind: "solving" }
+  | { kind: "ended"; status: "succeeded" | "failed" | "stopped" | "cancelled"; finishedAt: string | null }
+  /** The API has no such run for this person any more (404). */
+  | { kind: "gone" }
+  | { kind: "signedOut" }
+  /** No answer, or one that says nothing of the run: ask again later. */
+  | { kind: "unknown" };
+
+/**
+ * Asks how one run stands, for the run watch. It tells a run that is gone (404) from an API that
+ * did not answer, which `ApiResult` does not, so that a deleted run is not asked for again.
+ */
+export async function runEnd(runId: string): Promise<RunEnd> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/runs/${encodeURIComponent(runId)}`, { credentials: "same-origin", redirect: "manual" });
+  } catch {
+    return { kind: "unknown" };
+  }
+  if (response.status === 401) return { kind: "signedOut" };
+  if (response.status === 404) return { kind: "gone" };
+  if (!response.ok) return { kind: "unknown" };
+  const answer = validateRunResponse(await response.json().catch(() => undefined));
+  if (!answer.ok) return { kind: "unknown" };
+  const { status, finishedAt } = answer.value.run;
+  return status === "solving" ? { kind: "solving" } : { kind: "ended", status, finishedAt };
+}
