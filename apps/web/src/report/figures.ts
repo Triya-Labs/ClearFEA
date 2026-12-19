@@ -46,7 +46,7 @@ import {
 } from "../layout/Viewer";
 import { toSi } from "../units/convert";
 import { type DisplayMesh, parseDisplayMesh } from "../viewer/displayMesh";
-import { FIGURE_HEIGHT, FIGURE_WIDTH, paintFigure, pngOf } from "../viewer/figure";
+import { FIGURE_HEIGHT, FIGURE_WIDTH, REPORT_GROUND, paintFigure, pngOf } from "../viewer/figure";
 import { type Arrow, ISOMETRIC, ModelView } from "../viewer/ModelView";
 import {
   isModalRun,
@@ -236,14 +236,16 @@ export function facingDirection(faces: readonly number[], normals: ReadonlyMap<n
   return plus(scaled(normal, Math.cos(FACING_TILT)), scaled(unit(across), Math.sin(FACING_TILT)));
 }
 
-/** An automatic plot leaves room at the top left for its legend. */
-const AUTOMATIC_MARGIN = 1.3;
+/** How much of the picture an automatic plot's model fills, at most, across or down (M25.9
+ * follow-up): its box framed, not its bounding sphere, so a long part is drawn large. */
+const AUTOMATIC_FILL = 0.84;
 /** How far right of the picture's middle an automatic plot draws the model, of its width: the
  * legend stands at the left. */
 const AUTOMATIC_ASIDE = 0.12;
 
-/** A support's or load's figure is framed closer than the viewer's start, which leaves room around the model. */
-const ITEM_MARGIN = 0.95;
+/** How much of the picture a support's or load's model fills: less than a plot, so the arrows of
+ * a load that stand off its faces stay in the picture. */
+const ITEM_FILL = 0.72;
 
 /** The faces a support or load is drawn on: its own, or those of its bodies (heat generation).
  * Loads on every body (gravity, centrifugal, a temperature change) pick out no faces. */
@@ -471,7 +473,7 @@ export async function captureFigures(args: {
   document.body.appendChild(host);
   let view: ModelView;
   try {
-    view = new ModelView(host, { onHover: () => {}, onPick: () => {} }, { pixelRatio: 1, background: "#ffffff" });
+    view = new ModelView(host, { onHover: () => {}, onPick: () => {} }, { pixelRatio: 1, background: "transparent" });
   } catch {
     host.remove();
     return {
@@ -493,7 +495,7 @@ export async function captureFigures(args: {
         problems.push(`${figure.caption}: ${drawn}`);
         continue;
       }
-      const image = await pngOf(paintFigure(view.snapshot(), drawn.legend));
+      const image = await pngOf(paintFigure(view.snapshot(), drawn.legend, REPORT_GROUND));
       const saved = await saveFigure(run.id, figure.kind, figure.item, figure.caption, position, image);
       if (saved.kind === "signedOut") return saved;
       if (saved.kind === "error") problems.push(`${figure.caption}: ${saved.problem}`);
@@ -539,7 +541,7 @@ async function drawItem(
     view.setEdges((model.topology.edges ?? []).filter((e) => edges.has(e.tag)));
     view.setEdgeSelection(edges);
   }
-  view.resetView(facingDirection(faces, model.normals), ITEM_MARGIN);
+  view.frameFigure(facingDirection(faces, model.normals), ITEM_FILL);
   view.setArrows(load === null ? [] : loadArrows(load, model.topology, model.normals, sizeOf(model.topology)));
   return { legend: null };
 }
@@ -666,7 +668,7 @@ async function drawView(
     });
   }
   view.setMarkers(markersOf(contour, [], shows.extremes));
-  if (automatic) view.resetView(ISOMETRIC, AUTOMATIC_MARGIN, AUTOMATIC_ASIDE);
+  if (automatic) view.frameFigure(ISOMETRIC, AUTOMATIC_FILL, AUTOMATIC_ASIDE);
   else view.setCamera(camera);
   return { legend: legendOf(contour) };
 }
