@@ -360,8 +360,10 @@ export function Notice({
   children?: ReactNode;
 }) {
   const Icon = NOTICE_ICONS[kind];
+  // Each of the three roles takes a name.
+  const said = { role: role ?? (kind === "error" ? "alert" : "status"), "aria-label": label };
   return (
-    <div className="ui-notice" data-kind={kind} role={role ?? (kind === "error" ? "alert" : "status")} aria-label={label}>
+    <div className="ui-notice" data-kind={kind} {...said}>
       <Icon className="ui-notice-icon" size={14} aria-hidden="true" />
       <div className="ui-notice-text">{children}</div>
       {action}
