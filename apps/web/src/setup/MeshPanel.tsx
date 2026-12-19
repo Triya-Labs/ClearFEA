@@ -5,6 +5,10 @@
 // the geometry with them (M19.12b), and what its latest mesh is with its quality summary. While a mesh's panel is open
 // the viewer draws that mesh; while a local size is open it shows the geometry to pick from. A
 // refused Generate shows the API's words and the time to try again where it gives one (M22.4).
+//
+// Since M25.4 (ADR-348 item 2) each panel is a card of rows under folding groups: a name and its
+// value, the field's text behind its ? mark, word for word; the mesh's gate outcome and its
+// Warnings one line each, in view; Generate at the card's foot.
 
 import {
   type AxisPoint,
@@ -20,7 +24,7 @@ import {
   type MeshView,
   type SimulationSpec,
 } from "@clearfea/spec";
-import { useId } from "react";
+import { Grid3x3, Plus } from "lucide-react";
 import { levelShown, ORDER_LEVEL, useMode } from "../commands/modes";
 import { QualityBadge } from "../layout/MeshQualityPanels";
 import { gateWords } from "../viewer/meshQuality";
@@ -28,9 +32,26 @@ import type { Refusal } from "../api/request";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { RefusalNote } from "../jobs/RefusalNote";
 import { GenerateEstimate } from "./EstimateCard";
-import { Notes } from "./ItemPanels";
-import { BodiesField, FacesField, NumberField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
-import { type HelpTopic, WithHelp } from "./help";
+import { Lines, PanelNotes, roomy } from "../geometry/parts";
+import {
+  BodiesField,
+  Button,
+  FacesField,
+  FloatingCard,
+  Group,
+  Notice,
+  NumberField,
+  PaneFoot,
+  PropertyRow,
+  QuantityField,
+  ReadRow,
+  SelectField,
+  scopingOf,
+  TagsField,
+  TextField,
+  ValueTable,
+} from "../ui";
+import type { HelpTopic } from "./help";
 import { AdvancedMethod, AdvancedSizing, MethodField, SizingFields } from "./MeshSettingsFields";
 import { hasGlobalSize, withSizing } from "./meshControls";
 import { type ItemStatus, meshIsCurrent, removeItem, scopeItem, updateLocalSize } from "./spec";
@@ -60,35 +81,49 @@ export function MeshesPanel({
   // An account held to reading (M22.2) adds no mesh: greyed, with the reason.
   const held = useHeld();
   return (
-    <section className="setup-panel" aria-label="Mesh">
-      <h2 className="pane-title">Mesh</h2>
-      <p className="field-hint">
-        A simulation can keep several meshes, for example a coarse one to check the setup and a fine one for the
-        results. A run uses the mesh marked for runs; pick another in its panel.
-      </p>
-      <ul className="plain-list">
-        {meshes.map((m) => (
-          <li key={m.id}>
-            <button type="button" className="link-button" onClick={() => onOpen(m.id)}>
-              {m.name}
-            </button>{" "}
-            <span className="field-hint">
-              {m.chosen ? "used by runs; " : ""}
-              {m.mesh === null
-                ? "not generated"
-                : m.mesh.status === "ready"
-                  ? `${count(m.mesh.elementCount)} elements`
-                  : m.mesh.status === "meshing"
-                    ? "being made"
-                    : "failed"}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <button type="button" onClick={onAdd} {...heldProps(held)}>
-        Add mesh
-      </button>
-    </section>
+    <FloatingCard
+      className="prepare-card"
+      title="Mesh"
+      icon={<Grid3x3 size={16} />}
+      help="mesh"
+      hint="A simulation can keep several meshes, for example a coarse one to check the setup and a fine one for the results. A run uses the mesh marked for runs; pick another in its panel."
+    >
+      <Group
+        title="Meshes"
+        count={meshes.length}
+        action={
+          <Button kind="quiet" icon={<Plus size={14} aria-hidden="true" />} onClick={onAdd} {...heldProps(held)}>
+            Add mesh
+          </Button>
+        }
+      >
+        <ValueTable
+          caption="Meshes of the simulation"
+          captionHidden
+          corner="Mesh"
+          columns={[{ name: "State", text: true }]}
+          rows={meshes.map((m) => ({
+            name: m.id,
+            head: (
+              <Button kind="quiet" onClick={() => onOpen(m.id)}>
+                {m.name}
+              </Button>
+            ),
+            values: [
+              `${m.chosen ? "used by runs; " : ""}${
+                m.mesh === null
+                  ? "not generated"
+                  : m.mesh.status === "ready"
+                    ? `${count(m.mesh.elementCount)} elements`
+                    : m.mesh.status === "meshing"
+                      ? "being made"
+                      : "failed"
+              }`,
+            ],
+          }))}
+        />
+      </Group>
+    </FloatingCard>
   );
 }
 
@@ -111,41 +146,50 @@ const orders: { order: ElementOrder; label: string }[] = [
   { order: 1, label: "First order (4-node tetrahedra)" },
 ];
 
-const localAdds: { scope: LocalMeshScope; label: string }[] = [
-  { scope: "faces", label: "Add a local size on faces" },
-  { scope: "edges", label: "Add a local size on edges" },
-  { scope: "bodies", label: "Add a local size on bodies" },
+const localAdds: { scope: LocalMeshScope; label: string; short: string }[] = [
+  { scope: "faces", label: "Add a local size on faces", short: "Faces" },
+  { scope: "edges", label: "Add a local size on edges", short: "Edges" },
+  { scope: "bodies", label: "Add a local size on bodies", short: "Bodies" },
 ];
+
+/** What a local size is on, in words: "2 faces", "1 vertex". */
+function localHolds(local: LocalMeshSize): string {
+  const n = local.scope === "vertices" ? (local.points ?? []).length : local.tags.length;
+  const noun = localScopes[local.scope];
+  return `${n} ${n === 1 ? noun.one : noun.many}`;
+}
 
 function Quality({ quality }: { quality: MeshQuality }) {
   const most = Math.max(...quality.shapeHistogram, 1);
   return (
-    <section className="mesh-quality" aria-label="Mesh quality">
-      <h3>Element shape</h3>
-      <p className="field-hint">
-        Inscribed to circumscribed sphere radius ratio: 1 for a regular tetrahedron, 0 for a flat one.
-      </p>
-      <dl className="geometry-facts">
-        <dt>Lowest</dt>
-        <dd>{quality.shapeMin.toFixed(3)}</dd>
-        <dt>Mean</dt>
-        <dd>{quality.shapeMean.toFixed(3)}</dd>
-        <dt>Smallest scaled Jacobian</dt>
-        <dd>{quality.jacobianMin.toFixed(3)}</dd>
-      </dl>
-      <ol className="mesh-histogram" aria-label="Elements by shape">
-        {quality.shapeHistogram.map((n, k) => {
-          const range = `${(k / 10).toFixed(1)} to ${((k + 1) / 10).toFixed(1)}`;
-          return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the ten bins are fixed and ordered.
-            <li key={k} title={`${range}: ${count(n)} elements`}>
-              <span className="mesh-histogram-range">{range}</span>
-              <span className="mesh-histogram-bar" style={{ width: `${(100 * n) / most}%` }} />
-              <span className="mesh-histogram-count">{count(n)}</span>
-            </li>
-          );
-        })}
-      </ol>
+    <section className="prepare-contents" aria-label="Mesh quality">
+      <ReadRow
+        name="Element shape, lowest"
+        figures
+        help="meshQuality"
+        hint="Inscribed to circumscribed sphere radius ratio: 1 for a regular tetrahedron, 0 for a flat one."
+      >
+          {quality.shapeMin.toFixed(3)}
+        </ReadRow>
+        <ReadRow name="Element shape, mean" figures>
+          {quality.shapeMean.toFixed(3)}
+        </ReadRow>
+        <ReadRow name="Smallest scaled Jacobian" figures>
+          {quality.jacobianMin.toFixed(3)}
+        </ReadRow>
+        <ol className="mesh-histogram" aria-label="Elements by shape">
+          {quality.shapeHistogram.map((n, k) => {
+            const range = `${(k / 10).toFixed(1)} to ${((k + 1) / 10).toFixed(1)}`;
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the ten bins are fixed and ordered.
+              <li key={k} title={`${range}: ${count(n)} elements`}>
+                <span className="mesh-histogram-range">{range}</span>
+                <span className="mesh-histogram-bar" style={{ width: `${(100 * n) / most}%` }} />
+                <span className="mesh-histogram-count">{count(n)}</span>
+              </li>
+            );
+          })}
+        </ol>
     </section>
   );
 }
@@ -158,32 +202,26 @@ export function RepairField({
   repair: MeshSettings["repair"];
   onChange: (repair: MeshSettings["repair"]) => void;
 }) {
-  const id = useId();
   const targets = levelShown(useMode(), 3);
   // Absent means Off (ADR-236 item 1): a setup saved before the setting keeps its meshes.
   const mode = repair?.mode ?? "off";
   return (
-    <div data-testid="mesh-repair">
-      <WithHelp topic="meshQuality" label="Repair">
-        <div className="field">
-          <label htmlFor={`${id}-repair`}>Repair</label>
-          <select
-            id={`${id}-repair`}
-            value={mode}
-            onChange={(event) =>
-              onChange(event.target.value === "automatic" ? { ...repair, mode: "automatic" } : { mode: "off" })
-            }
-          >
-            <option value="automatic">Automatic</option>
-            <option value="off">Off</option>
-          </select>
-          <span className="field-hint">
-            {mode === "automatic"
-              ? "Repairs sliver tetrahedra after meshing, in the patches around them only. When repair changes the mesh, the mesh is also made without it and the repaired one is kept only if it is no worse, so meshing takes two to three times as long."
-              : "The mesh is kept as the mesher makes it. Sliver tetrahedra stay, and the quality limits count them."}
-          </span>
-        </div>
-      </WithHelp>
+    <div className="prepare-contents" data-testid="mesh-repair">
+      <SelectField
+        help="meshQuality"
+        label="Repair"
+        value={mode}
+        options={[
+          { value: "automatic", label: "Automatic" },
+          { value: "off", label: "Off" },
+        ]}
+        hint={
+          mode === "automatic"
+            ? "Repairs sliver tetrahedra after meshing, in the patches around them only. When repair changes the mesh, the mesh is also made without it and the repaired one is kept only if it is no worse, so meshing takes two to three times as long."
+            : "The mesh is kept as the mesher makes it. Sliver tetrahedra stay, and the quality limits count them."
+        }
+        onChange={(value) => onChange(value === "automatic" ? { ...repair, mode: "automatic" } : { mode: "off" })}
+      />
       {targets && mode === "automatic" && (
         <>
           <NumberField
@@ -293,31 +331,89 @@ export function MeshPanel({
     onChange({ ...spec, mesh: next as unknown as MeshSettings });
   };
   const sizing = spec.mesh.sizing;
+  const locals = spec.mesh.local ?? [];
+  const ready = mesh?.status === "ready";
+  const gate = ready && mesh.quality !== null ? gateWords(mesh.quality.gate, { elementCount: mesh.elementCount, bodies: mesh.quality.bodies, labels: bodyLabels }) : null;
   return (
-    <section className="setup-panel" aria-label="Mesh">
-      <h2 className="pane-title">{named?.name ?? "Mesh"}</h2>
-      <Notes status={status} />
-      {named !== undefined && (
+    <FloatingCard
+      className="prepare-card"
+      title={named?.name ?? "Mesh"}
+      label="Mesh"
+      icon={<Grid3x3 size={16} />}
+      tag={named === undefined ? undefined : named.chosen ? "Used by runs" : "Not used by runs"}
+      help="mesh"
+      hint={named === undefined ? undefined : named.chosen ? "Runs use this mesh." : "Runs use another mesh of this simulation."}
+      names="wrap"
+      foot={
         <>
-          <TextField help="mesh" label="Name" rename value={named.name} onChange={named.onRename} />
-          <div className="field">
-            {named.chosen ? (
-              <span className="field-hint">Runs use this mesh.</span>
-            ) : (
-              <>
-                <span className="field-hint">Runs use another mesh of this simulation.</span>
-                <div className="field-actions">
-                  <button type="button" onClick={named.onChoose}>
-                    Use this mesh for runs
-                  </button>
+            <Lines>
+              {toleranceWarning !== null && (
+                <Notice kind="warn" role="note" label="Sizes under the model's tolerance">
+                  <strong>Warning:</strong> {toleranceWarning}
+                </Notice>
+              )}
+              {mesh !== null && mesh.status !== "failed" && (
+                <div className="prepare-contents" role="status" aria-label="Latest mesh">
+                  {reused && (
+                    <Notice kind="info" role="note">
+                      {mesh.status === "meshing"
+                        ? "A mesh with these settings is already being made, so this simulation will use it. It is not made or counted twice."
+                        : "Reused the mesh made earlier with these settings. Nothing was meshed or counted again."}
+                    </Notice>
+                  )}
+                  {mesh.status === "meshing" && (
+                    <Notice kind="info" role="note">
+                      Meshing with a size of {meshSizeText(mesh)}
+                      {mesh.local.length > 0 ? ` and ${mesh.local.length === 1 ? "a local size" : `${mesh.local.length} local sizes`}` : ""}…
+                    </Notice>
+                  )}
+                  {gate !== null && mesh.quality !== null && (
+                    <Notice
+                      kind={gate.level === "failed" ? "error" : gate.level === "warned" ? "warn" : "info"}
+                      role="note"
+                      label="Mesh quality"
+                      action={
+                        onQualityReport !== undefined && (
+                          <Button kind="quiet" onClick={onQualityReport}>
+                            Quality report
+                          </Button>
+                        )
+                      }
+                    >
+                      <QualityBadge quality={mesh.quality} /> {gateWords(mesh.quality.gate).text}
+                    </Notice>
+                  )}
                 </div>
-              </>
-            )}
-          </div>
+              )}
+              <RefusalNote refusal={requestProblem} />
+              <MachineStartNote wait={meshing ? wait : null} />
+            </Lines>
+          <PaneFoot note={ready && current ? "Up to date" : meshing ? "Meshing…" : undefined}>
+            <Button kind="main" icon={<Grid3x3 size={14} aria-hidden="true" />} onClick={onGenerate} disabled={!canGenerate}>
+              {mesh === null ? "Generate mesh" : "Generate mesh again"}
+            </Button>
+          </PaneFoot>
         </>
-      )}
-      {sizing === undefined ? (
-        <>
+      }
+    >
+      <PanelNotes status={status} />
+      <Group title="Definition">
+        {named !== undefined && <TextField help="mesh" label="Name" rename value={named.name} onChange={named.onRename} />}
+        {named !== undefined && (!named.chosen || named.deletable) && (
+          <PropertyRow name="This mesh">
+            {!named.chosen && (
+              <Button kind="quiet" onClick={named.onChoose}>
+                Use this mesh for runs
+              </Button>
+            )}
+            {named.deletable && (
+              <Button kind="quiet" danger onClick={named.onDelete}>
+                Delete mesh
+              </Button>
+            )}
+          </PropertyRow>
+        )}
+        {sizing === undefined ? (
           <QuantityField
             help="mesh"
             label="Global size"
@@ -327,83 +423,71 @@ export function MeshPanel({
             hint="The largest element edge length."
             onChange={(next) => setMesh({ size: next })}
           />
-          <div className="field">
-            <span className="field-hint">
-              This mesh is sized by its global size alone, as meshes were before fineness and the presets. Use them to
-              size it from the model, with curvature and proximity capture.
-            </span>
-            <div className="field-actions">
-              <button type="button" onClick={() => onChange({ ...spec, mesh: withSizing(spec.mesh) })}>
-                Use fineness and presets
-              </button>
-            </div>
-          </div>
-        </>
-      ) : (
-        <SizingFields sizing={sizing} size={size} modelSize={modelSize} onChange={(next) => setMesh({ sizing: next })} />
-      )}
-      <MethodField
-        method={spec.mesh.method ?? "tetrahedra"}
-        chosen={advanced}
-        order={order}
-        onChange={(method) => setMesh({ method })}
-        onShowSweepable={onShowSweepable}
-      />
-      <div className="field">
-        <span>Local sizes</span>
-        <span className="field-hint">
-          A smaller size on faces, edges or bodies; elements grow to the global size away from them. Select faces or edges
-          in the viewer first to give a new local size those. A size on faces or edges may also make the mesh finer in a
-          body that touches them.
-        </span>
-        <div className="field-actions field-actions-column">
-          {localAdds.map(({ scope, label }) => (
-            <button key={scope} type="button" onClick={() => onAddLocal(scope)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <details className="panel-advanced" open>
-        <summary>Advanced</summary>
-        <WithHelp topic="mesh" label="Element order">
-          <div className="field">
-            {orderChosen ? (
-              <>
-                <label htmlFor="mesh-order">Element order</label>
-                <select
-                  id="mesh-order"
-                  value={order}
-                  onChange={(event) => setMesh({ order: Number(event.target.value) as ElementOrder })}
-                >
-                  {orders.map((o) => (
-                    <option key={o.order} value={o.order}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </>
-            ) : (
-              <>
-                <span>Element order</span>
-                <span className="field-value">
-                  {orders.find((o) => o.order === order)?.label}
-                </span>
-              </>
-            )}
-            <span className="field-hint">
-              {order === 2
-                ? "Edges follow curved faces. Recommended for stresses."
-                : "Stiffer than second order: stresses and deflections in bending come out low unless the mesh is much finer."}
-            </span>
-          </div>
-        </WithHelp>
-        {advanced && sizing !== undefined && (
-          <AdvancedSizing mesh={spec.mesh} sizing={sizing} onChange={setMesh} />
+        ) : (
+          <SizingFields sizing={sizing} size={size} modelSize={modelSize} onChange={(next) => setMesh({ sizing: next })} />
         )}
+        <MethodField method={spec.mesh.method ?? "tetrahedra"} chosen={advanced} order={order} onChange={(method) => setMesh({ method })} />
+      </Group>
+      <Group
+        title="Local sizes"
+        count={locals.length}
+        defaultOpen={locals.length > 0 && roomy()}
+        help="meshSize"
+        hint="A smaller size on faces, edges or bodies; elements grow to the global size away from them. Select faces or edges in the viewer first to give a new local size those. A size on faces or edges may also make the mesh finer in a body that touches them."
+      >
+        {locals.map((local) => (
+          <ReadRow key={local.id} name={local.name} figures>
+            {local.size === null ? "No size yet" : `${local.size.value} ${local.size.unit}`} · {localHolds(local)}
+          </ReadRow>
+        ))}
+        <PropertyRow name="Add on">
+          {localAdds.map(({ scope, label, short }) => (
+            <Button key={scope} kind="quiet" aria-label={label} title={label} onClick={() => onAddLocal(scope)}>
+              {short}
+            </Button>
+          ))}
+        </PropertyRow>
+      </Group>
+      <Group title="Advanced" defaultOpen={false}>
+        {sizing === undefined && (
+          <ReadRow
+            name="Sizing"
+            help="meshSettings"
+            hint="This mesh is sized by its global size alone, as meshes were before fineness and the presets. Use them to size it from the model, with curvature and proximity capture."
+            actions={
+              <Button kind="quiet" onClick={() => onChange({ ...spec, mesh: withSizing(spec.mesh) })}>
+                Use fineness and presets
+              </Button>
+            }
+          >
+            Global size alone
+          </ReadRow>
+        )}
+        {onShowSweepable !== undefined && (
+          <PropertyRow name="Sweepable bodies" help="meshMethod">
+            <Button kind="quiet" onClick={onShowSweepable}>
+              Show sweepable bodies
+            </Button>
+          </PropertyRow>
+        )}
+        {orderChosen ? (
+          <SelectField
+            help="mesh"
+            label="Element order"
+            value={String(order)}
+            options={orders.map((o) => ({ value: String(o.order), label: o.label }))}
+            hint={orderHint(order)}
+            onChange={(value) => setMesh({ order: Number(value) as ElementOrder })}
+          />
+        ) : (
+          <ReadRow name="Element order" help="mesh" hint={orderHint(order)}>
+            {orders.find((o) => o.order === order)?.label}
+          </ReadRow>
+        )}
+        {advanced && sizing !== undefined && <AdvancedSizing mesh={spec.mesh} sizing={sizing} onChange={setMesh} />}
         {advanced && <AdvancedMethod mesh={spec.mesh} onChange={setMesh} />}
-      </details>
-      <RepairField repair={spec.mesh.repair} onChange={(repair) => setMesh({ repair })} />
+        <RepairField repair={spec.mesh.repair} onChange={(repair) => setMesh({ repair })} />
+      </Group>
       {estimate !== null && (
         <GenerateEstimate
           estimate={estimate}
@@ -414,71 +498,35 @@ export function MeshPanel({
           }
         />
       )}
-      {toleranceWarning !== null && (
-        <p className="tolerance-warning" role="note" aria-label="Sizes under the model's tolerance">
-          <strong>Warning:</strong> {toleranceWarning}
-        </p>
-      )}
-      <button type="button" onClick={onGenerate} disabled={!canGenerate}>
-        {mesh === null ? "Generate mesh" : "Generate mesh again"}
-      </button>
-      <RefusalNote refusal={requestProblem} />
       {/* A failed mesh's reason is the first note above. */}
-      {mesh !== null && mesh.status !== "failed" && (
-        <div className="mesh-summary" role="status" aria-label="Latest mesh">
-          {reused && (
-            <p className="field-hint mesh-reused">
-              {mesh.status === "meshing"
-                ? "A mesh with these settings is already being made, so this simulation will use it. It is not made or counted twice."
-                : "Reused the mesh made earlier with these settings. Nothing was meshed or counted again."}
-            </p>
-          )}
-          {mesh.status === "meshing" && (
-            <p>
-              Meshing with a size of {meshSizeText(mesh)}
-              {mesh.local.length > 0 ? ` and ${mesh.local.length === 1 ? "a local size" : `${mesh.local.length} local sizes`}` : ""}…
-            </p>
-          )}
-          {mesh.status === "ready" && (
-            <>
-              <dl className="geometry-facts">
-                <dt>Elements</dt>
-                <dd>{count(mesh.elementCount)}</dd>
-                <dt>Nodes</dt>
-                <dd>{count(mesh.nodeCount)}</dd>
-                <dt>Size</dt>
-                <dd>{meshSizeText(mesh)}</dd>
-                <dt>Order</dt>
-                <dd>{mesh.order === 2 ? "Second (10 nodes)" : "First (4 nodes)"}</dd>
-                <dt>Local sizes</dt>
-                <dd>{mesh.local.length === 0 ? "None" : mesh.local.map((l) => `${l.size.value} ${l.size.unit}`).join(", ")}</dd>
-              </dl>
-              {mesh.quality !== null && (
-                <p className={`mesh-grade mesh-grade-${gateWords(mesh.quality.gate).level}`}>
-                  <QualityBadge quality={mesh.quality} /> {gateWords(mesh.quality.gate, { elementCount: mesh.elementCount, bodies: mesh.quality.bodies, labels: bodyLabels }).text}
-                  {onQualityReport !== undefined && (
-                    <>
-                      {" "}
-                      <button type="button" className="link-button" onClick={onQualityReport}>
-                        Quality report
-                      </button>
-                    </>
-                  )}
-                </p>
-              )}
-              {mesh.quality !== null && <Quality quality={mesh.quality} />}
-            </>
-          )}
-        </div>
+      {mesh !== null && mesh.status === "ready" && (
+        <Group title="Statistics" defaultOpen={roomy()}>
+          <ReadRow name="Elements" figures>
+            {count(mesh.elementCount)}
+          </ReadRow>
+          <ReadRow name="Nodes" figures>
+            {count(mesh.nodeCount)}
+          </ReadRow>
+          <ReadRow name="Element size" figures>
+            {meshSizeText(mesh)}
+          </ReadRow>
+          <ReadRow name="Order">{mesh.order === 2 ? "Second (10 nodes)" : "First (4 nodes)"}</ReadRow>
+          <ReadRow name="Local sizes" figures>
+            {mesh.local.length === 0 ? "None" : mesh.local.map((l) => `${l.size.value} ${l.size.unit}`).join(", ")}
+          </ReadRow>
+          {gate !== null && <ReadRow name="Quality limits">{gate.text}</ReadRow>}
+          {ready && mesh.quality !== null && <Quality quality={mesh.quality} />}
+        </Group>
       )}
-      <MachineStartNote wait={meshing ? wait : null} />
-      {named?.deletable && (
-        <button type="button" className="setup-remove" onClick={named.onDelete}>
-          Delete mesh
-        </button>
-      )}
-    </section>
+    </FloatingCard>
   );
+}
+
+/** What the element order does to the results, behind the row's ? mark. */
+function orderHint(order: ElementOrder): string {
+  return order === 2
+    ? "Edges follow curved faces. Recommended for stresses."
+    : "Stiffer than second order: stresses and deflections in bending come out low unless the mesh is much finer.";
 }
 
 /** The bodies a local size applies to, as checkboxes. */
@@ -515,59 +563,69 @@ export function LocalSizePanel({
       ? undefined
       : scopingOf(spec, item.scope, item, (id) => onChange(updateLocalSize(spec, scopeItem(spec, item, id))));
   return (
-    <section className="setup-panel" aria-label="Local mesh size">
-      <h2 className="pane-title">Local size on {scope.many}</h2>
-      <Notes status={status} />
-      <TextField help="mesh" label="Name" rename value={item.name} onChange={(name) => set({ name })} />
-      {item.scope === "faces" && <FacesField faces={item.tags} selection={selection} onChange={(tags) => set({ tags })} scoping={scoping} />}
-      {item.scope === "edges" &&
-        (edgesAvailable ? (
-          <TagsField tags={item.tags} selection={edgeSelection} onChange={(tags) => set({ tags })} noun={scope} scoping={scoping} />
-        ) : (
-          <p className="form-problem">
-            This geometry was imported before edges could be picked. Upload the STEP file again to size its edges.
-          </p>
-        ))}
-      {item.scope === "bodies" && <BodiesField bodies={spec.bodies} tags={item.tags} onChange={(tags) => set({ tags })} scoping={scoping} />}
-      {item.scope === "vertices" && <VerticesField points={item.points ?? []} picked={pickedPoints} onChange={(points) => set({ points })} />}
-      <QuantityField
-        help="meshSize"
-        label="Size"
-        kind="length"
-        positive
-        value={item.size}
-        hint={`The element size on the ${scope.many}, no larger than the global size.${
-          item.scope === "faces" || item.scope === "edges" ? ` It may also make the mesh finer in a body that touches the ${scope.many}.` : ""
-        }`}
-        onChange={(size) => set({ size })}
-      />
-      {(advanced || behaviour === "hard") && item.scope !== "vertices" && (
-        <WithHelp topic="meshSize" label="Behaviour">
-          <fieldset className="field">
-            <legend>Behaviour</legend>
-            {(["soft", "hard"] as const).map((b) => (
-              <label key={b} className="checkbox">
-                <input type="radio" name={`behaviour-${item.id}`} checked={behaviour === b} disabled={!advanced} onChange={() => set({ behaviour: b })} />
-                {b === "soft" ? "Soft" : "Hard"}
-              </label>
-            ))}
-            <span className="field-hint">
-              {behaviour === "soft"
+    <FloatingCard
+      className="prepare-card"
+      title={`Local size on ${scope.many}`}
+      label="Local mesh size"
+      tag="Mesh size"
+      names="wrap"
+      foot={
+        <PaneFoot>
+          <Button danger onClick={() => onChange(removeItem(spec, item.id))}>
+            Delete local size
+          </Button>
+        </PaneFoot>
+      }
+    >
+      <PanelNotes status={status} />
+      <Group title="Definition">
+        <TextField help="mesh" label="Name" rename value={item.name} onChange={(name) => set({ name })} />
+        <QuantityField
+          help="meshSize"
+          label="Size"
+          kind="length"
+          positive
+          value={item.size}
+          hint={`The element size on the ${scope.many}, no larger than the global size.${
+            item.scope === "faces" || item.scope === "edges" ? ` It may also make the mesh finer in a body that touches the ${scope.many}.` : ""
+          }${item.scope === "vertices" ? " A vertex size is soft: elements around the vertex are no larger than it." : ""}`}
+          onChange={(size) => set({ size })}
+        />
+        {(advanced || behaviour === "hard") && item.scope !== "vertices" && (
+          <SelectField
+            help="meshSize"
+            label="Behaviour"
+            value={behaviour}
+            disabled={!advanced}
+            options={[
+              { value: "soft", label: "Soft" },
+              { value: "hard", label: "Hard" },
+            ]}
+            hint={
+              behaviour === "soft"
                 ? "The largest size there: curvature and proximity capture may make it finer."
                 : item.scope === "faces"
                   ? "Exactly this size there, whatever curvature asks. On a face with small holes each hole's rim can come down to three elements: give the holes their own edge size."
-                  : "Exactly this size there, whatever curvature asks."}
-            </span>
-          </fieldset>
-        </WithHelp>
-      )}
-      {item.scope === "vertices" && (
-        <p className="field-hint">A vertex size is soft: elements around the vertex are no larger than it.</p>
-      )}
-      <button type="button" className="setup-remove" onClick={() => onChange(removeItem(spec, item.id))}>
-        Delete local size
-      </button>
-    </section>
+                  : "Exactly this size there, whatever curvature asks."
+            }
+            onChange={(value) => set({ behaviour: value as LocalSizeBehaviour })}
+          />
+        )}
+      </Group>
+      <Group title="Scope">
+        {item.scope === "faces" && <FacesField faces={item.tags} selection={selection} onChange={(tags) => set({ tags })} scoping={scoping} />}
+        {item.scope === "edges" &&
+          (edgesAvailable ? (
+            <TagsField tags={item.tags} selection={edgeSelection} onChange={(tags) => set({ tags })} noun={scope} scoping={scoping} />
+          ) : (
+            <Notice kind="error" role="note">
+              This geometry was imported before edges could be picked. Upload the STEP file again to size its edges.
+            </Notice>
+          ))}
+        {item.scope === "bodies" && <BodiesField bodies={spec.bodies} tags={item.tags} onChange={(tags) => set({ tags })} scoping={scoping} />}
+        {item.scope === "vertices" && <VerticesField points={item.points ?? []} picked={pickedPoints} onChange={(points) => set({ points })} />}
+      </Group>
+    </FloatingCard>
   );
 }
 
@@ -591,28 +649,31 @@ export function VerticesField({
   help?: HelpTopic;
 }) {
   return (
-    <WithHelp topic={help} label="Vertices">
-      <div className="field">
-        <span>Vertices</span>
-        {points.length === 0 ? (
-          <span className="field-hint">None yet. Click vertices in the viewer (the Vertex filter, 4), then use them here.</span>
-        ) : (
-          <ul className="plain-list">
-            {points.map((p, k) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: points have no id; their order is the list's.
-              <li key={k}>{pointText(p)}</li>
-            ))}
-          </ul>
-        )}
-        <div className="field-actions">
-          <button type="button" disabled={picked.length === 0} onClick={() => onChange(picked.map((p) => ({ ...p })))}>
+    <PropertyRow
+      name="Vertices"
+      help={help}
+      hint="None yet. Click vertices in the viewer (the Vertex filter, 4), then use them here."
+      under={
+        <div className="ui-row-under">
+          <Button kind="quiet" disabled={picked.length === 0} onClick={() => onChange(picked.map((p) => ({ ...p })))}>
             {picked.length < 2 ? "Use the selected vertex" : `Use the ${picked.length} selected vertices`}
-          </button>
-          <button type="button" disabled={points.length === 0} onClick={() => onChange([])}>
+          </Button>
+          <Button kind="quiet" disabled={points.length === 0} onClick={() => onChange([])}>
             Remove all vertices
-          </button>
+          </Button>
         </div>
-      </div>
-    </WithHelp>
+      }
+    >
+      {points.length === 0 ? (
+        <span className="ui-row-text ui-row-muted">None yet</span>
+      ) : (
+        <ul className="prepare-list ui-figures">
+          {points.map((p, k) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: points have no id; their order is the list's.
+            <li key={k}>{pointText(p)}</li>
+          ))}
+        </ul>
+      )}
+    </PropertyRow>
   );
 }

@@ -4,25 +4,15 @@
 // are worked out in viewer/measure.ts and viewer/massProperties.ts; here they are put in the
 // project's units.
 
-import { X } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Lines } from "../geometry/parts";
+import { FloatingCard, Group, Notice, ReadRow, SelectField } from "../ui";
 import { filterEntry, type SelectionFilter } from "../commands/selection";
 import { type SizeUnits, short, useSizeUnits as useUnits } from "../units/sizes";
 import { type BodyMass, type Inertia, momentShortfall, type SurfaceProblem, type TotalMass } from "../viewer/massProperties";
 import type { EntitySizes, Measurement } from "../viewer/measure";
 
 type Units = SizeUnits;
-
-function PanelTitle({ title, onClose, close }: { title: string; onClose: () => void; close: string }) {
-  return (
-    <div className="viewer-panel-title">
-      {title}
-      <button type="button" className="viewer-panel-close" title="Close" aria-label={close} onClick={onClose}>
-        <X size={14} aria-hidden="true" />
-      </button>
-    </div>
-  );
-}
 
 /** What an entity is called in the panel: "Face 6", "Edge 2", a body's name. */
 function nameOf(sizes: EntitySizes, bodyLabels: ReadonlyMap<number, string>): string {
@@ -80,51 +70,73 @@ export function MeasurePanel({
   const entry = filterEntry(filter ?? "faces");
   let body: ReactNode;
   if (filter === null) {
-    body = <span className="viewer-hint">Nothing is picked on results. Open the geometry or the mesh to measure.</span>;
+    body = (
+      <Lines>
+        <Notice kind="info">Nothing is picked on results. Open the geometry or the mesh to measure.</Notice>
+      </Lines>
+    );
   } else if (measurement.kind === "nothing") {
     body = (
-      <span className="viewer-hint">
-        Pick {entry.one === "edge" ? "an edge" : `a ${entry.one}`} for its size, or two {entry.many} for the distance and
-        angle between them. Change the filter at the top left to measure other entities.
-      </span>
+      <Lines>
+        <Notice kind="info">Pick one or two {entry.many}.</Notice>
+      </Lines>
     );
   } else if (measurement.kind === "tooMany") {
     body = (
-      <span className="viewer-hint">
-        {measurement.count} {entry.many} are picked. Measure takes one or two: clear the selection (Esc) and pick again.
-      </span>
+      <Lines>
+        <Notice kind="warn">
+          {measurement.count} {entry.many} are picked. Measure takes one or two: clear the selection (Esc) and pick again.
+        </Notice>
+      </Lines>
     );
   } else if (measurement.kind === "one") {
     body = (
-      <dl className="viewer-facts" aria-label="Measured">
-        <dt>{entry.name}</dt>
-        <dd>{nameOf(measurement.sizes, bodyLabels)}</dd>
-        {sizeRows(measurement.sizes, units).map(([label, value]) => (
-          <Row key={label} label={label} value={value} />
-        ))}
-      </dl>
+      <section className="prepare-contents" aria-label="Measured">
+        <Group title="Measured">
+          <ReadRow name={entry.name}>{nameOf(measurement.sizes, bodyLabels)}</ReadRow>
+          {sizeRows(measurement.sizes, units).map(([label, value]) => (
+            <Row key={label} label={label} value={value} />
+          ))}
+        </Group>
+      </section>
     );
   } else {
     const { sizes, closest, delta, angle } = measurement;
     body = (
-      <dl className="viewer-facts" aria-label="Measured">
-        <dt>Between</dt>
-        <dd>
-          {nameOf(sizes[0], bodyLabels)} and {nameOf(sizes[1], bodyLabels)}
-        </dd>
-        <Row label="Least distance" value={units.length(closest.distance)} />
-        <Row label="dx, dy, dz" value={units.point(delta)} />
-        <dt>Angle</dt>
-        <dd>{angle === null ? <span className="viewer-hint">{noAngle(sizes)}</span> : `${short(angle)}°`}</dd>
-      </dl>
+      <section className="prepare-contents" aria-label="Measured">
+        <Group title="Measured">
+          <ReadRow name="Between">
+            {nameOf(sizes[0], bodyLabels)} and {nameOf(sizes[1], bodyLabels)}
+          </ReadRow>
+          <ReadRow name="Least distance" figures hint={facetNote(measurement.sag, closest.distance, units)}>
+            {units.length(closest.distance)}
+          </ReadRow>
+          <Row label="dx, dy, dz" value={units.point(delta)} />
+          <ReadRow name="Angle" figures muted={angle === null}>
+            {angle === null ? noAngle(sizes) : `${short(angle)}°`}
+          </ReadRow>
+        </Group>
+      </section>
     );
   }
   return (
-    <section className="viewer-panel viewer-measure" aria-label="Measure">
-      <PanelTitle title="Measure" onClose={onClose} close="Close Measure" />
+    <FloatingCard
+      className="viewer-panel viewer-measure prepare-float"
+      title="Measure"
+      names="wrap"
+      onClose={onClose}
+      closeLabel="Close Measure"
+      hint={
+        filter === null ? undefined : (
+          <>
+            Pick {entry.one === "edge" ? "an edge" : `a ${entry.one}`} for its size, or two {entry.many} for the distance and angle
+            between them. Change the filter at the top left to measure other entities.
+          </>
+        )
+      }
+    >
       {body}
-      {measurement.kind === "two" && <span className="viewer-hint">{facetNote(measurement.sag, measurement.closest.distance, units)}</span>}
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -141,10 +153,9 @@ export function facetNote(sag: number, distance: number, units: Units): string {
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </>
+    <ReadRow name={label} figures>
+      {value}
+    </ReadRow>
   );
 }
 
@@ -204,64 +215,69 @@ export function MassPanel({
   const label = (tag: number) => bodyLabels.get(tag) ?? `Body ${tag}`;
   const withoutDensity = bodies.filter((b) => b.density === null).map((b) => label(b.tag));
   return (
-    <section className="viewer-panel viewer-mass" aria-label="Mass properties">
-      <PanelTitle title="Mass properties" onClose={onClose} close="Close Mass properties" />
-      {bodies.length > 1 && (
-        <label className="viewer-option">
-          Of
-          <select
-            aria-label="Mass properties of"
-            value={String(shown)}
-            onChange={(event) => setShown(event.target.value === "all" ? "all" : Number(event.target.value))}
-          >
-            <option value="all">All {bodies.length} bodies</option>
-            {bodies.map((b) => (
-              <option key={b.tag} value={b.tag}>
-                {label(b.tag)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {one === null ? (
-        <dl className="viewer-facts" aria-label="Mass properties of all bodies">
-          <Row label="Volume" value={units.volume(total.volume)} />
-          <dt>Mass</dt>
-          <dd>{total.mass === null ? <span className="viewer-hint">Needs a density for every body</span> : units.mass(total.mass)}</dd>
-          <Row label={total.centreOf === "mass" ? "Centre of mass" : "Centre of volume"} value={units.point(total.centre)} />
-          {total.box !== null && <Row label="Box" value={units.box(total.box)} />}
-          {total.inertia !== null && <InertiaRows inertia={total.inertia} units={units} />}
-        </dl>
-      ) : (
-        <dl className="viewer-facts" aria-label={`Mass properties of ${label(one.tag)}`}>
-          <Row label="Volume" value={units.volume(one.volume)} />
-          <dt>Mass</dt>
-          <dd>{one.mass === null ? <span className="viewer-hint">Needs a density</span> : units.mass(one.mass)}</dd>
-          <Row label="Centre of mass" value={units.point(one.centre)} />
-          {one.box !== null && <Row label="Box" value={units.box(one.box)} />}
-          {one.inertia !== null && <InertiaRows inertia={one.inertia} units={units} />}
-        </dl>
-      )}
-      {withoutDensity.length > 0 && (
-        <span className="viewer-hint">
-          {withoutDensity.length === bodies.length
-            ? "No body has a density yet"
-            : `${withoutDensity.join(", ")} ${withoutDensity.length === 1 ? "has" : "have"} no density yet`}
-          : give each body a material with a density under Bodies for its mass and moments of inertia.
-        </span>
-      )}
-      {bodies
-        .filter((b) => b.problem !== null && b.density !== null && (one === null || one.tag === b.tag))
-        .map((b) => (
-          <span key={b.tag} className="viewer-hint">
-            No moments of inertia for {label(b.tag)}: {PROBLEMS[b.problem as SurfaceProblem]}. Its volume, mass and centre
-            stand.
-          </span>
-        ))}
-      <span className="viewer-hint">
-        Moments of inertia are about the centre of mass, along the global axes; the products are ∫xy dm and so on.{" "}
-        {momentNote(one === null ? total.facetTurn : one.facetTurn)}
-      </span>
-    </section>
+    <FloatingCard
+      className="viewer-panel viewer-mass prepare-float"
+      title="Mass properties"
+      names="wrap"
+      onClose={onClose}
+      closeLabel="Close Mass properties"
+      hint={
+        <>
+          Moments of inertia are about the centre of mass, along the global axes; the products are ∫xy dm and so on.{" "}
+          {momentNote(one === null ? total.facetTurn : one.facetTurn)}
+        </>
+      }
+    >
+      <section className="prepare-contents" aria-label={one === null ? "Mass properties of all bodies" : `Mass properties of ${label(one.tag)}`}>
+        <Group title={one === null ? "All bodies" : label(one.tag)}>
+          {bodies.length > 1 && (
+            <SelectField
+              label="Mass properties of"
+              value={String(shown)}
+              options={[{ value: "all", label: `All ${bodies.length} bodies` }, ...bodies.map((b) => ({ value: String(b.tag), label: label(b.tag) }))]}
+              onChange={(value) => setShown(value === "all" ? "all" : Number(value))}
+            />
+          )}
+          {one === null ? (
+            <>
+              <Row label="Volume" value={units.volume(total.volume)} />
+              <ReadRow name="Mass" figures muted={total.mass === null}>
+                {total.mass === null ? "Needs a density for every body" : units.mass(total.mass)}
+              </ReadRow>
+              <Row label={total.centreOf === "mass" ? "Centre of mass" : "Centre of volume"} value={units.point(total.centre)} />
+              {total.box !== null && <Row label="Box" value={units.box(total.box)} />}
+              {total.inertia !== null && <InertiaRows inertia={total.inertia} units={units} />}
+            </>
+          ) : (
+            <>
+              <Row label="Volume" value={units.volume(one.volume)} />
+              <ReadRow name="Mass" figures muted={one.mass === null}>
+                {one.mass === null ? "Needs a density" : units.mass(one.mass)}
+              </ReadRow>
+              <Row label="Centre of mass" value={units.point(one.centre)} />
+              {one.box !== null && <Row label="Box" value={units.box(one.box)} />}
+              {one.inertia !== null && <InertiaRows inertia={one.inertia} units={units} />}
+            </>
+          )}
+        </Group>
+      </section>
+      <Lines>
+        {withoutDensity.length > 0 && (
+          <Notice kind="warn">
+            {withoutDensity.length === bodies.length
+              ? "No body has a density yet"
+              : `${withoutDensity.join(", ")} ${withoutDensity.length === 1 ? "has" : "have"} no density yet`}
+            : give each body a material with a density under Bodies for its mass and moments of inertia.
+          </Notice>
+        )}
+        {bodies
+          .filter((b) => b.problem !== null && b.density !== null && (one === null || one.tag === b.tag))
+          .map((b) => (
+            <Notice key={b.tag} kind="warn">
+              No moments of inertia for {label(b.tag)}: {PROBLEMS[b.problem as SurfaceProblem]}. Its volume, mass and centre stand.
+            </Notice>
+          ))}
+      </Lines>
+    </FloatingCard>
   );
 }

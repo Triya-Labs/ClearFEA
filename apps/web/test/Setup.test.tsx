@@ -23,6 +23,7 @@ import {
   type SolveResult,
   withFingerprints,
 } from "@clearfea/spec";
+import { rowValue } from "./rows";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
@@ -1542,7 +1543,7 @@ describe("mesh", () => {
     await waitFor(() => expect(sent.at(-1)?.mesh.order).toBe(1));
 
     // On faces: the selected face, then a size.
-    fireEvent.click(settings().getByRole("button", { name: "Add a local size on faces" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a local size on faces", hidden: true }));
     expect(tree().getByRole("button", { name: "Local size 1, incomplete" }).getAttribute("title")).toBe("Enter the local size.");
     expect(settings().getByText("7")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Size"), { target: { value: "1" } });
@@ -1555,7 +1556,7 @@ describe("mesh", () => {
 
     // On edges: the viewer draws the geometry's edges and a click picks one.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
-    fireEvent.click(settings().getByRole("button", { name: "Add a local size on edges" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a local size on edges", hidden: true }));
     expect(scene.geometryEdges.at(-1)).toEqual([5, 6]);
     expect(await screen.findByText(/Click an edge to select it/)).toBeTruthy();
     act(() => scene.events[0]?.onPick(6));
@@ -1566,7 +1567,7 @@ describe("mesh", () => {
 
     // On bodies: a single-body geometry's body, shown by its faces.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
-    fireEvent.click(settings().getByRole("button", { name: "Add a local size on bodies" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a local size on bodies", hidden: true }));
     expect(scene.geometryEdges.at(-1)).toBeNull();
     expect(scene.selections.at(-1)).toEqual([3, 7]);
     expect(settings().getByRole("checkbox", { name: "Body 1" })).toHaveProperty("checked", true);
@@ -1603,7 +1604,7 @@ describe("mesh", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, complete" }));
-    const summary = await settings().findByRole("region", { name: "Mesh quality" });
+    const summary = await settings().findByRole("region", { name: "Mesh quality", hidden: true });
     expect(within(summary).getByText("0.183")).toBeTruthy();
     expect(within(summary).getByText("0.742")).toBeTruthy();
     expect(within(summary).getByText("0.912")).toBeTruthy();
@@ -6236,7 +6237,8 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     fireEvent.click(panel.getByRole("button", { name: "Leave the loose faces out" }));
     const leave = within(await screen.findByRole("region", { name: "Leave loose faces out" }));
     // Built on the current preparation, so its suppressed body stays suppressed.
-    expect(leave.getByText(/^Added to/).textContent).toBe("Added to Preparation 2 · Suppress body.");
+    expect(rowValue("Added to", await screen.findByRole("region", { name: "Leave loose faces out" }))).toBe("Preparation 2 · Suppress body");
+    expect(leave.getByText(/^Added to Prep/).textContent).toBe("Added to Preparation 2 · Suppress body.");
   });
 
   it("builds Split by plane, Imprint and Suppress body on the current preparation while no simulation is open, keeping its steps (M20.24)", async () => {

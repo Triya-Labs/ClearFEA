@@ -4,6 +4,7 @@
 // simulation, pole edges set aside, the dock's Issues, and Re-import with options as a new
 // preparation that can be undone.
 
+import { rowLines, rowValue } from "./rows";
 import type { CheckKind, CheckRow, GeometryView, Topology, TopologyEdge } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -573,8 +574,8 @@ describe("healing options (SPEC 3.1)", () => {
       healing: { options: { ...NO_HEALING, fixSmallEdges: true }, before: { bodies: 2, faces: 7, edges: 4 }, after: { bodies: 2, faces: 6, edges: 3 } },
     });
     render(<HealingOptionsPanel topology={t} next={NO_HEALING} onNextChange={onNext} onUpload={() => {}} onReimport={() => {}} />);
-    const facts = document.querySelector('dl[aria-label="This geometry\'s import"]') as HTMLElement;
-    expect(facts.textContent).toMatch(/OptionsFix small edgesRead from the file2 bodies, 7 faces, 4 edgesAs imported2 bodies, 6 faces, 3 edges/);
+    const facts = screen.getByRole("region", { name: "This geometry's import", hidden: true });
+    expect(rowLines(facts)).toEqual(["Options: Fix small edges", "Read from the file: 2 bodies, 7 faces, 4 edges", "As imported: 2 bodies, 6 faces, 3 edges"]);
     fireEvent.click(screen.getAllByRole("checkbox", { name: /Sew faces/ })[0] as HTMLElement);
     expect(onNext).toHaveBeenCalledWith({ ...NO_HEALING, sewFaces: true });
   });
@@ -681,7 +682,7 @@ describe("Re-import with options (SPEC 3.8: a new preparation)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const preview = await screen.findByRole("region", { name: "Preview" });
     expect(preview.textContent).toMatch(/Before2 bodies, 6 faces, 3 edgesAfter2 bodies, 5 faces, 2 edges/);
-    expect(preview.textContent).toMatch(/Would take away or replace: 0 bodies, 1 face, 1 edge/);
+    expect(rowValue("Would take away or replace", preview)).toBe("0 bodies, 1 face, 1 edgeShow");
     fireEvent.click(within(preview).getByRole("button", { name: "Show" }));
     expect(onShow).toHaveBeenCalledWith({ bodies: [], faces: [6], edges: [9] });
     expect(requests.find((r) => r.key.endsWith("/preview"))?.body).toEqual({ recipe: healRecipe({ ...NO_HEALING, fixSmallEdges: true }) });
@@ -689,7 +690,7 @@ describe("Re-import with options (SPEC 3.8: a new preparation)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     const made = await screen.findByRole("region", { name: "New preparation" });
     await within(made).findByText("Preparation 2 · Heal");
-    expect(made.textContent).toMatch(/Its check: nothing found\./);
+    expect(rowValue("Its check", made)).toBe("nothing found.");
     fireEvent.click(within(made).getByRole("button", { name: "Go back to Preparation 1 · As imported" }));
     expect(await within(made).findByText("Preparation 1 · As imported is current again.")).toBeTruthy();
     expect(requests.find((r) => r.key.startsWith("PUT"))?.body).toEqual({ preparationId: "p1" });

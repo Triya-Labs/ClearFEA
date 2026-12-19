@@ -17,7 +17,7 @@ import {
   roughCount,
   type Topology,
 } from "@clearfea/spec";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { duration, memory } from "../src/billing/estimate";
 import { command } from "../src/commands/registry";
@@ -210,7 +210,9 @@ describe("the card before Generate", () => {
     expect(card.textContent).toContain(`${band({ low: low.memoryBytes, high: high.memoryBytes }, memory)} at its peak`);
     expect(card.textContent).toContain("meshing not measured yet");
     expect(within(card).getByTestId("estimate-solver-time").textContent).toBe(band({ low: low.seconds, high: high.seconds }, duration));
-    expect(card.querySelector<HTMLAnchorElement>(".help-link")?.href).toContain(`#${HELP_TOPICS.estimate}`);
+    // The link to the manual is behind the group's ? mark.
+    fireEvent.click(within(card).getByRole("button", { name: "Help on Estimate", hidden: true }));
+    expect(document.querySelector<HTMLAnchorElement>('a[data-help="estimate"]')?.href).toContain(`#${HELP_TOPICS.estimate}`);
   });
 
   it("counts a swept body by the hexahedra's coefficients and says so", () => {

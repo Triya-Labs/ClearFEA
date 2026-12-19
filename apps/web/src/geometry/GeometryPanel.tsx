@@ -18,6 +18,8 @@ import { Box } from "lucide-react";
 import { useMode } from "../commands/modes";
 import { healingText, NO_HEALING } from "./check";
 import { heldProps, useHeld } from "../session/held";
+import { Button, FileButton, FloatingCard, Group, Notice, PaneFoot, ReadRow, SelectField } from "../ui";
+import { Lines } from "./parts";
 
 const LENGTH_UNITS = Object.keys(unitsTable.kinds.length?.units ?? {});
 
@@ -242,129 +244,153 @@ export function GeometryPanel({
     !geometry.unitLocked &&
     ["needs_unit", "unconfirmed", "ready"].includes(geometry.status);
 
+  const locked = geometry?.unitLocked ? (
+    <>
+      The unit is {geometry.confirmedUnit} and is locked, because a simulation uses this geometry. To use the file in another
+      unit, upload it again{onScale !== undefined ? ", or scale the model" : ""}.
+    </>
+  ) : undefined;
+  const unitsShown = geometry?.status === "ready" && Boolean(geometry.confirmedUnit);
   return (
-    <section className="geometry" aria-label="Geometry">
-      <h2 className="pane-title">Geometry</h2>
+    <FloatingCard
+      className="prepare-card"
+      title="Geometry"
+      label="Geometry"
+      names="wrap"
+      foot={
+        <PaneFoot>
+          <FileButton
+            kind={geometry === null ? "main" : "plain"}
+            accept=".step,.stp"
+            onFiles={upload}
+            {...heldProps(held, busy)}
+            onClick={
+              onReadOnly === undefined
+                ? undefined
+                : (event) => {
+                    event.preventDefault();
+                    onReadOnly();
+                  }
+            }
+          >
+            {geometry === null ? "Upload a STEP file" : "Upload another STEP file"}
+          </FileButton>
+        </PaneFoot>
+      }
+    >
       {geometry === null && (
         <EmptyState icon={Box} title="Upload a STEP file to start." compact>
           Solid bodies only; the file is checked in your browser before it is sent.
         </EmptyState>
       )}
       {geometry !== null && (
-        <dl className="geometry-facts">
-          <dt>File</dt>
-          <dd>{geometry.name}</dd>
-          <dt>Status</dt>
-          <dd className={`geometry-status geometry-${geometry.status}`}>{labels[geometry.status]}</dd>
+        <Group title="File">
+          <ReadRow name="File">{geometry.name}</ReadRow>
+          <ReadRow name="Status" state={geometry.status === "failed" ? "error" : undefined}>
+            {labels[geometry.status]}
+          </ReadRow>
           {geometry.bodyCount !== null && (
-            <>
-              <dt>Bodies, faces</dt>
-              <dd>
-                {geometry.bodyCount}, {geometry.faceCount}
-              </dd>
-            </>
+            <ReadRow name="Bodies, faces" figures>
+              {geometry.bodyCount}, {geometry.faceCount}
+            </ReadRow>
           )}
           {geometry.status === "ready" && geometry.confirmedUnit && (
             <>
-              <dt>Model units</dt>
-              <dd>
+              <ReadRow
+                name="Model units"
+                hint={locked}
+                actions={
+                  onScale !== undefined ? (
+                    <Button kind="quiet" onClick={onScale}>
+                      Scale
+                    </Button>
+                  ) : undefined
+                }
+              >
                 {geometry.confirmedUnit} ({geometry.confirmedUnit === geometry.detectedUnit ? "from file" : "chosen"})
                 {shownScale !== undefined && `, scaled by ${format(shownScale.factor)} in ${shownScale.preparation}`}
-                {onScale !== undefined && (
-                  <>
-                    {" "}
-                    <button type="button" className="link-button" onClick={onScale}>
-                      Scale
-                    </button>
-                  </>
-                )}
-              </dd>
-              <dt>Size</dt>
-              <dd>
+              </ReadRow>
+              <ReadRow name="Model size" figures>
                 {sizeIn(geometry, geometry.confirmedUnit)}
                 {shownScale !== undefined && `; ${sizeIn(geometry, geometry.confirmedUnit, shownScale.factor)} scaled`}
-              </dd>
+              </ReadRow>
             </>
           )}
-        </dl>
+          {advanced && onHealingOptions !== undefined && onReadOnly === undefined && (
+            <ReadRow
+              name="Healing options of the upload"
+              actions={
+                <Button kind="quiet" onClick={onHealingOptions}>
+                  Change
+                </Button>
+              }
+            >
+              {healingText(healing)}
+            </ReadRow>
+          )}
+        </Group>
       )}
-      {checking && <p className="pane-empty">Reading the file in your browser…</p>}
+      {geometry === null && advanced && onHealingOptions !== undefined && onReadOnly === undefined && (
+        <Group title="Upload">
+          <ReadRow
+            name="Healing options of the upload"
+            actions={
+              <Button kind="quiet" onClick={onHealingOptions}>
+                Change
+              </Button>
+            }
+          >
+            {healingText(healing)}
+          </ReadRow>
+        </Group>
+      )}
       {previewWanted && <PreviewFacts preview={preview} />}
-      <MachineStartNote wait={importing ? wait : null} />
-      {geometry?.status === "failed" && geometry.problem && (
-        <p className="form-problem" role="alert">
-          {geometry.problem}
-        </p>
-      )}
-      {geometry?.status === "unconfirmed" && geometry.detectedUnit && (
-        <p className="geometry-unit-note">
-          The file says its length unit is <strong>{geometry.detectedUnit}</strong>
-          {geometry.declaredUnit ? ` (${geometry.declaredUnit})` : ""}, which makes the part{" "}
-          {sizeIn(geometry, geometry.detectedUnit)}. Confirm the unit, or choose the one it was
-          really drawn in.
-        </p>
-      )}
-      {geometry?.status === "needs_unit" && (
-        <p className="geometry-unit-note">
-          {geometry.unitProblem} Its coordinates span {sizeInFile(geometry)}. Choose the unit they
-          are in.
-        </p>
-      )}
-      {geometry?.unitLocked && (
-        <p className="geometry-unit-note">
-          The unit is {geometry.confirmedUnit} and is locked, because a simulation uses this
-          geometry. To use the file in another unit, upload it again{onScale !== undefined ? ", or scale the model" : ""}.
-        </p>
-      )}
       {settable && (
-        <form className="geometry-unit" onSubmit={confirm}>
-          <label className="field">
-            <span>Length unit of the file</span>
-            <select value={unit} onChange={(e) => setUnit(e.target.value)} {...heldProps(held)}>
-              {unit === "" && <option value="">Choose a unit</option>}
-              {LENGTH_UNITS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" {...heldProps(held, busy || unit === "" || unit === geometry?.confirmedUnit)}>
-            {geometry?.status === "ready" ? "Change unit" : "Confirm unit"}
-          </button>
-        </form>
+        <Group title="Unit">
+          <form className="prepare-contents" onSubmit={confirm}>
+            <SelectField
+              label="Length unit of the file"
+              value={unit}
+              disabled={held !== null}
+              options={[...(unit === "" ? [{ value: "", label: "Choose a unit" }] : []), ...LENGTH_UNITS.map((u) => ({ value: u, label: u }))]}
+              onChange={setUnit}
+            />
+            <div className="prepare-actions prepare-actions-end">
+              <Button
+                type="submit"
+                kind={geometry?.status === "ready" ? "plain" : "main"}
+                {...heldProps(held, busy || unit === "" || unit === geometry?.confirmedUnit)}
+              >
+                {geometry?.status === "ready" ? "Change unit" : "Confirm unit"}
+              </Button>
+            </div>
+          </form>
+        </Group>
       )}
-      {advanced && onHealingOptions !== undefined && onReadOnly === undefined && (
-        <p className="field-hint geometry-healing">
-          Healing options of the upload: {healingText(healing)}.{" "}
-          <button type="button" className="link-button" onClick={onHealingOptions}>
-            Change
-          </button>
-        </p>
-      )}
-      <label className="file-button" title={held ?? undefined}>
-        <span>{geometry === null ? "Upload a STEP file" : "Upload another STEP file"}</span>
-        <input
-          type="file"
-          accept=".step,.stp"
-          onChange={upload}
-          {...heldProps(held, busy)}
-          onClick={
-            onReadOnly === undefined
-              ? undefined
-              : (event) => {
-                  event.preventDefault();
-                  onReadOnly();
-                }
-          }
-        />
-      </label>
-      {problem && (
-        <p className="form-problem" role="alert">
-          {problem}
-        </p>
-      )}
-    </section>
+      <Lines>
+        {checking && <Notice kind="info">Reading the file in your browser…</Notice>}
+        <MachineStartNote wait={importing ? wait : null} />
+        {geometry?.status === "failed" && geometry.problem && <Notice kind="error">{geometry.problem}</Notice>}
+        {geometry?.status === "unconfirmed" && geometry.detectedUnit && (
+          <Notice kind="warn" role="note">
+            The file says its length unit is <strong>{geometry.detectedUnit}</strong>
+            {geometry.declaredUnit ? ` (${geometry.declaredUnit})` : ""}, which makes the part {sizeIn(geometry, geometry.detectedUnit)}.
+            Confirm the unit, or choose the one it was really drawn in.
+          </Notice>
+        )}
+        {geometry?.status === "needs_unit" && (
+          <Notice kind="warn" role="note">
+            {geometry.unitProblem} Its coordinates span {sizeInFile(geometry)}. Choose the unit they are in.
+          </Notice>
+        )}
+        {locked !== undefined && !unitsShown && (
+          <Notice kind="info" role="note">
+            {locked}
+          </Notice>
+        )}
+        {problem && <Notice kind="error">{problem}</Notice>}
+      </Lines>
+    </FloatingCard>
   );
 }
 
@@ -393,25 +419,25 @@ function PreviewFacts({ preview }: { preview: StepPreview }) {
           ? `Its header names ${preview.unit} as the length unit.`
           : `The file's length unit, ${preview.unit}, is not one ClearFEA knows; the import asks for one.`;
   return (
-    <section className="geometry-preview" aria-label="Preview">
-      <h3>Read in your browser</h3>
-      <dl className="geometry-facts">
-        <dt>Bodies, faces</dt>
-        <dd>
+    <section className="prepare-contents" aria-label="Preview">
+      <Group
+        title="Read in your browser"
+        hint={
+          <>
+            {declared} The faces and their numbers come from the server's import, which loads and supports are attached to.
+          </>
+        }
+      >
+        <ReadRow name="Bodies, faces" figures>
           {preview.bodies}, {preview.faces}
-        </dd>
-        <dt>Size</dt>
-        <dd>
+        </ReadRow>
+        <ReadRow name="Model size" figures>
           {size} {unit}
-        </dd>
-        <dt>Volume</dt>
-        <dd>
+        </ReadRow>
+        <ReadRow name="Volume" figures>
           {Number.isFinite(volume) ? `${format(volume)} ${volumeUnit}` : "not known"}
-        </dd>
-      </dl>
-      <p className="field-hint">
-        {declared} The faces and their numbers come from the server's import, which loads and supports are attached to.
-      </p>
+        </ReadRow>
+      </Group>
     </section>
   );
 }

@@ -15,6 +15,7 @@ import {
   type Topology,
   type TopologyBody,
 } from "@clearfea/spec";
+import { hasRow, helpText, row, rowValue } from "./rows";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -301,13 +302,14 @@ describe("the Settings panel", () => {
     expect(fieldValue(within(panel).getByLabelText("Fineness"))).toBe("5");
     expect(describedBy(within(panel).getByLabelText("Fineness"))).toMatch(/about 3\.1 % of the model's diagonal: about ([\d.]+) (\S+) on this model/);
     expect(fieldValue(within(panel).getByLabelText("Preset"))).toBe("mechanical");
-    expect(within(panel).queryByLabelText("Method")).toBeNull();
-    expect(panel.textContent).toContain("MethodAutomatic");
+    expect(within(panel).queryByRole("combobox", { name: "Method" })).toBeNull();
+    expect(rowValue("Method", panel)).toBe("Automatic");
     for (const label of ["Global size", "Minimum size", "Growth", "Curvature capture", "Proximity capture", "Volume algorithm", "Elements through the thickness", "Blocks"]) {
-      expect(within(panel).queryByLabelText(label, { exact: false })).toBeNull();
+      expect(hasRow(label, panel)).toBe(false);
     }
     expect((within(panel).getByRole("button", { name: "Generate mesh" }) as HTMLButtonElement).disabled).toBe(false);
-    expect(within(panel).getByRole("button", { name: "Show sweepable bodies" })).toBeTruthy();
+    // Under Advanced, the group of what is rarely changed, which starts folded.
+    expect(within(panel).getByRole("button", { name: "Show sweepable bodies", hidden: true })).toBeTruthy();
   });
 
   it("in Advanced mode: the method chosen, the global maximum and minimum, capture, growth, the algorithm and the hexahedra's settings", () => {
@@ -319,7 +321,7 @@ describe("the Settings panel", () => {
       expect(within(panel).getByLabelText(label)).toBeTruthy();
     }
     expect(describedBy(within(panel).getByLabelText("Elements through the thickness"))).toMatch(/widest part of the body's end face/);
-    expect(within(panel).getByLabelText("Proximity capture").closest(".field")?.textContent).toContain("can triple the number of elements");
+    expect(within(panel).getByLabelText("Proximity capture").closest(".ui-row")?.textContent).toContain("can triple the number of elements");
     // The slider changes the fineness.
     fireEvent.change(within(panel).getByLabelText("Fineness"), { target: { value: "8" } });
     expect(onChange.mock.lastCall?.[0].mesh.sizing).toEqual({ preset: "mechanical", fineness: 8 });
@@ -340,7 +342,7 @@ describe("the Settings panel", () => {
     // Blocks is on unless set off (M20.8c), and on again is left out, as never set.
     const blocks = within(panel).getByLabelText("Blocks") as HTMLInputElement;
     expect(blocks.checked).toBe(true);
-    expect(blocks.closest(".field")?.textContent).toContain("cut at its inside corners into blocks");
+    expect(blocks.closest(".ui-row")?.textContent).toContain("cut at its inside corners into blocks");
     fireEvent.click(blocks);
     expect(onChange.mock.lastCall?.[0].mesh.blocks).toBe(false);
   });
@@ -351,7 +353,7 @@ describe("the Settings panel", () => {
     meshPanel("advanced", { ...spec, mesh: { ...spec.mesh, blocks: false } }, onChange);
     const blocks = screen.getByLabelText("Blocks") as HTMLInputElement;
     expect(blocks.checked).toBe(false);
-    expect(blocks.closest(".field")?.textContent).toContain("Bodies with no sweep direction get tetrahedra");
+    expect(blocks.closest(".ui-row")?.textContent).toContain("Bodies with no sweep direction get tetrahedra");
     fireEvent.click(blocks);
     const mesh = onChange.mock.lastCall?.[0].mesh;
     expect(mesh.blocks).toBeUndefined();
@@ -372,8 +374,8 @@ describe("the Settings panel", () => {
     expect(fieldValue(within(panel).getByLabelText("Global size"))).toBe("5");
     expect(within(panel).queryByLabelText("Fineness")).toBeNull();
     // Without a method saved it gives every body tetrahedra, as such a mesh always did.
-    expect(panel.textContent).toContain("MethodTetrahedra only");
-    fireEvent.click(within(panel).getByRole("button", { name: "Use fineness and presets" }));
+    expect(rowValue("Method", panel)).toBe("Tetrahedra only");
+    fireEvent.click(within(panel).getByRole("button", { name: "Use fineness and presets", hidden: true }));
     expect(onChange.mock.lastCall?.[0].mesh).toEqual({ size: mm(5), order: 2, local: [], sizing: NEW_SIZING });
   });
 });
@@ -392,7 +394,7 @@ describe("the Size group's panels", () => {
     fireEvent.click(screen.getByRole("button", { name: "Use the selected vertex" }));
     expect(onChange.mock.lastCall?.[0].mesh.local[0].points).toEqual(picked);
     // A vertex size is soft only.
-    expect(screen.queryByRole("group", { name: "Behaviour" })).toBeNull();
+    expect(screen.queryByLabelText("Behaviour")).toBeNull();
   });
 
   it("a size on faces is soft or hard in Advanced mode, and warns of small holes when hard", () => {
@@ -405,7 +407,7 @@ describe("the Size group's panels", () => {
       <LocalSizePanel spec={withLocal} item={item} status={undefined} selection={new Set()} edgeSelection={new Set()} edgesAvailable onChange={onChange} />,
     );
     expect(describedBy(screen.getByLabelText("Size"))).toMatch(/may also make the mesh finer in a body that touches the faces/);
-    fireEvent.click(screen.getByRole("radio", { name: "Hard" }));
+    fireEvent.change(screen.getByLabelText("Behaviour"), { target: { value: "hard" } });
     expect(onChange.mock.lastCall?.[0].mesh.local[0].behaviour).toBe("hard");
     view.unmount();
     inMode(
@@ -413,9 +415,9 @@ describe("the Size group's panels", () => {
       <LocalSizePanel spec={withLocal} item={{ ...item, behaviour: "hard" }} status={undefined} selection={new Set()} edgeSelection={new Set()} edgesAvailable onChange={onChange} />,
     );
     // Simple mode shows a hard size as it is, without the choice.
-    expect((screen.getByRole("radio", { name: "Hard" }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole("radio", { name: "Hard" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole("group", { name: "Behaviour" }).textContent).toContain("three elements");
+    expect((screen.getByLabelText("Behaviour") as HTMLSelectElement).value).toBe("hard");
+    expect((screen.getByLabelText("Behaviour") as HTMLSelectElement).disabled).toBe(true);
+    expect(helpText("Behaviour")).toContain("three elements");
   });
 
   it("edge divisions take the edges selected and a count from 1 to 1000", () => {
@@ -480,7 +482,7 @@ describe("the Method group's panels", () => {
       <BodyMethodPanel spec={added.spec} item={item} status={undefined} selection={new Set([5])} topology={TOPOLOGY} bodyLabels={labels} onChange={onChange} />,
     );
     expect(screen.getByRole("list", { name: "Sweep classes" }).textContent).toContain("Plate: One-to-one along Z: can get 20-node hexahedra.");
-    const source = screen.getByText("Source face").closest(".field") as HTMLElement;
+    const source = row("Source face");
     fireEvent.click(within(source).getByRole("button", { name: "Use the selected face" }));
     expect(onChange.mock.lastCall?.[0].mesh.bodyMethods[0]).toMatchObject({ tags: [1], method: "swept", source: 5, target: null });
     // Tetrahedra drop the ends, which only a sweep has.
@@ -491,7 +493,7 @@ describe("the Method group's panels", () => {
     render(
       <BodyMethodPanel spec={added.spec} item={item} status={undefined} selection={new Set([8])} topology={TOPOLOGY} bodyLabels={labels} onChange={onChange} />,
     );
-    expect((within(screen.getByText("Source face").closest(".field") as HTMLElement).getByRole("button", { name: "Use the selected face" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(row("Source face")).getByRole("button", { name: "Use the selected face" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("Sweepable bodies lists every body's class, why one has none with the faces in the way, and what each got in the mesh", () => {

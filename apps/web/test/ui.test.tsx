@@ -528,7 +528,8 @@ describe("the tick, the table, the card and the pane's foot", () => {
     const card = screen.getByRole("region", { name: "Pull" });
     expect(within(card).getByRole("heading", { name: "Pull", level: 2 })).toBeTruthy();
     expect(within(card).getByText("Force").className).toBe("ui-card-tag");
-    const foot = within(card).getByRole("contentinfo");
+    // A division, not a footer: a footer in a card reads as the page's own to a screen reader's landmarks.
+    const foot = card.querySelector(".ui-pane-foot") as HTMLElement;
     expect(within(foot).getByText("Saved")).toBeTruthy();
     expect(within(foot).getByRole("button", { name: "Run" })).toBeTruthy();
     expect([...card.children].map((child) => child.className)).toEqual(["ui-card-head", "ui-card-body", "ui-pane-foot"]);

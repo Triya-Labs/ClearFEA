@@ -19,8 +19,8 @@
 //   panel moves by importing from "../ui" instead; the sentence it gave as `hint` is then behind
 //   the row's ? mark, word for word, with the manual link of its `help` topic. A text that belongs
 //   to a group or to the whole panel is the `hint` of the `Group` or of the `FloatingCard`.
-// - A value that is only read is `<PropertyRow name="Type"><RowText>Force</RowText></PropertyRow>`,
-//   and several of them with numbers are a `ValueTable`.
+// - A value that is only read is `<ReadRow name="Type">Force</ReadRow>`, and several of them
+//   with numbers are a `ValueTable`.
 // - A row is marked only when its value fails a check: `state` and a short `reason`. What a
 //   panel has to say that is no row's (a Warning of the mesh, a job at work) is a `Notice`: one
 //   line, with the way to the detail as its `action`.
@@ -33,6 +33,8 @@
 export {
   Button,
   type ButtonKind,
+  Choices,
+  FileButton,
   FloatingCard,
   Group,
   HelpMark,
@@ -40,6 +42,7 @@ export {
   type NoticeKind,
   PaneFoot,
   PropertyRow,
+  ReadRow,
   type RowState,
   RowText,
   Tick,

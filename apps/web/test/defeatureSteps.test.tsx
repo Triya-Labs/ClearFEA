@@ -515,7 +515,7 @@ describe("each body's change of volume (M20.53: a warning with the percentage, n
       "Hole 2diameter 4 mm+2 %removed",
     ]);
     expect(rows[1]?.getAttribute("data-volume-change")).toBe("large");
-    expect(rows[1]?.className).toMatch(/check-row-warning/);
+    expect(rows[1]?.getAttribute("data-state")).toBe("warn");
     expect(rows[2]?.getAttribute("data-volume-change")).toBe("small");
     // Nothing is refused: Apply stays as it was.
     expect((screen.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(false);

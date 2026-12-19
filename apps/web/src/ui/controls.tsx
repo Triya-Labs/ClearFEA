@@ -4,11 +4,13 @@
 // pane's foot and the table of values that are only read. Their styles are ui.css; a panel adds
 // none of its own.
 
-import { ChevronDown, CircleAlert, CircleHelp, ExternalLink, Info, TriangleAlert } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleHelp, ExternalLink, Info, TriangleAlert, X } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
+  type ChangeEvent,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
   useCallback,
   useEffect,
   useId,
@@ -20,7 +22,7 @@ import { Popover } from "./Popover";
 import "./ui.css";
 
 /** Class names joined, the missing ones left out. */
-function names(...parts: (string | false | undefined)[]): string {
+function classes(...parts: (string | false | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
@@ -47,12 +49,39 @@ export function Button({
   danger?: boolean;
   /** A small picture before the words. */
   icon?: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <button type={type} className={names("ui-button", `ui-button-${kind}`, danger && "ui-button-danger", className)} {...rest}>
+    <button type={type} className={classes("ui-button", `ui-button-${kind}`, danger && "ui-button-danger", className)} {...rest}>
       {icon}
       {children}
     </button>
+  );
+}
+
+/**
+ * A button that opens the browser's file chooser (M25.4). The file input is inside its label, so
+ * the label's words name it; `inputProps` reach the input (accept, disabled, a click to refuse).
+ */
+export function FileButton({
+  kind = "plain",
+  icon,
+  title,
+  children,
+  onFiles,
+  ...inputProps
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "onChange"> & {
+  kind?: ButtonKind;
+  icon?: ReactNode;
+  children?: ReactNode;
+  onFiles: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <label className={classes("ui-button", `ui-button-${kind}`, "ui-file")} title={title} data-disabled={inputProps.disabled ? "" : undefined}>
+      {icon}
+      <span>{children}</span>
+      <input type="file" className="ui-file-input" onChange={onFiles} {...inputProps} />
+    </label>
   );
 }
 
@@ -70,6 +99,9 @@ export function FloatingCard({
   label,
   hint,
   help,
+  names,
+  onClose,
+  closeLabel = "Close",
   foot,
   className,
   children,
@@ -85,6 +117,12 @@ export function FloatingCard({
   hint?: ReactNode;
   /** The user guide's topic of that ? mark's link. */
   help?: HelpTopic;
+  /** "wrap" lets a long property name take a second line in this card, where it would be cut short (M25.4). */
+  names?: "wrap";
+  /** For a card that is opened over the viewer and shut again (M25.4): a Close button at the end of its head. */
+  onClose?: () => void;
+  /** That button's name ("Close Measure"). */
+  closeLabel?: string;
   /** The pane's foot (`PaneFoot`). */
   foot?: ReactNode;
   className?: string;
@@ -93,12 +131,13 @@ export function FloatingCard({
   const titleId = useId();
   return (
     <section
-      className={names("ui-card", className)}
+      className={classes("ui-card", className)}
+      data-names={names}
       aria-labelledby={title === undefined || label !== undefined ? undefined : titleId}
       aria-label={label}
     >
       {title !== undefined && (
-        <header className="ui-card-head">
+        <div className="ui-card-head">
           {icon !== undefined && (
             <span className="ui-card-icon" aria-hidden="true">
               {icon}
@@ -109,7 +148,12 @@ export function FloatingCard({
           </h2>
           {tag !== undefined && <span className="ui-card-tag">{tag}</span>}
           <HelpMark label={label ?? title ?? "this panel"} text={hint} topic={help} />
-        </header>
+          {onClose !== undefined && (
+            <button type="button" className="ui-card-close" title="Close" aria-label={closeLabel} onClick={onClose}>
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       )}
       <div className="ui-card-body">{children}</div>
       {foot}
@@ -123,10 +167,10 @@ export function FloatingCard({
  */
 export function PaneFoot({ note, children }: { note?: ReactNode; children?: ReactNode }) {
   return (
-    <footer className="ui-pane-foot">
+    <div className="ui-pane-foot">
       <div className="ui-pane-foot-note">{note}</div>
       {children}
-    </footer>
+    </div>
   );
 }
 
@@ -327,9 +371,60 @@ export function PropertyRow({
   );
 }
 
-/** A value that is only read, where a field's text would stand; `figures` for a number. */
-export function RowText({ figures = false, muted = false, children }: { figures?: boolean; muted?: boolean; children?: ReactNode }) {
-  return <span className={names("ui-row-text", figures && "ui-figures", muted && "ui-row-muted")}>{children}</span>;
+/**
+ * A value that is only read, where a field's text would stand; `figures` for a number. It is cut
+ * short at the row's end unless `wrap` lets it take the lines it needs.
+ */
+export function RowText({
+  figures = false,
+  muted = false,
+  wrap = false,
+  children,
+}: {
+  figures?: boolean;
+  muted?: boolean;
+  wrap?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <span className={classes("ui-row-text", figures && "ui-figures", muted && "ui-row-muted", wrap && "ui-row-wrap")}>{children}</span>
+  );
+}
+
+/**
+ * A property that is only read (M25.4): its name, its ? mark and its value as text, which wraps.
+ * What `PropertyRow` with a `RowText` draws, in one line of a panel's code; `actions` are small
+ * buttons after the value (a quiet `Button`).
+ */
+export function ReadRow({
+  name,
+  help,
+  hint,
+  figures = false,
+  muted = false,
+  state,
+  reason,
+  actions,
+  children,
+}: {
+  name: string;
+  help?: HelpTopic;
+  hint?: ReactNode;
+  figures?: boolean;
+  muted?: boolean;
+  state?: RowState;
+  reason?: ReactNode;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <PropertyRow name={name} help={help} hint={hint} state={state} reason={reason}>
+      <RowText figures={figures} muted={muted} wrap>
+        {children}
+      </RowText>
+      {actions}
+    </PropertyRow>
+  );
 }
 
 /* ---- The notice ---- */
@@ -380,10 +475,52 @@ export function Tick({
   ...rest
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { children?: ReactNode }) {
   return (
-    <label className={names("ui-tick", className)}>
+    <label className={classes("ui-tick", className)}>
       <input type="checkbox" className="ui-tick-box" {...rest} />
       <span>{children}</span>
     </label>
+  );
+}
+
+/* ---- A choice of one among a few ---- */
+
+/**
+ * A choice of one among a few, each with a line that says what it is (M25.4): radio buttons under
+ * a name, with the ? mark's link at the end of it. Where the choices need no line of their own a
+ * `SelectField` of ./fields.tsx takes less room.
+ */
+export function Choices<T extends string>({
+  label,
+  help,
+  value,
+  options,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  help?: HelpTopic;
+  value: T;
+  options: readonly { value: T; label: string; detail?: ReactNode }[];
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="ui-choices" disabled={disabled}>
+      <legend className="ui-choices-name">
+        {label}
+        <HelpMark label={label} topic={help} />
+      </legend>
+      {options.map((option) => (
+        <label key={option.value} className="ui-choice">
+          <input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} />
+          <span>
+            <span className="ui-choice-name">{option.label}</span>
+            {option.detail !== undefined && <span className="ui-choice-detail">{option.detail}</span>}
+          </span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -415,7 +552,11 @@ export function ValueTable({
   /** The heading over the rows' names. */
   corner?: string;
   columns: readonly ValueColumn[];
-  rows: readonly { name: string; values: readonly ReactNode[] }[];
+  /**
+   * `head` is drawn in place of the row's name where the name is more than words (a button that
+   * shows the row's thing); `state` marks a row whose values fail a check.
+   */
+  rows: readonly { name: string; head?: ReactNode; state?: RowState; values: readonly ReactNode[] }[];
 }) {
   return (
     <table className="ui-table">
@@ -433,8 +574,8 @@ export function ValueTable({
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.name}>
-            <th scope="row">{row.name}</th>
+          <tr key={row.name} data-state={row.state}>
+            <th scope="row">{row.head ?? row.name}</th>
             {columns.map((column, index) => (
               <td key={column.name} className={column.text ? undefined : "ui-table-number"}>
                 {row.values[index]}

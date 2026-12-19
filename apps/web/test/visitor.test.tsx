@@ -356,8 +356,12 @@ async function openExample() {
 
 /** Closes the prompt when it is open. */
 function closePrompt() {
-  const open = screen.queryByRole("dialog");
-  if (open !== null) fireEvent.click(within(open).getByRole("button", { name: "Keep looking" }));
+  for (const open of screen.queryAllByRole("dialog")) {
+    const keep = within(open).queryByRole("button", { name: "Keep looking" });
+    if (keep !== null) fireEvent.click(keep);
+    // A ? mark's text, which a press on the mark opened (M25.4): Esc closes it.
+    else if (open.getAttribute("aria-label")?.startsWith("Help on ")) fireEvent.keyDown(open, { key: "Escape" });
+  }
 }
 
 beforeEach(() => {

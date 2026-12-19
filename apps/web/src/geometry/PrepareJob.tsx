@@ -7,12 +7,14 @@
 // (M22.4), which the panel shows with `RefusalNote`.
 
 import type { JobView, PreparationView, PrepareJobResponse, PrepareResult, PrepFeature, PrepRecipe, PrepStepOutcome, Topology } from "@clearfea/spec";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchPreparationTopology, followPrepareJob, listPreparations, makeCurrent, prepare, prepareResultOf } from "../api/preparations";
 import { type ApiResult, type Refusal, refusalOf } from "../api/request";
 import { usePolling, waitChanged } from "../jobs/usePolling";
+import { Button, Group, Notice, ReadRow } from "../ui";
 import { useSizeUnits } from "../units/sizes";
 import { checkRows, showable, simulationBlock, type Target } from "./check";
+import { Lines } from "./parts";
 import { preparationName } from "./preparations";
 import {
   type BodyChange,
@@ -250,57 +252,62 @@ function FeatureList({
   // A large change opens the list, wherever the feature is in it.
   const large = changes !== null && [...changes.values()].some((c) => c.large);
   return (
-    <details className="field" open={shown.length <= 10 || large}>
-      <summary>Each feature found</summary>
-      <table className="check-table" aria-label="Features found">
-        <thead>
-          <tr>
-            <th scope="col">Feature</th>
-            <th scope="col">Size</th>
-            {changes !== null && <th scope="col">Volume</th>}
-            <th scope="col">{preview ? "Would be" : "Was"}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((feature, index) => {
-            const target = { bodies: [], faces: feature.faces, edges: feature.edges };
-            const name = featureName(feature, index);
-            const change = changes?.get(index);
-            return (
-              <tr
-                // biome-ignore lint/suspicious/noArrayIndexKey: the list is the step's own, in its order
-                key={index}
-                className={change?.large ? "check-row check-row-warning" : "check-row"}
-                data-feature-status={feature.status}
-                data-volume-change={change === undefined ? undefined : change.large ? "large" : "small"}
-              >
-                <th scope="row" className="feature-name">
-                  {onShow !== null && showable(target) ? (
-                    <button type="button" className="link-button" onClick={() => onShow(target)}>
-                      {name}
-                    </button>
-                  ) : (
-                    name
-                  )}
-                </th>
-                <td>
-                  {FEATURE_SIZE[feature.kind]} {units.length(feature.size)}
-                </td>
-                {changes !== null && (
-                  <td className={change?.large ? "severity-warning" : undefined}>
-                    {change === undefined
-                      ? "–"
-                      : `${changeText(change.share)}${bodyName === null ? "" : ` of ${bodyName(change.body)}`}${change.large ? `, over ${LARGE_VOLUME_WORDS}` : ""}`}
+    <Group
+      title="Each feature found"
+      count={shown.length}
+      defaultOpen={shown.length <= 10 || large}
+      hint={total > shown.length ? `The first ${shown.length} of ${total} are listed, those kept first.` : undefined}
+    >
+      <div className="prepare-table">
+        <table className="ui-table" aria-label="Features found">
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th scope="col">Size</th>
+              {changes !== null && <th scope="col">Volume</th>}
+              <th scope="col">{preview ? "Would be" : "Was"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((feature, index) => {
+              const target = { bodies: [], faces: feature.faces, edges: feature.edges };
+              const name = featureName(feature, index);
+              const change = changes?.get(index);
+              return (
+                <tr
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the list is the step's own, in its order
+                  key={index}
+                  data-state={change?.large ? "warn" : undefined}
+                  data-feature-status={feature.status}
+                  data-volume-change={change === undefined ? undefined : change.large ? "large" : "small"}
+                >
+                  <th scope="row">
+                    {onShow !== null && showable(target) ? (
+                      <Button kind="quiet" onClick={() => onShow(target)}>
+                        {name}
+                      </Button>
+                    ) : (
+                      name
+                    )}
+                  </th>
+                  <td>
+                    {FEATURE_SIZE[feature.kind]} {units.length(feature.size)}
                   </td>
-                )}
-                <td>{feature.status === "removed" ? "removed" : `kept: ${feature.reason}`}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {total > shown.length && <p className="field-hint">The first {shown.length} of {total} are listed, those kept first.</p>}
-    </details>
+                  {changes !== null && (
+                    <td data-state={change?.large ? "warn" : undefined}>
+                      {change === undefined
+                        ? "–"
+                        : `${changeText(change.share)}${bodyName === null ? "" : ` of ${bodyName(change.body)}`}${change.large ? `, over ${LARGE_VOLUME_WORDS}` : ""}`}
+                    </td>
+                  )}
+                  <td>{feature.status === "removed" ? "removed" : `kept: ${feature.reason}`}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Group>
   );
 }
 
@@ -353,99 +360,100 @@ export function StepOutcome({
     picked: featureList[0]?.kind === "faces",
   });
   return (
-    <section className="reimport-outcome" aria-label={preview ? "Preview" : "Applied"}>
-      <h3 className="pane-subtitle">{preview ? "Preview" : "Applied"}</h3>
-      {step !== undefined && step.status === "failed" && (
-        <p className="form-problem" role="alert">
-          {step.message}
-        </p>
-      )}
-      <dl className="geometry-facts">
-        <dt>Before</dt>
-        <dd>{countsText(step?.before ?? imported)}</dd>
-        <dt>After</dt>
-        <dd>{countsText(result)}</dd>
+    <section className="prepare-contents" aria-label={preview ? "Preview" : "Applied"}>
+      <Group title={preview ? "Preview" : "Applied"}>
+        <ReadRow name="Before" figures>
+          {countsText(step?.before ?? imported)}
+        </ReadRow>
+        <ReadRow name="After" figures>
+          {countsText(result)}
+        </ReadRow>
         {step?.kind === "leave_loose_faces" && step.leftOut !== undefined && (
-          <>
-            <dt>Loose faces left out</dt>
-            <dd>{plural(step.leftOut, "face")} of the file in no solid</dd>
-          </>
+          <ReadRow name="Loose faces left out">{plural(step.leftOut, "face")} of the file in no solid</ReadRow>
         )}
         {step?.kind === "imprint" && step.interfaces !== undefined && (
-          <>
-            <dt>Interfaces found</dt>
-            <dd>{step.interfaces}</dd>
-          </>
+          <ReadRow name="Interfaces found" figures>
+            {step.interfaces}
+          </ReadRow>
         )}
         {step?.kind === "fix_interferences" && step.overlaps !== undefined && step.overlaps.length > 0 && (
-          <>
-            <dt>Overlaps</dt>
-            <dd>
-              <ul className="overlap-list">
-                {step.overlaps.map((o) => (
-                  <li key={`${o.larger} ${o.smaller}`}>
-                    {bodyLabel(o.smaller)} fills {units.volume(o.volume)} of {bodyLabel(o.larger)}, the larger: {preview ? "it would be" : "it was"} taken
-                    from {bodyLabel(o.larger)}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </>
+          <ReadRow name="Overlaps">
+            <ul className="prepare-list prepare-list-plain">
+              {step.overlaps.map((o) => (
+                <li key={`${o.larger} ${o.smaller}`}>
+                  {bodyLabel(o.smaller)} fills {units.volume(o.volume)} of {bodyLabel(o.larger)}, the larger: {preview ? "it would be" : "it was"} taken
+                  from {bodyLabel(o.larger)}
+                </li>
+              ))}
+            </ul>
+          </ReadRow>
         )}
         {step?.kind === "fix_interferences" && step.interfaces !== undefined && (
-          <>
-            <dt>Faces imprinted</dt>
-            <dd>{step.interfaces}, where the bodies meet face to face and are bonded</dd>
-          </>
+          <ReadRow name="Faces imprinted">{step.interfaces}, where the bodies meet face to face and are bonded</ReadRow>
         )}
         {step?.kind === "share_topology" && step.interfaces !== undefined && (
-          <>
-            <dt>Shared faces</dt>
-            <dd>{step.interfaces}</dd>
-          </>
+          <ReadRow name="Shared faces" figures>
+            {step.interfaces}
+          </ReadRow>
         )}
         {step?.removedFeatures !== undefined && step.features !== undefined && step.features.length > 0 && (
-          <>
-            <dt>{preview ? "Would remove" : "Removed"}</dt>
-            <dd>
-              {featureCount(step.removedFeatures, step.features[0]?.kind ?? "faces")}
-              {(step.keptFeatures ?? 0) > 0 && `; ${step.keptFeatures} kept, each with its reason below`}
-            </dd>
-          </>
+          <ReadRow name={preview ? "Would remove" : "Removed"}>
+            {featureCount(step.removedFeatures, step.features[0]?.kind ?? "faces")}
+            {(step.keptFeatures ?? 0) > 0 && `; ${step.keptFeatures} kept, each with its reason below`}
+          </ReadRow>
         )}
         {step?.deviation !== undefined && (
-          <>
-            <dt>Deviation</dt>
-            <dd>
-              At most {units.length(step.deviation)}, where {step.kind === "merge_faces" ? "faces were merged" : "edges were collapsed"}: the
-              mesh may leave the CAD shape by this much there. The surfaces themselves do not change.
-            </dd>
-          </>
+          <ReadRow
+            name="Deviation"
+            figures
+            hint={
+              <>
+                At most {units.length(step.deviation)}, where {step.kind === "merge_faces" ? "faces were merged" : "edges were collapsed"}: the
+                mesh may leave the CAD shape by this much there. The surfaces themselves do not change.
+              </>
+            }
+          >
+            At most {units.length(step.deviation)}
+          </ReadRow>
         )}
         {volumeChanged && (
-          <>
-            <dt>Volume</dt>
-            <dd className={only?.large ? "severity-warning" : undefined}>
-              {units.volume(volumes)} before, {units.volume(volumeAfter)} after
-              {times !== null ? `, ${times}` : share !== null && `, ${changeText(share)}`}
-            </dd>
-          </>
+          <ReadRow name="Volume" figures state={only?.large ? "warn" : undefined}>
+            {units.volume(volumes)} before, {units.volume(volumeAfter)} after
+            {times !== null ? `, ${times}` : share !== null && `, ${changeText(share)}`}
+          </ReadRow>
         )}
         {several &&
           bodies.map((body) => (
-            <Fragment key={body.body}>
-              <dt>Volume of {bodyLabel(body.body)}</dt>
-              <dd className={body.large ? "severity-warning" : undefined}>
-                {units.volume(body.volumeBefore)} before, {units.volume(body.volumeAfter)} after, {changeText(body.share)}
-              </dd>
-            </Fragment>
+            <ReadRow key={body.body} name={`Volume of ${bodyLabel(body.body)}`} figures state={body.large ? "warn" : undefined}>
+              {units.volume(body.volumeBefore)} before, {units.volume(body.volumeAfter)} after, {changeText(body.share)}
+            </ReadRow>
           ))}
-      </dl>
-      {warning !== null && (
-        <p className="volume-warning" role="note" aria-label="Large change of volume">
-          {warning}
-        </p>
-      )}
+        {target !== null && showable(target) && (
+          <ReadRow
+            name={preview ? "Would take away or replace" : "Took away or replaced"}
+            figures
+            actions={
+              onShow !== null && (
+                <Button kind="quiet" onClick={() => onShow(target)}>
+                  Show
+                </Button>
+              )
+            }
+          >
+            {countsText({ bodies: target.bodies.length, faces: target.faces.length, edges: target.edges.length })}
+          </ReadRow>
+        )}
+        {((step !== undefined && step.status === "failed") || warning !== null) && (
+          <Lines>
+            {step !== undefined && step.status === "failed" && <Notice kind="error">{step.message}</Notice>}
+            {warning !== null && (
+              <Notice kind="warn" role="note" label="Large change of volume">
+                {warning}
+              </Notice>
+            )}
+          </Lines>
+        )}
+      </Group>
       {step?.features !== undefined && step.features.length > 0 && (
         <FeatureList
           step={step as PrepStepOutcome & { features: PrepFeature[] }}
@@ -454,17 +462,6 @@ export function StepOutcome({
           changes={step.bodyVolumes === undefined ? null : new Map(features.map((f) => [f.index, f]))}
           bodyName={several ? bodyLabel : null}
         />
-      )}
-      {target !== null && showable(target) && (
-        <p className="field-hint">
-          {preview ? "Would take away or replace" : "Took away or replaced"}:{" "}
-          {countsText({ bodies: target.bodies.length, faces: target.faces.length, edges: target.edges.length })}.{" "}
-          {onShow !== null && (
-            <button type="button" className="link-button" onClick={() => onShow(target)}>
-              Show
-            </button>
-          )}
-        </p>
       )}
     </section>
   );
@@ -489,33 +486,30 @@ export function MadePreparation({
   const found = rows?.filter((row) => row.count > 0 && row.kind !== "tolerance") ?? [];
   const block = topology === null ? null : simulationBlock(topology);
   return (
-    <section className="reimport-outcome" aria-label="New preparation">
-      <h3 className="pane-subtitle">{preparation === null ? "New preparation" : preparationName(preparation)}</h3>
-      {rows !== null && (
-        <p className="field-hint">
-          Its check:{" "}
-          {found.length === 0
-            ? "nothing found."
-            : `${found.map((row) => `${row.name.toLowerCase()} ${row.count}`).join(", ")}.`}
-          {block !== null && " An error is still there."}
-        </p>
-      )}
-      <p className="field-hint">
-        New simulations are set up on the current preparation. Each simulation already set up on this geometry opens its mapping
-        report, which moves it to this preparation when accepted.
-      </p>
-      {before !== null &&
-        (wentBack ? (
-          <p className="field-hint" role="status">
-            {preparationName(before)} is current again.
-          </p>
-        ) : (
-          <div className="field-actions">
-            <button type="button" disabled={busy} onClick={onGoBack}>
+    <section className="prepare-contents" aria-label="New preparation">
+      <Group
+        title={preparation === null ? "New preparation" : preparationName(preparation)}
+        hint="New simulations are set up on the current preparation. Each simulation already set up on this geometry opens its mapping report, which moves it to this preparation when accepted."
+        action={
+          before !== null && !wentBack ? (
+            <Button kind="quiet" disabled={busy} onClick={onGoBack}>
               Go back to {preparationName(before)}
-            </button>
-          </div>
-        ))}
+            </Button>
+          ) : undefined
+        }
+      >
+        {rows !== null && (
+          <ReadRow name="Its check" state={block !== null ? "error" : undefined}>
+            {found.length === 0 ? "nothing found." : `${found.map((row) => `${row.name.toLowerCase()} ${row.count}`).join(", ")}.`}
+            {block !== null && " An error is still there."}
+          </ReadRow>
+        )}
+        {before !== null && wentBack && (
+          <Lines>
+            <Notice kind="info">{preparationName(before)} is current again.</Notice>
+          </Lines>
+        )}
+      </Group>
     </section>
   );
 }

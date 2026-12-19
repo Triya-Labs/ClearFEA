@@ -8,8 +8,8 @@
 
 import { cadName, type SavedSelection, type SimulationSpec, selectionNouns, selectionUsers, type Topology } from "@clearfea/spec";
 import { Bookmark, BookmarkPlus, Eye, Tags } from "lucide-react";
-import { TextField } from "../setup/fields";
-import { Notes } from "../setup/ItemPanels";
+import { Button, FloatingCard, Group, PaneFoot, PropertyRow, ReadRow, TextField } from "../ui";
+import { PanelNotes } from "./parts";
 import { deleteSelection, type ItemStatus, updateSelection } from "../setup/spec";
 import { type SizeUnits, useSizeUnits } from "../units/sizes";
 import { type SelectionSize, selectionSize, tagList } from "./selections";
@@ -66,57 +66,89 @@ export function SavedSelectionsPanel({
   const have = new Set(selections.filter((s) => s.origin === "imported").map((s) => `${s.entity}:${s.name}`));
   const fromCad = named.some((n) => !have.has(`${n.entity}:${cadName(n.name)}`));
   return (
-    <section className="setup-panel" aria-label="Saved selections">
-      <h2 className="pane-title">Saved selections</h2>
-      <Notes status={status} />
-      <p className="field-hint">
-        A saved selection names a set of faces, edges or bodies. Pick it as the scope of a support, a load or a local mesh
-        size, and they follow it: change what it holds and they change with it. The mesh's Quality tab saves elements of
-        a mesh the same way, to show them again.
-      </p>
-      {selections.length === 0 ? (
-        <p className="field-hint">No saved selections yet. Select faces, edges or bodies in the viewer, then save them.</p>
-      ) : (
-        <table className="setup-bodies-table setup-selections-table">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Holds</th>
-              <th scope="col">Area, length or volume</th>
-              <th scope="col">Type</th>
-            </tr>
-          </thead>
-          <tbody>
-            {selections.map((selection) => {
-              const size = selectionSize(selection, topology);
-              return (
-                <tr key={selection.id}>
-                  <th scope="row">
-                    <button type="button" className="link-button" onClick={() => onOpen(selection.id)}>
-                      {selection.name}
-                    </button>
+    <FloatingCard
+      className="prepare-card"
+      title="Saved selections"
+      icon={<Bookmark size={16} />}
+      help="selections"
+      hint={
+        <>
+          A saved selection names a set of faces, edges or bodies. Pick it as the scope of a support, a load or a local mesh size,
+          and they follow it: change what it holds and they change with it. The mesh's Quality tab saves elements of a mesh the same
+          way, to show them again.
+        </>
+      }
+      foot={
+        <PaneFoot>
+          <Button
+            disabled={!fromCad}
+            onClick={onFromCad}
+            title="A saved selection of each body and face the CAD file names NS_<name>"
+            icon={<Tags size={14} aria-hidden="true" />}
+          >
+            From CAD names
+          </Button>
+          <Button
+            kind="main"
+            disabled={toSave === null}
+            onClick={onSave}
+            aria-keyshortcuts="N"
+            title="Save what is selected in the viewer (N)"
+            icon={<BookmarkPlus size={14} aria-hidden="true" />}
+          >
+            {toSave === null ? "Save the selection" : `Save the ${heldText(toSave, toSave.tags.length)} selected`}
+          </Button>
+        </PaneFoot>
+      }
+    >
+      <PanelNotes status={status} />
+      <Group
+        title="Selections"
+        count={selections.length}
+        hint={selections.length === 0 ? "No saved selections yet. Select faces, edges or bodies in the viewer, then save them." : undefined}
+      >
+        {selections.length === 0 ? (
+          <ReadRow name="Saved selections" muted>
+            None yet
+          </ReadRow>
+        ) : (
+          <div className="prepare-table">
+            <table className="ui-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Holds</th>
+                  <th scope="col" className="ui-table-number">
+                    Area, length or volume
                   </th>
-                  <td>{heldText(selection, size.count)}</td>
-                  <td className="setup-bodies-number">{sizeText(size, units)}</td>
-                  <td>{ORIGIN_NAMES[selection.origin]}</td>
+                  <th scope="col">Type</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-      <div className="field-actions">
-        <button type="button" className="with-icon" disabled={toSave === null} onClick={onSave} aria-keyshortcuts="N" title="Save what is selected in the viewer (N)">
-          <BookmarkPlus size={14} aria-hidden="true" />
-          {toSave === null ? "Save the selection" : `Save the ${heldText(toSave, toSave.tags.length)} selected`}
-        </button>
-        <button type="button" className="with-icon" disabled={!fromCad} onClick={onFromCad} title="A saved selection of each body and face the CAD file names NS_<name>">
-          <Tags size={14} aria-hidden="true" />
-          From CAD names
-        </button>
-      </div>
-      <p className="field-hint">{cadNamesText(topology, spec)}</p>
-    </section>
+              </thead>
+              <tbody>
+                {selections.map((selection) => {
+                  const size = selectionSize(selection, topology);
+                  return (
+                    <tr key={selection.id}>
+                      <th scope="row">
+                        <Button kind="quiet" onClick={() => onOpen(selection.id)}>
+                          {selection.name}
+                        </Button>
+                      </th>
+                      <td>{heldText(selection, size.count)}</td>
+                      <td className="ui-table-number">{sizeText(size, units)}</td>
+                      <td>{ORIGIN_NAMES[selection.origin]}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <ReadRow name="CAD names" hint={cadNamesText(topology, spec)} muted={!fromCad}>
+          {named.length === 0 ? "None" : fromCad ? `${named.length} in the file, not all saved` : `${named.length} in the file, all saved`}
+        </ReadRow>
+      </Group>
+    </FloatingCard>
   );
 }
 
@@ -153,79 +185,104 @@ export function SavedSelectionPanel({
   const same = chosen.length === selection.tags.length && chosen.every((tag) => selection.tags.includes(tag));
   const set = (changes: Partial<SavedSelection>) => onChange(updateSelection(spec, { ...selection, ...changes }));
   return (
-    <section className="setup-panel" aria-label="Saved selection">
-      <h2 className="pane-title">
-        <Bookmark size={15} aria-hidden="true" /> Saved selection
-      </h2>
-      <Notes status={status} />
-      <TextField help="selections" label="Name" rename value={selection.name} onChange={(name) => set({ name })} />
-      <dl className="setup-axes setup-selection-readout" aria-label="What it holds">
-        <div>
-          <dt>Holds</dt>
-          <dd>{heldText(selection, size.count)}</dd>
-        </div>
-        {elements ? (
-          <div>
-            <dt>Mesh</dt>
-            <dd>{meshName ?? "Not a mesh of this simulation now"}</dd>
-          </div>
-        ) : (
-          <div>
-            <dt>{size.kind === "area" ? "Area" : size.kind === "length" ? "Length" : "Volume"}</dt>
-            <dd>{sizeText(size, units)}</dd>
-          </div>
-        )}
-        <div>
-          <dt>Type</dt>
-          <dd>{ORIGIN_NAMES[selection.origin]}</dd>
-        </div>
-      </dl>
-      <p className={selection.tags.length === 0 ? "field-hint" : undefined}>
-        {selection.tags.length === 0
-          ? elements
-            ? "None."
-            : `None yet. Click ${noun.many} in the viewer, then use them here.`
-          : `${noun.label} ${tagList(elements ? selection.tags.map((e) => e + 1) : selection.tags)}`}
-      </p>
-      {elements && (
-        <p className="field-hint">
-          Elements of one mesh, by their numbers in it, made from the mesh's Quality tab. They scope nothing. A mesh made
-          again has elements of its own: make the selection again from it.
-        </p>
-      )}
-      {selection.origin === "imported" && (
-        <p className="field-hint">Made from the name NS_{selection.name} in the CAD file. Changing it here changes this setup only.</p>
-      )}
-      <div className="field-actions">
-        {!elements && (
-          <button type="button" disabled={chosen.length === 0 || same} onClick={() => set({ tags: chosen })}>
-            {chosen.length < 2 ? `Use the selected ${noun.one}` : `Use the ${chosen.length} selected ${noun.many}`}
-          </button>
-        )}
-        <button type="button" className="with-icon" disabled={selection.tags.length === 0 || (elements && meshName === null)} onClick={onShow}>
-          <Eye size={14} aria-hidden="true" />
-          Show in the viewer
-        </button>
-      </div>
-      {users.length > 0 ? (
-        <p className="field-hint">
-          Scopes{" "}
-          {users.map((user, k) => (
-            <span key={user.id}>
-              {k > 0 && (k === users.length - 1 ? " and " : ", ")}
-              <button type="button" className="link-button" onClick={() => onOpen(user.id)}>
-                {user.name}
-              </button>
+    <FloatingCard
+      className="prepare-card"
+      title={selection.name}
+      label="Saved selection"
+      tag="Saved selection"
+      icon={<Bookmark size={16} />}
+      names="wrap"
+      foot={
+        <PaneFoot>
+          <Button danger onClick={() => onChange(deleteSelection(spec, selection.id))}>
+            Delete saved selection
+          </Button>
+          <Button
+            disabled={selection.tags.length === 0 || (elements && meshName === null)}
+            onClick={onShow}
+            icon={<Eye size={14} aria-hidden="true" />}
+          >
+            Show in the viewer
+          </Button>
+        </PaneFoot>
+      }
+    >
+      <PanelNotes status={status} />
+      <Group title="Definition">
+        <TextField help="selections" label="Name" rename value={selection.name} onChange={(name) => set({ name })} />
+        <ReadRow
+          name="Type"
+          hint={
+            selection.origin === "imported"
+              ? `Made from the name NS_${selection.name} in the CAD file. Changing it here changes this setup only.`
+              : undefined
+          }
+        >
+          {ORIGIN_NAMES[selection.origin]}
+        </ReadRow>
+      </Group>
+      <section className="prepare-contents" aria-label="What it holds">
+        <Group title="Scope">
+          <PropertyRow
+            name="Holds"
+            hint={
+              selection.tags.length === 0 ? (
+                elements ? (
+                  "None."
+                ) : (
+                  `None yet. Click ${noun.many} in the viewer, then use them here.`
+                )
+              ) : elements ? (
+                <>
+                  Elements of one mesh, by their numbers in it, made from the mesh's Quality tab. They scope nothing. A mesh made again
+                  has elements of its own: make the selection again from it.
+                </>
+              ) : undefined
+            }
+            under={
+              elements ? undefined : (
+                <div className="ui-row-under">
+                  <Button kind="quiet" disabled={chosen.length === 0 || same} onClick={() => set({ tags: chosen })}>
+                    {chosen.length < 2 ? `Use the selected ${noun.one}` : `Use the ${chosen.length} selected ${noun.many}`}
+                  </Button>
+                </div>
+              )
+            }
+          >
+            <span className="ui-row-text ui-row-wrap">
+              <span className="ui-figures">{heldText(selection, size.count)}</span>
+              {selection.tags.length > 0 && (
+                <span className="ui-row-muted ui-figures">
+                  {" · "}
+                  {noun.label} {tagList(elements ? selection.tags.map((e) => e + 1) : selection.tags)}
+                </span>
+              )}
             </span>
-          ))}
-          . Deleting it leaves them on the {noun.many} they hold now.
-        </p>
-      ) : elements ? null : (
-        <p className="field-hint">Nothing is scoped by it yet: pick it as the scope of a support, a load or a local mesh size.</p>
-      )}
-      <button type="button" className="setup-remove" onClick={() => onChange(deleteSelection(spec, selection.id))}>
-        Delete saved selection
-      </button>
-    </section>
+          </PropertyRow>
+          {elements ? (
+            <ReadRow name="Mesh">{meshName ?? "Not a mesh of this simulation now"}</ReadRow>
+          ) : (
+            <ReadRow name={size.kind === "area" ? "Area" : size.kind === "length" ? "Length" : "Volume"} figures>
+              {sizeText(size, units)}
+            </ReadRow>
+          )}
+          {users.length > 0 ? (
+            <PropertyRow name="Scopes" hint={`Deleting it leaves them on the ${noun.many} they hold now.`}>
+              <span className="prepare-actions">
+                {users.map((user) => (
+                  <Button key={user.id} kind="quiet" onClick={() => onOpen(user.id)}>
+                    {user.name}
+                  </Button>
+                ))}
+              </span>
+            </PropertyRow>
+          ) : elements ? null : (
+            <ReadRow name="Scopes" muted hint="Nothing is scoped by it yet: pick it as the scope of a support, a load or a local mesh size.">
+              Nothing yet
+            </ReadRow>
+          )}
+        </Group>
+      </section>
+    </FloatingCard>
   );
 }

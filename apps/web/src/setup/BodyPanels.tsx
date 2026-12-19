@@ -9,8 +9,8 @@ import type { SimulationSpec, TopologyBody } from "@clearfea/spec";
 import { useId, useState } from "react";
 import { type SizeUnits, useSizeUnits } from "../units/sizes";
 import { boxOfFaces } from "../viewer/massProperties";
-import { HelpLink, WithHelp } from "./help";
-import { Notes } from "./ItemPanels";
+import { PanelNotes, roomy } from "../geometry/parts";
+import { Button, FloatingCard, Group, HelpMark, PaneFoot, PropertyRow, ReadRow } from "../ui";
 import { assignMaterial, bodyItem, colourBody, densityOf, type ItemStatus, renameBody } from "./spec";
 
 /** The viewer's own grey, for a body the setup gives no colour (ModelView's face colour). */
@@ -42,6 +42,7 @@ function MaterialSelect({
   return (
     <select
       id={id}
+      className="ui-select"
       aria-label={`Material of ${label}`}
       value={material ?? ""}
       disabled={spec.materials.length === 0}
@@ -60,9 +61,9 @@ function MaterialSelect({
 /** The list and its help link side by side (SPEC 13.7). */
 function MaterialChoice(props: Parameters<typeof MaterialSelect>[0]) {
   return (
-    <span className="material-choice">
+    <span className="prepare-actions prepare-actions-row">
       <MaterialSelect {...props} />
-      <HelpLink topic="bodies" label={`Material of ${props.label}`} />
+      <HelpMark topic="bodies" label={`Material of ${props.label}`} />
     </span>
   );
 }
@@ -86,53 +87,66 @@ export function BodiesPanel({
 }) {
   const units = useSizeUnits();
   return (
-    <section className="setup-panel" aria-label="Bodies">
-      <h2 className="pane-title">Bodies</h2>
-      <Notes status={status} />
-      <p className="field-hint">
-        Each body is made of one material; its mass comes from the material's density.
-        {spec.materials.length === 0 && " Add materials under Materials first."} Open a body to rename it, colour it or
-        see it selected in the viewer.
-      </p>
-      <table className="setup-bodies-table">
-        <thead>
-          <tr>
-            <th scope="col">Body</th>
-            <th scope="col">Material</th>
-            <th scope="col">Volume</th>
-            <th scope="col">Mass</th>
-          </tr>
-        </thead>
-        <tbody>
-          {spec.bodies.map((body) => {
-            const label = labels.get(body.tag) ?? `Body ${body.tag}`;
-            const record = topology.find((b) => b.tag === body.tag);
-            return (
-              <tr key={body.tag}>
-                <th scope="row">
-                  <span className="body-swatch" style={{ background: body.colour ?? BODY_GREY }} aria-hidden="true" />{" "}
-                  <button type="button" className="link-button" onClick={() => onOpen(bodyItem(body.tag))}>
-                    {label}
-                  </button>
+    <FloatingCard
+      className="prepare-card"
+      title="Bodies"
+      help="bodies"
+      hint={
+        <>
+          Each body is made of one material; its mass comes from the material's density.
+          {spec.materials.length === 0 && " Add materials under Materials first."} Open a body to rename it, colour it or see it
+          selected in the viewer.
+        </>
+      }
+      foot={
+        spec.materials.length === 0 ? (
+          <PaneFoot>
+            <Button onClick={() => onOpen("materials")}>Open Materials</Button>
+          </PaneFoot>
+        ) : undefined
+      }
+    >
+      <PanelNotes status={status} />
+      <Group title="Bodies" count={spec.bodies.length}>
+        <div className="prepare-table">
+          <table className="ui-table">
+            <thead>
+              <tr>
+                <th scope="col">Body</th>
+                <th scope="col">Material</th>
+                <th scope="col" className="ui-table-number">
+                  Volume
                 </th>
-                <td>
-                  <MaterialChoice spec={spec} tag={body.tag} label={label} id={`body-material-${body.tag}`} onChange={onChange} />
-                </td>
-                <td className="setup-bodies-number">{record === undefined ? "" : units.volume(record.volume)}</td>
-                <td className="setup-bodies-number">{record === undefined ? "" : massText(spec, record, units)}</td>
+                <th scope="col" className="ui-table-number">
+                  Mass
+                </th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {spec.materials.length === 0 && (
-        <div className="field-actions">
-          <button type="button" onClick={() => onOpen("materials")}>
-            Open Materials
-          </button>
+            </thead>
+            <tbody>
+              {spec.bodies.map((body) => {
+                const label = labels.get(body.tag) ?? `Body ${body.tag}`;
+                const record = topology.find((b) => b.tag === body.tag);
+                return (
+                  <tr key={body.tag}>
+                    <th scope="row">
+                      <span className="prepare-swatch" style={{ background: body.colour ?? BODY_GREY }} aria-hidden="true" />
+                      <Button kind="quiet" onClick={() => onOpen(bodyItem(body.tag))}>
+                        {label}
+                      </Button>
+                    </th>
+                    <td>
+                      <MaterialChoice spec={spec} tag={body.tag} label={label} id={`body-material-${body.tag}`} onChange={onChange} />
+                    </td>
+                    <td className="ui-table-number">{record === undefined ? "" : units.volume(record.volume)}</td>
+                    <td className="ui-table-number">{record === undefined ? "" : massText(spec, record, units)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      )}
-    </section>
+      </Group>
+    </FloatingCard>
   );
 }
 
@@ -141,25 +155,27 @@ function NameField({ value, fallback, onChange }: { value: string; fallback: str
   const [text, setText] = useState(value);
   const id = useId();
   return (
-    <WithHelp topic="bodies" label="Name">
-    <div className="field">
-      <label htmlFor={id}>Name</label>
+    <PropertyRow
+      name="Name"
+      htmlFor={id}
+      help="bodies"
+      hintId={`${id}-hint`}
+      hint={<>Shown in the tree, the viewer and the report. Clear it to go back to {`"${fallback}"`}.</>}
+    >
       <input
         id={id}
+        className="ui-input"
         value={text}
         maxLength={100}
         placeholder={fallback}
         data-rename=""
+        aria-describedby={`${id}-hint`}
         onChange={(event) => {
           setText(event.target.value);
           onChange(event.target.value);
         }}
       />
-      <span className="field-hint">
-        Shown in the tree, the viewer and the report. Clear it to go back to {`"${fallback}"`}.
-      </span>
-    </div>
-    </WithHelp>
+    </PropertyRow>
   );
 }
 
@@ -196,80 +212,76 @@ export function BodyPanel({
   const centre = body.fingerprint?.centre;
   const faces = body.faces.length;
   return (
-    <section className="setup-panel" aria-label="Body">
-      <h2 className="pane-title">{label}</h2>
-      <Notes status={status} />
-      <NameField
-        value={assignment?.name ?? body.name ?? ""}
-        fallback={body.name ?? `Body ${tag}`}
-        onChange={(name) => onChange(renameBody(spec, tag, name, body.name))}
-      />
-      <WithHelp topic="bodies" label="Colour in the viewer">
-      <div className="field">
-        <label htmlFor={colourId}>Colour in the viewer</label>
-        <span className="body-colour">
-          <input
-            id={colourId}
-            type="color"
-            value={colour ?? BODY_GREY}
-            onChange={(event) => onChange(colourBody(spec, tag, event.target.value))}
-          />
-          {colour !== null && (
-            <button type="button" className="link-button" onClick={() => onChange(colourBody(spec, tag, null))}>
-              Back to grey
-            </button>
-          )}
-        </span>
-      </div>
-      </WithHelp>
-      <div className="field">
-        <label htmlFor={id}>Material</label>
-        <MaterialChoice spec={spec} tag={tag} label={label} id={id} onChange={onChange} />
-        <span className="field-hint">
-          {spec.materials.length === 0
-            ? "Add a material under Materials, then pick it here."
-            : "One material per body. Add more under Materials."}
-        </span>
-      </div>
-      <dl className="geometry-facts" aria-label="Sizes of the body">
-        <dt>Name in the file</dt>
-        <dd>{body.name ?? "None given"}</dd>
-        <dt>Faces</dt>
-        <dd>{faces}, selected in the viewer</dd>
-        <dt>Volume</dt>
-        <dd>{units.volume(body.volume)}</dd>
-        <dt>Mass</dt>
-        <dd>{massText(spec, body, units)}</dd>
-        <dt>Centre of mass</dt>
-        <dd>
-          {centre === undefined
-            ? "Upload the STEP file again for it here, or open Mass properties"
-            : units.point(centre)}
-        </dd>
-        {box !== null && (
-          <>
-            <dt>Box</dt>
-            <dd>
+    <FloatingCard
+      className="prepare-card"
+      title={label}
+      label="Body"
+      tag="Body"
+      names="wrap"
+      foot={
+        <PaneFoot>
+          <Button onClick={() => onOpen("bodies")}>All bodies</Button>
+          {material !== null && <Button onClick={() => onOpen(material)}>Open the material</Button>}
+          {onIsolate !== null && <Button onClick={onIsolate}>Isolate in the viewer</Button>}
+        </PaneFoot>
+      }
+    >
+      <PanelNotes status={status} />
+      <Group title="Definition">
+        <NameField
+          value={assignment?.name ?? body.name ?? ""}
+          fallback={body.name ?? `Body ${tag}`}
+          onChange={(name) => onChange(renameBody(spec, tag, name, body.name))}
+        />
+        <PropertyRow
+          name="Material"
+          htmlFor={id}
+          help="bodies"
+          hint={
+            spec.materials.length === 0 ? "Add a material under Materials, then pick it here." : "One material per body. Add more under Materials."
+          }
+        >
+          <MaterialSelect spec={spec} tag={tag} label={label} id={id} onChange={onChange} />
+        </PropertyRow>
+        <PropertyRow name="Colour in the viewer" htmlFor={colourId} help="bodies">
+          <span className="prepare-actions prepare-actions-row">
+            <input
+              id={colourId}
+              type="color"
+              className="prepare-colour"
+              value={colour ?? BODY_GREY}
+              onChange={(event) => onChange(colourBody(spec, tag, event.target.value))}
+            />
+            {colour !== null && (
+              <Button kind="quiet" onClick={() => onChange(colourBody(spec, tag, null))}>
+                Back to grey
+              </Button>
+            )}
+          </span>
+        </PropertyRow>
+      </Group>
+      <section className="prepare-contents" aria-label="Sizes of the body">
+        <Group title="Sizes" defaultOpen={roomy()}>
+          <ReadRow name="Name in the file">{body.name ?? "None given"}</ReadRow>
+          <ReadRow name="Faces" figures>
+            {faces}, selected in the viewer
+          </ReadRow>
+          <ReadRow name="Volume" figures>
+            {units.volume(body.volume)}
+          </ReadRow>
+          <ReadRow name="Mass" figures>
+            {massText(spec, body, units)}
+          </ReadRow>
+          <ReadRow name="Centre of mass" figures>
+            {centre === undefined ? "Upload the STEP file again for it here, or open Mass properties" : units.point(centre)}
+          </ReadRow>
+          {box !== null && (
+            <ReadRow name="Box" figures>
               {units.box(box)}, {units.corners(box)}
-            </dd>
-          </>
-        )}
-      </dl>
-      <div className="field-actions">
-        {onIsolate !== null && (
-          <button type="button" onClick={onIsolate}>
-            Isolate in the viewer
-          </button>
-        )}
-        {material !== null && (
-          <button type="button" onClick={() => onOpen(material)}>
-            Open the material
-          </button>
-        )}
-        <button type="button" onClick={() => onOpen("bodies")}>
-          All bodies
-        </button>
-      </div>
-    </section>
+            </ReadRow>
+          )}
+        </Group>
+      </section>
+    </FloatingCard>
   );
 }

@@ -643,10 +643,30 @@ describe("help links (SPEC 13.7)", () => {
     // The report's options load first.
     if (row === "Report") await settings().findByLabelText("Document number");
     const panel = screen.getByRole("complementary", { name: "Settings" });
+    // A panel drawn from the shared controls (M25.4) keeps the link behind the ? mark of the field's
+    // row, or of the group the row is in: the mark is pressed, and the link read where it opens.
+    const marked = [...panel.querySelectorAll<HTMLElement>(".ui-card input, .ui-card select")].filter(
+      (f) => !(f instanceof HTMLInputElement && f.type === "file") && f.closest(".viewer") === null,
+    );
+    for (const f of marked) {
+      const name = `${row}: ${f.getAttribute("aria-label") ?? f.id}`;
+      const mark =
+        f.closest(".ui-row")?.querySelector<HTMLElement>(".ui-help") ??
+        f.closest(".ui-group")?.querySelector<HTMLElement>(".ui-group-action .ui-help") ??
+        f.closest(".ui-card")?.querySelector<HTMLElement>(".ui-card-head .ui-help");
+      expect(mark, name).toBeTruthy();
+      expect(mark?.textContent).toMatch(/^Help on /);
+      fireEvent.click(mark as HTMLElement);
+      const link = document.querySelector<HTMLAnchorElement>("a[data-help]");
+      expect(link, name).toBeTruthy();
+      expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
+      fireEvent.click(mark as HTMLElement);
+      expect(document.querySelector("a[data-help]")).toBeNull();
+    }
     const fields = [...panel.querySelectorAll<HTMLElement>(".setup-panel input, .setup-panel select")].filter(
       (f) => !(f instanceof HTMLInputElement && f.type === "file") && f.closest(".viewer") === null,
     );
-    expect(fields.length).toBeGreaterThan(0);
+    expect(fields.length + marked.length).toBeGreaterThan(0);
     for (const f of fields) {
       const holder = f.closest(".field-help, .material-choice");
       const link = holder?.querySelector<HTMLAnchorElement>(":scope > .help-link");

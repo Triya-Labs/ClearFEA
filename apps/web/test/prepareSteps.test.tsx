@@ -6,6 +6,7 @@
 // and a suppressed body's row with the suppressed mark, which no mesh or run holds.
 
 import { emptySimulationSpec, type PreparationView, type SimulationSpec, type BoundingBox, type PrepRecipe, type RecipeTarget, type Topology, type TopologyBody, type TopologyFace } from "@clearfea/spec";
+import { helpText, rowValue } from "./rows";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModeContext } from "../src/commands/modes";
@@ -532,7 +533,7 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const preview = await screen.findByRole("region", { name: "Preview" });
     expect(preview.textContent).toMatch(/Before2 bodies, 12 faces, 24 edgesAfter3 bodies, 18 faces, 36 edges/);
-    expect(preview.textContent).toMatch(/Would take away or replace: 1 body, 6 faces, 0 edges/);
+    expect(rowValue("Would take away or replace", preview)).toBe("1 body, 6 faces, 0 edgesShow");
     fireEvent.click(within(preview).getByRole("button", { name: "Show" }));
     expect(props.onShow).toHaveBeenCalledWith(removed);
     const sent = requests.find((r) => r.key.endsWith("/preview"))?.body as { recipe: PrepRecipe };
@@ -680,7 +681,8 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
         <FixInterferencesPanel {...panelProps({ topology: topology({ check: overlapping([1, 2]) }) })} />
       </ModeContext.Provider>,
     );
-    expect(screen.queryByRole("group", { name: "Bodies" })).toBeNull();
+    // No bodies to tick: the row only says what the step takes.
+    expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByText("Every pair of bodies that overlap is fixed.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const preview = await screen.findByRole("region", { name: "Preview" });
@@ -690,7 +692,7 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     expect(preview.textContent).toMatch(/Volume of block20000 mm³ before, 20000 mm³ after, 0\u00a0%/);
     // A body giving up 8 % of itself to the other is the fix, not a feature taken by mistake.
     expect(within(preview).queryByRole("note", { name: "Large change of volume" })).toBeNull();
-    expect(preview.querySelector(".severity-warning")).toBeNull();
+    expect(preview.querySelector('.ui-notice[data-kind="warn"]')).toBeNull();
     expect(requests.find((r) => r.key.endsWith("/preview"))?.body).toEqual({
       recipe: { version: 1, steps: [{ id: "fix-interferences-1", kind: "fix_interferences", bodies: [] }] },
     });
@@ -800,7 +802,7 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
         preparation={second}
       />,
     );
-    expect(screen.getByText(SUPPRESSED_NOTE)).toBeTruthy();
+    expect(helpText("Suppressed body")).toContain(SUPPRESSED_NOTE);
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     await screen.findByRole("region", { name: "New preparation" });
     expect(requests.find((r) => r.key === "POST /api/geometries/g1/preparations")?.body).toEqual({ recipe: { version: 1, steps: [] } });
