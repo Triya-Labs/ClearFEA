@@ -66,9 +66,11 @@ export function reportView(job: Job): RunReport {
       status !== "failed"
         ? null
         : job.status === "failed"
-          ? // A report stopped at its time limit is told so in the API's own words (M24.17, ADR-345);
+          ? // A report stopped at its time limit is told so in the API's own words (M24.17, ADR-345),
+            // and one that met its slot's cap on disk in the compute manager's (M24.16, ADR-347);
             // any other failure is ClearFEA's, whatever the job said of it.
-            job.stopRequested === "stopped_at_limit" && job.failureCause === "time_limit" && job.failureMessage !== null
+            (job.stopRequested === "stopped_at_limit" && job.failureCause === "time_limit" && job.failureMessage !== null) ||
+            (job.failureCategory === "user_fault" && job.failureCause === "scratch_full" && job.failureMessage !== null)
             ? job.failureMessage
             : REPORT_FAULT.replace("{cause}", job.failureCause ?? "unknown")
           : "The report was stopped before it was made. Make it again.",
