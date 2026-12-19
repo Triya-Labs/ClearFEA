@@ -97,8 +97,9 @@ const sized = (element: ReactElement, width: number | undefined) => {
 
 describe("every tab at 1280, 1440, 1920 and 2560 px", () => {
   for (const mode of ["advanced", "simple"] as const) {
-    for (const publish of [false, true]) {
-      it(`fits the window and keeps every command reachable, in ${mode} mode${publish ? " with Publish on" : ""}`, () => {
+    // One test for each window, so that none of them comes near the time a test may take.
+    for (const [publish, only] of [false, true].flatMap((on) => WINDOWS.map((window) => [on, window] as const))) {
+      it(`fits a window of ${only} px and keeps every command reachable, in ${mode} mode${publish ? " with Publish on" : ""}`, () => {
         // A file that is fetched never arrives, so the state while it is prepared stays.
         vi.stubGlobal("fetch", () => new Promise(() => {}));
         offered = publish ? ({ publish: true } as Capabilities) : null;
@@ -117,7 +118,7 @@ describe("every tab at 1280, 1440, 1920 and 2560 px", () => {
               expect(Object.values(measured(wideRibbon).sizes).every((size) => size === "large")).toBe(true);
             }
             wide.unmount();
-            for (const window of WINDOWS) {
+            for (const window of [only]) {
               const view = render(<ModeContext.Provider value={mode}>{sized(state.element(workspace.id), window)}</ModeContext.Provider>);
               const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
               for (const tab of tabsOf(workspace.id)) {
@@ -134,9 +135,9 @@ describe("every tab at 1280, 1440, 1920 and 2560 px", () => {
             }
           }
         }
-        expect(tabs).toBeGreaterThan(200);
-        // The test would hold nothing if no group ever folded.
-        if (mode === "advanced") expect(folded).toBeGreaterThan(0);
+        expect(tabs).toBeGreaterThan(50);
+        // The test would hold nothing if no group ever folded in the narrowest window.
+        if (mode === "advanced" && only === 1280) expect(folded).toBeGreaterThan(0);
       });
     }
   }
