@@ -347,7 +347,7 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await signIn(bob, "bob", "bob-local");
     const notice = bob.getByRole("status", { name: "Account set to be deleted" });
     await expect(notice).toHaveText(
-      /^An admin of this server set your account to be deleted after \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\. You can read your work but not change it\. To keep your account, cancel the deletion on your Profile page\.$/,
+      /^The site's administrator set your account to be deleted after \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\. You can read your work but not change it\. To keep your account, cancel the deletion on your Profile page\.$/,
     );
     await bob.screenshot({ path: `${OUT}/e08-deletion-notice.png` });
     await notice.getByRole("button", { name: "Profile page" }).click();

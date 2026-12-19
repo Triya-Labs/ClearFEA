@@ -91,6 +91,7 @@ import { LOAD_ICONS, SUPPORT_ICONS } from "./Ribbon";
 import { Loading } from "../ui/Loading";
 import { gateWords } from "../viewer/meshQuality";
 import { QualityBadge } from "./MeshQualityPanels";
+import { heldProps, useHeld } from "../session/held";
 
 /** How a mark is read out, after the name of what carries it. */
 export const markLabels: Record<Mark, string> = {
@@ -347,6 +348,8 @@ export function SimulationTree({
   /** Each named mesh's latest ready mesh's quality, whose grade its row's badge shows (M20.9c). */
   grades?: ReadonlyMap<string, MeshQuality>;
 }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   const open = setup.kind === "open" ? setup : null;
   const nav = useRef<HTMLElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -566,7 +569,7 @@ export function SimulationTree({
       )}
       {setup.kind === "absent" && (
         <div className="tree-note">
-          <button type="button" onClick={onStart} disabled={starting || startBlock !== null}>
+          <button type="button" onClick={onStart} {...heldProps(held, starting || startBlock !== null)}>
             Start setup
           </button>
           {startBlock !== null ? (

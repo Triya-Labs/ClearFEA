@@ -17,6 +17,7 @@ import { useCallback, useState } from "react";
 import { fetchHome } from "../api/projects";
 import { entryShown, useMode } from "../commands/modes";
 import { command, entriesOf } from "../commands/registry";
+import { stateOf } from "../commands/held";
 import type { RegistryEntry, WorkbenchContext } from "../commands/types";
 import { recentOf } from "../home/tree";
 import { Logo } from "./AppHeader";
@@ -36,6 +37,11 @@ export function entryItem(entry: RegistryEntry, context: WorkbenchContext): Menu
   if (entry.kind === "control" || entry.needs !== "workbench") {
     // No command of the title bar's menus is a list or a command of the run shown.
     throw new Error(`The command "${entry.id}" cannot be a menu item.`);
+  }
+  // A command greyed now, as New project is for an account held to reading (M22.2), says why.
+  const state = stateOf(entry, context);
+  if (state.disabled ?? false) {
+    return { kind: "item", label: entry.name, title: state.tooltip ?? entry.tooltip, icon: entry.icon ?? undefined, unavailable: true };
   }
   return { kind: "item", label: entry.name, title: entry.tooltip, icon: entry.icon ?? undefined, onSelect: () => entry.run(context) };
 }

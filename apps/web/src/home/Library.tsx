@@ -15,6 +15,7 @@ import { Box, ClipboardList, ExternalLink, FileText, GraduationCap, LibraryBig }
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { fetchExamples } from "../api/examples";
 import { duration } from "../billing/estimate";
+import { useHeld } from "../session/held";
 import { Loading } from "../ui/Loading";
 import { manifestPlace, pictureUrl } from "./pictures";
 
@@ -190,6 +191,8 @@ export function ExamplesTab({
   startHere?: StartHere;
 }) {
   const examples = examplesOf(library);
+  // The tour waits until the account is active (M22.2, ADR-323 reading 4): Start here is greyed.
+  const held = useHeld();
   return (
     <Frame tab="examples" library={library} empty={examples.length === 0}>
       <ul className="home-grid home-examples" aria-label="Examples, as a grid">
@@ -218,7 +221,7 @@ export function ExamplesTab({
                 <section className="home-start-here" aria-label="Start here">
                   <p id="home-start-here-text">{START_HERE_TEXT}</p>
                   <div className="home-start-here-actions">
-                    <button type="button" className="home-start-here-go" onClick={marked.onStart} disabled={marked.busy}>
+                    <button type="button" className="home-start-here-go" onClick={marked.onStart} disabled={marked.busy || held !== null} title={held ?? undefined}>
                       <GraduationCap size={16} aria-hidden="true" />
                       {marked.busy ? "Copying…" : "Start here"}
                     </button>

@@ -27,7 +27,7 @@ function utc(timestamp: string): string {
 export function deletionNoticeText(deletion: PendingDeletion): string {
   const set =
     deletion.requestedBy === "admin"
-      ? `An admin of this server set your account to be deleted after ${utc(deletion.deleteAfter)}.`
+      ? `The site's administrator set your account to be deleted after ${utc(deletion.deleteAfter)}.`
       : `Your account is set to be deleted after ${utc(deletion.deleteAfter)}, as you asked.`;
   return `${set} You can read your work but not change it. To keep your account, cancel the deletion on your`;
 }

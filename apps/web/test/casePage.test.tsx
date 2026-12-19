@@ -364,6 +364,27 @@ describe("a case's page", () => {
     expect(screen.getByRole("table", { name: "ClearFEA's result" })).toBeTruthy();
   });
 
+  it("greys Copy to my projects for an account held to reading, with its line's words (M22.2, ADR-339)", async () => {
+    const words = "You are on the waiting list. See /waitlist for your place.";
+    serve({ "GET /api/session": { status: 200, body: { user: { ...alice, standing: "waiting", standingMessage: words } } } });
+    open();
+    const line = await screen.findByRole("status", { name: "Account waiting for access" });
+    expect(line.textContent).toBe(words);
+    expect(within(line).getByRole("link").getAttribute("href")).toBe("/waitlist");
+    const copy = await screen.findByRole("button", { name: "Copy to my projects" });
+    expect((copy as HTMLButtonElement).disabled).toBe(true);
+    expect(copy.getAttribute("title")).toBe(words);
+    // The case is still read: it opens in the workbench.
+    expect((screen.getByRole("button", { name: "Open in the workbench" }) as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+
+    serve({});
+    open();
+    const offered = await screen.findByRole("button", { name: "Copy to my projects" });
+    expect((offered as HTMLButtonElement).disabled).toBe(false);
+    expect(offered.getAttribute("title")).toBeNull();
+  });
+
   it("carries the line under the title bar of an account set to be deleted (M24.14, ADR-302)", async () => {
     const deletion = { deleteAfter: "2027-01-15T10:00:00.000Z", requestedBy: "user" };
     serve({ "GET /api/session": { status: 200, body: { user: { ...alice, deletion } } } });

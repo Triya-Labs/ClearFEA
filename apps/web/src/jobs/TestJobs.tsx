@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { listJobs, queueNoopJob } from "../api/jobs";
 import type { ApiResult } from "../api/request";
 import { usePolling } from "./usePolling";
+import { heldProps, useHeld } from "../session/held";
 
 const ACTIVE: readonly JobStatus[] = ["queued", "claimed", "running"];
 
@@ -58,6 +59,9 @@ export function TestJobs({ onSignedOut }: { onSignedOut: (problem: string) => vo
     return { changed };
   });
 
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
+
   async function queue() {
     setBusy(true);
     const job = handle(await queueNoopJob());
@@ -71,7 +75,7 @@ export function TestJobs({ onSignedOut }: { onSignedOut: (problem: string) => vo
       <p className="pane-empty">
         A no-op job does no work. It shows that the worker picks up jobs and reports back.
       </p>
-      <button type="button" onClick={queue} disabled={busy}>
+      <button type="button" onClick={queue} {...heldProps(held, busy)}>
         Queue a no-op job
       </button>
       {problem && (
