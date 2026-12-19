@@ -112,6 +112,11 @@ export type WorkbenchContext = {
    * the words of the line under the title bar. Null or left out for any other account.
    */
   held?: string | null;
+  /**
+   * Why Publish cannot be used on the run shown though this site offers it: the run is not the
+   * person's own (an example's read-only page). Null or left out where it can (M22.5b).
+   */
+  publishUnavailable?: string | null;
   /** Whether the setup has started, so its commands can work. */
   open: boolean;
   analysis: AnalysisType | null;

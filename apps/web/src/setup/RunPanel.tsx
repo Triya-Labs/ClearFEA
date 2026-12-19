@@ -130,6 +130,7 @@ import { RawOutput } from "./RawOutput";
 import { BodiesTable, SummaryTable } from "./ResultTables";
 import { hasWarnings, RunChecks, type RunWarning } from "./RunChecks";
 import { RunExport, setSuffix } from "./RunExport";
+import { Publish } from "./Publish";
 import { ShareLink } from "./ShareLink";
 import { type ItemStatus, sameSpec } from "./spec";
 import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
@@ -1624,6 +1625,7 @@ export function RunPanel({
   choice,
   onChoiceChange,
   onSignedOut = ignoreSignedOut,
+  publish = false,
   bodyLabels,
   comparison,
 }: {
@@ -1653,6 +1655,8 @@ export function RunPanel({
   onChoiceChange: (next: ResultChoice) => void;
   /** Called when the API says the user is signed out, from the share link's calls. */
   onSignedOut?: (problem: string) => void;
+  /** Whether this site offers Publish (its capabilities' `publish`) and the run is the person's own (M22.5b). */
+  publish?: boolean;
   /** The bodies' names, for the bodies' table (M21.11). */
   bodyLabels?: ReadonlyMap<number, string>;
   /** A run of a simulation copied from a verification case: the case's checks compared with the
@@ -1697,6 +1701,8 @@ export function RunPanel({
       )}
       {/* Sibling keys must differ: two children with the run's id as key left stale copies behind. */}
       {result && <ShareLink key={`share-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
+      {/* Publish (M22.5b): on a succeeded run only, and only where this site's capabilities say so. */}
+      {result && publish && <Publish key={`publish-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
       <RawOutput
         key={`raw-${run.id}`}
         run={run}

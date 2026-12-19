@@ -14,7 +14,7 @@
 
 import { stateOf } from "./held";
 import { entryShown, type InterfaceMode } from "./modes";
-import { COMMANDS } from "./registry";
+import { commandsNow } from "./registry";
 import type { RegistryEntry, ResultContext, WorkbenchContext, Workspace } from "./types";
 
 /** The words of a text, lower case, without accents or punctuation ("Re-import" is "re import"). */
@@ -47,7 +47,7 @@ export type SearchHit = { entry: RegistryEntry; score: number };
  * first. Entries that fit as well keep the registry's order, which is SPEC 13.3's. An empty query
  * finds every entry the mode shows, in that order.
  */
-export function searchCommands(query: string, mode: InterfaceMode, entries: readonly RegistryEntry[] = COMMANDS): SearchHit[] {
+export function searchCommands(query: string, mode: InterfaceMode, entries: readonly RegistryEntry[] = commandsNow()): SearchHit[] {
   const asked = wordsOf(query);
   const hits: SearchHit[] = [];
   for (const entry of entries) {

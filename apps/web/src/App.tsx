@@ -48,7 +48,7 @@ import { Copy, Lock, LogIn, X } from "lucide-react";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { fetchProfile, saveProfile } from "./api/profile";
-import { capabilities } from "./api/capabilities";
+import { capabilities, useCapabilities } from "./api/capabilities";
 import { copyExample } from "./api/projects";
 import { fetchSession, signOut } from "./api/session";
 import { UsagePage } from "./billing/UsagePage";
@@ -266,6 +266,8 @@ const NOT_STORABLE = "Changes are not saved: put right what the header says, or 
 
 /** The saved view an example opens with, as its loader names it (ADR-181). */
 const EXAMPLE_VIEW = "Example";
+/** Why Publish is greyed on an example's read-only page, where the site offers it (M22.5b). */
+export const PUBLISH_OWN_RUNS = "Publish works on a run of your own. Copy this model to your projects and run it first.";
 
 /** The face of a shown bond that follows the other (SPEC 7.1 UX item 2: blue and pink). */
 const BOND_PINK = "#e64980";
@@ -931,6 +933,9 @@ function Workbench({
   const viewerTools = useRef<ViewerTools | null>(null);
   // The read-only workbench's prompt (M19.7b): what the person tried, or null while it is closed.
   const readOnly = visitor !== undefined;
+  // What this site offers (SPEC 17.15), drawn again when the answer comes: Publish on a run and
+  // its command exist only where the capabilities say `publish` (M22.5b).
+  const offered = useCapabilities();
   // An account held to reading (M22.2, ADR-339): the reason every control that would change
   // something is greyed with, or null. `locked` is where the page itself must not write: nothing
   // is recorded or stored by itself for an example, or for a held account.
@@ -2347,6 +2352,7 @@ function Workbench({
             if (run.status === "succeeded") setWorkspace("results");
           }}
           onSignedOut={signedOut}
+          publish={offered?.publish === true && !readOnly}
           bodyLabels={bodyLabels}
           comparison={
             copiedCase !== null && geometry !== null && runPreparationId !== undefined ? (
@@ -3358,6 +3364,7 @@ function Workbench({
   const commandContext: WorkbenchContext = {
     selected: ribbonItem,
     held: heldWhy,
+    publishUnavailable: readOnly ? PUBLISH_OWN_RUNS : null,
     open: spec !== null,
     analysis: spec?.analysis ?? null,
     temperaturesByFormula: spec !== null && temperaturesByFormula(spec),

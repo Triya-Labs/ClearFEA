@@ -135,6 +135,24 @@ export interface ExtraRoutes {
  * What this server offers, for the web app (SPEC 17.15): one field per row of its table. Defined
  * once, with the other shapes that cross the API, in packages/spec/schemas/capabilities.schema.json;
  * `GET /api/capabilities` serves it (M18.2) and the screens that follow it arrive with M22.
+ *
+ * `publish` (SPEC 14.4; M22.5b, ADR-344) is the one capability that names a route the server
+ * itself provides. A server that answers `publish: true` mounts, through `routes.mount`:
+ *
+ *   POST /api/x/publish
+ *   request   `PublishRequest`  of the same schema file: `{ runId }`, the run the signed-in person
+ *             pressed Publish on, and nothing else of it
+ *   2xx       `PublishResponse`: `{ message, url? }`, the server's words, shown as plain text, and
+ *             an address (https://, or a path of the same site) that the web app opens in a new
+ *             tab, where the server's own page takes over
+ *   any other the body every refusal has (`ErrorResponse`: `error`, and `retryAt` where it gives a
+ *             time), shown in the server's words
+ *
+ * The web app sends it only for a succeeded run, with the session's cookie, and makes nothing
+ * public itself. The route is the server's own in full: it knows who asks through the gates this
+ * package's entry exports (`requireAccountHolder`), and it checks itself that the run is the
+ * asker's and may be published, since an id in a request proves neither. This repository mounts
+ * no such route and answers `publish: false`.
  */
 export type { Capabilities } from "@clearfea/spec";
 
