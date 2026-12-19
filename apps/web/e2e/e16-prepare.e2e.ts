@@ -237,7 +237,7 @@ test("E-16: split a plate, suppress a half, defeature its hole, sweep it with he
     await page.getByRole("button", { name: "Add a fixed support" }).click();
     await clickFace(page, end);
     const support = page.getByRole("region", { name: "Fixed support", exact: true });
-    await support.getByRole("button", { name: "Use the selected face" }).click();
+    await support.getByRole("button", { name: "Pick the selected face" }).click();
     await saveWithEnter(page);
 
     await treeRow(page, "Loads").click();
@@ -245,7 +245,7 @@ test("E-16: split a plate, suppress a half, defeature its hole, sweep it with he
     await page.getByRole("region", { name: "Selected faces", exact: true }).getByRole("button", { name: "Clear" }).click();
     await clickFace(page, top);
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
-    await pressure.getByRole("button", { name: "Use the selected face" }).click();
+    await pressure.getByRole("button", { name: "Pick the selected face" }).click();
     await pressure.getByLabel("Magnitude", { exact: true }).fill("1");
     await pressure.getByLabel("Magnitude unit").selectOption("MPa");
     await saveWithEnter(page);

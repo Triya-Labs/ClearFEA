@@ -944,7 +944,7 @@ const CASES: readonly Case[] = [
     name: "FacesField: the viewer's selection taken and removed",
     initial: [7],
     draw: (f, report, value) => <f.FacesField faces={value} selection={new Set([9, 3])} onChange={report} />,
-    script: [{ click: "Use the 2 selected faces" }, { click: "Remove all faces" }],
+    script: [{ click: "Pick the 2 selected faces" }, { click: "Remove all faces" }],
   },
   {
     name: "TagsField: edges, one selected, with the setup's saved selections offered",
@@ -958,7 +958,7 @@ const CASES: readonly Case[] = [
         onChange={report}
       />
     ),
-    script: [{ click: "Use the selected edge" }, { choose: "sel-2", in: "Edges from" }, { choose: "", in: "Edges from" }],
+    script: [{ click: "Pick the selected edge" }, { choose: "sel-2", in: "Edges from" }, { choose: "", in: "Edges from" }],
   },
   {
     name: "BodiesField: ticked and unticked, kept in order",
@@ -1011,7 +1011,10 @@ function play(fields: Fields, c: Case) {
   }
   const buttons = [...document.querySelectorAll("button")]
     .filter((b) => !b.classList.contains("ui-help"))
-    .map((b) => `${b.textContent}${b.disabled ? " (off)" : ""}`);
+    // By its name, a button whose words are short ("Pick") being named in full for a screen
+    // reader, and in the order of their names: a row may put its buttons in another order.
+    .map((b) => `${b.getAttribute("aria-label") ?? b.textContent}${b.disabled ? " (off)" : ""}`)
+    .sort();
   cleanup();
   return { reports, seen, buttons };
 }
@@ -1130,7 +1133,8 @@ describe("where a field of src/ui draws what its twin printed under it", () => {
     expect(screen.getByText("None yet. Click faces in the viewer, then use them here.").className).toBe("ui-vh");
     rerender(<ui.FacesField faces={[7, 3]} selection={new Set()} onChange={() => {}} />);
     expect(within(faces()).getByText("2 faces")).toBeTruthy();
-    expect(within(faces()).getByText("3, 7")).toBeTruthy();
+    // Which faces they are is behind the ? mark, where the row's count is all it shows.
+    expect(screen.getByText("Faces 3, 7.").className).toBe("ui-vh");
     rerender(<ui.FacesField faces={[7]} selection={new Set()} onChange={() => {}} />);
     expect(within(faces()).getByText("1 face")).toBeTruthy();
     // Scoped by a saved selection: no buttons, and the words about it behind the mark.

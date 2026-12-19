@@ -12,6 +12,28 @@
   max-height: none;
 }
 
+/* A support, a load and a material fit one screen of the pane at 1280 by 720 (ADR-348 item 2):
+   the groups of an item's panel stand closer than a card's elsewhere. */
+.model-panel .ui-group {
+  padding-block: var(--ui-space-2) var(--ui-space-3);
+}
+
+.model-panel .ui-group-body {
+  gap: var(--ui-space-1);
+}
+
+.model-panel .ui-group-bar {
+  margin-bottom: var(--ui-space-1);
+}
+
+.model-panel .ui-card-head {
+  padding-bottom: var(--ui-space-2);
+}
+
+.model-panel .ui-pane-foot {
+  padding-block: var(--ui-space-3);
+}
+
 .model-panel + .model-panel {
   margin-top: var(--ui-space-4);
 }
@@ -397,4 +419,21 @@
 
 .model-graph-point:hover .model-graph-dot {
   fill: var(--ui-accent);
+}
+
+/* The foot's note: whether the setup is saved (the drawing of ADR-348). */
+.model-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.model-saved[data-done] svg {
+  color: var(--ui-ok);
+}
+
+.model-saved:not([data-done]) svg {
+  color: var(--ui-warn);
 }

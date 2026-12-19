@@ -369,7 +369,7 @@ export function TagsField({
       {by === null ? (
         <div className="field-actions">
           <button type="button" disabled={picked.length === 0 || same} onClick={() => onChange(picked)}>
-            {picked.length < 2 ? `Use the selected ${noun.one}` : `Use the ${picked.length} selected ${noun.many}`}
+            {picked.length < 2 ? `Pick the selected ${noun.one}` : `Pick the ${picked.length} selected ${noun.many}`}
           </button>
           <button type="button" disabled={tags.length === 0} onClick={() => onChange([])}>
             Remove all {noun.many}

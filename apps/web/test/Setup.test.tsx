@@ -1063,7 +1063,7 @@ describe("setup tree", () => {
     fireEvent.click(tree().getByRole("button", { name: "Supports, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a fixed support" }));
     expect(tree().getByRole("button", { name: "Fixed support 1, complete" })).toBeTruthy();
-    expect(settings().getByText("3")).toBeTruthy();
+    expect(settings().getByText("Faces 3.")).toBeTruthy();
 
     // With the selection cleared, a new pressure has no faces until it is given face 7.
     fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
@@ -1073,7 +1073,7 @@ describe("setup tree", () => {
     // The row says it, and so does the text behind its ? mark.
     expect(settings().getAllByText(/None yet/).length).toBeGreaterThan(0);
     act(() => scene.events[0]?.onPick(7));
-    fireEvent.click(settings().getByRole("button", { name: "Use the selected face" }));
+    fireEvent.click(settings().getByRole("button", { name: "Pick the selected face" }));
     fireEvent.change(settings().getByLabelText("Magnitude"), { target: { value: "2.5" } });
     expect(tree().getByRole("button", { name: "Pressure 1, complete" })).toBeTruthy();
     pressEnter();
@@ -1102,7 +1102,7 @@ describe("setup tree", () => {
     expect(await screen.findByText(/Click an edge to select it/)).toBeTruthy();
     act(() => scene.events[0]?.onPick(6));
     expect(scene.edgeSelections.at(-1)).toEqual([6]);
-    fireEvent.click(settings().getByRole("button", { name: "Use the selected edge" }));
+    fireEvent.click(settings().getByRole("button", { name: "Pick the selected edge" }));
     expect(tree().getByRole("button", { name: "Fixed support 1, complete" })).toBeTruthy();
     pressEnter();
     await waitFor(() =>
@@ -1150,7 +1150,7 @@ describe("setup tree", () => {
     expect(scene.modes.at(-1)).toBe("faces");
     expect((filters().getByRole("button", { name: "Edge" }) as HTMLButtonElement).disabled).toBe(true);
     act(() => scene.events[0]?.onPick(7));
-    fireEvent.click(settings().getByRole("button", { name: "Use the selected face" }));
+    fireEvent.click(settings().getByRole("button", { name: "Pick the selected face" }));
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ faces: [7] }));
 
@@ -1621,7 +1621,7 @@ describe("mesh", () => {
     // On faces: the selected face, then a size.
     fireEvent.click(settings().getByRole("button", { name: "Add a local size on faces", hidden: true }));
     expect(tree().getByRole("button", { name: "Local size 1, incomplete" }).getAttribute("title")).toBe("Enter the local size.");
-    expect(settings().getByText("7")).toBeTruthy();
+    expect(settings().getByText("Faces 7.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Size"), { target: { value: "1" } });
     expect(tree().getByRole("button", { name: "Local size 1, complete" })).toBeTruthy();
 
@@ -1638,7 +1638,7 @@ describe("mesh", () => {
     act(() => scene.events[0]?.onPick(6));
     expect(scene.edgeSelections.at(-1)).toEqual([6]);
     expect(screen.getByText(/1 edge selected/)).toBeTruthy();
-    fireEvent.click(settings().getByRole("button", { name: "Use the selected edge" }));
+    fireEvent.click(settings().getByRole("button", { name: "Pick the selected edge" }));
     fireEvent.change(settings().getByLabelText("Size"), { target: { value: "0.5" } });
 
     // On bodies: a single-body geometry's body, shown by its faces.
@@ -6354,7 +6354,7 @@ describe("command search (M19.10)", () => {
     expect(ribbonTab()).toBe("Supports");
     // Started as the ribbon's Fixed does: a new fixed support on the face selected, open.
     expect(tree().getByRole("button", { name: /^Fixed support 2,/ })).toBeTruthy();
-    expect(within(settings().getByRole("region", { name: "Fixed support" })).getByText("7")).toBeTruthy();
+    expect(within(settings().getByRole("region", { name: "Fixed support" })).getByText("Faces 7.")).toBeTruthy();
     // The command is marked where it stands on the ribbon.
     expect(ribbon().getByRole("button", { name: "Fixed" }).classList.contains("ribbon-found")).toBe(true);
     pressEnter();

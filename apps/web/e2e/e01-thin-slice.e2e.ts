@@ -191,7 +191,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await treeRow(page, "Supports").click();
     await page.getByRole("button", { name: "Add a fixed support" }).click();
     const support = page.getByRole("region", { name: "Fixed support", exact: true });
-    await expect(support.getByText(String(end), { exact: true })).toBeVisible();
+    await expect(support.getByTitle(`Faces ${end}`, { exact: true })).toBeVisible();
     await saved(page);
   });
 
@@ -202,7 +202,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await treeRow(page, "Loads").click();
     await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
-    await expect(pressure.getByText(String(top), { exact: true })).toBeVisible();
+    await expect(pressure.getByTitle(`Faces ${top}`, { exact: true })).toBeVisible();
     await pressure.getByLabel("Magnitude", { exact: true }).fill("1");
     await pressure.getByLabel("Magnitude unit").selectOption("MPa");
     await saved(page);
