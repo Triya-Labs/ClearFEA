@@ -537,6 +537,18 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
         )
         for row in table
     )
+    for row in table:
+        for slot in row.slots()[:1]:
+            # Each file's place in the file system (an inode) takes 256 bytes of it: a cap in
+            # files that leaves under half of the bytes makes no file system a job can use.
+            if slot.scratch_files * 256 > slot.scratch_bytes // 2:
+                raise ConfigError(
+                    f"The {row.slot_class} slots' scratch holds {slot.scratch_files} files in "
+                    f"{slot.scratch_bytes // 1024**2} MiB, and the files' own records would take "
+                    "more than half of that. Set fewer files or more disk "
+                    f"({SCRATCH_MAX}, {SCRATCH_FILES_MAX}, or scratch= and files= in the slot "
+                    "table)."
+                )
     return ManagerSettings(
         worker=worker,
         host=host,

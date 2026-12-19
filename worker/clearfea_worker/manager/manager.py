@@ -124,6 +124,11 @@ DISK_LOW_WORDS = (
     "and report it if it fails the same way."
 )
 
+#: Pause before a host whose scratch helper failed is asked again whether it can hold a job's
+#: scratch in a file system of its cap (M24.16): a helper that failed once, for a Docker that
+#: was busy or a disk that was full, must not leave the host without the cap until the manager's
+#: next start.
+SCRATCH_RETRY_SECONDS = 600.0
 #: Pause before checking in again after a check-in failed.
 CHECK_IN_RETRY_SECONDS = 30.0
 #: Pause before looking for a missing worker image again.
@@ -275,6 +280,13 @@ class Manager:
     #: are plain.
     _fs: ScratchFs | None = field(default=None, init=False)
     _fs_asked: bool = field(default=False, init=False)
+    #: When a host that could not make one is asked again, and what it said last, so that the
+    #: same answer is said in full once.
+    _fs_next: float = field(default=0.0, init=False)
+    _fs_said: str | None = field(default=None, init=False)
+    #: The scratch file systems whose removal failed: no volume names them any more, so the
+    #: sweep after each claim asks for them again.
+    _undropped: set[str] = field(default_factory=set, init=False)
     #: Whether the disk was short at the last look, so that it is said once.
     _disk_short: bool = field(default=False, init=False)
     #: Each slot's scratch cap as fitted to the disk at the manager's start (`_caps_fit`).
@@ -340,7 +352,6 @@ class Manager:
             "; ".join(_row_text(row) for row in self.settings.table),
             SLOT_TABLE if self.settings.table_given else "table 1, from the lanes' settings",
         )
-        self._caps_fit()
         self._open_scratch()
         by_name = {s.slot.name: s for s in self._slots}
         for summary in self.docker.containers(f"{HOST_LABEL}={self.settings.host}"):
@@ -376,40 +387,45 @@ class Manager:
             reporter = state or self._slots[0]
             self._finish(reporter, container, job_id, found.get(JOB_TYPE_LABEL))
         self._sweep_volumes()
+        # Once what earlier jobs left is removed: it is not this manager's jobs' to give way to.
+        self._caps_fit()
 
     def _open_scratch(self) -> None:
         """Finds out, once, whether this host can hold a job's scratch in a file system of its
         cap (M24.16, ADR-347), by making one: the helper attaches again the file systems of the
         job containers an earlier manager left, whose loop devices a restart of the host took,
         and removes every other. Asked again at the first claim when the worker image is not
-        loaded yet. A host that cannot keeps plain volumes, and is told so."""
+        loaded yet. A host that cannot keeps plain volumes, and is told so; it is asked again
+        before a claim every SCRATCH_RETRY_SECONDS, since the helper may have failed for
+        something that passes, and from the first time it can, every new job has its cap."""
         image_id = self.docker.image_id(self.settings.image)
         if image_id is None:
             return
         self._fs_asked = True
+        self._fs_next = self.clocks.monotonic() + SCRATCH_RETRY_SECONDS
         fs = ScratchFs(self.docker, self.settings.host, image_id)
         try:
             removed = fs.open(sorted(self._job_volumes()))
         except (ScratchError, DockerError) as error:
+            if str(error) == self._fs_said:
+                log.info("This host still cannot hold a job's scratch in a file system of its own.")
+                return
+            self._fs_said = str(error)
             log.warning(
                 "This host cannot hold a job's scratch in a file system of its own, so a job's "
                 "scratch volume has no cap of its own in bytes or in files: %s The manager "
                 "stops the running jobs when the disk at %s has under %.1f GiB free, and a "
-                "job's outputs are held to its slot's cap. docs/SECURITY.md section 6 says what "
-                "a host needs for the cap.",
+                "job's outputs are held to its slot's cap. The host is asked again every %.0f "
+                "minutes. docs/SECURITY.md section 6 says what a host needs for the cap.",
                 error,
                 self.settings.scratch_path or "CLEARFEA_SCRATCH_PATH (not set: nothing is read)",
                 self.settings.scratch_min_free_bytes / 2 / 1024**3,
+                SCRATCH_RETRY_SECONDS / 60,
             )
             return
-        self._fs = fs
+        self._fs, self._fs_said = fs, None
         log.info(
-            "Each job's scratch is a file system of its slot's cap (%s)%s",
-            "; ".join(
-                f"{row.slot_class} {_gib(self._cap(slot))}, {slot.scratch_files} files"
-                for row in self.settings.table
-                for slot in row.slots()[:1]
-            ),
+            "Each job's scratch is a file system of its slot's cap, in bytes and in files%s",
             f"; removed what earlier jobs left: {', '.join(removed)}" if removed else "",
         )
 
@@ -427,15 +443,46 @@ class Manager:
         defaults are brought down in proportion where the disk does not have them all free
         beyond what a claim needs, and said. Warns when the caps still do not fit, since the
         settings name them or the disk is very small: every slot may then fill its scratch and
-        the disk run short, which `_hold_disk` ends by stopping the jobs. Read once, at the
-        manager's start: a scratch a job it follows still holds counts as used."""
+        the disk run short, which `_hold_disk` ends by stopping the jobs. Read once, at the end
+        of the manager's start, when what earlier jobs left is removed; what the file systems
+        of the jobs it follows hold of the disk counts as free, since each gives it back at its
+        job's end, and the caps are for the jobs after them. (A followed job on a plain volume
+        counts as used: nothing reads what it holds.)"""
         path = self.settings.scratch_path
-        if path is None:
-            return
-        try:
-            free = self.free_bytes(path)
-        except OSError:
-            return
+        if path is not None:
+            # Before the disk is read: a file system removed in between is then counted twice,
+            # for this once, not left out for as long as the manager runs.
+            held = self._held_by_followed()
+            try:
+                self._fit(path, self.free_bytes(path) + held)
+            except OSError:
+                pass
+        log.info(
+            "A job's scratch holds: %s.",
+            "; ".join(
+                f"{slot.name} {_gib(self._cap(slot))} and {slot.scratch_files} files"
+                for slot in self.settings.slots
+            ),
+        )
+
+    def _held_by_followed(self) -> int:
+        """The bytes of the disk that the scratch file systems of the tries the slots hold take
+        now: tries an earlier manager started, followed or being finished by this one."""
+        held = 0
+        if self._fs is None:
+            return held
+        for state in self._slots:
+            if state.relay is None:
+                continue
+            try:
+                usage = self._fs.usage(resource_name(state.relay.job.id))
+            except (ScratchError, DockerError) as error:
+                log.warning("Job %s: its scratch could not be read: %s", state.relay.job.id, error)
+                continue
+            held += 0 if usage is None else usage.held_bytes
+        return held
+
+    def _fit(self, path: str, free: int) -> None:
         room = max(0, free - self.settings.scratch_min_free_bytes)
         wanted = sum(slot.scratch_bytes for slot in self.settings.slots)
         self._caps = fitted_caps(self.settings.table, room)
@@ -481,6 +528,10 @@ class Manager:
         for name in left:
             log.warning("Removing the scratch volume %s, which has no container", name)
             self._remove_scratch(name)
+        # A file system whose removal failed holds up to its cap of the disk, with its loop
+        # device, and nothing else would remove it before the manager's next start.
+        for name in sorted(self._undropped - mine):
+            self._remove_scratch(name)
 
     def _remove_scratch(self, name: str) -> None:
         """Removes a job's scratch volume and, where it is a file system of its own, that."""
@@ -492,8 +543,10 @@ class Manager:
             return
         try:
             self._fs.drop(name)
+            self._undropped.discard(name)
         except (ScratchError, DockerError) as error:
             log.warning("Removing the scratch file system of %s: %s", name, error)
+            self._undropped.add(name)
 
     def _take_over(
         self, state: _SlotState | None, container: str, found: dict[str, str], running: bool
@@ -1091,7 +1144,15 @@ class Manager:
             transfer: str | None = None
             asked_to_end = (t.stop_asked is not None or t.past_limit) and t.fill_failed is None
             usage = self._scratch_usage(t)
+            if usage is not None:
+                # The cap this job's file system was made with, which is not this manager's
+                # cap for the slot where an earlier manager made it on a disk with other room.
+                t.scratch_bytes = usage.bytes
             succeeded = outcome is not None and outcome.status == "succeeded"
+            if succeeded and t.disk_low:
+                # It had finished, inside its own scratch, before the kill for the host's disk
+                # reached it: its results are whole.
+                t.disk_low = False
             if usage is not None and not succeeded and not asked_to_end and not t.disk_low:
                 # A job that met its slot's cap and did not succeed failed for that, whatever
                 # it or its container's end says of it: its owner's, not the machine's.
@@ -1421,8 +1482,9 @@ class Manager:
         if not self._scratch_has_room():
             state.next_claim = now + DISK_RETRY_SECONDS
             return
-        if not self._fs_asked:
-            # The worker image was not loaded when the manager started.
+        if self._fs is None and (not self._fs_asked or now >= self._fs_next):
+            # The worker image was not loaded when the manager started, or the helper failed
+            # then: a job that runs meanwhile on a plain volume keeps it.
             self._open_scratch()
         try:
             job = self._ask(state, software, slot_class)

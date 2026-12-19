@@ -27,7 +27,7 @@ from clearfea_worker.manager.config import (
     parse_slot_table,
 )
 from clearfea_worker.manager.containers import HOST_LABEL, resource_name
-from clearfea_worker.manager.manager import Disk, Manager
+from clearfea_worker.manager.manager import Disk, Manager, _Clocks
 from clearfea_worker.manager.messages import JobOutcome
 from clearfea_worker.manager.relay import scratch_words
 from clearfea_worker.manager.scratch import (
@@ -43,7 +43,7 @@ from clearfea_worker.manager.scratch import (
 from clearfea_worker.sandbox.check import rows
 
 from .fake_api import FakeApi
-from .test_manager import FakeDocker, outcomes, started
+from .test_manager import Clock, FakeDocker, manager_settings, outcomes, started
 from .test_manager_relay import MESH_RESULT, a_mesh_job, running
 
 GIB = 1024**3
@@ -121,6 +121,10 @@ def test_the_hosts_settings_cap_every_slot_and_an_entrys_words_stand() -> None:
         (
             {"CLEARFEA_SLOT_TABLE": "standard cpus=1 memory=2g; light cpus=1 memory=2g files=0"},
             "the light entry: files must be a whole number",
+        ),
+        (
+            {"CLEARFEA_SCRATCH_MAX": "64m", "CLEARFEA_SCRATCH_FILES_MAX": "1000000"},
+            "holds 1000000 files in 64 MiB",
         ),
     ],
 )
@@ -421,6 +425,34 @@ def test_a_volume_without_a_container_is_removed_at_start_and_after_a_claim() ->
     del first
 
 
+def test_a_file_system_whose_removal_failed_is_removed_after_the_next_claim() -> None:
+    # Its volume is gone, so no sweep of the volumes finds it: left, it would hold up to its
+    # cap of the disk, and its loop device, until the manager's next start.
+    docker = can(FakeDocker())
+    with FakeApi() as api:
+        a_mesh_job(api)
+        manager, clock = started(api, docker)
+        container = running(manager, docker, "m1")
+        docker.finish(
+            container, JobOutcome(status="succeeded", result=MESH_RESULT), {"mesh.bin": b"m"}
+        )
+        helper = docker._helper
+
+        def busy(words: list[str]) -> dict[str, Any]:
+            if words[1] == "drop":
+                docker._helper = helper  # type: ignore[method-assign]
+                return {"error": "losetup: device busy"}
+            return helper(words)
+
+        docker._helper = busy  # type: ignore[method-assign]
+        manager.tick()
+        assert set(docker.file_systems) == {"clearfea-job-m1"} and docker.volumes == set()
+        a_mesh_job(api, "m2")
+        clock.now += 60
+        running(manager, docker, "m2")
+    assert set(docker.file_systems) == {"clearfea-job-m2"}
+
+
 def test_a_volume_an_earlier_try_of_the_job_left_is_not_handed_to_the_next() -> None:
     docker = FakeDocker()
     with FakeApi() as api:
@@ -483,6 +515,87 @@ def test_a_host_whose_image_came_late_is_asked_at_its_first_claim() -> None:
     assert [run[0] for run in docker.helper_runs] == ["open", "make"]
 
 
+def test_a_host_whose_helper_failed_once_is_asked_again_and_caps_the_next_job(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # A helper that failed at the manager's start, for a Docker that was busy or a disk that
+    # was full, must not leave the host without the cap for as long as the manager runs.
+    docker = FakeDocker()
+    with FakeApi() as api:
+        manager, clock = started(api, docker)
+        a_mesh_job(api)
+        first = running(manager, docker, "m1")
+        assert docker.volume_options == {}
+        # Asked again ten minutes on, and no sooner; the same answer is not said in full twice.
+        clock.now += 599
+        manager.tick()
+        clock.now += 2
+        manager.tick()
+        assert len([r for r in caplog.records if "cannot hold a job's scratch" in r.message]) == 1
+        docker.scratch = True
+        docker.finish(first, JobOutcome(status="succeeded", result=MESH_RESULT), {"mesh.bin": b"m"})
+        manager.tick()
+        a_mesh_job(api, "m2")
+        clock.now += 601
+        running(manager, docker, "m2")
+        # The job on the plain volume kept it and ended as it was; the next has its cap.
+        assert [body["status"] for _, body in outcomes(api)] == ["succeeded"]
+        assert docker.volume_options == {
+            "clearfea-job-m2": volume_options("vps1", "clearfea-job-m2")
+        }
+        assert [run[0] for run in docker.helper_runs] == ["open", "make"]
+
+
+def a_manager(api: FakeApi, docker: FakeDocker, free: int, **changes: Any) -> Manager:
+    """A manager that finds ``free`` bytes on its disk at its start."""
+    clock = Clock()
+    manager = Manager(
+        manager_settings(api, scratch_path="/docker", **changes),
+        docker,
+        clocks=_Clocks(clock, lambda: 1792663202.0 + clock.now - 1000.0),
+        background=lambda work: work(),
+    )
+    manager.free_bytes = lambda path: free
+    manager.disk = lambda path: ROOMY
+    manager.start()
+    return manager
+
+
+def test_a_restart_beside_a_job_gives_the_next_jobs_the_caps_of_before() -> None:
+    # What the followed job's file system holds of the disk is given back at its end: counted
+    # as used, it would bring every later job's cap down until the manager's next start.
+    docker = can(FakeDocker())
+    with FakeApi() as api:
+        a_mesh_job(api)
+        first = a_manager(api, docker, 35 * GIB)
+        running(first, docker, "m1")
+        docker.file_systems["clearfea-job-m1"]["heldBytes"] = 3 * GIB
+        second = a_manager(api, docker, 32 * GIB)
+        assert second._caps == first._caps
+        # A file system no job holds any more is removed before the disk is read, and a plain
+        # volume's bytes are not known: only what a followed job holds is added.
+        assert [run[0] for run in docker.helper_runs[-2:]] == ["open", "usage"]
+
+
+def test_a_followed_job_is_held_to_the_file_system_it_was_given() -> None:
+    # Made by a manager whose slot held 2,000 bytes, followed by one whose slot holds 1,000:
+    # outputs that fit the job's own file system are its results, not a cap it met.
+    docker = can(FakeDocker())
+    with FakeApi() as api:
+        a_mesh_job(api)
+        table = (DEFAULT_STANDARD, replace(DEFAULT_LIGHT, scratch_bytes=2000))
+        first, _ = started(api, docker, table=table)
+        container = running(first, docker, "m1")
+        table = (DEFAULT_STANDARD, replace(DEFAULT_LIGHT, scratch_bytes=1000))
+        second, _ = started(api, docker, table=table)
+        docker.finish(
+            container, JobOutcome(status="succeeded", result=MESH_RESULT), {"mesh.bin": b"m" * 1500}
+        )
+        second.tick()
+    [(_, body)] = outcomes(api)
+    assert body["status"] == "succeeded" and api.uploads == {("m1", "mesh.bin"): b"m" * 1500}
+
+
 # The last line: the disk's own free space ------------------------------------------------------
 
 
@@ -539,6 +652,24 @@ def test_a_disk_under_half_of_what_a_claim_needs_stops_the_running_jobs(
     assert (
         len([r for r in caplog.records if "stopping the running job containers" in r.message]) == 1
     )
+
+
+def test_a_job_that_had_finished_before_the_kill_for_a_short_disk_keeps_its_results() -> None:
+    docker = can(FakeDocker())
+    with FakeApi() as api:
+        a_mesh_job(api)
+        manager, _ = started(api, docker, scratch_path="/docker")
+        manager.free_bytes = lambda path: 60 * GIB
+        manager.disk = lambda path: ROOMY
+        container = running(manager, docker, "m1")
+        # It ends between two looks, and the disk is short at the second.
+        docker.finish(
+            container, JobOutcome(status="succeeded", result=MESH_RESULT), {"mesh.bin": b"m"}
+        )
+        manager.disk = lambda path: short_of("bytes")
+        manager.tick()
+    [(_, body)] = outcomes(api)
+    assert body["status"] == "succeeded" and api.uploads == {("m1", "mesh.bin"): b"m"}
 
 
 def test_the_kill_for_a_short_disk_is_asked_again_while_the_container_runs() -> None:
