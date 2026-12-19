@@ -14,7 +14,7 @@ import os
 import re
 import socket
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..config import ConfigError, Settings, load_settings
 from ..spec.jobs_schema import JobType, SlotClass
@@ -46,6 +46,27 @@ MAX_THREADS = 256
 #: memory=0.5) would fail every job of the slot, or run it with no memory limit and no swap limit.
 MIN_SLOT_MEMORY = 64 * 1024**2
 
+#: What a job may hold in its scratch volume, in bytes and in files, where a host's settings name
+#: no other (M24.16, ADR-347): several times what the largest jobs on record write, and together
+#: with the free space the manager keeps (20 GiB) inside the 100 GB disk of the host of
+#: docs/DEPLOYMENT.md 4.1. A solve's raw output and result files are the large ones; an import, a
+#: preparation or a mesh writes far less, and a report holds its run's files beside its own.
+DEFAULT_SCRATCH_BYTES: dict[SlotClass, int] = {
+    "standard": 32 * 1024**3,
+    "quick": 8 * 1024**3,
+    "light": 12 * 1024**3,
+}
+DEFAULT_SCRATCH_FILES = 100_000
+#: The least and the most a slot's scratch may be set to: under the least no file system of the
+#: cap's size can be made with room for a job's folders, and the most is what one file of an
+#: ext4 file system with 4 KiB blocks holds.
+MIN_SCRATCH_BYTES = 64 * 1024**2
+MAX_SCRATCH_BYTES = 16 * 1024**4
+MIN_SCRATCH_FILES = 1_000
+#: The least a slot's default cap is brought down to on a disk that does not hold the defaults.
+MIN_FITTED_SCRATCH_BYTES = 1024**3
+MAX_SCRATCH_FILES = 100_000_000
+
 
 @dataclass(frozen=True)
 class SlotClassRow:
@@ -62,6 +83,10 @@ class SlotClassRow:
     cpusets: tuple[str, ...] | None = None
     #: The solver threads each slot's job is given; 1 until the host's count is measured (M23.5b).
     threads: int = 1
+    #: What each slot's job may hold in its scratch volume, in bytes and in files (M24.16); None
+    #: is the class's default.
+    scratch_bytes: int | None = None
+    scratch_files: int | None = None
 
     def slots(self) -> tuple["Slot", ...]:
         return tuple(
@@ -72,6 +97,8 @@ class SlotClassRow:
                 memory_bytes=self.memory_bytes,
                 cpuset=None if self.cpusets is None else self.cpusets[number - 1],
                 threads=self.threads,
+                scratch_bytes=self.scratch_bytes or DEFAULT_SCRATCH_BYTES[self.slot_class],
+                scratch_files=self.scratch_files or DEFAULT_SCRATCH_FILES,
             )
             for number in range(1, self.count + 1)
         )
@@ -88,6 +115,9 @@ class Slot:
     memory_bytes: int
     cpuset: str | None = None
     threads: int = 1
+    #: The most the slot's job may hold in its scratch volume, in bytes and in files (M24.16).
+    scratch_bytes: int = DEFAULT_SCRATCH_BYTES["light"]
+    scratch_files: int = DEFAULT_SCRATCH_FILES
 
     @property
     def name(self) -> str:
@@ -152,11 +182,16 @@ LANE_PREFIXES: dict[SlotClass, str] = {"standard": "CLEARFEA_SOLVE", "light": "C
 
 #: The setting that describes any other table (M23.1b), one line in the host's settings file.
 SLOT_TABLE = "CLEARFEA_SLOT_TABLE"
+#: The settings that cap every slot's scratch on a host (M24.16), for a host whose disk is
+#: smaller, or larger, than the defaults are for.
+SCRATCH_MAX = "CLEARFEA_SCRATCH_MAX"
+SCRATCH_FILES_MAX = "CLEARFEA_SCRATCH_FILES_MAX"
 #: An example of the line, for the words of a refusal: SPEC 10.4's table 2.
 SLOT_TABLE_EXAMPLE = (
     "standard cpus=2 memory=18g; quick count=2 cpus=1 memory=8g; light count=2 cpus=1 memory=4g"
 )
 
+_TABLE_WORDS = ("count", "cpus", "cpuset", "memory", "threads", "scratch", "files")
 _HOST_NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 #: Docker's form of a CPU set, as the API's check-in takes it.
 _CPUSET = re.compile(r"^\d{1,4}(-\d{1,4})?(,\d{1,4}(-\d{1,4})?)*$")
@@ -201,6 +236,70 @@ def _positive(env: Mapping[str, str], name: str, default: float) -> float:
     return value
 
 
+def fitted_caps(table: "tuple[SlotClassRow, ...]", room: int | None) -> dict[str, int]:
+    """Each slot's scratch cap in bytes, by its name, on a disk with ``room`` bytes free beyond
+    what a claim needs (None: not known). A cap the host's settings name stands. The classes'
+    defaults are for the disk of docs/DEPLOYMENT.md 4.1; where the caps of all slots would be
+    more than the room, the default ones are brought down in proportion until they fit, to
+    whole MiB and never under 1 GiB, so that a host with a small disk needs no setting."""
+    caps: dict[str, int] = {}
+    named = 0
+    defaults: list[str] = []
+    for row in table:
+        for slot in row.slots():
+            caps[slot.name] = slot.scratch_bytes
+            if row.scratch_bytes is None:
+                defaults.append(slot.name)
+            else:
+                named += slot.scratch_bytes
+    wanted = sum(caps[name] for name in defaults)
+    if room is None or not defaults or named + wanted <= room:
+        return caps
+    share = max(0, room - named) / wanted
+    mib = 1024**2
+    for name in defaults:
+        caps[name] = max(MIN_FITTED_SCRATCH_BYTES, int(caps[name] * share) // mib * mib)
+    return caps
+
+
+def scratch_bytes(name: str, raw: str) -> int:
+    """A scratch cap in bytes from "32g" or "8192m", within what a file system of its size can
+    be."""
+    value = parse_memory(name, raw)
+    if not MIN_SCRATCH_BYTES <= value <= MAX_SCRATCH_BYTES:
+        raise ConfigError(
+            f"{name} must be from {MIN_SCRATCH_BYTES // 1024**2}m to "
+            f"{MAX_SCRATCH_BYTES // 1024**3}g of disk, got {raw!r}. Write the amount with its "
+            "unit, such as 32g."
+        )
+    return value
+
+
+def scratch_files(name: str, raw: str) -> int:
+    """A scratch cap in files, a whole number."""
+    raw = raw.strip()
+    if (
+        not (raw.isascii() and raw.isdigit())
+        or not MIN_SCRATCH_FILES <= int(raw) <= MAX_SCRATCH_FILES
+    ):
+        raise ConfigError(
+            f"{name} must be a whole number of files from {MIN_SCRATCH_FILES} to "
+            f"{MAX_SCRATCH_FILES}, got {raw!r}."
+        )
+    return int(raw)
+
+
+def _host_scratch(env: Mapping[str, str]) -> tuple[int | None, int | None]:
+    """CLEARFEA_SCRATCH_MAX and CLEARFEA_SCRATCH_FILES_MAX: the caps of every slot whose entry
+    of the slot table names none of its own; None leaves a class its default."""
+    most = env.get(SCRATCH_MAX, "").strip()
+    files = env.get(SCRATCH_FILES_MAX, "").strip()
+    return (
+        scratch_bytes(SCRATCH_MAX, most) if most else None,
+        scratch_files(SCRATCH_FILES_MAX, files) if files else None,
+    )
+
+
 def _lane_row(env: Mapping[str, str], default: SlotClassRow) -> SlotClassRow:
     """A slot of table 1 from a lane's settings, read as they always were: a pinned lane has the
     CPUs of its set, an unpinned one ``*_CPUS``."""
@@ -242,10 +341,10 @@ def _table_row(entry: str) -> SlotClassRow:
     for word in words[1:]:
         key, equals, value = word.partition("=")
         key = key.lower()
-        if not equals or key not in ("count", "cpus", "cpuset", "memory", "threads") or not value:
+        if not equals or key not in _TABLE_WORDS or not value:
             raise ConfigError(
-                f"{where}: {word!r} is not one of count=, cpus=, cpuset=, memory= or threads= "
-                "with a value, such as memory=8g."
+                f"{where}: {word!r} is not one of count=, cpus=, cpuset=, memory=, threads=, "
+                "scratch= or files= with a value, such as memory=8g."
             )
         if key == "cpuset":
             cpusets.append(value)
@@ -310,6 +409,12 @@ def _table_row(entry: str) -> SlotClassRow:
         memory_bytes=memory,
         cpusets=tuple(cpusets) or None,
         threads=threads,
+        scratch_bytes=scratch_bytes(f"{where}: scratch", values["scratch"])
+        if "scratch" in values
+        else None,
+        scratch_files=scratch_files(f"{where}: files", values["files"])
+        if "files" in values
+        else None,
     )
 
 
@@ -421,6 +526,16 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
         parse_slot_table(raw_table)
         if raw_table
         else (_lane_row(env, DEFAULT_STANDARD), _lane_row(env, DEFAULT_LIGHT))
+    )
+    # The host's own caps take the place of the defaults; an entry's scratch= and files= stand.
+    most, files = _host_scratch(env)
+    table = tuple(
+        replace(
+            row,
+            scratch_bytes=row.scratch_bytes or most,
+            scratch_files=row.scratch_files or files,
+        )
+        for row in table
     )
     return ManagerSettings(
         worker=worker,
