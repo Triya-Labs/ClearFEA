@@ -35,9 +35,9 @@ import {
   toleranceProblem,
   unmatchedWarning,
 } from "./bonds";
-import { QuantityField } from "./fields";
-import { WithHelp } from "./help";
+import { Button, FloatingCard, Group, HelpMark, Notice, PropertyRow, QuantityField, RowText } from "../ui";
 import { Notes } from "./ItemPanels";
+import "./model.css";
 import { type ItemStatus, setBondSides, setBondStatus } from "./spec";
 import type { Redetect } from "./useRedetect";
 import { runName } from "./RunsPanel";
@@ -129,202 +129,202 @@ export function BondsPanel({
     }
   }
 
+  const listed = topology.bodies.length > 1 && (topology.bonds !== undefined || redetected);
   return (
-    <section className="setup-panel" aria-label="Connections">
-      <h2 className="pane-title">Connections</h2>
+    <FloatingCard title="Connections" className="model-panel" hint={intro} help="bonds">
       <Notes status={status} />
-      <WithHelp topic="bonds" label="Connections">
-        <p className="field-hint">{intro}</p>
-      </WithHelp>
-      {topology.bodies.length > 1 && (topology.bonds !== undefined || redetected) && (
-        <p className="bond-summary" role="status" aria-label="Interfaces">
-          {bondSummary(rows, tolerance, redetected, units.length)}
-        </p>
-      )}
-      {rows.length > 0 && (
-        <ul className="bond-list" aria-label="Bonds found">
-          {rows.map((row) => {
-            const name = pairName(row, label);
-            const isShown = selection.size === 2 && row.faces.every((f) => selection.has(f));
-            const facts = [
-              `Faces ${row.faces.join(" and ")}`,
-              ...(row.area === null ? [] : [units.area(row.area)]),
-              ...(separationText(row, units.length) === "" ? [] : [separationText(row, units.length)]),
-            ].join(", ");
-            const nodes = lastRun?.nodes.get(row.key);
-            const warning = nodes === undefined ? null : unmatchedWarning(nodes, faceName);
-            // The coarser face followed in the last run because the setup still says so (M20.27).
-            const coarser = nodes === undefined ? null : coarserWarning(nodes, row, faceName);
-            // A face the user set to follow here and in another tied bond: the run's Error (SPEC 7.1 UX item 3).
-            const twiceFace = twiceChosen.get(row.key);
-            const others = [...twiceChosen].filter(([key, face]) => face === twiceFace && key !== row.key).map(([key]) => nameOfKey.get(key) ?? key);
-            const Mark = twiceFace !== undefined ? CircleX : warning !== null || coarser !== null ? TriangleAlert : statusMarks[row.status];
-            const pink = pinkFace(row, lastRun);
-            const blue = row.faces[0] === pink ? row.faces[1] : row.faces[0];
-            const side = bondSide(row, lastRun);
-            const isTied = row.status !== "removed";
-            const classes = [
-              "bond",
-              `bond-${row.status}`,
-              ...(warning !== null || coarser !== null ? ["bond-warned"] : []),
-              ...(twiceFace !== undefined ? ["bond-failed"] : []),
-            ].join(" ");
-            return (
-              <li key={row.key} className={classes} aria-label={name} aria-current={isShown ? "true" : undefined}>
-                <span className="bond-head">
-                  <input
-                    type="checkbox"
-                    aria-label={`Select the bond ${name}`}
-                    checked={ticked.has(row.key)}
-                    onChange={(event) => {
-                      const next = new Set(ticked);
-                      if (event.target.checked) next.add(row.key);
-                      else next.delete(row.key);
-                      setTicked(next);
-                    }}
-                  />
-                  <Mark size={14} aria-hidden="true" className="bond-mark" />
-                  <button
-                    type="button"
-                    className="link-button"
-                    aria-label={`Show the bond ${name}, faces ${row.faces.join(" and ")}`}
-                    onClick={() => onShow(row.faces)}
-                  >
-                    {name}
-                  </button>
-                </span>
-                <span className="field-hint bond-facts">
-                  {facts}. {statusLabels[row.status]}.
-                </span>
-                {isShown && (
-                  <span className="field-hint bond-colours">
-                    <span className="bond-swatch bond-swatch-blue" aria-hidden="true" />
-                    Blue: {faceName(blue)}.{" "}
-                    <span className="bond-swatch bond-swatch-pink" aria-hidden="true" />
-                    Pink: {faceName(pink)}
-                    {side?.by === "choice"
-                      ? ", whose nodes follow the blue face by your choice."
-                      : side?.by === "run"
-                        ? ", whose nodes followed the blue face in the last run."
-                        : "."}{" "}
-                    The two faces lie on each other: hide one of the bodies to see the other's face.
-                  </span>
-                )}
-                {isTied && (side?.by === "choice" || advanced) && (
-                  <span className="field-hint bond-side" role="note" aria-label={`Side of the bond ${name}`}>
-                    {side?.by === "choice"
-                      ? `${capital(faceName(side.face))} follows ${faceName(side.face === row.faces[0] ? row.faces[1] : row.faces[0])}, by your choice.`
-                      : side?.by === "run" && lastRun !== null
-                        ? `Automatic: the face with the finer mesh follows. In ${runName(lastRun.run)} that was ${faceName(side.face)}.`
-                        : "Automatic: the face with the finer mesh follows, which the run decides on its mesh."}
-                  </span>
-                )}
-                {nodes !== undefined && lastRun !== null && (
-                  <span className="field-hint bond-run">
-                    {runName(lastRun.run)}: {faceName(nodes.slave)} followed; {nodes.tied} of {nodes.nodes}{" "}
-                    {nodes.nodes === 1 ? "node" : "nodes"} tied
-                    {nodes.held > 0 ? `, ${nodes.held} held by supports` : ""}
-                    {nodes.shared > 0 ? `, ${nodes.shared} tied by another bond` : ""}
-                    {nodes.unmatched > 0 ? `, ${nodes.unmatched} unmatched` : ""}.
-                  </span>
-                )}
-                {warning !== null && (
-                  <p className="bond-warning" role="note" aria-label={`Warning for the bond ${name}`}>
-                    <strong>Warning:</strong> {warning}
-                  </p>
-                )}
-                {coarser !== null && lastRun !== null && (
-                  <p className="bond-warning" role="note" aria-label={`Warning for the side of the bond ${name}`}>
-                    <strong>Warning:</strong> In {runName(lastRun.run)}, {coarser}
-                  </p>
-                )}
-                {twiceFace !== undefined && (
-                  <p className="bond-error" role="note" aria-label={`Error for the bond ${name}`}>
-                    <strong>Error:</strong> {capital(faceName(twiceFace))} is set to follow here and in {others.join(", ")}. A face
-                    may follow one face only, since each of its nodes can be tied once, so the run will not start. Swap the sides
-                    of one of these bonds, set it back to Automatic, or remove it.
-                  </p>
-                )}
-                <span className="bond-actions">
-                  {row.status === "detected" && (
-                    <button type="button" aria-label={`Accept the bond ${name}`} onClick={() => review([row.key], "accepted")}>
-                      Accept
-                    </button>
-                  )}
-                  {row.status !== "removed" ? (
-                    <button type="button" aria-label={`Remove the bond ${name}`} onClick={() => review([row.key], "removed")}>
-                      Remove
-                    </button>
-                  ) : (
-                    <button type="button" aria-label={`Restore the bond ${name}`} onClick={() => review([row.key], "accepted")}>
-                      Restore
-                    </button>
-                  )}
-                  {isTied && advanced && (
-                    <button type="button" aria-label={`Swap the sides of the bond ${name}`} onClick={() => swap([row])}>
-                      Swap sides
-                    </button>
-                  )}
-                  {isTied && row.slave !== null && (
-                    <button
-                      type="button"
-                      aria-label={`Let the finer mesh choose the side of the bond ${name}`}
-                      onClick={() => automatic(row)}
-                    >
-                      Automatic
-                    </button>
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {[...twice].map(([face, pairs]) => (
-        <p key={face} className="bond-warning" role="note" aria-label={`Warning for ${faceName(face)}`}>
-          <strong>Warning:</strong> In {lastRun === null ? "the last run" : runName(lastRun.run)}, {faceName(face)} followed the
-          other face in {pairs.length} bonds ({pairs.map((k) => nameOfKey.get(k) ?? k).join(", ")}). A node can follow one face
-          only, so where those faces meet its nodes were tied by the first bond alone. Check the counts above; remove one of the
-          bonds if the bodies should not all be joined there.
-        </p>
-      ))}
-      {rows.length > 0 && (
-        <fieldset className="field-actions bond-bulk" aria-label="Bulk edit">
-          <label className="bond-select-all">
-            <input
-              type="checkbox"
-              checked={chosen.length === rows.length}
-              ref={(input) => {
-                if (input !== null) input.indeterminate = chosen.length > 0 && chosen.length < rows.length;
-              }}
-              onChange={(event) => setTicked(event.target.checked ? new Set(keys) : new Set())}
-            />{" "}
-            Select all
-          </label>
-          {chosen.length > 0 && (
-            <>
-              <button type="button" onClick={() => review(chosen, "accepted")}>
-                Accept {chosen.length} selected
-              </button>
-              <button type="button" onClick={() => review(chosen, "removed")}>
-                Remove {chosen.length} selected
-              </button>
-              {advanced && (
-                <button type="button" disabled={chosenTied.length === 0} onClick={() => swap(chosenTied)}>
-                  Swap sides of {chosenTied.length} selected
-                </button>
-              )}
-            </>
+      {listed && (
+        <Group title="Interfaces" count={rows.length}>
+          <p className="model-summary" role="status" aria-label="Interfaces">
+            {bondSummary(rows, tolerance, redetected, units.length)}
+          </p>
+          {rows.length > 0 && (
+            <ul className="model-bonds" aria-label="Bonds found">
+              {rows.map((row) => {
+                const name = pairName(row, label);
+                const isShown = selection.size === 2 && row.faces.every((f) => selection.has(f));
+                const facts = [
+                  `Faces ${row.faces.join(" and ")}`,
+                  ...(row.area === null ? [] : [units.area(row.area)]),
+                  ...(separationText(row, units.length) === "" ? [] : [separationText(row, units.length)]),
+                ].join(", ");
+                const nodes = lastRun?.nodes.get(row.key);
+                const warning = nodes === undefined ? null : unmatchedWarning(nodes, faceName);
+                // The coarser face followed in the last run because the setup still says so (M20.27).
+                const coarser = nodes === undefined ? null : coarserWarning(nodes, row, faceName);
+                // A face the user set to follow here and in another tied bond: the run's Error (SPEC 7.1 UX item 3).
+                const twiceFace = twiceChosen.get(row.key);
+                const others = [...twiceChosen].filter(([key, face]) => face === twiceFace && key !== row.key).map(([key]) => nameOfKey.get(key) ?? key);
+                const Mark = twiceFace !== undefined ? CircleX : warning !== null || coarser !== null ? TriangleAlert : statusMarks[row.status];
+                const pink = pinkFace(row, lastRun);
+                const blue = row.faces[0] === pink ? row.faces[1] : row.faces[0];
+                const side = bondSide(row, lastRun);
+                const isTied = row.status !== "removed";
+                const mark = twiceFace !== undefined ? "error" : warning !== null || coarser !== null ? "warn" : row.status;
+                return (
+                  <li key={row.key} className="model-bond" data-status={row.status} data-mark={mark} aria-label={name} aria-current={isShown ? "true" : undefined}>
+                    <span className="model-bond-head">
+                      <input
+                        type="checkbox"
+                        className="ui-tick-box"
+                        aria-label={`Select the bond ${name}`}
+                        checked={ticked.has(row.key)}
+                        onChange={(event) => {
+                          const next = new Set(ticked);
+                          if (event.target.checked) next.add(row.key);
+                          else next.delete(row.key);
+                          setTicked(next);
+                        }}
+                      />
+                      <Mark size={14} aria-hidden="true" className="model-bond-mark" />
+                      <Button
+                        kind="quiet"
+                        className="model-bond-name"
+                        aria-label={`Show the bond ${name}, faces ${row.faces.join(" and ")}`}
+                        onClick={() => onShow(row.faces)}
+                      >
+                        {name}
+                      </Button>
+                      <span className="model-bond-help">
+                        <HelpMark
+                          label={`the bond ${name}`}
+                          text={
+                            <>
+                              {isTied && advanced && side?.by !== "choice" && (
+                                <span role="note" aria-label={`Side of the bond ${name}`}>
+                                  {side?.by === "run" && lastRun !== null
+                                    ? `Automatic: the face with the finer mesh follows. In ${runName(lastRun.run)} that was ${faceName(side.face)}.`
+                                    : "Automatic: the face with the finer mesh follows, which the run decides on its mesh."}
+                                </span>
+                              )}{" "}
+                              The two faces lie on each other: hide one of the bodies to see the other's face.
+                            </>
+                          }
+                        />
+                      </span>
+                    </span>
+                    <span className="model-bond-line">
+                      {facts}. {statusLabels[row.status]}.
+                    </span>
+                    {isShown && (
+                      <span className="model-bond-line">
+                        <span className="model-swatch model-swatch-blue" aria-hidden="true" />
+                        Blue: {faceName(blue)}.{" "}
+                        <span className="model-swatch model-swatch-pink" aria-hidden="true" />
+                        Pink: {faceName(pink)}
+                        {side?.by === "choice"
+                          ? ", whose nodes follow the blue face by your choice."
+                          : side?.by === "run"
+                            ? ", whose nodes followed the blue face in the last run."
+                            : "."}
+                      </span>
+                    )}
+                    {isTied && side?.by === "choice" && (
+                      <span className="model-bond-line" role="note" aria-label={`Side of the bond ${name}`}>
+                        {`${capital(faceName(side.face))} follows ${faceName(side.face === row.faces[0] ? row.faces[1] : row.faces[0])}, by your choice.`}
+                      </span>
+                    )}
+                    {nodes !== undefined && lastRun !== null && (
+                      <span className="model-bond-line ui-figures">
+                        {runName(lastRun.run)}: {faceName(nodes.slave)} followed; {nodes.tied} of {nodes.nodes}{" "}
+                        {nodes.nodes === 1 ? "node" : "nodes"} tied
+                        {nodes.held > 0 ? `, ${nodes.held} held by supports` : ""}
+                        {nodes.shared > 0 ? `, ${nodes.shared} tied by another bond` : ""}
+                        {nodes.unmatched > 0 ? `, ${nodes.unmatched} unmatched` : ""}.
+                      </span>
+                    )}
+                    {warning !== null && (
+                      <Notice kind="warn" role="note" label={`Warning for the bond ${name}`}>
+                        <strong>Warning:</strong> {warning}
+                      </Notice>
+                    )}
+                    {coarser !== null && lastRun !== null && (
+                      <Notice kind="warn" role="note" label={`Warning for the side of the bond ${name}`}>
+                        <strong>Warning:</strong> In {runName(lastRun.run)}, {coarser}
+                      </Notice>
+                    )}
+                    {twiceFace !== undefined && (
+                      <Notice kind="error" role="note" label={`Error for the bond ${name}`}>
+                        <strong>Error:</strong> {capital(faceName(twiceFace))} is set to follow here and in {others.join(", ")}. A face
+                        may follow one face only, since each of its nodes can be tied once, so the run will not start. Swap the sides
+                        of one of these bonds, set it back to Automatic, or remove it.
+                      </Notice>
+                    )}
+                    <span className="model-actions">
+                      {row.status === "detected" && (
+                        <Button kind="quiet" aria-label={`Accept the bond ${name}`} onClick={() => review([row.key], "accepted")}>
+                          Accept
+                        </Button>
+                      )}
+                      {row.status !== "removed" ? (
+                        <Button kind="quiet" aria-label={`Remove the bond ${name}`} onClick={() => review([row.key], "removed")}>
+                          Remove
+                        </Button>
+                      ) : (
+                        <Button kind="quiet" aria-label={`Restore the bond ${name}`} onClick={() => review([row.key], "accepted")}>
+                          Restore
+                        </Button>
+                      )}
+                      {isTied && advanced && (
+                        <Button kind="quiet" aria-label={`Swap the sides of the bond ${name}`} onClick={() => swap([row])}>
+                          Swap sides
+                        </Button>
+                      )}
+                      {isTied && row.slave !== null && (
+                        <Button kind="quiet" aria-label={`Let the finer mesh choose the side of the bond ${name}`} onClick={() => automatic(row)}>
+                          Automatic
+                        </Button>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-          {chosen.length === 0 && detected.length > 1 && (
-            <button type="button" onClick={() => review(detected, "accepted")}>
-              Accept all {detected.length} detected bonds
-            </button>
+          {[...twice].map(([face, pairs]) => (
+            <Notice key={face} kind="warn" role="note" label={`Warning for ${faceName(face)}`}>
+              <strong>Warning:</strong> In {lastRun === null ? "the last run" : runName(lastRun.run)}, {faceName(face)} followed the
+              other face in {pairs.length} bonds ({pairs.map((k) => nameOfKey.get(k) ?? k).join(", ")}). A node can follow one face
+              only, so where those faces meet its nodes were tied by the first bond alone. Check the counts above; remove one of the
+              bonds if the bodies should not all be joined there.
+            </Notice>
+          ))}
+          {rows.length > 0 && (
+            <fieldset className="model-bulk" aria-label="Bulk edit">
+              <label className="ui-tick">
+                <input
+                  type="checkbox"
+                  className="ui-tick-box"
+                  checked={chosen.length === rows.length}
+                  ref={(input) => {
+                    if (input !== null) input.indeterminate = chosen.length > 0 && chosen.length < rows.length;
+                  }}
+                  onChange={(event) => setTicked(event.target.checked ? new Set(keys) : new Set())}
+                />
+                <span>Select all</span>
+              </label>
+              <span className="model-actions">
+                {chosen.length > 0 && (
+                  <>
+                    <Button onClick={() => review(chosen, "accepted")}>Accept {chosen.length} selected</Button>
+                    <Button onClick={() => review(chosen, "removed")}>Remove {chosen.length} selected</Button>
+                    {advanced && (
+                      <Button disabled={chosenTied.length === 0} onClick={() => swap(chosenTied)}>
+                        Swap sides of {chosenTied.length} selected
+                      </Button>
+                    )}
+                  </>
+                )}
+                {chosen.length === 0 && detected.length > 1 && (
+                  <Button onClick={() => review(detected, "accepted")}>Accept all {detected.length} detected bonds</Button>
+                )}
+                <Button onClick={() => onShow(tied)} disabled={tied.length === 0}>
+                  Show every tied bond
+                </Button>
+              </span>
+            </fieldset>
           )}
-          <button type="button" onClick={() => onShow(tied)} disabled={tied.length === 0}>
-            Show every tied bond
-          </button>
-        </fieldset>
+        </Group>
       )}
       {redetect !== null && topology.bodies.length > 1 && (
         <RedetectGroup
@@ -336,7 +336,7 @@ export function BondsPanel({
           redetect={redetect}
         />
       )}
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -366,8 +366,11 @@ function RedetectGroup({
   const quantity = advanced ? asked : lengthQuantity(start, unit);
   const words = metres === null ? "" : units.length(metres);
   return (
-    <fieldset className="bond-redetect" aria-label="Re-detect">
-      <legend>Re-detect</legend>
+    <Group
+      title="Re-detect"
+      help="bonds"
+      hint="A pair found again keeps its review, a new pair is detected and a pair no longer found leaves the list. The preparation and its faces do not change."
+    >
       {advanced ? (
         <QuantityField
           help="bonds"
@@ -379,47 +382,38 @@ function RedetectGroup({
           onChange={setAsked}
         />
       ) : (
-        <p className="field-hint">
-          Finds the bonds again within {units.length(start)}. Advanced mode chooses the tolerance.
-        </p>
+        <PropertyRow
+          name="Detection tolerance"
+          help="bonds"
+          hint={`Finds the bonds again within ${units.length(start)}. Advanced mode chooses the tolerance.`}
+        >
+          <RowText figures>{units.length(start)}</RowText>
+        </PropertyRow>
       )}
-      <p className="field-hint">
-        A pair found again keeps its review, a new pair is detected and a pair no longer found leaves the list. The preparation
-        and its faces do not change.
-      </p>
-      {advanced && asked !== null && problem !== null && (
-        <p className="form-problem" role="alert">
-          {problem}
-        </p>
-      )}
-      <div className="field-actions">
-        <button
-          type="button"
+      {advanced && asked !== null && problem !== null && <Notice kind="error">{problem}</Notice>}
+      <div className="model-actions">
+        <Button
           disabled={problem !== null || quantity === null || redetect.busy}
           onClick={() => {
             if (quantity !== null) void redetect.ask(quantity, words, specBonds(spec, topology));
           }}
         >
           {redetect.running ? "Re-detecting…" : "Re-detect"}
-        </button>
+        </Button>
       </div>
       <MachineStartNote wait={redetect.running ? (redetect.answer?.wait ?? null) : null} />
       {redetect.running && (
-        <p className="field-hint" role="status">
+        <Notice kind="info">
           Finding the bonds within {words}
           {redetect.answer?.wait?.status === "queued" ? ": waiting for the solver host." : "…"}
-        </p>
+        </Notice>
       )}
-      {redetect.problem !== undefined && (
-        <p className="form-problem" role="alert">
-          {redetect.problem}
-        </p>
-      )}
+      {redetect.problem !== undefined && <Notice kind="error">{redetect.problem}</Notice>}
       {redetect.outcome !== undefined && (
-        <p className="field-hint" role="status" aria-label="Re-detect found">
+        <Notice kind="info" label="Re-detect found">
           {redetect.outcome}
-        </p>
+        </Notice>
       )}
-    </fieldset>
+    </Group>
   );
 }

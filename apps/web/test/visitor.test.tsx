@@ -358,9 +358,9 @@ async function openExample() {
 function closePrompt() {
   for (const open of screen.queryAllByRole("dialog")) {
     const keep = within(open).queryByRole("button", { name: "Keep looking" });
+    // A ? mark's text and a table's editor are the panel's own dialogs (M25.5): Esc closes them.
     if (keep !== null) fireEvent.click(keep);
-    // A ? mark's text, which a press on the mark opened (M25.4): Esc closes it.
-    else if (open.getAttribute("aria-label")?.startsWith("Help on ")) fireEvent.keyDown(open, { key: "Escape" });
+    else fireEvent.keyDown(open, { key: "Escape" });
   }
 }
 

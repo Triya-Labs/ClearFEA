@@ -104,7 +104,7 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
   await test.step("choose a thermal stress analysis and its stress-free temperature", async () => {
     await treeRow(page, "Analysis settings").click();
     const analysis = settings.getByRole("region", { name: "Analysis settings", exact: true });
-    await analysis.getByRole("radio", { name: "Thermal stress" }).check();
+    await analysis.getByLabel("Analysis type", { exact: true }).selectOption({ label: "Thermal stress" });
     await expect(analysis.getByText("Enter the stress-free temperature.")).toBeVisible();
     await analysis.getByLabel("Stress-free temperature", { exact: true }).fill("20");
     await expect(analysis.getByLabel("Stress-free temperature unit")).toHaveValue("°C");
@@ -120,7 +120,7 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     await material.getByLabel("Name", { exact: true }).fill("Steel");
     await material.getByLabel("Young's modulus", { exact: true }).fill("200");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.3");
     await material.getByLabel("Thermal expansion", { exact: true }).fill("12");
     await material.getByLabel("Thermal expansion unit").selectOption("µm/(m·K)");
     await material.getByLabel("Thermal conductivity", { exact: true }).fill("45");
@@ -130,30 +130,40 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
 
   await test.step("conductivity and Young's modulus against temperature (M5.5)", async () => {
     const material = page.getByRole("region", { name: "Material", exact: true });
-    const rows = async (property: string, values: [string, string][]) => {
+    // The tables are a folded group of the material's panel, and a table's editor a dialog (M25.5).
+    await material.getByRole("button", { name: /^Against temperature/ }).click();
+    const rows = async (property: string, values: [string, string][], units: Record<string, string>, picture?: string) => {
       const noun = property.startsWith("Young") ? property : property.charAt(0).toLowerCase() + property.slice(1);
       await material.getByRole("button", { name: `Vary ${noun} with temperature` }).click();
-      const table = material.getByRole("group", { name: `${property} against temperature` });
+      const table = page.getByRole("dialog", { name: `${property} against temperature` });
       for (const [k, [temperature, value]] of values.entries()) {
         await table.getByLabel(`Row ${k + 1} temperature`).fill(temperature);
         await table.getByLabel(`Row ${k + 1} ${property}`).fill(value);
       }
-      return table;
+      for (const [label, unit] of Object.entries(units)) await expect(table.getByLabel(label)).toHaveValue(unit);
+      if (picture !== undefined) await page.screenshot({ path: picture });
+      await table.getByRole("button", { name: "Done" }).click();
+      await expect(table).toHaveCount(0);
     };
-    const conductivity = await rows("Thermal conductivity", [
-      ["20", "52"],
-      ["200", "45"],
-    ]);
-    await expect(conductivity.getByLabel("Thermal conductivity table temperature unit")).toHaveValue("°C");
-    await expect(conductivity.getByLabel("Thermal conductivity table unit")).toHaveValue("W/(m·K)");
-    const modulus = await rows("Young's modulus", [
-      ["20", "200"],
-      ["200", "186"],
-    ]);
-    await expect(modulus.getByLabel("Young's modulus table unit")).toHaveValue("GPa");
+    await rows(
+      "Thermal conductivity",
+      [
+        ["20", "52"],
+        ["200", "45"],
+      ],
+      { "Thermal conductivity table temperature unit": "°C", "Thermal conductivity table unit": "W/(m·K)" },
+    );
+    await rows(
+      "Young's modulus",
+      [
+        ["20", "200"],
+        ["200", "186"],
+      ],
+      { "Young's modulus table unit": "GPa" },
+      `${OUT}/e04-material-table.png`,
+    );
     await saved(page);
     await expect(treeRow(page, "Steel")).toHaveAccessibleName("Steel, complete");
-    await modulus.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/e04-material-tables.png` });
   });
 
@@ -258,9 +268,9 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
   await test.step("the temperatures given by a formula instead (M21.14)", async () => {
     await treeRow(page, "Analysis settings").click();
     const analysis = settings.getByRole("region", { name: "Analysis settings", exact: true });
-    await expect(analysis.getByRole("radio", { name: "Solved by the thermal step" })).toBeChecked();
+    await expect(analysis.getByLabel("Temperatures", { exact: true })).toHaveValue("thermal_step");
     await page.screenshot({ path: `${OUT}/e04-temperatures-thermal-step.png` });
-    await analysis.getByRole("radio", { name: "Given by a formula" }).check();
+    await analysis.getByLabel("Temperatures", { exact: true }).selectOption({ label: "Given by a formula" });
     await expect(analysis.getByText("Enter the temperature formula.")).toBeVisible();
     await expect(analysis.getByLabel("Unit of x, y and z")).toHaveValue("mm");
     await expect(analysis.getByLabel("Unit of T")).toHaveValue("°C");

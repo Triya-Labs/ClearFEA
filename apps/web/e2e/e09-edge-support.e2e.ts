@@ -92,7 +92,7 @@ test("E-09: a fixed support on edges picked in the viewer", async ({ page }) => 
     const material = page.getByRole("region", { name: "Material", exact: true });
     await material.getByLabel("Young's modulus", { exact: true }).fill("200");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.3");
     await saved(page);
   });
 
@@ -105,7 +105,7 @@ test("E-09: a fixed support on edges picked in the viewer", async ({ page }) => 
     await page.getByRole("button", { name: "Add a fixed support" }).click();
     const support = page.getByRole("region", { name: "Fixed support", exact: true });
     await expect(support.getByText(/Pick the faces or edges to fix/)).toBeVisible();
-    await support.getByLabel("Edges", { exact: true }).check();
+    await support.getByLabel("Viewer picks", { exact: true }).selectOption({ label: "Edges" });
     await expect(page.getByText(/Click an edge to select it/)).toBeVisible();
     await clickItem(page, "Edge", upright);
     const selection = page.getByRole("region", { name: "Selected edges", exact: true });

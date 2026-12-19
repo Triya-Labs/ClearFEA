@@ -137,7 +137,7 @@ test("E-02: values entered in mixed units", async ({ page }) => {
     await expect(material.getByLabel("Young's modulus unit")).toHaveValue("psi");
     await material.getByLabel("Young's modulus", { exact: true }).fill("200");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.3");
     await expect(material.getByLabel("Yield strength unit")).toHaveValue("psi");
     await material.getByLabel("Yield strength", { exact: true }).fill("36");
     await material.getByLabel("Yield strength unit").selectOption("ksi");

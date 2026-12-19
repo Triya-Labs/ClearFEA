@@ -181,7 +181,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     const material = page.getByRole("region", { name: "Material", exact: true });
     await material.getByLabel("Young's modulus", { exact: true }).fill("200");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.3");
     await saved(page);
 
     await treeRow(page, "Geometry").click();
@@ -195,7 +195,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await saved(page);
     // Enter left the keys in the support's name field, where no workbench key works (ADR-203):
     // the user clicks away from the field first, here on the panel's title.
-    await page.getByRole("complementary", { name: "Settings" }).getByRole("heading", { name: "Fixed support" }).click();
+    await page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Fixed support", exact: true }).getByRole("heading", { level: 2 }).click();
     // The support's own node belongs to Supports, from any workspace.
     await page.keyboard.press("Control+3");
     await expectWorkspace(page, "Solve");

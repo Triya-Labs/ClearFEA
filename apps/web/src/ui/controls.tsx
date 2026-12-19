@@ -226,7 +226,8 @@ export function Group({
           </div>
         )}
       </div>
-      <div ref={body} id={bodyId} className="ui-group-body" hidden={!open}>
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame; the body is named so that a reader, and a test, finds a group by its title. */}
+      <div ref={body} id={bodyId} className="ui-group-body" role="group" aria-label={title} hidden={!open}>
         {children}
       </div>
     </section>
@@ -316,6 +317,7 @@ export type RowState = "error" | "warn";
  */
 export function PropertyRow({
   name,
+  label,
   htmlFor,
   help,
   hint,
@@ -327,6 +329,8 @@ export function PropertyRow({
   children,
 }: {
   name: string;
+  /** The row's name as a screen reader says it, where a field elsewhere in the panel has the row's own name. */
+  label?: string;
   htmlFor?: string;
   /** The user guide's topic of the ? mark's link. */
   help?: HelpTopic;
@@ -345,7 +349,7 @@ export function PropertyRow({
   const nameId = useId();
   const grouped = htmlFor === undefined;
   // A row without a field of its own is a group named by its name.
-  const group = grouped ? { role: "group", "aria-labelledby": nameId } : {};
+  const group = !grouped ? {} : label === undefined ? { role: "group", "aria-labelledby": nameId } : { role: "group", "aria-label": label };
   return (
     <div className="ui-row" data-state={state} {...group}>
       {grouped ? (
@@ -358,7 +362,7 @@ export function PropertyRow({
         </label>
       )}
       <span className="ui-row-help">
-        <HelpMark label={name} text={hint} topic={help} textId={hintId} />
+        <HelpMark label={label ?? name} text={hint} topic={help} textId={hintId} />
       </span>
       <div className="ui-row-value">{children}</div>
       {reason !== undefined && reason !== null && reason !== false && (

@@ -1,0 +1,400 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The Model workspace's panels (M25.5, ADR-348 item 2): materials and the library, connections,
+   coordinate systems, supports, loads, load cases, analysis settings, output requests and the
+   simulations. Every control is one of apps/web/src/ui/ and is styled there; this file only lays
+   them out, with ui.css's tokens, where a panel holds more than rows: a list of bonds, the
+   worksheet, the table editor and its graph. */
+
+/* A panel in the settings pane: the card is as wide as the pane and as tall as its content. */
+.model-panel {
+  flex: none;
+  max-height: none;
+}
+
+.model-panel + .model-panel {
+  margin-top: var(--ui-space-4);
+}
+
+/* One text per choice of a list, in the list's ? mark. */
+.model-choice-text {
+  display: block;
+}
+
+.model-choice-text + .model-choice-text {
+  margin-top: var(--ui-space-3);
+}
+
+/* What an item needs: one line for each check that fails. */
+.model-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0 var(--ui-space-5) var(--ui-space-3);
+  list-style: none;
+}
+
+.model-panel > .ui-card-body > .ui-notice {
+  margin: 0 var(--ui-space-5) var(--ui-space-3);
+}
+
+/* Rows of a group that stand in an element of their own (a form, a named region). */
+.model-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+/* A line of facts: a summary, an empty group's words, a caption. */
+.model-summary {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+/* Buttons that belong together under a group's rows. */
+.model-actions,
+.model-adds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) 0 0 var(--ui-space-3);
+}
+
+/* A list of things to open, each with a line about it. */
+.model-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Values that are only read and may be long: they wrap where a field would not. */
+.model-values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+
+.model-values .ui-row-text {
+  padding-block: var(--ui-space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* One of several of a kind inside a group: a load case, a combination. */
+.model-set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--ui-space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--ui-line);
+}
+
+.model-set > legend {
+  float: left;
+  width: 100%;
+  padding: 0 var(--ui-space-3);
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+.model-set > .model-notes {
+  padding-inline: 0;
+}
+
+/* ---- The worksheet: every support or load in a table that reads in a narrow pane ---- */
+
+.model-worksheet-wrap {
+  padding: 0 var(--ui-space-5) var(--ui-space-4);
+}
+
+.model-worksheet thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.model-worksheet tbody tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--ui-space-3);
+  align-items: baseline;
+  padding: var(--ui-space-2) 0;
+}
+
+.model-worksheet tbody tr + tr {
+  border-top: 1px solid var(--ui-line);
+}
+
+.model-worksheet.ui-table tbody th,
+.model-worksheet.ui-table tbody td {
+  height: auto;
+  min-width: 0;
+  padding: 0 var(--ui-space-2);
+  border: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: normal;
+}
+
+/* Name and whether it is solved; under them its kind and what it acts on; last its values. */
+.model-worksheet.ui-table tbody th {
+  grid-area: 1 / 1;
+}
+
+.model-worksheet.ui-table tbody td {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.model-worksheet.ui-table tbody td:nth-child(5) {
+  grid-area: 1 / 2;
+}
+
+.model-worksheet.ui-table tbody td:nth-child(2) {
+  grid-area: 2 / 1;
+}
+
+.model-worksheet.ui-table tbody td:nth-child(3) {
+  grid-area: 2 / 2;
+  text-align: right;
+}
+
+.model-worksheet.ui-table tbody td:nth-child(4) {
+  grid-area: 3 / 1 / 4 / 3;
+}
+
+.model-worksheet tbody tr[data-suppressed] > * {
+  color: var(--ui-text-3);
+}
+
+/* ---- Connections: the bonds found ---- */
+
+.model-bonds {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-bond {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-3);
+  border-radius: var(--ui-radius);
+}
+
+.model-bond + .model-bond {
+  border-top: 1px solid var(--ui-line);
+}
+
+.model-bond[aria-current="true"] {
+  background: var(--ui-accent-soft);
+}
+
+.model-bond-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-width: 0;
+}
+
+.model-bond-name {
+  min-width: 0;
+  font-weight: var(--ui-weight-medium);
+}
+
+.model-bond-help {
+  margin-left: auto;
+}
+
+.model-bond-mark {
+  flex: none;
+  color: var(--ui-text-3);
+}
+
+.model-bond[data-mark="accepted"] .model-bond-help {
+  margin-left: auto;
+}
+
+.model-bond-mark {
+  color: var(--ui-ok);
+}
+
+.model-bond[data-mark="warn"] .model-bond-help {
+  margin-left: auto;
+}
+
+.model-bond-mark {
+  color: var(--ui-warn-mark);
+}
+
+.model-bond[data-mark="error"] .model-bond-help {
+  margin-left: auto;
+}
+
+.model-bond-mark {
+  color: var(--ui-error);
+}
+
+.model-bond-line {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.model-bond[data-status="removed"] .model-bond-name,
+.model-bond[data-status="removed"] .model-bond-line {
+  color: var(--ui-text-3);
+}
+
+.model-bond .model-actions {
+  padding-left: 0;
+}
+
+.model-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--ui-space-2);
+  border-radius: var(--ui-radius-pill);
+}
+
+/* The viewer's two colours of a shown bond (ADR-250). */
+.model-swatch-blue {
+  background: #3b82f6;
+}
+
+.model-swatch-pink {
+  background: #ec4899;
+}
+
+.model-bulk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: var(--ui-space-3) 0 0 var(--ui-space-3);
+  border: 0;
+  border-top: 1px solid var(--ui-line);
+}
+
+.model-bulk .model-actions {
+  padding-left: 0;
+}
+
+/* ---- A property against temperature: the table editor and its graph ---- */
+
+.model-table-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ui-space-5);
+  align-items: start;
+}
+
+.model-table-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  min-width: 0;
+}
+
+.model-table.ui-table :is(th, td) {
+  height: auto;
+  padding: var(--ui-space-1) var(--ui-space-2);
+}
+
+.model-table.ui-table thead th {
+  white-space: normal;
+}
+
+.model-table .ui-select {
+  width: auto;
+  margin-top: var(--ui-space-1);
+}
+
+.model-table.ui-table tbody tr:hover > * {
+  background: none;
+}
+
+.model-graph {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  padding-top: var(--ui-space-3);
+}
+
+.model-graph-title {
+  margin: 0;
+  padding: 0 var(--ui-space-3);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+}
+
+.model-graph-figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.model-graph-figure svg {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+}
+
+.model-graph-axis {
+  stroke: var(--ui-text-3);
+  stroke-width: 1;
+}
+
+.model-graph-tick {
+  fill: var(--ui-text-2);
+  font-family: var(--ui-font);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.model-graph-line {
+  fill: none;
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.model-graph-beyond {
+  stroke: var(--ui-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.model-graph-dot {
+  fill: var(--ui-card);
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+}
+
+.model-graph-hit {
+  fill: transparent;
+}
+
+.model-graph-point:hover .model-graph-dot {
+  fill: var(--ui-accent);
+}

@@ -56,7 +56,7 @@ export async function pressEnter(page: Page): Promise<void> {
   if (focused) return page.keyboard.press("Enter");
   // A panel drawn from the shared controls is a card (M25.4); a field in a folded group cannot be typed in.
   const field = panel
-    .locator(':is(.setup-panel, .ui-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select)')
+    .locator(':is(.setup-panel, .ui-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select):not(form *)')
     .locator("visible=true");
   if ((await field.count()) > 0) return field.first().press("Enter");
   // A panel with no field to type in (the connections' list, for one) has its Save button while
