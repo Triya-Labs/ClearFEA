@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter, userMenu } from "./home";
+import { newProject, saveWithEnter, unfold, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -171,6 +171,7 @@ async function slowRun(page: Page): Promise<Locator> {
   await test.step("a fine mesh", async () => {
     await treeRow(page, "Mesh 1").click();
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
+    await unfold(mesh, "Advanced");
     await mesh.getByLabel("Global size", { exact: true }).fill("1");
     await mesh.getByLabel("Global size unit").selectOption("mm");
     // A new simulation's Automatic method sweeps the block with hexahedra (M20.10f, ADR-237), a

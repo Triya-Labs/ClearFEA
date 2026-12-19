@@ -1,0 +1,527 @@
+# src/geometry/CheckPanels.tsx
+This geometry was imported before the workbench checked geometry. Upload the file again to check it.
+New simulations are set up on
+, the current preparation, whose check finds no error: a simulation can be set up on it. The rows below check
+, the current preparation.
+The rows below check
+No error: a simulation can be set up on this geometry.
+Faces of the file in no solid are left out of the model, as the open sheet's row says.
+Nothing else was found.
+This geometry was imported before the workbench listed small features. Upload the file again to list them.
+No small feature: no edge, face or body is small enough to force tiny elements.
+Each forces small elements around it. Merge or remove what does not matter to the result, or accept it: a small feature does not stop a simulation. Press a row to see it in the viewer.
+Merge, Collapse and Remove open the step with its width, length or face filled in, to preview before it is applied.
+In Advanced mode each row offers Merge faces, Collapse edges or Defeature.
+What to try
+of no length, where a round face closes in a point,
+(acts only on a file made only of surfaces)
+OpenCASCADE's healing as Gmsh names it, chosen for each import and all off unless chosen. Sewing and making solids act only on a file made only of surfaces, so touching solid bodies are never merged.
+This geometry's import
+This geometry was imported before healing options were recorded.
+Read from the file
+Re-import with options
+The next upload
+Healing options of the next upload
+Upload a STEP file with these options
+Upload a STEP file
+Reads this geometry's file again with the healing options below and keeps the result as a new preparation; the model as imported is kept, and you can go back to it. Preview first to see what the options would change.
+The import used:
+The import used no healing options.
+the healing options…
+The healing options could not be applied.
+# src/geometry/GeometryPanel.tsx
+Choose a unit
+Confirm the unit
+Upload a STEP file to start.
+Solid bodies only; the file is checked in your browser before it is sent.
+, scaled by
+Reading the file in your browser…
+The file says its length unit is
+, which makes the part
+. Confirm the unit, or choose the one it was really drawn in.
+Its coordinates span
+. Choose the unit they are in.
+The unit is
+and is locked, because a simulation uses this geometry. To use the file in another unit, upload it again
+, or scale the model
+Length unit of the file
+Healing options of the upload:
+Upload a STEP file
+Upload another STEP file
+The file names no length unit; the import asks for one.
+The file names more than one length unit and no one unit for its bodies; the import refuses it.
+The file's bodies are in a context that names no length unit, beside one that names a unit; the import refuses it.
+Its header names
+The file's length unit,
+, is not one ClearFEA knows; the import asks for one.
+Read in your browser
+The faces and their numbers come from the server's import, which loads and supports are attached to.
+# src/geometry/PreparationPanels.tsx
+was prepared, first to last. A preparation is never changed: each step applied makes a new one, and the ones before it stay. Going back to one makes it current again; no simulation moves with it, since a simulation moves only when you accept its mapping report.
+The preparations are loading.
+Go back to
+Left empty, it is called by its number and its last step:
+is set up on an older preparation, and its mapping report to this one is open.
+Open the mapping report
+This is the geometry's current preparation.
+Go back to this preparation
+, which follow it.
+Left out: not found in the new preparation.
+Leave it out
+Go back makes
+is newer: this is where each of its references would go there. Nothing moves until you accept. The viewer shows
+; Show marks an item on it.
+Reading the report…
+This simulation names nothing of the model yet: accepting only moves it.
+One ambiguous item needs
+Accept and move the simulation
+Keep it where it is
+This report is closed (
+Read the report again
+The model is scaled
+. Supports, loads and other assignments follow their faces, as listed below.
+This setup gives no place or size on the model in lengths.
+Accepting scales what this setup gives on the model with it:
+Places on the model:
+Element sizes, so that the mesh follows the model:
+Kept as typed
+Kept as you typed them, since scaling cannot tell a motion or a formula's physics from a place on the model. Check each: until you change it or keep it as typed, a run asks you to confirm it.
+Pressures, forces, moments, loads per length, accelerations, temperatures and materials keep their values: they do not depend on the model's size.
+The bonds you found with Re-detect become
+'s own candidates: use Re-detect again for another tolerance.
+# src/geometry/PrepareJob.tsx
+Each feature found
+are listed, those kept first.
+Loose faces left out
+, the larger:
+, where the bodies meet face to face and are bonded
+kept, each with its reason below
+: the mesh may leave the CAD shape by this much there. The surfaces themselves do not change.
+Large change of volume
+Would take away or replace
+Took away or replaced
+An error is still there.
+New simulations are set up on the current preparation. Each simulation already set up on this geometry opens its mapping report, which moves it to this preparation when accepted.
+Go back to
+# src/geometry/SelectionPanels.tsx
+This geometry was imported before NS_ names were read. Upload the STEP file again to read them.
+The CAD file names no body or face NS_<name>, so it gives no saved selection.
+The CAD file names
+; each is a saved selection already.
+A saved selection names a set of faces, edges or bodies. Pick it as the scope of a support, a load or a local mesh size, and they follow it: change what it holds and they change with it. The mesh's Quality tab saves elements of a mesh the same way, to show them again.
+No saved selections yet. Select faces, edges or bodies in the viewer, then save them.
+Area, length or volume
+Save what is selected in the viewer (N)
+Save the selection
+A saved selection of each body and face the CAD file names NS_<name>
+From CAD names
+What it holds
+Not a mesh of this simulation now
+None yet. Click
+in the viewer, then use them here.
+Elements of one mesh, by their numbers in it, made from the mesh's Quality tab. They scope nothing. A mesh made again has elements of its own: make the selection again from it.
+Made from the name NS_
+in the CAD file. Changing it here changes this setup only.
+Use the selected
+Show in the viewer
+. Deleting it leaves them on the
+Nothing is scoped by it yet: pick it as the scope of a support, a load or a local mesh size.
+Delete saved selection
+# src/geometry/StepPanels.tsx
+Reading the geometry's preparations…
+, the model the viewer shows.
+, the current preparation, which new simulations are set up on. The viewer shows
+, so choose
+Use the selected body
+Split by plane
+Cuts the faces you pick in two along a plane, for example to put a load or a support on part of a face. The body stays one body; each piece is a face of it, and a load on the face is put on both pieces.
+Cuts a body in two along a plane, for example at a plane of symmetry, and keeps both sides or one. Each side becomes a body with its own faces; two sides kept touch at the cut and are bonded.
+Faces (the body stays whole)
+Faces to split
+Each face is cut where the plane crosses it. Pick the faces in the viewer, then press Use the selected faces.
+Use the selected faces
+Choose a body
+Position (global coordinates)
+A point on the plane; it starts at the middle of the faces.
+A point on the plane; it starts at the body's centre.
+Through the middle of the faces
+Through the body's centre
+Along x (a plane at right angles to x)
+The viewer draws the plane in orange, with a line along its normal.
+Normal direction (global components)
+Of any length, for example 1, 1, 0 for a plane at 45° between x and y.
+The side the normal points to
+The other side
+Where two bodies touch, splits the faces of each so that the part they share is a face of its own on both. Loads and bonds can then be put on exactly the shared part. The bodies keep their own faces and stay bonded; the preview says how many interfaces it found.
+With none ticked, every body is imprinted on the bodies it touches.
+How far apart two faces may be and still count as touching;
+unless set. It never closes a gap.
+Every body is imprinted on the bodies it touches, within
+Makes a group of touching bodies one part. Where two bodies of a group meet, they get one face between them, meshed once with common nodes, so no bond is needed there. The bodies must meet exactly, face on face; bodies in no group, and bodies of two different groups, stay bonded.
+Already sharing faces in this preparation:
+. A group that names one of them joins it.
+Bodies of the group
+Two bodies or more that touch. Each group is cut on its own, so two groups never share a face.
+Add a group
+What changes for a group
+Its bodies are meshed with tetrahedra. Automatic gives them tetrahedra and says why; a body set to be swept with hexahedra is refused, since hexahedra and tetrahedra cannot share nodes.
+A shared face is inside the part: a load, support or thermal condition on it, and a bond between two bodies of the group, are refused at the run.
+Where bodies of two materials meet at a shared face, the stresses drawn there are averaged across both materials; bonded bodies keep each side's own.
+A split or an imprint of a body that shares faces is refused after this step: put it before.
+Faces are picked in the viewer, which shows
+Removes features that do not matter to the result but would force small elements: holes, fillets or chamfers up to a size, or the faces you pick. Each is removed on its own and kept, with the reason, where its body would not stay one closed solid.
+Holes up to a diameter
+Fillets up to a radius
+Chamfers up to a width
+The faces picked
+A hole is a ring of cylinder or cone faces about one axis, through the body or with its bottom.
+A fillet is a round of one radius, tangent to the faces on both sides.
+A chamfer is a flat bevel between two faces.
+With none ticked, every body.
+Faces to keep
+A feature that holds one of these faces is kept, for example a hole a bolt goes through.
+Keep the selected faces
+Faces to remove
+The faces of the feature, for example a hole's wall and its bottom: the faces around them grow over the gap. Faces that touch are removed together.
+Takes every strip face narrower than the width out of the model's topology: the faces beside it meet at one of its long edges, so the mesh is not forced small there.
+Takes every edge shorter than the length out of the model's topology: its two ends become one point, so the mesh is not forced small there.
+No surface changes; the preview states how far the mesh may leave the CAD shape where something was taken out.
+, 0.1 % of the model's size.
+A strip face is one at least four times longer than it is wide.
+An edge where a face closes in a point is never collapsed.
+Scales the whole model about the origin, for example when the file was drawn in another unit than it was read in and a simulation already locks the unit. Every length is multiplied by the factor, every area by its square and every volume by its cube.
+(as the file was read)
+. The model is
+Its preparation is already scaled by
+; this factor multiplies that.
+The unit it was drawn in
+: 2 doubles every length, 0.5 halves it.
+Scaled, the model is
+Scaling can invalidate the setup
+Scaling can invalidate the setup. Supports, loads and other assignments stay on their faces, as the mapping report lists. When you accept the report, the places and sizes you typed on the model are scaled with it (remote points, free surfaces, axis points, origins, classification lines, mesh sizes and regions), and displacements and formulas in x, y and z are kept as typed, for you to check before a run. The report lists each.
+Leaves bodies out of the model, so they are in no mesh and no run, for example a bolt or a cover that carries no load. They stay listed under Geometry, struck through, and each can be brought back.
+Bodies to suppress
+Leave loose faces out
+The file has faces that belong to no solid, such as a stray surface beside a part. They are not in the model, and the geometry check stops a simulation until they are dealt with. Leaving them out carries on with the solids alone, as a new preparation; the solids do not change, and you can go back.
+This preparation already leaves the loose faces out.
+Where two bodies overlap, subtracts the smaller from the larger, so the space they shared is filled once, by the smaller. The two then meet face to face and are bonded there, as touching bodies are. The smaller keeps its faces; the larger keeps every face the cut does not reach. The preview says how much each pair shared and each body's volume before and after.
+With none ticked, every pair of bodies that overlap is fixed.
+Every pair of bodies that overlap is fixed.
+Bringing it back makes a new preparation with the same steps, this body kept. It comes back as a new body with no material.
+# src/geometry/check.ts
+Open sheet or free edges
+Small or sliver faces
+Interferences between bodies
+Gaps between bodies
+Fix degenerated edges and faces
+Fix small edges
+Gmsh's OCCFixSmallEdges: drops edges shorter than the tolerance
+Fix small faces
+Gmsh's OCCFixSmallFaces: removes spot and strip faces
+Gmsh's OCCSewFaces: only on a file made only of surfaces
+Gmsh's OCCMakeSolids: only on a file made only of surfaces
+Leave the loose faces out
+Sew and close
+Sewing acts only on a file made only of surfaces, and this file also has solids.
+Drop small edges
+Remove spot and strip faces
+Suppress the copy
+Suppress the copies
+, the current preparation.
+The file's loose face is
+The file's loose faces are
+Its check found
+The geometry check found
+Open Check geometry to see
+# src/geometry/occt-import-js.d.ts
+# src/geometry/prepSteps.ts
+This geometry was imported by an earlier version of the workbench, so its bodies cannot be named in a preparation step. Upload the file again to prepare it.
+Choose the body to split.
+Choose the body to split: the one chosen is not in this preparation.
+Enter the plane's position: x, y and z.
+Enter the plane's normal: x, y and z.
+Enter a normal that is not zero, for example 1, 0, 0 for a plane at right angles to x.
+The plane does not cut
+Select the faces to split in the viewer, for example the face a load acts on part of, then press Use the selected faces.
+(share topology, an earlier step): splitting it would divide what they share. Go back to the preparation before the share-topology step and put this step first.
+(share topology, an earlier step), and splitting its faces would divide the edges of what they share. Go back to the preparation before the share-topology step and put this step first.
+The plane does not cut Face
+in two: move it so that it passes through the face, not along its edge or in its plane, or leave the face out.
+Imprint needs two bodies or more that touch; this model has one.
+Choose two bodies or more, or none to imprint every body on the bodies it touches.
+Enter a tolerance greater than 0, for example 0.1 mm.
+The tolerance is too large: it must be under 1 % of the model's size, or it merges the bodies' own features. Close a gap between bodies in the CAD model instead.
+Choose the bodies to suppress.
+Keep at least one body: suppressing every body leaves nothing to mesh.
+Fix interferences needs two bodies or more that overlap; this model has one.
+Choose two bodies or more, or none to fix every body that overlaps another.
+No two bodies overlap: the geometry check lists no interference, so there is nothing to fix. Bodies that only touch are bonded where they touch.
+No two of the bodies chosen overlap: the geometry check lists no interference between them. Choose the bodies it names, or none.
+(share topology, an earlier step).
+would give it faces of its own again, so the two would be bonded instead of sharing the face. Go back to the preparation before the share-topology step and put this step first.
+Share topology needs two bodies or more that touch; this model has one.
+Choose two bodies or more that touch.
+Choose two bodies or more for group
+: a body shares faces with one group only. Untick it in one of them.
+, but a body that shares faces is meshed with tetrahedra: hexahedra and tetrahedra cannot share nodes. Set its method to Automatic or Tetrahedra on the Mesh tab, or leave it out of the group.
+, so there is no face for it to share. Leave it out of the group, or put it in a group with a body it touches.
+Largest hole diameter
+Largest fillet radius
+Largest chamfer width
+Select the faces of the feature in the viewer, for example a hole's wall and its bottom, then press Use the selected faces.
+, greater than 0: every
+Enter the largest width of a strip face to merge, greater than 0.
+Enter the length of the longest edge to collapse, greater than 0.
+is too large for this model: it must be under 0.1 % of the model's size (the diagonal of its box). Merging faces and collapsing edges are for features far smaller than the mesh; remove a larger feature with Defeature.
+Enter the factor, greater than 0: every length of the model is multiplied by it.
+A scale of 1 changes nothing: enter the factor the model is to be scaled by.
+A scale of
+is out of range: the factor is between 1/
+, as far apart as a metre and a millimetre. Check the factor, or upload the file again in the right unit.
+# src/geometry/preparations.ts
+Split by plane
+Leave loose faces out
+, with the import's healing options
+Each needs a click: choose where it goes in the new preparation, or leave it out.
+Not found in the new preparation: left out, so what used them shows as missing input until you pick again.
+Found in the new preparation, and moved there as they are.
+A newer preparation
+is newer than the preparation this simulation is set up on. Open its mapping report to move the simulation there, or keep it where it is.
+Outdated: this mesh was made on another preparation than the one the simulation is set up on now. Generate the mesh again.
+# src/geometry/selections.ts
+# src/geometry/stepCheck.ts
+The file is larger than
+MB, the most ClearFEA accepts. Simplify the part or remove bodies you do not need, and export it again.
+This browser cannot run web workers.
+The STEP reader stopped.
+# src/geometry/stepPreview.ts
+This STEP file could not be read: OpenCASCADE found no geometry it understands in it. Export the part from your CAD system again as STEP (AP214 or AP242) and upload that file.
+This STEP file holds no solid: it has no faces to mesh. Export the solid bodies of the part, not only curves, points or an empty assembly.
+# src/geometry/stepWorker.ts
+This is not a STEP file: it does not start with ISO-10303-21. Export the part from your CAD system as STEP (.step or .stp).
+# src/geometry/usePreparations.ts
+# src/geometry/volumeChange.ts
+times as much, the factor cubed
+, more than
+, each more than
+Check that every face picked is of a feature to remove: a bore, a slot or a pocket that gives the part its shape goes as readily as a small hole. Pick fewer faces to keep it.
+Check that every feature listed is one to remove: a bore, a slot or a pocket that gives the part its shape is found as readily as a small hole. To keep one, list a face of it under Faces to keep, or enter a smaller size.
+If that was not meant, go back to the preparation before.
+# src/setup/MeshPanel.tsx
+A simulation can keep several meshes, for example a coarse one to check the setup and a fine one for the results. A run uses the mesh marked for runs; pick another in its panel.
+used by runs;
+Second order (10-node tetrahedra)
+First order (4-node tetrahedra)
+Add a local size on faces
+Add a local size on edges
+Add a local size on bodies
+Inscribed to circumscribed sphere radius ratio: 1 for a regular tetrahedron, 0 for a flat one.
+Smallest scaled Jacobian
+Elements by shape
+Repairs sliver tetrahedra after meshing, in the patches around them only. When repair changes the mesh, the mesh is also made without it and the repaired one is kept only if it is no worse, so meshing takes two to three times as long.
+The mesh is kept as the mesher makes it. Sliver tetrahedra stay, and the quality limits count them.
+Repair elements with SICN up to
+An element is repaired when its straight-sided SICN is at or below this. Empty means 0.01.
+Repair elements with an edge ratio above
+Longest over shortest edge. Empty: the edge ratio is not a reason to repair.
+Runs use this mesh.
+Runs use another mesh of this simulation.
+Use this mesh for runs
+The largest element edge length.
+This mesh is sized by its global size alone, as meshes were before fineness and the presets. Use them to size it from the model, with curvature and proximity capture.
+Use fineness and presets
+A smaller size on faces, edges or bodies; elements grow to the global size away from them. Select faces or edges in the viewer first to give a new local size those. A size on faces or edges may also make the mesh finer in a body that touches them.
+Edges follow curved faces. Recommended for stresses.
+Stiffer than second order: stresses and deflections in bending come out low unless the mesh is much finer.
+Sizes under the model's tolerance
+Generate mesh again
+A mesh with these settings is already being made, so this simulation will use it. It is not made or counted twice.
+Reused the mesh made earlier with these settings. Nothing was meshed or counted again.
+Meshing with a size of
+Second (10 nodes)
+First (4 nodes)
+Local mesh size
+Local size on
+This geometry was imported before edges could be picked. Upload the STEP file again to size its edges.
+The element size on the
+, no larger than the global size.
+It may also make the mesh finer in a body that touches the
+The largest size there: curvature and proximity capture may make it finer.
+Exactly this size there, whatever curvature asks. On a face with small holes each hole's rim can come down to three elements: give the holes their own edge size.
+Exactly this size there, whatever curvature asks.
+A vertex size is soft: elements around the vertex are no larger than it.
+Delete local size
+None yet. Click vertices in the viewer (the Vertex filter, 4), then use them here.
+Use the selected vertex
+Remove all vertices
+# src/setup/MeshSettingsFields.tsx
+For static, thermal and modal runs: element sizes grow by up to 1.5 times from one element to the next.
+Finer and more even than Mechanical: a growth of 1.2, half its curvature angle and half its minimum size.
+Mechanical's values, with the minimum size, curvature angle or growth set by hand under Advanced.
+The global size entered under Advanced (
+) sets the largest element instead. Clear it to size the mesh by fineness.
+1 is very coarse, 10 very fine. At
+% of the model's diagonal
+; curvature and the minimum size follow.
+Every body gets tetrahedra, unless a method per body asks for swept hexahedra.
+With first-order elements every body gets tetrahedra: hexahedra are second order only.
+Every body that can be swept (from one end face to the other, through the levels of a stack, round an axis, or in blocks cut at its inside corners) is swept with 20-node hexahedra where its sweep holds; every other body gets tetrahedra, with the reason in the mesh's summary.
+Show sweepable bodies
+The largest element edge length. Leave it empty for the size fineness gives.
+Empty: the preset's, a twentieth of the largest element. A local size smaller than it is still kept. Setting it makes the preset Custom.
+Smaller elements on curved faces and edges, so the mesh follows them.
+Curvature angle (°)
+Degrees of arc one element may span. Empty: 36° for second-order elements at fineness 5, finer with the slider. Setting it makes the preset Custom.
+How much larger an element may be than the one beside it. Above 2 the elements in between can come out as slivers. Setting it makes the preset Custom.
+Elements across every narrow gap between faces of a body. On thin parts it can triple the number of elements; turn it off, or use Gap refinement on the gaps that matter.
+Elements across a gap
+HXT is fast on large models, but two meshes made with the same settings may differ.
+Program controlled is Delaunay, which gives the same mesh for the same settings.
+A body with no sweep direction, such as an L-bracket, is cut at its inside corners into blocks that are each swept with hexahedra and share their nodes where they meet. The model itself is not cut.
+Bodies with no sweep direction get tetrahedra, with that reason in the mesh's summary.
+Elements through the thickness
+At least this many layers of hexahedra through a thin swept body;
+when empty. The thickness is read across the widest part of the body's end face, so a thin flange of a thicker section can get fewer.
+Integration of hexahedra
+Reduced is the default for 20-node hexahedra. It changes only the solver input, so the mesh is not made again.
+# src/setup/MeshControlPanels.tsx
+This geometry was imported before edges could be picked. Upload the STEP file again to divide its edges.
+Elements along each edge
+The mesh around grows from the edge's element length to the global size. On the edge that links a swept body's two ends it sets the number of layers.
+Delete edge divisions
+Sphere of influence
+Box of influence
+Centre on the selection
+In global coordinates. Select faces, edges, vertices or bodies, then centre the region on them.
+Size along the axes
+Element size inside
+Elements inside the region are no larger than this; outside it they grow to the global size.
+The viewer draws the region once its centre and size are entered.
+The viewer draws the region in orange.
+The two faces across the gap.
+Only the first two selected are used.
+Elements across the gap
+It may also make the mesh finer in a body that touches the two faces.
+Delete gap refinement
+This geometry was imported before sweep classes were worked out. Upload the file again to see it.
+: can get 20-node hexahedra in blocks, each swept along its own axis, while the mesh's Blocks setting is on.
+Found by the sweep analysis
+Use the selected face
+Let the analysis find it
+Keeps these bodies out of the sweep, whatever the mesh's method.
+Asks for swept 20-node hexahedra whatever the mesh's method. A body that cannot be swept gets tetrahedra, and the mesh's summary says why.
+Source and target
+A source and a target belong to the sweep of one body. Give this method one body to pick them.
+Select one face of
+in the viewer. A picked face must be one of the end faces the sweep analysis finds (a one-to-one body's two ends, a stacked body's caps, a part turn's two plane ends; a full turn has none), and picking one end makes the other side the target; otherwise the body gets tetrahedra with the reason.
+Delete mesh method
+A body is all hexahedra or none: one that can be swept from one end face to the other, through the levels of a stack, round an axis, or in blocks cut at its inside corners can get 20-node hexahedra with the Automatic method or a swept method; every other body gets tetrahedra, and the mesh says which each got and why. Blocks can be turned off in the mesh's settings, under Advanced.
+Bodies and their sweep classes
+In the mesh
+# src/setup/BodyPanels.tsx
+Pick a material
+Its material has no density
+No materials yet
+Each body is made of one material; its mass comes from the material's density.
+Add materials under Materials first.
+Open a body to rename it, colour it or see it selected in the viewer.
+Shown in the tree, the viewer and the report. Clear it to go back to
+Colour in the viewer
+Back to grey
+Add a material under Materials, then pick it here.
+One material per body. Add more under Materials.
+Sizes of the body
+Name in the file
+, selected in the viewer
+Centre of mass
+Upload the STEP file again for it here, or open Mass properties
+Isolate in the viewer
+Open the material
+# src/setup/EstimateCard.tsx
+counted as swept into hexahedra; a body that gets tetrahedra instead has more elements.
+One body is
+Estimated from the bodies' volumes and areas and the largest element of the settings, by a formula fitted on ClearFEA's test parts;
+most of their meshes fall inside the range. Parts with many small holes, fillets or steps can mesh finer, and thin strips or slender beams coarser.
+Estimate before the mesh is made
+· this mesh:
+Degrees of freedom
+meshing not measured yet; solving
+; they add elements.
+The mesh is larger than any the estimate was measured on, so the range is less certain.
+Estimate against actual
+Actual ÷ estimate
+Estimated for the mesh's
+. Both figures are kept with the run for refitting the estimator.
+The run ended before the solver finished, so what it used is not set against the estimate.
+# src/layout/InspectPanels.tsx
+No angle: a vertex has no direction.
+No angle between bodies.
+No angle: face
+No angle: edge
+Nothing is picked on results. Open the geometry or the mesh to measure.
+for its size, or two
+for the distance and angle between them. Change the filter at the top left to measure other entities.
+are picked. Measure takes one or two: clear the selection (Esc) and pick again.
+Measured between flat faces, straight edges or points, which are drawn exactly.
+Measured on the drawn surface, whose facets lie up to
+its drawn surface does not hold the body's volume
+Every face is flat, so they are worked out exactly from the drawn surface.
+They are worked out on the drawn surface, scaled to the exact volume: its curved faces are drawn in facets turning up to
+°, so the moments can come out up to about
+% low, and a product of inertia that symmetry makes 0 can show a small value.
+Close Mass properties
+Mass properties of
+Mass properties of all bodies
+Needs a density for every body
+Centre of mass
+Centre of volume
+Needs a density
+No body has a density yet
+: give each body a material with a density under Bodies for its mass and moments of inertia.
+No moments of inertia for
+. Its volume, mass and centre stand.
+Moments of inertia are about the centre of mass, along the global axes; the products are ∫xy dm and so on.
+# src/layout/MeshQualityPanels.tsx
+Within every limit
+Outside a warning limit
+Outside a limit that blocks a run
+Mesh quality view
+Close the mesh quality view
+Red is worse. Values beyond the histogram's range take its end colours.
+Reading each element's quality…
+Show every element
+Worst elements by
+Show only these
+Point the view at element
+Colour by one metric to list its worst elements.
+Blocks a run
+No mesh to report on. Generate the mesh, or open one in the tree, to see its quality here.
+Colour by quality
+Isolate failed elements
+Isolate warned elements
+Isolate failed element bodies
+Create saved selection of failed elements
+Create saved selection of warned elements
+The 0.1st percentile, or the 99.9th where smaller is better
+A bar shows its elements in the viewer once each element's quality is read.
+. Click to show them.
+C3D4 (4-node tetrahedra)
+C3D10 (10-node tetrahedra)
+20-node hexahedra (C3D20R or C3D20 by the integration)
+This mesh was made before automatic repair; it was not repaired.
+Off: the mesh was not repaired.
+Automatic: no tetrahedra to repair.
+Automatic: no element needed repair.
+repaired, none left.
+; repair could not improve them.
+Automatic: the repaired mesh was worse by the quality limits, so the mesh made without repair is kept.
+No mesh to count. Generate the mesh, or open one in the tree, to see its statistics here.
+Degrees of freedom
+1 × nodes, thermal
+3 × nodes
+Curved onto the model
+# src/layout/MeshExport.tsx
+Reading the mesh…
+Export the mesh
+the mesh file's format
+Nodes are numbered as in the solver deck. A mesh file holds the mesh alone: the materials, supports and loads stay in the simulation.
