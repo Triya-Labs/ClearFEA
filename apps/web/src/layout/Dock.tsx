@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The bottom dock (SPEC 13.1, M19.2c, ADR-180): Messages and Log, under the viewer, folded to its
-// tabs until it is opened. Messages lists what the pre-run checks and the project's jobs report
+// The bottom dock (SPEC 13.1, M19.2c, ADR-180): Messages and Log, under the viewer. It starts
+// folded and then draws nothing: the status bar's one button, with the counts, opens it, and a
+// tab is drawn when it has content (M25.8, ADR-348 item 12). Messages lists what the pre-run checks and the project's jobs report
 // (`messages.ts`), with a count per kind, a filter per kind and "Go to object", which opens the
 // tree node a message names. Log is the solver log of the run open. Issues (M20.10a) lists what
 // the geometry check found in the geometry shown, each shown in the viewer by a click. Statistics
@@ -14,7 +15,7 @@
 // names and carries its actions (`failures.ts`), each greyed with its reason when it cannot be
 // taken; the pop says what it names too.
 
-import { ChevronDown, ChevronUp, CircleX, Info, ListChecks, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, CircleX, Info, ListChecks, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MeshQuality } from "@clearfea/spec";
 import type { Issue, Target } from "../geometry/check";
@@ -61,6 +62,7 @@ export function Dock({
   quality = null,
   statistics = null,
   qualityBadge = null,
+  hasMesh = false,
   checked = null,
 }: {
   open: boolean;
@@ -83,30 +85,40 @@ export function Dock({
   quality?: ReactNode;
   statistics?: ReactNode;
   qualityBadge?: MeshQuality | null;
+  /** Whether a mesh is open, which is what Statistics and Quality are about. */
+  hasMesh?: boolean;
   /** What Check model found, above the list, once it was asked for (SPEC 10.5, 13.3; M21.9); null otherwise. */
   checked?: string | null;
 }) {
   const counts = countsOf(messages);
   const issueCounts = countsOf(issues);
-  const tabButton = (id: DockTab, label: ReactNode, name: string) => (
-    <button
-      type="button"
-      role="tab"
-      id={`dock-tab-${id}`}
-      aria-selected={open && tab === id}
-      aria-controls={open && tab === id ? `dock-panel-${id}` : undefined}
-      aria-label={name}
-      className="dock-tab"
-      onClick={() => {
-        onTabChange(id);
-        onOpenChange(!(open && tab === id));
-      }}
-    >
-      {label}
-    </button>
-  );
+  // Folded, the dock draws nothing: the status bar's button opens it (ADR-348 item 12).
+  if (!open) return null;
+  // A tab is drawn when it has content, and while it is the one open, which then says what it waits for.
+  const shown: Record<DockTab, boolean> = {
+    messages: true,
+    log: log !== null || tab === "log",
+    statistics: hasMesh || tab === "statistics",
+    quality: hasMesh || tab === "quality",
+    issues: issues.length > 0 || tab === "issues",
+  };
+  const tabButton = (id: DockTab, label: ReactNode, name: string) =>
+    shown[id] ? (
+      <button
+        type="button"
+        role="tab"
+        id={`dock-tab-${id}`}
+        aria-selected={tab === id}
+        aria-controls={tab === id ? `dock-panel-${id}` : undefined}
+        aria-label={name}
+        className="dock-tab"
+        onClick={() => onTabChange(id)}
+      >
+        {label}
+      </button>
+    ) : null;
   return (
-    <section className={`dock${open ? " dock-open" : ""}`} aria-label="Dock">
+    <section className="dock dock-open" aria-label="Dock">
       <div className="dock-bar">
         <div className="dock-tabs" role="tablist" aria-label="Dock tabs">
           {tabButton(
@@ -153,19 +165,19 @@ export function Dock({
         <button
           type="button"
           className="header-icon dock-fold"
-          aria-expanded={open}
-          aria-label={open ? "Hide the dock" : "Show the dock"}
-          title={open ? "Hide the dock" : "Show the dock"}
-          onClick={() => onOpenChange(!open)}
+          aria-expanded={true}
+          aria-label="Hide the dock"
+          title="Hide the dock"
+          onClick={() => onOpenChange(false)}
         >
-          {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
+          <ChevronDown size={16} aria-hidden="true" />
         </button>
       </div>
-      {open && tab === "messages" && <MessagesPane messages={messages} counts={counts} onGoTo={onGoTo} failures={failures} checked={checked} />}
-      {open && tab === "issues" && <IssuesPane issues={issues} onShow={onShowIssue} onOpenCheck={onOpenCheck} />}
-      {open && tab === "log" && <LogPane log={log} />}
-      {open && tab === "statistics" && statistics}
-      {open && tab === "quality" && quality}
+      {tab === "messages" && <MessagesPane messages={messages} counts={counts} onGoTo={onGoTo} failures={failures} checked={checked} />}
+      {tab === "issues" && <IssuesPane issues={issues} onShow={onShowIssue} onOpenCheck={onOpenCheck} />}
+      {tab === "log" && <LogPane log={log} />}
+      {tab === "statistics" && statistics}
+      {tab === "quality" && quality}
     </section>
   );
 }

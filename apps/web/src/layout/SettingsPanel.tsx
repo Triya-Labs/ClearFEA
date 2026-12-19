@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Check, Undo2 } from "lucide-react";
 import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { Button } from "../ui";
 import { FIX_FIRST_TEXT, fieldsWithProblems, panelKeyAction, UNSAVED_TEXT } from "../setup/panelContract";
 
 /**
@@ -31,20 +32,23 @@ export function useOwnSettings(own: OwnSettings | null): void {
 }
 
 /**
- * The settings of the item selected in the simulation tree, under the Simple/Advanced switch of
- * the open simulation (SPEC 13.1, M19.2d) when one is open. It keeps the panel's contract (13.1,
+ * The settings of the item selected in the simulation tree, a card beside the model view that is
+ * as tall as what it holds (SPEC 13.1; M25.8, ADR-348 item 1). The Simple/Advanced switch that
+ * stood at its head is in the title bar's user menu (item 8); in Simple mode the line that says
+ * which advanced settings of the item are changed stays here (`note`). It keeps the panel's contract (13.1,
  * 13.7; M19.12b, ADR-204): what is changed stays a draft, shown with Save and Discard, until Enter
  * in a field saves it or Esc anywhere in the panel discards it; the caller stores it when another
  * node opens. Enter while a field shows a problem saves nothing and says so.
  */
 export function SettingsPanel({
-  modeSwitch,
+  note,
   unsaved = false,
   onSave,
   onDiscard,
   children,
 }: {
-  modeSwitch?: ReactNode;
+  /** Drawn above the item's settings: the line on advanced settings that are changed. */
+  note?: ReactNode;
   /** Whether the setup's draft differs from the stored setup. */
   unsaved?: boolean;
   /** Stores the setup's draft. */
@@ -100,7 +104,7 @@ export function SettingsPanel({
   return (
     <aside ref={panel} className="pane pane-settings" aria-label="Settings" tabIndex={-1} onKeyDown={onKeyDown}>
       <OwnSettingsContext.Provider value={setOwn}>
-        {modeSwitch}
+        {note}
         {children}
       </OwnSettingsContext.Provider>
       {(pending || refused) && (
@@ -108,15 +112,13 @@ export function SettingsPanel({
           <p className={refused ? "field-problem" : "field-hint"} role={refused ? "alert" : "status"}>
             {refused ? FIX_FIRST_TEXT : UNSAVED_TEXT}
           </p>
-          <div className="field-actions">
-            <button type="button" onClick={save} aria-keyshortcuts="Enter">
-              <Check size={14} aria-hidden="true" />
+          <div className="panel-draft-actions">
+            <Button kind="main" icon={<Check size={14} aria-hidden="true" />} onClick={save} aria-keyshortcuts="Enter">
               Save
-            </button>
-            <button type="button" onClick={discard} aria-keyshortcuts="Escape">
-              <Undo2 size={14} aria-hidden="true" />
+            </Button>
+            <Button icon={<Undo2 size={14} aria-hidden="true" />} onClick={discard} aria-keyshortcuts="Escape">
               Discard
-            </button>
+            </Button>
           </div>
         </section>
       )}

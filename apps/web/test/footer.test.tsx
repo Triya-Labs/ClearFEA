@@ -66,7 +66,7 @@ const WORKBENCH: WorkbenchStatus = {
   jobs: null,
   counts: { error: 0, warning: 0, info: 0 },
   onMessages: () => undefined,
-  engines: null,
+  dockOpen: false,
 };
 
 afterEach(() => {

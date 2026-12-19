@@ -257,7 +257,6 @@ function header(meter = true) {
     <AppHeader
       project="Bracket"
       onHome={noop}
-      geometry={null}
       setup={{ kind: "none" }}
       save={{ kind: "saved" }}
       appMenu={<span>menu</span>}

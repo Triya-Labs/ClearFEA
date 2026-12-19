@@ -2,6 +2,7 @@
 // The setup flow in the whole app (M1.5): start a simulation on a ready geometry, add a
 // material, a fixed support and a pressure from the tree, and see each edit saved.
 
+import { ToastProvider } from "../src/ui/Toasts";
 import {
   type CoordinateSystem,
   type GeometryView,
@@ -293,6 +294,33 @@ const tree = () => within(screen.getByRole("navigation", { name: "Simulation tre
 const header = () => within(screen.getByRole("banner"));
 const settings = () => within(screen.getByRole("complementary", { name: "Settings" }));
 
+// The Simple/Advanced switch is in the title bar's user menu since M25.8 (ADR-348 item 8): the
+// person's own mode and, while a simulation is open, that simulation's. These open the menu,
+// read or press a choice, and close it again.
+function inModeMenu<T>(read: (menu: ReturnType<typeof within>) => T): T {
+  if (screen.queryByRole("menu", { name: "User menu" }) === null) fireEvent.click(screen.getByRole("button", { name: "User menu" }));
+  const menu = screen.getByRole("menu", { name: "User menu" });
+  const value = read(within(menu));
+  if (screen.queryByRole("menu", { name: "User menu" }) !== null) fireEvent.keyDown(menu, { key: "Escape" });
+  return value;
+}
+/** The simulation's own choice as the menu marks it: "Use my default (Simple)", or "Advanced, for this simulation only". */
+const ownMode = (): string | null =>
+  inModeMenu((menu) => {
+    const own = menu.queryAllByRole("menuitemradio", { checked: true }).map((item: HTMLElement) => item.getAttribute("aria-label") ?? "");
+    return own.find((name: string) => !name.endsWith(", my default")) ?? null;
+  });
+/** The mode the workbench is drawn in: the simulation's own, else the person's. */
+const modeShown = (): string =>
+  inModeMenu((menu) => {
+    const marked = menu.queryAllByRole("menuitemradio", { checked: true }).map((item: HTMLElement) => item.getAttribute("aria-label") ?? "");
+    const own = marked.find((name: string) => name.endsWith(", for this simulation only"));
+    return (own ?? marked.find((name: string) => name.endsWith(", my default")) ?? "").split(",")[0] ?? "";
+  });
+/** Chooses the open simulation's own mode. */
+const chooseMode = (name: "Simple" | "Advanced") =>
+  inModeMenu((menu) => fireEvent.click(menu.getByRole("menuitemradio", { name: `${name}, for this simulation only` })));
+
 /**
  * A list of the Details grid, by its row's name (M25.5): the choices that were radio buttons
  * (analysis type, where the temperatures come from, what the viewer picks) are lists now.
@@ -407,7 +435,7 @@ describe("setup tree", () => {
       },
     ]);
     expect(sent.at(-1)?.bodies).toEqual([{ tag: 1, material: "material-1" }]);
-    expect(await header().findByText("All changes saved.")).toBeTruthy();
+    expect(await header().findByLabelText("All changes saved.")).toBeTruthy();
   });
 
   it("keeps an out-of-range Poisson's ratio out of the spec and says why", async () => {
@@ -1504,7 +1532,7 @@ describe("setup tree", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Materials, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add an empty material" }));
-    expect(await header().findByText("Not saved: The setup cannot be saved: something.")).toBeTruthy();
+    expect(await header().findByLabelText("Not saved: The setup cannot be saved: something.")).toBeTruthy();
   });
 });
 
@@ -2439,8 +2467,7 @@ describe("run", () => {
       );
       render(<App />);
       fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-      const radio = within(settings().getByRole("group", { name: "Interface mode" })).getByRole("radio", { name: mode === "simple" ? "Simple" : "Advanced" });
-      await waitFor(() => expect((radio as HTMLInputElement).checked).toBe(true));
+      await waitFor(() => expect(modeShown()).toBe(mode === "simple" ? "Simple" : "Advanced"));
       const warnings = within(await settings().findByRole("region", { name: "Warnings" }));
       expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`${THIN_WALLS} Open the mesh`]);
       // It is not the quality gate's, and the run waits for its own tick (M21.8, ADR-310).
@@ -4853,7 +4880,9 @@ describe("project tree (M15.1)", () => {
     render(<App />);
     // The newest simulation opens with its own geometry.
     expect(await screen.findByRole("button", { name: "Geometry, incomplete" })).toBeTruthy();
-    expect(tree().getByRole("heading", { name: "My project" })).toBeTruthy();
+    // The tree's card is named for what it is (M25.8); the project's name is the title bar's.
+    expect(tree().getByRole("heading", { name: "Model tree" })).toBeTruthy();
+    expect(header().getByText("My project")).toBeTruthy();
     // The tree's rows, not its Find in tree button (M19.12a).
     const names = [...tree().getAllByRole("button")].filter((b) => b.classList.contains("tree-row")).map((b) => b.getAttribute("aria-label"));
     expect(names.slice(0, 8)).toEqual([
@@ -5274,10 +5303,18 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     expect(status().getByTestId("status-selection").textContent).toBe("Nothing selected");
     expect(status().getByRole("region", { name: "Jobs" })).toBeTruthy();
     expect(status().getByRole("button", { name: /^Messages: / })).toBeTruthy();
-    // The run's record gives the engine versions.
-    await waitFor(() => expect(status().getByTestId("status-engines").textContent).toBe("CalculiX 2.21 · Gmsh 4.15.2"));
-    expect(dock().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Messages", "Log", "Statistics", "Quality", "Issues"]);
-    expect(dock().queryByRole("tabpanel")).toBeNull();
+    // The engine versions left the status bar (M25.8, ADR-348 item 12): they stay in the run's record.
+    expect(status().queryByTestId("status-engines")).toBeNull();
+    expect(status().queryByText(/CalculiX/)).toBeNull();
+    // The dock starts folded and draws nothing; the status bar's button opens it, with a tab for
+    // what has content: the messages, the open run's log and the mesh's two tabs.
+    expect(screen.queryByRole("region", { name: "Dock" })).toBeNull();
+    expect(status().getByRole("button", { name: /^Messages: / }).getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(status().getByRole("button", { name: /^Messages: / }));
+    expect(dock().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Messages", "Log", "Statistics", "Quality"]);
+    expect(dock().getByRole("tabpanel")).toBeTruthy();
+    fireEvent.click(status().getByRole("button", { name: /^Messages: / }));
+    expect(screen.queryByRole("region", { name: "Dock" })).toBeNull();
   });
 
   it("says in the status bar what the viewer has selected", async () => {
@@ -5485,7 +5522,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     expect(tree().getByRole("button", { name: /^Supports/ }).getAttribute("aria-current")).toBe("true");
     // The dock folds away again.
     fireEvent.click(dock().getByRole("button", { name: "Hide the dock" }));
-    expect(dock().queryByRole("tabpanel")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Dock" })).toBeNull();
   });
 
   it("lists a job that failed as an error, and Go to object opens what it worked on", async () => {
@@ -5522,22 +5559,23 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     serve(routes([simulation(supported)], finishedRun()));
     render(<App />);
     await screen.findByRole("button", { name: "Run 1, complete" });
-    fireEvent.click(dock().getByRole("tab", { name: "Log" }));
+    fireEvent.click(status().getByRole("button", { name: /^Messages: / }));
+    fireEvent.click(await dock().findByRole("tab", { name: "Log" }));
     const pane = within(dock().getByRole("tabpanel"));
     expect(pane.getByText("Run 1 solver log")).toBeTruthy();
     await waitFor(() => expect(pane.getByText("Job finished")).toBeTruthy());
-    // The tab pressed again folds the dock.
-    fireEvent.click(dock().getByRole("tab", { name: "Log" }));
-    expect(dock().queryByRole("tabpanel")).toBeNull();
+    // The dock's own button folds it.
+    fireEvent.click(dock().getByRole("button", { name: "Hide the dock" }));
+    expect(screen.queryByRole("region", { name: "Dock" })).toBeNull();
   });
 
-  it("says in Log that a run must be opened, before any run", async () => {
+  it("draws no Log tab before any run: a dock tab is drawn when it has content", async () => {
     serve(routes([simulation()]));
     render(<App />);
     await screen.findByRole("button", { name: "Materials, incomplete" });
-    fireEvent.click(dock().getByRole("tab", { name: "Log" }));
-    expect(dock().getByText("Open a run in the tree to see its solver log here.")).toBeTruthy();
-    expect(status().getByTestId("status-engines").textContent).toBe("Engine versions show with a run");
+    fireEvent.click(status().getByRole("button", { name: /^Messages: / }));
+    expect(dock().getAllByRole("tab").map((tab) => tab.textContent?.replace(/\d+$/, ""))).toEqual(["Messages"]);
+    expect(dock().queryByRole("tab", { name: "Log" })).toBeNull();
   });
 
   it("lists start page, new, open and the recent projects in the app menu, and opens what is chosen", async () => {
@@ -5668,7 +5706,6 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     };
     return { sent, route };
   };
-  const modeSwitch = () => within(settings().getByRole("group", { name: "Interface mode" }));
   const ribbon = () => within(screen.getByRole("toolbar", { name: "Ribbon" }));
   const go = (name: string) =>
     fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: new RegExp(`^${name}`) }));
@@ -5679,8 +5716,10 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     expect(await settings().findByRole("combobox", { name: "Equation solver" })).toBeTruthy();
-    expect((modeSwitch().getByRole("radio", { name: "Advanced" }) as HTMLInputElement).checked).toBe(true);
-    expect(settings().getByText("Your default, from your profile.")).toBeTruthy();
+    expect(modeShown()).toBe("Advanced");
+    expect(ownMode()).toBe("Use my default (Advanced)");
+    // The switch left the head of the settings panel.
+    expect(settings().queryByRole("group", { name: "Interface mode" })).toBeNull();
     // Opening it writes nothing: no setup and no mode.
     expect(fetchMock.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET" && init?.method !== "POST")).toEqual([]);
   });
@@ -5689,7 +5728,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     serve(routes([simulation(supported)], profileRoute("simple")));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    await waitFor(() => expect((modeSwitch().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect(modeShown()).toBe("Simple"));
     // The solver is chosen automatically at L1 (SPEC 10.1).
     expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull();
     expect(settings().getByRole("button", { name: "Run" })).toBeTruthy();
@@ -5728,18 +5767,18 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     const fetchMock = serve(routes([simulation(supported)], { ...profileRoute("simple"), "PUT /api/simulations/s1/mode": route }));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    await waitFor(() => expect((modeSwitch().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
-    fireEvent.click(modeSwitch().getByRole("radio", { name: "Advanced" }));
+    await waitFor(() => expect(modeShown()).toBe("Simple"));
+    chooseMode("Advanced");
     expect(await settings().findByRole("combobox", { name: "Equation solver" })).toBeTruthy();
     expect(sent).toEqual(["advanced"]);
-    expect(settings().getByText("For this simulation only.")).toBeTruthy();
+    expect(ownMode()).toBe("Advanced, for this simulation only");
     go("Model");
     tab("Supports");
     expect(ribbon().getByRole("button", { name: "Elastic support" })).toBeTruthy();
     tab("Loads");
     expect(ribbon().getByRole("button", { name: "Remote force and moment" })).toBeTruthy();
     tab("Supports");
-    fireEvent.click(settings().getByRole("button", { name: "Use my default (Simple)" }));
+    inModeMenu((menu) => fireEvent.click(menu.getByRole("menuitemradio", { name: "Use my default (Simple)" })));
     pressEnter();
     await waitFor(() => expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull());
     expect(sent).toEqual(["advanced", null]);
@@ -5751,16 +5790,20 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     let answer: (value: { status: number; json: unknown }) => void = () => {};
     const route = () => new Promise<{ status: number; json: unknown }>((resolve) => (answer = resolve));
     serve(routes([simulation(supported)], { ...profileRoute("simple"), "PUT /api/simulations/s1/mode": route }));
-    render(<App />);
+    render(
+      <ToastProvider>
+        <App />
+      </ToastProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    const radio = (name: string) => modeSwitch().getByRole("radio", { name }) as HTMLInputElement;
-    await waitFor(() => expect(radio("Simple").checked).toBe(true));
-    fireEvent.click(radio("Advanced"));
-    // Checked before the server answers, as a radio button is.
-    await waitFor(() => expect(radio("Advanced").checked).toBe(true));
+    await waitFor(() => expect(modeShown()).toBe("Simple"));
+    chooseMode("Advanced");
+    // Marked before the server answers, as a radio button is.
+    await waitFor(() => expect(modeShown()).toBe("Advanced"));
     answer({ status: 500, json: { error: "The database is not answering." } });
-    await waitFor(() => expect(radio("Simple").checked).toBe(true));
-    expect(settings().getByRole("alert").textContent).toBeTruthy();
+    await waitFor(() => expect(modeShown()).toBe("Simple"));
+    // The menu has closed by then, so the refusal is said in a toast.
+    expect((await screen.findByRole("alert")).textContent).toBeTruthy();
     expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull();
   });
 
@@ -5778,11 +5821,11 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     render(<App />);
     const control = () => tree().getByRole("button", { name: /^Solver,/ });
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    await waitFor(() => expect((modeSwitch().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect(modeShown()).toBe("Simple"));
     expect(control().getAttribute("aria-label")).not.toContain("advanced settings changed");
     expect(settings().queryByRole("note", { name: "Advanced settings changed" })).toBeNull();
     // An L2 setting is changed in Advanced mode...
-    fireEvent.click(modeSwitch().getByRole("radio", { name: "Advanced" }));
+    chooseMode("Advanced");
     const solver = (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
     fireEvent.change(solver, { target: { value: "spooles" } });
     pressEnter();
@@ -5790,16 +5833,16 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     // ...and Advanced mode draws no badge, since every setting is in view.
     expect(control().getAttribute("aria-label")).not.toContain("advanced settings changed");
     // Back in Simple mode the node carries it, and its panel says what differs.
-    fireEvent.click(modeSwitch().getByRole("radio", { name: "Simple" }));
+    chooseMode("Simple");
     await waitFor(() => expect(control().getAttribute("aria-label")).toContain("advanced settings changed"));
     expect(control().getAttribute("title")).toContain("Equation solver: SPOOLES.");
     expect(settings().getByRole("note", { name: "Advanced settings changed" }).textContent).toContain("Equation solver: SPOOLES.");
     // Set back to its default, the badge goes.
-    fireEvent.click(modeSwitch().getByRole("radio", { name: "Advanced" }));
+    chooseMode("Advanced");
     fireEvent.change(await settings().findByRole("combobox", { name: "Equation solver" }), { target: { value: "pastix" } });
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.solver).toBe("pastix"));
-    fireEvent.click(modeSwitch().getByRole("radio", { name: "Simple" }));
+    chooseMode("Simple");
     await waitFor(() => expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull());
     expect(control().getAttribute("aria-label")).not.toContain("advanced settings changed");
     expect(settings().queryByRole("note", { name: "Advanced settings changed" })).toBeNull();
@@ -6112,9 +6155,7 @@ describe("command search (M19.10)", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    await waitFor(() =>
-      expect((within(settings().getByRole("group", { name: "Interface mode" })).getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true),
-    );
+    await waitFor(() => expect(modeShown()).toBe("Simple"));
     fireEvent.click(settings().getByRole("heading", { name: "Solver" }));
     fireEvent.keyDown(window, { key: "k", code: "KeyK", ctrlKey: true });
     const dialog = within(search() as HTMLElement);
@@ -6183,7 +6224,8 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect(scene.selections.at(-1)).toEqual([3, 7]);
     fireEvent.click(panel.getAllByRole("button", { name: "Show" })[1] as HTMLElement);
     expect(scene.edgeSelections.at(-1)).toEqual([6]);
-    // The same findings are the dock's Issues.
+    // The same findings are the dock's Issues, a tab drawn because there are some (M25.8).
+    fireEvent.click(within(screen.getByRole("contentinfo", { name: "Status" })).getByRole("button", { name: /^Messages: / }));
     fireEvent.click(dock().getByRole("tab", { name: "Issues, 2" }));
     expect(dock().getByRole("table", { name: "Issues" }).textContent).toMatch(/Body 1 intersects itself/);
     // Heal opens Re-import with options with its options on.
@@ -6529,7 +6571,8 @@ describe("what stopped a mesh (SPEC 4.5, M20.9d)", () => {
     );
     render(<App />);
     expect(await screen.findByRole("button", { name: /^Mesh 1/ })).toBeTruthy();
-    fireEvent.click(await screen.findByRole("tab", { name: /^Messages, / }));
+    // The dock is folded until the status bar's button opens it (M25.8).
+    fireEvent.click(await within(screen.getByRole("contentinfo", { name: "Status" })).findByRole("button", { name: /^Messages: / }));
     const row = (await screen.findByText(/^Cannot be meshed at the size asked: Body 1/)).closest("tr") as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: "Show" }));
     await waitFor(() => expect(scene.bodySelections.at(-1)).toEqual([1]));

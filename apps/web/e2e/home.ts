@@ -43,6 +43,39 @@ export async function userMenu(page: Page, item: string): Promise<void> {
 }
 
 /**
+ * Chooses the open simulation's interface mode in the title bar's user menu, where the switch
+ * stands since M25.8 (ADR-348 item 8): "Simple" or "Advanced" for this simulation only, or
+ * "default" for the way back to the person's own mode. The menu closes on the choice.
+ */
+export async function simulationMode(page: Page, choice: "Simple" | "Advanced" | "default"): Promise<void> {
+  await page.getByRole("banner").getByRole("button", { name: "User menu" }).click();
+  const name = choice === "default" ? /^Use my default \(/ : `${choice}, for this simulation only`;
+  await page.getByRole("menu", { name: "User menu" }).getByRole("menuitemradio", { name }).click();
+  await expect(page.getByRole("menu", { name: "User menu" })).toHaveCount(0);
+}
+
+/** Whether the user menu marks this choice of the interface mode, by its name there. */
+export async function expectModeMarked(page: Page, name: string | RegExp): Promise<void> {
+  await page.getByRole("banner").getByRole("button", { name: "User menu" }).click();
+  const menu = page.getByRole("menu", { name: "User menu" });
+  await expect(menu.getByRole("menuitemradio", { name })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+}
+
+/**
+ * Shows the dock's Messages. Since M25.8 (ADR-348 item 12) the dock starts folded and draws
+ * nothing; the status bar's one button, which carries the counts, opens it.
+ */
+export async function showMessages(page: Page): Promise<void> {
+  const dock = page.getByRole("region", { name: "Dock" });
+  if (!(await dock.isVisible())) await page.getByRole("contentinfo", { name: "Status" }).getByRole("button", { name: /^Messages: / }).click();
+  const tab = dock.getByRole("tab", { name: /^Messages, / });
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+  await expect(dock.getByRole("tabpanel")).toBeVisible();
+}
+
+/**
  * Presses Enter in the settings panel, as a user does after typing (SPEC 13.1, M19.12b): in the
  * field typed in or chosen from, which keeps the focus, else in the panel's first field; a panel
  * with no field is saved with its Save button. The panel then stores its changes, which the header
@@ -77,7 +110,8 @@ export async function unfold(panel: Locator, group: string): Promise<void> {
 /** Saves the panel's changes with Enter and waits until the header says they are stored. */
 export async function saveWithEnter(page: Page): Promise<void> {
   await pressEnter(page);
-  await expect(page.getByText("All changes saved.")).toBeVisible();
+  // The save state is an icon since M25.8 (ADR-348 item 12); its words are its name.
+  await expect(page.getByRole("banner").getByRole("status", { name: "All changes saved." })).toBeVisible();
 }
 
 /**

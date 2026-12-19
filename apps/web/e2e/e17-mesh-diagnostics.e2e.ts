@@ -18,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter, unfold } from "./home";
+import { newProject, saveWithEnter, showMessages, unfold } from "./home";
 
 // A step that cannot be done fails at once, not at the end of the test's limit.
 test.use({ actionTimeout: 30_000 });
@@ -70,9 +70,9 @@ test("E-17: a mesh of two bodies that cross names them in Messages, offers what 
     await saveWithEnter(page);
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 180_000 });
-    const messages = page.getByRole("tab", { name: /^Messages, / });
-    await expect(messages).toBeVisible();
-    if (!(await crossingRow(page).isVisible())) await messages.click();
+    // The status bar's button carries the warning's count and opens the dock (M25.8).
+    await expect(page.getByRole("contentinfo", { name: "Status" }).getByRole("button", { name: /^Messages: .*warning/ })).toBeVisible();
+    await showMessages(page);
     const row = crossingRow(page);
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(
@@ -95,8 +95,7 @@ test("E-17: a mesh of two bodies that cross names them in Messages, offers what 
   });
 
   await test.step("Suppress body opens with both bodies picked", async () => {
-    // The dock is still open on Messages; pressing its tab would fold it.
-    if (!(await crossingRow(page).isVisible())) await page.getByRole("tab", { name: /^Messages, / }).click();
+    await showMessages(page);
     await crossingRow(page).getByRole("button", { name: "Suppress body", exact: true }).click();
     const suppress = page.getByRole("region", { name: "Suppress body", exact: true });
     await expect(suppress).toBeVisible();
@@ -106,7 +105,7 @@ test("E-17: a mesh of two bodies that cross names them in Messages, offers what 
   });
 
   await test.step("Fix interferences opens with both bodies picked, and its preview says what each body gives up", async () => {
-    if (!(await crossingRow(page).isVisible())) await page.getByRole("tab", { name: /^Messages, / }).click();
+    await showMessages(page);
     await crossingRow(page).getByRole("button", { name: "Fix interferences", exact: true }).click();
     const fix = page.getByRole("region", { name: "Fix interferences", exact: true });
     await expect(fix).toBeVisible();
@@ -148,11 +147,8 @@ test("E-17: a mesh of two bodies that cross names them in Messages, offers what 
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 180_000 });
-    const messages = page.getByRole("tab", { name: /^Messages, / });
-    if (await messages.isVisible()) {
-      if (!(await page.getByRole("table", { name: "Messages" }).isVisible())) await messages.click();
-      await expect(crossingRow(page)).toHaveCount(0);
-    }
+    await showMessages(page);
+    await expect(crossingRow(page)).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/e17-fixed-mesh.png` });
   });
 });

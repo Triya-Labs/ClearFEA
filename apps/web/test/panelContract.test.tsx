@@ -434,12 +434,12 @@ describe.each(KINDS)("the $kind panel (M19.12b)", (k) => {
     await open(k.row);
     type(k.label, k.after);
     expect(field(k.label).value).toBe(k.after);
-    expect(header().getByText("Unsaved changes: Enter saves, Esc discards.")).toBeTruthy();
+    expect(header().getByLabelText("Unsaved changes: Enter saves, Esc discards.")).toBeTruthy();
     expect(settings().getByText(UNSAVED_TEXT)).toBeTruthy();
     press(k.label, "Escape");
     expect(field(k.label).value).toBe(k.before);
     expect(settings().queryByText(UNSAVED_TEXT)).toBeNull();
-    expect(header().getByText("All changes saved.")).toBeTruthy();
+    expect(header().getByLabelText("All changes saved.")).toBeTruthy();
     await settle();
     expect(sent.specs).toEqual([]);
     expect(k.stored(state.spec)).toEqual(k.stored(k.spec ?? stored));
@@ -456,7 +456,7 @@ describe.each(KINDS)("the $kind panel (M19.12b)", (k) => {
     press(k.label, "Enter");
     await waitFor(() => expect(sent.specs).toHaveLength(1));
     expect(k.stored(sent.specs[0] as SimulationSpec)).toEqual(k.expected);
-    expect(await header().findByText("All changes saved.")).toBeTruthy();
+    expect(await header().findByLabelText("All changes saved.")).toBeTruthy();
     // No setting lives only in the panel (SPEC 13.12): a workbench opened afresh shows it.
     cleanup();
     render(<App />);

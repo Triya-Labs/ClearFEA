@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The status bar along the bottom (SPEC 13.1; M19.2c, ADR-180). Everywhere: whether the API
 // answers. In a project's workbench also: the project's units, what is selected in the viewer,
-// the job strip, the count of messages (which opens the dock's Messages) and the engine versions
-// of the run open. Profile, Usage, Admin and Sign out moved to the title bar's user menu.
+// the job strip and, at the right, the one button that opens the dock: Messages with the counts,
+// and Log (M25.8, ADR-348 item 12). The engine versions left it with M25.8: they stay in each
+// run's record, and `engineText` below is kept for the About box (M24.5). Profile, Usage, Admin
+// and Sign out moved to the title bar's user menu.
 // Everywhere, at its right end, the footer of SPEC 17.15 (M22.5a, ADR-323 reading 7, ADR-343): the
 // links a server gives (Home, Status, Terms, Privacy) and the running line, both from the page's
 // one read of the capabilities.
 
 import type { Capabilities, RunView } from "@clearfea/spec";
-import { Cpu, MousePointer2 } from "lucide-react";
+import { ChevronDown, ChevronUp, MessageSquare, MousePointer2, ScrollText } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { siteAddress } from "../api/address";
 import { capabilities } from "../api/capabilities";
@@ -137,10 +139,10 @@ export type WorkbenchStatus = {
   /** The job strip. */
   jobs: ReactNode;
   counts: Counts;
-  /** Opens the dock's Messages. */
+  /** Whether the dock is open now. */
+  dockOpen: boolean;
+  /** Opens the dock on Messages, or folds it when it is open. */
   onMessages: () => void;
-  /** The engine versions of the runs, or null when no run recorded any. */
-  engines: string | null;
 };
 
 export function StatusBar({ workbench }: { workbench?: WorkbenchStatus }) {
@@ -154,15 +156,20 @@ export function StatusBar({ workbench }: { workbench?: WorkbenchStatus }) {
     return () => controller.abort();
   }, []);
 
+  // In the workbench an API that answers is a dot, with its words in its name and tooltip; one
+  // that does not answer says so in words (M25.8).
+  const quiet = workbench !== undefined && (health.kind === "ok" || health.kind === "checking");
   const healthText = (
     <span className="status-health" title={"problems" in health ? health.problems.join(" ") : labels[health.kind]}>
       <span className={`status-dot status-${health.kind}`} aria-hidden="true" />
-      <span role="status">{labels[health.kind]}</span>
+      <span role="status" className={quiet ? "ui-vh" : undefined}>
+        {labels[health.kind]}
+      </span>
     </span>
   );
 
   return (
-    <footer className="pane pane-status" role="contentinfo" aria-label="Status">
+    <footer className={`pane pane-status${workbench === undefined ? "" : " pane-status-workbench"}`} role="contentinfo" aria-label="Status">
       {workbench === undefined ? (
         <>
           {healthText}
@@ -182,24 +189,31 @@ export function StatusBar({ workbench }: { workbench?: WorkbenchStatus }) {
             <span data-testid="status-selection">{workbench.selection}</span>
           </span>
           {workbench.jobs}
+          <span className="status-gap" />
+          {/* The dock's one button (SPEC 13.1; ADR-348 item 12): Messages with the counts of what
+              there is, and Log. It opens the dock, and folds it again. */}
           <button
             type="button"
             className="status-messages"
             aria-label={`Messages: ${countText(workbench.counts)}`}
-            title={`${countText(workbench.counts)}. Show them in the dock.`}
+            aria-expanded={workbench.dockOpen}
+            title={workbench.dockOpen ? `${countText(workbench.counts)}. Hide the dock.` : `${countText(workbench.counts)}. Show them in the dock.`}
             onClick={workbench.onMessages}
           >
-            {SEVERITIES.map((s) => (
-              <span key={s} className={`status-count${workbench.counts[s] > 0 ? "" : " status-count-none"}`}>
-                <SeverityIcon severity={s} size={13} />
-                {workbench.counts[s]}
-              </span>
-            ))}
+            <MessageSquare size={13} aria-hidden="true" />
+            <span>Messages</span>
+            {SEVERITIES.map((s) =>
+              workbench.counts[s] > 0 ? (
+                <span key={s} className="status-count ui-figures">
+                  <SeverityIcon severity={s} size={13} />
+                  {workbench.counts[s]}
+                </span>
+              ) : null,
+            )}
+            <ScrollText size={13} aria-hidden="true" />
+            <span>Log</span>
+            {workbench.dockOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronUp size={13} aria-hidden="true" />}
           </button>
-          <span className="status-engines" title="The engine versions the runs were solved and meshed with, as their records keep them">
-            <Cpu size={13} aria-hidden="true" />
-            <span data-testid="status-engines">{workbench.engines ?? "Engine versions show with a run"}</span>
-          </span>
           {healthText}
           <SiteFooter />
         </>
