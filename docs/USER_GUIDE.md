@@ -495,6 +495,7 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | "Linear (first-order) elements are too stiff for a structural analysis" | Set the element order to Second order under Mesh and generate the mesh again. |
 | The run failed | The run says why and whose fault it was. A model that is not held (a singular matrix) or a mesh that fails on the geometry counts its solver time; a fault in ClearFEA does not. Open the run's **View solver.log** for CalculiX's own messages. |
 | The run was stopped at its stop limit | Raise the stop limit and run again, or make the mesh coarser. |
+| An import, a preparation, a mesh or a report "reached this site's time limit" | Each site gives these jobs a set time, and one that needs longer is stopped and not tried again. Upload a smaller file or one part instead of the whole assembly; apply fewer preparation steps at a time; mesh with a coarser size. A mesh's time counts as solver time used, as a stopped run's does. |
 | A face is hard to click | Zoom in and turn the model until the face looks towards you, use **Select other** on a right click, or hide what is in front with **H**. |
 | An example says "Sign in to copy and run this model" | Examples are read-only. Sign in, then **Copy to my projects** in the title bar. |
 | The status bar says your job is in the queue | Others' jobs go first; yours starts by itself, even if you close the page. |

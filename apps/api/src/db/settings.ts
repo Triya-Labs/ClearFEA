@@ -177,6 +177,31 @@ export interface SettingDefinition {
 const GIB = 2 ** 30;
 
 /**
+ * The job types that get their type's time limit when they are claimed (M24.17, ADR-345), each
+ * with the row of `settings` that holds it in seconds. A solve has its run's stop limit (M8.3),
+ * and a no-op job none.
+ */
+export const JOB_LIMIT_SETTINGS = {
+  import: "import_max_seconds",
+  prepare: "prepare_max_seconds",
+  mesh: "mesh_max_seconds",
+  report: "report_max_seconds",
+} as const;
+
+/** The longest a job's time limit may be set: the ceiling of a solve's stop limit (M11.3, ADR-112). */
+export const JOB_LIMIT_MAX_SECONDS = 12 * 60 * 60;
+
+/**
+ * SQL for the time limit a job of the type in `type` (a column) is claimed with: its type's
+ * setting, or `otherwise` (the limit the job has already, a solve's) for a type without one. The
+ * names are constants of the code, written into the statement.
+ */
+export const jobLimitSql = (type: string, otherwise: string) =>
+  `CASE ${type} ${Object.entries(JOB_LIMIT_SETTINGS)
+    .map(([jobType, name]) => `WHEN '${jobType}' THEN (SELECT value FROM settings WHERE name = '${name}')`)
+    .join(" ")} ELSE ${otherwise} END`;
+
+/**
  * Every row of `settings` the dashboard edits, in the order it shows them. `queue_paused` is left
  * out: the Overview's Pause and Resume set it (ADR-127). A new setting goes here with its
  * migration; a test checks that every row is listed.
@@ -243,6 +268,50 @@ export const SETTINGS: readonly SettingDefinition[] = [
     scale: 1,
     min: 60,
     max: 3600,
+  },
+  {
+    name: "import_max_seconds",
+    group: "queue",
+    label: "Time limit of an import",
+    description:
+      "Counted from the moment a solver host takes the import. At the limit it is stopped and ends as the file's, with words that name the limit, and is not tried again; the compute manager ends whatever of it still goes on a minute later. Jobs already taken keep the limit they were given.",
+    unit: "s",
+    scale: 1,
+    min: 1,
+    max: JOB_LIMIT_MAX_SECONDS,
+  },
+  {
+    name: "prepare_max_seconds",
+    group: "queue",
+    label: "Time limit of a preparation",
+    description:
+      "As for an import: a preparation or its preview is stopped at the limit and ends as the recipe's, and is not tried again.",
+    unit: "s",
+    scale: 1,
+    min: 1,
+    max: JOB_LIMIT_MAX_SECONDS,
+  },
+  {
+    name: "mesh_max_seconds",
+    group: "queue",
+    label: "Time limit of a mesh",
+    description:
+      "As for an import: a mesh job is stopped at the limit and ends as the setup's, and is not tried again. The time it used counts as solver time used, as for a run stopped at its stop limit.",
+    unit: "s",
+    scale: 1,
+    min: 1,
+    max: JOB_LIMIT_MAX_SECONDS,
+  },
+  {
+    name: "report_max_seconds",
+    group: "queue",
+    label: "Time limit of a report",
+    description:
+      "As for an import: a report job is stopped at the limit and is not tried again. The conversion to PDF alone is stopped after 300 s.",
+    unit: "s",
+    scale: 1,
+    min: 1,
+    max: JOB_LIMIT_MAX_SECONDS,
   },
   {
     name: "storage_free_bytes",

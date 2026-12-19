@@ -557,6 +557,28 @@ describe("a run's report", () => {
     expect(failed?.problem).toContain("fault in ClearFEA, not in your run (outputs_missing)");
   });
 
+  it("says so when the report was stopped at this site's time limit (M24.17)", async () => {
+    await call("POST", `/api/runs/${runId}/report`, { cookie: alice });
+    const job = await claimReport();
+    await env.DB.prepare("UPDATE jobs SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-601 seconds') WHERE id = ?").bind(job.id).run();
+    const beat = await call("POST", `/internal/jobs/${job.id}/heartbeat`, { json: { workerId: "w1", stage: "printing the PDF" }, token: TOKEN });
+    expect(await beat.json()).toEqual({ action: "stop" });
+    await complete(job.id, { status: "stopped" });
+    const failed = await report(await call("GET", `/api/runs/${runId}/report`, { cookie: alice }));
+    expect(failed).toMatchObject({
+      status: "failed",
+      problem:
+        "The report reached this site's time limit for a report (10 min 0 s) and was stopped, so no report was made. " +
+        "Make it again with fewer figures; if it is stopped again, report it.",
+    });
+    // A failure the job calls its owner's without the limit is still told as ClearFEA's.
+    await call("POST", `/api/runs/${runId}/report`, { cookie: alice });
+    const other = await claimReport();
+    await complete(other.id, { status: "failed", failureCategory: "user_fault", failureCause: "time_limit", failureMessage: "The job's own words." });
+    const told = await report(await call("GET", `/api/runs/${runId}/report`, { cookie: alice }));
+    expect(told?.problem).toContain("fault in ClearFEA, not in your run (time_limit)");
+  });
+
   it("is refused while one is being made, for a run that has not succeeded, and for another user", async () => {
     expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
     const again = await call("POST", `/api/runs/${runId}/report`, { cookie: alice });

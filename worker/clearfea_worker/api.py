@@ -287,17 +287,21 @@ class ApiClient:
         job_types: list[JobType],
         software: WorkerSoftware | None = None,
         slot_class: SlotClass | None = None,
+        limits: bool = False,
     ) -> ClaimedJob | None:
         """Claims a job of one of these types. ``software`` replaces the client's own for this
         claim: the compute manager names the software of the image that will run the job, and
         the class of the free slot it claims for (M23.1b), which an API from before M23.1a
-        refuses (HTTP 400)."""
+        refuses (HTTP 400). With ``limits`` it asks for the job's time limit in the answer
+        (M24.17), which an API from before M24.17 refuses the same way."""
         software = software or self._software
         extra: dict[str, Any] = {} if software is None else {"software": software}
         if self._machine_size is not None:
             extra["machine_size"] = self._machine_size
         if slot_class is not None:
             extra["slot_class"] = slot_class
+        if limits:
+            extra["limits"] = True
         request = ClaimRequest(worker_id=self._worker_id, job_types=job_types, **extra)
         status, body = self._post("/jobs/claim", request)
         if status == 204 or body is None:

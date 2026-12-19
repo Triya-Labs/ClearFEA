@@ -2026,6 +2026,7 @@ const SERVER_QUERIES: Record<string, string> = {
   "jobs.ts: waitingJobs": "the jobs a worker may start, over every space: ids, types and times only",
   "jobs.ts: claimQueuedJob": "a worker's claim of one queued job, by its id",
   "jobs.ts: recordHeartbeat": "a worker's heartbeat for the job it holds",
+  "jobs.ts: stopAtLimit": "a worker's report that the job it holds was ended at its time limit (M24.17), by the job's id and the worker's",
   "jobs.ts: getClaimedJob": "the job a worker holds, by the job's id and the worker's",
   "jobs.ts: completeJob": "a worker's completion of the job it holds",
   "jobs.ts: lostJobs": "the sweep for jobs whose worker is lost, over every space",

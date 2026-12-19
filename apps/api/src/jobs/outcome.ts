@@ -12,7 +12,7 @@ import {
   validateSolveResult,
 } from "@clearfea/spec";
 import { tellLedgerEntry } from "../billing/ledger";
-import { type JobUse, useFor } from "../billing/usage";
+import { isMetered, type JobUse, useFor } from "../billing/usage";
 import { recordJobFailed, recordJobRetried } from "../db/events";
 import { recordImportOutcome } from "../db/geometries";
 import { hostOfWorker } from "../db/hosts";
@@ -104,6 +104,65 @@ const MACHINE_FAULT: Record<string, string> = {
   [CONTAINER_EXITED]: "the machine working on it stopped unexpectedly",
   [CONTAINER_START_FAILED]: "the machine could not start it",
 };
+
+/**
+ * The cause code of an import, a preparation, a mesh or a report that reached its type's time
+ * limit (M24.17, ADR-345). The compute manager also reports it, for a job it ended at the limit
+ * that the API had not yet asked to stop.
+ */
+export const TIME_LIMIT = "time_limit";
+
+/** What to try after a job reached its type's time limit, per job type that has one. */
+const AT_TIME_LIMIT: Partial<Record<Job["type"], { made: string; of: string; next: string }>> = {
+  import: {
+    made: "so the file was not imported",
+    of: "an import",
+    next: "Upload a smaller file, or one part instead of the whole assembly.",
+  },
+  prepare: {
+    made: "so nothing was made from the recipe",
+    of: "a preparation",
+    next: "Apply fewer steps at a time, or prepare one part instead of the whole assembly.",
+  },
+  mesh: {
+    made: "so no mesh was made",
+    of: "a mesh",
+    next: "Generate it again with a coarser size, or mesh one part instead of the whole assembly.",
+  },
+  report: {
+    made: "so no report was made",
+    of: "a report",
+    next: "Make it again with fewer figures; if it is stopped again, report it.",
+  },
+};
+
+/**
+ * A job that ended at its limit, as it is recorded (M24.17, ADR-345). `job` is the held job, asked
+ * to stop at its limit; the completion says it stopped (the job honoured the stop, or the compute
+ * manager ended it a grace period later) or failed with the cause TIME_LIMIT (the manager's word
+ * for the same). A solve ends stopped at its limit, as it always has (M8.3). An import, a
+ * preparation, a mesh or a report fails as its owner's, in words that name the limit and what to
+ * try: its file, recipe or setting took longer than this site gives the job, so it is not tried
+ * again, and a mesh's time counts as a stopped run's does. Other completions pass unchanged, a
+ * TIME_LIMIT from a job that was never at its limit among them.
+ */
+export function atLimit(job: Job, completion: Completion): Completion {
+  const reached =
+    completion.status === "stopped_at_limit" ||
+    (completion.status === "failed" && completion.failureCause === TIME_LIMIT && job.stopRequested === "stopped_at_limit");
+  if (!reached) return completion;
+  const words = AT_TIME_LIMIT[job.type];
+  if (words === undefined) return { status: "stopped_at_limit" };
+  const limit = job.stopAfterSeconds === null ? "" : ` (${usedTime(job.stopAfterSeconds)})`;
+  const counted = isMetered(job.type) ? " The time it used counts as solver time used." : "";
+  return {
+    status: "failed",
+    failureCategory: "user_fault",
+    failureCause: TIME_LIMIT,
+    failureMessage:
+      `${WORK[job.type]} reached this site's time limit for ${words.of}${limit} and was stopped, ${words.made}.${counted} ${words.next}`,
+  };
+}
 
 /** Whether a job that ended with this completion is queued again rather than ended (ADR-108). */
 export function retries(job: Job, completion: Completion): boolean {
@@ -277,7 +336,8 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
  * job that has not ended so.
  */
 export function prepareProblem(job: Job): string | null {
-  // A prepare job is not a run and has no stop limit; only an admin cancels one (M20.3c).
+  // Only an admin cancels a prepare job (M20.3c); one at its time limit fails with words of its
+  // own (M24.17, atLimit), so no prepare job ends stopped at a limit.
   if (job.status === "cancelled" || job.status === "stopped_at_limit") return PREPARE_STOPPED;
   if (job.status !== "failed" || job.failureCategory === null) return null;
   return problem(

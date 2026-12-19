@@ -1032,11 +1032,14 @@ def test_a_claim_refused_for_its_class_is_asked_again_without_it() -> None:
         manager._next_check_in = float("inf")  # no check-in has told the manager the API's age
         api.older = True
         manager.tick()
-    asked = [(b["workerId"], b.get("slotClass")) for b in claims(api)]
+    asked = [(b["workerId"], b.get("slotClass"), b.get("limits")) for b in claims(api)]
+    # Each claim asks for its job's time limit first (M24.17), which such an API refuses too.
     assert asked == [
-        ("vps1-standard-1", "standard"),
-        ("vps1-standard-1", None),
-        ("vps1-light-1", None),
+        ("vps1-standard-1", "standard", True),
+        ("vps1-standard-1", "standard", None),
+        ("vps1-standard-1", None, None),
+        ("vps1-light-1", None, True),
+        ("vps1-light-1", None, None),
     ]
     assert set(docker.jobs()) == {"s1"}
 
@@ -1052,12 +1055,15 @@ def test_a_claim_refused_with_and_without_its_class_leaves_the_slots_as_they_wer
         api.claims_refused = True
         manager.tick()
     assert manager._api_takes_slots
-    asked = [(b["workerId"], b.get("slotClass")) for b in claims(api)]
+    assert manager._api_gives_limits
+    asked = [(b["workerId"], b.get("slotClass"), b.get("limits")) for b in claims(api)]
     assert asked == [
-        ("vps1-standard-1", "standard"),
-        ("vps1-standard-1", None),
-        ("vps1-light-1", "light"),
-        ("vps1-light-1", None),
+        ("vps1-standard-1", "standard", True),
+        ("vps1-standard-1", "standard", None),
+        ("vps1-standard-1", None, None),
+        ("vps1-light-1", "light", True),
+        ("vps1-light-1", "light", None),
+        ("vps1-light-1", None, None),
     ]
     assert docker.jobs() == {}
 
