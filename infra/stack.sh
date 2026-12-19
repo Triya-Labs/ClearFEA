@@ -153,6 +153,9 @@ stack_stop() {
     if [ "${runner:-worker}" = manager ]; then
       docker ps -aq --filter "label=clearfea.manager.host=$project" | xargs -r docker rm -f >/dev/null || true
       docker volume ls -q --filter "label=clearfea.manager.host=$project" | xargs -r docker volume rm >/dev/null || true
+      # ... nor are the file systems it made for their scratch, with their loop devices (M24.16).
+      docker run --rm --user root -v /var/run/docker.sock:/var/run/docker.sock clearfea-worker \
+        scratch-clear "$project" >/dev/null || true
     fi
     wait || true
   } 2>/dev/null
