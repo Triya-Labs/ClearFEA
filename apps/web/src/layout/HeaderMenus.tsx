@@ -8,8 +8,9 @@
 // - Help: the registry's entries of the Tools tab's Help group (User guide, Keyboard map,
 //   Feedback), those not built yet shown as the ribbon shows them. In Simple mode both menus
 //   leave out what the ribbon leaves out: L2 and L3 commands and greyed ones (M19.2d, ADR-183).
-// - The user menu: who is signed in, then Profile, Usage, Admin (for the admin) and Sign out,
-//   which stood in the status bar before.
+// - The user menu: who is signed in, then Profile, Usage, Admin (for the admin), the interface
+//   mode (the person's and, while a simulation is open, that simulation's own; M25.8, ADR-348
+//   item 8) and Sign out.
 
 import type { SessionUser } from "@clearfea/spec";
 import { ChevronDown, CircleHelp, FolderClosed, Gauge, LayoutList, LogOut, Shield, UserRound } from "lucide-react";
@@ -22,6 +23,7 @@ import type { RegistryEntry, WorkbenchContext } from "../commands/types";
 import { recentOf } from "../home/tree";
 import { Logo } from "./AppHeader";
 import { Menu, type MenuEntry } from "./Menu";
+import { modeEntries, type PersonMode, useSimulationMode } from "./ModeSwitch";
 
 /** How many recent projects the app menu lists. */
 export const RECENT_SHOWN = 5;
@@ -167,18 +169,24 @@ export function UserMenu({
   onUsage,
   onAdmin,
   onSignOut,
+  mode,
 }: {
   user: SessionUser;
+  /** The person's interface mode and how it is changed (M25.8); the open simulation's comes from the workbench. */
+  mode?: PersonMode;
   onProfile: () => void;
   onUsage: () => void;
   /** Left out for anyone but the admin. */
   onAdmin?: () => void;
   onSignOut: () => void;
 }) {
+  const simulation = useSimulationMode();
+  const modes = modeEntries(mode ?? null, simulation);
   const entries: MenuEntry[] = [
     { kind: "item", label: "Profile", icon: UserRound, title: "Your name, units, sessions and data", onSelect: onProfile },
     { kind: "item", label: "Usage", icon: Gauge, title: "The solver time your runs and meshes used", onSelect: onUsage },
     ...(onAdmin !== undefined ? [{ kind: "item", label: "Admin", icon: Shield, title: "The server's admin page", onSelect: onAdmin } as const] : []),
+    ...(modes.length > 0 ? [{ kind: "separator" } as const, ...modes] : []),
     { kind: "separator" },
     { kind: "item", label: "Sign out", icon: LogOut, onSelect: onSignOut },
   ];
