@@ -244,16 +244,6 @@
   color: var(--ui-text);
 }
 
-/* ---- The ribbon: a card across the canvas (its own height and folding are M25.3's) ---- */
-
-.shell > .ribbon {
-  margin: 0 var(--frame-edge);
-  border: 1px solid var(--ui-card-border);
-  border-radius: var(--ui-radius-lg);
-  background: var(--ui-card);
-  box-shadow: var(--ui-shadow);
-}
-
 /* ---- The two cards beside the model view ---- */
 
 .shell > .pane-tree,
