@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """A small client for the Docker Engine API over its Unix socket (M12.1, ADR-107).
 
-Only what the compute manager uses: images, volumes, containers and their statistics. HTTP
-through the standard library, so the manager needs no Docker SDK and nothing beyond the worker's
-locked dependencies.
+Only what the compute manager uses: images, volumes, containers and their statistics, and since
+M24.15 a container's log store and its files (Docker's archive calls), streamed. HTTP through the
+standard library, so the manager needs no Docker SDK and nothing beyond the worker's locked
+dependencies.
 """
 
 import http.client
 import json
+import re
 import socket
 import struct
 import urllib.parse
-from typing import Any
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime
+from typing import Any, BinaryIO
 
 #: The Engine API version the manager speaks. 1.44 is Docker Engine 25 and later; Docker 29 no
 #: longer accepts anything older.
@@ -54,10 +59,107 @@ def demux_logs(raw: bytes) -> str:
     return b"".join(out).decode(errors="replace")
 
 
+_TIMESTAMP = re.compile(rb"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z ")
+
+
+def frame_time(payload: bytes) -> tuple[int, bytes]:
+    """A log frame read with Docker's timestamps, as nanoseconds since the epoch and the frame's
+    own bytes. Docker writes RFC 3339 with nine digits (2026-12-18T19:28:54.419130490Z)."""
+    match = _TIMESTAMP.match(payload)
+    if match is None:
+        return 0, payload
+    seconds = datetime.fromisoformat(match.group(1).decode() + "+00:00").timestamp()
+    fraction = (match.group(2) or b"0").decode().ljust(9, "0")
+    return int(seconds) * 1_000_000_000 + int(fraction), payload[match.end() :]
+
+
+def _read_exactly(stream: BinaryIO, size: int) -> bytes:
+    data = b""
+    while len(data) < size:
+        chunk = stream.read(size - len(data))
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
 class DockerClient:
     def __init__(self, socket_path: str = DEFAULT_SOCKET, timeout: float = 60.0) -> None:
         self._socket = socket_path
         self._timeout = timeout
+
+    @contextmanager
+    def _stream(
+        self,
+        method: str,
+        path: str,
+        query: dict[str, str] | None = None,
+        body: BinaryIO | None = None,
+        headers: dict[str, str] | None = None,
+        ok: tuple[int, ...] = (200,),
+    ) -> Iterator[http.client.HTTPResponse]:
+        """A request whose body, or answer, is streamed: never held whole in memory."""
+        url = f"/{API_VERSION}{path}"
+        if query:
+            url += "?" + urllib.parse.urlencode(query)
+        connection = _UnixConnection(self._socket, self._timeout)
+        try:
+            try:
+                connection.request(
+                    method, url, body=body, headers={"Host": "docker", **(headers or {})}
+                )
+                response = connection.getresponse()
+            except OSError as error:
+                raise DockerError(
+                    f"Cannot reach the Docker daemon at {self._socket}: {error}. Check that "
+                    "Docker is running and that the manager can read its socket."
+                ) from None
+            if response.status not in ok:
+                raw = response.read(65536)
+                try:
+                    message = json.loads(raw).get("message", "")
+                except (ValueError, AttributeError):
+                    message = raw.decode(errors="replace")
+                raise DockerError(
+                    f"Docker answered {response.status} on {method} {path}: {message}",
+                    response.status,
+                )
+            yield response
+        finally:
+            connection.close()
+
+    def put_archive(self, container: str, path: str, tar: BinaryIO, length: int) -> None:
+        """Writes the files of a tar stream of ``length`` bytes into the container at ``path``
+        (Docker's archive call), as the tar's headers own them; refused into a read-only root.
+        Works on a container that was created and not started, so a job's inputs are in its
+        scratch volume before it runs (M24.15)."""
+        headers = {"Content-Type": "application/x-tar", "Content-Length": str(length)}
+        with self._stream(
+            "PUT", f"/containers/{container}/archive", {"path": path}, tar, headers
+        ) as response:
+            response.read()
+
+    @contextmanager
+    def get_archive(self, container: str, path: str) -> Iterator[BinaryIO]:
+        """The file or folder at ``path`` in the container as a tar stream, read as it comes
+        (Docker's archive call). Docker hands back a link as a link, without following it."""
+        with self._stream("GET", f"/containers/{container}/archive", {"path": path}) as response:
+            yield response  # type: ignore[misc]  # an HTTPResponse is a binary stream
+
+    def log_frames(self, container: str, since_ns: int = 0) -> Iterator[tuple[int, bytes]]:
+        """The container's standard output as its log store holds it, from ``since_ns`` on
+        (Docker includes the frames at that very time): each frame with the time Docker gave it,
+        a line or, for a line over 16 KiB, a piece of one. Read as it comes."""
+        query = {"stdout": "1", "stderr": "0", "timestamps": "1"}
+        if since_ns > 0:
+            query["since"] = f"{since_ns // 1_000_000_000}.{since_ns % 1_000_000_000:09d}"
+        with self._stream("GET", f"/containers/{container}/logs", query) as response:
+            while True:
+                header = _read_exactly(response, 8)  # type: ignore[arg-type]
+                if len(header) < 8:
+                    return
+                (length,) = struct.unpack(">I", header[4:8])
+                yield frame_time(_read_exactly(response, length))  # type: ignore[arg-type]
 
     def _request(
         self,
@@ -170,9 +272,9 @@ class DockerClient:
                 return None
             raise
 
-    def kill(self, container: str) -> None:
+    def kill(self, container: str, signal: str = "SIGKILL") -> None:
         # 409: the container is not running any more, which is what was asked for.
-        self._call("POST", f"/containers/{container}/kill", (204, 409))
+        self._call("POST", f"/containers/{container}/kill", (204, 409), query={"signal": signal})
 
     def remove(self, container: str) -> None:
         self._call("DELETE", f"/containers/{container}", (204, 404), query={"force": "true"})

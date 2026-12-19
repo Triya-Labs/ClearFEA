@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The compute manager (M12.1, ADR-107) against a stand-in Docker daemon and the fake API."""
 
+import io
 import json
 import re
 import struct
+import tarfile
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any
 
@@ -23,12 +27,16 @@ from clearfea_worker.manager.config import (
     parse_slot_table,
 )
 from clearfea_worker.manager.containers import (
+    CLAIM_LABEL,
     HOST_LABEL,
+    IO_LABEL,
     JOB_LABEL,
     JOB_TYPE_LABEL,
     JOB_VARIABLE,
     LANE_LABEL,
+    SCRATCH,
     SLOT_LABEL,
+    WORKER_LABEL,
     JobTooLarge,
     container_spec,
     decode_job,
@@ -42,11 +50,16 @@ from clearfea_worker.manager.manager import (
     Manager,
     _Clocks,
 )
+from clearfea_worker.manager.messages import JOB_IO, RELAYED, JobOutcome, outcome_lines
 
 from .fake_api import FakeApi
 
 SOFTWARE = {"clearfea": "0.0.0+abc1234", "deckFormat": 5, "calculix": "2.21", "gmsh": "4.15.2"}
 STARTED = "2026-10-22T10:00:00.000000000Z"
+#: Docker's clock at STARTED, in nanoseconds, as its log store times each frame.
+STARTED_NS = 1792663200 * 10**9
+#: How Docker's log store cuts a long line.
+FRAME = 16384
 #: Table 1's two slots, as a host whose settings name no table runs them.
 STANDARD_1 = DEFAULT_STANDARD.slots()[0]
 LIGHT_1 = DEFAULT_LIGHT.slots()[0]
@@ -65,8 +78,17 @@ class FakeDocker:
         self.containers_by_id: dict[str, dict[str, Any]] = {}
         self.volumes: set[str] = set()
         self.killed: list[str] = []
+        #: Every signal sent, in order, as (container, signal).
+        self.signals: list[tuple[str, str]] = []
+        #: What a job does on SIGTERM; None: it goes on as if nothing came.
+        self.on_sigterm: Callable[[str], None] | None = None
+        #: Each read of a container's files, as (path, the container's status then).
+        self.archive_reads: list[tuple[str, str]] = []
         self.fail_create = False
+        self._ns = STARTED_NS
         self.software_output = json.dumps(SOFTWARE)
+        #: False for a worker image from before M24.15, whose software command has no --relayed.
+        self.image_relays = True
         self._next = 0
 
     def info(self) -> dict[str, Any]:
@@ -104,6 +126,8 @@ class FakeDocker:
             "Spec": spec,
             "Config": {"Env": spec.get("Env", []), "Labels": spec.get("Labels", {})},
             "Labels": spec.get("Labels", {}),
+            "HostConfig": spec.get("HostConfig", {}),
+            "Created": "2026-10-22T09:59:59.000000000Z",
             "State": {
                 "Status": "created",
                 "ExitCode": 0,
@@ -111,6 +135,15 @@ class FakeDocker:
                 "StartedAt": "0001-01-01T00:00:00Z",
                 "FinishedAt": "0001-01-01T00:00:00Z",
             },
+            # The job's standard output as the log store keeps it: (time in ns, frame).
+            "Frames": [],
+            # What the manager wrote into the container: by path, (uid, gid, mode, bytes).
+            "Files": {},
+            # The container's status at each write.
+            "Writes": [],
+            # What the job left in its outputs folder: by name, its bytes or (kind, link target).
+            # None while there is no outputs folder.
+            "Outputs": None,
         }
         return cid
 
@@ -123,8 +156,8 @@ class FakeDocker:
 
     def wait(self, container: str, timeout: float) -> int:
         record = self.containers_by_id[container]
-        if record["Spec"]["Cmd"] == ["software"]:
-            self.exit(container, 0)
+        if record["Spec"]["Cmd"][0] == "software":
+            self.exit(container, 0 if self.image_relays else 2)
         return record["State"]["ExitCode"]
 
     def stats(self, container: str) -> dict[str, Any] | None:
@@ -133,9 +166,77 @@ class FakeDocker:
             return None if record is None else {"read": "0001-01-01T00:00:00Z"}
         return record.get("Stats")
 
-    def kill(self, container: str) -> None:
+    def kill(self, container: str, signal: str = "SIGKILL") -> None:
+        self.signals.append((container, signal))
+        record = self.containers_by_id[container]
+        if signal == "SIGTERM":
+            if self.on_sigterm is not None and record["State"]["Status"] == "running":
+                self.on_sigterm(container)
+            return
         self.killed.append(container)
-        self.exit(container, 137)
+        if record["State"]["Status"] in ("running", "created"):
+            self.exit(container, 137)
+
+    def put_archive(self, container: str, path: str, tar: Any, length: int) -> None:
+        record = self.containers_by_id[container]
+        data = b""
+        while len(data) < length:
+            chunk = tar.read(length - len(data))
+            if not chunk:
+                break
+            data += chunk
+        assert (len(data), path) == (length, SCRATCH)
+        with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+            for member in archive:
+                body = archive.extractfile(member)
+                content = None if body is None else body.read()
+                record["Files"][member.name] = (member.uid, member.gid, member.mode, content)
+                if member.name == "outputs" and record["Outputs"] is None:
+                    record["Outputs"] = {}
+        record["Writes"].append(record["State"]["Status"])
+
+    @contextmanager
+    def get_archive(self, container: str, path: str) -> Iterator[io.BytesIO]:
+        record = self.containers_by_id[container]
+        self.archive_reads.append((path, record["State"]["Status"]))
+        found = record["Outputs"]
+        folder = f"{SCRATCH}/outputs"
+        name = path.rsplit("/", 1)[-1]
+        if found is None or (path != folder and name not in found):
+            raise DockerError(f"Docker answered 404 on GET /containers/{container}/archive", 404)
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w") as tar:
+
+            def add(at: str, entry: Any) -> None:
+                info = tarfile.TarInfo(at)
+                if isinstance(entry, bytes):
+                    info.size = len(entry)
+                    tar.addfile(info, io.BytesIO(entry))
+                    return
+                kind, target = entry
+                info.type = {
+                    "symlink": tarfile.SYMTYPE,
+                    "hardlink": tarfile.LNKTYPE,
+                    "fifo": tarfile.FIFOTYPE,
+                    "folder": tarfile.DIRTYPE,
+                }[kind]
+                info.linkname = target
+                tar.addfile(info)
+
+            if path == folder:
+                add("outputs", ("folder", ""))
+                for each, entry in found.items():
+                    add(f"outputs/{each}", entry)
+            else:
+                add(name, found[name])
+        buffer.seek(0)
+        yield buffer
+
+    def log_frames(self, container: str, since_ns: int = 0) -> Iterator[tuple[int, bytes]]:
+        # Docker includes the frames at the time asked for.
+        for at, payload in list(self.containers_by_id[container]["Frames"]):
+            if at >= since_ns:
+                yield at, payload
 
     def remove(self, container: str) -> None:
         self.containers_by_id.pop(container, None)
@@ -145,7 +246,9 @@ class FakeDocker:
 
     def logs(self, container: str, tail: int = 50) -> str:
         record = self.containers_by_id[container]
-        if record["Spec"]["Cmd"] == ["software"]:
+        if record["Spec"]["Cmd"][0] == "software":
+            if not self.image_relays:
+                return "clearfea_worker: error: unrecognized arguments: --relayed\n"
             return self.software_output + "\n"
         return "Running job\n"
 
@@ -158,6 +261,30 @@ class FakeDocker:
         ]
 
     # For the tests ---------------------------------------------------------------------------
+
+    def say(self, container: str, *lines: bytes) -> None:
+        """Lines the job writes to its standard output, each as Docker's log store keeps it: at a
+        time of its own, one over 16 KiB cut into frames of that same time."""
+        record = self.containers_by_id[container]
+        for line in lines:
+            self._ns += 1_000_000
+            for at in range(0, max(len(line), 1), FRAME):
+                record["Frames"].append((self._ns, line[at : at + FRAME]))
+
+    def finish(
+        self,
+        container: str,
+        outcome: JobOutcome | None,
+        outputs: dict[str, Any] | None = None,
+        code: int = 0,
+    ) -> None:
+        """The job writes its outcome, leaves its outputs and its container ends."""
+        if outcome is not None:
+            self.say(container, *outcome_lines(outcome))
+        record = self.containers_by_id[container]
+        if outputs is not None:
+            record["Outputs"] = {**(record["Outputs"] or {}), **outputs}
+        self.exit(container, code)
 
     def exit(self, container: str, code: int, oom: bool = False) -> None:
         self.containers_by_id[container]["State"].update(
@@ -191,9 +318,13 @@ def manager_settings(api: FakeApi, **changes: Any) -> ManagerSettings:
 
 def started(api: FakeApi, docker: FakeDocker, **changes: Any) -> tuple[Manager, Clock]:
     clock = Clock()
-    # Docker's clock: two seconds after the containers started.
+    # Docker's clock: two seconds after the containers started, and on as the manager's goes.
     manager = Manager(
-        manager_settings(api, **changes), docker, clocks=_Clocks(clock, lambda: 1792663202.0)
+        manager_settings(api, **changes),
+        docker,
+        clocks=_Clocks(clock, lambda: 1792663202.0 + clock.now - 1000.0),
+        # A try's transfers in place, so each tick does all it starts.
+        background=lambda work: work(),
     )
     manager.start()
     return manager, clock
@@ -210,16 +341,37 @@ def outcomes(api: FakeApi) -> list[tuple[str, dict[str, Any]]]:
 # The job container -----------------------------------------------------------------------------
 
 
-def a_job(job_id: str = "j1", job_type: str = "solve", params: Any = None) -> ClaimedJob:
+def a_job(
+    job_id: str = "j1",
+    job_type: str = "solve",
+    params: Any = None,
+    transfers: list[dict[str, str]] | None = None,
+) -> ClaimedJob:
     return ClaimedJob.model_validate(
-        {"id": job_id, "type": job_type, "targetId": None, "params": params, "transfers": []}
+        {
+            "id": job_id,
+            "type": job_type,
+            "targetId": None,
+            "params": params,
+            "transfers": transfers or [],
+        }
     )
+
+
+#: A claim's links, as the API signs them.
+LINKS = [
+    {"name": "mesh.bin", "direction": "download", "url": "https://files.example/in?sig=abc"},
+    {"name": "solver.log", "direction": "upload", "url": "https://files.example/out?sig=def"},
+]
 
 
 def test_a_job_container_is_hardened() -> None:
     with FakeApi() as api:
         settings = manager_settings(api)
-    spec = container_spec(settings, STANDARD_1, a_job(), "sha256:abc", host_cpus=8)
+    worker = replace(settings.worker, access_client_id="id", access_client_secret="secret")
+    settings = replace(settings, worker=worker)
+    job = a_job(transfers=LINKS)
+    spec = container_spec(settings, STANDARD_1, job, "sha256:abc", host_cpus=8)
     host = spec["HostConfig"]
     assert spec["User"] == "10001:10001"
     assert spec["Cmd"] == ["job"]
@@ -229,22 +381,42 @@ def test_a_job_container_is_hardened() -> None:
     assert host["Memory"] == host["MemorySwap"] == 17 * 1024**3
     assert host["PidsLimit"] == 1024
     assert host["NanoCpus"] == 6 * 10**9
-    assert host["NetworkMode"] == "bridge"
+    # No network but the loopback interface (M24.15, ADR-337), and no name of the host's.
+    assert host["NetworkMode"] == "none"
+    assert "ExtraHosts" not in host and "Dns" not in host
     assert host["Mounts"] == [{"Type": "volume", "Source": "clearfea-job-j1", "Target": "/scratch"}]
     # Nothing of the host's: no Docker socket, no bind mounts, no published ports, no privileges.
     assert "Binds" not in host and "PortBindings" not in host and not host.get("Privileged")
+    # The log store the manager reads the job's messages from.
+    assert host["LogConfig"]["Type"] == "json-file"
     env = dict(item.split("=", 1) for item in spec["Env"])
-    assert env["CLEARFEA_WORKER_ID"] == "vps1-standard-1"
-    assert env["TMPDIR"] == "/scratch"
-    assert decode_job(env[JOB_VARIABLE]).id == "j1"
-    assert "CLEARFEA_ACCESS_CLIENT_ID" not in env
-    assert spec["Labels"] == {
+    # The job, the way its files and messages go, and where its files go: nothing else.
+    assert set(env) == {JOB_VARIABLE, JOB_IO, "TMPDIR", "HOME"}
+    assert (env[JOB_IO], env["TMPDIR"], env["HOME"]) == (RELAYED, "/scratch", "/scratch")
+    # No credential, nothing of the API's address and no link: not the worker token, the Access
+    # pair, the API's URL or a transfer's signed link.
+    for value in env.values():
+        for secret in ("t", "id", "secret"):
+            assert value != secret
+        assert api.url not in value and "files.example" not in value and "sig=" not in value
+    given = decode_job(env[JOB_VARIABLE])
+    assert given.id == "j1"
+    assert [(t.name, t.direction, t.url) for t in given.transfers] == [
+        ("mesh.bin", "download", "file:///scratch/inputs/mesh.bin"),
+        ("solver.log", "upload", "file:///scratch/outputs/solver.log"),
+    ]
+    labels = dict(spec["Labels"])
+    # The claim with its links, which only the manager reads: a container has no Docker socket.
+    assert decode_job(labels.pop(CLAIM_LABEL)) == job
+    assert labels == {
         HOST_LABEL: "vps1",
         SLOT_LABEL: "standard-1",
         # Read by a manager from before M23.1b, which then follows the container on a rollback.
         LANE_LABEL: "solve",
         JOB_LABEL: "j1",
         JOB_TYPE_LABEL: "solve",
+        IO_LABEL: RELAYED,
+        WORKER_LABEL: "vps1-standard-1",
     }
 
 
@@ -261,7 +433,7 @@ def test_only_the_first_standard_and_light_slots_carry_the_lane_an_older_manager
 
 def test_a_slot_is_pinned_to_its_cpus_or_held_to_what_the_host_has() -> None:
     with FakeApi() as api:
-        settings = manager_settings(api, network="host")
+        settings = manager_settings(api)
     pinned = replace(STANDARD_1, cpuset="0-5")
     host = container_spec(settings, pinned, a_job(), "i", host_cpus=8)["HostConfig"]
     assert host["CpusetCpus"] == "0-5" and "NanoCpus" not in host
@@ -270,17 +442,12 @@ def test_a_slot_is_pinned_to_its_cpus_or_held_to_what_the_host_has() -> None:
     assert "ExtraHosts" not in small
 
 
-def test_the_access_token_goes_into_the_job_container() -> None:
+def test_the_worker_id_that_holds_the_job_is_a_label_the_job_cannot_read() -> None:
     with FakeApi() as api:
         settings = manager_settings(api)
-    worker = replace(settings.worker, access_client_id="id", access_client_secret="secret")
-    spec = container_spec(replace(settings, worker=worker), LIGHT_1, a_job(), "i", 8)
-    env = dict(item.split("=", 1) for item in spec["Env"])
-    assert (env["CLEARFEA_ACCESS_CLIENT_ID"], env["CLEARFEA_ACCESS_CLIENT_SECRET"]) == (
-        "id",
-        "secret",
-    )
-    assert env["CLEARFEA_WORKER_ID"] == "vps1-light-1"
+    spec = container_spec(settings, LIGHT_1, a_job(), "i", 8)
+    assert spec["Labels"][WORKER_LABEL] == "vps1-light-1"
+    assert not any(item.startswith("CLEARFEA_WORKER_ID=") for item in spec["Env"])
 
 
 def test_a_job_too_large_for_the_environment_is_refused() -> None:
@@ -318,7 +485,7 @@ def test_todays_settings_are_read_as_table_1_with_adr_107s_values() -> None:
     assert set(light.job_types) == {"noop", "import", "prepare", "mesh", "report"}
     assert standard.threads == light.threads == 1
     assert standard.cpuset is None and light.cpuset is None
-    assert settings.network == "bridge" and settings.image == "clearfea-worker"
+    assert settings.image == "clearfea-worker" and settings.stop_grace_seconds == 60.0
     assert settings.scratch_path is None and settings.scratch_min_free_bytes == 20 * 1024**3
 
     changed = load_manager_settings(
@@ -327,7 +494,9 @@ def test_todays_settings_are_read_as_table_1_with_adr_107s_values() -> None:
             "CLEARFEA_SOLVE_CPUSET": "0-5",
             "CLEARFEA_LIGHT_MEMORY": "2048m",
             "CLEARFEA_LIGHT_CPUS": "0.5",
+            # Read before M24.15; a settings file that still names it starts all the same.
             "CLEARFEA_JOB_NETWORK": "host",
+            "CLEARFEA_STOP_GRACE_SECONDS": "30",
             "CLEARFEA_SCRATCH_PATH": "/docker",
             "CLEARFEA_SCRATCH_MIN_FREE": "30g",
         }
@@ -336,7 +505,7 @@ def test_todays_settings_are_read_as_table_1_with_adr_107s_values() -> None:
     # A pinned lane has the CPUs of its set, as its container always had.
     assert (changed.slots[0].cpuset, changed.slots[0].cpus) == ("0-5", 6.0)
     assert changed.slots[1].memory_bytes == 2 * 1024**3 and changed.slots[1].cpus == 0.5
-    assert changed.network == "host"
+    assert changed.stop_grace_seconds == 30.0
 
 
 @pytest.mark.parametrize(
@@ -348,6 +517,7 @@ def test_todays_settings_are_read_as_table_1_with_adr_107s_values() -> None:
         {"CLEARFEA_SOLVE_CPUS": "-1"},
         {"CLEARFEA_LIGHT_CPUSET": "7-6"},
         {"CLEARFEA_SCRATCH_MIN_FREE": "plenty"},
+        {"CLEARFEA_STOP_GRACE_SECONDS": "0"},
     ],
 )
 def test_bad_manager_settings_are_refused(env: dict[str, str]) -> None:
@@ -398,13 +568,12 @@ def test_a_busy_slot_claims_nothing_and_a_free_one_claims_again() -> None:
         assert not any(
             body["workerId"] == "vps1-standard-1" for path, body in api.calls if "claim" in path
         )
-        docker.exit(docker.jobs()["s1"]["Id"], 0)
-        manager.tick()  # clears s1 up
+        docker.finish(docker.jobs()["s1"]["Id"], JobOutcome(status="succeeded", result={}))
+        manager.tick()  # reports s1 and clears it up
         manager.tick()  # claims s2
     assert set(docker.jobs()) == {"s2"}
     assert docker.volumes == {"clearfea-job-s2"}
-    # The container reported s1 itself; the manager adds nothing.
-    assert outcomes(api) == []
+    assert [(job_id, body["status"]) for job_id, body in outcomes(api)] == [("s1", "succeeded")]
 
 
 @pytest.mark.parametrize(("oom", "cause"), [(False, "container_exited"), (True, "out_of_memory")])
@@ -455,8 +624,12 @@ def test_a_restarted_manager_follows_running_containers_and_clears_up_ended_ones
         api.calls.clear()
 
         second, _ = started(api, docker)
-        assert [s.job_id for s in second.slots] == ["s1", None]
-        assert [job_id for job_id, _ in outcomes(api)] == ["m1"]
+        # Both are followed from their claims; the one that ended is finished at the first tick.
+        assert [s.relay.job.id for s in second.slots if s.relay] == ["s1", "m1"]
+        second.tick()
+        assert [(job_id, b["failureCause"]) for job_id, b in outcomes(api)] == [
+            ("m1", "container_exited")
+        ]
         second.tick()
         # The Standard slot still runs s1 and claims nothing; the Light slot asks again.
         assert [b["workerId"] for p, b in api.calls if p.endswith("/claim")] == ["vps1-light-1"]
@@ -551,10 +724,12 @@ def test_the_job_command_needs_a_job(monkeypatch: pytest.MonkeyPatch) -> None:
     assert main(["job"]) == 2
 
 
+@pytest.mark.parametrize("relayed", [[], ["--relayed"]])
 def test_the_software_command_prints_what_a_claim_reports(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], relayed: list[str]
 ) -> None:
-    assert main(["software"]) == 0
+    # --relayed: an image whose jobs the manager relays; one from before M24.15 refuses it.
+    assert main(["software", *relayed]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert set(printed) >= {"clearfea", "deckFormat", "calculix", "gmsh"}
 
@@ -723,9 +898,9 @@ def test_one_claim_per_free_slot_each_naming_its_class() -> None:
     # The API gives a Quick slot nothing until the lanes (M23.2a), so s2 waits for standard-1.
     jobs = docker.jobs()
     assert set(jobs) == {"s1", "m1", "m2"}
-    env = {j: dict(e.split("=", 1) for e in r["Spec"]["Env"]) for j, r in jobs.items()}
-    assert env["s1"]["CLEARFEA_WORKER_ID"] == "vps1-standard-1"
-    assert {env["m1"]["CLEARFEA_WORKER_ID"], env["m2"]["CLEARFEA_WORKER_ID"]} == {
+    held = {j: r["Labels"][WORKER_LABEL] for j, r in jobs.items()}
+    assert held["s1"] == "vps1-standard-1"
+    assert {held["m1"], held["m2"]} == {
         "vps1-light-1",
         "vps1-light-2",
     }
