@@ -917,11 +917,11 @@ function bandWords(text: string) {
   const [low, high] = text.split(" to ");
   if (high === undefined) return text;
   return (
-    <>
+    <span>
       {low}
       <span className="viewer-legend-to"> to </span>
       {high}
-    </>
+    </span>
   );
 }
 
