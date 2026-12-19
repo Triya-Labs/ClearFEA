@@ -17,7 +17,7 @@
       "density": { "value": 7850, "unit": "kg/m³" }
     }
   ],
-  "supports": [{ "id": "big-end", "type": "fixed", "name": "Held end", "faces": ["big-end"] }],
+  "supports": [{ "id": "big-end", "type": "fixed", "name": "Fixed end", "faces": ["big-end"] }],
   "loads": [
     {
       "id": "torque",

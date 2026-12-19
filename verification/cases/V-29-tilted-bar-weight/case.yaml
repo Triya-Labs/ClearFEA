@@ -3,7 +3,7 @@
 # its ends and loaded by its own weight along that axis, both given in a local coordinate
 # system. Reference values and their derivation: reference.md.
 id: V-29
-title: Tilted bar stretched and weighed along a local axis
+title: Tilted bar, prescribed displacement and self-weight in a local coordinate system
 analysis: linear_static
 features: [local coordinate system, prescribed displacement, gravity, frictionless support, mixed input units]
 geometry:
