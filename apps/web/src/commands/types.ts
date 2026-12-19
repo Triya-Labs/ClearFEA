@@ -151,6 +151,8 @@ export type WorkbenchContext = {
   tools: MutableRefObject<ViewerTools | null>;
   /** Opens the keyboard map (M19.12a). */
   onKeyboardMap: () => void;
+  /** Opens the Feedback dialog (M22.6a). */
+  onFeedback: () => void;
   /** Opens Model info (M19.12d). */
   onModelInfo: () => void;
   /** Runs the checks before a run and shows what they find in the Messages pane (SPEC 10.5, 13.3; M21.9). */

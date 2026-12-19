@@ -2214,3 +2214,49 @@ describe("the provisioner (SPEC 17.14 ComputeProvisioner.ensure)", () => {
     expect(await jobCount()).toBe(1);
   });
 });
+
+// Feedback's route is a server's own (SPEC 17.15 `feedback`; M22.6a, ADR-346): this repository
+// mounts none. What the contract says of the gate in front of one is held here, through the app.
+describe("a server's Feedback route: whom each exported gate answers (M22.6a)", () => {
+  const NOTE = { note: "A note.", page: "/app", browser: "a browser", window: { width: 1280, height: 800 }, commit: "development" };
+
+  function withFeedbackRoute(base: Extensions, gate: typeof entry.requireUser | null): Extensions {
+    return {
+      ...base,
+      capabilities: (env) => ({ ...openDefaults.capabilities(env), feedback: "/api/x/feedback" }),
+      routes: {
+        mount: (extra) => {
+          const feedback = new Hono<SessionEnv>();
+          if (gate === null) feedback.post("/", (c) => c.json({ message: "Taken." }));
+          else feedback.post("/", gate, (c) => c.json({ message: `Taken from ${c.var.userId}.` }));
+          extra.route("/api/x/feedback", feedback);
+        },
+        scheduled: [],
+      },
+    };
+  }
+
+  /** The statuses of one POST with no gate, behind requireAccountHolder and behind requireUser. */
+  async function statuses(base: Extensions, cookie: string | undefined): Promise<number[]> {
+    const got: number[] = [];
+    for (const gate of [null, entry.requireAccountHolder, entry.requireUser]) {
+      got.push((await call(buildApp(withFeedbackRoute(base, gate)), "POST", "/api/x/feedback", { cookie, json: NOTE })).status);
+    }
+    return got;
+  }
+
+  it("requireAccountHolder answers an account held to reading and refuses a visitor; requireUser refuses both; no gate answers anyone", async () => {
+    const alice = await signIn("alice");
+    expect(await statuses(openDefaults, alice)).toEqual([200, 200, 200]);
+    expect(await statuses(withStanding(ALICE, "waiting", "Held."), alice)).toEqual([200, 200, 403]);
+    expect(await statuses(withStanding(ALICE, "suspended", "Held."), alice)).toEqual([200, 200, 403]);
+    expect(await statuses(openDefaults, undefined)).toEqual([200, 401, 401]);
+    await env.DB.prepare("UPDATE users SET deletion_requested_at = ? WHERE id = ?").bind(new Date().toISOString(), ALICE).run();
+    expect(await statuses(openDefaults, alice)).toEqual([200, 200, 403]);
+  });
+
+  it("the open build names no route: its answer is this repository's issues, and the path answers 404", async () => {
+    expect(openDefaults.capabilities(env as unknown as Env).feedback).toBe("https://github.com/Triya-Labs/ClearFEA/issues");
+    expect((await call(buildApp(openDefaults), "POST", "/api/x/feedback", { json: NOTE })).status).toBe(404);
+  });
+});

@@ -2,7 +2,7 @@
 // Client for GET /api/capabilities (SPEC 17.15): what this server offers, read once at start and
 // kept for the page's life. Shape: packages/spec/schemas/capabilities.schema.json. The places of
 // M22 follow it: the sign-in screen, the visitor prompt, the title-bar meter, the load indicator
-// and the footer, and Publish on a run (M22.5b); Feedback arrives with M22.6a.
+// and the footer, Publish on a run (M22.5b) and where Feedback's note goes (M22.6a).
 
 import { type Capabilities, validateCapabilities } from "@clearfea/spec";
 import { useEffect, useSyncExternalStore } from "react";

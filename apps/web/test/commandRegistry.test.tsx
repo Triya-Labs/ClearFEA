@@ -184,7 +184,7 @@ const CATALOGUE: readonly (readonly [
   ["tools.undo", "every", "Tools", "History", "Undo and redo", 1, null, null, "greyed"],
   ["tools.guide", "every", "Tools", "Help", "User guide", 1, null, null, "built"],
   ["tools.keys", "every", "Tools", "Help", "Keyboard map", 1, null, null, "built"],
-  ["tools.feedback", "every", "Tools", "Help", "Feedback", 1, null, null, "greyed"],
+  ["tools.feedback", "every", "Tools", "Help", "Feedback", 1, null, null, "built"],
 ];
 
 /** The commands M19.2b added that the workbench already does: each opens the panel or draws the
@@ -527,6 +527,7 @@ function spied() {
     onHome: vi.fn(),
     onNewProject: vi.fn(),
     onKeyboardMap: vi.fn(),
+    onFeedback: vi.fn(),
     onModelInfo: vi.fn(),
     onCheckModel: vi.fn(),
     units: vi.fn(),
@@ -548,6 +549,7 @@ function spied() {
     onHome: calls.onHome,
     onNewProject: calls.onNewProject,
     onKeyboardMap: calls.onKeyboardMap,
+    onFeedback: calls.onFeedback,
     onModelInfo: calls.onModelInfo,
     onCheckModel: calls.onCheckModel,
   };

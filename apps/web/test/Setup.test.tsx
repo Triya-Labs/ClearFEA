@@ -25,6 +25,7 @@ import {
 } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetCapabilities } from "../src/api/capabilities";
 import { App } from "../src/App";
 import { failureText } from "../src/setup/RunPanel";
 import { MODAL_NO_STRESS } from "../src/viewer/classificationLines";
@@ -5494,7 +5495,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     expect((dialog.getByLabelText("Title") as HTMLInputElement).value).toBe("New project");
   });
 
-  it("offers the Tools tab's help commands in the help menu, those not built yet greyed", async () => {
+  it("offers the Tools tab's help commands in the help menu, each of them built", async () => {
     serve(routes([simulation(supported)], finishedRun()));
     const open = vi.fn();
     vi.stubGlobal("open", open);
@@ -5503,17 +5504,47 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     fireEvent.click(header().getByRole("button", { name: "Help" }));
     const menu = within(screen.getByRole("menu", { name: "Help" }));
     expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback"]);
+    // Feedback is built since M22.6a: the same entry as the Tools tab's, with its tooltip.
     const feedback = menu.getByRole("menuitem", { name: "Feedback" });
-    expect(feedback.getAttribute("aria-disabled")).toBe("true");
-    expect(feedback.getAttribute("title")).toBe("Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet.");
-    // A greyed item starts nothing and leaves the menu open.
-    fireEvent.click(feedback);
-    expect(screen.getByRole("menu", { name: "Help" })).toBeTruthy();
+    expect(feedback.getAttribute("aria-disabled")).toBeNull();
+    expect(feedback.getAttribute("title")).toBe(
+      "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model",
+    );
     // The keyboard map is built since M19.12a.
     expect(menu.getByRole("menuitem", { name: "Keyboard map" }).getAttribute("aria-disabled")).toBeNull();
     fireEvent.click(menu.getByRole("menuitem", { name: "User guide" }));
     expect(open).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu", { name: "Help" })).toBeNull();
+  });
+
+  it("opens Feedback from the help menu with the ids of the project and the run shown, and nothing of the model (M22.6a)", async () => {
+    const capabilities = {
+      signIn: { providers: ["local"], challenge: null },
+      access: "allowlist",
+      quota: false,
+      load: false,
+      visitorExamples: true,
+      publish: false,
+      feedback: "https://github.com/Triya-Labs/ClearFEA/issues",
+      links: {},
+      commits: { workbench: "development" },
+    };
+    forgetCapabilities();
+    serve(routes([simulation(supported)], { ...finishedRun(), "GET /api/capabilities": { status: 200, json: capabilities } }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    fireEvent.click(header().getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Feedback" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Feedback" }));
+    const sent = within(await dialog.findByRole("region", { name: "Sent with your note" }));
+    const rows = sent.getAllByRole("row").map((row) => [row.querySelector("th")?.textContent, row.querySelector("td")?.textContent]);
+    expect(rows.map(([label]) => label)).toEqual(["Project identifier", "Run identifier", "Page", "Browser", "Window size", "ClearFEA commit"]);
+    expect(rows[0]?.[1]).toBe(project().id);
+    expect(rows[2]?.[1]).toBe(window.location.pathname);
+    // No name the workbench holds is in the dialog: not the project's, the file's or the simulation's.
+    const text = screen.getByRole("dialog", { name: "Feedback" }).textContent ?? "";
+    for (const name of [project().name, simulation(supported).name]) expect(text).not.toContain(name);
+    forgetCapabilities();
   });
 });
 
@@ -5591,10 +5622,10 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     const mesh = within(await settings().findByRole("region", { name: "Mesh" }));
     expect(mesh.queryByRole("combobox", { name: "Element order" })).toBeNull();
     expect(mesh.getByText("Second order (10-node tetrahedra)")).toBeTruthy();
-    // Help leaves out what is not built yet.
+    // Every help command is built since M22.6a, so Simple mode's menu has all three.
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     const help = within(screen.getByRole("menu", { name: "Help" }));
-    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map"]);
+    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback"]);
   });
 
   it("switches one simulation to Advanced and back to the user's mode, saving the mode and never the setup", async () => {
