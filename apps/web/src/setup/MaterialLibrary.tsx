@@ -5,12 +5,15 @@
 // (M21.10, ADR-275); "Add this material" copies it into the simulation.
 
 import { type ExpansionTable, type IsotropicMaterial, materialTables, type PropertyTable, type Quantity } from "@clearfea/spec";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { fromSi, toSi } from "../units/convert";
 import { type QuantityKind, useSystemUnit } from "../units/system";
+import { Plus } from "lucide-react";
+import { Button, Group, Notice, PropertyRow, RowText, SelectField } from "../ui";
+import { Loading } from "../ui/Loading";
 import { PropertyGraph } from "./PropertyGraph";
 import type { MaterialAction, MaterialList } from "./useMaterials";
-import { Loading } from "../ui/Loading";
+import "./model.css";
 
 /** A value in the project's unit, with the value as given when its unit differs. */
 function QuantityText({ quantity, kind }: { quantity: Quantity | null | undefined; kind: QuantityKind }) {
@@ -21,52 +24,65 @@ function QuantityText({ quantity, kind }: { quantity: Quantity | null | undefine
   return <>{`${shown} ${unit} (given as ${quantity.value} ${quantity.unit})`}</>;
 }
 
+/** A value that is only read, or "Not given" with what giving it is for behind the ? mark. */
+function ValueRow({
+  name,
+  quantity,
+  kind,
+  missing,
+}: {
+  name: string;
+  quantity: Quantity | null | undefined;
+  kind: QuantityKind;
+  /** What the row says in full while no value is given. */
+  missing?: string;
+}) {
+  return (
+    <PropertyRow name={name} hint={quantity ? undefined : missing}>
+      <RowText figures muted={!quantity}>
+        <QuantityText quantity={quantity} kind={kind} />
+      </RowText>
+    </PropertyRow>
+  );
+}
+
 export function MaterialValues({ material }: { material: IsotropicMaterial }) {
   return (
     <>
-      <dl className="geometry-facts material-values" aria-label={`Values of ${material.name}`}>
-        <dt>Young's modulus</dt>
-        <dd>
-          <QuantityText quantity={material.youngsModulus} kind="pressure" />
-        </dd>
-        <dt>Poisson's ratio</dt>
-        <dd>{material.poissonsRatio ?? "Not given"}</dd>
-        <dt>Density</dt>
-        <dd>
-          <QuantityText quantity={material.density} kind="density" />
-        </dd>
-        <dt>Thermal expansion</dt>
-        <dd>
-          {material.thermalExpansion ? (
-            <QuantityText quantity={material.thermalExpansion} kind="thermalExpansion" />
-          ) : (
-            "Not given; enter it for a temperature change."
-          )}
-        </dd>
-        <dt>Thermal conductivity</dt>
-        <dd>
-          {material.thermalConductivity ? (
-            <QuantityText quantity={material.thermalConductivity} kind="thermalConductivity" />
-          ) : (
-            "Not given; enter it for a thermal analysis."
-          )}
-        </dd>
-        <dt>Yield strength</dt>
-        <dd>
-          {material.yieldStrength ? (
-            <QuantityText quantity={material.yieldStrength} kind="pressure" />
-          ) : (
-            "Not given; enter it for the safety factor against yield."
-          )}
-        </dd>
-        <dt>Tensile strength</dt>
-        <dd>
-          <QuantityText quantity={material.tensileStrength} kind="pressure" />
-        </dd>
-        <dt>Source</dt>
-        <dd>{material.source ?? "Not recorded"}</dd>
-      </dl>
-      {/* Below the values, at the pane's width: a label this long would widen the list's first column. */}
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame round rows that have none. */}
+      <div className="model-values" role="group" aria-label={`Values of ${material.name}`}>
+        <ValueRow name="Young's modulus" quantity={material.youngsModulus} kind="pressure" />
+        <PropertyRow name="Poisson's ratio">
+          <RowText figures muted={material.poissonsRatio === null}>
+            {material.poissonsRatio ?? "Not given"}
+          </RowText>
+        </PropertyRow>
+        <ValueRow name="Density" quantity={material.density} kind="density" />
+        <ValueRow
+          name="Thermal expansion"
+          quantity={material.thermalExpansion}
+          kind="thermalExpansion"
+          missing="Not given; enter it for a temperature change."
+        />
+        <ValueRow
+          name="Thermal conductivity"
+          quantity={material.thermalConductivity}
+          kind="thermalConductivity"
+          missing="Not given; enter it for a thermal analysis."
+        />
+        <ValueRow
+          name="Yield strength"
+          quantity={material.yieldStrength}
+          kind="pressure"
+          missing="Not given; enter it for the safety factor against yield."
+        />
+        <ValueRow name="Tensile strength" quantity={material.tensileStrength} kind="pressure" />
+        {/* A source runs to a paragraph: the row says there is one, the ? mark holds it. */}
+        <PropertyRow name="Source" hint={material.source ?? undefined}>
+          <RowText muted>{material.source ? "Recorded" : "Not recorded"}</RowText>
+        </PropertyRow>
+      </div>
+      {/* Below the values, at the pane's width. */}
       {materialTables.map((t) => {
         const table = material[t.key];
         if (!table || table.rows.length === 0) return null;
@@ -90,9 +106,9 @@ function MaterialTable({
   const temperatures = table.rows.map((r) => r.temperature).filter((t): t is number => t !== null);
   const reference = "referenceTemperature" in table ? table.referenceTemperature : null;
   return (
-    <section className="material-table" aria-label={`${name} against temperature`}>
-      <h4 className="material-table-title">{name} against temperature</h4>
-      <p className="field-hint">
+    <section className="model-graph" aria-label={`${name} against temperature`}>
+      <h4 className="model-graph-title">{name} against temperature</h4>
+      <p className="model-summary ui-figures">
         {`${table.rows.length} rows, ${Math.min(...temperatures)} to ${Math.max(...temperatures)} ${table.temperatureUnit}`}
         {reference ? `; mean coefficients from ${reference.value} ${reference.unit}` : ""}
         {unit ? `; values in ${unit}` : ""}
@@ -111,85 +127,63 @@ export function MaterialChooser({
   onAdd: (material: IsotropicMaterial) => void;
   onDelete: (material: IsotropicMaterial) => Promise<MaterialAction>;
 }) {
-  const id = useId();
   const [chosen, setChosen] = useState<string | null>(null);
   const [action, setAction] = useState<MaterialAction>();
   const [deleting, setDeleting] = useState(false);
   if (list.kind === "loading") return <Loading label="Loading the material library…" lines={4} compact />;
-  if (list.kind === "failed") {
-    return (
-      <p className="field-problem" role="alert">
-        {list.problem}
-      </p>
-    );
-  }
+  if (list.kind === "failed") return <Notice kind="error">{list.problem}</Notice>;
   const all = [...list.custom, ...list.library];
   const material = all.find((m) => m.id === chosen) ?? all[0];
   if (material === undefined) return null;
   const custom = list.custom.some((m) => m.id === material.id);
+  const named = (m: IsotropicMaterial) => ({ value: m.id, label: m.name });
   return (
-    <section className="material-chooser" aria-label="Material library">
-      <h3 className="pane-subtitle">From the library or your materials</h3>
-      <div className="field">
-        <label htmlFor={id}>Material</label>
-        <select
-          id={id}
+    <Group
+      title="From the library or your materials"
+      help="material"
+      hint={
+        custom
+          ? undefined
+          : "Generic values for linear analysis. The yield and tensile strengths are minimums for the product or grade named in the source; other tempers, thicknesses and grades differ. Check them against your material's own data."
+      }
+    >
+      <section className="model-stack" aria-label="Material library">
+        <SelectField
+          label="Material"
           value={material.id}
-          onChange={(event) => {
-            setChosen(event.target.value);
+          options={[]}
+          groups={[
+            ...(list.custom.length > 0 ? [{ label: "Your materials", options: list.custom.map(named) }] : []),
+            { label: "Library", options: list.library.map(named) },
+          ]}
+          onChange={(id) => {
+            setChosen(id);
             setAction(undefined);
           }}
-        >
-          {list.custom.length > 0 && (
-            <optgroup label="Your materials">
-              {list.custom.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </optgroup>
+        />
+        <MaterialValues material={material} />
+        <div className="model-actions">
+          <Button icon={<Plus size={14} aria-hidden="true" />} onClick={() => onAdd(material)}>
+            Add this material
+          </Button>
+          {custom && (
+            <Button
+              danger
+              disabled={deleting}
+              onClick={async () => {
+                setDeleting(true);
+                const result = await onDelete(material);
+                setDeleting(false);
+                setAction(result);
+                if (result.kind === "ok") setChosen(null);
+              }}
+            >
+              Delete from your materials
+            </Button>
           )}
-          <optgroup label="Library">
-            {list.library.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-      </div>
-      <MaterialValues material={material} />
-      {!custom && (
-        <p className="field-hint">
-          Generic values for linear analysis. The yield and tensile strengths are minimums for the product or grade named in the source; other tempers, thicknesses and grades differ. Check them against your material's own data.
-        </p>
-      )}
-      <div className="field-actions">
-        <button type="button" onClick={() => onAdd(material)}>
-          Add this material
-        </button>
-        {custom && (
-          <button
-            type="button"
-            className="setup-remove"
-            disabled={deleting}
-            onClick={async () => {
-              setDeleting(true);
-              const result = await onDelete(material);
-              setDeleting(false);
-              setAction(result);
-              if (result.kind === "ok") setChosen(null);
-            }}
-          >
-            Delete from your materials
-          </button>
-        )}
-      </div>
-      {action && (
-        <p className={action.kind === "ok" ? "field-hint" : "field-problem"} role="status">
-          {action.kind === "ok" ? action.message : action.problem}
-        </p>
-      )}
-    </section>
+        </div>
+        {action && <Notice kind={action.kind === "ok" ? "info" : "error"}>{action.kind === "ok" ? action.message : action.problem}</Notice>}
+      </section>
+    </Group>
   );
 }

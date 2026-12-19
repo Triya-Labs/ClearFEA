@@ -200,13 +200,30 @@
   border-top: 1px solid var(--ui-line);
 }
 
-.ui-group-head {
+/* The heading that folds the group and, at its end, the group's ? mark and its small action. */
+.ui-group-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
   margin: 0 0 var(--ui-space-2) calc(-1 * var(--ui-space-2));
+}
+
+.ui-group[data-open="false"] .ui-group-bar {
+  margin-bottom: 0;
+}
+
+.ui-group-head {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   font-size: var(--ui-text-md);
 }
 
-.ui-group[data-open="false"] .ui-group-head {
-  margin-bottom: 0;
+.ui-group-action {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--ui-space-2);
 }
 
 .ui-group-toggle {
@@ -737,6 +754,69 @@
 .ui-button-danger.ui-button-quiet:hover:not(:disabled) {
   border-color: transparent;
   background: var(--ui-error-soft);
+}
+
+/* ---- The slider ---- */
+
+.ui-slider {
+  flex: 1;
+  min-width: 0;
+  height: var(--ui-control-height);
+  margin: 0 0 0 var(--ui-space-3);
+  accent-color: var(--ui-accent);
+  cursor: pointer;
+}
+
+.ui-slider:focus-visible {
+  outline: none;
+  border-radius: var(--ui-radius-sm);
+  box-shadow: var(--ui-focus);
+}
+
+.ui-slider-value {
+  flex: none;
+  min-width: 2ch;
+  padding-right: var(--ui-space-3);
+  color: var(--ui-text);
+  text-align: right;
+}
+
+/* ---- The notice: one line, only when there is something to say ---- */
+
+.ui-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-height: var(--ui-row-height);
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
+}
+
+.ui-notice[data-kind="warn"] {
+  background: var(--ui-warn-soft);
+  color: var(--ui-warn);
+}
+
+.ui-notice[data-kind="error"] {
+  background: var(--ui-error-soft);
+  color: var(--ui-error);
+}
+
+.ui-notice-icon {
+  flex: none;
+}
+
+.ui-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-notice-text > p {
+  margin: 0;
 }
 
 /* ---- The pane's foot: a panel's state and its one main button ---- */

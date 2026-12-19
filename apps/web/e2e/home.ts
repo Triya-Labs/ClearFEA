@@ -88,7 +88,8 @@ export async function pressEnter(page: Page): Promise<void> {
   );
   if (focused) return page.keyboard.press("Enter");
   const field = panel.locator(
-    '.setup-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .setup-panel select',
+    // A panel of the Details grid is a card (M25.5); the panels not yet moved keep their own class.
+    ':is(.setup-panel, .ui-card) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), :is(.setup-panel, .ui-card) select',
   );
   if ((await field.count()) > 0) return field.first().press("Enter");
   // A panel with no field to type in (the connections' list, for one) has its Save button while

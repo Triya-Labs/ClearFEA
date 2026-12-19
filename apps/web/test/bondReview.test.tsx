@@ -337,6 +337,8 @@ function panel(
 
 const list = () => within(screen.getByRole("list", { name: "Bonds found" }));
 const row = (name: string) => within(list().getByRole("listitem", { name }));
+/** A row's review status and its mark: the status itself, or a Warning's or an Error's over it. */
+const marks = (item: Element | null | undefined) => [item?.getAttribute("data-status"), item?.getAttribute("data-mark")];
 const bondsOf = (onChange: ReturnType<typeof vi.fn>) => (onChange.mock.calls.at(-1)?.[0] as SimulationSpec | undefined)?.bonds;
 
 describe("the review list (SPEC 7.1 UX item 2)", () => {
@@ -349,8 +351,8 @@ describe("the review list (SPEC 7.1 UX item 2)", () => {
     expect(within(second as HTMLElement).getByText("Faces 5 and 7, 200 mm², a gap of 0.05 mm. Detected, tied.")).toBeTruthy();
     expect(within(third as HTMLElement).getByText("Faces 3 and 5, 100 mm², a penetration of 0.02 mm. Detected, tied.")).toBeTruthy();
     // The review mark of each row.
-    expect((first as HTMLElement).className).toBe("bond bond-accepted");
-    expect((second as HTMLElement).className).toBe("bond bond-detected");
+    expect(marks((first as HTMLElement))).toEqual(["accepted", "accepted"]);
+    expect(marks((second as HTMLElement))).toEqual(["detected", "detected"]);
   });
 
   it("shows a pair, and marks the shown one with its blue and pink faces", () => {
@@ -359,7 +361,11 @@ describe("the review list (SPEC 7.1 UX item 2)", () => {
     expect(onShow).toHaveBeenLastCalledWith([5, 7]);
     const shown = list().getByRole("listitem", { name: "Lug to Cap" });
     expect(shown.getAttribute("aria-current")).toBe("true");
-    expect(within(shown).getByText(/Blue: face 5 of Lug\./).textContent).toBe("Blue: face 5 of Lug. Pink: face 7 of Cap. The two faces lie on each other: hide one of the bodies to see the other's face.");
+    expect(within(shown).getByText(/Blue: face 5 of Lug\./).textContent).toBe("Blue: face 5 of Lug. Pink: face 7 of Cap.");
+    // What to do about two faces that hide each other is behind the row's ? mark, word for word (M25.5).
+    expect(within(shown).getByText(/The two faces lie on each other/).textContent).toMatch(
+      /The two faces lie on each other: hide one of the bodies to see the other's face\.$/,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Show every tied bond" }));
     expect(onShow).toHaveBeenLastCalledWith([2, 4, 5, 7, 3, 5]);
   });
@@ -418,11 +424,11 @@ describe("the review list (SPEC 7.1 UX item 2)", () => {
     // The Warning, on the row it is about, which carries the warning mark.
     const warning = row("Lug to Cap").getByRole("note", { name: "Warning for the bond Lug to Cap" });
     expect(warning.textContent).toMatch(/^Warning: 12 of 80 nodes of face 5 of Lug found no point of face 7 of Cap within the tolerance/);
-    expect(list().getByRole("listitem", { name: "Lug to Cap" }).className).toBe("bond bond-detected bond-warned");
+    expect(marks(list().getByRole("listitem", { name: "Lug to Cap" }))).toEqual(["detected", "warn"]);
     expect(within(first as HTMLElement).queryByRole("note", { name: /^Warning/ })).toBeNull();
     // The shown pair's pink face is the one that followed.
     expect(row("Lug to Cap").getByText(/Blue:/).textContent).toBe(
-      "Blue: face 7 of Cap. Pink: face 5 of Lug, whose nodes followed the blue face in the last run. The two faces lie on each other: hide one of the bodies to see the other's face.",
+      "Blue: face 7 of Cap. Pink: face 5 of Lug, whose nodes followed the blue face in the last run.",
     );
     expect(screen.getByRole("note", { name: "Warning for face 5 of Lug" }).textContent).toBe(
       "Warning: In Run 3, face 5 of Lug followed the other face in 2 bonds (Lug to Cap, Base to Lug). A node can follow one face only, so where those faces meet its nodes were tied by the first bond alone. Check the counts above; remove one of the bonds if the bodies should not all be joined there.",
@@ -492,7 +498,7 @@ describe("Swap sides (SPEC 7.1 UX items 2 and 3; M20.27, ADR-255)", () => {
     expect(row("Lug to Cap").getByRole("note", { name: "Warning for the side of the bond Lug to Cap" }).textContent).toBe(
       "Warning: In Run 3, face 7 of Cap followed by your choice, though the mesh was finer on face 5 of Lug, which the automatic rule would have made follow. With the coarser face following, the bond is softer than it should be and carries less heat: displacements beyond the bond, the heat through it and the stresses near it are less accurate. Press Automatic to give the side back to the rule, or refine the mesh on face 7 of Cap with a Face size on the Mesh tab and run again.",
     );
-    expect(row("Lug to Cap").getByRole("note", { name: /^Warning for the side/ }).closest("li")?.className).toBe("bond bond-accepted bond-warned");
+    expect(marks(row("Lug to Cap").getByRole("note", { name: /^Warning for the side/ }).closest("li"))).toEqual(["accepted", "warn"]);
     expect(row("Base to Lug").queryByRole("note", { name: /^Warning/ })).toBeNull();
     view.unmount();
     // Given back to the rule, the next run is not the one warned of.
@@ -542,9 +548,9 @@ describe("Swap sides (SPEC 7.1 UX items 2 and 3; M20.27, ADR-255)", () => {
     });
     const { view } = panel({ spec: twice, status: setupStatus(twice, topology()).get("bonds") });
     const [first, second, third] = list().getAllByRole("listitem") as HTMLElement[];
-    expect((first as HTMLElement).className).toBe("bond bond-accepted");
-    expect((second as HTMLElement).className).toBe("bond bond-accepted bond-failed");
-    expect((third as HTMLElement).className).toBe("bond bond-detected bond-failed");
+    expect(marks((first as HTMLElement))).toEqual(["accepted", "accepted"]);
+    expect(marks((second as HTMLElement))).toEqual(["accepted", "error"]);
+    expect(marks((third as HTMLElement))).toEqual(["detected", "error"]);
     expect(within(second as HTMLElement).getByRole("note", { name: "Error for the bond Lug to Cap" }).textContent).toBe(
       "Error: Face 5 of Lug is set to follow here and in Base to Lug. A face may follow one face only, since each of its nodes can be tied once, so the run will not start. Swap the sides of one of these bonds, set it back to Automatic, or remove it.",
     );
@@ -585,7 +591,7 @@ describe("Re-detect in the panel", () => {
   it("asks at the tolerance the bonds were found at in Simple mode, with no field", () => {
     const redetect = idle();
     panel({ redetect, spec: spec() }, "simple");
-    expect(group().queryByLabelText("Detection tolerance")).toBeNull();
+    expect(group().queryByRole("textbox", { name: "Detection tolerance" })).toBeNull();
     expect(group().getByText("Finds the bonds again within 0.1 mm. Advanced mode chooses the tolerance.")).toBeTruthy();
     fireEvent.click(group().getByRole("button", { name: "Re-detect" }));
     expect(redetect.ask).toHaveBeenCalledWith({ value: 0.1, unit: "mm" }, "0.1 mm", expect.any(Array));

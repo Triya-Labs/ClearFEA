@@ -4,9 +4,10 @@
 // simulation's name, which can be changed, with its geometry and analysis type.
 
 import { analysisKinds, type GeometryView, type SimulationView } from "@clearfea/spec";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useOwnSettings } from "../layout/SettingsPanel";
-import { WithHelp } from "../setup/help";
+import { Button, FloatingCard, Group, Notice, PaneFoot, PropertyRow, RowText, SelectField } from "../ui";
+import "../setup/model.css";
 import type { ApiResult } from "../api/request";
 import { createSimulation, renameSimulation } from "../api/simulations";
 import { utc } from "../setup/RunPanel";
@@ -72,6 +73,7 @@ export function SimulationsPanel({
   const [chosen, setGeometryId] = useState<string | null>(null);
   const geometryId = ready.find((g) => g.id === chosen)?.id ?? ready.find((g) => g.id === shownGeometryId)?.id ?? ready[0]?.id ?? "";
   const [busy, setBusy] = useState(false);
+  const formId = useId();
   const { problem, check } = useProblem(onSignedOut);
   const geometryName = (id: string) => geometries.find((g) => g.id === id)?.name ?? "a geometry no longer listed";
   // The geometry chosen is asked whether its check stops a simulation; until the answer, it does not.
@@ -107,67 +109,75 @@ export function SimulationsPanel({
     if (created !== null) onCreated(created);
   }
 
+  const canCreate = !(busy || name.trim() === "" || geometryId === "" || blocked !== null);
   return (
-    <section className="setup-panel" aria-label="Simulations">
-      <h2 className="pane-title">Simulations</h2>
+    <FloatingCard
+      title="Simulations"
+      icon={<FlaskConical size={16} />}
+      className="model-panel"
+      foot={
+        ready.length === 0 ? undefined : (
+          <PaneFoot>
+            <HeldFields>
+              <Button kind="main" type="submit" form={formId} disabled={!canCreate}>
+                Create simulation
+              </Button>
+            </HeldFields>
+          </PaneFoot>
+        )
+      }
+    >
       {simulations.length === 0 && (
         <EmptyState icon={FlaskConical} title="No simulation yet." compact>
           Name one below and pick its geometry to start the setup.
         </EmptyState>
       )}
       {simulations.length > 0 && (
-        <ul className="plain-list">
-          {simulations.map((s) => (
-            <li key={s.id}>
-              <button type="button" className="link-button" onClick={() => onOpen(s.id)}>
-                {s.name}
-              </button>{" "}
-              <span className="field-hint">
-                {analysisKinds[s.spec.analysis]} on {geometryName(s.geometryId)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <Group title="Simulations" count={simulations.length}>
+          <ul className="model-list">
+            {simulations.map((s) => (
+              <li key={s.id}>
+                <Button kind="quiet" onClick={() => onOpen(s.id)}>
+                  {s.name}
+                </Button>{" "}
+                <span className="ui-row-muted">
+                  {analysisKinds[s.spec.analysis]} on {geometryName(s.geometryId)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Group>
       )}
-      <h3 className="pane-subtitle">New simulation</h3>
-      {ready.length === 0 ? (
-        <p className="field-hint">Upload a STEP file and confirm its length unit first.</p>
-      ) : (
-        <form onSubmit={create}>
-          <HeldFields>
-          <label className="field">
-            Name
-            <input type="text" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="field">
-            Geometry
-            <select value={geometryId} onChange={(e) => setGeometryId(e.target.value)}>
-              {ready.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {blocked !== null ? (
-            <p className="form-problem" role="alert">
-              {blocked}
-            </p>
-          ) : (
-            <p className="field-hint">The geometry's length unit is locked once a simulation uses it.</p>
-          )}
-          <button type="submit" disabled={busy || name.trim() === "" || geometryId === "" || blocked !== null}>
-            Create simulation
-          </button>
-          </HeldFields>
-        </form>
-      )}
-      {problem && (
-        <p className="form-problem" role="alert">
-          {problem}
-        </p>
-      )}
-    </section>
+      <Group title="New simulation">
+        {ready.length === 0 ? (
+          <p className="model-summary">Upload a STEP file and confirm its length unit first.</p>
+        ) : (
+          <form id={formId} className="model-stack" onSubmit={create}>
+            <HeldFields>
+              <PropertyRow name="Name" htmlFor={`${formId}-name`}>
+                <input
+                  id={`${formId}-name`}
+                  className="ui-input"
+                  type="text"
+                  value={name}
+                  maxLength={100}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </PropertyRow>
+              <SelectField
+                label="Geometry"
+                value={geometryId}
+                options={ready.map((g) => ({ value: g.id, label: g.name }))}
+                hint="The geometry's length unit is locked once a simulation uses it."
+                onChange={setGeometryId}
+              />
+              {blocked !== null && <Notice kind="error">{blocked}</Notice>}
+            </HeldFields>
+          </form>
+        )}
+      </Group>
+      {problem && <Notice kind="error">{problem}</Notice>}
+    </FloatingCard>
   );
 }
 
@@ -187,6 +197,7 @@ export function SimulationPanel({
 }) {
   const [name, setName] = useState(simulation.name);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
   const { problem, check } = useProblem(onSignedOut);
   // A name stored elsewhere (this panel's rename, or a reload) replaces the field's text in the
   // render that shows it. An effect would do it a render late, and a key typed in between would be
@@ -219,32 +230,45 @@ export function SimulationPanel({
   }
 
   return (
-    <section className="setup-panel" aria-label="Simulation">
-      <h2 className="pane-title">{simulation.name}</h2>
-      <form onSubmit={rename}>
-        <WithHelp topic="analysis" label="Name">
-          <label className="field">
-            Name
-            <input type="text" value={name} maxLength={100} data-rename="" onChange={(e) => setName(e.target.value)} />
-          </label>
-        </WithHelp>
-        <button type="submit" disabled={busy || name.trim() === "" || name.trim() === simulation.name}>
-          Rename
-        </button>
-      </form>
-      <dl className="geometry-facts">
-        <dt>Geometry</dt>
-        <dd>{geometry?.name ?? "…"}</dd>
-        <dt>Analysis type</dt>
-        <dd>{analysisKinds[analysis]}</dd>
-        <dt>Created</dt>
-        <dd>{utc(simulation.createdAt)}</dd>
-      </dl>
-      {problem && (
-        <p className="form-problem" role="alert">
-          {problem}
-        </p>
-      )}
-    </section>
+    <FloatingCard
+      title={simulation.name}
+      label="Simulation"
+      tag="Simulation"
+      icon={<FlaskConical size={16} />}
+      className="model-panel"
+      foot={
+        <PaneFoot>
+          <Button kind="main" type="submit" form={formId} disabled={busy || name.trim() === "" || name.trim() === simulation.name}>
+            Rename
+          </Button>
+        </PaneFoot>
+      }
+    >
+      <Group title="Definition">
+        <form id={formId} className="model-stack" onSubmit={rename}>
+          <PropertyRow name="Name" htmlFor={`${formId}-name`} help="analysis">
+            <input
+              id={`${formId}-name`}
+              className="ui-input"
+              type="text"
+              value={name}
+              maxLength={100}
+              data-rename=""
+              onChange={(e) => setName(e.target.value)}
+            />
+          </PropertyRow>
+        </form>
+        <PropertyRow name="Geometry">
+          <RowText>{geometry?.name ?? "…"}</RowText>
+        </PropertyRow>
+        <PropertyRow name="Analysis type">
+          <RowText>{analysisKinds[analysis]}</RowText>
+        </PropertyRow>
+        <PropertyRow name="Created">
+          <RowText figures>{utc(simulation.createdAt)}</RowText>
+        </PropertyRow>
+      </Group>
+      {problem && <Notice kind="error">{problem}</Notice>}
+    </FloatingCard>
   );
 }

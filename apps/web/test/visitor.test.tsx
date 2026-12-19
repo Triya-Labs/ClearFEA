@@ -356,8 +356,12 @@ async function openExample() {
 
 /** Closes the prompt when it is open. */
 function closePrompt() {
-  const open = screen.queryByRole("dialog");
-  if (open !== null) fireEvent.click(within(open).getByRole("button", { name: "Keep looking" }));
+  for (const open of screen.queryAllByRole("dialog")) {
+    const keep = within(open).queryByRole("button", { name: "Keep looking" });
+    // A ? mark's text and a table's editor are the panel's own dialogs (M25.5): Esc closes them.
+    if (keep !== null) fireEvent.click(keep);
+    else fireEvent.keyDown(open, { key: "Escape" });
+  }
 }
 
 beforeEach(() => {

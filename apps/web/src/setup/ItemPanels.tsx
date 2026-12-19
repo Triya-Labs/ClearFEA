@@ -39,26 +39,39 @@ import {
   type Support,
   supportKinds,
 } from "@clearfea/spec";
-import { Anchor, Layers, Zap } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { Anchor, Layers, Plus, Trash2, Zap } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
 import { type QuantityKind, useSystemUnit } from "../units/system";
 import {
   AxesField,
   BodiesField,
+  Button,
   FacesField,
+  FloatingCard,
+  HelpMark,
   FormulaField,
+  Group as Fold,
+  Notice,
   NumberField,
+  PaneFoot,
+  PropertyRow,
   QuantityField,
+  RowText,
   scopingOf,
+  SelectField,
   TagsField,
   TextField,
+  Tick,
+  TickField,
   UnitField,
-} from "./fields";
-import { type HelpTopic, WithHelp } from "./help";
-import { VerticesField } from "./MeshPanel";
-import { PropertyTableField } from "./PropertyTableField";
+} from "../ui";
 import { EmptyState } from "../ui/EmptyState";
+import type { HelpTopic } from "./help";
+import { VerticesField } from "./MeshPanel";
+import { notRising } from "./pasteRows";
+import { PropertyTableField } from "./PropertyTableField";
+import "./model.css";
 import {
   assignMaterial,
   editMaterial,
@@ -123,9 +136,23 @@ const analysisHints: Record<AnalysisType, string> = {
     "Natural frequencies of the bodies as the supports hold them, lowest first, with no loads. A body no support holds vibrates freely: its six rigid-body modes come out at or near zero.",
 };
 
+/** One text per choice of a list, behind the list's ? mark: the choice's name, then its words. */
+function ChoiceTexts({ choices }: { choices: readonly { name: string; text: string }[] }) {
+  return (
+    <>
+      {choices.map(({ name, text }) => (
+        <span key={name} className="model-choice-text">
+          <strong>{name}.</strong> {text}
+        </span>
+      ))}
+    </>
+  );
+}
+
 /**
  * The analysis type (M5.1, ADR-064). Changing it changes only the spec's analysis; supports and
- * loads that do not belong to the new type stay and are marked until deleted.
+ * loads that do not belong to the new type stay and are marked until deleted. What each type
+ * does is behind the list's ? mark (M25.5).
  */
 export function AnalysisPanel({
   spec,
@@ -136,70 +163,57 @@ export function AnalysisPanel({
   status: ItemStatus | undefined;
   onChange: (spec: SimulationSpec) => void;
 }) {
+  const kinds = Object.keys(analysisKinds) as AnalysisType[];
   return (
-    <section className="setup-panel" aria-label="Analysis settings">
-      <h2 className="pane-title">Analysis settings</h2>
+    <FloatingCard title="Analysis settings" className="model-panel">
       <Notes status={status} />
-      <WithHelp topic="analysis" label="Analysis type">
-      <fieldset className="setup-components">
-        <legend>Analysis type</legend>
-        {(Object.keys(analysisKinds) as AnalysisType[]).map((analysis) => (
-          <div key={analysis}>
-            <label className="checkbox">
-              <input
-                type="radio"
-                name="analysis"
-                value={analysis}
-                checked={spec.analysis === analysis}
-                onChange={() => onChange(setAnalysis(spec, analysis))}
-              />
-              {analysisKinds[analysis]}
-            </label>
-            <p className="field-hint">{analysisHints[analysis]}</p>
-          </div>
-        ))}
-      </fieldset>
-      </WithHelp>
-      {spec.analysis === "thermal_stress" && <TemperatureFields spec={spec} onChange={onChange} />}
-      {spec.analysis === "thermal_stress" && (
-        <QuantityField
-          help="thermal"
-          label="Stress-free temperature"
-          kind="temperature"
-          value={spec.stressFreeTemperature ?? null}
-          hint="The temperature at which the bodies have no thermal strain, for example the assembly temperature of 20 °C. Thermal strain is the thermal expansion × (temperature − this temperature)."
-          onChange={(stressFreeTemperature) => onChange({ ...spec, stressFreeTemperature })}
+      <Fold title="Definition">
+        <SelectField
+          help="analysis"
+          label="Analysis type"
+          value={spec.analysis}
+          options={kinds.map((analysis) => ({ value: analysis, label: analysisKinds[analysis] }))}
+          hint={<ChoiceTexts choices={kinds.map((analysis) => ({ name: analysisKinds[analysis], text: analysisHints[analysis] }))} />}
+          onChange={(analysis) => onChange(setAnalysis(spec, analysis as AnalysisType))}
         />
-      )}
-      {spec.analysis === "modal" && (
-        <NumberField
-          help="modal"
-          label="Number of modes"
-          value={spec.modes ?? null}
-          whole
-          range={{ above: 0, below: 100, orEqual: true }}
-          hint={
-            spec.frequencyRange == null
-              ? "How many natural frequencies to find, the lowest first: 1 to 100."
-              : "How many natural frequencies to find, the lowest first: 1 to 100. The ones inside the range are kept, so ask for at least as many as lie below its upper bound."
-          }
-          onChange={(modes) => onChange({ ...spec, modes })}
-        />
-      )}
-      {spec.analysis === "modal" && <FrequencyRangeFields spec={spec} onChange={onChange} />}
-      {(spec.analysis === "linear_static" || spec.analysis === "thermal_stress") && (
-        <WithHelp topic="analysis" label="Large deflection">
-          <div className="field">
-            <span>Large deflection</span>
-            <span className="field-value">Off</span>
-            <span className="field-hint">
-              The analysis is linear: displacements are taken as small, and the bodies keep their undeformed stiffness and
-              shape. Large deflection comes with the nonlinear analyses.
-            </span>
-          </div>
-        </WithHelp>
-      )}
-    </section>
+        {spec.analysis === "thermal_stress" && <TemperatureFields spec={spec} onChange={onChange} />}
+        {spec.analysis === "thermal_stress" && (
+          <QuantityField
+            help="thermal"
+            label="Stress-free temperature"
+            kind="temperature"
+            value={spec.stressFreeTemperature ?? null}
+            hint="The temperature at which the bodies have no thermal strain, for example the assembly temperature of 20 °C. Thermal strain is the thermal expansion × (temperature − this temperature)."
+            onChange={(stressFreeTemperature) => onChange({ ...spec, stressFreeTemperature })}
+          />
+        )}
+        {spec.analysis === "modal" && (
+          <NumberField
+            help="modal"
+            label="Number of modes"
+            value={spec.modes ?? null}
+            whole
+            range={{ above: 0, below: 100, orEqual: true }}
+            hint={
+              spec.frequencyRange == null
+                ? "How many natural frequencies to find, the lowest first: 1 to 100."
+                : "How many natural frequencies to find, the lowest first: 1 to 100. The ones inside the range are kept, so ask for at least as many as lie below its upper bound."
+            }
+            onChange={(modes) => onChange({ ...spec, modes })}
+          />
+        )}
+        {spec.analysis === "modal" && <FrequencyRangeFields spec={spec} onChange={onChange} />}
+        {(spec.analysis === "linear_static" || spec.analysis === "thermal_stress") && (
+          <PropertyRow
+            name="Large deflection"
+            help="analysis"
+            hint="The analysis is linear: displacements are taken as small, and the bodies keep their undeformed stiffness and shape. Large deflection comes with the nonlinear analyses."
+          >
+            <RowText>Off</RowText>
+          </PropertyRow>
+        )}
+      </Fold>
+    </FloatingCard>
   );
 }
 
@@ -216,25 +230,17 @@ function FrequencyRangeFields({ spec, onChange }: { spec: SimulationSpec; onChan
   const problem = frequencyRangeProblem(spec);
   return (
     <>
-      <WithHelp topic="modal" label="Frequency range">
-        <div className="field">
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={range !== null}
-              onChange={(event) =>
-                onChange({ ...spec, frequencyRange: event.target.checked ? { lower: null, upper: null } : undefined })
-              }
-            />
-            Limit the search to a frequency range
-          </label>
-          <span className="field-hint">
-            {range === null
-              ? "Off: the run finds the lowest natural frequencies."
-              : "The run finds the lowest modes, as many as asked, and keeps those inside the range, so it can find fewer, and none in a range above them. Leave a bound empty for none on that side."}
-          </span>
-        </div>
-      </WithHelp>
+      <TickField
+        help="modal"
+        label="Frequency range"
+        checked={range !== null}
+        hint={
+          range === null
+            ? "Limit the search to a frequency range. Off: the run finds the lowest natural frequencies."
+            : "Limit the search to a frequency range. The run finds the lowest modes, as many as asked, and keeps those inside the range, so it can find fewer, and none in a range above them. Leave a bound empty for none on that side."
+        }
+        onChange={(on) => onChange({ ...spec, frequencyRange: on ? { lower: null, upper: null } : undefined })}
+      />
       {range !== null && (
         <>
           <QuantityField
@@ -253,7 +259,7 @@ function FrequencyRangeFields({ spec, onChange }: { spec: SimulationSpec; onChan
             hint="The highest frequency to keep, above the lower bound; empty for none."
             onChange={(upper) => onChange({ ...spec, frequencyRange: { ...range, upper } })}
           />
-          {problem !== null && <p className="field-problem">{problem}</p>}
+          {problem !== null && <Notice kind="error">{problem}</Notice>}
         </>
       )}
     </>
@@ -295,34 +301,28 @@ export function OutputRequestsPanel({
     },
   ];
   return (
-    <section className="setup-panel" aria-label="Output requests">
-      <h2 className="pane-title">Output requests</h2>
+    <FloatingCard
+      title="Output requests"
+      className="model-panel"
+      help="outputs"
+      hint="What the static step writes and the run keeps. The displacement is always kept. Leaving a result out makes the run's files smaller; the result view, the summary and the report then leave it out too."
+    >
       <Notes status={status} />
-      <p className="field-hint">
-        What the static step writes and the run keeps. The displacement is always kept. Leaving a result out makes the run's
-        files smaller; the result view, the summary and the report then leave it out too.
-      </p>
-      <WithHelp topic="outputs" label="Output requests">
-        <fieldset className="setup-components">
-          <legend>Results kept</legend>
-          {rows.map(({ key, label, hint }) => (
-            <div key={key}>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={asked[key]}
-                  disabled={!editable || (key === "errorEstimate" && !asked.stress)}
-                  onChange={(event) => set(key, event.target.checked)}
-                />
-                {label}
-              </label>
-              <p className="field-hint">{hint}</p>
-            </div>
-          ))}
-        </fieldset>
-      </WithHelp>
-      {!editable && <p className="field-hint">Output requests are an Advanced setting: switch to Advanced mode to change them.</p>}
-    </section>
+      <Fold title="Results kept">
+        {rows.map(({ key, label, hint }) => (
+          <TickField
+            key={key}
+            help="outputs"
+            label={label}
+            hint={hint}
+            checked={asked[key]}
+            disabled={!editable || (key === "errorEstimate" && !asked.stress)}
+            onChange={(on) => set(key, on)}
+          />
+        ))}
+      </Fold>
+      {!editable && <Notice kind="info">Output requests are an Advanced setting: switch to Advanced mode to change them.</Notice>}
+    </FloatingCard>
   );
 }
 
@@ -346,39 +346,30 @@ function TemperatureFields({ spec, onChange }: { spec: SimulationSpec; onChange:
   };
   return (
     <>
-      <WithHelp topic="thermalStress" label="Temperatures">
-        <fieldset className="setup-components">
-          <legend>Temperatures</legend>
-          <div>
-            <label className="checkbox">
-              <input
-                type="radio"
-                name="temperatures"
-                value="thermal_step"
-                checked={formula === null}
-                onChange={() => onChange(setTemperatureSource(spec, "thermal_step", last))}
-              />
-              Solved by the thermal step
-            </label>
-            <p className="field-hint">From the thermal loads: fixed temperatures, heat fluxes, convection, radiation and heat generation.</p>
-          </div>
-          <div>
-            <label className="checkbox">
-              <input
-                type="radio"
-                name="temperatures"
-                value="formula"
-                checked={formula !== null}
-                onChange={() => onChange(setTemperatureSource(spec, "formula", last))}
-              />
-              Given by a formula
-            </label>
-            <p className="field-hint">
-              T(x, y, z) at every node, in the global axes, with no thermal step: thermal loads have no effect, and no conductivity is needed.
-            </p>
-          </div>
-        </fieldset>
-      </WithHelp>
+      <SelectField
+        help="thermalStress"
+        label="Temperatures"
+        value={formula === null ? "thermal_step" : "formula"}
+        options={[
+          { value: "thermal_step", label: "Solved by the thermal step" },
+          { value: "formula", label: "Given by a formula" },
+        ]}
+        hint={
+          <ChoiceTexts
+            choices={[
+              {
+                name: "Solved by the thermal step",
+                text: "From the thermal loads: fixed temperatures, heat fluxes, convection, radiation and heat generation.",
+              },
+              {
+                name: "Given by a formula",
+                text: "T(x, y, z) at every node, in the global axes, with no thermal step: thermal loads have no effect, and no conductivity is needed.",
+              },
+            ]}
+          />
+        }
+        onChange={(source) => onChange(setTemperatureSource(spec, source as "thermal_step" | "formula", last))}
+      />
       {formula !== null && (
         <>
           <FormulaField
@@ -408,12 +399,19 @@ function TemperatureFields({ spec, onChange }: { spec: SimulationSpec; onChange:
   );
 }
 
+/**
+ * What an item needs before a run: one line for each failed check, and nothing when none fails
+ * (ADR-348 item 2).
+ */
 export function Notes({ status }: { status: ItemStatus | undefined }) {
   if (status === undefined || status.notes.length === 0) return null;
+  const kind = status.mark === "error" ? "error" : status.mark === "incomplete" ? "warn" : "info";
   return (
-    <ul className={`setup-notes setup-notes-${status.mark}`} aria-label="What this item needs">
+    <ul className="model-notes" data-mark={status.mark} aria-label="What this item needs">
       {status.notes.map((note) => (
-        <li key={note}>{note}</li>
+        <li key={note}>
+          <Notice kind={kind}>{note}</Notice>
+        </li>
       ))}
     </ul>
   );
@@ -486,87 +484,76 @@ export function GroupPanel({
   // The panel takes its node's name (SPEC 2.1, M19.15): Loads are thermal conditions in a
   // steady-state thermal analysis.
   const title = group === "loads" && thermal ? "Thermal conditions" : groupTitles[group];
+  // What the group has to say about adding to it, behind the ? mark of the panel's head.
+  let hint: string | undefined;
+  if (group === "supports") {
+    hint = thermal
+      ? "Supports have no effect in a steady-state thermal analysis. Delete them, or set the analysis type to linear static."
+      : modal
+        ? "Select faces in the viewer first to give the new item those faces. A body no support holds vibrates freely: its six rigid-body modes come out at or near zero."
+        : emptyText === null
+          ? "Select faces in the viewer first to give the new item those faces."
+          : undefined;
+  } else if (group === "loads") {
+    hint = modal
+      ? "Loads have no effect in a modal analysis, which finds the natural frequencies of the bodies as they are held. Delete them, or set the analysis type to linear static."
+      : thermalStress && byFormula
+        ? `Select faces in the viewer first to give a new load those faces. The temperatures come from the formula under Analysis settings, so only structural loads apply; they act with the temperatures in the static step. ${
+            mode === "simple" ? "Gravity acts on every body." : "Gravity and a centrifugal load act on every body."
+          }`
+        : thermalStress
+          ? `Select faces in the viewer first to give a new load those faces. The thermal loads set the temperatures; the structural loads act with them in the static step. ${
+              mode === "simple"
+                ? "Gravity acts on every body."
+                : "Gravity and a centrifugal load act on every body; heat generation on the bodies you tick."
+            }`
+          : thermal
+            ? mode === "simple"
+              ? "Select faces in the viewer first to give a new fixed temperature, heat flux or convection those faces. Every body needs a fixed temperature or convection."
+              : "Select faces in the viewer first to give a new fixed temperature, heat flux, convection or radiation those faces. Heat generation acts on the bodies you tick. Every body needs a fixed temperature, convection or radiation."
+            : mode === "simple"
+              ? "Select faces in the viewer first to give a new pressure or force those faces. Gravity and a temperature change act on every body."
+              : "Select faces in the viewer first to give a new pressure, force, remote load, hydrostatic pressure, pressure by formula or bearing load those faces, and edges to give a new line load those edges. Gravity, a centrifugal load and a temperature change act on every body.";
+  }
+  // A group that takes nothing in this analysis says so in view: that is a check that fails.
+  const noUse = (group === "supports" && thermal) || (group === "loads" && modal);
+  const Icon = EMPTY_ICONS[group];
   return (
-    <section className="setup-panel" aria-label={title}>
-      <h2 className="pane-title">{title}</h2>
+    <FloatingCard
+      title={title}
+      icon={<Icon size={16} />}
+      className="model-panel"
+      hint={noUse ? undefined : hint}
+      help={group === "materials" ? "material" : group === "supports" ? "support" : "load"}
+    >
       {emptyText !== null && (
         <EmptyState icon={EMPTY_ICONS[group]} title={emptyText.title} compact>
           {emptyText.text}
         </EmptyState>
       )}
       <Notes status={status} />
-      {group === "supports" &&
-        (thermal ? (
-          <p className="field-hint">
-            Supports have no effect in a steady-state thermal analysis. Delete them, or set the analysis type to linear
-            static.
-          </p>
-        ) : modal ? (
-          <p className="field-hint">
-            Select faces in the viewer first to give the new item those faces. A body no support holds vibrates freely:
-            its six rigid-body modes come out at or near zero.
-          </p>
-        ) : emptyText === null ? (
-          <p className="field-hint">Select faces in the viewer first to give the new item those faces.</p>
-        ) : null)}
-      {group === "loads" &&
-        (modal ? (
-          <p className="field-hint">
-            Loads have no effect in a modal analysis, which finds the natural frequencies of the bodies as they are held.
-            Delete them, or set the analysis type to linear static.
-          </p>
-        ) : thermalStress && byFormula ? (
-          <p className="field-hint">
-            Select faces in the viewer first to give a new load those faces. The temperatures come from the formula under
-            Analysis settings, so only structural loads apply; they act with the temperatures in the static step.{" "}
-            {mode === "simple" ? "Gravity acts on every body." : "Gravity and a centrifugal load act on every body."}
-          </p>
-        ) : thermalStress ? (
-          <p className="field-hint">
-            Select faces in the viewer first to give a new load those faces. The thermal loads set the temperatures; the
-            structural loads act with them in the static step.{" "}
-            {mode === "simple"
-              ? "Gravity acts on every body."
-              : "Gravity and a centrifugal load act on every body; heat generation on the bodies you tick."}
-          </p>
-        ) : thermal ? (
-          mode === "simple" ? (
-            <p className="field-hint">
-              Select faces in the viewer first to give a new fixed temperature, heat flux or convection those faces. Every
-              body needs a fixed temperature or convection.
-            </p>
-          ) : (
-            <p className="field-hint">
-              Select faces in the viewer first to give a new fixed temperature, heat flux, convection or radiation those faces. Heat
-              generation acts on the bodies you tick. Every body needs a fixed temperature, convection or radiation.
-            </p>
-          )
-        ) : mode === "simple" ? (
-          <p className="field-hint">
-            Select faces in the viewer first to give a new pressure or force those faces. Gravity and a temperature change act
-            on every body.
-          </p>
-        ) : (
-          <p className="field-hint">
-            Select faces in the viewer first to give a new pressure, force, remote load, hydrostatic pressure, pressure by formula or bearing load
-            those faces, and edges to give a new line load those edges. Gravity, a centrifugal load and a temperature change act on every body.
-          </p>
-        ))}
+      {noUse && hint !== undefined && <Notice kind="info">{hint}</Notice>}
       {adds === null ? (
-        <button type="button" onClick={() => onAdd()}>
-          Add an empty material
-        </button>
+        <Fold title="Add">
+          <div className="model-adds">
+            <Button icon={<Plus size={14} aria-hidden="true" />} onClick={() => onAdd()}>
+              Add an empty material
+            </Button>
+          </div>
+        </Fold>
       ) : adds.length === 0 ? null : (
-        <div className="field-actions field-actions-column">
-          {adds.map(({ type, label }) => (
-            <button key={type} type="button" onClick={() => onAdd(type)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Fold title="Add">
+          <div className="model-adds">
+            {adds.map(({ type, label }) => (
+              <Button key={type} icon={<Plus size={14} aria-hidden="true" />} onClick={() => onAdd(type)}>
+                {label}
+              </Button>
+            ))}
+          </div>
+        </Fold>
       )}
       {children}
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -586,11 +573,9 @@ export function Worksheet({
 }) {
   if (rows.length === 0) return null;
   return (
-    <section className="setup-panel" aria-label={title}>
-      <WithHelp topic="suppressed" label={title}>
-      <div className="field">
-        <h3 className="pane-subtitle">{title}</h3>
-        <table className="setup-bodies-table setup-worksheet" aria-label={title}>
+    <FloatingCard title={title} className="model-panel" help="suppressed">
+      <div className="model-worksheet-wrap">
+        <table className="ui-table model-worksheet" aria-label={title}>
           <thead>
             <tr>
               <th scope="col">Name</th>
@@ -602,11 +587,11 @@ export function Worksheet({
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id} className={row.suppressed ? "setup-worksheet-suppressed" : undefined}>
+              <tr key={row.id} data-suppressed={row.suppressed ? "" : undefined}>
                 <th scope="row">
-                  <button type="button" className="link-button" onClick={() => onOpen(row.id)}>
+                  <Button kind="quiet" onClick={() => onOpen(row.id)}>
                     {row.name}
-                  </button>
+                  </Button>
                 </th>
                 <td>{row.kind}</td>
                 <td>{row.scope}</td>
@@ -617,44 +602,51 @@ export function Worksheet({
           </tbody>
         </table>
       </div>
-      </WithHelp>
-    </section>
+    </FloatingCard>
   );
 }
 
-function Remove({ onRemove, what }: { onRemove: () => void; what: string }) {
+/** The foot of an item's panel: what removes the item, last (SPEC 13.7). */
+function RemoveFoot({ onRemove, what, children }: { onRemove: () => void; what: string; children?: ReactNode }) {
   return (
-    <button type="button" className="setup-remove" onClick={onRemove}>
-      Delete {what}
-    </button>
+    <PaneFoot>
+      {children}
+      <Button danger icon={<Trash2 size={14} aria-hidden="true" />} onClick={onRemove}>
+        Delete {what}
+      </Button>
+    </PaneFoot>
   );
 }
 
 /**
  * The Suppressed toggle of a support or load (SPEC 8.2, 9.2; M21.9, ADR-312): a suppressed item
- * stays in the setup with its values and is left out of the solve, its checks and its run.
+ * stays in the setup with its values and is left out of the solve, its checks and its run. The
+ * last row of the panel (SPEC 13.7).
  */
 function SuppressedField({ value, what, onChange }: { value: boolean; what: string; onChange: (suppressed: boolean) => void }) {
   return (
-    <WithHelp topic="suppressed" label="Suppressed">
-      <div className="field">
-        <label className="checkbox">
-          <input type="checkbox" checked={value} onChange={(event) => onChange(event.target.checked)} />
-          Suppressed
-        </label>
-        <p className="field-hint">
-          {value
-            ? `Left out of the solve. The ${what} keeps its values; untick to solve it again.`
-            : `Leaves the ${what} out of the solve, as if it were deleted, keeping its values.`}
-        </p>
-      </div>
-    </WithHelp>
+    <TickField
+      help="suppressed"
+      label="Suppressed"
+      checked={value}
+      hint={
+        value
+          ? `Left out of the solve. The ${what} keeps its values; untick to solve it again.`
+          : `Leaves the ${what} out of the solve, as if it were deleted, keeping its values.`
+      }
+      onChange={onChange}
+    />
   );
 }
 
 /** Drops a key whose value is false, so that a setup never stores `suppressed: false`. */
 function suppressedChange(suppressed: boolean): { suppressed?: true } {
   return suppressed ? { suppressed: true } : { suppressed: undefined };
+}
+
+/** Whether the setup reads a material's thermal values: a thermal step, or a temperature change. */
+function thermalValuesUsed(spec: SimulationSpec): boolean {
+  return spec.analysis === "steady_thermal" || spec.analysis === "thermal_stress" || spec.loads.some((load) => load.type === "temperature");
 }
 
 export function MaterialPanel({
@@ -678,149 +670,185 @@ export function MaterialPanel({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<MaterialAction>();
   const complete = material.youngsModulus !== null && material.poissonsRatio !== null;
+  const made = spec.bodies.filter((body) => body.material === material.id).length;
+  const tables = [material.youngsModulusTable, material.poissonsRatioTable, material.thermalExpansionTable, material.thermalConductivityTable].filter(
+    (table) => table != null,
+  );
+  // A table whose rows are out of order is a check that fails: its group opens on it.
+  const tableProblem = tables.some((table) => notRising(table.rows) !== null);
+  const bodyTicks = (className: string | undefined) => (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame round ticks that have none.
+    <div className={className} role="group" aria-label="Bodies made of this material">
+      {spec.bodies.map((body) => {
+        const other = body.material !== null && body.material !== material.id;
+        const otherName = spec.materials.find((m) => m.id === body.material)?.name;
+        return (
+          <Tick
+            key={body.tag}
+            checked={body.material === material.id}
+            onChange={(event) => onChange(assignMaterial(spec, body.tag, event.target.checked ? material.id : null))}
+          >
+            {bodyLabels?.get(body.tag) ?? `Body ${body.tag}`}
+            {other && otherName !== undefined && <span className="ui-row-muted"> (now {otherName})</span>}
+          </Tick>
+        );
+      })}
+    </div>
+  );
   return (
-    <section className="setup-panel" aria-label="Material">
-      <h2 className="pane-title">Material</h2>
+    <FloatingCard
+      title={material.name}
+      label="Material"
+      tag="Material"
+      icon={<Layers size={16} />}
+      className="model-panel"
+      help="material"
+      hint={
+        material.source ? (
+          <>
+            Linear elastic, isotropic. <span>Values from {material.source}</span>
+          </>
+        ) : (
+          "Linear elastic, isotropic."
+        )
+      }
+      foot={
+        <RemoveFoot what="material" onRemove={() => onChange(removeItem(spec, material.id))}>
+          <HelpMark
+            label="Save to my materials"
+            text={
+              complete
+                ? "Keeps a copy you can add to any of your simulations."
+                : "Enter Young's modulus and Poisson's ratio to save it to your materials."
+            }
+          />
+          <Button
+            disabled={!complete || saving}
+            onClick={async () => {
+              setSaving(true);
+              setSaved(await onSave(material));
+              setSaving(false);
+            }}
+          >
+            Save to my materials
+          </Button>
+        </RemoveFoot>
+      }
+    >
       <Notes status={status} />
-      <TextField help="material" label="Name" rename value={material.name} onChange={(name) => set({ name })} />
-      <p className="field-hint">Linear elastic, isotropic.</p>
-      {material.source && <p className="field-hint">Values from {material.source}</p>}
-      <WithHelp topic="bodies" label="Bodies made of this material">
-      <fieldset className="setup-bodies">
-        <legend>Bodies made of this material</legend>
-        {spec.bodies.map((body) => {
-          const other = body.material !== null && body.material !== material.id;
-          const otherName = spec.materials.find((m) => m.id === body.material)?.name;
-          return (
-            <label key={body.tag} className="checkbox">
-              <input
-                type="checkbox"
-                checked={body.material === material.id}
-                onChange={(event) =>
-                  onChange(assignMaterial(spec, body.tag, event.target.checked ? material.id : null))
-                }
-              />
-              {bodyLabels?.get(body.tag) ?? `Body ${body.tag}`}
-              {other && otherName !== undefined && <span className="field-hint"> (now {otherName})</span>}
-            </label>
-          );
-        })}
-      </fieldset>
-      </WithHelp>
-      <QuantityField
-        help="material"
-        label="Young's modulus"
-        positive
-        kind="pressure"
-        value={material.youngsModulus}
-        onChange={(youngsModulus) => set({ youngsModulus })}
-      />
-      <PropertyTableField
-        label="Young's modulus"
-        kind="pressure"
-        table={material.youngsModulusTable ?? null}
-        unit={material.youngsModulus?.unit}
-        onChange={(youngsModulusTable) => set({ youngsModulusTable })}
-      />
-      <NumberField
-        help="material"
-        label="Poisson's ratio"
-        value={material.poissonsRatio}
-        hint="Between -1 and 0.5, for example 0.3."
-        range={{ above: -1, below: 0.5 }}
-        onChange={(poissonsRatio) => set({ poissonsRatio })}
-      />
-      <PropertyTableField
-        label="Poisson's ratio"
-        kind={null}
-        table={material.poissonsRatioTable ?? null}
-        onChange={(poissonsRatioTable) => set({ poissonsRatioTable })}
-      />
-      <QuantityField
-        help="material"
-        label="Density"
-        positive
-        kind="density"
-        value={material.density ?? null}
-        hint="Needed for gravity and centrifugal loads, a modal analysis and a body's mass."
-        onChange={(density) => set({ density })}
-      />
-      <QuantityField
-        help="material"
-        label="Thermal expansion"
-        kind="thermalExpansion"
-        value={material.thermalExpansion ?? null}
-        hint="Coefficient of linear thermal expansion, for example 12e-6 1/°C for steel. Needed for a temperature change and a thermal stress analysis."
-        onChange={(thermalExpansion) => set({ thermalExpansion })}
-      />
-      <PropertyTableField
-        label="Thermal expansion"
-        kind="thermalExpansion"
-        expansion
-        table={material.thermalExpansionTable ?? null}
-        unit={material.thermalExpansion?.unit}
-        onChange={(thermalExpansionTable) => set({ thermalExpansionTable })}
-      />
-      <QuantityField
-        help="material"
-        label="Thermal conductivity"
-        positive
-        kind="thermalConductivity"
-        value={material.thermalConductivity ?? null}
-        hint="For example 45 W/(m·K) for carbon steel. Needed for a steady-state thermal and a thermal stress analysis."
-        onChange={(thermalConductivity) => set({ thermalConductivity })}
-      />
-      <PropertyTableField
-        label="Thermal conductivity"
-        kind="thermalConductivity"
-        table={material.thermalConductivityTable ?? null}
-        unit={material.thermalConductivity?.unit}
-        onChange={(thermalConductivityTable) => set({ thermalConductivityTable })}
-      />
-      <QuantityField
-        help="material"
-        label="Yield strength"
-        positive
-        kind="pressure"
-        value={material.yieldStrength ?? null}
-        hint="Tensile yield strength. The result shows the safety factor against yield when every material has one."
-        onChange={(yieldStrength) => set({ yieldStrength })}
-      />
-      <QuantityField
-        help="material"
-        label="Tensile strength"
-        positive
-        kind="pressure"
-        value={material.tensileStrength ?? null}
-        hint="Ultimate tensile strength, at least the yield strength. The solver does not use it; it is shown with the material and in the report."
-        onChange={(tensileStrength) => set({ tensileStrength })}
-      />
-      <div className="field-actions">
-        <button
-          type="button"
-          disabled={!complete || saving}
-          onClick={async () => {
-            setSaving(true);
-            setSaved(await onSave(material));
-            setSaving(false);
-          }}
-        >
-          Save to my materials
-        </button>
-      </div>
-      {saved ? (
-        <p className={saved.kind === "ok" ? "field-hint" : "field-problem"} role="status">
+      <Fold title="Definition">
+        <TextField help="material" label="Name" rename value={material.name} onChange={(name) => set({ name })} />
+        {/* One body: its tick is the row's value. More: how many, and a tick for each under the row. */}
+        <PropertyRow name="Bodies" help="bodies" hint="Bodies made of this material" under={spec.bodies.length > 1 ? bodyTicks("ui-row-under ui-row-under-column") : undefined}>
+          {spec.bodies.length > 1 ? (
+            <RowText figures muted={made === 0}>
+              {made} of {spec.bodies.length}
+            </RowText>
+          ) : (
+            bodyTicks(undefined)
+          )}
+        </PropertyRow>
+      </Fold>
+      <Fold title="Properties">
+        <QuantityField
+          help="material"
+          label="Young's modulus"
+          positive
+          kind="pressure"
+          value={material.youngsModulus}
+          onChange={(youngsModulus) => set({ youngsModulus })}
+        />
+        <NumberField
+          help="material"
+          label="Poisson's ratio"
+          value={material.poissonsRatio}
+          hint="Between -1 and 0.5, for example 0.3."
+          range={{ above: -1, below: 0.5 }}
+          onChange={(poissonsRatio) => set({ poissonsRatio })}
+        />
+        <QuantityField
+          help="material"
+          label="Density"
+          positive
+          kind="density"
+          value={material.density ?? null}
+          hint="Needed for gravity and centrifugal loads, a modal analysis and a body's mass."
+          onChange={(density) => set({ density })}
+        />
+        <QuantityField
+          help="material"
+          label="Yield strength"
+          positive
+          kind="pressure"
+          value={material.yieldStrength ?? null}
+          hint="Tensile yield strength. The result shows the safety factor against yield when every material has one."
+          onChange={(yieldStrength) => set({ yieldStrength })}
+        />
+        <QuantityField
+          help="material"
+          label="Tensile strength"
+          positive
+          kind="pressure"
+          value={material.tensileStrength ?? null}
+          hint="Ultimate tensile strength, at least the yield strength. The solver does not use it; it is shown with the material and in the report."
+          onChange={(tensileStrength) => set({ tensileStrength })}
+        />
+      </Fold>
+      <Fold title="Thermal" defaultOpen={thermalValuesUsed(spec)}>
+        <QuantityField
+          help="material"
+          label="Thermal expansion"
+          kind="thermalExpansion"
+          value={material.thermalExpansion ?? null}
+          hint="Coefficient of linear thermal expansion, for example 12e-6 1/°C for steel. Needed for a temperature change and a thermal stress analysis."
+          onChange={(thermalExpansion) => set({ thermalExpansion })}
+        />
+        <QuantityField
+          help="material"
+          label="Thermal conductivity"
+          positive
+          kind="thermalConductivity"
+          value={material.thermalConductivity ?? null}
+          hint="For example 45 W/(m·K) for carbon steel. Needed for a steady-state thermal and a thermal stress analysis."
+          onChange={(thermalConductivity) => set({ thermalConductivity })}
+        />
+      </Fold>
+      <Fold title="Against temperature" count={tables.length === 0 ? undefined : tables.length} defaultOpen={tableProblem}>
+        <PropertyTableField
+          label="Young's modulus"
+          kind="pressure"
+          table={material.youngsModulusTable ?? null}
+          unit={material.youngsModulus?.unit}
+          onChange={(youngsModulusTable) => set({ youngsModulusTable })}
+        />
+        <PropertyTableField
+          label="Poisson's ratio"
+          kind={null}
+          table={material.poissonsRatioTable ?? null}
+          onChange={(poissonsRatioTable) => set({ poissonsRatioTable })}
+        />
+        <PropertyTableField
+          label="Thermal expansion"
+          kind="thermalExpansion"
+          expansion
+          table={material.thermalExpansionTable ?? null}
+          unit={material.thermalExpansion?.unit}
+          onChange={(thermalExpansionTable) => set({ thermalExpansionTable })}
+        />
+        <PropertyTableField
+          label="Thermal conductivity"
+          kind="thermalConductivity"
+          table={material.thermalConductivityTable ?? null}
+          unit={material.thermalConductivity?.unit}
+          onChange={(thermalConductivityTable) => set({ thermalConductivityTable })}
+        />
+      </Fold>
+      {saved && (
+        <Notice kind={saved.kind === "ok" ? "info" : "error"}>
           {saved.kind === "ok" ? saved.message : saved.problem}
-        </p>
-      ) : (
-        <p className="field-hint">
-          {complete
-            ? "Keeps a copy you can add to any of your simulations."
-            : "Enter Young's modulus and Poisson's ratio to save it to your materials."}
-        </p>
+        </Notice>
       )}
-      <Remove what="material" onRemove={() => onChange(removeItem(spec, material.id))} />
-    </section>
+    </FloatingCard>
   );
 }
 
@@ -855,18 +883,17 @@ function DirectionField({
   value: CylindricalComponent;
   onChange: (value: CylindricalComponent) => void;
 }) {
-  const label = cylindricalLabels[direction];
-  const id = useId();
   return (
-    <WithHelp topic="support" label={label}>
-      <div className="field">
-        <label htmlFor={id}>{label}</label>
-        <select id={id} value={value} onChange={(event) => onChange(event.target.value as CylindricalComponent)}>
-          <option value="fixed">Fixed</option>
-          <option value="free">Free</option>
-        </select>
-      </div>
-    </WithHelp>
+    <SelectField
+      help="support"
+      label={cylindricalLabels[direction]}
+      value={value}
+      options={[
+        { value: "fixed", label: "Fixed" },
+        { value: "free", label: "Free" },
+      ]}
+      onChange={(next) => onChange(next as CylindricalComponent)}
+    />
   );
 }
 
@@ -882,23 +909,10 @@ function ComponentField({
 }) {
   const free = value === "free";
   return (
-    <div className="component-field">
-      <WithHelp topic="support" label={`${axis} free`}>
-        <label className="checkbox">
-          <input type="checkbox" checked={free} onChange={(event) => onChange(event.target.checked ? "free" : null)} />
-          {axis} free
-        </label>
-      </WithHelp>
-      {!free && (
-        <QuantityField
-          help="support"
-          label={`${axis} displacement`}
-          kind="length"
-          value={value}
-          onChange={(next) => onChange(next)}
-        />
-      )}
-    </div>
+    <>
+      <TickField help="support" label={`${axis} free`} checked={free} onChange={(on) => onChange(on ? "free" : null)} />
+      {!free && <QuantityField help="support" label={`${axis} displacement`} kind="length" value={value} onChange={(next) => onChange(next)} />}
+    </>
   );
 }
 
@@ -933,61 +947,67 @@ export function SupportPanel({
   const title = supportKinds[support.type];
   const takesEdges = support.type === "fixed" || support.type === "displacement";
   return (
-    <section className="setup-panel" aria-label={title}>
-      <h2 className="pane-title">{title}</h2>
+    <FloatingCard
+      title={support.name}
+      label={title}
+      tag={title}
+      icon={<Anchor size={16} />}
+      className="model-panel"
+      help="support"
+      hint={supportHints[support.type]}
+      foot={<RemoveFoot what="support" onRemove={() => onChange(removeItem(spec, support.id))} />}
+    >
       <Notes status={status} />
-      <TextField help="support" label="Name" rename value={support.name} onChange={(name) => set({ name })} />
-      <p className="field-hint">{supportHints[support.type]}</p>
-      {takesEdges && (
-        <WithHelp topic="scope" label="Click in the viewer to select">
-          <fieldset className="setup-components">
-            <legend>Click in the viewer to select</legend>
-            {([false, true] as const).map((edges) => (
-              <label key={String(edges)} className="checkbox">
-                <input
-                  type="radio"
-                  name="pick-mode"
-                  checked={pickEdges === edges}
-                  disabled={edges && !edgesAvailable}
-                  onChange={() => onPickEdgesChange(edges)}
-                />
-                {edges ? "Edges" : "Faces"}
-              </label>
-            ))}
-          </fieldset>
-        </WithHelp>
-      )}
-      <FacesField faces={support.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />
-      {takesEdges &&
-        (edgesAvailable ? (
-          <TagsField
-            tags={support.edges ?? []}
-            selection={edgeSelection}
-            onChange={(edges) => set({ edges } as Partial<Support>)}
-            noun={{ label: "Edges", one: "edge", many: "edges" }}
-            scoping={scoping("edges")}
+      <Fold title="Definition">
+        <TextField help="support" label="Name" rename value={support.name} onChange={(name) => set({ name })} />
+      </Fold>
+      <Fold title="Scope">
+        {takesEdges && (
+          <SelectField
+            help="scope"
+            label="Viewer picks"
+            hint="Click in the viewer to select faces or edges."
+            value={pickEdges ? "edges" : "faces"}
+            options={[
+              { value: "faces", label: "Faces" },
+              { value: "edges", label: "Edges", disabled: !edgesAvailable },
+            ]}
+            onChange={(next) => onPickEdgesChange(next === "edges")}
           />
-        ) : (
-          <p className="field-hint">
-            This geometry was imported before edges could be picked. Upload the STEP file again to hold its edges.
-          </p>
-        ))}
-      {support.type === "displacement" && (
-        <fieldset className="setup-components">
-          <legend>{support.coordinateSystem ? "Displacement (the system's axes)" : "Displacement (global axes)"}</legend>
-          {displacementAxes.map((axis) => (
-            <ComponentField
-              key={axis}
-              axis={axis}
-              value={support[axis]}
-              onChange={(value) => set({ [axis]: value } as Partial<Support>)}
+        )}
+        <FacesField faces={support.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />
+        {/* The edges' row is there while edges are picked or held: a support on faces alone shows its faces. */}
+        {takesEdges &&
+          (edgesAvailable ? (
+            (pickEdges || (support.edges ?? []).length > 0) && (
+            <TagsField
+              tags={support.edges ?? []}
+              selection={edgeSelection}
+              onChange={(edges) => set({ edges } as Partial<Support>)}
+              noun={{ label: "Edges", one: "edge", many: "edges" }}
+              scoping={scoping("edges")}
             />
+            )
+          ) : (
+            <PropertyRow
+              name="Edges"
+              help="scope"
+              hint="This geometry was imported before edges could be picked. Upload the STEP file again to hold its edges."
+            >
+              <RowText muted>Not available</RowText>
+            </PropertyRow>
           ))}
-        </fieldset>
+      </Fold>
+      {support.type === "displacement" && (
+        <Fold title={support.coordinateSystem ? "Displacement (the system's axes)" : "Displacement (global axes)"}>
+          {displacementAxes.map((axis) => (
+            <ComponentField key={axis} axis={axis} value={support[axis]} onChange={(value) => set({ [axis]: value } as Partial<Support>)} />
+          ))}
+          <AxesField spec={spec} value={support.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Support>)} />
+        </Fold>
       )}
       {support.type === "cylindrical" && (
-        <fieldset className="setup-components">
-          <legend>Directions of each face's cylinder</legend>
+        <Fold title="Directions of each face's cylinder">
           {cylindricalDirections.map((direction) => (
             <DirectionField
               key={direction}
@@ -996,37 +1016,41 @@ export function SupportPanel({
               onChange={(value) => set({ [direction]: value } as Partial<Support>)}
             />
           ))}
-        </fieldset>
+        </Fold>
       )}
       {support.type === "elastic" && (
-        <QuantityField
-          help="support"
-          label="Foundation stiffness"
-          kind="foundationStiffness"
-          value={support.stiffness}
-          onChange={(stiffness) => set({ stiffness } as Partial<Support>)}
+        <Fold title="Magnitude">
+          <QuantityField
+            help="support"
+            label="Foundation stiffness"
+            kind="foundationStiffness"
+            value={support.stiffness}
+            onChange={(stiffness) => set({ stiffness } as Partial<Support>)}
+          />
+        </Fold>
+      )}
+      <Fold title="Solve" defaultOpen={support.suppressed === true}>
+        <SuppressedField
+          what="support"
+          value={support.suppressed === true}
+          onChange={(suppressed) => set(suppressedChange(suppressed) as Partial<Support>)}
         />
-      )}
-      {support.type === "displacement" && (
-        <AxesField spec={spec} value={support.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Support>)} />
-      )}
-      <SuppressedField
-        what="support"
-        value={support.suppressed === true}
-        onChange={(suppressed) => set(suppressedChange(suppressed) as Partial<Support>)}
-      />
-      <Remove what="support" onRemove={() => onChange(removeItem(spec, support.id))} />
-    </section>
+      </Fold>
+    </FloatingCard>
   );
 }
 
-/** Three global components of one quantity kind: a force or an acceleration. */
+/**
+ * Three components of one quantity kind under a heading that says what they are and in which
+ * axes: a force, an acceleration, a point.
+ */
 function ComponentsField({
   legend,
   kind,
   values,
   onChange,
   help = "load",
+  children,
 }: {
   /** The user guide's topic of each component's help link. */
   help?: HelpTopic;
@@ -1034,14 +1058,16 @@ function ComponentsField({
   kind: QuantityKind;
   values: { x: Quantity | null; y: Quantity | null; z: Quantity | null };
   onChange: (axis: "x" | "y" | "z", value: Quantity | null) => void;
+  /** Rows after the components, in the same group (the axes they are along). */
+  children?: ReactNode;
 }) {
   return (
-    <fieldset className="setup-components">
-      <legend>{legend}</legend>
+    <Fold title={legend}>
       {displacementAxes.map((axis) => (
         <QuantityField key={axis} help={help} label={axis} kind={kind} value={values[axis]} onChange={(v) => onChange(axis, v)} />
       ))}
-    </fieldset>
+      {children}
+    </Fold>
   );
 }
 
@@ -1085,7 +1111,9 @@ const loadHints: Record<LoadType, string> = {
 
 function PressureFields({ load, set }: { load: PressureLoad; set: (changes: Partial<PressureLoad>) => void }) {
   return (
-    <QuantityField help="load" label="Magnitude" kind="pressure" value={load.magnitude} onChange={(magnitude) => set({ magnitude })} />
+    <Fold title="Pressure">
+      <QuantityField help="load" label="Magnitude" kind="pressure" value={load.magnitude} onChange={(magnitude) => set({ magnitude })} />
+    </Fold>
   );
 }
 
@@ -1105,7 +1133,7 @@ const COMPONENT_LEGENDS = {
 function PressureFormulaFields({ load, set }: { load: PressureFormulaLoad; set: (changes: Partial<PressureFormulaLoad>) => void }) {
   const formula = load.formula;
   return (
-    <>
+    <Fold title="Magnitude">
       <FormulaField
         help="load"
         label="Pressure formula p(x, y, z)"
@@ -1122,11 +1150,11 @@ function PressureFormulaFields({ load, set }: { load: PressureFormulaLoad; set: 
         onChange={(lengthUnit) => set({ formula: { ...formula, lengthUnit } })}
       />
       <UnitField help="load" label="Unit of p" kind="pressure" value={formula.unit} onChange={(unit) => set({ formula: { ...formula, unit } })} />
-    </>
+    </Fold>
   );
 }
 
-function RemoteFields({ load, set }: { load: RemoteLoad; set: (changes: Partial<RemoteLoad>) => void }) {
+function RemoteFields({ load, set, axesField }: { load: RemoteLoad; set: (changes: Partial<RemoteLoad>) => void; axesField: ReactNode }) {
   const axes = load.coordinateSystem ? "the system's axes" : "global axes";
   return (
     <>
@@ -1147,7 +1175,9 @@ function RemoteFields({ load, set }: { load: RemoteLoad; set: (changes: Partial<
         kind="moment"
         values={load.moment}
         onChange={(axis, value) => set({ moment: { ...load.moment, [axis]: value } })}
-      />
+      >
+        {axesField}
+      </ComponentsField>
     </>
   );
 }
@@ -1161,13 +1191,15 @@ function HydrostaticFields({
 }) {
   return (
     <>
-      <QuantityField
-        help="load"
-        label="Fluid density"
-        kind="density"
-        value={load.fluidDensity}
-        onChange={(fluidDensity) => set({ fluidDensity })}
-      />
+      <Fold title="Magnitude">
+        <QuantityField
+          help="load"
+          label="Fluid density"
+          kind="density"
+          value={load.fluidDensity}
+          onChange={(fluidDensity) => set({ fluidDensity })}
+        />
+      </Fold>
       <ComponentsField
         legend="Gravity on the fluid (global axes; z = -1 g for downwards along z)"
         kind="acceleration"
@@ -1193,21 +1225,22 @@ function CentrifugalFields({
 }) {
   return (
     <>
-      <QuantityField
-        help="load"
-        label="Angular velocity"
-        kind="angularVelocity"
-        value={load.angularVelocity}
-        onChange={(angularVelocity) => set({ angularVelocity })}
-      />
+      <Fold title="Magnitude">
+        <QuantityField
+          help="load"
+          label="Angular velocity"
+          kind="angularVelocity"
+          value={load.angularVelocity}
+          onChange={(angularVelocity) => set({ angularVelocity })}
+        />
+      </Fold>
       <ComponentsField
         legend="A point on the axis (global coordinates)"
         kind="length"
         values={load.axisPoint}
         onChange={(axis, value) => set({ axisPoint: { ...load.axisPoint, [axis]: value } })}
       />
-      <fieldset className="setup-components">
-        <legend>Axis direction (global axes)</legend>
+      <Fold title="Axis direction (global axes)">
         {displacementAxes.map((axis) => (
           <NumberField
             key={axis}
@@ -1218,7 +1251,7 @@ function CentrifugalFields({
             onChange={(value) => set({ axisDirection: { ...load.axisDirection, [axis]: value } })}
           />
         ))}
-      </fieldset>
+      </Fold>
     </>
   );
 }
@@ -1250,25 +1283,31 @@ function ForceScopeField({
     onPickChange?.(next);
   };
   return (
-    <WithHelp topic="load" label="Acts on">
-      <fieldset className="setup-components">
-        <legend>Acts on</legend>
-        {(["faces", "edges", "vertices"] as const).map((kind) => (
-          <label key={kind} className="checkbox">
-            <input
-              type="radio"
-              name="force-scope"
-              checked={scope === kind}
-              disabled={kind !== "faces" && !edgesAvailable}
-              onChange={() => choose(kind)}
-            />
-            {kind === "faces" ? "Faces" : kind === "edges" ? "Edges" : "Vertices"}
-          </label>
-        ))}
-      </fieldset>
-    </WithHelp>
+    <SelectField
+      help="load"
+      label="Acts on"
+      value={scope}
+      options={[
+        { value: "faces", label: "Faces" },
+        { value: "edges", label: "Edges", disabled: !edgesAvailable },
+        { value: "vertices", label: "Vertices", disabled: !edgesAvailable },
+      ]}
+      onChange={(next) => choose(next as "faces" | "edges" | "vertices")}
+    />
   );
 }
+
+/** The thermal loads, whose manual page is the thermal analysis's. */
+const THERMAL_LOADS: ReadonlySet<LoadType> = new Set([
+  "temperature",
+  "fixed_temperature",
+  "heat_flux",
+  "heat_flow",
+  "convection",
+  "radiation",
+  "heat_generation",
+  "insulated",
+]);
 
 export function LoadPanel({
   spec,
@@ -1300,43 +1339,84 @@ export function LoadPanel({
   const scoping = (entity: "faces" | "edges" | "bodies") =>
     scopingOf(spec, entity, "selection" in load ? load : {}, (id) => onChange(updateLoad(spec, scopeItem(spec, load, id))));
   const title = loadKinds[load.type];
-  return (
-    <section className="setup-panel" aria-label={title}>
-      <h2 className="pane-title">{title}</h2>
-      <Notes status={status} />
-      <TextField help="load" label="Name" rename value={load.name} onChange={(name) => set({ name })} />
-      <p className="field-hint">{loadHints[load.type]}</p>
-      {load.type === "force" && <ForceScopeField load={load} edgesAvailable={edgesAvailable} onChange={onChange} spec={spec} onPickChange={onPickChange} />}
-      {loadHasFaces(load) && (load.type !== "force" || forceScope(load) === "faces") && (
-        <FacesField faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />
-      )}
-      {load.type === "force" && forceScope(load) === "edges" && (
+  // The axes a load's components are along: the last row of its values (SPEC 13.7).
+  const axesField =
+    load.type === "force" ||
+    load.type === "gravity" ||
+    load.type === "acceleration" ||
+    load.type === "remote" ||
+    load.type === "bearing" ||
+    load.type === "line" ? (
+      <AxesField spec={spec} value={load.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Load>)} />
+    ) : null;
+  // What the load acts on: faces, edges, vertices or bodies. A load on every body has no scope.
+  const scope: ReactNode[] = [];
+  if (load.type === "force") {
+    scope.push(<ForceScopeField key="acts" load={load} edgesAvailable={edgesAvailable} onChange={onChange} spec={spec} onPickChange={onPickChange} />);
+  }
+  if (loadHasFaces(load) && (load.type !== "force" || forceScope(load) === "faces")) {
+    scope.push(<FacesField key="faces" faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />);
+  }
+  if (load.type === "force" && forceScope(load) === "edges") {
+    scope.push(
+      <TagsField
+        key="edges"
+        tags={load.edges ?? []}
+        selection={edgeSelection}
+        onChange={(edges) => set({ edges } as Partial<Load>)}
+        noun={{ label: "Edges", one: "edge", many: "edges" }}
+        scoping={scoping("edges")}
+      />,
+    );
+  }
+  if (load.type === "force" && forceScope(load) === "vertices") {
+    scope.push(
+      <VerticesField key="vertices" help="load" points={load.points ?? []} picked={pickedPoints} onChange={(points) => set({ points } as Partial<Load>)} />,
+    );
+  }
+  if (load.type === "line") {
+    scope.push(
+      edgesAvailable ? (
         <TagsField
-          tags={load.edges ?? []}
+          key="edges"
+          tags={load.edges}
           selection={edgeSelection}
           onChange={(edges) => set({ edges } as Partial<Load>)}
           noun={{ label: "Edges", one: "edge", many: "edges" }}
           scoping={scoping("edges")}
         />
-      )}
-      {load.type === "force" && forceScope(load) === "vertices" && (
-        <VerticesField help="load" points={load.points ?? []} picked={pickedPoints} onChange={(points) => set({ points } as Partial<Load>)} />
-      )}
-      {load.type === "line" &&
-        (edgesAvailable ? (
-          <TagsField
-            tags={load.edges}
-            selection={edgeSelection}
-            onChange={(edges) => set({ edges } as Partial<Load>)}
-            noun={{ label: "Edges", one: "edge", many: "edges" }}
-            scoping={scoping("edges")}
-          />
-        ) : (
-          <p className="field-hint">This geometry was imported before edges could be picked. Upload the STEP file again to load its edges.</p>
-        ))}
-      {load.type === "heat_generation" && (
-        <BodiesField bodies={spec.bodies} tags={load.bodies} onChange={(bodies) => set({ bodies })} scoping={scoping("bodies")} />
-      )}
+      ) : (
+        <PropertyRow
+          key="edges"
+          name="Edges"
+          help="scope"
+          hint="This geometry was imported before edges could be picked. Upload the STEP file again to load its edges."
+        >
+          <RowText muted>Not available</RowText>
+        </PropertyRow>
+      ),
+    );
+  }
+  if (load.type === "heat_generation") {
+    scope.push(<BodiesField key="bodies" bodies={spec.bodies} tags={load.bodies} onChange={(bodies) => set({ bodies })} scoping={scoping("bodies")} />);
+  }
+  const thermal = THERMAL_LOADS.has(load.type);
+  return (
+    <FloatingCard
+      title={load.name}
+      label={title}
+      tag={title}
+      icon={<Zap size={16} />}
+      className="model-panel"
+      help={thermal ? "thermal" : "load"}
+      hint={loadHints[load.type]}
+      foot={<RemoveFoot what={title.toLowerCase()} onRemove={() => onChange(removeItem(spec, load.id))} />}
+    >
+      <Notes status={status} />
+      <Fold title="Definition">
+        <TextField help="load" label="Name" rename value={load.name} onChange={(name) => set({ name })} />
+      </Fold>
+      {scope.length > 0 && <Fold title="Scope">{scope}</Fold>}
       {load.type === "pressure" && <PressureFields load={load} set={set} />}
       {load.type === "pressure_formula" && <PressureFormulaFields load={load} set={set} />}
       {(load.type === "force" ||
@@ -1349,82 +1429,75 @@ export function LoadPanel({
           kind={load.type === "gravity" || load.type === "acceleration" ? "acceleration" : load.type === "line" ? "forcePerLength" : "force"}
           values={load as ForceLoad | GravityLoad | AccelerationLoad | BearingLoad | LineLoad}
           onChange={(axis, value) => set({ [axis]: value } as Partial<Load>)}
-        />
+        >
+          {axesField}
+        </ComponentsField>
       )}
-      {load.type === "remote" && <RemoteFields load={load} set={set} />}
+      {load.type === "remote" && <RemoteFields load={load} set={set} axesField={axesField} />}
       {load.type === "hydrostatic" && <HydrostaticFields load={load} set={set} />}
       {load.type === "centrifugal" && <CentrifugalFields load={load} set={set} />}
-      {load.type === "temperature" && (
-        <QuantityField
-          help="thermal"
-          label="Change"
-          kind="temperatureDifference"
-          value={load.change}
-          onChange={(change) => set({ change })}
+      {thermal && load.type !== "insulated" && (
+        <Fold title="Magnitude">
+          {load.type === "temperature" && (
+            <QuantityField help="thermal" label="Change" kind="temperatureDifference" value={load.change} onChange={(change) => set({ change })} />
+          )}
+          {load.type === "fixed_temperature" && (
+            <QuantityField
+              help="thermal"
+              label="Temperature"
+              kind="temperature"
+              value={load.temperature}
+              onChange={(temperature) => set({ temperature })}
+            />
+          )}
+          {load.type === "heat_flux" && (
+            <QuantityField help="thermal" label="Heat flux" kind="heatFlux" value={load.flux} onChange={(flux) => set({ flux })} />
+          )}
+          {load.type === "heat_flow" && (
+            <QuantityField help="thermal" label="Heat flow" kind="heatFlow" value={load.flow} onChange={(flow) => set({ flow })} />
+          )}
+          {load.type === "convection" && (
+            <QuantityField
+              help="thermal"
+              label="Convection coefficient"
+              positive
+              kind="heatTransferCoefficient"
+              value={load.coefficient}
+              hint="For example 10 W/(m²·K) for still air, 1000 W/(m²·K) for flowing water."
+              onChange={(coefficient) => set({ coefficient })}
+            />
+          )}
+          {load.type === "radiation" && (
+            <NumberField
+              help="thermal"
+              label="Emissivity"
+              value={load.emissivity}
+              hint="Above 0 and at most 1, for example 0.8 for oxidised steel."
+              range={{ above: 0, below: 1, orEqual: true }}
+              onChange={(emissivity) => set({ emissivity })}
+            />
+          )}
+          {(load.type === "convection" || load.type === "radiation") && (
+            <QuantityField
+              help="thermal"
+              label="Ambient temperature"
+              kind="temperature"
+              value={load.ambientTemperature}
+              onChange={(ambientTemperature) => set({ ambientTemperature })}
+            />
+          )}
+          {load.type === "heat_generation" && (
+            <QuantityField help="thermal" label="Heat per volume" kind="heatGeneration" value={load.power} onChange={(power) => set({ power })} />
+          )}
+        </Fold>
+      )}
+      <Fold title="Solve" defaultOpen={load.suppressed === true}>
+        <SuppressedField
+          what={title.toLowerCase()}
+          value={load.suppressed === true}
+          onChange={(suppressed) => set(suppressedChange(suppressed) as Partial<Load>)}
         />
-      )}
-      {load.type === "fixed_temperature" && (
-        <QuantityField
-          help="thermal"
-          label="Temperature"
-          kind="temperature"
-          value={load.temperature}
-          onChange={(temperature) => set({ temperature })}
-        />
-      )}
-      {load.type === "heat_flux" && (
-        <QuantityField help="thermal" label="Heat flux" kind="heatFlux" value={load.flux} onChange={(flux) => set({ flux })} />
-      )}
-      {load.type === "heat_flow" && (
-        <QuantityField help="thermal" label="Heat flow" kind="heatFlow" value={load.flow} onChange={(flow) => set({ flow })} />
-      )}
-      {load.type === "convection" && (
-        <QuantityField
-          help="thermal"
-          label="Convection coefficient"
-          positive
-          kind="heatTransferCoefficient"
-          value={load.coefficient}
-          hint="For example 10 W/(m²·K) for still air, 1000 W/(m²·K) for flowing water."
-          onChange={(coefficient) => set({ coefficient })}
-        />
-      )}
-      {load.type === "radiation" && (
-        <NumberField
-          help="thermal"
-          label="Emissivity"
-          value={load.emissivity}
-          hint="Above 0 and at most 1, for example 0.8 for oxidised steel."
-          range={{ above: 0, below: 1, orEqual: true }}
-          onChange={(emissivity) => set({ emissivity })}
-        />
-      )}
-      {(load.type === "convection" || load.type === "radiation") && (
-        <QuantityField
-          help="thermal"
-          label="Ambient temperature"
-          kind="temperature"
-          value={load.ambientTemperature}
-          onChange={(ambientTemperature) => set({ ambientTemperature })}
-        />
-      )}
-      {load.type === "heat_generation" && (
-        <QuantityField help="thermal" label="Heat per volume" kind="heatGeneration" value={load.power} onChange={(power) => set({ power })} />
-      )}
-      {(load.type === "force" ||
-        load.type === "gravity" ||
-        load.type === "acceleration" ||
-        load.type === "remote" ||
-        load.type === "bearing" ||
-        load.type === "line") && (
-        <AxesField spec={spec} value={load.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Load>)} />
-      )}
-      <SuppressedField
-        what={title.toLowerCase()}
-        value={load.suppressed === true}
-        onChange={(suppressed) => set(suppressedChange(suppressed) as Partial<Load>)}
-      />
-      <Remove what={title.toLowerCase()} onRemove={() => onChange(removeItem(spec, load.id))} />
-    </section>
+      </Fold>
+    </FloatingCard>
   );
 }

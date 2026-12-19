@@ -174,7 +174,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const material = page.getByRole("region", { name: "Material", exact: true });
     await material.getByLabel("Young's modulus", { exact: true }).fill("200");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.3");
     await material.getByLabel("Yield strength", { exact: true }).fill("250");
     await material.getByLabel("Yield strength unit").selectOption("MPa");
     await expect(material.getByRole("checkbox", { name: "Body 1" })).toBeChecked();
