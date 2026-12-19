@@ -24,14 +24,14 @@
     {
       "id": "hot",
       "type": "fixed_temperature",
-      "name": "Hot bore",
+      "name": "Bore temperature",
       "faces": ["bore"],
       "temperature": { "value": 150, "unit": "°C" }
     },
     {
       "id": "cool",
       "type": "fixed_temperature",
-      "name": "Cooler outside",
+      "name": "Outside surface temperature",
       "faces": ["pipe-outside"],
       "temperature": { "value": 50, "unit": "°C" }
     }

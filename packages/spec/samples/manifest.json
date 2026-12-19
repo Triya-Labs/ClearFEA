@@ -4,7 +4,7 @@
     {
       "id": "plate-with-hole",
       "title": "Plate with a hole",
-      "summary": "A steel plate pulled at one end: the stress at the sides of the hole is about three times the stress away from it.",
+      "summary": "Steel plate 300 × 100 × 5 mm with a 10 mm central hole, fixed at one end, 30 kN tension at the other. Nominal stress 60 MPa; peak 181 MPa at the hole edge, a stress concentration factor of 3.0.",
       "folder": "plate-with-hole",
       "step": "plate-with-hole.step",
       "unit": "mm",
@@ -34,7 +34,7 @@
           "why": "The fixed end holds the whole pull of 30 kN along x, in the opposite direction."
         },
         {
-          "name": "Stress at the pulled end",
+          "name": "Nominal stress at the loaded end",
           "quantity": "vonMises",
           "face": "end",
           "reference": { "value": 60, "unit": "MPa" },
@@ -55,7 +55,7 @@
     {
       "id": "nozzle-on-shell",
       "title": "Nozzle on a cylindrical shell",
-      "summary": "A pressurised shell with a nozzle that carries a piping load: the stresses gather where the nozzle meets the shell.",
+      "summary": "Shell with a radial nozzle: 4 MPa internal pressure, piping force and moment on the nozzle. Peak von Mises stress at the nozzle-to-shell junction; stress classification lines through both walls there.",
       "folder": "nozzle-on-shell",
       "step": "nozzle-on-shell.step",
       "unit": "mm",
@@ -81,7 +81,7 @@
       },
       "checks": [
         {
-          "name": "Reaction at the held end along x",
+          "name": "Reaction at the fixed end along x",
           "quantity": "reaction.x",
           "support": "held-end",
           "reference": { "value": -127.664, "unit": "kN" },
@@ -89,7 +89,7 @@
           "why": "The held end takes the head's pressure thrust on the free end, 4 MPa × π × (100 mm)² = 125.664 kN, and the piping load's 2 kN along x, in the opposite direction; the pressure on the open shell and nozzle adds up to the nozzle's own thrust, which is applied at its end."
         },
         {
-          "name": "Reaction at the held end along y",
+          "name": "Reaction at the fixed end along y",
           "quantity": "reaction.y",
           "support": "held-end",
           "reference": { "value": 3, "unit": "kN" },
@@ -110,7 +110,7 @@
     {
       "id": "flanged-pipe",
       "title": "Flanged pipe with a temperature gradient",
-      "summary": "Hot inside and cooler outside: the temperature falls through the pipe wall and the wall's own restraint stresses it.",
+      "summary": "Flanged pipe, bore at 150 °C and outside surface at 50 °C. Logarithmic temperature through the wall; thermal stress compressive at the bore (188 MPa von Mises) and tensile at the outside (154 MPa).",
       "folder": "flanged-pipe",
       "step": "flanged-pipe.step",
       "unit": "mm",
@@ -168,7 +168,7 @@
     {
       "id": "lifting-lug",
       "title": "Lifting lug on a pad",
-      "summary": "A pin pulls up on a lug welded to a pad: the stress is highest beside the hole and flows down the lug into the pad.",
+      "summary": "Lifting lug welded to a pad fixed on its underside, 40 kN pin load on the upper half of the hole. Peak von Mises stress at the hole edge on the net section; 31 MPa nominal tension below the hole.",
       "folder": "lifting-lug",
       "step": "lifting-lug.step",
       "unit": "mm",
@@ -214,7 +214,7 @@
     {
       "id": "saddle-vessel",
       "title": "Saddle-supported vessel with contents",
-      "summary": "A vessel full of water resting on saddles: the weight of the water and the steel comes down through the saddles.",
+      "summary": "Horizontal vessel full of water on two saddles, under hydrostatic pressure and self-weight (quarter model). The saddle base reacts the whole weight; peak von Mises stress at the saddle horn.",
       "folder": "saddle-vessel",
       "step": "saddle-vessel.step",
       "unit": "mm",
@@ -242,7 +242,7 @@
       },
       "checks": [
         {
-          "name": "Weight carried by the saddle",
+          "name": "Vertical reaction at the saddle base",
           "quantity": "reaction.y",
           "support": "saddle-base",
           "reference": { "value": 556.67, "unit": "N" },
@@ -254,7 +254,7 @@
     {
       "id": "bracket",
       "title": "Bracket with bolt holes",
-      "summary": "An angle bracket bolted down through four holes and pushed sideways at the top: the upright bends like a cantilever.",
+      "summary": "Angle bracket fixed at four bolt holes in its base, 800 N lateral force on the top of the upright. Cantilever bending of the upright, 45 MPa at mid-height; peak stress at the bolt holes near the bend.",
       "folder": "bracket",
       "step": "bracket.step",
       "unit": "mm",
@@ -301,7 +301,7 @@
     {
       "id": "stepped-shaft",
       "title": "Stepped shaft in torsion",
-      "summary": "A shaft twisted at its thin end, its two lengths swept with hexahedra: the shear stress is higher in the thinner part and peaks at the fillet of the step.",
+      "summary": "Shaft stepped from 40 to 24 mm diameter, 3 mm fillet, fixed at the large end, 100 N·m torque at the small end. Surface shear stress 37 MPa in the 24 mm section; stress concentration at the fillet.",
       "folder": "stepped-shaft",
       "step": "stepped-shaft.step",
       "unit": "mm",
@@ -326,7 +326,7 @@
       },
       "checks": [
         {
-          "name": "Moment at the held end",
+          "name": "Reaction torque at the fixed end",
           "quantity": "moment.x",
           "support": "big-end",
           "reference": { "value": -100, "unit": "N·m" },
@@ -334,7 +334,7 @@
           "why": "The held end takes the whole 100 N·m torque, in the opposite sense."
         },
         {
-          "name": "Torsion stress in the thin part",
+          "name": "Torsional stress in the 24 mm section",
           "quantity": "vonMises",
           "face": "small-surface",
           "box": { "min": [140, -12, -12], "max": [180, 12, 12] },
@@ -343,7 +343,7 @@
           "why": "Surface shear τ = 16 T / (π d³) = 16 × 100 N·m / (π × (24 mm)³) = 36.841 MPa, pure shear, so von Mises √3 τ = 63.811 MPa, read 40 mm or more from the step and the end."
         },
         {
-          "name": "Torsion stress in the thick part",
+          "name": "Torsional stress in the 40 mm section",
           "quantity": "vonMises",
           "face": "big-surface",
           "box": { "min": [20, -20, -20], "max": [70, 20, 20] },
@@ -356,7 +356,7 @@
     {
       "id": "cantilever-frequencies",
       "title": "Cantilever frequencies",
-      "summary": "The natural frequencies of a steel bar held at one end: it bends most easily across its thinner side.",
+      "summary": "Modal analysis of a steel bar 300 × 20 × 10 mm fixed at one end, six modes. First bending mode at 91 Hz about the weak axis and at 181 Hz about the strong axis.",
       "folder": "cantilever-frequencies",
       "step": "cantilever-frequencies.step",
       "unit": "mm",
@@ -406,7 +406,7 @@
     {
       "id": "heat-sink",
       "title": "Heat sink with convection",
-      "summary": "Heat comes in through the base and the fins pass it to the air: the aluminium is so conductive that it is nearly all one temperature.",
+      "summary": "Aluminium heat sink, 2500 W/m² heat flux (9 W) on the base, convection at 10 W/(m²·K) to air at 25 °C on every other face. Base at 63 °C; temperature drop along the fins under 1 K.",
       "folder": "heat-sink",
       "step": "heat-sink.step",
       "unit": "mm",
@@ -451,7 +451,7 @@
       },
       "checks": [
         {
-          "name": "Heat carried away by the air",
+          "name": "Heat flow by convection to the air",
           "quantity": "heatFlow",
           "load": "air",
           "reference": { "value": -9, "unit": "W" },
@@ -471,7 +471,7 @@
     {
       "id": "bimetal-strip",
       "title": "Bimetal strip",
-      "summary": "Steel and brass bonded together and warmed: brass grows more than steel, so the strip curls towards the steel.",
+      "summary": "Steel and brass strips, each 100 × 10 × 2 mm, bonded and fixed at one end, uniform 80 K temperature rise. Differential thermal expansion bends the strip towards the steel; tip deflection 1.0 mm.",
       "folder": "bimetal-strip",
       "step": "bimetal-strip.step",
       "unit": "mm",
@@ -506,7 +506,7 @@
     {
       "id": "bonded-assembly",
       "title": "Two-body bonded assembly",
-      "summary": "An aluminium post bonded to a steel plate and pressed from above: the load crosses the bond into the plate.",
+      "summary": "Aluminium post 30 mm square bonded to a steel base plate fixed on its underside, 18 kN compressive force on the post. Uniform 20 MPa compression in the post; local stress peak at the edge of the bond.",
       "folder": "bonded-assembly",
       "step": "bonded-assembly.step",
       "unit": "mm",
@@ -550,7 +550,7 @@
     {
       "id": "rotating-disc",
       "title": "Rotating disc",
-      "summary": "A disc spinning at 10,000 rpm: the hoop stress is highest at the bore, about four times that at the rim.",
+      "summary": "Steel disc, 200 mm outside diameter with a 40 mm bore, rotating at 10,000 rpm (quarter model). Hoop stress 71.6 MPa at the bore and 17.9 MPa at the rim; radial displacement of the rim 9 µm.",
       "folder": "rotating-disc",
       "step": "rotating-disc.step",
       "unit": "mm",
@@ -590,7 +590,7 @@
           "why": "The same at the rim: σθ(b) = ρ ω² ((3 + ν) a² + (1 − ν) b²) / 4 = 17.906 MPa, σr = 0."
         },
         {
-          "name": "Growth of the rim",
+          "name": "Radial displacement of the rim",
           "quantity": "displacement.radial",
           "face": "rim",
           "reference": { "value": 0.0089528, "unit": "mm" },

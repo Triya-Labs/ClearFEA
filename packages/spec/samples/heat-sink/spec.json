@@ -19,14 +19,14 @@
     {
       "id": "heat",
       "type": "heat_flux",
-      "name": "Heat from the device",
+      "name": "Heat flux on the base",
       "faces": ["bottom"],
       "flux": { "value": 2500, "unit": "W/m²" }
     },
     {
       "id": "air",
       "type": "convection",
-      "name": "Still air",
+      "name": "Convection to air",
       "faces": [
         "side-left",
         "side-right",

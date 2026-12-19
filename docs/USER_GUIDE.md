@@ -55,7 +55,7 @@ The foot of the side bar shows the solver time you used today and this month, th
 
 ## 3. The tutorial: your first result
 
-The tutorial is the first example, a steel plate 300 mm long, 100 mm wide and 5 mm thick with a 10 mm hole through its centre. One end is held fixed and the other is pulled along the plate with 30 kN.
+The tutorial is the first example, a steel plate 300 mm long, 100 mm wide and 5 mm thick with a 10 mm hole through its centre. One end is fixed and a tensile force of 30 kN acts on the other, along the plate's length.
 
 **What to expect.** Away from the hole the stress is the force over the cross-section: 30,000 N / (100 mm × 5 mm) = 60 MPa. At the sides of the hole it is about three times that: for a hole a tenth of the plate's width the stress concentration factor on the gross section is 3.03 (Howland; Peterson's chart gives 3.02), so about 182 MPa. With a Poisson's ratio of 0.32 the peak at mid-thickness is a little higher than this plane-stress value. Verification case V-03 checks the same plate to 1 percent.
 

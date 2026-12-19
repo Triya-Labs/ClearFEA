@@ -27,7 +27,7 @@
     {
       "id": "press",
       "type": "force",
-      "name": "Press",
+      "name": "Compressive force",
       "faces": ["post-top"],
       "x": { "value": 0, "unit": "kN" },
       "y": { "value": -18, "unit": "kN" },
