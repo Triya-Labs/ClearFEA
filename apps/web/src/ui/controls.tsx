@@ -4,7 +4,7 @@
 // pane's foot and the table of values that are only read. Their styles are ui.css; a panel adds
 // none of its own.
 
-import { ChevronDown, CircleHelp, ExternalLink } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleHelp, ExternalLink, Info, TriangleAlert } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -68,6 +68,8 @@ export function FloatingCard({
   icon,
   tag,
   label,
+  hint,
+  help,
   foot,
   className,
   children,
@@ -77,8 +79,12 @@ export function FloatingCard({
   icon?: ReactNode;
   /** What kind of thing the card is about, at the end of its head ("Force"). */
   tag?: string;
-  /** Its name for a screen reader when it has no title. */
+  /** Its name for a screen reader: for a card with no title, or one whose title is a thing's own name ("Mesh 1"). */
   label?: string;
+  /** The panel's own text, which belongs to no single row, behind a ? mark in the card's head (M25.4). */
+  hint?: ReactNode;
+  /** The user guide's topic of that ? mark's link. */
+  help?: HelpTopic;
   /** The pane's foot (`PaneFoot`). */
   foot?: ReactNode;
   className?: string;
@@ -88,8 +94,8 @@ export function FloatingCard({
   return (
     <section
       className={names("ui-card", className)}
-      aria-labelledby={title === undefined ? undefined : titleId}
-      aria-label={title === undefined ? label : undefined}
+      aria-labelledby={title === undefined || label !== undefined ? undefined : titleId}
+      aria-label={label}
     >
       {title !== undefined && (
         <header className="ui-card-head">
@@ -102,6 +108,7 @@ export function FloatingCard({
             {title}
           </h2>
           {tag !== undefined && <span className="ui-card-tag">{tag}</span>}
+          <HelpMark label={label ?? title ?? "this panel"} text={hint} topic={help} />
         </header>
       )}
       <div className="ui-card-body">{children}</div>
@@ -134,12 +141,21 @@ export function Group({
   title,
   count,
   defaultOpen = true,
+  action,
+  hint,
+  help,
   children,
 }: {
   title: string;
   /** How many things it holds, at the end of its heading. */
   count?: number;
   defaultOpen?: boolean;
+  /** A small action at the end of its heading (a quiet `Button`: "Add"), beside the fold (M25.4). */
+  action?: ReactNode;
+  /** The group's own text, behind a ? mark at the end of its heading (M25.4). */
+  hint?: ReactNode;
+  /** The user guide's topic of that ? mark's link. */
+  help?: HelpTopic;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -151,13 +167,21 @@ export function Group({
   });
   return (
     <section className="ui-group" data-open={open}>
-      <h3 className="ui-group-head">
-        <button type="button" className="ui-group-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
-          <ChevronDown className="ui-group-chevron" size={14} aria-hidden="true" />
-          {title}
-          {count !== undefined && <span className="ui-group-count ui-figures">{count}</span>}
-        </button>
-      </h3>
+      <div className="ui-group-bar">
+        <h3 className="ui-group-head">
+          <button type="button" className="ui-group-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
+            <ChevronDown className="ui-group-chevron" size={14} aria-hidden="true" />
+            {title}
+            {count !== undefined && <span className="ui-group-count ui-figures">{count}</span>}
+          </button>
+        </h3>
+        {(action !== undefined || hint !== undefined || help !== undefined) && (
+          <div className="ui-group-action">
+            <HelpMark label={title} text={hint} topic={help} />
+            {action}
+          </div>
+        )}
+      </div>
       <div ref={body} id={bodyId} className="ui-group-body" hidden={!open}>
         {children}
       </div>
@@ -306,6 +330,43 @@ export function PropertyRow({
 /** A value that is only read, where a field's text would stand; `figures` for a number. */
 export function RowText({ figures = false, muted = false, children }: { figures?: boolean; muted?: boolean; children?: ReactNode }) {
   return <span className={names("ui-row-text", figures && "ui-figures", muted && "ui-row-muted")}>{children}</span>;
+}
+
+/* ---- The notice ---- */
+
+export type NoticeKind = "warn" | "error" | "info";
+
+const NOTICE_ICONS = { warn: TriangleAlert, error: CircleAlert, info: Info } as const;
+
+/**
+ * One line a panel shows only when it has something to say (ADR-348 item 2; M25.4): a check
+ * that fails (`warn`, `error`) or what a job is doing (`info`). Its words are short; the detail
+ * is where its `action` leads (a quiet `Button`: the report, Messages). An `error` is announced
+ * as an alert, the others as a status, unless `role` says otherwise.
+ */
+export function Notice({
+  kind,
+  label,
+  role,
+  action,
+  children,
+}: {
+  kind: NoticeKind;
+  /** Its name for a screen reader, where a test or a reader needs to find it among others. */
+  label?: string;
+  role?: "alert" | "status" | "note";
+  /** The way to the detail, at the end of the line. */
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  const Icon = NOTICE_ICONS[kind];
+  return (
+    <div className="ui-notice" data-kind={kind} role={role ?? (kind === "error" ? "alert" : "status")} aria-label={label}>
+      <Icon className="ui-notice-icon" size={14} aria-hidden="true" />
+      <div className="ui-notice-text">{children}</div>
+      {action}
+    </div>
+  );
 }
 
 /* ---- The tick ---- */
