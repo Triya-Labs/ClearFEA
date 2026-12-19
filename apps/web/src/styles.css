@@ -462,6 +462,15 @@ input[type="range"] {
   cursor: pointer;
 }
 
+.file-button:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.file-button:has(input:disabled) input {
+  cursor: not-allowed;
+}
+
 .file-button:focus-within {
   box-shadow: var(--focus);
 }

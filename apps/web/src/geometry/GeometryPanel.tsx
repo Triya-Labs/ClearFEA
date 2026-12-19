@@ -342,7 +342,7 @@ export function GeometryPanel({
           </button>
         </p>
       )}
-      <label className="file-button">
+      <label className="file-button" title={held ?? undefined}>
         <span>{geometry === null ? "Upload a STEP file" : "Upload another STEP file"}</span>
         <input
           type="file"
