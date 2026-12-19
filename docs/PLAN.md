@@ -1441,7 +1441,7 @@ For every task of this milestone:
 
 #### The tasks
 
-- [ ] M25.1 **Probe as a tool, off by default.** P3. The first task built.
+- [x] M25.1 **Probe as a tool, off by default.** P3. The first task built.
   - Owns: the first row of the table.
   - Implements: ADR-348 item 3; SPEC 11.3. The Results tab's Probe is a button with a pressed state, off when a run is opened. Only while it is on does a click on the model place a probe at the nearest surface node (ADR-052 item 2, unchanged); a second press or Esc turns it off; the probes placed stay listed and marked until cleared; a second click on a probed node still removes it while the tool is on. The hint "Click the model to probe" shows only while the tool is on. A path or an XY plot that takes points from the probes reads them as before.
   - Exit: unit tests: no probe from a click while the tool is off; one while it is on; Esc and a second press; the probes kept when it is turned off; a new run opens with it off. E-01's probe step presses Probe first, with no assertion removed. The ribbon's record changes in the Probe entry only. The user guide's sentence on probing.

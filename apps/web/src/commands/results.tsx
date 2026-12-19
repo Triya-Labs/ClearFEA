@@ -33,6 +33,7 @@ import {
   Film,
   Filter,
   Layers2,
+  Locate,
   Pause,
   Play,
   Ruler,
@@ -340,9 +341,17 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     name: "Probe",
     tooltip: null,
     group: "Query",
-    // A click on the model probes the value there; the ribbon's part of it takes the probes away.
-    control: ({ tools }) => (
+    // A tool, off until chosen (M25.1, ADR-348 item 3): while it is on a click on the model
+    // probes the value there. The probes placed stay until Clear probes takes them away.
+    control: ({ tools, panels, toggle }) => (
       <Parts name="Probe">
+        <Command
+          icon={Locate}
+          label="Probe"
+          title="Click the model to read the value at the nearest node; press again or Escape to stop"
+          pressed={panels.has("probe")}
+          onClick={() => toggle("probe")}
+        />
         <Command
           icon={Eraser}
           label="Clear probes"
