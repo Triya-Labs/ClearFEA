@@ -16,19 +16,50 @@ import { LoadIndicator } from "./LoadIndicator";
 import { markLabels } from "./SimulationTree";
 import type { Theme } from "./theme";
 
-/** The ClearFEA mark: a tetrahedral element, the solver's building block. */
+/** The corners of the mark's band of elements, outer arc first, then the inner arc back (48 by 48 box). */
+const MARK_NODES: [number, number][] = [
+  [39.3, 11.1],
+  [27.5, 4.3],
+  [14.0, 6.7],
+  [5.2, 17.2],
+  [5.2, 30.8],
+  [14.0, 41.3],
+  [27.5, 43.7],
+  [39.3, 36.9],
+  [31.3, 17.9],
+  [25.6, 14.6],
+  [19.2, 15.8],
+  [15.1, 20.8],
+  [15.1, 27.2],
+  [19.2, 32.2],
+  [25.6, 33.4],
+  [31.3, 30.1],
+];
+
+/**
+ * The ClearFEA mark (M22.16): the letter C as a band of triangular elements with their nodes.
+ * Its colours are the theme's (`.logo-mark` in styles.css), so it reads on a light page, a dark
+ * one and the title bar alike. The browser tab's icon is `public/favicon.svg`.
+ */
 export function Logo({ size = 26 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="logo-mark">
-      <defs>
-        <linearGradient id="logo-fill" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#38bdf8" />
-          <stop offset="1" stopColor="#2563eb" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="8" fill="url(#logo-fill)" />
-      <path d="M16 6 L26 23 L6 23 Z" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M16 6 L18.5 17.5 L26 23 M18.5 17.5 L6 23" fill="none" stroke="#fff" strokeOpacity="0.7" strokeWidth="1.4" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className="logo-mark">
+      <path
+        className="logo-mark-band"
+        d="M39.3 11.1L27.5 4.3L14.0 6.7L5.2 17.2L5.2 30.8L14.0 41.3L27.5 43.7L39.3 36.9L31.3 30.1L25.6 33.4L19.2 32.2L15.1 27.2L15.1 20.8L19.2 15.8L25.6 14.6L31.3 17.9Z"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        className="logo-mark-web"
+        d="M31.3 17.9L27.5 4.3L25.6 14.6M25.6 14.6L14.0 6.7L19.2 15.8M19.2 15.8L5.2 17.2L15.1 20.8M15.1 20.8L5.2 30.8L15.1 27.2M15.1 27.2L14.0 41.3L19.2 32.2M19.2 32.2L27.5 43.7L25.6 33.4M25.6 33.4L39.3 36.9L31.3 30.1"
+        fill="none"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      {MARK_NODES.map(([x, y]) => (
+        <circle key={`${x} ${y}`} className="logo-mark-node" cx={x} cy={y} r="2.1" />
+      ))}
     </svg>
   );
 }
