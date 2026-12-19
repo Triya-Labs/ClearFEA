@@ -1762,7 +1762,7 @@ describe("profile page (M15.4)", () => {
     render(<App />);
     fireEvent.click(await userMenuItem("Profile"));
     const page = within(await screen.findByRole("region", { name: "Profile" }));
-    expect(await page.findByText(/^An admin of this server set your account to be deleted after 2027-01-15 10:00 UTC\. Until then/)).toBeTruthy();
+    expect(await page.findByText(/^The site's administrator set your account to be deleted after 2027-01-15 10:00 UTC\. Until then/)).toBeTruthy();
     const section = within(await page.findByRole("region", { name: "Delete your account" }));
     expect(section.getByText(/an admin of this server asked, in your place, on 2026-12-16 10:00 UTC/)).toBeTruthy();
     expect(section.queryByText(/you asked on/)).toBeNull();
@@ -1796,7 +1796,7 @@ describe("profile page (M15.4)", () => {
       render(<App />);
       const line = await screen.findByRole("status", { name: "Account set to be deleted" });
       expect(line.textContent).toBe(
-        "An admin of this server set your account to be deleted after 2027-01-15 10:00 UTC. You can read your work but not change it. To keep your account, cancel the deletion on your Profile page.",
+        "The site's administrator set your account to be deleted after 2027-01-15 10:00 UTC. You can read your work but not change it. To keep your account, cancel the deletion on your Profile page.",
       );
       // Under the title bar, before the ribbon.
       expect(line.previousElementSibling?.matches("header.app-header")).toBe(true);
@@ -1835,7 +1835,7 @@ describe("profile page (M15.4)", () => {
       const first = render(<App />);
       fireEvent.click(await userMenuItem("Profile"));
       await screen.findByRole("region", { name: "Delete your account" });
-      expect((await screen.findByRole("status", { name: "Account set to be deleted" })).textContent).toMatch(/^An admin of this server set your account/);
+      expect((await screen.findByRole("status", { name: "Account set to be deleted" })).textContent).toMatch(/^The site's administrator set your account/);
       first.unmount();
 
       // Cancelled in another browser: the session still says it, the profile does not.

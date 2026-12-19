@@ -1685,6 +1685,7 @@ describe("the waiting-standing fake: an account held to reading", () => {
     const alice = await signIn("alice");
     const built = buildApp(withStanding(ALICE, "suspended"));
     const session = validateSessionResponse(await (await call(built, "GET", "/api/session", { cookie: alice })).json());
+    for (const words of Object.values(STANDING_MESSAGE)) expect(words).not.toMatch(/server|operator/i);
     expect(session.ok && session.value.user).toMatchObject({ standing: "suspended", standingMessage: STANDING_MESSAGE.suspended });
     expect((await call(built, "GET", "/api/projects", { cookie: alice })).status).toBe(200);
     const queued = await call(built, "POST", "/api/jobs", { cookie: alice, json: { type: "noop" } });

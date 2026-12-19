@@ -398,6 +398,13 @@ describe("a server's words (ADR-323 reading 5)", () => {
 });
 
 describe("who is held to reading", () => {
+  it("names no server and no operator in this repository's own words (ADR-339 item 8)", () => {
+    for (const words of Object.values(STANDING_WORDS)) expect(words).not.toMatch(/server|operator/i);
+    const admin = heldOf({ ...user, deletion: { deleteAfter: "2027-01-15T10:00:00.000Z", requestedBy: "admin" } });
+    expect(admin?.reason).toMatch(/^The site's administrator set your account to be deleted/);
+    expect(admin?.reason).not.toMatch(/server|operator/i);
+  });
+
   const user = { ...alice, standing: "active" as const };
   it("is nobody active and not set to be deleted, and no visitor", () => {
     expect(heldOf(user)).toBeNull();
