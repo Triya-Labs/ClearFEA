@@ -512,7 +512,7 @@ function Estimate({
       >
         <RunEstimateFacts estimate={estimate} />
         <ReadRow name="Stops after" figures>
-          <span data-testid="stops-after">{factor === null ? "–" : limitTime(stopLimitSeconds(estimate.seconds, factor))}</span>
+          <span data-testid="stops-after">{factor === null ? "–" : limitWords(stopLimitSeconds(estimate.seconds, factor))}</span>
         </ReadRow>
         {estimate.recommended === null && (
           <Notice kind="warn" role="note">
@@ -528,6 +528,14 @@ function Estimate({
 /** A stop limit as minutes and seconds, or hours, minutes and seconds (M8.3). */
 function limitTime(seconds: number): string {
   return seconds < 60 ? `${seconds} s` : clock(seconds * 1000);
+}
+
+/** A stop limit in words, as the Solver panel's Stops after row gives it: "1 min 33 s" (M25.6). */
+export function limitWords(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.round(seconds % 60);
+  return [h > 0 ? `${h} h` : null, m > 0 ? `${m} min` : null, s > 0 || seconds < 60 ? `${s} s` : null].filter((part) => part !== null).join(" ");
 }
 
 /** The estimate a run started with. */
@@ -1682,7 +1690,11 @@ export function SimulationControlPanel({
       <Estimate state={estimate} beforeGenerate={beforeGenerate} multiplier={multiplier} />
       {/* The way to Messages, where each Error, Warning and note is listed, at the end of the heading:
           the drawing has it at the Warnings row's end, which at 1280 by 720 has no room beside its count. */}
-      <Group title="Checks before the run" action={warned + notes + blockers.length > 0 ? messages : undefined}>
+      <Group
+        title="Checks before the run"
+        action={warned === 0 && notes + blockers.length > 0 ? messages : undefined}
+        hint={meshWarnings === null ? undefined : <MeshWarningsText warnings={meshWarnings} />}
+      >
         <ReadRow
           name="Errors"
           figures
@@ -1695,8 +1707,8 @@ export function SimulationControlPanel({
         <ReadRow
           name="Warnings"
           figures
-          hint={meshWarnings === null ? undefined : <MeshWarningsText warnings={meshWarnings} />}
           state={warned > 0 && !allAccepted ? "warn" : undefined}
+          actions={warned > 0 ? messages : undefined}
         >
           <span data-testid="run-warnings">{warned === 0 ? "0" : allAccepted ? `${warned} accepted` : `${warned} to accept at Run`}</span>
         </ReadRow>

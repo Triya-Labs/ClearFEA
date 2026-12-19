@@ -129,3 +129,52 @@
 .solve-card .ui-row[data-state="error"] .ui-row-text {
   color: var(--ui-error);
 }
+
+/* Run leads the foot, the last run's time stands at its end (the drawing's foot). */
+.solve-card .ui-pane-foot {
+  flex-direction: row-reverse;
+}
+
+.solve-card .ui-pane-foot-note {
+  justify-content: flex-end;
+}
+
+/* The Warnings that wait for Run carry the warning's triangle before their name. */
+.solve-card .ui-row[data-state="warn"] .ui-row-name::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: var(--ui-space-2);
+  vertical-align: -2px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* The names take a narrower column than a long panel's, as drawn; a long name without a ? mark
+   ("Degrees of freedom") runs on into the mark's place. */
+.solve-card .ui-row {
+  grid-template-columns: minmax(0, 34%) 20px minmax(0, 1fr);
+}
+
+.solve-card .ui-row-name {
+  overflow: visible;
+}
+
+/* The Warnings row has no ? mark (the mesh gate's words are the group's): its count and the way
+   to Messages take the mark's place too. */
+.solve-card .ui-row[data-state="warn"] .ui-row-value {
+  grid-row: 1;
+  grid-column: 2 / 4;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+
+.solve-card .ui-row-value:has(> .ui-button) {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+
+.solve-card .ui-row-value:has(> .ui-button) > .ui-row-text {
+  white-space: nowrap;
+}
