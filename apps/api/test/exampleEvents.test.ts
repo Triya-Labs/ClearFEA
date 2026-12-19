@@ -84,7 +84,8 @@ describe("migration 0067, the event of a load that did not meet its checks (ADR-
     await applyD1Migrations(db(), through("0049"));
     await run(db(), seedUsers(4).statements);
     await run(db(), script("0042-spaces-repair.sql"));
-    await applyD1Migrations(db(), through("0065"));
+    // Every migration before this one: 0066, which was merged after it, adds rows of settings.
+    await applyD1Migrations(db(), through("0066"));
     // The newest event goes, so the counter is past the largest id the table still holds.
     await db().prepare("DELETE FROM events WHERE id = (SELECT MAX(id) FROM events)").run();
     counterBefore = (await counter()) ?? 0;

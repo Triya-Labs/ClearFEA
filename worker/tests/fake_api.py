@@ -62,6 +62,12 @@ class FakeApi:
         #: When set, every claim is refused (HTTP 400) as one naming a machine size the API does
         #: not know is, with or without a slot class.
         self.claims_refused = False
+        #: When set, the API is one from before M24.17: its closed schema refuses a claim that
+        #: asks for the job's time limit (HTTP 400), and it names none.
+        self.before_limits = False
+        #: When set, a job reported stopped is refused (HTTP 409) as one nobody asked to stop
+        #: and that is not at its limit by the API's clock.
+        self.stop_not_asked = False
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
@@ -77,6 +83,7 @@ class FakeApi:
         params: dict[str, Any] | None = None,
         downloads: dict[str, bytes] | None = None,
         uploads: tuple[str, ...] = (),
+        stop_after_seconds: int | None = None,
     ) -> None:
         transfers = []
         for name, content in (downloads or {}).items():
@@ -93,6 +100,8 @@ class FakeApi:
             "params": params,
             "transfers": transfers,
             "status": "queued",
+            # The job's time limit (M24.17): named in the claim's answer when the claim asks.
+            "stopAfterSeconds": stop_after_seconds,
         }
         self.queue.append(job)
         self.jobs[job_id] = job
@@ -114,6 +123,8 @@ class FakeApi:
             ClaimRequest.model_validate(body)
             if self.older and "slotClass" in body:
                 return 400, {"error": "Body does not match the schema: slotClass is not allowed"}
+            if (self.older or self.before_limits) and "limits" in body:
+                return 400, {"error": "Body does not match the schema: limits is not allowed"}
             if self.claims_refused:
                 return 400, {"error": "Unknown machine size"}
             # A slot of a class is given only what its class takes (M23.1a, ADR-325).
@@ -127,6 +138,8 @@ class FakeApi:
                     job["status"] = "claimed"
                     keys = ("id", "type", "targetId", "params", "transfers")
                     answer = {"job": {k: job[k] for k in keys}}
+                    if body.get("limits") is True and job["stopAfterSeconds"] is not None:
+                        answer["job"]["stopAfterSeconds"] = job["stopAfterSeconds"]
                     return 200, _checked(ClaimResponse, answer)
             return 204, None
         if path == "/internal/hosts/check-in":
@@ -148,6 +161,8 @@ class FakeApi:
             job["log"] = job.get("log", "") + body.get("log", "")
             return 200, _checked(HeartbeatResponse, {"action": self.heartbeat_action})
         _complete_request.validate_python(body)
+        if body["status"] == "stopped" and self.stop_not_asked:
+            return 409, {"error": "Nobody asked this job to stop. Report how it ended instead."}
         # A stopped job ends as the API asked: here always a cancel.
         job["status"] = "cancelled" if body["status"] == "stopped" else body["status"]
         job["outcome"] = body

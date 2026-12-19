@@ -33,6 +33,10 @@ JOB_TYPE_LABEL = "clearfea.job.type"
 IO_LABEL = "clearfea.job.io"
 WORKER_LABEL = "clearfea.worker"
 CLAIM_LABEL = "clearfea.claim"
+#: The job's time limit in seconds, counted from its claim, where the claim gave one (M24.17,
+#: ADR-345): a label of its own, so that the claim's label reads as before to a manager from
+#: before M24.17, which follows the container without it.
+LIMIT_LABEL = "clearfea.stop.after"
 
 #: The worker image's own user (worker/Dockerfile), and where each job container's scratch
 #: volume is mounted; the image creates /scratch owned by that user, which Docker copies to a
@@ -58,6 +62,25 @@ def encode_job(job: ClaimedJob) -> str:
 
 def decode_job(encoded: str) -> ClaimedJob:
     return ClaimedJob.model_validate_json(gzip.decompress(base64.b64decode(encoded)))
+
+
+def without_limit(job: ClaimedJob) -> ClaimedJob:
+    """The claim without its time limit (M24.17), which is the manager's to hold: as a job reads
+    it, and as a manager from before M24.17 reads it from the container's label."""
+    if job.stop_after_seconds is None:
+        return job
+    kept = job.model_dump(by_alias=True, exclude_unset=True, exclude={"stop_after_seconds"})
+    return ClaimedJob.model_validate(kept)
+
+
+def limit_of(labels_found: dict[str, str]) -> float | None:
+    """The time limit a container's job was claimed with, from its label; None for a job without
+    one, or a label that is not a number of seconds above zero."""
+    try:
+        seconds = float(labels_found[LIMIT_LABEL])
+    except (KeyError, ValueError):
+        return None
+    return seconds if 0 < seconds < float("inf") else None
 
 
 def without_links(job: ClaimedJob) -> ClaimedJob:
@@ -104,11 +127,13 @@ def labels(settings: ManagerSettings, slot: Slot, job: ClaimedJob) -> dict[str, 
 
 
 def relayed_labels(settings: ManagerSettings, slot: Slot, job: ClaimedJob) -> dict[str, str]:
+    limit = {} if job.stop_after_seconds is None else {LIMIT_LABEL: str(job.stop_after_seconds)}
     return {
         **labels(settings, slot, job),
         IO_LABEL: RELAYED,
         WORKER_LABEL: worker_id(settings, slot),
-        CLAIM_LABEL: encode_job(job),
+        CLAIM_LABEL: encode_job(without_limit(job)),
+        **limit,
     }
 
 
@@ -155,7 +180,7 @@ def container_spec(
     manager moves the job's files through Docker's archive calls and relays its messages, which
     the job writes to its standard output, held by the container's log options (ADR-337)."""
     env = {
-        JOB_VARIABLE: encode_job(without_links(job)),
+        JOB_VARIABLE: encode_job(without_links(without_limit(job))),
         JOB_IO: RELAYED,
         # Job files, raw output among them, go to the scratch volume, not to memory.
         "TMPDIR": SCRATCH,

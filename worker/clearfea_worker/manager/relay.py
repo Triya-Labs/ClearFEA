@@ -66,6 +66,19 @@ class Try:
     #: upload, which nobody's work filled: the wait for the manager's next look, or for a manager
     #: to be there at all when the job ended while none ran. Left out of the time reported.
     unwatched: float = 0.0
+    #: The job's time limit in seconds, as its claim gave it (M24.17, ADR-345), and when the
+    #: claim was made (the manager's wall clock; for a try taken over after a restart, when its
+    #: container was created): a grace period past the limit the manager ends the container, and
+    #: for any job but a solve its transfers too. None for a job without a limit, or claimed from
+    #: an API that gives none, which is held to the manager's ceiling alone.
+    limit: float | None = None
+    claimed: float | None = None
+    #: Set once the manager ended the container or a transfer because the limit and the grace
+    #: had passed: the try is then reported as stopped at its limit, never as a machine's fault.
+    past_limit: bool = False
+    #: Seconds past the limit and the grace at which the manager ended the try for its limit:
+    #: its own lateness, left out of the time reported as ``unwatched`` is.
+    overrun: float = 0.0
     #: Whether the container was started, and why the manager could not fill it.
     started: bool = False
     fill_failed: str | None = None
@@ -97,7 +110,7 @@ class Try:
         (ADR-033, ADR-108); and the job's peak memory, which no container holds past its limit."""
         measured = 0
         if self.began is not None and self.ended is not None:
-            span = self.ended - self.began - max(0.0, self.unwatched)
+            span = self.ended - self.began - max(0.0, self.unwatched) - max(0.0, self.overrun)
             measured = -(-max(0, round(span * 1e6)) // 1000)
         uncharged = 0
         if outcome is not None and self.job.type == "solve":

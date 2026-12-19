@@ -1001,7 +1001,7 @@ def run_report(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     (M7.4): report.pdf."""
     from .report.content import build_report
     from .report.docx import printable, write_docx
-    from .report.pdf import PdfError, write_pdf
+    from .report.pdf import PdfError, PdfStopped, write_pdf
     from .spec.geometry_schema import Topology
     from .spec.report_schema import ReportJobParams, ReportJobResult
     from .units import UnitError
@@ -1023,6 +1023,9 @@ def run_report(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         files.download(figure.file)
     if params.logo is not None:
         files.download("logo")
+    # A report is asked to stop at its time limit (M24.17): between its stages, and LibreOffice
+    # while it runs.
+    context.check_stopped()
     context.set_stage("writing the report")
     try:
         document = build_report(params, topology, log, deck, run_files)
@@ -1032,12 +1035,15 @@ def run_report(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         ) from None
     path = files.workdir / "report.docx"
     placed = write_docx(document, files.workdir, path, params.generated_at)
+    context.check_stopped()
     context.set_stage("printing the PDF")
     pdf = files.workdir / "report.pdf"
     try:
-        write_pdf(path, pdf)
+        write_pdf(path, pdf, stopped=context.cancelled.is_set)
     except PdfError as error:
         raise JobFailure("platform_fault", "pdf_failed", f"The PDF: {error}") from None
+    except PdfStopped:
+        raise JobStopped() from None
     context.set_stage("uploading")
     files.upload("report.docx", path)
     files.upload("report.pdf", pdf)
