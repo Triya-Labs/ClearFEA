@@ -4,8 +4,9 @@
 // its first item focused; the arrows move between items, Home and End go to the ends, Escape
 // closes it and gives the focus back to the button, and a click elsewhere or Tab closes it. An
 // item that is not available yet stays focusable, so its tooltip can be read, and does nothing.
+// A choice (M25.8) is an item of which one in its group is marked: the user menu's interface mode.
 
-import type { LucideIcon } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 export type MenuEntry =
@@ -22,9 +23,23 @@ export type MenuEntry =
       current?: boolean;
       onSelect?: () => void;
     }
+  | {
+      /** One of a group of choices, of which one is marked (the interface mode, M25.8). */
+      kind: "choice";
+      label: string;
+      /** The name read out where the label alone would not say what is chosen. */
+      name?: string;
+      title?: string;
+      checked: boolean;
+      unavailable?: boolean;
+      onSelect: () => void;
+    }
   | { kind: "heading"; label: string }
   | { kind: "note"; label: string }
   | { kind: "separator" };
+
+/** What the arrows move between: the items and the choices. */
+const ITEMS = '[role="menuitem"], [role="menuitemradio"]';
 
 export function Menu({
   label,
@@ -55,7 +70,7 @@ export function Menu({
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
-  const items = () => [...(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+  const items = () => [...(list.current?.querySelectorAll<HTMLButtonElement>(ITEMS) ?? [])];
 
   function show() {
     setOpen(true);
@@ -69,7 +84,7 @@ export function Menu({
 
   // The first item takes the focus once the menu is drawn.
   useEffect(() => {
-    if (open) list.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    if (open) list.current?.querySelector<HTMLButtonElement>(ITEMS)?.focus();
   }, [open]);
 
   // A press anywhere outside the menu closes it.
@@ -160,6 +175,29 @@ export function Menu({
                 <div key={key} className="menu-note" role="presentation">
                   {entry.label}
                 </div>
+              );
+            }
+            if (entry.kind === "choice") {
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="menuitemradio"
+                  tabIndex={-1}
+                  className={`menu-item menu-choice${entry.unavailable ? " menu-item-unavailable" : ""}`}
+                  aria-checked={entry.checked}
+                  aria-label={entry.name}
+                  aria-disabled={entry.unavailable ? "true" : undefined}
+                  title={entry.title}
+                  onClick={() => {
+                    if (entry.unavailable) return;
+                    close(false);
+                    if (!entry.checked) entry.onSelect();
+                  }}
+                >
+                  {entry.checked ? <Check size={16} aria-hidden="true" /> : <span className="menu-icon-space" aria-hidden="true" />}
+                  <span className="menu-label">{entry.label}</span>
+                </button>
               );
             }
             const Icon = entry.icon;
