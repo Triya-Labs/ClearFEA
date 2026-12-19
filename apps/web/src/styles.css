@@ -6351,3 +6351,34 @@ details > summary {
 .dock-quality-rows th:first-child {
   min-width: 22em;
 }
+
+/* The lines of an account under the title bar, one under the other, where a standing's line and
+   the deletion's are both due (M22.2); they share the one row the pages keep. */
+.account-notices {
+  grid-area: notice;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell-viewer-full > .account-notices {
+  display: none;
+}
+
+/* A server's words may carry an address (ADR-323 reading 5): underlined, as a link in a sentence. */
+.account-notice-words {
+  overflow-wrap: anywhere;
+}
+
+.account-notice-words a {
+  text-decoration: underline;
+}
+
+/* A panel whose fields all write, greyed whole for an account held to reading (M22.2): the
+   fieldset only carries the disabled state and the reason, and draws nothing of its own. */
+.held-fields {
+  display: contents;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

@@ -65,6 +65,7 @@ import { VisitorHome } from "./home/VisitorHome";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
 import { inField, keyName, shellKeyOf } from "./commands/keys";
+import { stateOf } from "./commands/held";
 import { commandOfKey } from "./commands/keymap";
 import { advancedChanges, DEFAULT_MODE, ModeContext, modeOf } from "./commands/modes";
 import { choiceOf } from "./commands/search";
@@ -90,6 +91,9 @@ import { MeshExport } from "./layout/MeshExport";
 import { ModelInfo } from "./layout/ModelInfo";
 import { AdvancedNote } from "./layout/AdvancedNote";
 import { DeletionNotice, sessionDeletion } from "./layout/DeletionNotice";
+import { AccountNotices, StandingNotice } from "./layout/StandingNotice";
+import { HeldFields } from "./session/HeldFields";
+import { HeldContext, heldOf as accountHold, heldProps, holdWrites, useHeld } from "./session/held";
 import { ModeSwitch } from "./layout/ModeSwitch";
 import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
 import { countsOf, type MeshNote, type Message, messagesOf, warnedRows } from "./layout/messages";
@@ -387,6 +391,13 @@ export function App() {
     };
   }, [signedOutHome, visitors]);
 
+  // What the request layer refuses a held account's writes with, before they are sent (M22.2).
+  const heldReason = accountHold(session.kind === "signedIn" ? session.user : null)?.reason ?? null;
+  useEffect(() => {
+    holdWrites(heldReason);
+    return () => holdWrites(null);
+  }, [heldReason]);
+
   const signedInId = session.kind === "signedIn" ? session.user.id : null;
   useEffect(() => {
     if (signedInId === null) return;
@@ -493,7 +504,21 @@ export function App() {
   };
   // The line under the title bar of an account set to be deleted (SPEC 14.5, M24.14, ADR-302), on
   // every page with a title bar, from the session's user; the Profile page keeps it up to date.
-  const notice = user?.deletion === undefined ? undefined : <DeletionNotice deletion={user.deletion} onProfile={openProfile} />;
+  // Above it, the line of an account whose standing holds it to reading (SPEC 17.15, M22.2,
+  // ADR-339), in the server's words. Either holds the account to reading: every page greys what
+  // would change something, with the line's words as the reason (ADR-323 reading 4).
+  const held = accountHold(user);
+  const standingLine = user === null || user.standing === "active" ? null : <StandingNotice user={user} />;
+  const deletionLine = user?.deletion === undefined ? null : <DeletionNotice deletion={user.deletion} onProfile={openProfile} />;
+  const notice =
+    standingLine !== null && deletionLine !== null ? (
+      <AccountNotices>
+        {standingLine}
+        {deletionLine}
+      </AccountNotices>
+    ) : (
+      (standingLine ?? deletionLine ?? undefined)
+    );
   // The title bar's user menu (SPEC 13.1, M19.2c), on the home and in the workbench; a visitor
   // reading an example has Sign in in its place (M19.7b).
   const userMenu =
@@ -541,176 +566,190 @@ export function App() {
     navigate(WORKBENCH_PATH);
     setHomeTab("verification");
   };
-  if (visitingHome) {
+  // The page, under the account's hold (M22.2): null for an active account and for a visitor.
+  const pageDrawn = (): ReactNode => {
+    if (visitingHome) {
+      return (
+        <VisitorHome
+          theme={theme}
+          onTheme={setTheme}
+          openOn={homeTab ?? undefined}
+          onOpenExample={(id) => navigate(examplePath(id))}
+          onOpenCase={(id) => navigate(casePath(id))}
+          onSignedOut={(notice) => {
+            signedOut(notice);
+            setVisitors(false);
+          }}
+          signIn={userMenu}
+          statusBar={<StatusBar />}
+        />
+      );
+    }
+    const overlays = (
+      <>
+        {usageOpen && <UsagePage onClose={() => setUsageOpen(false)} onSignedOut={signedOut} />}
+        {adminOpen && <AdminPage onClose={() => setAdminOpen(false)} onSignedOut={signedOut} selfId={user?.id ?? null} />}
+        {profileOpen && (
+          <ProfilePage
+            onClose={() => setProfileOpen(false)}
+            onSignedOut={signedOut}
+            onChanged={(profile) => {
+              setSession((now) =>
+                now.kind === "signedIn" ? { ...now, user: { ...now.user, name: profile.name, deletion: sessionDeletion(profile.deletion) } } : now,
+              );
+              setUserMode(profile.interfaceMode);
+              setDefaultUnitSystem(profile.defaultUnitSystem);
+              setFirstRun(profile.firstRunSeenAt === null ? "pending" : "seen");
+            }}
+            onDeletionRead={(deletion) => {
+              const read = sessionDeletion(deletion);
+              setSession((now) =>
+                now.kind !== "signedIn" ||
+                (now.user.deletion?.deleteAfter === read?.deleteAfter && now.user.deletion?.requestedBy === read?.requestedBy)
+                  ? now
+                  : { ...now, user: { ...now.user, deletion: read } },
+              );
+            }}
+          />
+        )}
+      </>
+    );
+
+    if (page.kind === "case") {
+      return (
+        <CasePage
+          key={`case:${page.id}`}
+          caseId={page.id}
+          theme={theme}
+          onTheme={setTheme}
+          onHome={() => navigate(WORKBENCH_PATH)}
+          onBack={backToCases}
+          onOpen={() => navigate(examplePath(page.id))}
+          onSignedOut={exampleSignedOut}
+          signedIn={user !== null}
+          onCopied={openCopy}
+          onSignIn={() => setSigningIn(true)}
+          userMenu={userMenu}
+          statusBar={<StatusBar />}
+          overlays={overlays}
+          notice={notice}
+        />
+      );
+    }
+    if (page.kind === "example") {
+      return (
+        <Workbench
+          key={`example:${page.id}`}
+          projectId={page.id}
+          user={user}
+          visitor={{
+            exampleId: page.id,
+            signedIn: user !== null,
+            onSignIn: () => setSigningIn(true),
+            onCopied: openCopy,
+          }}
+          userMode={userMode}
+          theme={theme}
+          onTheme={setTheme}
+          onHome={() => navigate(WORKBENCH_PATH)}
+          onSignedOut={exampleSignedOut}
+          onUsage={openUsage}
+          onOpenProject={(id) => navigate(projectPath(id))}
+          onNewProject={() => {
+            navigate(WORKBENCH_PATH);
+            setStartNew(true);
+          }}
+          userMenu={userMenu}
+          notice={notice}
+          overlays={overlays}
+        />
+      );
+    }
+    if (user === null) return null;
+    if (page.kind === "project") {
+      return (
+        <Workbench
+          key={page.id}
+          projectId={page.id}
+          user={user}
+          openOn={opening?.projectId === page.id ? opening : undefined}
+          userMode={userMode}
+          theme={theme}
+          onTheme={setTheme}
+          onHome={() => navigate(WORKBENCH_PATH)}
+          onSignedOut={signedOut}
+          onUsage={openUsage}
+          onOpenProject={(id) => navigate(projectPath(id))}
+          onProjectPage={() => navigate(projectPagePath(page.id))}
+          onOpenCase={(id) => navigate(casePath(id))}
+          onNewProject={() => {
+            navigate(WORKBENCH_PATH);
+            setStartNew(true);
+          }}
+          userMenu={userMenu}
+          notice={notice}
+          overlays={overlays}
+        />
+      );
+    }
+    if (page.kind === "projectPage") {
+      return (
+        <ProjectPage
+          key={`page:${page.id}`}
+          projectId={page.id}
+          user={user}
+          theme={theme}
+          onTheme={setTheme}
+          onOpenWorkbench={() => navigate(projectPath(page.id))}
+          onOpenRun={(simulationId, runId) => {
+            navigate(projectPath(page.id));
+            setOpening({ projectId: page.id, simulationId, runId });
+          }}
+          onHome={() => navigate(WORKBENCH_PATH)}
+          onSignedOut={signedOut}
+          userMenu={userMenu}
+          notice={notice}
+          statusBar={<StatusBar />}
+          overlays={overlays}
+        />
+      );
+    }
     return (
-      <VisitorHome
+      <HomePage
+        user={user}
         theme={theme}
         onTheme={setTheme}
+        onOpenProject={(id) => navigate(projectPath(id))}
+        onProjectPage={(id) => navigate(projectPagePath(id))}
+        onSignedOut={signedOut}
+        statusBar={<StatusBar />}
+        userMenu={userMenu}
+        notice={notice}
+        startNew={startNew}
+        defaultUnitSystem={defaultUnitSystem}
+        onUsage={openUsage}
         openOn={homeTab ?? undefined}
         onOpenExample={(id) => navigate(examplePath(id))}
         onOpenCase={(id) => navigate(casePath(id))}
-        onSignedOut={(notice) => {
-          signedOut(notice);
-          setVisitors(false);
-        }}
-        signIn={userMenu}
-        statusBar={<StatusBar />}
+        onCopiedExample={openCopy}
+        firstRun={firstRun}
+        onStartTutorial={startTutorial}
+        onSkipTutorial={firstRunSeen}
+        overlays={overlays}
       />
     );
-  }
-  const overlays = (
-    <>
-      {usageOpen && <UsagePage onClose={() => setUsageOpen(false)} onSignedOut={signedOut} />}
-      {adminOpen && <AdminPage onClose={() => setAdminOpen(false)} onSignedOut={signedOut} selfId={user?.id ?? null} />}
-      {profileOpen && (
-        <ProfilePage
-          onClose={() => setProfileOpen(false)}
-          onSignedOut={signedOut}
-          onChanged={(profile) => {
-            setSession((now) =>
-              now.kind === "signedIn" ? { ...now, user: { ...now.user, name: profile.name, deletion: sessionDeletion(profile.deletion) } } : now,
-            );
-            setUserMode(profile.interfaceMode);
-            setDefaultUnitSystem(profile.defaultUnitSystem);
-            setFirstRun(profile.firstRunSeenAt === null ? "pending" : "seen");
-          }}
-          onDeletionRead={(deletion) => {
-            const read = sessionDeletion(deletion);
-            setSession((now) =>
-              now.kind !== "signedIn" ||
-              (now.user.deletion?.deleteAfter === read?.deleteAfter && now.user.deletion?.requestedBy === read?.requestedBy)
-                ? now
-                : { ...now, user: { ...now.user, deletion: read } },
-            );
-          }}
-        />
-      )}
-    </>
-  );
+  };
+  return <HeldContext.Provider value={held}>{pageDrawn()}</HeldContext.Provider>;
+}
 
-  if (page.kind === "case") {
-    return (
-      <CasePage
-        key={`case:${page.id}`}
-        caseId={page.id}
-        theme={theme}
-        onTheme={setTheme}
-        onHome={() => navigate(WORKBENCH_PATH)}
-        onBack={backToCases}
-        onOpen={() => navigate(examplePath(page.id))}
-        onSignedOut={exampleSignedOut}
-        signedIn={user !== null}
-        onCopied={openCopy}
-        onSignIn={() => setSigningIn(true)}
-        userMenu={userMenu}
-        statusBar={<StatusBar />}
-        overlays={overlays}
-        notice={notice}
-      />
-    );
-  }
-  if (page.kind === "example") {
-    return (
-      <Workbench
-        key={`example:${page.id}`}
-        projectId={page.id}
-        user={user}
-        visitor={{
-          exampleId: page.id,
-          signedIn: user !== null,
-          onSignIn: () => setSigningIn(true),
-          onCopied: openCopy,
-        }}
-        userMode={userMode}
-        theme={theme}
-        onTheme={setTheme}
-        onHome={() => navigate(WORKBENCH_PATH)}
-        onSignedOut={exampleSignedOut}
-        onUsage={openUsage}
-        onOpenProject={(id) => navigate(projectPath(id))}
-        onNewProject={() => {
-          navigate(WORKBENCH_PATH);
-          setStartNew(true);
-        }}
-        userMenu={userMenu}
-        notice={notice}
-        overlays={overlays}
-      />
-    );
-  }
-  if (user === null) return null;
-  if (page.kind === "project") {
-    return (
-      <Workbench
-        key={page.id}
-        projectId={page.id}
-        user={user}
-        openOn={opening?.projectId === page.id ? opening : undefined}
-        userMode={userMode}
-        theme={theme}
-        onTheme={setTheme}
-        onHome={() => navigate(WORKBENCH_PATH)}
-        onSignedOut={signedOut}
-        onUsage={openUsage}
-        onOpenProject={(id) => navigate(projectPath(id))}
-        onProjectPage={() => navigate(projectPagePath(page.id))}
-        onOpenCase={(id) => navigate(casePath(id))}
-        onNewProject={() => {
-          navigate(WORKBENCH_PATH);
-          setStartNew(true);
-        }}
-        userMenu={userMenu}
-        notice={notice}
-        overlays={overlays}
-      />
-    );
-  }
-  if (page.kind === "projectPage") {
-    return (
-      <ProjectPage
-        key={`page:${page.id}`}
-        projectId={page.id}
-        user={user}
-        theme={theme}
-        onTheme={setTheme}
-        onOpenWorkbench={() => navigate(projectPath(page.id))}
-        onOpenRun={(simulationId, runId) => {
-          navigate(projectPath(page.id));
-          setOpening({ projectId: page.id, simulationId, runId });
-        }}
-        onHome={() => navigate(WORKBENCH_PATH)}
-        onSignedOut={signedOut}
-        userMenu={userMenu}
-        notice={notice}
-        statusBar={<StatusBar />}
-        overlays={overlays}
-      />
-    );
-  }
-  return (
-    <HomePage
-      user={user}
-      theme={theme}
-      onTheme={setTheme}
-      onOpenProject={(id) => navigate(projectPath(id))}
-      onProjectPage={(id) => navigate(projectPagePath(id))}
-      onSignedOut={signedOut}
-      statusBar={<StatusBar />}
-      userMenu={userMenu}
-      notice={notice}
-      startNew={startNew}
-      defaultUnitSystem={defaultUnitSystem}
-      onUsage={openUsage}
-      openOn={homeTab ?? undefined}
-      onOpenExample={(id) => navigate(examplePath(id))}
-      onOpenCase={(id) => navigate(casePath(id))}
-      onCopiedExample={openCopy}
-      firstRun={firstRun}
-      onStartTutorial={startTutorial}
-      onSkipTutorial={firstRunSeen}
-      overlays={overlays}
-    />
-  );
+/**
+ * The panels that are read more than written: for an account held to reading (M22.2) they stay as
+ * they are and grey their own few controls that write (Run again, Cancel, a share link, Make
+ * current, a new simulation). Every other panel is the setup's or a step's, and is greyed whole.
+ */
+const HELD_PANELS_OWN = new Set(["run", "runs", "sweepable", "check", "small", "preparations", "mapping", "simulations", "meshes", "healing"]);
+function heldPanelOwn(item: string): boolean {
+  return HELD_PANELS_OWN.has(item) || preparationOf(item) !== null;
 }
 
 /** The next workspace, offered when a step finishes (SPEC 13.2 rule 4): nothing moves until it is taken. */
@@ -891,6 +930,11 @@ function Workbench({
   const viewerTools = useRef<ViewerTools | null>(null);
   // The read-only workbench's prompt (M19.7b): what the person tried, or null while it is closed.
   const readOnly = visitor !== undefined;
+  // An account held to reading (M22.2, ADR-339): the reason every control that would change
+  // something is greyed with, or null. `locked` is where the page itself must not write: nothing
+  // is recorded or stored by itself for an example, or for a held account.
+  const heldWhy = useHeld();
+  const locked = readOnly || heldWhy !== null;
   const [prompt, setPrompt] = useState<PromptAction | null>(null);
   // Bumped when the prompt closes, so a panel drops a value typed into it and shows the setup again.
   const [promptClosed, setPromptClosed] = useState(0);
@@ -1039,9 +1083,10 @@ function Workbench({
   const edit = useCallback(
     (next: SimulationSpec) => {
       if (readOnly) setPrompt("edit");
-      else ownEdit(next);
+      // A held account's setup is never changed: its fields are greyed, and nothing reaches here.
+      else if (heldWhy === null) ownEdit(next);
     },
-    [readOnly, ownEdit],
+    [readOnly, heldWhy, ownEdit],
   );
   // Simple or Advanced (SPEC 0.6, 13.2 rule 5; M19.2d): the open simulation's own mode, else the user's.
   const mode = setup.kind === "open" ? modeOf(simulation.mode, userMode) : userMode;
@@ -1195,14 +1240,14 @@ function Workbench({
   // A run of load cases shows one result set at a time (M21.4, ADR-317): its summary stands for the run's.
   const shownRun = run !== null && run.status === "succeeded" ? runOfSet(run, resultChoice.set) : run;
   const shownChoice = shownRun?.status === "succeeded" ? runChoice(shownRun, resultChoice) : resultChoice;
-  const project = useProject(projectId, true, signedOut, readOnly);
+  const project = useProject(projectId, true, signedOut, locked);
   // The project's thumbnail on the home page (M14.3): drawn from the geometry once it is ready,
   // when the stored picture is older than the geometry, once per geometry.
   const thumbnailDrawn = useRef<string | null>(null);
   const openProject = project.state.kind === "open" ? project.state.project : null;
   const replaceProject = project.replace;
   useEffect(() => {
-    if (readOnly || openProject === null || geometry === null || geometry.status !== "ready") return;
+    if (locked || openProject === null || geometry === null || geometry.status !== "ready") return;
     if (thumbnailDrawn.current === geometry.id) return;
     if (openProject.thumbnailAt !== null && openProject.thumbnailAt >= geometry.createdAt) return;
     thumbnailDrawn.current = geometry.id;
@@ -1210,7 +1255,7 @@ function Workbench({
       // A thumbnail is a convenience: the home shows an icon without one, so a failure is not shown.
       if (result.kind === "ok") replaceProject(result.value);
     });
-  }, [readOnly, openProject, geometry, projectId, replaceProject]);
+  }, [locked, openProject, geometry, projectId, replaceProject]);
   const materials = useMaterials(setup.kind === "open", signedOut);
   const { unitSystem } = project;
   // The result view's display units (M3.7): one object per choice, so the viewer does not redraw
@@ -1303,13 +1348,13 @@ function Workbench({
       systems: spec.coordinateSystems ?? [],
       onChange: (next) => edit({ ...spec, classificationLines: next }),
       onStore: () => void commitSetup(),
-      readOnly,
+      readOnly: locked,
       next: () => {
         const n = freeNumber(spec, "line");
         return { id: `line-${n}`, name: `Line ${n}` };
       },
     };
-  }, [spec, edit, commitSetup, readOnly]);
+  }, [spec, edit, commitSetup, locked]);
   // The report reads the setup's lines; the setup is stored as the Report node opens, and the
   // server checks each line it is sent against the stored setup.
   const reportLines = useMemo(
@@ -2653,7 +2698,7 @@ function Workbench({
       const entry = commandOfKey(event, now.mode);
       if (entry === null || entry.needs !== "workbench" || entry.kind !== "action") return;
       event.preventDefault();
-      const state = entry.state?.(now.context) ?? {};
+      const state = stateOf(entry, now.context);
       if (state.hidden || state.disabled) return;
       entry.run(now.context);
     };
@@ -3094,8 +3139,8 @@ function Workbench({
   const stoppedSaved = useRef(new Set<string>());
   const poppedStops = pop.popped.filter((m) => m.target.kind === "job" && m.evidence !== undefined);
   const nothingUnsaved = simulation.save.kind === "saved";
-  const latestStop = useRef({ poppedStops, stoppedMeshOf, spec, readOnly, edit, nothingUnsaved, commitSetup });
-  latestStop.current = { poppedStops, stoppedMeshOf, spec, readOnly, edit, nothingUnsaved, commitSetup };
+  const latestStop = useRef({ poppedStops, stoppedMeshOf, spec, readOnly: locked, edit, nothingUnsaved, commitSetup });
+  latestStop.current = { poppedStops, stoppedMeshOf, spec, readOnly: locked, edit, nothingUnsaved, commitSetup };
   const poppedKey = poppedStops.map((m) => m.id).join("|");
   useEffect(() => {
     void poppedKey;
@@ -3300,6 +3345,7 @@ function Workbench({
   // What the registry's commands read and call: the ribbon's, and the title bar's menus'.
   const commandContext: WorkbenchContext = {
     selected: ribbonItem,
+    held: heldWhy,
     open: spec !== null,
     analysis: spec?.analysis ?? null,
     temperaturesByFormula: spec !== null && temperaturesByFormula(spec),
@@ -3435,7 +3481,7 @@ function Workbench({
         }
         actions={
           readOnly ? (
-            <button type="button" className="header-copy" onClick={() => void copy()} disabled={copying}>
+            <button type="button" className="header-copy" onClick={() => void copy()} {...heldProps(heldWhy, copying)}>
               <Copy size={15} aria-hidden="true" />
               {copying ? "Copying…" : "Copy to my projects"}
             </button>
@@ -3545,7 +3591,7 @@ function Workbench({
                 user={userMode}
                 problem={simulation.modeProblem}
                 onChange={simulation.setMode}
-                pageOnly={readOnly}
+                pageOnly={locked}
               />
               {mode === "simple" && advancedNow.has(selected) && <AdvancedNote changes={advancedNow.get(selected) ?? []} />}
             </>
@@ -3575,7 +3621,9 @@ function Workbench({
           />
           {showGeometry && !readOnly && <TestJobs onSignedOut={signedOut} />}
         </div>
-        <Fragment key={`${promptClosed}-${simulation.discards}`}>{itemPanel}</Fragment>
+        <Fragment key={`${promptClosed}-${simulation.discards}`}>
+          {readOnly || heldPanelOwn(selected) ? itemPanel : <HeldFields>{itemPanel}</HeldFields>}
+        </Fragment>
       </SettingsPanel>
       <Dock
         open={dockOpen}

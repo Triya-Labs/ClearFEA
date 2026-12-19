@@ -12,6 +12,7 @@ import { createSimulation, renameSimulation } from "../api/simulations";
 import { utc } from "../setup/RunPanel";
 import { EmptyState } from "../ui/EmptyState";
 import { FlaskConical } from "lucide-react";
+import { HeldFields } from "../session/HeldFields";
 
 /** The name a new simulation is offered: the next "Simulation n" not taken. */
 export function nextSimulationName(simulations: readonly SimulationView[]): string {
@@ -133,6 +134,7 @@ export function SimulationsPanel({
         <p className="field-hint">Upload a STEP file and confirm its length unit first.</p>
       ) : (
         <form onSubmit={create}>
+          <HeldFields>
           <label className="field">
             Name
             <input type="text" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
@@ -157,6 +159,7 @@ export function SimulationsPanel({
           <button type="submit" disabled={busy || name.trim() === "" || geometryId === "" || blocked !== null}>
             Create simulation
           </button>
+          </HeldFields>
         </form>
       )}
       {problem && (

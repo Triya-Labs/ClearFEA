@@ -250,6 +250,7 @@ import {
   VolumeMeshError,
 } from "../viewer/section";
 import { Loading } from "../ui/Loading";
+import { heldProps, useHeld } from "../session/held";
 
 /** How the result view draws the shape: undeformed, at true scale, or exaggerated to be seen.
  * Listed once in packages/spec/schemas/view.schema.json, since a saved view keeps one (M3.6). */
@@ -2222,6 +2223,8 @@ function ViewsPanel({
   onSave: (name: string) => Promise<string | null>;
   onDelete: (view: SavedView) => Promise<string | null>;
 }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   const [name, setName] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -2249,7 +2252,7 @@ function ViewsPanel({
               <button
                 type="button"
                 aria-label={`Delete the view "${view.name}"`}
-                disabled={busy}
+                {...heldProps(held, busy)}
                 onClick={() => void act(onDelete(view))}
               >
                 Delete
@@ -2272,8 +2275,9 @@ function ViewsPanel({
           maxLength={100}
           value={name}
           onChange={(event) => setName(event.target.value)}
+          {...heldProps(held)}
         />
-        <button type="submit" disabled={busy || trimmed === ""}>
+        <button type="submit" {...heldProps(held, busy || trimmed === "")}>
           Save view
         </button>
       </form>

@@ -12,6 +12,7 @@
 //
 // Everything here is pure: the dialog is layout/CommandSearch.tsx, and App.tsx moves and starts.
 
+import { stateOf } from "./held";
 import { entryShown, type InterfaceMode } from "./modes";
 import { COMMANDS } from "./registry";
 import type { RegistryEntry, ResultContext, WorkbenchContext, Workspace } from "./types";
@@ -121,13 +122,13 @@ export function choiceOf(
   }
   if (entry.needs === "run") {
     if (results === null) return refused(`${entry.name} works on a run's results: solve the simulation, then open its run.`);
-    const state = entry.state?.(results) ?? {};
+    const state = stateOf(entry, results);
     if (state.hidden ?? false) return refused(`${entry.name} is not offered for this run's results.`);
     if (entry.kind === "control") return { ...place, start: null, reason: null };
     if (state.disabled ?? false) return refused(state.tooltip ?? `${entry.name} cannot be used now.`);
     return { ...place, start: () => entry.run(results), reason: null };
   }
-  const state = entry.state?.(workbench) ?? {};
+  const state = stateOf(entry, workbench);
   if (state.hidden ?? false) return refused(`${entry.name} is not offered for this analysis type.`);
   if (entry.kind === "control") return { ...place, start: null, reason: null };
   if (state.disabled ?? false) {

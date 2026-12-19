@@ -19,6 +19,7 @@ import { pinRun } from "../api/runs";
 import { fetchStorage } from "../api/storage";
 import { bytes } from "./bytes";
 import { Loading } from "../ui/Loading";
+import { heldProps, useHeld } from "../session/held";
 
 const KIND_LABELS: Record<StorageKind, string> = {
   geometry: "Geometry (STEP files, topology, display meshes)",
@@ -79,6 +80,8 @@ export function StorageSection({ refresh, onSignedOut }: { refresh: number; onSi
 }
 
 function Loaded({ storage, busy, onPin }: { storage: StorageView; busy: string | null; onPin: (runId: string, pinned: boolean) => void }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   const counted = countedBytes(storage);
   const over = overStorageLimit(storage);
   const going = rawOutputGoingSoon(storage.runs, storage.noticeDays, new Date());
@@ -163,7 +166,7 @@ function Loaded({ storage, busy, onPin }: { storage: StorageView; busy: string |
                 </td>
                 <td className="sheet-number">{bytes(run.bytes)}</td>
                 <td>
-                  <button type="button" disabled={busy !== null} onClick={() => onPin(run.id, !run.pinned)}>
+                  <button type="button" {...heldProps(held, busy !== null)} onClick={() => onPin(run.id, !run.pinned)}>
                     {run.pinned ? "Unpin" : "Pin"}
                   </button>
                 </td>
