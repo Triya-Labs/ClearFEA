@@ -4485,6 +4485,8 @@ describe("report options (M7.1)", () => {
     settings: { camera: { position: [1, 1, 1], target: [0, 0, 0] }, hiddenBodies: [], result },
     updatedAt: "2026-10-17T00:00:00.000Z",
   });
+  /** Unfolds a group of the Report panel (M25.9): Revisions, Report text, Company, Figures. */
+  const unfold = (title: string) => fireEvent.click(settings().getByRole("button", { name: new RegExp(`^${title}`), expanded: false }));
   const views = [
     view("v1", "Front", null),
     view("v2", "Iso stress", { quantity: "vonMises", deformation: "auto", extremes: true, cut: null }),
@@ -4520,12 +4522,14 @@ describe("report options (M7.1)", () => {
     fireEvent.click(settings().getByRole("checkbox", { name: "Run warnings" }));
     fireEvent.click(await settings().findByRole("checkbox", { name: "Iso stress" }));
     fireEvent.click(settings().getByRole("checkbox", { name: "Front (geometry)" }));
-    expect(settings().getByText("Drawn in the order picked: Iso stress, Front.")).toBeTruthy();
+    // The row names the picked views in the order picked, which is the order they print in.
+    expect(settings().getByText("Iso stress, Front")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Document number"), { target: { value: "CF-001" } });
     // The report prints in its own system (M7.6), starting as the project's.
     const reportUnits = settings().getByLabelText("Report unit system") as HTMLSelectElement;
     expect(reportUnits.value).toBe("metric-mm");
     fireEvent.change(reportUnits, { target: { value: "us-in" } });
+    unfold("Company");
     fireEvent.change(settings().getByLabelText("Company name"), { target: { value: "Acme Engineering" } });
     expect(settings().getByText("Unsaved changes. Enter saves them, Esc discards them.")).toBeTruthy();
     fireEvent.click(save);
@@ -4545,7 +4549,10 @@ describe("report options (M7.1)", () => {
     expect(save.disabled).toBe(true);
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     // Figures (M7.2) are drawn from a solved run.
-    expect(settings().getByText("Run the simulation to draw the figures. They are drawn from its latest solved run.")).toBeTruthy();
+    unfold("Figures");
+    // The group and its one row are both named Figures (a row is a group of its own since M25.5).
+    expect(within(settings().getAllByRole("group", { name: "Figures" })[0] as HTMLElement).getByText("None yet")).toBeTruthy();
+    expect(settings().getByText("Run the simulation to make the report. It is made from the latest solved run.")).toBeTruthy();
   });
 
   it("lists the sections in printing order, moves them and saves the author's text (M21.12)", async () => {
@@ -4566,17 +4573,20 @@ describe("report options (M7.1)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Report, incomplete" }));
     await settings().findByLabelText("Report title");
     const listed = () =>
-      within(settings().getByRole("group", { name: "Sections" }))
+      within(settings().getByRole("list", { name: "Sections" }))
         .getAllByRole("checkbox")
         .map((box) => [box.closest("li")?.textContent, (box as HTMLInputElement).checked]);
     // Options saved before M21.12 keep their order; each new section is listed where SPEC 12.2
     // puts it, after the ticked sections before it, and is not ticked.
-    expect(listed().slice(0, 6)).toEqual([
+    // The two sections of M25.9 fall in place the same way, and print only once ticked.
+    expect(listed().slice(0, 8)).toEqual([
+      ["Key results", false],
       ["Project and revision", true],
       ["Revisions and sign-off", false],
       ["Scope and objective", false],
       ["Assumptions", false],
       ["Codes and standards referenced", false],
+      ["Model in brief, with a picture of each support and load", false],
       ["Geometry and units", true],
     ]);
     const up = (name: string) => settings().getByRole("button", { name: `Move ${name} up` }) as HTMLButtonElement;
@@ -4591,6 +4601,8 @@ describe("report options (M7.1)", () => {
     fireEvent.click(settings().getByRole("checkbox", { name: "Run warnings" }));
     fireEvent.click(up("Mesh statistics"));
     // The author's text: a revision row, the scope's prompts, a code (an empty one is not sent).
+    unfold("Revisions");
+    unfold("Report text");
     fireEvent.click(settings().getByRole("button", { name: "Add a revision" }));
     const row = within(settings().getByRole("group", { name: "Row 1" }));
     fireEvent.change(row.getByLabelText("Revision"), { target: { value: "A" } });
@@ -4662,6 +4674,8 @@ describe("report options (M7.1)", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Report, complete" }));
+    await settings().findByLabelText("Report title");
+    unfold("Figures");
     const figures = within(await settings().findByRole("list", { name: "Figures" }));
     const image = figures.getByRole("img", { name: "Base (fixed support)" }) as HTMLImageElement;
     expect(image.getAttribute("src")).toBe("/api/runs/r1/figures/support/fixed-1?v=2026-10-17T02%3A00%3A00.000Z");
@@ -4809,8 +4823,11 @@ describe("report options (M7.1)", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Report, incomplete" }));
-    expect(await settings().findByText(/No saved views yet/)).toBeTruthy();
-    expect(settings().getByText("No logo. A PNG or JPEG of at most 1 MB.")).toBeTruthy();
+    // No saved view: the report draws its plots by itself, and the ? mark says how to pick views.
+    expect(await settings().findByText("Drawn automatically")).toBeTruthy();
+    unfold("Company");
+    expect(settings().getByText("No logo")).toBeTruthy();
+    expect(settings().getByText("A PNG or JPEG of at most 1 MB.")).toBeTruthy();
     const file = new File([new Uint8Array([0x89, 0x50])], "logo.png", { type: "image/png" });
     fireEvent.change(settings().getByLabelText("Upload a logo"), { target: { files: [file] } });
     expect(await settings().findByText("Logo uploaded.")).toBeTruthy();

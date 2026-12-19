@@ -12,6 +12,7 @@
 import {
   authorTextOf,
   defaultReportOptions,
+  printsItemFigures,
   isUnitSystem,
   type ReportJobParams,
   type ReportLine,
@@ -75,12 +76,14 @@ async function reportParams(db: D1Database, userId: string, run: Run, sent: Repo
   const preparation = await meshPreparation(db, userId, run.spec.geometryId, mesh?.preparationId ?? null);
   const printed = new Set(options.sections);
   const lineIds = new Set((sent ?? []).map((l) => l.id));
+  // Result plots are the figures of kind view the browser drew: of the saved views the options
+  // pick or, where they pick none, of the run's main quantities (M25.9, ADR-356).
   const shown = figures.filter((f) =>
     f.kind === "view"
       ? printed.has("results")
       : f.kind === "line"
         ? printed.has("linearisation") && lineIds.has(f.item)
-        : printed.has("loadsSupports"),
+        : printsItemFigures(options.sections),
   );
   // The linearisation section prints the lines sent; without them, it names the setup's lines.
   const setupLines = simulation.spec.classificationLines ?? [];

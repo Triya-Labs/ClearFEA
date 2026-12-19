@@ -6,6 +6,9 @@
 // asks the worker to make the report and offers its Word file and PDF for download once made.
 // With the linearisation section on (M21.1, ADR-286), the simulation's classification lines are
 // read on the run in the browser and sent with the request, and their graphs stored as figures.
+// Since M25.9 (ADR-348 items 2 and 7) the parts are handed to the Report panel, which sets them
+// in its groups and puts Make the report, the panel's one main button, in its foot; where the
+// options pick no saved view the figures include a plot of each main quantity of the run.
 
 import type {
   ClassificationLine,
@@ -18,7 +21,7 @@ import type {
   RunView,
   SavedView,
 } from "@clearfea/spec";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { clearFigures, figurePath, listFigures } from "../api/figures";
 import { fetchRunReport, followRunReport, makeRunReport, reportFilePath } from "../api/reports";
 import { MachineStartNote } from "../jobs/MachineStartNote";
@@ -26,6 +29,7 @@ import { usePolling, waitChanged } from "../jobs/usePolling";
 import { captureFigures, planFigures } from "../report/figures";
 import { reportLines } from "../report/lines";
 import { resultUnits } from "./displayUnits";
+import { Button, PropertyRow, RowText } from "../ui";
 import { Loading } from "../ui/Loading";
 
 type Stored = { kind: "loading" } | { kind: "failed"; problem: string } | { kind: "ok"; figures: ReportFigure[] };
@@ -50,7 +54,17 @@ function megabytes(bytes: number): string {
   return bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} kB` : `${(bytes / 1e6).toFixed(1)} MB`;
 }
 
-export function ReportFigures({
+/** The parts of the Report panel that draw the figures and make the report. */
+export type ReportMaking = {
+  /** The Figures group: what is drawn, the button to draw it again, and what is stored. */
+  figures: ReactNode;
+  /** Where the report is: being made, failed, or made, with its Word file and PDF. */
+  report: ReactNode;
+  /** Make the report, the panel's main button. */
+  make: ReactNode;
+};
+
+export function useReportMaking({
   run,
   geometryId,
   options,
@@ -62,8 +76,8 @@ export function ReportFigures({
   /** The simulation's latest run; figures are drawn from it once it has succeeded. */
   run: RunView | null;
   geometryId: string | null;
-  /** The saved report options, which decide the figures. */
-  options: ReportOptions;
+  /** The saved report options, which decide the figures; null while they load. */
+  options: ReportOptions | null;
   /** The simulation's saved views, or null while they load. */
   views: SavedView[] | null;
   /** Whether the options shown differ from the saved ones. */
@@ -71,7 +85,7 @@ export function ReportFigures({
   /** The saved setup's classification lines, read on the run when the report prints them. */
   lines?: ReportSetupLines;
   onSignedOut: (problem: string) => void;
-}) {
+}): ReportMaking {
   const solved = run?.status === "succeeded" ? run : null;
   const runId = solved?.id ?? null;
   const [stored, setStored] = useState<Stored>({ kind: "loading" });
@@ -127,16 +141,28 @@ export function ReportFigures({
     return { changed, retryAfter: nextWait?.retryAfter };
   });
 
-  if (solved === null || geometryId === null) {
-    return (
-      <fieldset className="setup-bodies">
-        <legend>Figures</legend>
-        <span className="field-hint">Run the simulation to draw the figures. They are drawn from its latest solved run.</span>
-      </fieldset>
-    );
+  if (solved === null || geometryId === null || options === null) {
+    return {
+      figures: (
+        <PropertyRow
+          name="Figures"
+          help="report"
+          hint="One figure for each support and load, and one for each view picked above or, with none picked, one for each main result, drawn from the latest solved run as the viewer shows it."
+        >
+          <RowText muted>None yet</RowText>
+        </PropertyRow>
+      ),
+      report: <p className="report-note">Run the simulation to make the report. It is made from the latest solved run.</p>,
+      make: (
+        <Button kind="main" disabled>
+          Make the report
+        </Button>
+      ),
+    };
   }
+  const saved = options;
 
-  const planned = views === null ? null : planFigures(solved, options, views);
+  const planned = views === null ? null : planFigures(solved, saved, views);
   const drawing = capture.kind === "drawing";
 
   /** Draws and stores the figures; true when it got as far as storing them. */
@@ -148,7 +174,7 @@ export function ReportFigures({
       geometryId,
       planned,
       // Legends in the report's own unit system (ADR-076), not the units the viewer shows.
-      units: resultUnits(options.unitSystem, {}),
+      units: resultUnits(saved.unitSystem, {}),
       onProgress: (done, total) => setCapture({ kind: "drawing", done, total }),
     });
     if (outcome.kind === "signedOut") {
@@ -171,14 +197,14 @@ export function ReportFigures({
    * the linearisation section; null when it stopped (signed out), else the request's body. */
   async function linearise(position: number): Promise<ReportRequest | undefined | null> {
     if (solved === null || geometryId === null) return null;
-    if (!options.sections.includes("linearisation") || lines.lines.length === 0) return undefined;
+    if (!saved.sections.includes("linearisation") || lines.lines.length === 0) return undefined;
     setLinearising({ kind: "reading", count: lines.lines.length });
     const outcome = await reportLines({
       run: solved,
       geometryId,
       lines: lines.lines,
       systems: lines.systems,
-      units: resultUnits(options.unitSystem, {}),
+      units: resultUnits(saved.unitSystem, {}),
       position,
     });
     if (outcome.kind === "signedOut") {
@@ -206,7 +232,7 @@ export function ReportFigures({
     if (!drawn) return setAsking(false);
     // Drawing starts by clearing the stored figures; without figures to draw, the line graphs of
     // an earlier report are cleared here, so that a line not read now prints no old graph.
-    if (plannedCount === 0 && options.sections.includes("linearisation") && lines.lines.length > 0) {
+    if (plannedCount === 0 && saved.sections.includes("linearisation") && lines.lines.length > 0) {
       const cleared = await clearFigures(solved.id);
       if (cleared.kind === "signedOut") return onSignedOut(cleared.problem);
       if (cleared.kind === "ok") setStored({ kind: "ok", figures: cleared.value });
@@ -222,34 +248,34 @@ export function ReportFigures({
 
   const latest = report.kind === "ok" ? report.report : null;
   const busy = asking || drawing || pending !== null;
-  return (
+  const drawnCount = stored.kind === "ok" ? stored.figures.length : 0;
+  const figures = (
     <>
-    <fieldset className="setup-bodies">
-      <legend>Figures</legend>
-      <span className="field-hint">
-        One figure for each support and load, and one for each view picked above, drawn from the latest solved run as the
-        viewer shows it.
-      </span>
-      <div className="field-actions">
-        <button type="button" onClick={() => void draw()} disabled={drawing || unsaved || planned === null || planned.length === 0}>
-          {stored.kind === "ok" && stored.figures.length > 0 ? "Draw the figures again" : "Draw the figures"}
-        </button>
-      </div>
-      {unsaved && <span className="field-hint">Save the report options first: the figures follow the saved ones.</span>}
+      <PropertyRow
+        name="Figures"
+        help="report"
+        hint="One figure for each support and load, and one for each view picked above or, with none picked, one for each main result, drawn from the latest solved run as the viewer shows it."
+      >
+        <RowText figures muted={drawnCount === 0}>
+          {stored.kind === "loading" ? "…" : drawnCount === 0 ? "None drawn" : `${drawnCount} drawn`}
+        </RowText>
+        <Button onClick={() => void draw()} disabled={drawing || unsaved || planned === null || planned.length === 0}>
+          {drawnCount > 0 ? "Draw the figures again" : "Draw the figures"}
+        </Button>
+      </PropertyRow>
+      {unsaved && <p className="report-note">Save the report options first: the figures follow the saved ones.</p>}
       {planned !== null && planned.length === 0 && (
-        <span className="field-hint">
-          The options ask for no figures. Turn on Loads and supports, or Result plots with views picked.
-        </span>
+        <p className="report-note">The options ask for no figures. Turn on Loads and supports, the model in brief or Result plots.</p>
       )}
       {capture.kind === "drawing" && (
-        <span className="field-hint" role="status">
+        <p className="report-note" role="status">
           Drawing figure {Math.min(capture.done + 1, capture.total)} of {capture.total}…
-        </span>
+        </p>
       )}
       {capture.kind === "done" && (
-        <span className="field-hint" role="status">
+        <p className="report-note" role="status">
           {capture.count === 1 ? "Drew 1 figure." : `Drew ${capture.count} figures.`}
-        </span>
+        </p>
       )}
       {capture.kind === "done" && capture.problems.length > 0 && (
         <div className="form-problem" role="alert">
@@ -262,18 +288,15 @@ export function ReportFigures({
         </div>
       )}
       {capture.kind === "failed" && (
-        <span className="form-problem" role="alert">
+        <p className="form-problem" role="alert">
           {capture.problem}
-        </span>
+        </p>
       )}
       {stored.kind === "loading" && <Loading label="Loading the figures…" lines={2} compact />}
       {stored.kind === "failed" && (
-        <span className="form-problem" role="alert">
+        <p className="form-problem" role="alert">
           {stored.problem}
-        </span>
-      )}
-      {stored.kind === "ok" && stored.figures.length === 0 && capture.kind === "idle" && (
-        <span className="field-hint">No figures drawn for this run yet.</span>
+        </p>
       )}
       {stored.kind === "ok" && stored.figures.length > 0 && (
         <ol className="report-figures" aria-label="Figures">
@@ -287,30 +310,22 @@ export function ReportFigures({
           ))}
         </ol>
       )}
-    </fieldset>
-    <fieldset className="setup-bodies">
-      <legend>Word and PDF report</legend>
-      <span className="field-hint">
-        Draws the figures again from the saved options, then makes the report of the latest solved run as a Word file
-        and a PDF printed from it, page for page.
-      </span>
-      <div className="field-actions">
-        <button type="button" onClick={() => void make()} disabled={busy || unsaved || planned === null}>
-          Make the report
-        </button>
-      </div>
-      {unsaved && <span className="field-hint">Save the report options first: the report follows the saved ones.</span>}
+    </>
+  );
+  const made = (
+    <>
+      {unsaved && <p className="report-note">Save the report options first: the report follows the saved ones.</p>}
       {linearising.kind === "reading" && (
-        <span className="field-hint" role="status">
+        <p className="report-note" role="status">
           {linearising.count === 1 ? "Linearising the classification line…" : `Linearising the ${linearising.count} classification lines…`}
-        </span>
+        </p>
       )}
       {linearising.kind === "done" && (
-        <span className="field-hint" role="status">
+        <p className="report-note" role="status">
           {linearising.count === 1
             ? "Read the classification line on the run for the report's linearisation tables."
             : `Read the ${linearising.count} classification lines on the run for the report's linearisation tables.`}
-        </span>
+        </p>
       )}
       {linearising.kind === "done" && linearising.problems.length > 0 && (
         <div className="form-problem" role="alert">
@@ -322,22 +337,35 @@ export function ReportFigures({
           </ul>
         </div>
       )}
-      {asking && !drawing && linearising.kind !== "reading" && <span className="field-hint" role="status">Asking for the report…</span>}
-      {latest?.status === "queued" && <span className="field-hint" role="status">The report is waiting for the worker…</span>}
+      {asking && !drawing && linearising.kind !== "reading" && (
+        <p className="report-note" role="status">
+          Asking for the report…
+        </p>
+      )}
+      {latest?.status === "queued" && (
+        <p className="report-note" role="status">
+          The report is waiting for the worker…
+        </p>
+      )}
       <MachineStartNote wait={latest?.status === "queued" ? wait : null} />
-      {latest?.status === "making" && <span className="field-hint" role="status">Making the report…</span>}
+      {latest?.status === "making" && (
+        <p className="report-note" role="status">
+          Making the report…
+        </p>
+      )}
       {latest?.status === "failed" && (
-        <span className="form-problem" role="alert">
+        <p className="form-problem" role="alert">
           {latest.problem}
-        </span>
+        </p>
       )}
       {report.kind === "failed" && (
-        <span className="form-problem" role="alert">
+        <p className="form-problem" role="alert">
           {report.problem}
-        </span>
+        </p>
       )}
+      {report.kind === "ok" && latest === null && !asking && !unsaved && <p className="report-note">No report made of this run yet.</p>}
       {latest?.status === "succeeded" && (
-        <div className="field-hint" role="status">
+        <div className="report-made" role="status">
           <p>Made {new Date(latest.finishedAt ?? latest.createdAt).toLocaleString()}:</p>
           <ul>
             <li>
@@ -361,7 +389,20 @@ export function ReportFigures({
           </ul>
         </div>
       )}
-    </fieldset>
     </>
   );
+  return {
+    figures,
+    report: made,
+    make: (
+      <Button
+        kind="main"
+        onClick={() => void make()}
+        disabled={busy || unsaved || planned === null}
+        title="Draws the figures again from the saved options, then makes the report of the latest solved run as a Word file and a PDF printed from it, page for page."
+      >
+        Make the report
+      </Button>
+    ),
+  };
 }

@@ -552,8 +552,9 @@ export class ModelView {
 
   /** Points the camera at the whole model, or the faces left shown, from an isometric direction
    * or, for a report figure (M7.2), from the direction given and with the margin given (the
-   * distance as a multiple of the one at which the model's bounding sphere just fits). */
-  resetView(from: readonly [number, number, number] = ISOMETRIC, margin = 1.15): void {
+   * distance as a multiple of the one at which the model's bounding sphere just fits), the model
+   * drawn `aside` of the picture's width to the right of its middle (M25.9). */
+  resetView(from: readonly [number, number, number] = ISOMETRIC, margin = 1.15, aside = 0): void {
     const sphere = this.shownSphere();
     if (!sphere) return;
     const radius = Math.max(sphere.radius, 1e-6);
@@ -567,6 +568,14 @@ export class ModelView {
     this.camera.far = distance * 100;
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(sphere.center);
+    if (aside !== 0) {
+      // The model is drawn `aside` of the picture's width to the right of its middle, which
+      // leaves the left for a result plot's legend (M25.9): the camera and its target move left.
+      const right = new Vector3().crossVectors(new Vector3(0, 1, 0), direction).normalize();
+      const shift = -aside * 2 * distance * Math.tan(fov / 2) * this.camera.aspect;
+      this.camera.position.addScaledVector(right, shift);
+      this.controls.target.addScaledVector(right, shift);
+    }
     this.controls.minDistance = radius / 50;
     this.controls.maxDistance = distance * 20;
     this.controls.update();

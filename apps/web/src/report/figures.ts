@@ -2,13 +2,17 @@
 // The report's figures, captured in the browser (M7.2, ADR-011): one per support and load of the
 // run's frozen setup, drawn on the geometry with its faces picked out and an arrow for a load
 // with a direction, and one per saved view the report options pick, drawn as it was saved (a
-// result plot with its legend and min/max markers, or the geometry). They are drawn by a
+// result plot with its legend and min/max markers, or the geometry) or, where the options pick
+// none, one per main quantity of the run (M25.9, ADR-348 item 7, ADR-356). They are drawn by a
 // ModelView on a canvas off screen, the same renderer the user looks at, and stored on the run
 // for the report job (M7.3).
 
 import {
+  type AutomaticPlot,
+  automaticPlots,
   type Load,
   loadKinds,
+  printsItemFigures,
   type Quantity as SpecQuantity,
   type ReportFigure,
   type ReportOptions,
@@ -64,7 +68,7 @@ import { bodyLimits, isStoredSafety, nodeSafety, safetySettings, surfaceSafety }
 export type PlannedFigure =
   | { kind: "support"; item: string; caption: string; support: Support }
   | { kind: "load"; item: string; caption: string; load: Load }
-  | { kind: "view"; item: string; caption: string; view: SavedView };
+  | { kind: "view"; item: string; caption: string; view: SavedView; automatic?: true };
 
 const quoted = (name: string) => `"${name}"`;
 
@@ -95,13 +99,40 @@ function viewCaption(view: SavedView, whole: Pick<RunView, "spec" | "result">): 
       ? QUANTITIES[quantity].label
       : componentLabel(quantity, local.components, local.name);
   const of = entry === undefined ? "" : `, ${entry.kind === "loadCase" ? "load case" : "combination"} ${quoted(entry.name)}`;
-  return `${what}${of}, view ${quoted(view.name)}`;
+  // An automatic plot (M25.9) is no view of the author's, so it names none.
+  return view.name === "" ? `${what}${of}` : `${what}${of}, view ${quoted(view.name)}`;
+}
+
+/**
+ * An automatic plot as a view to draw (M25.9, ADR-356): its quantity (or mode) on the exaggerated
+ * deformed shape (a thermal run's is undeformed, as in the viewer), with the min and max markers,
+ * the legend's own bands, every body shown, and no camera of its own: it is framed from the
+ * isometric direction when drawn. Never stored: it has no name and its id is the plot's.
+ */
+export function automaticView(plot: AutomaticPlot): SavedView {
+  return {
+    id: plot.id,
+    name: "",
+    updatedAt: "",
+    settings: {
+      camera: { position: [1, 1, 1], target: [0, 0, 0] },
+      hiddenBodies: [],
+      result: {
+        quantity: plot.quantity,
+        deformation: "auto",
+        extremes: true,
+        cut: null,
+        ...(plot.mode === undefined ? {} : { mode: plot.mode }),
+      },
+    },
+  };
 }
 
 /**
  * The figures a report of the run needs, in the order it prints them: with Loads and supports on,
- * each support then each load of the run's setup; with Result plots on, each view the options
- * pick, in the order picked (a view deleted since is left out).
+ * or the model in brief, each support then each load of the run's setup; with Result plots on,
+ * each view the options pick, in the order picked (a view deleted since is left out), or, where
+ * they pick none, the run's automatic plots (M25.9).
  */
 export function planFigures(
   run: Pick<RunView, "spec" | "result">,
@@ -109,7 +140,7 @@ export function planFigures(
   views: readonly SavedView[],
 ): PlannedFigure[] {
   const planned: PlannedFigure[] = [];
-  if (options.sections.includes("loadsSupports")) {
+  if (printsItemFigures(options.sections)) {
     for (const support of run.spec.supports) {
       planned.push({ kind: "support", item: support.id, caption: itemCaption(support.name, supportKinds[support.type]), support });
     }
@@ -122,6 +153,13 @@ export function planFigures(
     for (const id of options.views) {
       const view = byId.get(id);
       if (view !== undefined) planned.push({ kind: "view", item: id, caption: viewCaption(view, run), view });
+    }
+    // No view picked: the run's main quantities are drawn without one (M25.9, ADR-356).
+    if (options.views.length === 0) {
+      for (const plot of automaticPlots(run)) {
+        const view = automaticView(plot);
+        planned.push({ kind: "view", item: plot.id, caption: viewCaption(view, run), view, automatic: true });
+      }
     }
   }
   return planned;
@@ -197,6 +235,12 @@ export function facingDirection(faces: readonly number[], normals: ReadonlyMap<n
   if (length(across) < 1e-6) across = Math.abs(normal[1]) < 0.9 ? [-normal[2], 0, normal[0]] : [1, 0, 0];
   return plus(scaled(normal, Math.cos(FACING_TILT)), scaled(unit(across), Math.sin(FACING_TILT)));
 }
+
+/** An automatic plot leaves room at the top left for its legend. */
+const AUTOMATIC_MARGIN = 1.3;
+/** How far right of the picture's middle an automatic plot draws the model, of its width: the
+ * legend stands at the left. */
+const AUTOMATIC_ASIDE = 0.12;
 
 /** A support's or load's figure is framed closer than the viewer's start, which leaves room around the model. */
 const ITEM_MARGIN = 0.95;
@@ -443,7 +487,7 @@ export async function captureFigures(args: {
       onProgress?.(position, planned.length);
       const drawn =
         figure.kind === "view"
-          ? await drawView(view, figure.view, { run, units, geometry, results, volume, nodeField })
+          ? await drawView(view, figure.view, { run, units, geometry, results, volume, nodeField }, figure.automatic === true)
           : await drawItem(view, figure, geometry);
       if (typeof drawn === "string") {
         problems.push(`${figure.caption}: ${drawn}`);
@@ -512,6 +556,8 @@ async function drawView(
     volume: () => Loaded<VolumeMesh>;
     nodeField: (name: string, set: number) => Loaded<ResultField>;
   },
+  /** An automatic plot (M25.9): framed from the isometric direction, not from a saved camera. */
+  automatic = false,
 ): Promise<{ legend: LegendContent | null } | string> {
   const { camera, hiddenBodies, result: shows } = saved.settings;
   const model = await data.geometry();
@@ -620,6 +666,7 @@ async function drawView(
     });
   }
   view.setMarkers(markersOf(contour, [], shows.extremes));
-  view.setCamera(camera);
+  if (automatic) view.resetView(ISOMETRIC, AUTOMATIC_MARGIN, AUTOMATIC_ASIDE);
+  else view.setCamera(camera);
   return { legend: legendOf(contour) };
 }

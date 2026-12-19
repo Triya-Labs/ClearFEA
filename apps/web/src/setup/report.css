@@ -1,0 +1,154 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The Report panel's own layout (M25.9, ADR-348 item 2). Its controls, spacing, type sizes and
+   colours are ../ui/ui.css's; here is only where the panel's lists and pictures stand. */
+
+/* Inside the settings pane the card is the pane: no second frame round it. */
+.report-panel.ui-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  height: 100%;
+}
+
+/* A line the panel says about its state, under a group's rows. */
+.report-note,
+.report-made {
+  margin: 0;
+  padding: 0 var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.report-made ul {
+  margin: var(--ui-space-1) 0 0;
+  padding-left: var(--ui-space-5);
+}
+
+.report-made p {
+  margin: 0;
+}
+
+/* The sections in printing order, each with Up and Down. */
+.report-sections {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 0 var(--ui-space-3);
+  list-style: none;
+}
+
+.report-sections li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  min-height: var(--ui-row-height);
+}
+
+.report-sections li .ui-tick {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The saved views picked for the result plots. */
+.report-views {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0 var(--ui-space-3);
+  border: 0;
+}
+
+/* A passage of several lines takes the row's whole width. */
+.report-panel .report-wide {
+  grid-column: 1 / -1;
+  gap: var(--ui-space-2);
+  align-items: flex-start;
+}
+
+/* A revision's row of the table, and a code with its Remove. */
+.report-revision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--ui-space-2) 0 var(--ui-space-3);
+  border: 0;
+  border-top: 1px solid var(--ui-line);
+}
+
+.report-revision > legend {
+  padding: 0 var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.report-revision > .ui-button {
+  align-self: flex-end;
+}
+
+.report-code {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.report-code .ui-row {
+  flex: 1;
+}
+
+/* The user's logo as uploaded, kept small, on white as it prints. */
+.report-logo {
+  display: block;
+  max-width: 120px;
+  max-height: 40px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: var(--ui-radius);
+}
+
+.report-file {
+  cursor: pointer;
+}
+
+/* The stored figures, small. */
+.report-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: var(--ui-space-3);
+  margin: var(--ui-space-2) 0 0;
+  padding: 0 var(--ui-space-3);
+  list-style: none;
+}
+
+.report-figures li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.report-figures img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--ui-radius);
+  background: #fff;
+}
+
+/* The foot holds two buttons, so its note has a line of its own above them. */
+.report-panel .ui-pane-foot {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.report-panel .ui-pane-foot-note {
+  flex: 0 0 100%;
+}
+
+.report-panel .ui-pane-foot-note:empty {
+  display: none;
+}

@@ -1,0 +1,10008 @@
+{
+ "static": {
+  "About this report": [],
+  "Project and revision": [
+   {
+    "caption": "Project and revision",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Report title",
+      "Block under pressure"
+     ],
+     [
+      "Document number",
+      "CF-001"
+     ],
+     [
+      "Revision",
+      "A"
+     ],
+     [
+      "Prepared by",
+      "A. Engineer"
+     ],
+     [
+      "Report date",
+      "2026-10-17"
+     ],
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Analysis type",
+      "Linear static"
+     ]
+    ]
+   }
+  ],
+  "Revisions and sign-off": [
+   {
+    "caption": "Revisions",
+    "columns": [
+     "Revision",
+     "Date",
+     "Description",
+     "Prepared by",
+     "Checked by",
+     "Approved by"
+    ],
+    "rows": [
+     [
+      "A",
+      "2026-12-01",
+      "First issue",
+      "A. Engineer",
+      "B. Checker",
+      "C. Lead"
+     ],
+     [
+      "B",
+      "2026-12-17",
+      "Pressure raised to 10 MPa",
+      "A. Engineer",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Sign-off",
+    "columns": [
+     "Role",
+     "Name",
+     "Signature",
+     "Date"
+    ],
+    "rows": [
+     [
+      "Prepared by",
+      "A. Engineer",
+      "",
+      ""
+     ],
+     [
+      "Checked by",
+      "",
+      "",
+      ""
+     ],
+     [
+      "Approved by",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Scope and objective": [],
+  "Assumptions": [],
+  "Codes and standards referenced": [
+   {
+    "caption": "Codes and standards referenced",
+    "columns": [
+     "Code or standard"
+    ],
+    "rows": [
+     [
+      "ASME BPVC Section VIII Division 2"
+     ],
+     [
+      "EN 13445-3"
+     ]
+    ]
+   }
+  ],
+  "Geometry and units": [
+   {
+    "caption": "Geometry",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Length unit of the file",
+      "mm"
+     ],
+     [
+      "Unit system of this report",
+      "Metric (mm, N, MPa)"
+     ],
+     [
+      "Size along x, y, z",
+      "(40, 20, 10) mm"
+     ],
+     [
+      "Bodies",
+      "1"
+     ],
+     [
+      "Faces",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Bodies",
+    "columns": [
+     "Body",
+     "Tag",
+     "Material",
+     "Faces"
+    ],
+    "rows": [
+     [
+      "Block",
+      "1",
+      "Steel",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Units used in this report and in the solver input",
+    "columns": [
+     "Quantity",
+     "In this report",
+     "In the solver input"
+    ],
+    "rows": [
+     [
+      "Length",
+      "mm",
+      "m"
+     ],
+     [
+      "Force",
+      "N",
+      "N"
+     ],
+     [
+      "Moment",
+      "N·mm",
+      "N·m"
+     ],
+     [
+      "Pressure and stress",
+      "MPa",
+      "Pa"
+     ],
+     [
+      "Density",
+      "kg/m³",
+      "kg/m³"
+     ],
+     [
+      "Acceleration",
+      "m/s²",
+      "m/s²"
+     ],
+     [
+      "Temperature change",
+      "°C",
+      "K"
+     ],
+     [
+      "Thermal expansion coefficient",
+      "1/°C",
+      "1/K"
+     ]
+    ]
+   }
+  ],
+  "Materials": [
+   {
+    "caption": "Material Steel",
+    "columns": [
+     "Property",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Bodies",
+      "Block"
+     ],
+     [
+      "Model",
+      "Linear elastic, isotropic"
+     ],
+     [
+      "Young's modulus",
+      "200000 MPa (entered as 200 GPa)"
+     ],
+     [
+      "Poisson's ratio",
+      "0.3"
+     ],
+     [
+      "Yield strength",
+      "248.2 MPa (entered as 36 ksi)"
+     ],
+     [
+      "Tensile strength",
+      "399.9 MPa (entered as 58 ksi)"
+     ]
+    ]
+   }
+  ],
+  "Mesh statistics": [
+   {
+    "caption": "Mesh",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Global element size",
+      "5 mm"
+     ],
+     [
+      "Element order",
+      "Second order (10-node tetrahedra, C3D10)"
+     ],
+     [
+      "Nodes",
+      "1,234"
+     ],
+     [
+      "Elements",
+      "567"
+     ],
+     [
+      "Smallest element shape (gamma)",
+      "0.31"
+     ],
+     [
+      "Mean element shape (gamma)",
+      "0.82"
+     ],
+     [
+      "Smallest scaled Jacobian",
+      "0.9"
+     ],
+     [
+      "Mesh quality limits",
+      "Not checked: the mesh was made before the quality limits were checked"
+     ]
+    ]
+   },
+   {
+    "caption": "Elements by shape",
+    "columns": [
+     "Shape (gamma)",
+     "Elements"
+    ],
+    "rows": [
+     [
+      "0.0 to 0.1",
+      "0"
+     ],
+     [
+      "0.1 to 0.2",
+      "0"
+     ],
+     [
+      "0.2 to 0.3",
+      "0"
+     ],
+     [
+      "0.3 to 0.4",
+      "2"
+     ],
+     [
+      "0.4 to 0.5",
+      "10"
+     ],
+     [
+      "0.5 to 0.6",
+      "40"
+     ],
+     [
+      "0.6 to 0.7",
+      "100"
+     ],
+     [
+      "0.7 to 0.8",
+      "200"
+     ],
+     [
+      "0.8 to 0.9",
+      "150"
+     ],
+     [
+      "0.9 to 1.0",
+      "65"
+     ]
+    ]
+   }
+  ],
+  "Connections": [],
+  "Loads and supports": [
+   {
+    "caption": "Fixed 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Fixed support"
+     ],
+     [
+      "Faces",
+      "1 face (tag 1) of Block"
+     ]
+    ]
+   },
+   {
+    "caption": "Pressure 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Pressure"
+     ],
+     [
+      "Faces",
+      "1 face (tag 2) of Block"
+     ],
+     [
+      "Pressure",
+      "10 MPa"
+     ]
+    ]
+   }
+  ],
+  "Analysis settings": [
+   {
+    "caption": "Analysis settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Step",
+      "Static (*STATIC, SOLVER=PASTIX)"
+     ],
+     [
+      "Step: increments",
+      "1 increment of 1 over a step time of 1"
+     ],
+     [
+      "Large deflection (NLGEOM)",
+      "Off: small deformation (no NLGEOM on any step)"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Units of the solver input",
+      "SI (m, kg, s, N, Pa)"
+     ]
+    ]
+   },
+   {
+    "caption": "Output requests",
+    "columns": [
+     "Request",
+     "Where",
+     "Variables"
+    ],
+    "rows": [
+     [
+      "*NODE FILE",
+      "",
+      "U"
+     ],
+     [
+      "*EL FILE",
+      "",
+      "S, E, ERR"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1",
+      "S"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=S2, GLOBAL=YES",
+      "U"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=RALL, GLOBAL=YES",
+      "RF"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1, TOTALS=ONLY",
+      "EVOL"
+     ]
+    ]
+   },
+   {
+    "caption": "Keywords of the solver input",
+    "columns": [
+     "Keyword",
+     "Times",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "*HEADING",
+      "1",
+      "1"
+     ],
+     [
+      "*NODE",
+      "1",
+      "14"
+     ],
+     [
+      "*ELEMENT",
+      "6",
+      "8"
+     ],
+     [
+      "*NSET",
+      "3",
+      "3"
+     ],
+     [
+      "*ORIENTATION",
+      "3",
+      "3"
+     ],
+     [
+      "*MATERIAL",
+      "1",
+      "0"
+     ],
+     [
+      "*ELASTIC",
+      "1",
+      "1"
+     ],
+     [
+      "*SOLID SECTION",
+      "1",
+      "0"
+     ],
+     [
+      "*SPRING",
+      "5",
+      "10"
+     ],
+     [
+      "*STEP",
+      "1",
+      "0"
+     ],
+     [
+      "*STATIC",
+      "1",
+      "0"
+     ],
+     [
+      "*BOUNDARY",
+      "1",
+      "1"
+     ],
+     [
+      "*DLOAD",
+      "1",
+      "3"
+     ],
+     [
+      "*NODE FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*NODE PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*END STEP",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  ],
+  "Solver settings and versions": [
+   {
+    "caption": "Solver settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Slot",
+      "solve lane on host-1"
+     ],
+     [
+      "Solve time",
+      "3 s"
+     ]
+    ]
+   },
+   {
+    "caption": "Software versions",
+    "columns": [
+     "Software",
+     "Version"
+    ],
+    "rows": [
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Run warnings": [],
+  "Reaction and balance check": [
+   {
+    "caption": "Reaction of each support; moments about the centroid of its faces",
+    "columns": [
+     "Support",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Fixed 1",
+      "-2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Total of each load as applied; moments about the origin",
+    "columns": [
+     "Load",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Pressure 1",
+      "2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Applied loads against reactions",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Applied force",
+      "(2000, 0, 0) N"
+     ],
+     [
+      "Reaction force",
+      "(-2000, 0, 0) N"
+     ],
+     [
+      "Applied moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Reaction moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Force out of balance, over the loads' size",
+      "0.00012 %"
+     ],
+     [
+      "Moment out of balance, over its scale",
+      "0.00003 %"
+     ]
+    ]
+   }
+  ],
+  "Minimum and maximum tables": [
+   {
+    "caption": "Smallest and largest values at the nodes",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Displacement magnitude",
+      "",
+      "",
+      "0.0015 mm",
+      "node 10 at (40, 0, 0) mm"
+     ],
+     [
+      "Von Mises stress",
+      "2 MPa",
+      "node 2 at (0, 0, 0) mm",
+      "12 MPa",
+      "node 3 at (0, 20, 0) mm"
+     ],
+     [
+      "Safety factor against yield",
+      "20.69",
+      "node 3 at (0, 20, 0) mm",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Result plots": [],
+  "Conclusion": [],
+  "Appendix": [
+   {
+    "caption": "Solver input keywords in order",
+    "columns": [
+     "Line",
+     "Keyword line",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "4",
+      "*HEADING",
+      "1"
+     ],
+     [
+      "7",
+      "*NODE, NSET=NALL",
+      "14"
+     ],
+     [
+      "23",
+      "*ELEMENT, TYPE=C3D10, ELSET=B1",
+      "2"
+     ],
+     [
+      "27",
+      "*NSET, NSET=S1",
+      "1"
+     ],
+     [
+      "30",
+      "*NSET, NSET=S2",
+      "1"
+     ],
+     [
+      "32",
+      "*NSET, NSET=RALL",
+      "1"
+     ],
+     [
+      "37",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K1",
+      "1"
+     ],
+     [
+      "39",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K2",
+      "2"
+     ],
+     [
+      "42",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K3",
+      "1"
+     ],
+     [
+      "44",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K4",
+      "1"
+     ],
+     [
+      "46",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K5",
+      "1"
+     ],
+     [
+      "48",
+      "*ORIENTATION, NAME=O1, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "50",
+      "*ORIENTATION, NAME=O2, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "52",
+      "*ORIENTATION, NAME=O3, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "55",
+      "*MATERIAL, NAME=M1",
+      "0"
+     ],
+     [
+      "56",
+      "*ELASTIC",
+      "1"
+     ],
+     [
+      "58",
+      "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+      "0"
+     ],
+     [
+      "59",
+      "*SPRING, ELSET=K1",
+      "2"
+     ],
+     [
+      "62",
+      "*SPRING, ELSET=K2",
+      "2"
+     ],
+     [
+      "65",
+      "*SPRING, ELSET=K3, ORIENTATION=O1",
+      "2"
+     ],
+     [
+      "68",
+      "*SPRING, ELSET=K4, ORIENTATION=O2",
+      "2"
+     ],
+     [
+      "71",
+      "*SPRING, ELSET=K5, ORIENTATION=O3",
+      "2"
+     ],
+     [
+      "75",
+      "*STEP",
+      "0"
+     ],
+     [
+      "76",
+      "*STATIC, SOLVER=PASTIX",
+      "0"
+     ],
+     [
+      "77",
+      "*BOUNDARY",
+      "1"
+     ],
+     [
+      "79",
+      "*DLOAD",
+      "3"
+     ],
+     [
+      "83",
+      "*NODE FILE",
+      "1"
+     ],
+     [
+      "85",
+      "*EL FILE",
+      "1"
+     ],
+     [
+      "87",
+      "*EL PRINT, ELSET=B1",
+      "1"
+     ],
+     [
+      "89",
+      "*NODE PRINT, NSET=S2, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "91",
+      "*NODE PRINT, NSET=RALL, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "93",
+      "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+      "1"
+     ],
+     [
+      "95",
+      "*END STEP",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Run files and their SHA-256",
+    "columns": [
+     "File",
+     "Size",
+     "SHA-256"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "2,525 bytes",
+      "790ad2ec596154736f98e1b650b99c7789cf9fa10765f87b9c32cacfd5ad1e2c"
+     ],
+     [
+      "mesh.bin",
+      "9 bytes",
+      "5da6d82affe5cf6a5280abb319fef2dfbbe77ea222d7ea4b68ba3b877d51d334"
+     ],
+     [
+      "results.dat",
+      "15 bytes",
+      "65e6b12b4e7b4a1e42f9a07990392106e3d8826acd01ab99edcb85352d7dc1aa"
+     ],
+     [
+      "results.frd",
+      "7 bytes",
+      "9e83105298735afe856cb4b176f390fe6f28e26fcafc2a5ad533b82b3de6a340"
+     ],
+     [
+      "solver.log",
+      "9 bytes",
+      "f8bb2755c8d8df3a60795a0b66cbd2797d24b7d7f069ebaaf8f15d6a05e0b46e"
+     ]
+    ]
+   },
+   {
+    "caption": "What each file is",
+    "columns": [
+     "File",
+     "What it holds"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "Solver input, as ClearFEA's deck generator wrote it"
+     ],
+     [
+      "mesh.bin",
+      "The run's volume mesh (ClearFEA's mesh file)"
+     ],
+     [
+      "results.dat",
+      "CalculiX's printed output (reaction and heat totals, frequencies)"
+     ],
+     [
+      "results.frd",
+      "CalculiX's result file (fields at every node)"
+     ],
+     [
+      "solver.log",
+      "CalculiX's log of the solve"
+     ]
+    ]
+   },
+   {
+    "caption": "Run manifest",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Mesh",
+      "mesh-1"
+     ],
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Geometry file's SHA-256",
+      "(not recorded)"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Software and verification": []
+ },
+ "bonded": {
+  "About this report": [],
+  "Project and revision": [
+   {
+    "caption": "Project and revision",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Report title",
+      "Block under pressure"
+     ],
+     [
+      "Document number",
+      "CF-001"
+     ],
+     [
+      "Revision",
+      "A"
+     ],
+     [
+      "Prepared by",
+      "A. Engineer"
+     ],
+     [
+      "Report date",
+      "2026-10-17"
+     ],
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Analysis type",
+      "Linear static"
+     ]
+    ]
+   }
+  ],
+  "Revisions and sign-off": [
+   {
+    "caption": "Revisions",
+    "columns": [
+     "Revision",
+     "Date",
+     "Description",
+     "Prepared by",
+     "Checked by",
+     "Approved by"
+    ],
+    "rows": [
+     [
+      "A",
+      "2026-12-01",
+      "First issue",
+      "A. Engineer",
+      "B. Checker",
+      "C. Lead"
+     ],
+     [
+      "B",
+      "2026-12-17",
+      "Pressure raised to 10 MPa",
+      "A. Engineer",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Sign-off",
+    "columns": [
+     "Role",
+     "Name",
+     "Signature",
+     "Date"
+    ],
+    "rows": [
+     [
+      "Prepared by",
+      "A. Engineer",
+      "",
+      ""
+     ],
+     [
+      "Checked by",
+      "",
+      "",
+      ""
+     ],
+     [
+      "Approved by",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Scope and objective": [],
+  "Assumptions": [],
+  "Codes and standards referenced": [
+   {
+    "caption": "Codes and standards referenced",
+    "columns": [
+     "Code or standard"
+    ],
+    "rows": [
+     [
+      "ASME BPVC Section VIII Division 2"
+     ],
+     [
+      "EN 13445-3"
+     ]
+    ]
+   }
+  ],
+  "Geometry and units": [
+   {
+    "caption": "Geometry",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Length unit of the file",
+      "mm"
+     ],
+     [
+      "Unit system of this report",
+      "Metric (mm, N, MPa)"
+     ],
+     [
+      "Size along x, y, z",
+      "(40, 20, 10) mm"
+     ],
+     [
+      "Bodies",
+      "1"
+     ],
+     [
+      "Faces",
+      "6"
+     ],
+     [
+      "Bonded face pairs",
+      "1"
+     ]
+    ]
+   },
+   {
+    "caption": "Bodies",
+    "columns": [
+     "Body",
+     "Tag",
+     "Material",
+     "Faces"
+    ],
+    "rows": [
+     [
+      "Block",
+      "1",
+      "Steel",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Units used in this report and in the solver input",
+    "columns": [
+     "Quantity",
+     "In this report",
+     "In the solver input"
+    ],
+    "rows": [
+     [
+      "Length",
+      "mm",
+      "m"
+     ],
+     [
+      "Force",
+      "N",
+      "N"
+     ],
+     [
+      "Moment",
+      "N·mm",
+      "N·m"
+     ],
+     [
+      "Pressure and stress",
+      "MPa",
+      "Pa"
+     ],
+     [
+      "Density",
+      "kg/m³",
+      "kg/m³"
+     ],
+     [
+      "Acceleration",
+      "m/s²",
+      "m/s²"
+     ],
+     [
+      "Temperature change",
+      "°C",
+      "K"
+     ],
+     [
+      "Thermal expansion coefficient",
+      "1/°C",
+      "1/K"
+     ]
+    ]
+   }
+  ],
+  "Materials": [
+   {
+    "caption": "Material Steel",
+    "columns": [
+     "Property",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Bodies",
+      "Block, Body 2"
+     ],
+     [
+      "Model",
+      "Linear elastic, isotropic"
+     ],
+     [
+      "Young's modulus",
+      "200000 MPa (entered as 200 GPa)"
+     ],
+     [
+      "Poisson's ratio",
+      "0.3"
+     ],
+     [
+      "Yield strength",
+      "248.2 MPa (entered as 36 ksi)"
+     ],
+     [
+      "Tensile strength",
+      "399.9 MPa (entered as 58 ksi)"
+     ]
+    ]
+   }
+  ],
+  "Mesh statistics": [
+   {
+    "caption": "Mesh",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Global element size",
+      "5 mm"
+     ],
+     [
+      "Element order",
+      "Second order (10-node tetrahedra, C3D10)"
+     ],
+     [
+      "Nodes",
+      "1,234"
+     ],
+     [
+      "Elements",
+      "567"
+     ],
+     [
+      "Smallest element shape (gamma)",
+      "0.31"
+     ],
+     [
+      "Mean element shape (gamma)",
+      "0.82"
+     ],
+     [
+      "Smallest scaled Jacobian",
+      "0.9"
+     ],
+     [
+      "Mesh quality limits",
+      "Not checked: the mesh was made before the quality limits were checked"
+     ]
+    ]
+   },
+   {
+    "caption": "Elements by shape",
+    "columns": [
+     "Shape (gamma)",
+     "Elements"
+    ],
+    "rows": [
+     [
+      "0.0 to 0.1",
+      "0"
+     ],
+     [
+      "0.1 to 0.2",
+      "0"
+     ],
+     [
+      "0.2 to 0.3",
+      "0"
+     ],
+     [
+      "0.3 to 0.4",
+      "2"
+     ],
+     [
+      "0.4 to 0.5",
+      "10"
+     ],
+     [
+      "0.5 to 0.6",
+      "40"
+     ],
+     [
+      "0.6 to 0.7",
+      "100"
+     ],
+     [
+      "0.7 to 0.8",
+      "200"
+     ],
+     [
+      "0.8 to 0.9",
+      "150"
+     ],
+     [
+      "0.9 to 1.0",
+      "65"
+     ]
+    ]
+   }
+  ],
+  "Connections": [
+   {
+    "caption": "Bonded face pairs",
+    "columns": [
+     "Faces",
+     "Bodies",
+     "Face that follows",
+     "Area",
+     "Gap",
+     "Nodes tied",
+     "Not tied"
+    ],
+    "rows": [
+     [
+      "2 and 5",
+      "Block and Block",
+      "5",
+      "(not entered)",
+      "(not entered)",
+      "36 of 40",
+      "4"
+     ]
+    ]
+   }
+  ],
+  "Loads and supports": [
+   {
+    "caption": "Fixed 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Fixed support"
+     ],
+     [
+      "Faces",
+      "1 face (tag 1) of Block"
+     ]
+    ]
+   },
+   {
+    "caption": "Pressure 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Pressure"
+     ],
+     [
+      "Faces",
+      "1 face (tag 2) of Block"
+     ],
+     [
+      "Pressure",
+      "10 MPa"
+     ]
+    ]
+   }
+  ],
+  "Analysis settings": [
+   {
+    "caption": "Analysis settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Step",
+      "Static (*STATIC, SOLVER=PASTIX)"
+     ],
+     [
+      "Step: increments",
+      "1 increment of 1 over a step time of 1"
+     ],
+     [
+      "Large deflection (NLGEOM)",
+      "Off: small deformation (no NLGEOM on any step)"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Units of the solver input",
+      "SI (m, kg, s, N, Pa)"
+     ]
+    ]
+   },
+   {
+    "caption": "Output requests",
+    "columns": [
+     "Request",
+     "Where",
+     "Variables"
+    ],
+    "rows": [
+     [
+      "*NODE FILE",
+      "",
+      "U"
+     ],
+     [
+      "*EL FILE",
+      "",
+      "S, E, ERR"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1",
+      "S"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=S2, GLOBAL=YES",
+      "U"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=RALL, GLOBAL=YES",
+      "RF"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1, TOTALS=ONLY",
+      "EVOL"
+     ]
+    ]
+   },
+   {
+    "caption": "Keywords of the solver input",
+    "columns": [
+     "Keyword",
+     "Times",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "*HEADING",
+      "1",
+      "1"
+     ],
+     [
+      "*NODE",
+      "1",
+      "14"
+     ],
+     [
+      "*ELEMENT",
+      "6",
+      "8"
+     ],
+     [
+      "*NSET",
+      "3",
+      "3"
+     ],
+     [
+      "*ORIENTATION",
+      "3",
+      "3"
+     ],
+     [
+      "*MATERIAL",
+      "1",
+      "0"
+     ],
+     [
+      "*ELASTIC",
+      "1",
+      "1"
+     ],
+     [
+      "*SOLID SECTION",
+      "1",
+      "0"
+     ],
+     [
+      "*SPRING",
+      "5",
+      "10"
+     ],
+     [
+      "*STEP",
+      "1",
+      "0"
+     ],
+     [
+      "*STATIC",
+      "1",
+      "0"
+     ],
+     [
+      "*BOUNDARY",
+      "1",
+      "1"
+     ],
+     [
+      "*DLOAD",
+      "1",
+      "3"
+     ],
+     [
+      "*NODE FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*NODE PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*END STEP",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  ],
+  "Solver settings and versions": [
+   {
+    "caption": "Solver settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Slot",
+      "solve lane on host-1"
+     ],
+     [
+      "Solve time",
+      "3 s"
+     ]
+    ]
+   },
+   {
+    "caption": "Software versions",
+    "columns": [
+     "Software",
+     "Version"
+    ],
+    "rows": [
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Run warnings": [],
+  "Reaction and balance check": [
+   {
+    "caption": "Reaction of each support; moments about the centroid of its faces",
+    "columns": [
+     "Support",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Fixed 1",
+      "-2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Total of each load as applied; moments about the origin",
+    "columns": [
+     "Load",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Pressure 1",
+      "2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Applied loads against reactions",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Applied force",
+      "(2000, 0, 0) N"
+     ],
+     [
+      "Reaction force",
+      "(-2000, 0, 0) N"
+     ],
+     [
+      "Applied moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Reaction moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Force out of balance, over the loads' size",
+      "0.00012 %"
+     ],
+     [
+      "Moment out of balance, over its scale",
+      "0.00003 %"
+     ]
+    ]
+   }
+  ],
+  "Minimum and maximum tables": [
+   {
+    "caption": "Smallest and largest values at the nodes",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Displacement magnitude",
+      "",
+      "",
+      "0.0015 mm",
+      "node 10 at (40, 0, 0) mm"
+     ],
+     [
+      "Von Mises stress",
+      "2 MPa",
+      "node 2 at (0, 0, 0) mm",
+      "12 MPa",
+      "node 3 at (0, 20, 0) mm"
+     ],
+     [
+      "Safety factor against yield",
+      "20.69",
+      "node 3 at (0, 20, 0) mm",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Result plots": [],
+  "Conclusion": [],
+  "Appendix": [
+   {
+    "caption": "Solver input keywords in order",
+    "columns": [
+     "Line",
+     "Keyword line",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "4",
+      "*HEADING",
+      "1"
+     ],
+     [
+      "7",
+      "*NODE, NSET=NALL",
+      "14"
+     ],
+     [
+      "23",
+      "*ELEMENT, TYPE=C3D10, ELSET=B1",
+      "2"
+     ],
+     [
+      "27",
+      "*NSET, NSET=S1",
+      "1"
+     ],
+     [
+      "30",
+      "*NSET, NSET=S2",
+      "1"
+     ],
+     [
+      "32",
+      "*NSET, NSET=RALL",
+      "1"
+     ],
+     [
+      "37",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K1",
+      "1"
+     ],
+     [
+      "39",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K2",
+      "2"
+     ],
+     [
+      "42",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K3",
+      "1"
+     ],
+     [
+      "44",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K4",
+      "1"
+     ],
+     [
+      "46",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K5",
+      "1"
+     ],
+     [
+      "48",
+      "*ORIENTATION, NAME=O1, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "50",
+      "*ORIENTATION, NAME=O2, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "52",
+      "*ORIENTATION, NAME=O3, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "55",
+      "*MATERIAL, NAME=M1",
+      "0"
+     ],
+     [
+      "56",
+      "*ELASTIC",
+      "1"
+     ],
+     [
+      "58",
+      "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+      "0"
+     ],
+     [
+      "59",
+      "*SPRING, ELSET=K1",
+      "2"
+     ],
+     [
+      "62",
+      "*SPRING, ELSET=K2",
+      "2"
+     ],
+     [
+      "65",
+      "*SPRING, ELSET=K3, ORIENTATION=O1",
+      "2"
+     ],
+     [
+      "68",
+      "*SPRING, ELSET=K4, ORIENTATION=O2",
+      "2"
+     ],
+     [
+      "71",
+      "*SPRING, ELSET=K5, ORIENTATION=O3",
+      "2"
+     ],
+     [
+      "75",
+      "*STEP",
+      "0"
+     ],
+     [
+      "76",
+      "*STATIC, SOLVER=PASTIX",
+      "0"
+     ],
+     [
+      "77",
+      "*BOUNDARY",
+      "1"
+     ],
+     [
+      "79",
+      "*DLOAD",
+      "3"
+     ],
+     [
+      "83",
+      "*NODE FILE",
+      "1"
+     ],
+     [
+      "85",
+      "*EL FILE",
+      "1"
+     ],
+     [
+      "87",
+      "*EL PRINT, ELSET=B1",
+      "1"
+     ],
+     [
+      "89",
+      "*NODE PRINT, NSET=S2, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "91",
+      "*NODE PRINT, NSET=RALL, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "93",
+      "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+      "1"
+     ],
+     [
+      "95",
+      "*END STEP",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Run files and their SHA-256",
+    "columns": [
+     "File",
+     "Size",
+     "SHA-256"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "2,525 bytes",
+      "790ad2ec596154736f98e1b650b99c7789cf9fa10765f87b9c32cacfd5ad1e2c"
+     ],
+     [
+      "mesh.bin",
+      "9 bytes",
+      "5da6d82affe5cf6a5280abb319fef2dfbbe77ea222d7ea4b68ba3b877d51d334"
+     ],
+     [
+      "results.dat",
+      "15 bytes",
+      "65e6b12b4e7b4a1e42f9a07990392106e3d8826acd01ab99edcb85352d7dc1aa"
+     ],
+     [
+      "results.frd",
+      "7 bytes",
+      "9e83105298735afe856cb4b176f390fe6f28e26fcafc2a5ad533b82b3de6a340"
+     ],
+     [
+      "solver.log",
+      "9 bytes",
+      "f8bb2755c8d8df3a60795a0b66cbd2797d24b7d7f069ebaaf8f15d6a05e0b46e"
+     ]
+    ]
+   },
+   {
+    "caption": "What each file is",
+    "columns": [
+     "File",
+     "What it holds"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "Solver input, as ClearFEA's deck generator wrote it"
+     ],
+     [
+      "mesh.bin",
+      "The run's volume mesh (ClearFEA's mesh file)"
+     ],
+     [
+      "results.dat",
+      "CalculiX's printed output (reaction and heat totals, frequencies)"
+     ],
+     [
+      "results.frd",
+      "CalculiX's result file (fields at every node)"
+     ],
+     [
+      "solver.log",
+      "CalculiX's log of the solve"
+     ]
+    ]
+   },
+   {
+    "caption": "Run manifest",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Mesh",
+      "mesh-1"
+     ],
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Geometry file's SHA-256",
+      "(not recorded)"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Software and verification": []
+ },
+ "thermal": {
+  "About this report": [],
+  "Project and revision": [
+   {
+    "caption": "Project and revision",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Report title",
+      "Block under pressure"
+     ],
+     [
+      "Document number",
+      "CF-001"
+     ],
+     [
+      "Revision",
+      "A"
+     ],
+     [
+      "Prepared by",
+      "A. Engineer"
+     ],
+     [
+      "Report date",
+      "2026-10-17"
+     ],
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Analysis type",
+      "Steady-state thermal"
+     ]
+    ]
+   }
+  ],
+  "Revisions and sign-off": [
+   {
+    "caption": "Revisions",
+    "columns": [
+     "Revision",
+     "Date",
+     "Description",
+     "Prepared by",
+     "Checked by",
+     "Approved by"
+    ],
+    "rows": [
+     [
+      "A",
+      "2026-12-01",
+      "First issue",
+      "A. Engineer",
+      "B. Checker",
+      "C. Lead"
+     ],
+     [
+      "B",
+      "2026-12-17",
+      "Pressure raised to 10 MPa",
+      "A. Engineer",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Sign-off",
+    "columns": [
+     "Role",
+     "Name",
+     "Signature",
+     "Date"
+    ],
+    "rows": [
+     [
+      "Prepared by",
+      "A. Engineer",
+      "",
+      ""
+     ],
+     [
+      "Checked by",
+      "",
+      "",
+      ""
+     ],
+     [
+      "Approved by",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Scope and objective": [],
+  "Assumptions": [],
+  "Codes and standards referenced": [
+   {
+    "caption": "Codes and standards referenced",
+    "columns": [
+     "Code or standard"
+    ],
+    "rows": [
+     [
+      "ASME BPVC Section VIII Division 2"
+     ],
+     [
+      "EN 13445-3"
+     ]
+    ]
+   }
+  ],
+  "Geometry and units": [
+   {
+    "caption": "Geometry",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Length unit of the file",
+      "mm"
+     ],
+     [
+      "Unit system of this report",
+      "Metric (mm, N, MPa)"
+     ],
+     [
+      "Size along x, y, z",
+      "(40, 20, 10) mm"
+     ],
+     [
+      "Bodies",
+      "1"
+     ],
+     [
+      "Faces",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Bodies",
+    "columns": [
+     "Body",
+     "Tag",
+     "Material",
+     "Faces"
+    ],
+    "rows": [
+     [
+      "Block",
+      "1",
+      "Steel",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Units used in this report and in the solver input",
+    "columns": [
+     "Quantity",
+     "In this report",
+     "In the solver input"
+    ],
+    "rows": [
+     [
+      "Length",
+      "mm",
+      "m"
+     ],
+     [
+      "Temperature",
+      "°C",
+      "K"
+     ],
+     [
+      "Thermal conductivity",
+      "W/(m·°C)",
+      "W/(m·K)"
+     ],
+     [
+      "Heat flux",
+      "W/m²",
+      "W/m²"
+     ],
+     [
+      "Film coefficient",
+      "W/(m²·°C)",
+      "W/(m²·K)"
+     ],
+     [
+      "Heat generation",
+      "W/m³",
+      "W/m³"
+     ],
+     [
+      "Heat flow",
+      "W",
+      "W"
+     ]
+    ]
+   }
+  ],
+  "Materials": [
+   {
+    "caption": "Material Steel",
+    "columns": [
+     "Property",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Bodies",
+      "Block"
+     ],
+     [
+      "Model",
+      "Linear elastic, isotropic"
+     ],
+     [
+      "Young's modulus",
+      "200000 MPa (entered as 200 GPa)"
+     ],
+     [
+      "Poisson's ratio",
+      "0.3"
+     ],
+     [
+      "Yield strength",
+      "248.2 MPa (entered as 36 ksi)"
+     ],
+     [
+      "Tensile strength",
+      "399.9 MPa (entered as 58 ksi)"
+     ]
+    ]
+   }
+  ],
+  "Mesh statistics": [
+   {
+    "caption": "Mesh",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Global element size",
+      "5 mm"
+     ],
+     [
+      "Element order",
+      "Second order (10-node tetrahedra, C3D10)"
+     ],
+     [
+      "Nodes",
+      "1,234"
+     ],
+     [
+      "Elements",
+      "567"
+     ],
+     [
+      "Smallest element shape (gamma)",
+      "0.31"
+     ],
+     [
+      "Mean element shape (gamma)",
+      "0.82"
+     ],
+     [
+      "Smallest scaled Jacobian",
+      "0.9"
+     ],
+     [
+      "Mesh quality limits",
+      "Not checked: the mesh was made before the quality limits were checked"
+     ]
+    ]
+   },
+   {
+    "caption": "Elements by shape",
+    "columns": [
+     "Shape (gamma)",
+     "Elements"
+    ],
+    "rows": [
+     [
+      "0.0 to 0.1",
+      "0"
+     ],
+     [
+      "0.1 to 0.2",
+      "0"
+     ],
+     [
+      "0.2 to 0.3",
+      "0"
+     ],
+     [
+      "0.3 to 0.4",
+      "2"
+     ],
+     [
+      "0.4 to 0.5",
+      "10"
+     ],
+     [
+      "0.5 to 0.6",
+      "40"
+     ],
+     [
+      "0.6 to 0.7",
+      "100"
+     ],
+     [
+      "0.7 to 0.8",
+      "200"
+     ],
+     [
+      "0.8 to 0.9",
+      "150"
+     ],
+     [
+      "0.9 to 1.0",
+      "65"
+     ]
+    ]
+   }
+  ],
+  "Connections": [],
+  "Loads and supports": [
+   {
+    "caption": "Hot face",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Fixed temperature"
+     ],
+     [
+      "Faces",
+      "1 face (tag 1) of Block"
+     ],
+     [
+      "Temperature",
+      "100 °C"
+     ]
+    ]
+   },
+   {
+    "caption": "Air",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Convection"
+     ],
+     [
+      "Faces",
+      "1 face (tag 2) of Block"
+     ],
+     [
+      "Film coefficient",
+      "10 W/(m²·°C) (entered as 10 W/(m²·K))"
+     ],
+     [
+      "Ambient temperature",
+      "20 °C"
+     ]
+    ]
+   }
+  ],
+  "Analysis settings": [
+   {
+    "caption": "Analysis settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Steady-state thermal"
+     ],
+     [
+      "Step",
+      "Static (*STATIC, SOLVER=PASTIX)"
+     ],
+     [
+      "Step: increments",
+      "1 increment of 1 over a step time of 1"
+     ],
+     [
+      "Large deflection (NLGEOM)",
+      "Off: small deformation (no NLGEOM on any step)"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Units of the solver input",
+      "SI (m, kg, s, N, Pa)"
+     ]
+    ]
+   },
+   {
+    "caption": "Output requests",
+    "columns": [
+     "Request",
+     "Where",
+     "Variables"
+    ],
+    "rows": [
+     [
+      "*NODE FILE",
+      "",
+      "U"
+     ],
+     [
+      "*EL FILE",
+      "",
+      "S, E, ERR"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1",
+      "S"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=S2, GLOBAL=YES",
+      "U"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=RALL, GLOBAL=YES",
+      "RF"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1, TOTALS=ONLY",
+      "EVOL"
+     ]
+    ]
+   },
+   {
+    "caption": "Keywords of the solver input",
+    "columns": [
+     "Keyword",
+     "Times",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "*HEADING",
+      "1",
+      "1"
+     ],
+     [
+      "*NODE",
+      "1",
+      "14"
+     ],
+     [
+      "*ELEMENT",
+      "6",
+      "8"
+     ],
+     [
+      "*NSET",
+      "3",
+      "3"
+     ],
+     [
+      "*ORIENTATION",
+      "3",
+      "3"
+     ],
+     [
+      "*MATERIAL",
+      "1",
+      "0"
+     ],
+     [
+      "*ELASTIC",
+      "1",
+      "1"
+     ],
+     [
+      "*SOLID SECTION",
+      "1",
+      "0"
+     ],
+     [
+      "*SPRING",
+      "5",
+      "10"
+     ],
+     [
+      "*STEP",
+      "1",
+      "0"
+     ],
+     [
+      "*STATIC",
+      "1",
+      "0"
+     ],
+     [
+      "*BOUNDARY",
+      "1",
+      "1"
+     ],
+     [
+      "*DLOAD",
+      "1",
+      "3"
+     ],
+     [
+      "*NODE FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*NODE PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*END STEP",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  ],
+  "Solver settings and versions": [
+   {
+    "caption": "Solver settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Steady-state thermal"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Slot",
+      "solve lane on host-1"
+     ],
+     [
+      "Solve time",
+      "3 s"
+     ]
+    ]
+   },
+   {
+    "caption": "Software versions",
+    "columns": [
+     "Software",
+     "Version"
+    ],
+    "rows": [
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Run warnings": [],
+  "Heat balance check": [
+   {
+    "caption": "Heat flow of each thermal load into the bodies (negative out)",
+    "columns": [
+     "Load",
+     "Heat flow (W)"
+    ],
+    "rows": [
+     [
+      "Hot face",
+      "5"
+     ],
+     [
+      "Air",
+      "-5"
+     ]
+    ]
+   },
+   {
+    "caption": "Heat balance",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Heat in",
+      "5 W"
+     ],
+     [
+      "Heat out",
+      "5 W"
+     ],
+     [
+      "Difference over the loads' heat",
+      "0 %"
+     ]
+    ]
+   }
+  ],
+  "Minimum and maximum tables": [
+   {
+    "caption": "Smallest and largest values at the nodes",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Temperature",
+      "26.85 °C",
+      "node 1 at (0, 0, 0) mm",
+      "100 °C",
+      "node 2 at (0, 0, 0) mm"
+     ]
+    ]
+   }
+  ],
+  "Result plots": [],
+  "Conclusion": [],
+  "Appendix": [
+   {
+    "caption": "Solver input keywords in order",
+    "columns": [
+     "Line",
+     "Keyword line",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "4",
+      "*HEADING",
+      "1"
+     ],
+     [
+      "7",
+      "*NODE, NSET=NALL",
+      "14"
+     ],
+     [
+      "23",
+      "*ELEMENT, TYPE=C3D10, ELSET=B1",
+      "2"
+     ],
+     [
+      "27",
+      "*NSET, NSET=S1",
+      "1"
+     ],
+     [
+      "30",
+      "*NSET, NSET=S2",
+      "1"
+     ],
+     [
+      "32",
+      "*NSET, NSET=RALL",
+      "1"
+     ],
+     [
+      "37",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K1",
+      "1"
+     ],
+     [
+      "39",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K2",
+      "2"
+     ],
+     [
+      "42",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K3",
+      "1"
+     ],
+     [
+      "44",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K4",
+      "1"
+     ],
+     [
+      "46",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K5",
+      "1"
+     ],
+     [
+      "48",
+      "*ORIENTATION, NAME=O1, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "50",
+      "*ORIENTATION, NAME=O2, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "52",
+      "*ORIENTATION, NAME=O3, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "55",
+      "*MATERIAL, NAME=M1",
+      "0"
+     ],
+     [
+      "56",
+      "*ELASTIC",
+      "1"
+     ],
+     [
+      "58",
+      "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+      "0"
+     ],
+     [
+      "59",
+      "*SPRING, ELSET=K1",
+      "2"
+     ],
+     [
+      "62",
+      "*SPRING, ELSET=K2",
+      "2"
+     ],
+     [
+      "65",
+      "*SPRING, ELSET=K3, ORIENTATION=O1",
+      "2"
+     ],
+     [
+      "68",
+      "*SPRING, ELSET=K4, ORIENTATION=O2",
+      "2"
+     ],
+     [
+      "71",
+      "*SPRING, ELSET=K5, ORIENTATION=O3",
+      "2"
+     ],
+     [
+      "75",
+      "*STEP",
+      "0"
+     ],
+     [
+      "76",
+      "*STATIC, SOLVER=PASTIX",
+      "0"
+     ],
+     [
+      "77",
+      "*BOUNDARY",
+      "1"
+     ],
+     [
+      "79",
+      "*DLOAD",
+      "3"
+     ],
+     [
+      "83",
+      "*NODE FILE",
+      "1"
+     ],
+     [
+      "85",
+      "*EL FILE",
+      "1"
+     ],
+     [
+      "87",
+      "*EL PRINT, ELSET=B1",
+      "1"
+     ],
+     [
+      "89",
+      "*NODE PRINT, NSET=S2, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "91",
+      "*NODE PRINT, NSET=RALL, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "93",
+      "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+      "1"
+     ],
+     [
+      "95",
+      "*END STEP",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Run files and their SHA-256",
+    "columns": [
+     "File",
+     "Size",
+     "SHA-256"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "2,525 bytes",
+      "790ad2ec596154736f98e1b650b99c7789cf9fa10765f87b9c32cacfd5ad1e2c"
+     ],
+     [
+      "mesh.bin",
+      "9 bytes",
+      "5da6d82affe5cf6a5280abb319fef2dfbbe77ea222d7ea4b68ba3b877d51d334"
+     ],
+     [
+      "results.dat",
+      "15 bytes",
+      "65e6b12b4e7b4a1e42f9a07990392106e3d8826acd01ab99edcb85352d7dc1aa"
+     ],
+     [
+      "results.frd",
+      "7 bytes",
+      "9e83105298735afe856cb4b176f390fe6f28e26fcafc2a5ad533b82b3de6a340"
+     ],
+     [
+      "solver.log",
+      "9 bytes",
+      "f8bb2755c8d8df3a60795a0b66cbd2797d24b7d7f069ebaaf8f15d6a05e0b46e"
+     ]
+    ]
+   },
+   {
+    "caption": "What each file is",
+    "columns": [
+     "File",
+     "What it holds"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "Solver input, as ClearFEA's deck generator wrote it"
+     ],
+     [
+      "mesh.bin",
+      "The run's volume mesh (ClearFEA's mesh file)"
+     ],
+     [
+      "results.dat",
+      "CalculiX's printed output (reaction and heat totals, frequencies)"
+     ],
+     [
+      "results.frd",
+      "CalculiX's result file (fields at every node)"
+     ],
+     [
+      "solver.log",
+      "CalculiX's log of the solve"
+     ]
+    ]
+   },
+   {
+    "caption": "Run manifest",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Mesh",
+      "mesh-1"
+     ],
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Geometry file's SHA-256",
+      "(not recorded)"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Software and verification": []
+ },
+ "modal": {
+  "About this report": [],
+  "Project and revision": [
+   {
+    "caption": "Project and revision",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Report title",
+      "Block under pressure"
+     ],
+     [
+      "Document number",
+      "CF-001"
+     ],
+     [
+      "Revision",
+      "A"
+     ],
+     [
+      "Prepared by",
+      "A. Engineer"
+     ],
+     [
+      "Report date",
+      "2026-10-17"
+     ],
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Analysis type",
+      "Modal"
+     ]
+    ]
+   }
+  ],
+  "Revisions and sign-off": [
+   {
+    "caption": "Revisions",
+    "columns": [
+     "Revision",
+     "Date",
+     "Description",
+     "Prepared by",
+     "Checked by",
+     "Approved by"
+    ],
+    "rows": [
+     [
+      "A",
+      "2026-12-01",
+      "First issue",
+      "A. Engineer",
+      "B. Checker",
+      "C. Lead"
+     ],
+     [
+      "B",
+      "2026-12-17",
+      "Pressure raised to 10 MPa",
+      "A. Engineer",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Sign-off",
+    "columns": [
+     "Role",
+     "Name",
+     "Signature",
+     "Date"
+    ],
+    "rows": [
+     [
+      "Prepared by",
+      "A. Engineer",
+      "",
+      ""
+     ],
+     [
+      "Checked by",
+      "",
+      "",
+      ""
+     ],
+     [
+      "Approved by",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Scope and objective": [],
+  "Assumptions": [],
+  "Codes and standards referenced": [
+   {
+    "caption": "Codes and standards referenced",
+    "columns": [
+     "Code or standard"
+    ],
+    "rows": [
+     [
+      "ASME BPVC Section VIII Division 2"
+     ],
+     [
+      "EN 13445-3"
+     ]
+    ]
+   }
+  ],
+  "Geometry and units": [
+   {
+    "caption": "Geometry",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Length unit of the file",
+      "mm"
+     ],
+     [
+      "Unit system of this report",
+      "Metric (mm, N, MPa)"
+     ],
+     [
+      "Size along x, y, z",
+      "(40, 20, 10) mm"
+     ],
+     [
+      "Bodies",
+      "1"
+     ],
+     [
+      "Faces",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Bodies",
+    "columns": [
+     "Body",
+     "Tag",
+     "Material",
+     "Faces"
+    ],
+    "rows": [
+     [
+      "Block",
+      "1",
+      "Steel",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Units used in this report and in the solver input",
+    "columns": [
+     "Quantity",
+     "In this report",
+     "In the solver input"
+    ],
+    "rows": [
+     [
+      "Length",
+      "mm",
+      "m"
+     ],
+     [
+      "Pressure and stress",
+      "MPa",
+      "Pa"
+     ],
+     [
+      "Density",
+      "kg/m³",
+      "kg/m³"
+     ],
+     [
+      "Frequency",
+      "Hz",
+      "Hz"
+     ]
+    ]
+   }
+  ],
+  "Materials": [
+   {
+    "caption": "Material Steel",
+    "columns": [
+     "Property",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Bodies",
+      "Block"
+     ],
+     [
+      "Model",
+      "Linear elastic, isotropic"
+     ],
+     [
+      "Young's modulus",
+      "200000 MPa (entered as 200 GPa)"
+     ],
+     [
+      "Poisson's ratio",
+      "0.3"
+     ],
+     [
+      "Yield strength",
+      "248.2 MPa (entered as 36 ksi)"
+     ],
+     [
+      "Tensile strength",
+      "399.9 MPa (entered as 58 ksi)"
+     ]
+    ]
+   }
+  ],
+  "Mesh statistics": [
+   {
+    "caption": "Mesh",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Global element size",
+      "5 mm"
+     ],
+     [
+      "Element order",
+      "Second order (10-node tetrahedra, C3D10)"
+     ],
+     [
+      "Nodes",
+      "1,234"
+     ],
+     [
+      "Elements",
+      "567"
+     ],
+     [
+      "Smallest element shape (gamma)",
+      "0.31"
+     ],
+     [
+      "Mean element shape (gamma)",
+      "0.82"
+     ],
+     [
+      "Smallest scaled Jacobian",
+      "0.9"
+     ],
+     [
+      "Mesh quality limits",
+      "Not checked: the mesh was made before the quality limits were checked"
+     ]
+    ]
+   },
+   {
+    "caption": "Elements by shape",
+    "columns": [
+     "Shape (gamma)",
+     "Elements"
+    ],
+    "rows": [
+     [
+      "0.0 to 0.1",
+      "0"
+     ],
+     [
+      "0.1 to 0.2",
+      "0"
+     ],
+     [
+      "0.2 to 0.3",
+      "0"
+     ],
+     [
+      "0.3 to 0.4",
+      "2"
+     ],
+     [
+      "0.4 to 0.5",
+      "10"
+     ],
+     [
+      "0.5 to 0.6",
+      "40"
+     ],
+     [
+      "0.6 to 0.7",
+      "100"
+     ],
+     [
+      "0.7 to 0.8",
+      "200"
+     ],
+     [
+      "0.8 to 0.9",
+      "150"
+     ],
+     [
+      "0.9 to 1.0",
+      "65"
+     ]
+    ]
+   }
+  ],
+  "Connections": [],
+  "Loads and supports": [
+   {
+    "caption": "Fixed 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Fixed support"
+     ],
+     [
+      "Faces",
+      "1 face (tag 1) of Block"
+     ]
+    ]
+   }
+  ],
+  "Analysis settings": [
+   {
+    "caption": "Analysis settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Modal"
+     ],
+     [
+      "Step",
+      "Static (*STATIC, SOLVER=PASTIX)"
+     ],
+     [
+      "Step: increments",
+      "1 increment of 1 over a step time of 1"
+     ],
+     [
+      "Large deflection (NLGEOM)",
+      "Off: small deformation (no NLGEOM on any step)"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Units of the solver input",
+      "SI (m, kg, s, N, Pa)"
+     ]
+    ]
+   },
+   {
+    "caption": "Output requests",
+    "columns": [
+     "Request",
+     "Where",
+     "Variables"
+    ],
+    "rows": [
+     [
+      "*NODE FILE",
+      "",
+      "U"
+     ],
+     [
+      "*EL FILE",
+      "",
+      "S, E, ERR"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1",
+      "S"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=S2, GLOBAL=YES",
+      "U"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=RALL, GLOBAL=YES",
+      "RF"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1, TOTALS=ONLY",
+      "EVOL"
+     ]
+    ]
+   },
+   {
+    "caption": "Keywords of the solver input",
+    "columns": [
+     "Keyword",
+     "Times",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "*HEADING",
+      "1",
+      "1"
+     ],
+     [
+      "*NODE",
+      "1",
+      "14"
+     ],
+     [
+      "*ELEMENT",
+      "6",
+      "8"
+     ],
+     [
+      "*NSET",
+      "3",
+      "3"
+     ],
+     [
+      "*ORIENTATION",
+      "3",
+      "3"
+     ],
+     [
+      "*MATERIAL",
+      "1",
+      "0"
+     ],
+     [
+      "*ELASTIC",
+      "1",
+      "1"
+     ],
+     [
+      "*SOLID SECTION",
+      "1",
+      "0"
+     ],
+     [
+      "*SPRING",
+      "5",
+      "10"
+     ],
+     [
+      "*STEP",
+      "1",
+      "0"
+     ],
+     [
+      "*STATIC",
+      "1",
+      "0"
+     ],
+     [
+      "*BOUNDARY",
+      "1",
+      "1"
+     ],
+     [
+      "*DLOAD",
+      "1",
+      "3"
+     ],
+     [
+      "*NODE FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*NODE PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*END STEP",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  ],
+  "Solver settings and versions": [
+   {
+    "caption": "Solver settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Modal"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Modes asked for",
+      "4"
+     ],
+     [
+      "Slot",
+      "solve lane on host-1"
+     ],
+     [
+      "Solve time",
+      "3 s"
+     ]
+    ]
+   },
+   {
+    "caption": "Software versions",
+    "columns": [
+     "Software",
+     "Version"
+    ],
+    "rows": [
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Run warnings": [],
+  "Reaction and balance check": [],
+  "Minimum and maximum tables": [
+   {
+    "caption": "Natural frequencies",
+    "columns": [
+     "Mode",
+     "Frequency (Hz)"
+    ],
+    "rows": [
+     [
+      "1",
+      "64.86"
+     ],
+     [
+      "2",
+      "405.2"
+     ],
+     [
+      "3",
+      "1130"
+     ],
+     [
+      "4",
+      "2210"
+     ]
+    ]
+   }
+  ],
+  "Result plots": [],
+  "Conclusion": [],
+  "Appendix": [
+   {
+    "caption": "Solver input keywords in order",
+    "columns": [
+     "Line",
+     "Keyword line",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "4",
+      "*HEADING",
+      "1"
+     ],
+     [
+      "7",
+      "*NODE, NSET=NALL",
+      "14"
+     ],
+     [
+      "23",
+      "*ELEMENT, TYPE=C3D10, ELSET=B1",
+      "2"
+     ],
+     [
+      "27",
+      "*NSET, NSET=S1",
+      "1"
+     ],
+     [
+      "30",
+      "*NSET, NSET=S2",
+      "1"
+     ],
+     [
+      "32",
+      "*NSET, NSET=RALL",
+      "1"
+     ],
+     [
+      "37",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K1",
+      "1"
+     ],
+     [
+      "39",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K2",
+      "2"
+     ],
+     [
+      "42",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K3",
+      "1"
+     ],
+     [
+      "44",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K4",
+      "1"
+     ],
+     [
+      "46",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K5",
+      "1"
+     ],
+     [
+      "48",
+      "*ORIENTATION, NAME=O1, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "50",
+      "*ORIENTATION, NAME=O2, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "52",
+      "*ORIENTATION, NAME=O3, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "55",
+      "*MATERIAL, NAME=M1",
+      "0"
+     ],
+     [
+      "56",
+      "*ELASTIC",
+      "1"
+     ],
+     [
+      "58",
+      "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+      "0"
+     ],
+     [
+      "59",
+      "*SPRING, ELSET=K1",
+      "2"
+     ],
+     [
+      "62",
+      "*SPRING, ELSET=K2",
+      "2"
+     ],
+     [
+      "65",
+      "*SPRING, ELSET=K3, ORIENTATION=O1",
+      "2"
+     ],
+     [
+      "68",
+      "*SPRING, ELSET=K4, ORIENTATION=O2",
+      "2"
+     ],
+     [
+      "71",
+      "*SPRING, ELSET=K5, ORIENTATION=O3",
+      "2"
+     ],
+     [
+      "75",
+      "*STEP",
+      "0"
+     ],
+     [
+      "76",
+      "*STATIC, SOLVER=PASTIX",
+      "0"
+     ],
+     [
+      "77",
+      "*BOUNDARY",
+      "1"
+     ],
+     [
+      "79",
+      "*DLOAD",
+      "3"
+     ],
+     [
+      "83",
+      "*NODE FILE",
+      "1"
+     ],
+     [
+      "85",
+      "*EL FILE",
+      "1"
+     ],
+     [
+      "87",
+      "*EL PRINT, ELSET=B1",
+      "1"
+     ],
+     [
+      "89",
+      "*NODE PRINT, NSET=S2, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "91",
+      "*NODE PRINT, NSET=RALL, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "93",
+      "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+      "1"
+     ],
+     [
+      "95",
+      "*END STEP",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Run files and their SHA-256",
+    "columns": [
+     "File",
+     "Size",
+     "SHA-256"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "2,525 bytes",
+      "790ad2ec596154736f98e1b650b99c7789cf9fa10765f87b9c32cacfd5ad1e2c"
+     ],
+     [
+      "mesh.bin",
+      "9 bytes",
+      "5da6d82affe5cf6a5280abb319fef2dfbbe77ea222d7ea4b68ba3b877d51d334"
+     ],
+     [
+      "results.dat",
+      "15 bytes",
+      "65e6b12b4e7b4a1e42f9a07990392106e3d8826acd01ab99edcb85352d7dc1aa"
+     ],
+     [
+      "results.frd",
+      "7 bytes",
+      "9e83105298735afe856cb4b176f390fe6f28e26fcafc2a5ad533b82b3de6a340"
+     ],
+     [
+      "solver.log",
+      "9 bytes",
+      "f8bb2755c8d8df3a60795a0b66cbd2797d24b7d7f069ebaaf8f15d6a05e0b46e"
+     ]
+    ]
+   },
+   {
+    "caption": "What each file is",
+    "columns": [
+     "File",
+     "What it holds"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "Solver input, as ClearFEA's deck generator wrote it"
+     ],
+     [
+      "mesh.bin",
+      "The run's volume mesh (ClearFEA's mesh file)"
+     ],
+     [
+      "results.dat",
+      "CalculiX's printed output (reaction and heat totals, frequencies)"
+     ],
+     [
+      "results.frd",
+      "CalculiX's result file (fields at every node)"
+     ],
+     [
+      "solver.log",
+      "CalculiX's log of the solve"
+     ]
+    ]
+   },
+   {
+    "caption": "Run manifest",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Mesh",
+      "mesh-1"
+     ],
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Geometry file's SHA-256",
+      "(not recorded)"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Software and verification": []
+ },
+ "warned": {
+  "About this report": [],
+  "Project and revision": [
+   {
+    "caption": "Project and revision",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Report title",
+      "Block under pressure"
+     ],
+     [
+      "Document number",
+      "CF-001"
+     ],
+     [
+      "Revision",
+      "A"
+     ],
+     [
+      "Prepared by",
+      "A. Engineer"
+     ],
+     [
+      "Report date",
+      "2026-10-17"
+     ],
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Analysis type",
+      "Linear static"
+     ]
+    ]
+   }
+  ],
+  "Revisions and sign-off": [
+   {
+    "caption": "Revisions",
+    "columns": [
+     "Revision",
+     "Date",
+     "Description",
+     "Prepared by",
+     "Checked by",
+     "Approved by"
+    ],
+    "rows": [
+     [
+      "A",
+      "2026-12-01",
+      "First issue",
+      "A. Engineer",
+      "B. Checker",
+      "C. Lead"
+     ],
+     [
+      "B",
+      "2026-12-17",
+      "Pressure raised to 10 MPa",
+      "A. Engineer",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Sign-off",
+    "columns": [
+     "Role",
+     "Name",
+     "Signature",
+     "Date"
+    ],
+    "rows": [
+     [
+      "Prepared by",
+      "A. Engineer",
+      "",
+      ""
+     ],
+     [
+      "Checked by",
+      "",
+      "",
+      ""
+     ],
+     [
+      "Approved by",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Scope and objective": [],
+  "Assumptions": [],
+  "Codes and standards referenced": [
+   {
+    "caption": "Codes and standards referenced",
+    "columns": [
+     "Code or standard"
+    ],
+    "rows": [
+     [
+      "ASME BPVC Section VIII Division 2"
+     ],
+     [
+      "EN 13445-3"
+     ]
+    ]
+   }
+  ],
+  "Geometry and units": [
+   {
+    "caption": "Geometry",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Length unit of the file",
+      "mm"
+     ],
+     [
+      "Unit system of this report",
+      "Metric (mm, N, MPa)"
+     ],
+     [
+      "Size along x, y, z",
+      "(40, 20, 10) mm"
+     ],
+     [
+      "Bodies",
+      "1"
+     ],
+     [
+      "Faces",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Bodies",
+    "columns": [
+     "Body",
+     "Tag",
+     "Material",
+     "Faces"
+    ],
+    "rows": [
+     [
+      "Block",
+      "1",
+      "Steel",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Units used in this report and in the solver input",
+    "columns": [
+     "Quantity",
+     "In this report",
+     "In the solver input"
+    ],
+    "rows": [
+     [
+      "Length",
+      "mm",
+      "m"
+     ],
+     [
+      "Force",
+      "N",
+      "N"
+     ],
+     [
+      "Moment",
+      "N·mm",
+      "N·m"
+     ],
+     [
+      "Pressure and stress",
+      "MPa",
+      "Pa"
+     ],
+     [
+      "Density",
+      "kg/m³",
+      "kg/m³"
+     ],
+     [
+      "Acceleration",
+      "m/s²",
+      "m/s²"
+     ],
+     [
+      "Temperature change",
+      "°C",
+      "K"
+     ],
+     [
+      "Thermal expansion coefficient",
+      "1/°C",
+      "1/K"
+     ]
+    ]
+   }
+  ],
+  "Materials": [
+   {
+    "caption": "Material Steel",
+    "columns": [
+     "Property",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Bodies",
+      "Block"
+     ],
+     [
+      "Model",
+      "Linear elastic, isotropic"
+     ],
+     [
+      "Young's modulus",
+      "200000 MPa (entered as 200 GPa)"
+     ],
+     [
+      "Poisson's ratio",
+      "0.3"
+     ],
+     [
+      "Yield strength",
+      "248.2 MPa (entered as 36 ksi)"
+     ],
+     [
+      "Tensile strength",
+      "399.9 MPa (entered as 58 ksi)"
+     ]
+    ]
+   }
+  ],
+  "Mesh statistics": [
+   {
+    "caption": "Mesh",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Global element size",
+      "5 mm"
+     ],
+     [
+      "Element order",
+      "Second order (10-node tetrahedra, C3D10)"
+     ],
+     [
+      "Nodes",
+      "1,234"
+     ],
+     [
+      "Elements",
+      "567"
+     ],
+     [
+      "Smallest element shape (gamma)",
+      "0.31"
+     ],
+     [
+      "Mean element shape (gamma)",
+      "0.82"
+     ],
+     [
+      "Smallest scaled Jacobian",
+      "0.9"
+     ],
+     [
+      "Mesh quality limits",
+      "3 elements outside the warning limits, acknowledged when the run started"
+     ]
+    ]
+   },
+   {
+    "caption": "Mesh quality limits",
+    "columns": [
+     "Limit",
+     "Outside it",
+     "Count"
+    ],
+    "rows": [
+     [
+      "Jacobian ratio below 0.025, or not positive",
+      "Blocks a run",
+      "0 elements"
+     ],
+     [
+      "Skewness above 0.9 (tetrahedra)",
+      "Warning only",
+      "3 elements"
+     ]
+    ]
+   },
+   {
+    "caption": "Mesh quality metrics",
+    "columns": [
+     "Metric",
+     "Elements",
+     "Smallest",
+     "Mean",
+     "Largest"
+    ],
+    "rows": [
+     [
+      "Jacobian ratio (tetrahedron)",
+      "567",
+      "0.41",
+      "0.93",
+      "1"
+     ]
+    ]
+   },
+   {
+    "caption": "Elements by shape",
+    "columns": [
+     "Shape (gamma)",
+     "Elements"
+    ],
+    "rows": [
+     [
+      "0.0 to 0.1",
+      "0"
+     ],
+     [
+      "0.1 to 0.2",
+      "0"
+     ],
+     [
+      "0.2 to 0.3",
+      "0"
+     ],
+     [
+      "0.3 to 0.4",
+      "2"
+     ],
+     [
+      "0.4 to 0.5",
+      "10"
+     ],
+     [
+      "0.5 to 0.6",
+      "40"
+     ],
+     [
+      "0.6 to 0.7",
+      "100"
+     ],
+     [
+      "0.7 to 0.8",
+      "200"
+     ],
+     [
+      "0.8 to 0.9",
+      "150"
+     ],
+     [
+      "0.9 to 1.0",
+      "65"
+     ]
+    ]
+   }
+  ],
+  "Connections": [],
+  "Loads and supports": [
+   {
+    "caption": "Fixed 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Fixed support"
+     ],
+     [
+      "Faces",
+      "1 face (tag 1) of Block"
+     ]
+    ]
+   },
+   {
+    "caption": "Pressure 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Pressure"
+     ],
+     [
+      "Faces",
+      "1 face (tag 2) of Block"
+     ],
+     [
+      "Pressure",
+      "10 MPa"
+     ]
+    ]
+   }
+  ],
+  "Analysis settings": [
+   {
+    "caption": "Analysis settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Step",
+      "Static (*STATIC, SOLVER=PASTIX)"
+     ],
+     [
+      "Step: increments",
+      "1 increment of 1 over a step time of 1"
+     ],
+     [
+      "Large deflection (NLGEOM)",
+      "Off: small deformation (no NLGEOM on any step)"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Units of the solver input",
+      "SI (m, kg, s, N, Pa)"
+     ]
+    ]
+   },
+   {
+    "caption": "Output requests",
+    "columns": [
+     "Request",
+     "Where",
+     "Variables"
+    ],
+    "rows": [
+     [
+      "*NODE FILE",
+      "",
+      "U"
+     ],
+     [
+      "*EL FILE",
+      "",
+      "S, E, ERR"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1",
+      "S"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=S2, GLOBAL=YES",
+      "U"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=RALL, GLOBAL=YES",
+      "RF"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1, TOTALS=ONLY",
+      "EVOL"
+     ]
+    ]
+   },
+   {
+    "caption": "Keywords of the solver input",
+    "columns": [
+     "Keyword",
+     "Times",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "*HEADING",
+      "1",
+      "1"
+     ],
+     [
+      "*NODE",
+      "1",
+      "14"
+     ],
+     [
+      "*ELEMENT",
+      "6",
+      "8"
+     ],
+     [
+      "*NSET",
+      "3",
+      "3"
+     ],
+     [
+      "*ORIENTATION",
+      "3",
+      "3"
+     ],
+     [
+      "*MATERIAL",
+      "1",
+      "0"
+     ],
+     [
+      "*ELASTIC",
+      "1",
+      "1"
+     ],
+     [
+      "*SOLID SECTION",
+      "1",
+      "0"
+     ],
+     [
+      "*SPRING",
+      "5",
+      "10"
+     ],
+     [
+      "*STEP",
+      "1",
+      "0"
+     ],
+     [
+      "*STATIC",
+      "1",
+      "0"
+     ],
+     [
+      "*BOUNDARY",
+      "1",
+      "1"
+     ],
+     [
+      "*DLOAD",
+      "1",
+      "3"
+     ],
+     [
+      "*NODE FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*NODE PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*END STEP",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  ],
+  "Solver settings and versions": [
+   {
+    "caption": "Solver settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Slot",
+      "solve lane on host-1"
+     ],
+     [
+      "Solve time",
+      "3 s"
+     ]
+    ]
+   },
+   {
+    "caption": "Software versions",
+    "columns": [
+     "Software",
+     "Version"
+    ],
+    "rows": [
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Run warnings": [],
+  "Reaction and balance check": [
+   {
+    "caption": "Reaction of each support; moments about the centroid of its faces",
+    "columns": [
+     "Support",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Fixed 1",
+      "-2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Total of each load as applied; moments about the origin",
+    "columns": [
+     "Load",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Pressure 1",
+      "2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Applied loads against reactions",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Applied force",
+      "(2000, 0, 0) N"
+     ],
+     [
+      "Reaction force",
+      "(-2000, 0, 0) N"
+     ],
+     [
+      "Applied moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Reaction moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Force out of balance, over the loads' size",
+      "0.00012 %"
+     ],
+     [
+      "Moment out of balance, over its scale",
+      "0.00003 %"
+     ]
+    ]
+   }
+  ],
+  "Minimum and maximum tables": [
+   {
+    "caption": "Smallest and largest values at the nodes",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Displacement magnitude",
+      "",
+      "",
+      "0.0015 mm",
+      "node 10 at (40, 0, 0) mm"
+     ],
+     [
+      "Von Mises stress",
+      "2 MPa",
+      "node 2 at (0, 0, 0) mm",
+      "12 MPa",
+      "node 3 at (0, 20, 0) mm"
+     ],
+     [
+      "Safety factor against yield",
+      "20.69",
+      "node 3 at (0, 20, 0) mm",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Result plots": [],
+  "Conclusion": [],
+  "Appendix": [
+   {
+    "caption": "Solver input keywords in order",
+    "columns": [
+     "Line",
+     "Keyword line",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "4",
+      "*HEADING",
+      "1"
+     ],
+     [
+      "7",
+      "*NODE, NSET=NALL",
+      "14"
+     ],
+     [
+      "23",
+      "*ELEMENT, TYPE=C3D10, ELSET=B1",
+      "2"
+     ],
+     [
+      "27",
+      "*NSET, NSET=S1",
+      "1"
+     ],
+     [
+      "30",
+      "*NSET, NSET=S2",
+      "1"
+     ],
+     [
+      "32",
+      "*NSET, NSET=RALL",
+      "1"
+     ],
+     [
+      "37",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K1",
+      "1"
+     ],
+     [
+      "39",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K2",
+      "2"
+     ],
+     [
+      "42",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K3",
+      "1"
+     ],
+     [
+      "44",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K4",
+      "1"
+     ],
+     [
+      "46",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K5",
+      "1"
+     ],
+     [
+      "48",
+      "*ORIENTATION, NAME=O1, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "50",
+      "*ORIENTATION, NAME=O2, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "52",
+      "*ORIENTATION, NAME=O3, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "55",
+      "*MATERIAL, NAME=M1",
+      "0"
+     ],
+     [
+      "56",
+      "*ELASTIC",
+      "1"
+     ],
+     [
+      "58",
+      "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+      "0"
+     ],
+     [
+      "59",
+      "*SPRING, ELSET=K1",
+      "2"
+     ],
+     [
+      "62",
+      "*SPRING, ELSET=K2",
+      "2"
+     ],
+     [
+      "65",
+      "*SPRING, ELSET=K3, ORIENTATION=O1",
+      "2"
+     ],
+     [
+      "68",
+      "*SPRING, ELSET=K4, ORIENTATION=O2",
+      "2"
+     ],
+     [
+      "71",
+      "*SPRING, ELSET=K5, ORIENTATION=O3",
+      "2"
+     ],
+     [
+      "75",
+      "*STEP",
+      "0"
+     ],
+     [
+      "76",
+      "*STATIC, SOLVER=PASTIX",
+      "0"
+     ],
+     [
+      "77",
+      "*BOUNDARY",
+      "1"
+     ],
+     [
+      "79",
+      "*DLOAD",
+      "3"
+     ],
+     [
+      "83",
+      "*NODE FILE",
+      "1"
+     ],
+     [
+      "85",
+      "*EL FILE",
+      "1"
+     ],
+     [
+      "87",
+      "*EL PRINT, ELSET=B1",
+      "1"
+     ],
+     [
+      "89",
+      "*NODE PRINT, NSET=S2, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "91",
+      "*NODE PRINT, NSET=RALL, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "93",
+      "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+      "1"
+     ],
+     [
+      "95",
+      "*END STEP",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Run files and their SHA-256",
+    "columns": [
+     "File",
+     "Size",
+     "SHA-256"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "2,525 bytes",
+      "790ad2ec596154736f98e1b650b99c7789cf9fa10765f87b9c32cacfd5ad1e2c"
+     ],
+     [
+      "mesh.bin",
+      "9 bytes",
+      "5da6d82affe5cf6a5280abb319fef2dfbbe77ea222d7ea4b68ba3b877d51d334"
+     ],
+     [
+      "results.dat",
+      "15 bytes",
+      "65e6b12b4e7b4a1e42f9a07990392106e3d8826acd01ab99edcb85352d7dc1aa"
+     ],
+     [
+      "results.frd",
+      "7 bytes",
+      "9e83105298735afe856cb4b176f390fe6f28e26fcafc2a5ad533b82b3de6a340"
+     ],
+     [
+      "solver.log",
+      "9 bytes",
+      "f8bb2755c8d8df3a60795a0b66cbd2797d24b7d7f069ebaaf8f15d6a05e0b46e"
+     ]
+    ]
+   },
+   {
+    "caption": "What each file is",
+    "columns": [
+     "File",
+     "What it holds"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "Solver input, as ClearFEA's deck generator wrote it"
+     ],
+     [
+      "mesh.bin",
+      "The run's volume mesh (ClearFEA's mesh file)"
+     ],
+     [
+      "results.dat",
+      "CalculiX's printed output (reaction and heat totals, frequencies)"
+     ],
+     [
+      "results.frd",
+      "CalculiX's result file (fields at every node)"
+     ],
+     [
+      "solver.log",
+      "CalculiX's log of the solve"
+     ]
+    ]
+   },
+   {
+    "caption": "Run manifest",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Mesh",
+      "mesh-1"
+     ],
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Geometry file's SHA-256",
+      "(not recorded)"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Software and verification": []
+ },
+ "swept": {
+  "About this report": [],
+  "Project and revision": [
+   {
+    "caption": "Project and revision",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Report title",
+      "Block under pressure"
+     ],
+     [
+      "Document number",
+      "CF-001"
+     ],
+     [
+      "Revision",
+      "A"
+     ],
+     [
+      "Prepared by",
+      "A. Engineer"
+     ],
+     [
+      "Report date",
+      "2026-10-17"
+     ],
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Analysis type",
+      "Linear static"
+     ]
+    ]
+   }
+  ],
+  "Revisions and sign-off": [
+   {
+    "caption": "Revisions",
+    "columns": [
+     "Revision",
+     "Date",
+     "Description",
+     "Prepared by",
+     "Checked by",
+     "Approved by"
+    ],
+    "rows": [
+     [
+      "A",
+      "2026-12-01",
+      "First issue",
+      "A. Engineer",
+      "B. Checker",
+      "C. Lead"
+     ],
+     [
+      "B",
+      "2026-12-17",
+      "Pressure raised to 10 MPa",
+      "A. Engineer",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Sign-off",
+    "columns": [
+     "Role",
+     "Name",
+     "Signature",
+     "Date"
+    ],
+    "rows": [
+     [
+      "Prepared by",
+      "A. Engineer",
+      "",
+      ""
+     ],
+     [
+      "Checked by",
+      "",
+      "",
+      ""
+     ],
+     [
+      "Approved by",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Scope and objective": [],
+  "Assumptions": [],
+  "Codes and standards referenced": [
+   {
+    "caption": "Codes and standards referenced",
+    "columns": [
+     "Code or standard"
+    ],
+    "rows": [
+     [
+      "ASME BPVC Section VIII Division 2"
+     ],
+     [
+      "EN 13445-3"
+     ]
+    ]
+   }
+  ],
+  "Geometry and units": [
+   {
+    "caption": "Geometry",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Length unit of the file",
+      "mm"
+     ],
+     [
+      "Unit system of this report",
+      "Metric (mm, N, MPa)"
+     ],
+     [
+      "Size along x, y, z",
+      "(40, 20, 10) mm"
+     ],
+     [
+      "Bodies",
+      "1"
+     ],
+     [
+      "Faces",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Bodies",
+    "columns": [
+     "Body",
+     "Tag",
+     "Material",
+     "Faces"
+    ],
+    "rows": [
+     [
+      "Shaft",
+      "1",
+      "Steel",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Units used in this report and in the solver input",
+    "columns": [
+     "Quantity",
+     "In this report",
+     "In the solver input"
+    ],
+    "rows": [
+     [
+      "Length",
+      "mm",
+      "m"
+     ],
+     [
+      "Force",
+      "N",
+      "N"
+     ],
+     [
+      "Moment",
+      "N·mm",
+      "N·m"
+     ],
+     [
+      "Pressure and stress",
+      "MPa",
+      "Pa"
+     ],
+     [
+      "Density",
+      "kg/m³",
+      "kg/m³"
+     ],
+     [
+      "Acceleration",
+      "m/s²",
+      "m/s²"
+     ],
+     [
+      "Temperature change",
+      "°C",
+      "K"
+     ],
+     [
+      "Thermal expansion coefficient",
+      "1/°C",
+      "1/K"
+     ]
+    ]
+   }
+  ],
+  "Materials": [
+   {
+    "caption": "Material Steel",
+    "columns": [
+     "Property",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Bodies",
+      "Shaft, Body 2"
+     ],
+     [
+      "Model",
+      "Linear elastic, isotropic"
+     ],
+     [
+      "Young's modulus",
+      "200000 MPa (entered as 200 GPa)"
+     ],
+     [
+      "Poisson's ratio",
+      "0.3"
+     ],
+     [
+      "Yield strength",
+      "248.2 MPa (entered as 36 ksi)"
+     ],
+     [
+      "Tensile strength",
+      "399.9 MPa (entered as 58 ksi)"
+     ]
+    ]
+   }
+  ],
+  "Mesh statistics": [
+   {
+    "caption": "Mesh",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Global element size",
+      "5 mm"
+     ],
+     [
+      "Element order",
+      "Second order (20-node hexahedra, C3D20R, and 10-node tetrahedra, C3D10)"
+     ],
+     [
+      "Nodes",
+      "1,234"
+     ],
+     [
+      "Elements",
+      "567"
+     ],
+     [
+      "Hexahedra written as",
+      "C3D20R, reduced integration (the default)"
+     ],
+     [
+      "Smallest element shape (gamma; SICN for hexahedra)",
+      "0.31"
+     ],
+     [
+      "Mean element shape (gamma; SICN for hexahedra)",
+      "0.82"
+     ],
+     [
+      "Smallest scaled Jacobian",
+      "0.9"
+     ],
+     [
+      "Mesh quality limits",
+      "Not checked: the mesh was made before the quality limits were checked"
+     ]
+    ]
+   },
+   {
+    "caption": "Mesh method by body",
+    "columns": [
+     "Body",
+     "Method",
+     "Elements",
+     "Why tetrahedra"
+    ],
+    "rows": [
+     [
+      "Shaft",
+      "Swept, 10 layers from face 1 to faces 2, 3",
+      "400 hexahedra (C3D20R)",
+      ""
+     ],
+     [
+      "Body 2",
+      "Tetrahedra",
+      "900 tetrahedra (C3D10)",
+      "Tetrahedra chosen for this body"
+     ]
+    ]
+   },
+   {
+    "caption": "Elements by shape",
+    "columns": [
+     "Shape (gamma; SICN for hexahedra)",
+     "Elements"
+    ],
+    "rows": [
+     [
+      "0.0 to 0.1",
+      "0"
+     ],
+     [
+      "0.1 to 0.2",
+      "0"
+     ],
+     [
+      "0.2 to 0.3",
+      "0"
+     ],
+     [
+      "0.3 to 0.4",
+      "2"
+     ],
+     [
+      "0.4 to 0.5",
+      "10"
+     ],
+     [
+      "0.5 to 0.6",
+      "40"
+     ],
+     [
+      "0.6 to 0.7",
+      "100"
+     ],
+     [
+      "0.7 to 0.8",
+      "200"
+     ],
+     [
+      "0.8 to 0.9",
+      "150"
+     ],
+     [
+      "0.9 to 1.0",
+      "65"
+     ]
+    ]
+   }
+  ],
+  "Connections": [],
+  "Loads and supports": [
+   {
+    "caption": "Fixed 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Fixed support"
+     ],
+     [
+      "Faces",
+      "1 face (tag 1) of Shaft"
+     ]
+    ]
+   },
+   {
+    "caption": "Pressure 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Pressure"
+     ],
+     [
+      "Faces",
+      "1 face (tag 2) of Shaft"
+     ],
+     [
+      "Pressure",
+      "10 MPa"
+     ]
+    ]
+   }
+  ],
+  "Analysis settings": [
+   {
+    "caption": "Analysis settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Step",
+      "Static (*STATIC, SOLVER=PASTIX)"
+     ],
+     [
+      "Step: increments",
+      "1 increment of 1 over a step time of 1"
+     ],
+     [
+      "Large deflection (NLGEOM)",
+      "Off: small deformation (no NLGEOM on any step)"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Units of the solver input",
+      "SI (m, kg, s, N, Pa)"
+     ]
+    ]
+   },
+   {
+    "caption": "Output requests",
+    "columns": [
+     "Request",
+     "Where",
+     "Variables"
+    ],
+    "rows": [
+     [
+      "*NODE FILE",
+      "",
+      "U"
+     ],
+     [
+      "*EL FILE",
+      "",
+      "S, E, ERR"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1",
+      "S"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=S2, GLOBAL=YES",
+      "U"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=RALL, GLOBAL=YES",
+      "RF"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1, TOTALS=ONLY",
+      "EVOL"
+     ]
+    ]
+   },
+   {
+    "caption": "Keywords of the solver input",
+    "columns": [
+     "Keyword",
+     "Times",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "*HEADING",
+      "1",
+      "1"
+     ],
+     [
+      "*NODE",
+      "1",
+      "14"
+     ],
+     [
+      "*ELEMENT",
+      "6",
+      "8"
+     ],
+     [
+      "*NSET",
+      "3",
+      "3"
+     ],
+     [
+      "*ORIENTATION",
+      "3",
+      "3"
+     ],
+     [
+      "*MATERIAL",
+      "1",
+      "0"
+     ],
+     [
+      "*ELASTIC",
+      "1",
+      "1"
+     ],
+     [
+      "*SOLID SECTION",
+      "1",
+      "0"
+     ],
+     [
+      "*SPRING",
+      "5",
+      "10"
+     ],
+     [
+      "*STEP",
+      "1",
+      "0"
+     ],
+     [
+      "*STATIC",
+      "1",
+      "0"
+     ],
+     [
+      "*BOUNDARY",
+      "1",
+      "1"
+     ],
+     [
+      "*DLOAD",
+      "1",
+      "3"
+     ],
+     [
+      "*NODE FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*NODE PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*END STEP",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  ],
+  "Solver settings and versions": [
+   {
+    "caption": "Solver settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Slot",
+      "solve lane on host-1"
+     ],
+     [
+      "Solve time",
+      "3 s"
+     ]
+    ]
+   },
+   {
+    "caption": "Software versions",
+    "columns": [
+     "Software",
+     "Version"
+    ],
+    "rows": [
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Run warnings": [],
+  "Reaction and balance check": [
+   {
+    "caption": "Reaction of each support; moments about the centroid of its faces",
+    "columns": [
+     "Support",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Fixed 1",
+      "-2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Total of each load as applied; moments about the origin",
+    "columns": [
+     "Load",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Pressure 1",
+      "2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Applied loads against reactions",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Applied force",
+      "(2000, 0, 0) N"
+     ],
+     [
+      "Reaction force",
+      "(-2000, 0, 0) N"
+     ],
+     [
+      "Applied moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Reaction moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Force out of balance, over the loads' size",
+      "0.00012 %"
+     ],
+     [
+      "Moment out of balance, over its scale",
+      "0.00003 %"
+     ]
+    ]
+   }
+  ],
+  "Minimum and maximum tables": [
+   {
+    "caption": "Smallest and largest values at the nodes",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Displacement magnitude",
+      "",
+      "",
+      "0.0015 mm",
+      "node 10 at (40, 0, 0) mm"
+     ],
+     [
+      "Von Mises stress",
+      "2 MPa",
+      "node 2 at (0, 0, 0) mm",
+      "12 MPa",
+      "node 3 at (0, 20, 0) mm"
+     ],
+     [
+      "Safety factor against yield",
+      "20.69",
+      "node 3 at (0, 20, 0) mm",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Result plots": [],
+  "Conclusion": [],
+  "Appendix": [
+   {
+    "caption": "Solver input keywords in order",
+    "columns": [
+     "Line",
+     "Keyword line",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "4",
+      "*HEADING",
+      "1"
+     ],
+     [
+      "7",
+      "*NODE, NSET=NALL",
+      "14"
+     ],
+     [
+      "23",
+      "*ELEMENT, TYPE=C3D10, ELSET=B1",
+      "2"
+     ],
+     [
+      "27",
+      "*NSET, NSET=S1",
+      "1"
+     ],
+     [
+      "30",
+      "*NSET, NSET=S2",
+      "1"
+     ],
+     [
+      "32",
+      "*NSET, NSET=RALL",
+      "1"
+     ],
+     [
+      "37",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K1",
+      "1"
+     ],
+     [
+      "39",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K2",
+      "2"
+     ],
+     [
+      "42",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K3",
+      "1"
+     ],
+     [
+      "44",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K4",
+      "1"
+     ],
+     [
+      "46",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K5",
+      "1"
+     ],
+     [
+      "48",
+      "*ORIENTATION, NAME=O1, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "50",
+      "*ORIENTATION, NAME=O2, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "52",
+      "*ORIENTATION, NAME=O3, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "55",
+      "*MATERIAL, NAME=M1",
+      "0"
+     ],
+     [
+      "56",
+      "*ELASTIC",
+      "1"
+     ],
+     [
+      "58",
+      "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+      "0"
+     ],
+     [
+      "59",
+      "*SPRING, ELSET=K1",
+      "2"
+     ],
+     [
+      "62",
+      "*SPRING, ELSET=K2",
+      "2"
+     ],
+     [
+      "65",
+      "*SPRING, ELSET=K3, ORIENTATION=O1",
+      "2"
+     ],
+     [
+      "68",
+      "*SPRING, ELSET=K4, ORIENTATION=O2",
+      "2"
+     ],
+     [
+      "71",
+      "*SPRING, ELSET=K5, ORIENTATION=O3",
+      "2"
+     ],
+     [
+      "75",
+      "*STEP",
+      "0"
+     ],
+     [
+      "76",
+      "*STATIC, SOLVER=PASTIX",
+      "0"
+     ],
+     [
+      "77",
+      "*BOUNDARY",
+      "1"
+     ],
+     [
+      "79",
+      "*DLOAD",
+      "3"
+     ],
+     [
+      "83",
+      "*NODE FILE",
+      "1"
+     ],
+     [
+      "85",
+      "*EL FILE",
+      "1"
+     ],
+     [
+      "87",
+      "*EL PRINT, ELSET=B1",
+      "1"
+     ],
+     [
+      "89",
+      "*NODE PRINT, NSET=S2, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "91",
+      "*NODE PRINT, NSET=RALL, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "93",
+      "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+      "1"
+     ],
+     [
+      "95",
+      "*END STEP",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Run files and their SHA-256",
+    "columns": [
+     "File",
+     "Size",
+     "SHA-256"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "2,525 bytes",
+      "790ad2ec596154736f98e1b650b99c7789cf9fa10765f87b9c32cacfd5ad1e2c"
+     ],
+     [
+      "mesh.bin",
+      "9 bytes",
+      "5da6d82affe5cf6a5280abb319fef2dfbbe77ea222d7ea4b68ba3b877d51d334"
+     ],
+     [
+      "results.dat",
+      "15 bytes",
+      "65e6b12b4e7b4a1e42f9a07990392106e3d8826acd01ab99edcb85352d7dc1aa"
+     ],
+     [
+      "results.frd",
+      "7 bytes",
+      "9e83105298735afe856cb4b176f390fe6f28e26fcafc2a5ad533b82b3de6a340"
+     ],
+     [
+      "solver.log",
+      "9 bytes",
+      "f8bb2755c8d8df3a60795a0b66cbd2797d24b7d7f069ebaaf8f15d6a05e0b46e"
+     ]
+    ]
+   },
+   {
+    "caption": "What each file is",
+    "columns": [
+     "File",
+     "What it holds"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "Solver input, as ClearFEA's deck generator wrote it"
+     ],
+     [
+      "mesh.bin",
+      "The run's volume mesh (ClearFEA's mesh file)"
+     ],
+     [
+      "results.dat",
+      "CalculiX's printed output (reaction and heat totals, frequencies)"
+     ],
+     [
+      "results.frd",
+      "CalculiX's result file (fields at every node)"
+     ],
+     [
+      "solver.log",
+      "CalculiX's log of the solve"
+     ]
+    ]
+   },
+   {
+    "caption": "Run manifest",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Mesh",
+      "mesh-1"
+     ],
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Geometry file's SHA-256",
+      "(not recorded)"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Software and verification": []
+ },
+ "repaired": {
+  "About this report": [],
+  "Project and revision": [
+   {
+    "caption": "Project and revision",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Report title",
+      "Block under pressure"
+     ],
+     [
+      "Document number",
+      "CF-001"
+     ],
+     [
+      "Revision",
+      "A"
+     ],
+     [
+      "Prepared by",
+      "A. Engineer"
+     ],
+     [
+      "Report date",
+      "2026-10-17"
+     ],
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Analysis type",
+      "Linear static"
+     ]
+    ]
+   }
+  ],
+  "Revisions and sign-off": [
+   {
+    "caption": "Revisions",
+    "columns": [
+     "Revision",
+     "Date",
+     "Description",
+     "Prepared by",
+     "Checked by",
+     "Approved by"
+    ],
+    "rows": [
+     [
+      "A",
+      "2026-12-01",
+      "First issue",
+      "A. Engineer",
+      "B. Checker",
+      "C. Lead"
+     ],
+     [
+      "B",
+      "2026-12-17",
+      "Pressure raised to 10 MPa",
+      "A. Engineer",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Sign-off",
+    "columns": [
+     "Role",
+     "Name",
+     "Signature",
+     "Date"
+    ],
+    "rows": [
+     [
+      "Prepared by",
+      "A. Engineer",
+      "",
+      ""
+     ],
+     [
+      "Checked by",
+      "",
+      "",
+      ""
+     ],
+     [
+      "Approved by",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Scope and objective": [],
+  "Assumptions": [],
+  "Codes and standards referenced": [
+   {
+    "caption": "Codes and standards referenced",
+    "columns": [
+     "Code or standard"
+    ],
+    "rows": [
+     [
+      "ASME BPVC Section VIII Division 2"
+     ],
+     [
+      "EN 13445-3"
+     ]
+    ]
+   }
+  ],
+  "Geometry and units": [
+   {
+    "caption": "Geometry",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Length unit of the file",
+      "mm"
+     ],
+     [
+      "Unit system of this report",
+      "Metric (mm, N, MPa)"
+     ],
+     [
+      "Size along x, y, z",
+      "(40, 20, 10) mm"
+     ],
+     [
+      "Bodies",
+      "1"
+     ],
+     [
+      "Faces",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Bodies",
+    "columns": [
+     "Body",
+     "Tag",
+     "Material",
+     "Faces"
+    ],
+    "rows": [
+     [
+      "Block",
+      "1",
+      "Steel",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Units used in this report and in the solver input",
+    "columns": [
+     "Quantity",
+     "In this report",
+     "In the solver input"
+    ],
+    "rows": [
+     [
+      "Length",
+      "mm",
+      "m"
+     ],
+     [
+      "Force",
+      "N",
+      "N"
+     ],
+     [
+      "Moment",
+      "N·mm",
+      "N·m"
+     ],
+     [
+      "Pressure and stress",
+      "MPa",
+      "Pa"
+     ],
+     [
+      "Density",
+      "kg/m³",
+      "kg/m³"
+     ],
+     [
+      "Acceleration",
+      "m/s²",
+      "m/s²"
+     ],
+     [
+      "Temperature change",
+      "°C",
+      "K"
+     ],
+     [
+      "Thermal expansion coefficient",
+      "1/°C",
+      "1/K"
+     ]
+    ]
+   }
+  ],
+  "Materials": [
+   {
+    "caption": "Material Steel",
+    "columns": [
+     "Property",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Bodies",
+      "Block"
+     ],
+     [
+      "Model",
+      "Linear elastic, isotropic"
+     ],
+     [
+      "Young's modulus",
+      "200000 MPa (entered as 200 GPa)"
+     ],
+     [
+      "Poisson's ratio",
+      "0.3"
+     ],
+     [
+      "Yield strength",
+      "248.2 MPa (entered as 36 ksi)"
+     ],
+     [
+      "Tensile strength",
+      "399.9 MPa (entered as 58 ksi)"
+     ]
+    ]
+   }
+  ],
+  "Mesh statistics": [
+   {
+    "caption": "Mesh",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Global element size",
+      "5 mm"
+     ],
+     [
+      "Element order",
+      "Second order (10-node tetrahedra, C3D10)"
+     ],
+     [
+      "Nodes",
+      "1,234"
+     ],
+     [
+      "Elements",
+      "567"
+     ],
+     [
+      "Smallest element shape (gamma)",
+      "0.31"
+     ],
+     [
+      "Mean element shape (gamma)",
+      "0.82"
+     ],
+     [
+      "Smallest scaled Jacobian",
+      "0.9"
+     ],
+     [
+      "Automatic repair",
+      "83 elements at or below the target; 74 repaired, 9 left"
+     ],
+     [
+      "Mesh quality limits",
+      "3 elements outside the warning limits"
+     ]
+    ]
+   },
+   {
+    "caption": "Automatic repair",
+    "columns": [
+     "Operator",
+     "Elements worked on",
+     "Targets before",
+     "Targets after",
+     "Kept"
+    ],
+    "rows": [
+     [
+      "Collapse a short boundary edge",
+      "241",
+      "89",
+      "15",
+      "Yes"
+     ],
+     [
+      "Re-mesh with a finer local size",
+      "9",
+      "9",
+      "9",
+      "No"
+     ]
+    ]
+   },
+   {
+    "caption": "Mesh quality limits",
+    "columns": [
+     "Limit",
+     "Outside it",
+     "Count"
+    ],
+    "rows": [
+     [
+      "Jacobian ratio below 0.025, or not positive",
+      "Blocks a run",
+      "0 elements"
+     ],
+     [
+      "Skewness above 0.9 (tetrahedra)",
+      "Warning only",
+      "3 elements"
+     ]
+    ]
+   },
+   {
+    "caption": "Mesh quality metrics",
+    "columns": [
+     "Metric",
+     "Elements",
+     "Smallest",
+     "Mean",
+     "Largest"
+    ],
+    "rows": [
+     [
+      "Jacobian ratio (tetrahedron)",
+      "567",
+      "0.41",
+      "0.93",
+      "1"
+     ]
+    ]
+   },
+   {
+    "caption": "Elements by shape",
+    "columns": [
+     "Shape (gamma)",
+     "Elements"
+    ],
+    "rows": [
+     [
+      "0.0 to 0.1",
+      "0"
+     ],
+     [
+      "0.1 to 0.2",
+      "0"
+     ],
+     [
+      "0.2 to 0.3",
+      "0"
+     ],
+     [
+      "0.3 to 0.4",
+      "2"
+     ],
+     [
+      "0.4 to 0.5",
+      "10"
+     ],
+     [
+      "0.5 to 0.6",
+      "40"
+     ],
+     [
+      "0.6 to 0.7",
+      "100"
+     ],
+     [
+      "0.7 to 0.8",
+      "200"
+     ],
+     [
+      "0.8 to 0.9",
+      "150"
+     ],
+     [
+      "0.9 to 1.0",
+      "65"
+     ]
+    ]
+   }
+  ],
+  "Connections": [],
+  "Loads and supports": [
+   {
+    "caption": "Fixed 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Fixed support"
+     ],
+     [
+      "Faces",
+      "1 face (tag 1) of Block"
+     ]
+    ]
+   },
+   {
+    "caption": "Pressure 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Pressure"
+     ],
+     [
+      "Faces",
+      "1 face (tag 2) of Block"
+     ],
+     [
+      "Pressure",
+      "10 MPa"
+     ]
+    ]
+   }
+  ],
+  "Analysis settings": [
+   {
+    "caption": "Analysis settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Step",
+      "Static (*STATIC, SOLVER=PASTIX)"
+     ],
+     [
+      "Step: increments",
+      "1 increment of 1 over a step time of 1"
+     ],
+     [
+      "Large deflection (NLGEOM)",
+      "Off: small deformation (no NLGEOM on any step)"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Units of the solver input",
+      "SI (m, kg, s, N, Pa)"
+     ]
+    ]
+   },
+   {
+    "caption": "Output requests",
+    "columns": [
+     "Request",
+     "Where",
+     "Variables"
+    ],
+    "rows": [
+     [
+      "*NODE FILE",
+      "",
+      "U"
+     ],
+     [
+      "*EL FILE",
+      "",
+      "S, E, ERR"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1",
+      "S"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=S2, GLOBAL=YES",
+      "U"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=RALL, GLOBAL=YES",
+      "RF"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1, TOTALS=ONLY",
+      "EVOL"
+     ]
+    ]
+   },
+   {
+    "caption": "Keywords of the solver input",
+    "columns": [
+     "Keyword",
+     "Times",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "*HEADING",
+      "1",
+      "1"
+     ],
+     [
+      "*NODE",
+      "1",
+      "14"
+     ],
+     [
+      "*ELEMENT",
+      "6",
+      "8"
+     ],
+     [
+      "*NSET",
+      "3",
+      "3"
+     ],
+     [
+      "*ORIENTATION",
+      "3",
+      "3"
+     ],
+     [
+      "*MATERIAL",
+      "1",
+      "0"
+     ],
+     [
+      "*ELASTIC",
+      "1",
+      "1"
+     ],
+     [
+      "*SOLID SECTION",
+      "1",
+      "0"
+     ],
+     [
+      "*SPRING",
+      "5",
+      "10"
+     ],
+     [
+      "*STEP",
+      "1",
+      "0"
+     ],
+     [
+      "*STATIC",
+      "1",
+      "0"
+     ],
+     [
+      "*BOUNDARY",
+      "1",
+      "1"
+     ],
+     [
+      "*DLOAD",
+      "1",
+      "3"
+     ],
+     [
+      "*NODE FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*NODE PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*END STEP",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  ],
+  "Solver settings and versions": [
+   {
+    "caption": "Solver settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Slot",
+      "solve lane on host-1"
+     ],
+     [
+      "Solve time",
+      "3 s"
+     ]
+    ]
+   },
+   {
+    "caption": "Software versions",
+    "columns": [
+     "Software",
+     "Version"
+    ],
+    "rows": [
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Run warnings": [],
+  "Reaction and balance check": [
+   {
+    "caption": "Reaction of each support; moments about the centroid of its faces",
+    "columns": [
+     "Support",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Fixed 1",
+      "-2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Total of each load as applied; moments about the origin",
+    "columns": [
+     "Load",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Pressure 1",
+      "2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Applied loads against reactions",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Applied force",
+      "(2000, 0, 0) N"
+     ],
+     [
+      "Reaction force",
+      "(-2000, 0, 0) N"
+     ],
+     [
+      "Applied moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Reaction moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Force out of balance, over the loads' size",
+      "0.00012 %"
+     ],
+     [
+      "Moment out of balance, over its scale",
+      "0.00003 %"
+     ]
+    ]
+   }
+  ],
+  "Minimum and maximum tables": [
+   {
+    "caption": "Smallest and largest values at the nodes",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Displacement magnitude",
+      "",
+      "",
+      "0.0015 mm",
+      "node 10 at (40, 0, 0) mm"
+     ],
+     [
+      "Von Mises stress",
+      "2 MPa",
+      "node 2 at (0, 0, 0) mm",
+      "12 MPa",
+      "node 3 at (0, 20, 0) mm"
+     ],
+     [
+      "Safety factor against yield",
+      "20.69",
+      "node 3 at (0, 20, 0) mm",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Result plots": [],
+  "Conclusion": [],
+  "Appendix": [
+   {
+    "caption": "Solver input keywords in order",
+    "columns": [
+     "Line",
+     "Keyword line",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "4",
+      "*HEADING",
+      "1"
+     ],
+     [
+      "7",
+      "*NODE, NSET=NALL",
+      "14"
+     ],
+     [
+      "23",
+      "*ELEMENT, TYPE=C3D10, ELSET=B1",
+      "2"
+     ],
+     [
+      "27",
+      "*NSET, NSET=S1",
+      "1"
+     ],
+     [
+      "30",
+      "*NSET, NSET=S2",
+      "1"
+     ],
+     [
+      "32",
+      "*NSET, NSET=RALL",
+      "1"
+     ],
+     [
+      "37",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K1",
+      "1"
+     ],
+     [
+      "39",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K2",
+      "2"
+     ],
+     [
+      "42",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K3",
+      "1"
+     ],
+     [
+      "44",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K4",
+      "1"
+     ],
+     [
+      "46",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K5",
+      "1"
+     ],
+     [
+      "48",
+      "*ORIENTATION, NAME=O1, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "50",
+      "*ORIENTATION, NAME=O2, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "52",
+      "*ORIENTATION, NAME=O3, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "55",
+      "*MATERIAL, NAME=M1",
+      "0"
+     ],
+     [
+      "56",
+      "*ELASTIC",
+      "1"
+     ],
+     [
+      "58",
+      "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+      "0"
+     ],
+     [
+      "59",
+      "*SPRING, ELSET=K1",
+      "2"
+     ],
+     [
+      "62",
+      "*SPRING, ELSET=K2",
+      "2"
+     ],
+     [
+      "65",
+      "*SPRING, ELSET=K3, ORIENTATION=O1",
+      "2"
+     ],
+     [
+      "68",
+      "*SPRING, ELSET=K4, ORIENTATION=O2",
+      "2"
+     ],
+     [
+      "71",
+      "*SPRING, ELSET=K5, ORIENTATION=O3",
+      "2"
+     ],
+     [
+      "75",
+      "*STEP",
+      "0"
+     ],
+     [
+      "76",
+      "*STATIC, SOLVER=PASTIX",
+      "0"
+     ],
+     [
+      "77",
+      "*BOUNDARY",
+      "1"
+     ],
+     [
+      "79",
+      "*DLOAD",
+      "3"
+     ],
+     [
+      "83",
+      "*NODE FILE",
+      "1"
+     ],
+     [
+      "85",
+      "*EL FILE",
+      "1"
+     ],
+     [
+      "87",
+      "*EL PRINT, ELSET=B1",
+      "1"
+     ],
+     [
+      "89",
+      "*NODE PRINT, NSET=S2, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "91",
+      "*NODE PRINT, NSET=RALL, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "93",
+      "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+      "1"
+     ],
+     [
+      "95",
+      "*END STEP",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Run files and their SHA-256",
+    "columns": [
+     "File",
+     "Size",
+     "SHA-256"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "2,525 bytes",
+      "790ad2ec596154736f98e1b650b99c7789cf9fa10765f87b9c32cacfd5ad1e2c"
+     ],
+     [
+      "mesh.bin",
+      "9 bytes",
+      "5da6d82affe5cf6a5280abb319fef2dfbbe77ea222d7ea4b68ba3b877d51d334"
+     ],
+     [
+      "results.dat",
+      "15 bytes",
+      "65e6b12b4e7b4a1e42f9a07990392106e3d8826acd01ab99edcb85352d7dc1aa"
+     ],
+     [
+      "results.frd",
+      "7 bytes",
+      "9e83105298735afe856cb4b176f390fe6f28e26fcafc2a5ad533b82b3de6a340"
+     ],
+     [
+      "solver.log",
+      "9 bytes",
+      "f8bb2755c8d8df3a60795a0b66cbd2797d24b7d7f069ebaaf8f15d6a05e0b46e"
+     ]
+    ]
+   },
+   {
+    "caption": "What each file is",
+    "columns": [
+     "File",
+     "What it holds"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "Solver input, as ClearFEA's deck generator wrote it"
+     ],
+     [
+      "mesh.bin",
+      "The run's volume mesh (ClearFEA's mesh file)"
+     ],
+     [
+      "results.dat",
+      "CalculiX's printed output (reaction and heat totals, frequencies)"
+     ],
+     [
+      "results.frd",
+      "CalculiX's result file (fields at every node)"
+     ],
+     [
+      "solver.log",
+      "CalculiX's log of the solve"
+     ]
+    ]
+   },
+   {
+    "caption": "Run manifest",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Mesh",
+      "mesh-1"
+     ],
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Geometry file's SHA-256",
+      "(not recorded)"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Software and verification": []
+ },
+ "lines": {
+  "About this report": [],
+  "Project and revision": [
+   {
+    "caption": "Project and revision",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Report title",
+      "Block under pressure"
+     ],
+     [
+      "Document number",
+      "CF-001"
+     ],
+     [
+      "Revision",
+      "A"
+     ],
+     [
+      "Prepared by",
+      "A. Engineer"
+     ],
+     [
+      "Report date",
+      "2026-10-17"
+     ],
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Analysis type",
+      "Linear static"
+     ]
+    ]
+   }
+  ],
+  "Revisions and sign-off": [
+   {
+    "caption": "Revisions",
+    "columns": [
+     "Revision",
+     "Date",
+     "Description",
+     "Prepared by",
+     "Checked by",
+     "Approved by"
+    ],
+    "rows": [
+     [
+      "A",
+      "2026-12-01",
+      "First issue",
+      "A. Engineer",
+      "B. Checker",
+      "C. Lead"
+     ],
+     [
+      "B",
+      "2026-12-17",
+      "Pressure raised to 10 MPa",
+      "A. Engineer",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Sign-off",
+    "columns": [
+     "Role",
+     "Name",
+     "Signature",
+     "Date"
+    ],
+    "rows": [
+     [
+      "Prepared by",
+      "A. Engineer",
+      "",
+      ""
+     ],
+     [
+      "Checked by",
+      "",
+      "",
+      ""
+     ],
+     [
+      "Approved by",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Scope and objective": [],
+  "Assumptions": [],
+  "Codes and standards referenced": [
+   {
+    "caption": "Codes and standards referenced",
+    "columns": [
+     "Code or standard"
+    ],
+    "rows": [
+     [
+      "ASME BPVC Section VIII Division 2"
+     ],
+     [
+      "EN 13445-3"
+     ]
+    ]
+   }
+  ],
+  "Geometry and units": [
+   {
+    "caption": "Geometry",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Length unit of the file",
+      "mm"
+     ],
+     [
+      "Unit system of this report",
+      "Metric (mm, N, MPa)"
+     ],
+     [
+      "Size along x, y, z",
+      "(40, 20, 10) mm"
+     ],
+     [
+      "Bodies",
+      "1"
+     ],
+     [
+      "Faces",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Bodies",
+    "columns": [
+     "Body",
+     "Tag",
+     "Material",
+     "Faces"
+    ],
+    "rows": [
+     [
+      "Block",
+      "1",
+      "Steel",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Units used in this report and in the solver input",
+    "columns": [
+     "Quantity",
+     "In this report",
+     "In the solver input"
+    ],
+    "rows": [
+     [
+      "Length",
+      "mm",
+      "m"
+     ],
+     [
+      "Force",
+      "N",
+      "N"
+     ],
+     [
+      "Moment",
+      "N·mm",
+      "N·m"
+     ],
+     [
+      "Pressure and stress",
+      "MPa",
+      "Pa"
+     ],
+     [
+      "Density",
+      "kg/m³",
+      "kg/m³"
+     ],
+     [
+      "Acceleration",
+      "m/s²",
+      "m/s²"
+     ],
+     [
+      "Temperature change",
+      "°C",
+      "K"
+     ],
+     [
+      "Thermal expansion coefficient",
+      "1/°C",
+      "1/K"
+     ]
+    ]
+   }
+  ],
+  "Materials": [
+   {
+    "caption": "Material Steel",
+    "columns": [
+     "Property",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Bodies",
+      "Block"
+     ],
+     [
+      "Model",
+      "Linear elastic, isotropic"
+     ],
+     [
+      "Young's modulus",
+      "200000 MPa (entered as 200 GPa)"
+     ],
+     [
+      "Poisson's ratio",
+      "0.3"
+     ],
+     [
+      "Yield strength",
+      "248.2 MPa (entered as 36 ksi)"
+     ],
+     [
+      "Tensile strength",
+      "399.9 MPa (entered as 58 ksi)"
+     ]
+    ]
+   }
+  ],
+  "Mesh statistics": [
+   {
+    "caption": "Mesh",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Global element size",
+      "5 mm"
+     ],
+     [
+      "Element order",
+      "Second order (10-node tetrahedra, C3D10)"
+     ],
+     [
+      "Nodes",
+      "1,234"
+     ],
+     [
+      "Elements",
+      "567"
+     ],
+     [
+      "Smallest element shape (gamma)",
+      "0.31"
+     ],
+     [
+      "Mean element shape (gamma)",
+      "0.82"
+     ],
+     [
+      "Smallest scaled Jacobian",
+      "0.9"
+     ],
+     [
+      "Mesh quality limits",
+      "Not checked: the mesh was made before the quality limits were checked"
+     ]
+    ]
+   },
+   {
+    "caption": "Elements by shape",
+    "columns": [
+     "Shape (gamma)",
+     "Elements"
+    ],
+    "rows": [
+     [
+      "0.0 to 0.1",
+      "0"
+     ],
+     [
+      "0.1 to 0.2",
+      "0"
+     ],
+     [
+      "0.2 to 0.3",
+      "0"
+     ],
+     [
+      "0.3 to 0.4",
+      "2"
+     ],
+     [
+      "0.4 to 0.5",
+      "10"
+     ],
+     [
+      "0.5 to 0.6",
+      "40"
+     ],
+     [
+      "0.6 to 0.7",
+      "100"
+     ],
+     [
+      "0.7 to 0.8",
+      "200"
+     ],
+     [
+      "0.8 to 0.9",
+      "150"
+     ],
+     [
+      "0.9 to 1.0",
+      "65"
+     ]
+    ]
+   }
+  ],
+  "Connections": [],
+  "Loads and supports": [
+   {
+    "caption": "Fixed 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Fixed support"
+     ],
+     [
+      "Faces",
+      "1 face (tag 1) of Block"
+     ]
+    ]
+   },
+   {
+    "caption": "Pressure 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Pressure"
+     ],
+     [
+      "Faces",
+      "1 face (tag 2) of Block"
+     ],
+     [
+      "Pressure",
+      "10 MPa"
+     ]
+    ]
+   }
+  ],
+  "Analysis settings": [
+   {
+    "caption": "Analysis settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Step",
+      "Static (*STATIC, SOLVER=PASTIX)"
+     ],
+     [
+      "Step: increments",
+      "1 increment of 1 over a step time of 1"
+     ],
+     [
+      "Large deflection (NLGEOM)",
+      "Off: small deformation (no NLGEOM on any step)"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Units of the solver input",
+      "SI (m, kg, s, N, Pa)"
+     ]
+    ]
+   },
+   {
+    "caption": "Output requests",
+    "columns": [
+     "Request",
+     "Where",
+     "Variables"
+    ],
+    "rows": [
+     [
+      "*NODE FILE",
+      "",
+      "U"
+     ],
+     [
+      "*EL FILE",
+      "",
+      "S, E, ERR"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1",
+      "S"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=S2, GLOBAL=YES",
+      "U"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=RALL, GLOBAL=YES",
+      "RF"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1, TOTALS=ONLY",
+      "EVOL"
+     ]
+    ]
+   },
+   {
+    "caption": "Keywords of the solver input",
+    "columns": [
+     "Keyword",
+     "Times",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "*HEADING",
+      "1",
+      "1"
+     ],
+     [
+      "*NODE",
+      "1",
+      "14"
+     ],
+     [
+      "*ELEMENT",
+      "6",
+      "8"
+     ],
+     [
+      "*NSET",
+      "3",
+      "3"
+     ],
+     [
+      "*ORIENTATION",
+      "3",
+      "3"
+     ],
+     [
+      "*MATERIAL",
+      "1",
+      "0"
+     ],
+     [
+      "*ELASTIC",
+      "1",
+      "1"
+     ],
+     [
+      "*SOLID SECTION",
+      "1",
+      "0"
+     ],
+     [
+      "*SPRING",
+      "5",
+      "10"
+     ],
+     [
+      "*STEP",
+      "1",
+      "0"
+     ],
+     [
+      "*STATIC",
+      "1",
+      "0"
+     ],
+     [
+      "*BOUNDARY",
+      "1",
+      "1"
+     ],
+     [
+      "*DLOAD",
+      "1",
+      "3"
+     ],
+     [
+      "*NODE FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*NODE PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*END STEP",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  ],
+  "Solver settings and versions": [
+   {
+    "caption": "Solver settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Slot",
+      "solve lane on host-1"
+     ],
+     [
+      "Solve time",
+      "3 s"
+     ]
+    ]
+   },
+   {
+    "caption": "Software versions",
+    "columns": [
+     "Software",
+     "Version"
+    ],
+    "rows": [
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Run warnings": [],
+  "Reaction and balance check": [
+   {
+    "caption": "Reaction of each support; moments about the centroid of its faces",
+    "columns": [
+     "Support",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Fixed 1",
+      "-2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Total of each load as applied; moments about the origin",
+    "columns": [
+     "Load",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Pressure 1",
+      "2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Applied loads against reactions",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Applied force",
+      "(2000, 0, 0) N"
+     ],
+     [
+      "Reaction force",
+      "(-2000, 0, 0) N"
+     ],
+     [
+      "Applied moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Reaction moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Force out of balance, over the loads' size",
+      "0.00012 %"
+     ],
+     [
+      "Moment out of balance, over its scale",
+      "0.00003 %"
+     ]
+    ]
+   }
+  ],
+  "Minimum and maximum tables": [
+   {
+    "caption": "Smallest and largest values at the nodes",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Displacement magnitude",
+      "",
+      "",
+      "0.0015 mm",
+      "node 10 at (40, 0, 0) mm"
+     ],
+     [
+      "Von Mises stress",
+      "2 MPa",
+      "node 2 at (0, 0, 0) mm",
+      "12 MPa",
+      "node 3 at (0, 20, 0) mm"
+     ],
+     [
+      "Safety factor against yield",
+      "20.69",
+      "node 3 at (0, 20, 0) mm",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Result plots": [],
+  "Linearisation tables": [
+   {
+    "caption": "Classification line “Wall at 15°”",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Method",
+      "ASME VIII-2 Annex 5-A"
+     ],
+     [
+      "Start (x = 0)",
+      "(40, 0, 5) mm"
+     ],
+     [
+      "End (x = t)",
+      "(60, 0, 5) mm"
+     ],
+     [
+      "Thickness t",
+      "20 mm"
+     ],
+     [
+      "Points along the line",
+      "47"
+     ],
+     [
+      "Frame",
+      "hoop round coordinate system “Tube axis”"
+     ],
+     [
+      "Axis x, through the wall",
+      "(1, 0, 0)"
+     ],
+     [
+      "Axis y, hoop",
+      "(0, 1, 0)"
+     ],
+     [
+      "Axis z, meridional",
+      "(0, 0, 1)"
+     ],
+     [
+      "Categories",
+      "PL, Q"
+     ],
+     [
+      "Allowable stress S",
+      "138 MPa"
+     ],
+     [
+      "Yield strength Sy",
+      "207 MPa"
+     ]
+    ]
+   },
+   {
+    "caption": "Linearised stress along “Wall at 15°”, ASME VIII-2 Annex 5-A",
+    "columns": [
+     "",
+     "σx (MPa)",
+     "σy (MPa)",
+     "σz (MPa)",
+     "τxy (MPa)",
+     "τyz (MPa)",
+     "τzx (MPa)",
+     "von Mises (MPa)",
+     "Tresca (MPa)"
+    ],
+    "rows": [
+     [
+      "Membrane",
+      "-4",
+      "20",
+      "2",
+      "0",
+      "0",
+      "0",
+      "22.27",
+      "24"
+     ],
+     [
+      "Bending, start",
+      "0",
+      "4.839",
+      "0",
+      "0",
+      "0",
+      "0",
+      "4.839",
+      "4.839"
+     ],
+     [
+      "Bending, end",
+      "0",
+      "-4.839",
+      "0",
+      "0",
+      "0",
+      "0",
+      "4.839",
+      "4.839"
+     ],
+     [
+      "Membrane + bending, start",
+      "-4",
+      "24.84",
+      "2",
+      "0",
+      "0",
+      "0",
+      "26.86",
+      "28.84"
+     ],
+     [
+      "Membrane + bending, end",
+      "-4",
+      "15.16",
+      "2",
+      "0",
+      "0",
+      "0",
+      "17.92",
+      "19.16"
+     ],
+     [
+      "Peak, start",
+      "-6",
+      "1.161",
+      "0",
+      "0",
+      "0",
+      "0",
+      "6.633",
+      "7.161"
+     ],
+     [
+      "Peak, end",
+      "4",
+      "0.839",
+      "0",
+      "0",
+      "0",
+      "0",
+      "3.647",
+      "4"
+     ],
+     [
+      "Total, start",
+      "-10",
+      "26",
+      "2",
+      "0",
+      "0",
+      "0",
+      "32.19",
+      "36"
+     ],
+     [
+      "Total, middle",
+      "-3.6",
+      "19.6",
+      "2",
+      "0",
+      "0",
+      "0",
+      "21.73",
+      "23.2"
+     ],
+     [
+      "Total, end",
+      "0",
+      "16",
+      "2",
+      "0",
+      "0",
+      "0",
+      "15.1",
+      "16"
+     ]
+    ]
+   },
+   {
+    "caption": "Ratios to the reference limits entered for “Wall at 15°”",
+    "columns": [
+     "Category",
+     "Stress, von Mises (MPa)",
+     "Limit",
+     "Limit (MPa)",
+     "Ratio"
+    ],
+    "rows": [
+     [
+      "PL",
+      "22.27",
+      "1.5S",
+      "207",
+      "0.11"
+     ],
+     [
+      "PL + Pb + Q",
+      "26.86",
+      "SPS = max(3S, 2Sy)",
+      "414",
+      "0.06"
+     ]
+    ]
+   }
+  ],
+  "Conclusion": [],
+  "Appendix": [
+   {
+    "caption": "Solver input keywords in order",
+    "columns": [
+     "Line",
+     "Keyword line",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "4",
+      "*HEADING",
+      "1"
+     ],
+     [
+      "7",
+      "*NODE, NSET=NALL",
+      "14"
+     ],
+     [
+      "23",
+      "*ELEMENT, TYPE=C3D10, ELSET=B1",
+      "2"
+     ],
+     [
+      "27",
+      "*NSET, NSET=S1",
+      "1"
+     ],
+     [
+      "30",
+      "*NSET, NSET=S2",
+      "1"
+     ],
+     [
+      "32",
+      "*NSET, NSET=RALL",
+      "1"
+     ],
+     [
+      "37",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K1",
+      "1"
+     ],
+     [
+      "39",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K2",
+      "2"
+     ],
+     [
+      "42",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K3",
+      "1"
+     ],
+     [
+      "44",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K4",
+      "1"
+     ],
+     [
+      "46",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K5",
+      "1"
+     ],
+     [
+      "48",
+      "*ORIENTATION, NAME=O1, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "50",
+      "*ORIENTATION, NAME=O2, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "52",
+      "*ORIENTATION, NAME=O3, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "55",
+      "*MATERIAL, NAME=M1",
+      "0"
+     ],
+     [
+      "56",
+      "*ELASTIC",
+      "1"
+     ],
+     [
+      "58",
+      "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+      "0"
+     ],
+     [
+      "59",
+      "*SPRING, ELSET=K1",
+      "2"
+     ],
+     [
+      "62",
+      "*SPRING, ELSET=K2",
+      "2"
+     ],
+     [
+      "65",
+      "*SPRING, ELSET=K3, ORIENTATION=O1",
+      "2"
+     ],
+     [
+      "68",
+      "*SPRING, ELSET=K4, ORIENTATION=O2",
+      "2"
+     ],
+     [
+      "71",
+      "*SPRING, ELSET=K5, ORIENTATION=O3",
+      "2"
+     ],
+     [
+      "75",
+      "*STEP",
+      "0"
+     ],
+     [
+      "76",
+      "*STATIC, SOLVER=PASTIX",
+      "0"
+     ],
+     [
+      "77",
+      "*BOUNDARY",
+      "1"
+     ],
+     [
+      "79",
+      "*DLOAD",
+      "3"
+     ],
+     [
+      "83",
+      "*NODE FILE",
+      "1"
+     ],
+     [
+      "85",
+      "*EL FILE",
+      "1"
+     ],
+     [
+      "87",
+      "*EL PRINT, ELSET=B1",
+      "1"
+     ],
+     [
+      "89",
+      "*NODE PRINT, NSET=S2, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "91",
+      "*NODE PRINT, NSET=RALL, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "93",
+      "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+      "1"
+     ],
+     [
+      "95",
+      "*END STEP",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Run files and their SHA-256",
+    "columns": [
+     "File",
+     "Size",
+     "SHA-256"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "2,525 bytes",
+      "790ad2ec596154736f98e1b650b99c7789cf9fa10765f87b9c32cacfd5ad1e2c"
+     ],
+     [
+      "mesh.bin",
+      "9 bytes",
+      "5da6d82affe5cf6a5280abb319fef2dfbbe77ea222d7ea4b68ba3b877d51d334"
+     ],
+     [
+      "results.dat",
+      "15 bytes",
+      "65e6b12b4e7b4a1e42f9a07990392106e3d8826acd01ab99edcb85352d7dc1aa"
+     ],
+     [
+      "results.frd",
+      "7 bytes",
+      "9e83105298735afe856cb4b176f390fe6f28e26fcafc2a5ad533b82b3de6a340"
+     ],
+     [
+      "solver.log",
+      "9 bytes",
+      "f8bb2755c8d8df3a60795a0b66cbd2797d24b7d7f069ebaaf8f15d6a05e0b46e"
+     ]
+    ]
+   },
+   {
+    "caption": "What each file is",
+    "columns": [
+     "File",
+     "What it holds"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "Solver input, as ClearFEA's deck generator wrote it"
+     ],
+     [
+      "mesh.bin",
+      "The run's volume mesh (ClearFEA's mesh file)"
+     ],
+     [
+      "results.dat",
+      "CalculiX's printed output (reaction and heat totals, frequencies)"
+     ],
+     [
+      "results.frd",
+      "CalculiX's result file (fields at every node)"
+     ],
+     [
+      "solver.log",
+      "CalculiX's log of the solve"
+     ]
+    ]
+   },
+   {
+    "caption": "Run manifest",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Mesh",
+      "mesh-1"
+     ],
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Geometry file's SHA-256",
+      "(not recorded)"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Software and verification": []
+ },
+ "load cases": {
+  "About this report": [],
+  "Project and revision": [
+   {
+    "caption": "Project and revision",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Report title",
+      "Block under pressure"
+     ],
+     [
+      "Document number",
+      "CF-001"
+     ],
+     [
+      "Revision",
+      "A"
+     ],
+     [
+      "Prepared by",
+      "A. Engineer"
+     ],
+     [
+      "Report date",
+      "2026-10-17"
+     ],
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Analysis type",
+      "Linear static"
+     ]
+    ]
+   }
+  ],
+  "Revisions and sign-off": [
+   {
+    "caption": "Revisions",
+    "columns": [
+     "Revision",
+     "Date",
+     "Description",
+     "Prepared by",
+     "Checked by",
+     "Approved by"
+    ],
+    "rows": [
+     [
+      "A",
+      "2026-12-01",
+      "First issue",
+      "A. Engineer",
+      "B. Checker",
+      "C. Lead"
+     ],
+     [
+      "B",
+      "2026-12-17",
+      "Pressure raised to 10 MPa",
+      "A. Engineer",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Sign-off",
+    "columns": [
+     "Role",
+     "Name",
+     "Signature",
+     "Date"
+    ],
+    "rows": [
+     [
+      "Prepared by",
+      "A. Engineer",
+      "",
+      ""
+     ],
+     [
+      "Checked by",
+      "",
+      "",
+      ""
+     ],
+     [
+      "Approved by",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Scope and objective": [],
+  "Assumptions": [],
+  "Codes and standards referenced": [
+   {
+    "caption": "Codes and standards referenced",
+    "columns": [
+     "Code or standard"
+    ],
+    "rows": [
+     [
+      "ASME BPVC Section VIII Division 2"
+     ],
+     [
+      "EN 13445-3"
+     ]
+    ]
+   }
+  ],
+  "Geometry and units": [
+   {
+    "caption": "Geometry",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Length unit of the file",
+      "mm"
+     ],
+     [
+      "Unit system of this report",
+      "Metric (mm, N, MPa)"
+     ],
+     [
+      "Size along x, y, z",
+      "(40, 20, 10) mm"
+     ],
+     [
+      "Bodies",
+      "1"
+     ],
+     [
+      "Faces",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Bodies",
+    "columns": [
+     "Body",
+     "Tag",
+     "Material",
+     "Faces"
+    ],
+    "rows": [
+     [
+      "Block",
+      "1",
+      "Steel",
+      "6"
+     ]
+    ]
+   },
+   {
+    "caption": "Units used in this report and in the solver input",
+    "columns": [
+     "Quantity",
+     "In this report",
+     "In the solver input"
+    ],
+    "rows": [
+     [
+      "Length",
+      "mm",
+      "m"
+     ],
+     [
+      "Force",
+      "N",
+      "N"
+     ],
+     [
+      "Moment",
+      "N·mm",
+      "N·m"
+     ],
+     [
+      "Pressure and stress",
+      "MPa",
+      "Pa"
+     ],
+     [
+      "Density",
+      "kg/m³",
+      "kg/m³"
+     ],
+     [
+      "Acceleration",
+      "m/s²",
+      "m/s²"
+     ],
+     [
+      "Temperature change",
+      "°C",
+      "K"
+     ],
+     [
+      "Thermal expansion coefficient",
+      "1/°C",
+      "1/K"
+     ]
+    ]
+   }
+  ],
+  "Materials": [
+   {
+    "caption": "Material Steel",
+    "columns": [
+     "Property",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Bodies",
+      "Block"
+     ],
+     [
+      "Model",
+      "Linear elastic, isotropic"
+     ],
+     [
+      "Young's modulus",
+      "200000 MPa (entered as 200 GPa)"
+     ],
+     [
+      "Poisson's ratio",
+      "0.3"
+     ],
+     [
+      "Yield strength",
+      "248.2 MPa (entered as 36 ksi)"
+     ],
+     [
+      "Tensile strength",
+      "399.9 MPa (entered as 58 ksi)"
+     ]
+    ]
+   }
+  ],
+  "Mesh statistics": [
+   {
+    "caption": "Mesh",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Global element size",
+      "5 mm"
+     ],
+     [
+      "Element order",
+      "Second order (10-node tetrahedra, C3D10)"
+     ],
+     [
+      "Nodes",
+      "1,234"
+     ],
+     [
+      "Elements",
+      "567"
+     ],
+     [
+      "Smallest element shape (gamma)",
+      "0.31"
+     ],
+     [
+      "Mean element shape (gamma)",
+      "0.82"
+     ],
+     [
+      "Smallest scaled Jacobian",
+      "0.9"
+     ],
+     [
+      "Mesh quality limits",
+      "Not checked: the mesh was made before the quality limits were checked"
+     ]
+    ]
+   },
+   {
+    "caption": "Elements by shape",
+    "columns": [
+     "Shape (gamma)",
+     "Elements"
+    ],
+    "rows": [
+     [
+      "0.0 to 0.1",
+      "0"
+     ],
+     [
+      "0.1 to 0.2",
+      "0"
+     ],
+     [
+      "0.2 to 0.3",
+      "0"
+     ],
+     [
+      "0.3 to 0.4",
+      "2"
+     ],
+     [
+      "0.4 to 0.5",
+      "10"
+     ],
+     [
+      "0.5 to 0.6",
+      "40"
+     ],
+     [
+      "0.6 to 0.7",
+      "100"
+     ],
+     [
+      "0.7 to 0.8",
+      "200"
+     ],
+     [
+      "0.8 to 0.9",
+      "150"
+     ],
+     [
+      "0.9 to 1.0",
+      "65"
+     ]
+    ]
+   }
+  ],
+  "Connections": [],
+  "Loads and supports": [
+   {
+    "caption": "Fixed 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Fixed support"
+     ],
+     [
+      "Faces",
+      "1 face (tag 1) of Block"
+     ]
+    ]
+   },
+   {
+    "caption": "Pressure 1",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Pressure"
+     ],
+     [
+      "Faces",
+      "1 face (tag 2) of Block"
+     ],
+     [
+      "Pressure",
+      "10 MPa"
+     ]
+    ]
+   },
+   {
+    "caption": "Pressure 2",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Kind",
+      "Pressure"
+     ],
+     [
+      "Faces",
+      "1 face (tag 3) of Block"
+     ],
+     [
+      "Pressure",
+      "10 MPa"
+     ]
+    ]
+   },
+   {
+    "caption": "Load cases, each solved as a static step of its own",
+    "columns": [
+     "Step",
+     "Load case",
+     "Loads"
+    ],
+    "rows": [
+     [
+      "1",
+      "Dead",
+      "Pressure 1"
+     ],
+     [
+      "2",
+      "Live",
+      "Pressure 2"
+     ]
+    ]
+   },
+   {
+    "caption": "Combinations, worked out from the load cases' results after the solve",
+    "columns": [
+     "Combination",
+     "Load cases and factors"
+    ],
+    "rows": [
+     [
+      "Ultimate",
+      "1.35 × Dead − 1.5 × Live"
+     ]
+    ]
+   }
+  ],
+  "Analysis settings": [
+   {
+    "caption": "Analysis settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Step",
+      "Static (*STATIC, SOLVER=PASTIX)"
+     ],
+     [
+      "Step: increments",
+      "1 increment of 1 over a step time of 1"
+     ],
+     [
+      "Large deflection (NLGEOM)",
+      "Off: small deformation (no NLGEOM on any step)"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Units of the solver input",
+      "SI (m, kg, s, N, Pa)"
+     ]
+    ]
+   },
+   {
+    "caption": "Output requests",
+    "columns": [
+     "Request",
+     "Where",
+     "Variables"
+    ],
+    "rows": [
+     [
+      "*NODE FILE",
+      "",
+      "U"
+     ],
+     [
+      "*EL FILE",
+      "",
+      "S, E, ERR"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1",
+      "S"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=S2, GLOBAL=YES",
+      "U"
+     ],
+     [
+      "*NODE PRINT",
+      "NSET=RALL, GLOBAL=YES",
+      "RF"
+     ],
+     [
+      "*EL PRINT",
+      "ELSET=B1, TOTALS=ONLY",
+      "EVOL"
+     ]
+    ]
+   },
+   {
+    "caption": "Keywords of the solver input",
+    "columns": [
+     "Keyword",
+     "Times",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "*HEADING",
+      "1",
+      "1"
+     ],
+     [
+      "*NODE",
+      "1",
+      "14"
+     ],
+     [
+      "*ELEMENT",
+      "6",
+      "8"
+     ],
+     [
+      "*NSET",
+      "3",
+      "3"
+     ],
+     [
+      "*ORIENTATION",
+      "3",
+      "3"
+     ],
+     [
+      "*MATERIAL",
+      "1",
+      "0"
+     ],
+     [
+      "*ELASTIC",
+      "1",
+      "1"
+     ],
+     [
+      "*SOLID SECTION",
+      "1",
+      "0"
+     ],
+     [
+      "*SPRING",
+      "5",
+      "10"
+     ],
+     [
+      "*STEP",
+      "1",
+      "0"
+     ],
+     [
+      "*STATIC",
+      "1",
+      "0"
+     ],
+     [
+      "*BOUNDARY",
+      "1",
+      "1"
+     ],
+     [
+      "*DLOAD",
+      "1",
+      "3"
+     ],
+     [
+      "*NODE FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL FILE",
+      "1",
+      "1"
+     ],
+     [
+      "*EL PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*NODE PRINT",
+      "2",
+      "2"
+     ],
+     [
+      "*END STEP",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  ],
+  "Solver settings and versions": [
+   {
+    "caption": "Solver settings",
+    "columns": [
+     "Setting",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Analysis type",
+      "Linear static"
+     ],
+     [
+      "Equation solver",
+      "PaStiX"
+     ],
+     [
+      "Slot",
+      "solve lane on host-1"
+     ],
+     [
+      "Solve time",
+      "3 s"
+     ]
+    ]
+   },
+   {
+    "caption": "Software versions",
+    "columns": [
+     "Software",
+     "Version"
+    ],
+    "rows": [
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Run warnings": [],
+  "Reaction and balance check": [
+   {
+    "caption": "Reaction of each support; moments about the centroid of its faces",
+    "columns": [
+     "Support",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Fixed 1",
+      "-2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Total of each load as applied; moments about the origin",
+    "columns": [
+     "Load",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Pressure 1",
+      "2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Applied loads against reactions",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Applied force",
+      "(2000, 0, 0) N"
+     ],
+     [
+      "Reaction force",
+      "(-2000, 0, 0) N"
+     ],
+     [
+      "Applied moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Reaction moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Force out of balance, over the loads' size",
+      "0.00012 %"
+     ],
+     [
+      "Moment out of balance, over its scale",
+      "0.00003 %"
+     ]
+    ]
+   },
+   {
+    "caption": "Reaction of each support; moments about the centroid of its faces",
+    "columns": [
+     "Support",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Fixed 1",
+      "-2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Total of each load as applied; moments about the origin",
+    "columns": [
+     "Load",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Pressure 1",
+      "4000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Applied loads against reactions",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Applied force",
+      "(4000, 0, 0) N"
+     ],
+     [
+      "Reaction force",
+      "(-4000, 0, 0) N"
+     ],
+     [
+      "Applied moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Reaction moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Force out of balance, over the loads' size",
+      "0.00012 %"
+     ],
+     [
+      "Moment out of balance, over its scale",
+      "0.00003 %"
+     ]
+    ]
+   },
+   {
+    "caption": "Reaction of each support; moments about the centroid of its faces",
+    "columns": [
+     "Support",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Fixed 1",
+      "-2000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Total of each load as applied; moments about the origin",
+    "columns": [
+     "Load",
+     "Fx (N)",
+     "Fy (N)",
+     "Fz (N)",
+     "Mx (N·mm)",
+     "My (N·mm)",
+     "Mz (N·mm)"
+    ],
+    "rows": [
+     [
+      "Pressure 1",
+      "6000",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Applied loads against reactions",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Applied force",
+      "(6000, 0, 0) N"
+     ],
+     [
+      "Reaction force",
+      "(-6000, 0, 0) N"
+     ],
+     [
+      "Applied moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Reaction moment about the origin",
+      "(0, 0, 0) N·mm"
+     ],
+     [
+      "Force out of balance, over the loads' size",
+      "0.00012 %"
+     ],
+     [
+      "Moment out of balance, over its scale",
+      "0.00003 %"
+     ]
+    ]
+   }
+  ],
+  "Minimum and maximum tables": [
+   {
+    "caption": "Smallest and largest values at the nodes, Load case \"Dead\"",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Displacement magnitude",
+      "",
+      "",
+      "0.0015 mm",
+      "node 10 at (40, 0, 0) mm"
+     ],
+     [
+      "Von Mises stress",
+      "2 MPa",
+      "node 2 at (0, 0, 0) mm",
+      "12 MPa",
+      "node 3 at (0, 20, 0) mm"
+     ],
+     [
+      "Safety factor against yield",
+      "20.69",
+      "node 3 at (0, 20, 0) mm",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Smallest and largest values at the nodes, Load case \"Live\"",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Displacement magnitude",
+      "",
+      "",
+      "0.003 mm",
+      "node 10 at (40, 0, 0) mm"
+     ],
+     [
+      "Von Mises stress",
+      "2 MPa",
+      "node 2 at (0, 0, 0) mm",
+      "24 MPa",
+      "node 3 at (0, 20, 0) mm"
+     ],
+     [
+      "Safety factor against yield",
+      "20.69",
+      "node 3 at (0, 20, 0) mm",
+      "",
+      ""
+     ]
+    ]
+   },
+   {
+    "caption": "Smallest and largest values at the nodes, Combination \"Ultimate\"",
+    "columns": [
+     "Quantity",
+     "Minimum",
+     "Where",
+     "Maximum",
+     "Where"
+    ],
+    "rows": [
+     [
+      "Displacement magnitude",
+      "",
+      "",
+      "0.0045 mm",
+      "node 10 at (40, 0, 0) mm"
+     ],
+     [
+      "Von Mises stress",
+      "2 MPa",
+      "node 2 at (0, 0, 0) mm",
+      "36 MPa",
+      "node 3 at (0, 20, 0) mm"
+     ],
+     [
+      "Safety factor against yield",
+      "20.69",
+      "node 3 at (0, 20, 0) mm",
+      "",
+      ""
+     ]
+    ]
+   }
+  ],
+  "Result plots": [],
+  "Conclusion": [],
+  "Appendix": [
+   {
+    "caption": "Solver input keywords in order",
+    "columns": [
+     "Line",
+     "Keyword line",
+     "Data lines"
+    ],
+    "rows": [
+     [
+      "4",
+      "*HEADING",
+      "1"
+     ],
+     [
+      "7",
+      "*NODE, NSET=NALL",
+      "14"
+     ],
+     [
+      "23",
+      "*ELEMENT, TYPE=C3D10, ELSET=B1",
+      "2"
+     ],
+     [
+      "27",
+      "*NSET, NSET=S1",
+      "1"
+     ],
+     [
+      "30",
+      "*NSET, NSET=S2",
+      "1"
+     ],
+     [
+      "32",
+      "*NSET, NSET=RALL",
+      "1"
+     ],
+     [
+      "37",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K1",
+      "1"
+     ],
+     [
+      "39",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K2",
+      "2"
+     ],
+     [
+      "42",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K3",
+      "1"
+     ],
+     [
+      "44",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K4",
+      "1"
+     ],
+     [
+      "46",
+      "*ELEMENT, TYPE=SPRING1, ELSET=K5",
+      "1"
+     ],
+     [
+      "48",
+      "*ORIENTATION, NAME=O1, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "50",
+      "*ORIENTATION, NAME=O2, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "52",
+      "*ORIENTATION, NAME=O3, SYSTEM=RECTANGULAR",
+      "1"
+     ],
+     [
+      "55",
+      "*MATERIAL, NAME=M1",
+      "0"
+     ],
+     [
+      "56",
+      "*ELASTIC",
+      "1"
+     ],
+     [
+      "58",
+      "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+      "0"
+     ],
+     [
+      "59",
+      "*SPRING, ELSET=K1",
+      "2"
+     ],
+     [
+      "62",
+      "*SPRING, ELSET=K2",
+      "2"
+     ],
+     [
+      "65",
+      "*SPRING, ELSET=K3, ORIENTATION=O1",
+      "2"
+     ],
+     [
+      "68",
+      "*SPRING, ELSET=K4, ORIENTATION=O2",
+      "2"
+     ],
+     [
+      "71",
+      "*SPRING, ELSET=K5, ORIENTATION=O3",
+      "2"
+     ],
+     [
+      "75",
+      "*STEP",
+      "0"
+     ],
+     [
+      "76",
+      "*STATIC, SOLVER=PASTIX",
+      "0"
+     ],
+     [
+      "77",
+      "*BOUNDARY",
+      "1"
+     ],
+     [
+      "79",
+      "*DLOAD",
+      "3"
+     ],
+     [
+      "83",
+      "*NODE FILE",
+      "1"
+     ],
+     [
+      "85",
+      "*EL FILE",
+      "1"
+     ],
+     [
+      "87",
+      "*EL PRINT, ELSET=B1",
+      "1"
+     ],
+     [
+      "89",
+      "*NODE PRINT, NSET=S2, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "91",
+      "*NODE PRINT, NSET=RALL, GLOBAL=YES",
+      "1"
+     ],
+     [
+      "93",
+      "*EL PRINT, ELSET=B1, TOTALS=ONLY",
+      "1"
+     ],
+     [
+      "95",
+      "*END STEP",
+      "0"
+     ]
+    ]
+   },
+   {
+    "caption": "Run files and their SHA-256",
+    "columns": [
+     "File",
+     "Size",
+     "SHA-256"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "2,525 bytes",
+      "790ad2ec596154736f98e1b650b99c7789cf9fa10765f87b9c32cacfd5ad1e2c"
+     ],
+     [
+      "mesh.bin",
+      "9 bytes",
+      "5da6d82affe5cf6a5280abb319fef2dfbbe77ea222d7ea4b68ba3b877d51d334"
+     ],
+     [
+      "results.dat",
+      "15 bytes",
+      "65e6b12b4e7b4a1e42f9a07990392106e3d8826acd01ab99edcb85352d7dc1aa"
+     ],
+     [
+      "results.frd",
+      "7 bytes",
+      "9e83105298735afe856cb4b176f390fe6f28e26fcafc2a5ad533b82b3de6a340"
+     ],
+     [
+      "solver.log",
+      "9 bytes",
+      "f8bb2755c8d8df3a60795a0b66cbd2797d24b7d7f069ebaaf8f15d6a05e0b46e"
+     ]
+    ]
+   },
+   {
+    "caption": "What each file is",
+    "columns": [
+     "File",
+     "What it holds"
+    ],
+    "rows": [
+     [
+      "deck.inp",
+      "Solver input, as ClearFEA's deck generator wrote it"
+     ],
+     [
+      "mesh.bin",
+      "The run's volume mesh (ClearFEA's mesh file)"
+     ],
+     [
+      "results.dat",
+      "CalculiX's printed output (reaction and heat totals, frequencies)"
+     ],
+     [
+      "results.frd",
+      "CalculiX's result file (fields at every node)"
+     ],
+     [
+      "solver.log",
+      "CalculiX's log of the solve"
+     ]
+    ]
+   },
+   {
+    "caption": "Run manifest",
+    "columns": [
+     "Item",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Run",
+      "run-1"
+     ],
+     [
+      "Project",
+      "My project"
+     ],
+     [
+      "Simulation",
+      "Block"
+     ],
+     [
+      "Mesh",
+      "mesh-1"
+     ],
+     [
+      "Geometry file",
+      "block.step"
+     ],
+     [
+      "Geometry file's SHA-256",
+      "(not recorded)"
+     ],
+     [
+      "Run started",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "Run finished",
+      "2026-10-17 04:00 UTC"
+     ],
+     [
+      "ClearFEA",
+      "0.0.0"
+     ],
+     [
+      "Deck format",
+      "9"
+     ],
+     [
+      "CalculiX",
+      "2.21"
+     ],
+     [
+      "Gmsh",
+      "4.15.2"
+     ],
+     [
+      "OpenCASCADE",
+      "7.9.2"
+     ]
+    ]
+   }
+  ],
+  "Software and verification": []
+ }
+}
