@@ -32,7 +32,7 @@ import type { Refusal } from "../api/request";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { RefusalNote } from "../jobs/RefusalNote";
 import { GenerateEstimate } from "./EstimateCard";
-import { Lines, PanelNotes, paneHolds } from "../geometry/parts";
+import { Lines, PanelNotes, useGroupsThatFit } from "../geometry/parts";
 import {
   BodiesField,
   Button,
@@ -69,8 +69,6 @@ export type MeshListing = {
 };
 
 /** The simulation's named meshes (M15.2): which one runs use, and a button to add another. */
-/** The height in px of the Mesh panel's card with its local sizes and statistics open, about. */
-const MESH_CARD_OPEN = 640;
 
 export function MeshesPanel({
   meshes,
@@ -321,6 +319,8 @@ export function MeshPanel({
   const order = spec.mesh.order ?? 2;
   const meshing = mesh?.status === "meshing";
   const current = meshIsCurrent(spec, mesh);
+  // The drawing's open groups, as many as fit one screen of the pane: local sizes, then statistics.
+  const fits = useGroupsThatFit(".prepare-main-first", 2, `${mesh?.id ?? ""} ${mesh?.status ?? ""} ${mesh?.quality == null ? "" : "graded"} ${spec.mesh.local?.length ?? 0} ${toleranceWarning ?? ""} ${JSON.stringify(status ?? null)}`);
   const canGenerate = hasGlobalSize(spec.mesh) && storable && !requesting && !meshing && !(current && mesh?.status === "ready");
   const mode = useMode();
   // Choosing first-order elements is an L2 setting (SPEC 5, linear tetrahedra): Simple mode shows
@@ -444,7 +444,8 @@ export function MeshPanel({
       <Group
         title="Local sizes"
         count={locals.length}
-        defaultOpen={locals.length > 0 && paneHolds(MESH_CARD_OPEN)}
+        key={`local-sizes-${fits >= 1}`}
+        defaultOpen={locals.length > 0 && fits >= 1}
         help="meshSize"
         hint="A smaller size on faces, edges or bodies; elements grow to the global size away from them. Select faces or edges in the viewer first to give a new local size those. A size on faces or edges may also make the mesh finer in a body that touches them."
       >
@@ -454,11 +455,13 @@ export function MeshPanel({
           </ReadRow>
         ))}
         <PropertyRow name="Add on">
-          {localAdds.map(({ scope, label, short }) => (
-            <Button key={scope} kind="quiet" aria-label={label} title={label} onClick={() => onAddLocal(scope)}>
-              {short}
-            </Button>
-          ))}
+          <span className="prepare-actions prepare-actions-row prepare-adds">
+            {localAdds.map(({ scope, label, short }) => (
+              <Button key={scope} kind="quiet" aria-label={label} title={label} onClick={() => onAddLocal(scope)}>
+                {short}
+              </Button>
+            ))}
+          </span>
         </PropertyRow>
       </Group>
       <Group title="Advanced" defaultOpen={false}>
@@ -513,7 +516,7 @@ export function MeshPanel({
       )}
       {/* A failed mesh's reason is the first note above. */}
       {mesh !== null && mesh.status === "ready" && (
-        <Group title="Statistics" defaultOpen={paneHolds(MESH_CARD_OPEN)}>
+        <Group key={`statistics-${fits >= 2}`} title="Statistics" defaultOpen={fits >= 2}>
           <ReadRow name="Elements" figures>
             {count(mesh.elementCount)}
           </ReadRow>
@@ -527,8 +530,12 @@ export function MeshPanel({
           <ReadRow name="Local sizes" figures>
             {mesh.local.length === 0 ? "None" : mesh.local.map((l) => `${l.size.value} ${l.size.unit}`).join(", ")}
           </ReadRow>
+        </Group>
+      )}
+      {mesh !== null && mesh.status !== "failed" && ready && mesh.quality !== null && (
+        <Group title="Quality" defaultOpen={false}>
           {gate !== null && <ReadRow name="Quality limits">{gate.text}</ReadRow>}
-          {ready && mesh.quality !== null && <Quality quality={mesh.quality} />}
+          <Quality quality={mesh.quality} />
         </Group>
       )}
     </FloatingCard>

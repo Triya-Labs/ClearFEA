@@ -4,6 +4,7 @@
 // of rarely read rows starts folded on a small screen.
 
 import type { ReactNode } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Notes } from "../setup/ItemPanels";
 import type { ItemStatus } from "../setup/spec";
 import "./prepare.css";
@@ -33,13 +34,25 @@ export function roomy(): boolean {
 }
 
 /**
- * Whether the settings pane is tall enough for a card of `height` px, so that groups the drawing
- * shows open (the Mesh panel's local sizes and statistics) start open wherever the whole card
- * still fits in one screen of the pane, and folded where it would not (today's frame at 1280 by
- * 720). Without a pane on the page (a unit test) it is `roomy()`.
+ * How many of a card's groups that the drawing shows open may start open: all `most` of them where
+ * the whole card then fits its place in the pane, and one fewer for each time it does not (the
+ * Mesh panel's statistics first, then its local sizes), so that a panel is one screen of the pane
+ * in the smallest window and shows more in a larger one. Looked at when the card is drawn and when
+ * `content` changes (the mesh arrives); a group the user folds or unfolds stays as they left it.
  */
-export function paneHolds(height: number): boolean {
-  if (typeof document === "undefined") return false;
-  const pane = document.querySelector("aside.pane-settings");
-  return pane !== null && pane.clientHeight > 0 ? pane.clientHeight >= height : roomy();
+export function useGroupsThatFit(card: string, most: number, content: string): number {
+  const [open, setOpen] = useState(most);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: looked at again when the card's content changes
+  useLayoutEffect(() => {
+    if (open === 0) return;
+    const start = document.querySelector(card);
+    for (let el = start?.querySelector(".ui-card-body") ?? start; el != null && !el.classList.contains("shell"); el = el.parentElement) {
+      const flow = getComputedStyle(el).overflowY;
+      if ((flow === "auto" || flow === "scroll") && el.scrollHeight > el.clientHeight + 1) {
+        setOpen(open - 1);
+        return;
+      }
+    }
+  }, [open, card, content]);
+  return open;
 }

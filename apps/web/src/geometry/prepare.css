@@ -256,3 +256,12 @@
 .prepare-main-first .ui-pane-foot-note > svg {
   color: var(--ui-ok, currentColor);
 }
+
+/* The scopes a local size is added on, in one line of the row. */
+.prepare-adds {
+  gap: 0;
+}
+
+.prepare-adds .ui-button.ui-button {
+  padding-inline: var(--ui-space-2);
+}
