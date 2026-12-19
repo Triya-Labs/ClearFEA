@@ -19,7 +19,7 @@ import {
 import { useStatement } from "../billing/ledger";
 import { isMetered, type JobUse } from "../billing/usage";
 import type { WaitingJob } from "../extensions";
-import { QUEUE_PAUSED_SQL } from "./settings";
+import { jobLimitSql, QUEUE_PAUSED_SQL } from "./settings";
 import { NO_SPACE, SYSTEM_ACCOUNT_ID, scope } from "./policy";
 import { SYSTEM_SPACE_ID } from "./users";
 import { VERIFICATION_USER_ID } from "../session/verification";
@@ -495,7 +495,9 @@ export async function waitingJobs(
  * be claimed: another claim took it, it was cancelled, the queue was paused, its owner reached
  * `queue_running_per_user` in its lane, or, for a job of the system account, another account's
  * job came to wait in its lane meanwhile. A single UPDATE statement, so two workers can never
- * claim the same job.
+ * claim the same job. An import, a preparation, a mesh and a report are given their type's time
+ * limit as it is set at this moment (M24.17, ADR-345), which the heartbeat then holds them to as it
+ * holds a solve to its run's stop limit; a job tried again is given it anew.
  */
 export async function claimQueuedJob(
   db: D1Database,
@@ -507,7 +509,8 @@ export async function claimQueuedJob(
     .prepare(
       `UPDATE jobs
          SET status = 'claimed', claimed_by = ?, claimed_at = ${NOW}, heartbeat_at = ${NOW},
-             software = ?
+             software = ?,
+             stop_after_seconds = ${jobLimitSql("type", "stop_after_seconds")}
        WHERE id = ? AND status = 'queued' AND space_id IS NOT NULL
          AND ${QUEUE_PAUSED_SQL} = 0
          AND ${UNDER_RUNNING_LIMIT("jobs")}
@@ -556,7 +559,7 @@ export async function claimJob(
   return null;
 }
 
-/** A job not yet asked to stop whose time since it was claimed has reached its stop limit. */
+/** A job not yet asked to stop whose time since it was claimed has reached its limit: a solve's stop limit (M8.3), or its type's time limit (M24.17). */
 const AT_LIMIT = `stop_requested IS NULL AND stop_after_seconds IS NOT NULL AND claimed_at IS NOT NULL
                   AND (julianday('now') - julianday(claimed_at)) * 86400 >= stop_after_seconds`;
 
@@ -596,6 +599,24 @@ export async function recordHeartbeat(
     .first<{ status: JobStatus }>();
   if (current === null) return { found: false };
   return { found: true, action: current.status === "stopped_at_limit" ? "stop" : "cancel" };
+}
+
+/**
+ * Asks a held job to stop at its limit when it has reached it and nobody has asked it to stop
+ * yet (M24.17, ADR-345), by the database's clock as a heartbeat does. For a completion that
+ * arrives before any heartbeat was answered after the limit: the compute manager ends a job at
+ * its limit from the claim, whether or not the API answered. Returns whether it was asked now.
+ */
+export async function stopAtLimit(db: D1Database, workerId: string, jobId: string): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `UPDATE jobs SET stop_requested = 'stopped_at_limit', stop_requested_at = ${NOW}
+        WHERE id = ? AND claimed_by = ? AND status IN ${ACTIVE} AND ${AT_LIMIT}
+        RETURNING id`,
+    )
+    .bind(jobId, workerId)
+    .first<{ id: string }>();
+  return row !== null;
 }
 
 export type Completion =

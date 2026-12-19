@@ -41,6 +41,7 @@ import {
   laneOf,
   recordHeartbeat,
   slotClassOf,
+  stopAtLimit,
   typesForSlot,
 } from "./db/jobs";
 import { recordJobFailed } from "./db/events";
@@ -54,7 +55,7 @@ import type { Extensions } from "./extensions";
 import { seamOf } from "./seam";
 import { jobFiles, transfers } from "./jobs/files";
 import { WORKER_IMAGE_TAG, workerImage, workerImageKey } from "./jobs/workerImage";
-import { finalMachineFault, OUT_OF_MEMORY, recordOutcome, retryJob, sweepLostJobs } from "./jobs/outcome";
+import { atLimit, finalMachineFault, OUT_OF_MEMORY, recordOutcome, retryJob, sweepLostJobs, TIME_LIMIT } from "./jobs/outcome";
 
 export const internal = new Hono<{ Bindings: Env }>();
 
@@ -169,8 +170,11 @@ internal.post("/jobs/claim", async (c) => {
   // The try records the class of the slot that took it: the one named, else table 1's (SPEC 17.8).
   await startTry(c.env.DB, job, slotClass ?? slotClassOf(laneOf(job.type)));
   const origin = new URL(c.req.url).origin;
+  // The job's time limit, for a compute manager that asked for it and holds the job to it from
+  // the claim (M24.17, ADR-345); a worker from before reads no such field.
+  const limit = body.value.limits === true && job.stopAfterSeconds !== null ? { stopAfterSeconds: job.stopAfterSeconds } : {};
   return c.json({
-    job: { ...payload(job), params: job.params, transfers: await transfers(job, workerId, origin, c.env) },
+    job: { ...payload(job), params: job.params, transfers: await transfers(job, workerId, origin, c.env), ...limit },
   } satisfies ClaimResponse);
 });
 
@@ -400,12 +404,20 @@ internal.post("/jobs/:id/complete", async (c) => {
   if ("error" in body) return c.json({ error: body.error }, 400);
   const request = body.value;
   const gone = "This worker holds no active job with that id; it may have been cancelled.";
-  const held = await getClaimedJob(c.env.DB, request.workerId, c.req.param("id"));
+  let held = await getClaimedJob(c.env.DB, request.workerId, c.req.param("id"));
   if (held === null) return c.json({ error: gone }, 409);
+  // The compute manager ends a job at its limit from the claim, so its report may come before
+  // any heartbeat was answered past the limit: the job is asked to stop now, if it is there by
+  // the database's clock (M24.17, ADR-345).
+  const saysLimit = request.status === "stopped" || (request.status === "failed" && request.failureCause === TIME_LIMIT);
+  if (saysLimit && held.stopRequested === null && (await stopAtLimit(c.env.DB, request.workerId, held.id))) {
+    held = { ...held, stopRequested: "stopped_at_limit" };
+  }
   if (request.status === "stopped" && held.stopRequested === null) {
     return c.json({ error: "Nobody asked this job to stop. Report how it ended instead." }, 409);
   }
-  const checked = await checkedCompletion(c.env, held, request);
+  // A job at its limit ends as its type does: a solve stopped, any other as its owner's failure.
+  const checked = atLimit(held, await checkedCompletion(c.env, held, request));
   // A machine fault with tries left queues the job again, counting nothing (M12.2, ADR-108).
   const requeued = await retryJob(c.env, held, checked);
   if (requeued !== null) {

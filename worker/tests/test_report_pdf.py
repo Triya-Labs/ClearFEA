@@ -4,12 +4,13 @@
 import re
 import shutil
 import stat
+import time
 from pathlib import Path
 
 import pytest
 
 from clearfea_worker.report.docx import write_docx
-from clearfea_worker.report.pdf import PdfError, write_pdf
+from clearfea_worker.report.pdf import PdfError, PdfStopped, write_pdf
 from tests.test_report import build, png, static_params
 
 
@@ -67,6 +68,25 @@ def test_a_slow_conversion_is_stopped(tmp_path: Path, monkeypatch: pytest.Monkey
     (tmp_path / "report.docx").write_bytes(b"docx")
     with pytest.raises(PdfError, match="longer than 0.5 s"):
         write_pdf(tmp_path / "report.docx", tmp_path / "report.pdf", timeout_s=0.5)
+
+
+def test_a_conversion_ends_when_its_job_is_asked_to_stop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # M24.17: a report at its time limit stops LibreOffice instead of waiting out its 300 s.
+    monkeypatch.setenv("CLEARFEA_SOFFICE", str(fake_soffice(tmp_path, "sleep 30\n")))
+    (tmp_path / "report.docx").write_bytes(b"docx")
+    asked: list[float] = []
+
+    def stopped() -> bool:
+        asked.append(time.monotonic())
+        return len(asked) >= 2
+
+    began = time.monotonic()
+    with pytest.raises(PdfStopped):
+        write_pdf(tmp_path / "report.docx", tmp_path / "report.pdf", stopped=stopped)
+    assert time.monotonic() - began < 10
+    assert not (tmp_path / "report.pdf").exists()
 
 
 def test_a_missing_libreoffice_is_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

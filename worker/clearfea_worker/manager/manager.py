@@ -10,10 +10,14 @@ job's stage, log text and outcome from the container's output and sends the hear
 its own clock, passes a stop or a cancel the API asks for on as SIGTERM and kills the container a
 grace period later, kills it at once when the API no longer holds the job, and once the container
 has ended uploads the regular files it left at the names the claim lists, then reports the job's
-outcome with the time it measured itself. It holds no state of record: after a restart it finds
-its containers by their labels, which hold each one's claim, follows the ones still running and
-finishes the rest. A container a manager from before M24.15 started does its own transfers and
-heartbeats, and is watched as it was then.
+outcome with the time it measured itself. Since M24.17 (ADR-345) every job but a no-op has a time
+limit, which its claim names: the manager holds it from the claim, whether or not the API answers,
+and a grace period past it ends the container and, for any job but a solve, its downloads and
+uploads, and reports the try as stopped, which the API records as the limit's.
+
+It holds no state of record: after a restart it finds its containers by their labels, which hold
+each one's claim, follows the ones still running and finishes the rest. A container a manager
+from before M24.15 started does its own transfers and heartbeats, and is watched as it was then.
 
 For support (M12.3, ADR-109) it samples each job container's statistics every 5 s and sends what
 the container used once it has ended, and sends the host's load with each check-in, beside its
@@ -76,6 +80,7 @@ from .containers import (
     container_worker_id,
     docker_time,
     labels,
+    limit_of,
     relayed,
     resource_name,
     worker_id,
@@ -95,6 +100,10 @@ OUT_OF_MEMORY = "out_of_memory"
 #: ... and for a relayed job whose outputs it could not upload, or would not (M24.15).
 TRANSFER_FAILED = "transfer_failed"
 OUTPUT_REFUSED = "output_refused"
+#: ... and for a try it ended a grace period past its time limit, where the API would not take it
+#: as stopped (M24.17, ADR-345): the owner's, as the API records a job at its limit, never a fault
+#: of the machine, which would be tried again.
+TIME_LIMIT = "time_limit"
 
 #: Pause before checking in again after a check-in failed.
 CHECK_IN_RETRY_SECONDS = 30.0
@@ -150,7 +159,8 @@ class _SlotState:
 
 
 class _UploadEnded(Exception):
-    """A try's uploads were ended by the manager. Not an OSError, so no transfer is tried again."""
+    """A try's transfer, an upload or a download, was ended by the manager. Not an OSError, so no
+    transfer is tried again."""
 
 
 class _Held(io.RawIOBase):
@@ -209,6 +219,10 @@ class Manager:
     #: The table as the check-in sends it; None when the API's schema would not take it.
     _check_in_table: list[HostSlots] | None = field(default=None, init=False)
     _tag_failed: bool = field(default=False, init=False)
+    #: Whether the API names a job's time limit in its claim (M24.17 and later). A claim that
+    #: asks for it and is refused clears it; every check-in sets it again, so an API that was
+    #: taken back and deployed again is asked again within a check-in's interval.
+    _api_gives_limits: bool = field(default=True, init=False)
 
     def __post_init__(self) -> None:
         factory = self.client_factory or _default_client
@@ -324,6 +338,8 @@ class Manager:
             ran = docker_time((info.get("State") or {}).get("StartedAt")) is not None
             t = Try(job, holder, client, container, phase="running", started=ran)
             t.began = created if created is not None else self.clocks.wall()
+            # Its limit runs from its claim, which its container's creation followed at once.
+            t.limit, t.claimed = limit_of(found), t.began
             t.reader = OutputReader(forward_from_ns=int(self.clocks.wall() * 1e9))
             state.relay = t
             log.info("Following job %s again in the slot %s", job.id, state.slot.name)
@@ -431,6 +447,9 @@ class Manager:
             self._next_check_in = now + CHECK_IN_RETRY_SECONDS
             return
         self._next_check_in = now + interval
+        # The next claims ask for their job's time limit again (M24.17); an API older than the
+        # slot table is older than the limits too.
+        self._api_gives_limits = self._api_takes_slots
 
     def _slots_taken(self, taken: bool, error: ApiError | None = None) -> None:
         """Records whether the API takes the slot table and the slot class, saying so when that
@@ -636,9 +655,25 @@ class Manager:
         state.idle_pause = self._first_pause
 
     def _hold_to_limits(self, t: Try, info: dict[str, Any] | None) -> None:
-        """Kills a running container the grace after a stop or a cancel was passed on, or past
-        the manager's ceiling (CLEARFEA_JOB_MAX_SECONDS)."""
+        """Kills a running container the grace after a stop or a cancel was passed on, the grace
+        past its job's time limit counted from the claim (M24.17), whether or not the API has
+        asked it to stop, or past the manager's ceiling (CLEARFEA_JOB_MAX_SECONDS)."""
         now = self.clocks.monotonic()
+        if self._past_limit(t):
+            if not t.past_limit:
+                log.warning(
+                    "Job %s (%s) still runs %.0f s past its time limit of %.0f s; killing its "
+                    "container",
+                    t.job.id,
+                    t.job.type,
+                    self.settings.stop_grace_seconds,
+                    t.limit,
+                )
+            # Asked again at every look while the container still runs: a kill that Docker did
+            # not take (an error, or no answer from a daemon under load) is not the last one.
+            self._ended_at_limit(t)
+            self.docker.kill(t.container)
+            return
         if (
             t.stop_asked is not None
             and not t.killed_after_grace
@@ -663,6 +698,23 @@ class Manager:
             )
             t.timed_out = True
             self.docker.kill(t.container)
+
+    def _past_limit(self, t: Try) -> bool:
+        """Whether a try is the grace period past its job's time limit, counted from its claim on
+        the manager's own clock (M24.17, ADR-345): nothing of the job goes on after that, whatever
+        runs in its container and whether or not the API answers."""
+        if t.limit is None or t.claimed is None:
+            return False
+        return self.clocks.wall() - t.claimed >= t.limit + self.settings.stop_grace_seconds
+
+    def _ended_at_limit(self, t: Try) -> None:
+        """Marks a try the manager ends for its job's time limit, with how long past the limit
+        and the grace that came: the manager's own lateness (its poll, or a restart), which is
+        not time the job was given and is left out of the time reported."""
+        if not t.past_limit and t.limit is not None and t.claimed is not None:
+            allowed = t.claimed + t.limit + self.settings.stop_grace_seconds
+            t.overrun = max(0.0, self.clocks.wall() - allowed)
+        t.past_limit = True
 
     def _read_output(self, t: Try) -> None:
         """The job's output written since the last look, from the container's log store."""
@@ -713,13 +765,14 @@ class Manager:
         volume, each streamed from its link through Docker's archive call, then the container's
         start. A download that fails is left out, and the job fails on it as on any failed
         download (a report goes on without raw output the sweep took meanwhile). A stop or a
-        cancel asked meanwhile ends the try before the container starts."""
+        cancel asked meanwhile, or the job's time limit passed with its grace, ends the try
+        before the container starts, a download in the middle."""
         try:
             t.began = self.clocks.wall()
             tar = folders_tar()
             self.docker.put_archive(t.container, SCRATCH, io.BytesIO(tar), len(tar))
             for transfer in t.job.transfers:
-                if t.gone or t.stop_asked is not None:
+                if t.gone or t.stop_asked is not None or self._transfer_ended(t) is not None:
                     break
                 if transfer.direction != "download":
                     continue
@@ -730,7 +783,10 @@ class Manager:
                     t.client.fetch(transfer.url, self._into(t, transfer.name))
                 except ApiError as error:
                     log.warning("Job %s: %s was not downloaded: %s", t.job.id, transfer.name, error)
-            if not t.gone and t.stop_asked is None:
+                except _UploadEnded as ended:
+                    log.warning("Job %s: its downloads were ended: %s", t.job.id, ended)
+                    break
+            if not t.gone and t.stop_asked is None and self._transfer_ended(t) is None:
                 self.docker.start(t.container)
                 t.started = True
                 t.phase = "running"
@@ -751,11 +807,13 @@ class Manager:
 
     def _into(self, t: Try, name: str) -> Callable[[Any, int], None]:
         def into(body: Any, length: int) -> None:
-            tar = FileTar(name, body, length)
+            tar = FileTar(name, _Held(body, lambda: self._transfer_ended(t)), length)
             try:
                 self.docker.put_archive(t.container, SCRATCH, tar, tar.length)
             except BodyFailed as failed:
                 cause = failed.cause
+                if isinstance(cause, _UploadEnded):
+                    raise cause from None
                 # Tried again as any failed download is.
                 raise (cause if isinstance(cause, OSError) else OSError(str(cause))) from None
 
@@ -804,7 +862,8 @@ class Manager:
                 # The time since the container ended is not the job's: a manager's look comes
                 # up to a poll later, and a job may end while no manager runs at all.
                 t.unwatched = max(0.0, self.clocks.wall() - max(finished, t.began))
-            if outcome is not None or (t.stop_asked is not None and t.fill_failed is None):
+            asked_to_end = (t.stop_asked is not None or t.past_limit) and t.fill_failed is None
+            if outcome is not None or asked_to_end:
                 if t.started and not container_state.get("OOMKilled"):
                     refused, transfer = self._send_outputs(t)
             t.ended = self.clocks.wall()
@@ -879,15 +938,33 @@ class Manager:
 
     def _upload_ended(self, t: Try) -> str | None:
         """Why a try's uploads go no further, asked at every read of an output: the API no longer
-        holds the job, or the try is past the manager's ceiling (CLEARFEA_JOB_MAX_SECONDS), which
-        holds the uploads as it holds the container. An output is as long as the job made it, and
-        a file of holes costs the job nothing to make."""
+        holds the job, the try is the grace past its job's time limit (M24.17; a solve's uploads
+        aside), or it is past the manager's ceiling (CLEARFEA_JOB_MAX_SECONDS), which holds the
+        uploads as it holds the container. An output is as long as the job made it, and a file of
+        holes costs the job nothing to make."""
         if t.gone:
             return "the API no longer holds the job"
+        ended = self._transfer_ended(t)
+        if ended is not None:
+            return ended
         if t.began is not None and self.clocks.wall() - t.began > self.settings.job_max_seconds:
             t.timed_out = True
             return f"the try is past the {self.settings.job_max_seconds:.0f} s a job may take"
         return None
+
+    def _transfer_ended(self, t: Try) -> str | None:
+        """Why a try's downloads and uploads go no further for its job's time limit (M24.17,
+        ADR-345): the limit and the grace after it have passed since the claim, so the slot is
+        given up, whichever way the files were moving. Not for a solve, whose limit is its run's
+        stop limit as before: it may be 30 s, and the results of a solve that ended inside it are
+        uploaded as they always were, under the manager's ceiling."""
+        if t.job.type == "solve" or not self._past_limit(t):
+            return None
+        self._ended_at_limit(t)
+        return (
+            f"the try is {self.settings.stop_grace_seconds:.0f} s past its job's time limit of "
+            f"{t.limit:.0f} s"
+        )
 
     def _report(
         self,
@@ -901,7 +978,8 @@ class Manager:
     ) -> None:
         """The try's outcome to the API, under the worker id that holds the job: the job's own
         with the manager's measured time, unless its outputs were refused or could not be
-        uploaded; a stop the manager enforced as stopped; a container that ended without its
+        uploaded; a stop the manager enforced as stopped, and so a try it ended past its job's
+        time limit, whatever was going on then (M24.17); a container that ended without its
         outcome as ClearFEA's fault, as before."""
         job_id = t.job.id
         metering = t.metering(outcome, memory_limit)
@@ -914,6 +992,14 @@ class Manager:
                     refused_words(refused),
                     billable_ms=metering.billable_ms,
                 )
+            elif t.past_limit and (
+                transfer is not None
+                or (outcome is not None and outcome.status == "failed" and t.fill_failed is None)
+            ):
+                # The manager ended its uploads or its container at the limit: the limit's, not
+                # a transfer's failure, and not the failure the job wrote of itself before it
+                # was ended, which could name a fault of the machine.
+                self._report_stopped(t, metering)
             elif transfer is not None:
                 t.client.fail(
                     job_id, "platform_fault", TRANSFER_FAILED, billable_ms=metering.billable_ms
@@ -938,7 +1024,7 @@ class Manager:
                     evidence=outcome.evidence,
                 )
             elif (outcome is not None and outcome.status == "stopped") or (
-                t.stop_asked is not None and t.fill_failed is None
+                (t.stop_asked is not None or t.past_limit) and t.fill_failed is None
             ):
                 self._report_stopped(t, metering)
             else:
@@ -949,9 +1035,12 @@ class Manager:
         log.info("Job %s (%s) reported from its container", job_id, t.job.type)
 
     def _report_stopped(self, t: Try, metering: Metering) -> None:
-        """A try that ended stopped: by the job, or by the manager's kill after the grace. The API
-        records it as cancelled or stopped at its limit, as it asked; one it never asked to stop
-        refuses that, and the try is then a container that ended without its outcome."""
+        """A try that ended stopped: by the job, by the manager's kill after the grace, or by
+        the manager a grace period past the job's time limit (M24.17). The API records it as
+        cancelled or at its limit, as it asked or as its own clock says; one it never asked to
+        stop and that is not at its limit refuses that. A try the manager ended past the limit
+        is then reported as the limit's all the same, as its owner's, which is not tried again;
+        any other is a container that ended without its outcome."""
         try:
             t.client.stopped(
                 t.job.id,
@@ -961,6 +1050,18 @@ class Manager:
         except ApiError as error:
             if error.status != 409:
                 raise
+            if t.past_limit:
+                log.warning("Job %s was ended past its time limit: %s", t.job.id, error)
+                t.client.fail(
+                    t.job.id,
+                    "user_fault",
+                    TIME_LIMIT,
+                    f"The job reached its time limit of {t.limit:.0f} s and was stopped. Try a "
+                    "smaller or simpler model; if it is stopped again, report it.",
+                    billable_ms=metering.billable_ms,
+                    peak_memory_bytes=metering.peak_memory_bytes,
+                )
+                return
             log.warning("Job %s said it stopped, which nobody asked: %s", t.job.id, error)
             t.client.fail(t.job.id, "platform_fault", CONTAINER_EXITED, billable_ms=0)
 
@@ -1046,15 +1147,36 @@ class Manager:
     def _ask(
         self, state: _SlotState, software: WorkerSoftware, slot_class: SlotClass | None
     ) -> ClaimedJob | None:
-        """One claim for the slot, naming its class; asked again without it when the API is older
-        than the slot classes (HTTP 400), except for a Quick slot, which then asks nothing."""
+        """One claim for the slot, naming its class and asking for the job's time limit
+        (M24.17). An API from before M24.17 refuses the claim that asks for the limit (HTTP 400):
+        it is asked again without, and its jobs are held to the manager's ceiling alone, as they
+        were, until a check-in has the next claim ask again. Asked again without the class when
+        the API is older than the slot classes, except for a Quick slot, which then asks
+        nothing."""
         types = list(state.slot.job_types)
+        limits = self._api_gives_limits
         try:
-            return state.client.claim(types, software=software, slot_class=slot_class)
+            return state.client.claim(
+                types, software=software, slot_class=slot_class, limits=limits
+            )
         except ApiError as error:
-            if slot_class is None or isinstance(error, AccessBlocked) or error.status != 400:
+            if isinstance(error, AccessBlocked) or error.status != 400:
+                raise
+            if slot_class is None and not limits:
                 raise
             refused = error
+        if limits:
+            try:
+                job = state.client.claim(types, software=software, slot_class=slot_class)
+            except ApiError as error:
+                if slot_class is None or isinstance(error, AccessBlocked) or error.status != 400:
+                    raise
+                refused = error
+            else:
+                # Only a claim the API takes without the question says the question was what
+                # it refused.
+                self._limits_given(refused)
+                return job
         if slot_class == "quick":
             return None
         # Only a claim the API takes without the class says the class was what it refused; one
@@ -1063,12 +1185,29 @@ class Manager:
         self._slots_taken(False, refused)
         return job
 
+    def _limits_given(self, error: ApiError) -> None:
+        """Records that the API refused a claim that asked for the job's time limit, saying so
+        once: its jobs have no limit the manager can hold."""
+        if self._api_gives_limits:
+            log.warning(
+                "The API refused a claim that asked for the job's time limit (%s): an API from "
+                "before M24.17. Claiming without it; the jobs it gives are held to "
+                "CLEARFEA_JOB_MAX_SECONDS alone, as before M24.17, so an import may hold its "
+                "slot that long. Deploy the API this worker image came with "
+                "(docs/DEPLOYMENT.md 7.2).",
+                error,
+            )
+        self._api_gives_limits = False
+
     def _start_job(self, state: _SlotState, job: ClaimedJob, image_id: str) -> None:
         """Creates the job's scratch volume and its container, which has no network and no
         credential, tells the API the job runs, and fills and starts the container in a thread
         of its own while the main loop sends the heartbeats (M24.15, ADR-337)."""
         name = resource_name(job.id)
         container = None
+        # The job's time limit runs from here, on the manager's own clock: the claim has just
+        # been answered, so the API's count of it began no later.
+        claimed = self.clocks.wall()
         try:
             spec = container_spec(self.settings, state.slot, job, image_id, self._host_cpus)
             self.docker.create_volume(name, labels(self.settings, state.slot, job))
@@ -1099,6 +1238,7 @@ class Manager:
             state.next_claim = self.clocks.monotonic() + IMAGE_RETRY_SECONDS
             return
         t = Try(job, state.worker_id, state.client, container)
+        t.limit, t.claimed = job.stop_after_seconds, claimed
         state.relay = t
         # The first heartbeat moves the job from claimed to running, before any download.
         t.next_beat = self.clocks.monotonic() + self.settings.worker.heartbeat_seconds

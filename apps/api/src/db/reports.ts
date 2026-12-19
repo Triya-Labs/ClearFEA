@@ -66,7 +66,11 @@ export function reportView(job: Job): RunReport {
       status !== "failed"
         ? null
         : job.status === "failed"
-          ? REPORT_FAULT.replace("{cause}", job.failureCause ?? "unknown")
+          ? // A report stopped at its time limit is told so in the API's own words (M24.17, ADR-345);
+            // any other failure is ClearFEA's, whatever the job said of it.
+            job.stopRequested === "stopped_at_limit" && job.failureCause === "time_limit" && job.failureMessage !== null
+            ? job.failureMessage
+            : REPORT_FAULT.replace("{cause}", job.failureCause ?? "unknown")
           : "The report was stopped before it was made. Make it again.",
     sizeBytes: status === "succeeded" && typeof result?.sizeBytes === "number" ? result.sizeBytes : null,
     pdfSizeBytes: status === "succeeded" && typeof result?.pdfSizeBytes === "number" ? result.pdfSizeBytes : null,

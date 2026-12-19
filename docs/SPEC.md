@@ -37,7 +37,7 @@ Out of scope for any phase covered here (see 1.5): dynamics beyond modal frequen
 | Someone running their own server | Sections 14 to 17 | `docs/SELF_HOSTING.md` and `docs/DEPLOYMENT.md` |
 | Contributor or reviewer | Sections 1, 18.5, 22 | Section 21 open questions |
 
-Each feature row carries: **Phase** (0, 1 or 2), **M/G** (Must-have or Good-to-have), **Level** (L1/L2/L3 exposure), and where relevant the solver keyword generated. "Must-have" is defined by the least-friction criterion in 1.3: an engineer used to a popular FEA platform must be able to perform that analysis without a workaround, a support ticket or a hand-edited deck. A Phase 0 row marked **cut N** may move to the first releases after launch under the cut line of 20.2; it then shows greyed in the ribbon until it ships.
+Each feature row carries: **Phase** (0, 1 or 2), **M/G** (Must-have or Good-to-have), **Level** (L1/L2/L3 exposure), and where relevant the solver keyword generated. "Must-have" is defined by the least-friction criterion in 1.3: an engineer used to a popular FEA platform must be able to perform that analysis without a workaround, a support ticket or a hand-edited deck. A Phase 0 row marked **cut N** may move to the first releases after launch under the cut line of 20.2; it is then left out of the ribbon until it ships, and listed on the roadmap (ADR-348).
 
 ### 0.4 Glossary
 
@@ -64,7 +64,7 @@ Each feature row carries: **Phase** (0, 1 or 2), **M/G** (Must-have or Good-to-h
 | Example | A ready-made model shipped with the workbench, with a stored run, on the start page's Examples tab (13.4) |
 | Verification case | A model with a reference value from a closed-form solution or a published benchmark, run through the full platform path (Section 19) and openable from the start page's Verification tab (19.6) |
 | Visitor | Someone using the workbench without being signed in; may open examples and verification cases read-only where the server allows it (13.4) |
-| Planned item | A feature specified for a later block; shown greyed in the ribbon with a "planned" tag (13.3) |
+| Planned item | A feature specified for a later block; listed on the roadmap that Help opens and found by the command search with a "planned" tag, not drawn in the ribbon (13.2 rule 6, 13.3; ADR-348) |
 | Extension seam | The interfaces in `apps/api/src/extensions.ts` through which a hosted service adds its own rules; every one has an open default (17.14) |
 | Open default | The behaviour of an extension interface in this repository: what a self-hosted server does |
 | Capabilities | What the server tells the web app it may show (17.15) |
@@ -162,14 +162,14 @@ ClearFEA is not in a race with other open FEA projects. FieldCraft from tangency
 4. **Entity-anchored messages.** Every error or warning names the body, face or node set, highlights it in the viewer and offers an action, never a kernel status code. Ansys's Messages window with Go To Object and Show Problematic Geometry is the model ([Ansys Messages window](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_mess_win.html)).
 5. **Enter saves, Esc discards, navigation autosaves.** The settings-panel contract is exactly SimScale's ([SimScale Platform docs](https://www.simscale.com/docs/platform/)).
 6. **Units on every field.** Each numeric field shows its unit with a per-field dropdown and a project default; the deck is always written in one consistent system (see 6.5).
-7. **Nothing hidden from the reviewer.** The deck, solver version, mesh statistics, warnings and verification record are always downloadable and always in the report. Simple mode hides controls, never evidence.
+7. **Nothing hidden from the reviewer.** The deck, solver version, mesh statistics, warnings and verification record are always downloadable and always in the report's Full record; the Summary, the report's default, carries the solver version, the mesh statistics, the warnings and the run's identifier and content hash, by which the rest is found (12.2, ADR-348). Simple mode hides controls, never evidence, and neither does an explanation kept behind a ? mark (13.7).
 8. **Estimate-first and draw-by-cause, in solver time.** Every run shows its estimated solver time before submission and the time used while it runs; platform-caused failures count nothing against the user (SimScale applies the same rule to core hours ([SimScale KB: Core hours deducted](https://www.simscale.com/knowledge-base/core-hours-deducted/))).
 9. **Honest results.** Averaged versus integration-point stresses, the error estimate map and convergence evidence are first-class, because the most likely wrong answers come from mesh and platform choices, not the solver.
 10. **Honest waiting.** A shared solver will sometimes be busy. A job's place in the queue and its progress are always visible, and a refusal, whether it comes from the checks, the lane limits or a server's own rule, names the reason and, where one is known, a time to try again (17.5, 17.14).
 
 ### 1.4 Validation philosophy
 
-Validation runs at three moments: on edit (field-level, immediate), on tree-node save (node-level, status mark), and pre-run (model-level checklist, Section 10.5). Pre-run checks are free and never draw solver time. A failed check produces a Messages-pane entry with severity (Error blocks the run, Warning allows it with an acknowledgement, Info is silent). The Warnings before a run are acknowledged with one tick for all of them, which asks again when one is added or its words change, and the run records the words of each (ADR-310).
+Validation runs at three moments: on edit (field-level, immediate), on tree-node save (node-level, status mark), and pre-run (model-level checklist, Section 10.5). Pre-run checks are free and never draw solver time. A failed check produces a Messages-pane entry with severity (Error blocks the run, Warning allows it with an acknowledgement, Info is silent). The Warnings before a run are acknowledged with one tick for all of them, which asks again when one is added or its words change, and the run records the words of each (ADR-310). The tick is asked in one dialog at Run, which lists the Warnings; the Solver panel shows their count with a way to the Messages list (ADR-348).
 
 ### 1.5 Non-goals per phase
 
@@ -618,7 +618,7 @@ The thresholds are those of 4.3. The verdict of a mesh is PASS, WARN or FAIL; it
 
 ### 4.12 Present in the engine, held back from the workbench
 
-These exist in `worker/mesh0_mesher/` and are not reachable from the API or the ribbon until the block named. Each shows greyed as a planned item (13.3).
+These exist in `worker/mesh0_mesher/` and are not reachable from the API or the ribbon until the block named. Each is a planned item (13.3), listed on the roadmap.
 
 | Capability | Why it waits | Arrives with |
 |---|---|---|
@@ -972,7 +972,7 @@ Deformation scale (Undeformed, True scale, Auto, custom); undeformed overlay as 
 
 | Tool | Spec |
 |---|---|
-| Point / vertex / coordinate probe | Value + element / node ID; SimScale "Inspect point" |
+| Point / vertex / coordinate probe | Value + element / node ID; SimScale "Inspect point". Probe is a tool of the Results tab with a pressed state, off until chosen: only while it is on does a click on the model place a probe; a second press or Esc turns it off, and the probes placed stay until cleared (ADR-348) |
 | Face / body statistics | Min / max / average / integral with "Highlight in model" (SimScale Statistics) |
 | Plot over path | Two points or polyline, N points, selectable field, CSV download (SimScale Plot over path) |
 | XY plot | Any result value at a probe, a face statistic or a reaction, against load case or mode number; several curves on one plot; CSV download (cut 4) |
@@ -1039,6 +1039,8 @@ SimScale deactivated its report function years ago and still redirects users to 
 
 ### 12.2 Structure (sections in order; M/G; user-selectable per 12.3)
 
+**Two presets (ADR-348).** A new report is the **Summary**: the title block, the key results, the model (picture, material, mesh in a few lines, supports and loads with their pictures), reactions and balance, result plots made without saved views, the largest and smallest values, the mesh gate's outcome and the Warnings accepted for the run, and one line saying that the report gives computed values and makes no assessment against a design code. The **Full record** is every section below, in this order. The author moves between the two with one choice and still ticks and orders sections freely. In both, a section keeps every statement that qualifies a number it prints and leaves out the paragraphs that explain the software.
+
 | # | Section | Content | M/G |
 |---|---|---|---|
 | 1 | Cover / title block | Project, equipment tag, document number, revision, date, author, checker, approver, company logo, client logo (G), software name + version, solver name + pinned version, mesher version, "analysis tool — no compliance verdict" disclaimer | M |
@@ -1056,7 +1058,7 @@ SimScale deactivated its report function years ago and still redirects users to 
 | 13 | Solution information | Solver version, run ID, date, slot class and host, elapsed time, peak memory, iterations, warnings verbatim, failure class | M |
 | 14 | Verification record | Reaction-vs-applied balance table per load case and direction with imbalance %; unit checks; mesh quality gate outcome; ERR error-estimate summary; integration-point vs nodal maximum ratio; rigid-mode count (modal); hand-calculation comparison slot (user-entered value, source, % difference); link and hash of the nightly verification dossier page for the solver/mesher versions used (the "every report carries a benchmark link" commitment) | M (first release after launch) |
 | 15 | Result summary | Min/max/location per quantity per load case | M |
-| 16 | Result figures | User-selected saved views rendered server-side at fixed resolution with legend, deformation scale, caption; automatic standard views (G) | M |
+| 16 | Result figures | User-selected saved views rendered server-side at fixed resolution with legend, deformation scale, caption; automatic standard views of the run's main quantities, which the Summary prints where no view was saved (ADR-348) | M |
 | 17 | Probes, paths and SCL tables | Probe values; path plots; per-SCL linearisation tables in the local frame with category tags and user-entered reference limits as ratios, no verdict | M |
 | 18 | Modal / buckling tables | Frequency table (participation columns only when the flag is on); load multipliers (Phase 1) | M |
 | 19 | Conclusion | User text | M |
@@ -1064,7 +1066,7 @@ SimScale deactivated its report function years ago and still redirects users to 
 
 ### 12.3 User control
 
-A report builder panel lists sections with checkboxes and drag ordering, a title-block form (saved per project and per organisation), logo upload, figure picker from saved views, template selection (Default, Pressure-vessel DBA, Machine-design check, Academic), per-section "standard text" blocks editable by the organisation (SolidWorks pattern), and a live preview. Report generation is a background job (Ansys blocks the UI during generation; ClearFEA does not).
+A report builder panel lists sections with checkboxes and drag ordering, a title-block form (saved per project and per organisation), logo upload, figure picker from saved views, the Summary and Full record presets (12.2), template selection (Default, Pressure-vessel DBA, Machine-design check, Academic), per-section "standard text" blocks editable by the organisation (SolidWorks pattern), and a live preview. Report generation is a background job (Ansys blocks the UI during generation; ClearFEA does not).
 
 ### 12.4 Formats
 
@@ -1089,12 +1091,12 @@ The interface is rebuilt around four workspaces, each with its own ribbon, follo
 | Region | Content | Notes |
 |---|---|---|
 | Title bar | App menu (start page, new, open, recent), project name, the workspace switcher, command search, solver time used today, notifications bell, help, user menu | Where the server reports a quota or a queue load (17.15), the meter and a load indicator appear here |
-| Ribbon | The current workspace's tabs; each tab is labelled groups of large buttons with short labels and full names as tooltips | 13.3. Collapsible to tabs only (Ctrl+F1) |
-| Left: tree | Geometries with their preparations, Meshes, Simulations (each with its setup tree), Runs | Status mark per node; the same tree in every workspace; search/filter (G) |
+| Ribbon | The current workspace's tabs; each tab is labelled groups of buttons with short labels and full names as tooltips. A group has three sizes (every command large; one large button with small icon-and-label rows beside it; folded to one drop-down button), and groups step down in a fixed order as the window narrows, so a tab never scrolls sideways (ADR-348) | 13.3. Collapsible to tabs only (Ctrl+F1) |
+| Left: tree | Geometries with their preparations, Meshes, Simulations (each with its setup tree), Runs | Status mark per node; the same tree in every workspace; search/filter (G). The tree and the settings panel are cards that float over the model canvas, each as tall as its content (ADR-348) |
 | Centre: viewer | 3D scene, viewer toolbar (selection filter, box select, render mode, section plane, fit), orientation cube, legend, scale bar (G) | Full-screen toggle (F11) |
-| Right: settings panel | Bound to the selected node or the ribbon command in progress; Enter saves, Esc discards, navigation autosaves ([SimScale Platform docs](https://www.simscale.com/docs/platform/)); Simple/Advanced toggle; L3 keyword preview strip at the bottom | – |
-| Bottom (collapsible): dock | Messages (errors, warnings, info with counts, filters, Go to object, Show problematic geometry; Ansys Messages window ([Ansys Help: Messages window](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_mess_win.html))), Log, Statistics, Quality, Issues | New messages pop for 5 s then collapse to a status-bar count |
-| Status bar | Units, selection feedback, job strip (current and recent jobs with state, place in the queue, elapsed time, progress), engine versions | Click a finished job for the resources it used |
+| Right: settings panel | Bound to the selected node or the ribbon command in progress; Enter saves, Esc discards, navigation autosaves ([SimScale Platform docs](https://www.simscale.com/docs/platform/)); a Details grid of names and values (13.7); L3 keyword preview strip at the bottom | The Simple/Advanced switch is in the title bar's user menu, for the person and for the open simulation (ADR-348) |
+| Bottom (collapsible): dock | Messages (errors, warnings, info with counts, filters, Go to object, Show problematic geometry; Ansys Messages window ([Ansys Help: Messages window](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_mess_win.html))), Log, Statistics, Quality, Issues | Folded until opened: one button at the status bar's right opens it and carries the counts. New messages pop for 5 s then collapse to that count. A tab is drawn when it has content (ADR-348) |
+| Status bar | Units, selection feedback, job strip (current and recent jobs with state, place in the queue, elapsed time, progress), the message counts, the footer (17.15) | Click a finished job for the resources it used. The engines' versions are in the run record and the About box (ADR-348) |
 
 ### 13.2 The four workspaces
 
@@ -1112,11 +1114,11 @@ Rules:
 3. **A workspace shows what it is waiting for.** The switcher carries the worst status mark of the nodes that belong to each workspace, so a missing material is visible from Results.
 4. **Finishing a step offers the next.** A finished mesh offers Model; a finished run offers Results; neither switches without being asked.
 5. **Simple mode trims the ribbon.** It shows L1 commands only; Advanced shows L1 to L3 (0.6). A node whose L2/L3 setting was changed keeps its "advanced settings changed" badge in Simple mode.
-6. **Planned items are visible.** A feature specified for a later block appears greyed in its place with a "planned" tag and, on hover, the block it belongs to (20.3) and a link to the roadmap. Planned items are never shown in Simple mode, and never more than the items this document names.
+6. **Planned items are listed once, on the roadmap.** The ribbon draws only commands that work (ADR-348): a feature specified for a later block is not drawn in it. It is listed on the roadmap (20.4), which Help opens, with the block it belongs to (20.3), and the command search finds it with a "planned" tag (13.5). Never more than the items this document names. A command that is built and cannot act now stays greyed in its place with the reason.
 
 ### 13.3 Ribbon catalogue
 
-Commands are L1 unless marked. "cut N" refers to the cut line of 20.2. The Planned column is what shows greyed.
+Commands are L1 unless marked. "cut N" refers to the cut line of 20.2. The Planned column is what the roadmap lists; it is not drawn in the ribbon (13.2 rule 6).
 
 **Prepare**
 
@@ -1179,7 +1181,7 @@ Commands are L1 unless marked. "cut N" refers to the cut line of 20.2. The Plann
 | History | Undo and redo of setup edits (G) |
 | Help | User guide; Keyboard map; Feedback (sends a note with the project or run identifier and the browser details, never the model) |
 
-Every ribbon command is one entry in a single command registry: its name, tooltip, icon, level, workspace, tab and group, whether it is planned, the shortcut, and what it does. The ribbon, the command search, the keyboard map and the greyed state are all drawn from that registry, so they cannot drift apart.
+Every ribbon command is one entry in a single command registry: its name, tooltip, icon, level, workspace, tab and group, whether it is planned, the shortcut, and what it does. The ribbon, the command search, the keyboard map, the greyed state and the roadmap's list of planned items are all drawn from that registry, so they cannot drift apart.
 
 ### 13.4 Start page, examples and visitor mode (Phase 0, M)
 
@@ -1187,7 +1189,7 @@ The start page is the workbench's front door, at `/app`, and replaces the plain 
 
 | Area | Content |
 |---|---|
-| New | Cards: Import a STEP file; Start from an example. Greyed: Create in Triya CAD 3D |
+| New | Cards: Import a STEP file; Start from an example. Create in Triya CAD 3D joins them when it is built (3.7); until then it is on the roadmap, not a greyed card (ADR-348) |
 | Recent and Projects | As built in M14: recent projects, My projects with the folder tree, Trash; grid or list, sort, search |
 | **Examples** tab | Ready-made models, each with a picture, one line on what it shows, its analysis type and how long it takes to solve. Opening one lands in the real workbench with setup, mesh and stored results loaded |
 | **Verification** tab | Every verification case and the two acceptance cases, each with its reference value, ClearFEA's result and the difference (19.6) |
@@ -1221,9 +1223,11 @@ Ctrl+K opens a search over the command registry: every ribbon command in every w
 | Clock / yellow bolt / green bolt / check / red bolt | Run: queued / not solved / solving / done / failed | Ansys solve icons |
 | Circular arrows + warning | Preparation or geometry outdated (a newer preparation or upload exists) | SimScale |
 
+Every item carries its mark: a complete item keeps its green one, so that the tree shows at a glance what is done and what waits (ADR-348).
+
 ### 13.7 Settings panel conventions
 
-Field order: scope first, then Define By, then magnitudes with unit dropdowns, then coordinate system, then Advanced disclosure (L2/L3), then Suppressed. Every numeric field accepts typed units ("25 mm", "3 ksi") and converts (PrePoMax converts typed values into the model unit on Enter ([PrePoMax v2.6.0 manual](https://prepomax.fs.um.si/wp-content/uploads/2026/09/PrePoMax-v2.6.0-manual.pdf))). Tabular inputs open a table editor with graph preview (SimScale table/formula widget). Help icon per field links to the manual page and, at L3, shows the generated keyword. A preparation step's panel always has Preview before Apply (3.8).
+The panel is a Details grid (ADR-348): one row per property, its name on the left and its value on the right with the unit inside the value's field, under headings that fold; no sentence is printed under a field. A row is marked, with a short reason, only when its value fails a check. One main button per panel is fixed at the foot of the pane. Field order: scope first, then Define By, then magnitudes with unit dropdowns, then coordinate system, then Advanced disclosure (L2/L3), then Suppressed. Every numeric field accepts typed units ("25 mm", "3 ksi") and converts (PrePoMax converts typed values into the model unit on Enter ([PrePoMax v2.6.0 manual](https://prepomax.fs.um.si/wp-content/uploads/2026/09/PrePoMax-v2.6.0-manual.pdf))). Tabular inputs open a table editor with graph preview (SimScale table/formula widget). The ? mark at the end of a row opens the field's explanation, with the link to the manual page and, at L3, the generated keyword. A preparation step's panel always has Preview before Apply (3.8).
 
 ### 13.8 Project page, run dialog and notifications
 
@@ -1231,7 +1235,7 @@ Field order: scope first, then Define By, then magnitudes with unit dropdowns, t
 
 **Project page.** Geometries with their preparations, simulations, a runs table (name, state, lane, duration, solver time used), reports, share links and an activity log.
 
-**Run dialog.** Before submit: the lane, the estimated solve time, the solver time it will use, and the stop limit. If the run cannot be accepted, the dialog says which rule refused it and what to do, in plain words and with a time where one is known. Refusals can come from the pre-run checks (10.5), from the lane limits (10.4), or from a rule the server adds through the seam (17.14); the dialog shows the server's own words for the last kind.
+**Run dialog.** Before submit: the lane, the estimated solve time, the solver time it will use, and the stop limit. Where Warnings stand, it lists them and asks the one tick that accepts them (1.4, ADR-348). If the run cannot be accepted, the dialog says which rule refused it and what to do, in plain words and with a time where one is known. Refusals can come from the pre-run checks (10.5), from the lane limits (10.4), or from a rule the server adds through the seam (17.14); the dialog shows the server's own words for the last kind.
 
 **Notifications.** In-app, plus a browser notification when a run finishes, fails or is stopped (permission is asked the first time a run is queued, never on page load). Email is a server option after launch (10.6).
 
@@ -1245,7 +1249,7 @@ Ctrl+K command search; Ctrl+1 to Ctrl+4 workspaces; Ctrl+F1 collapse the ribbon;
 
 ### 13.11 Dark mode, accessibility and screen sizes
 
-Dark and light themes from Phase 0, dark by default in the workbench; contours use colour maps that remain legible in both; WCAG 2.1 AA as the target for all non-viewer UI. Keyboard navigation of the ribbon (arrow keys within a tab, as a toolbar), the tree and the panels; screen-reader labels on all form fields and ribbon buttons; legend values available as a table for non-visual access. Desktop-first; the workbench needs ≥1280 px. Tablet shows the start page, run status and reports but not the full workbench (G). Phone: run status only.
+Dark and light themes from Phase 0; the workbench opens in the theme the device asks for until the person chooses one (ADR-348); contours use colour maps that remain legible in both; WCAG 2.1 AA as the target for all non-viewer UI. Keyboard navigation of the ribbon (arrow keys within a tab, as a toolbar), the tree and the panels; screen-reader labels on all form fields and ribbon buttons; legend values available as a table for non-visual access. Desktop-first; the workbench needs a window of 1280 by 720 px or more, and at that size no ribbon tab scrolls sideways (ADR-348). Tablet shows the start page, run status and reports but not the full workbench (G). Phone: run status only.
 
 ### 13.12 Implementation notes
 
@@ -1876,7 +1880,7 @@ The workbench is ready for a public launch when every step below is green. The g
 
 The hosted service keeps a gate of its own for its own parts (its website, sign-up, quotas, compute and launch stages). The two share the step numbers so that plans line up, and the service launches on a tag of this repository that passed step 7.
 
-**Cut line.** If time presses, these move to the first releases after launch without reopening the gate, in this order, and show greyed in the ribbon until they ship:
+**Cut line.** If time presses, these move to the first releases after launch without reopening the gate, in this order, and are left out of the ribbon and listed on the roadmap until they ship (ADR-348):
 
 1. Block hex, then stacked and revolved sweeps. One-to-one swept hex and tetrahedra stay.
 2. The defeaturing and virtual-topology commands. Healing, split, imprint and the geometry check stay.
@@ -1885,6 +1889,8 @@ The hosted service keeps a gate of its own for its own parts (its website, sign-
 5. Copy-and-run on the Verification tab. The read-only verification pages stay.
 
 **Never cut:** the extension seam; the workspace shell and the Examples tab; stress linearisation; the sandbox review and the isolation tests. If those are not green, the launch waits.
+
+**Interface polish.** Step 7's release tag also waits for the interface polish of ADR-348 (`docs/PLAN.md`, M25): the screens of sections 11 to 13 in the form that record sets. It is not a step of the gate and adds nothing to the launch scope.
 
 ### 20.3 The road to Phase 1
 
@@ -1920,7 +1926,7 @@ Phase 1 is declared by the maintainer when the tool feels ready for professional
 
 ### 20.5 Releases and the community rule
 
-A release every two to four weeks after launch, by tag, with a changelog entry written for users. Every release contains at least one item that came from users (an issue, a discussion, or a request relayed by a server's operator) and says so in the changelog. Unfinished features ship behind flags or greyed as planned items; a milestone closes on a green verification, corpus and browser-test run on the release tag.
+A release every two to four weeks after launch, by tag, with a changelog entry written for users. Every release contains at least one item that came from users (an issue, a discussion, or a request relayed by a server's operator) and says so in the changelog. Unfinished features ship behind flags or stay planned items on the roadmap; a milestone closes on a green verification, corpus and browser-test run on the release tag.
 
 ### 20.6 The October feature numbers
 
@@ -1968,7 +1974,7 @@ The October specification numbered 59 features. That table is retired with this 
 
 | Risk | Mitigation in this specification |
 |---|---|
-| One maintainer with a full-time job | A gate instead of a date; a written cut line (20.2); a fixed order after launch; planned items greyed instead of half-built; a staged contribution policy that protects review time (18.5) |
+| One maintainer with a full-time job | A gate instead of a date; a written cut line (20.2); a fixed order after launch; planned items listed on the roadmap instead of half-built; a staged contribution policy that protects review time (18.5) |
 | Folding in the engine takes longer than hoped | It enters intact, behind one adapter, with its own tests as a tier; hex methods beyond one-to-one are first on the cut line |
 | Silent wrong answers at the hand-over (units, hex face numbering, bonds between unlike meshes, tags that moved) | Tag verification on every hand-over; closed-form unit tests for every load on every face type; hex-to-tet bond cases; reaction balance on every run (11.6, 19.5) |
 | The interface rebuild breaks what worked | One command registry; every existing browser test must pass in the new shell before anything is added (gate step 2) |

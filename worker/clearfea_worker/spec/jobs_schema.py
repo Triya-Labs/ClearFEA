@@ -139,6 +139,10 @@ class ClaimedJob(BaseModel):
     Job-type specific parameters, for example an ImportParams (geometry.schema.json); null when the type has none.
     """
     transfers: list[Transfer]
+    stop_after_seconds: Annotated[int | None, Field(alias="stopAfterSeconds", ge=1)] = None
+    """
+    The job's time limit, in whole seconds since it was claimed (M24.17, ADR-345): a solve's stop limit (M8.3), and for an import, a preparation, a mesh or a report the server's limit for its type. The API asks the job to stop there in a heartbeat's answer; the compute manager holds it from the claim too, and ends whatever of the job still goes on a grace period after it. Only in the answer to a claim that asked for it (ClaimRequest.limits), and absent for a job without a limit.
+    """
 
 
 class WorkerSoftware(BaseModel):
@@ -660,6 +664,10 @@ class ClaimRequest(BaseModel):
     slot_class: Annotated[SlotClass | None, Field(alias="slotClass")] = None
     """
     The class of the free slot the claim is for (SPEC 17.5; M23.1a, ADR-325): it is given only a job its class takes (standard: solves; light: imports, preparations, meshes and reports; quick: nothing until the lanes of M23.2a), among jobTypes. Left out by a worker or a compute manager from before M23.1b, whose claim has one free slot of each class its job types run in, as before: standard for solves, light for the rest.
+    """
+    limits: Literal[True] | None = None
+    """
+    Asks for the claimed job's time limit in the answer (ClaimedJob.stopAfterSeconds; M24.17, ADR-345). Sent by a compute manager, which holds the job to it; an API from before M24.17 refuses the field, and the manager then claims without it.
     """
 
 
