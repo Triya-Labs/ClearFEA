@@ -215,6 +215,12 @@ describe("a claimed job's limit", () => {
     await setting("queue_running_per_user", running?.value ?? 1);
   });
 
+  it("is 1 s where the row was set to 0 with SQL, which the Settings tab refuses: the claim still answers", async () => {
+    await setting("import_max_seconds", 0);
+    await uploaded();
+    expect((await claim("import", { limits: true })).stopAfterSeconds).toBe(1);
+  });
+
   it("leaves a solve the stop limit its run was given, and a no-op job without one", async () => {
     const solve = await createJob(env.DB, aliceId, "solve");
     await env.DB.prepare("UPDATE jobs SET stop_after_seconds = 30 WHERE id = ?").bind(solve.id).run();

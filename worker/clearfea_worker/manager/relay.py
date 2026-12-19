@@ -76,6 +76,9 @@ class Try:
     #: Set once the manager ended the container or a transfer because the limit and the grace
     #: had passed: the try is then reported as stopped at its limit, never as a machine's fault.
     past_limit: bool = False
+    #: Seconds past the limit and the grace at which the manager ended the try for its limit:
+    #: its own lateness, left out of the time reported as ``unwatched`` is.
+    overrun: float = 0.0
     #: Whether the container was started, and why the manager could not fill it.
     started: bool = False
     fill_failed: str | None = None
@@ -107,7 +110,7 @@ class Try:
         (ADR-033, ADR-108); and the job's peak memory, which no container holds past its limit."""
         measured = 0
         if self.began is not None and self.ended is not None:
-            span = self.ended - self.began - max(0.0, self.unwatched)
+            span = self.ended - self.began - max(0.0, self.unwatched) - max(0.0, self.overrun)
             measured = -(-max(0, round(span * 1e6)) // 1000)
         uncharged = 0
         if outcome is not None and self.job.type == "solve":

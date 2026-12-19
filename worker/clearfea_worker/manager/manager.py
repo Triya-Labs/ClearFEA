@@ -659,16 +659,19 @@ class Manager:
         past its job's time limit counted from the claim (M24.17), whether or not the API has
         asked it to stop, or past the manager's ceiling (CLEARFEA_JOB_MAX_SECONDS)."""
         now = self.clocks.monotonic()
-        if self._past_limit(t) and not t.past_limit:
-            log.warning(
-                "Job %s (%s) still runs %.0f s past its time limit of %.0f s; killing its "
-                "container",
-                t.job.id,
-                t.job.type,
-                self.settings.stop_grace_seconds,
-                t.limit,
-            )
-            t.past_limit = True
+        if self._past_limit(t):
+            if not t.past_limit:
+                log.warning(
+                    "Job %s (%s) still runs %.0f s past its time limit of %.0f s; killing its "
+                    "container",
+                    t.job.id,
+                    t.job.type,
+                    self.settings.stop_grace_seconds,
+                    t.limit,
+                )
+            # Asked again at every look while the container still runs: a kill that Docker did
+            # not take (an error, or no answer from a daemon under load) is not the last one.
+            self._ended_at_limit(t)
             self.docker.kill(t.container)
             return
         if (
@@ -703,6 +706,15 @@ class Manager:
         if t.limit is None or t.claimed is None:
             return False
         return self.clocks.wall() - t.claimed >= t.limit + self.settings.stop_grace_seconds
+
+    def _ended_at_limit(self, t: Try) -> None:
+        """Marks a try the manager ends for its job's time limit, with how long past the limit
+        and the grace that came: the manager's own lateness (its poll, or a restart), which is
+        not time the job was given and is left out of the time reported."""
+        if not t.past_limit and t.limit is not None and t.claimed is not None:
+            allowed = t.claimed + t.limit + self.settings.stop_grace_seconds
+            t.overrun = max(0.0, self.clocks.wall() - allowed)
+        t.past_limit = True
 
     def _read_output(self, t: Try) -> None:
         """The job's output written since the last look, from the container's log store."""
@@ -948,7 +960,7 @@ class Manager:
         uploaded as they always were, under the manager's ceiling."""
         if t.job.type == "solve" or not self._past_limit(t):
             return None
-        t.past_limit = True
+        self._ended_at_limit(t)
         return (
             f"the try is {self.settings.stop_grace_seconds:.0f} s past its job's time limit of "
             f"{t.limit:.0f} s"
@@ -980,8 +992,13 @@ class Manager:
                     refused_words(refused),
                     billable_ms=metering.billable_ms,
                 )
-            elif transfer is not None and t.past_limit:
-                # Its uploads were ended at the limit: the limit's, not a transfer's failure.
+            elif t.past_limit and (
+                transfer is not None
+                or (outcome is not None and outcome.status == "failed" and t.fill_failed is None)
+            ):
+                # The manager ended its uploads or its container at the limit: the limit's, not
+                # a transfer's failure, and not the failure the job wrote of itself before it
+                # was ended, which could name a fault of the machine.
                 self._report_stopped(t, metering)
             elif transfer is not None:
                 t.client.fail(
@@ -1039,6 +1056,8 @@ class Manager:
                     t.job.id,
                     "user_fault",
                     TIME_LIMIT,
+                    f"The job reached its time limit of {t.limit:.0f} s and was stopped. Try a "
+                    "smaller or simpler model; if it is stopped again, report it.",
                     billable_ms=metering.billable_ms,
                     peak_memory_bytes=metering.peak_memory_bytes,
                 )

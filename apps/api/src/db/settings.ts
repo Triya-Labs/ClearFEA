@@ -194,11 +194,14 @@ export const JOB_LIMIT_MAX_SECONDS = 12 * 60 * 60;
 /**
  * SQL for the time limit a job of the type in `type` (a column) is claimed with: its type's
  * setting, or `otherwise` (the limit the job has already, a solve's) for a type without one. The
- * names are constants of the code, written into the statement.
+ * names are constants of the code, written into the statement. A row somebody set to 0 with SQL,
+ * which the Settings tab refuses and the table takes, reads as 1 s: `jobs.stop_after_seconds`
+ * refuses 0, and the claim that wrote it would fail for every job of the type, and for every
+ * other job its slot would take after it.
  */
 export const jobLimitSql = (type: string, otherwise: string) =>
   `CASE ${type} ${Object.entries(JOB_LIMIT_SETTINGS)
-    .map(([jobType, name]) => `WHEN '${jobType}' THEN (SELECT value FROM settings WHERE name = '${name}')`)
+    .map(([jobType, name]) => `WHEN '${jobType}' THEN (SELECT MAX(value, 1) FROM settings WHERE name = '${name}')`)
     .join(" ")} ELSE ${otherwise} END`;
 
 /**

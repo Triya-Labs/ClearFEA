@@ -20,6 +20,7 @@ from clearfea_worker.manager.containers import (
     limit_of,
     without_limit,
 )
+from clearfea_worker.manager.docker import DockerError
 from clearfea_worker.manager.manager import Manager, _Clocks
 from clearfea_worker.manager.messages import JobOutcome
 
@@ -34,7 +35,7 @@ from .test_manager import (
     outcomes,
     started,
 )
-from .test_manager_relay import MESH_RESULT, pipes_ignored, running
+from .test_manager_relay import MESH_RESULT, outcome_lines, pipes_ignored, running
 
 __all__ = ["pipes_ignored"]
 
@@ -131,6 +132,35 @@ def test_a_job_still_running_the_grace_past_its_limit_is_killed_whatever_the_api
     assert docker.jobs() == {} and docker.volumes == set()
 
 
+def test_a_kill_that_docker_does_not_take_is_asked_again_at_the_next_look() -> None:
+    # Docker answers the kill with an error once (a daemon under load answers late or not at
+    # all): the container is still held to its limit, not left to the manager's 13-hour ceiling.
+    docker = FakeDocker()
+    with FakeApi() as api:
+        an_import(api, limit=600)
+        manager, clock = started(api, docker, stop_grace_seconds=GRACE)
+        container = running(manager, docker, "i1")
+        kill, refusals = docker.kill, [1]
+
+        def refused_once(found: str, signal: str = "SIGKILL") -> None:
+            if refusals:
+                refusals.pop()
+                raise DockerError("Docker answered 500 on POST /containers/kill", 500)
+            kill(found, signal)
+
+        docker.kill = refused_once  # type: ignore[method-assign]
+        clock.now += 600 + GRACE
+        with pytest.raises(DockerError):
+            manager.tick()
+        assert docker.signals == []
+        clock.now += 2
+        manager.tick()
+        assert docker.signals == [(container, "SIGKILL")]
+        manager.tick()
+    [(_, body)] = outcomes(api)
+    assert body["status"] == "stopped"
+
+
 def test_a_job_the_api_asks_to_stop_at_its_limit_is_killed_a_grace_after_the_limit() -> None:
     # The API's answer came 5 s past the limit (one heartbeat): the kill is still the grace after
     # the limit, not the grace after the answer.
@@ -189,6 +219,54 @@ def test_a_try_ended_past_its_limit_is_the_limits_failure_where_the_api_refuses_
         "time_limit",
     )
     assert body["metering"]["billableMs"] == 660000
+    # With words of its own: the API puts its own to a job it finds at its limit, and where its
+    # clock disagrees these are what the owner reads.
+    assert "time limit of 600 s" in body["failureMessage"]
+
+
+def test_a_failure_the_job_wrote_before_it_was_ended_at_its_limit_is_not_its_outcome() -> None:
+    # The job ignores the stop, writes that it failed through a fault of the machine and waits
+    # to be killed. What the manager did is what it reports.
+    docker = FakeDocker()
+    with FakeApi() as api:
+        a_mesh(api, limit=900)
+        manager, clock = started(api, docker, stop_grace_seconds=GRACE)
+        container = running(manager, docker, "m1")
+        said = JobOutcome(
+            status="failed", category="platform_fault", cause="container_exited", message="x"
+        )
+        docker.say(container, *outcome_lines(said))
+        clock.now += 900 + GRACE
+        manager.tick()
+        assert docker.signals == [(container, "SIGKILL")]
+        manager.tick()
+    [(_, body)] = outcomes(api)
+    assert body["status"] == "stopped"
+
+
+def test_a_try_ended_late_for_its_limit_counts_the_limit_and_the_grace_at_most() -> None:
+    # A mesh that cannot stop, found by a manager that starts an hour after its claim: it is
+    # ended at once, and the hour nobody held it to its limit is not its owner's time.
+    docker = FakeDocker()
+    with FakeApi() as api:
+        a_mesh(api, limit=900)
+        first, _ = started(api, docker)
+        running(first, docker, "m1")
+        clock = Clock()
+        created = 1792663199.0
+        second = Manager(
+            manager_settings(api, stop_grace_seconds=GRACE),
+            docker,  # type: ignore[arg-type]
+            clocks=_Clocks(clock, lambda: created + 3600 + clock.now - 1000.0),
+            background=lambda work: work(),
+        )
+        docker.wall = second.clocks.wall
+        second.start()
+        second.tick()
+        second.tick()
+    [(_, body)] = outcomes(api)
+    assert body["status"] == "stopped"
+    assert body["metering"]["billableMs"] == (900 + GRACE) * 1000
 
 
 def test_a_solve_is_held_to_its_runs_stop_limit_from_the_claim_too() -> None:
