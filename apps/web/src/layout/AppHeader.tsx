@@ -222,15 +222,10 @@ export function AppHeader({
         {readOnly === undefined && setup.kind === "open" && (
           // The save state is an icon; its words are its name and its tooltip (M25.8, ADR-348 item 12).
           // What was not saved also says so beside the icon, since a colour alone is not read.
-          <span
-            className={`app-save app-save-${save.kind}`}
-            role={problem ? "alert" : "status"}
-            aria-label={saveText(save)}
-            title={saveText(save)}
-          >
+          <SaveMark problem={problem} kind={save.kind} words={saveText(save)}>
             <SaveIcon size={15} aria-hidden="true" className={save.kind === "saving" ? "spin" : undefined} />
             {problem && <span className="app-save-words">Not saved</span>}
-          </span>
+          </SaveMark>
         )}
       </div>
       {switcher}
@@ -263,5 +258,29 @@ export function AppHeader({
         {userMenu}
       </div>
     </header>
+  );
+}
+
+/** The save state's mark: a status, or an alert where saving failed, named by its words. */
+function SaveMark({
+  problem,
+  kind,
+  words,
+  children,
+}: {
+  problem: boolean;
+  kind: string;
+  words: string;
+  children: ReactNode;
+}) {
+  const className = `app-save app-save-${kind}`;
+  return problem ? (
+    <span className={className} role="alert" aria-label={words} title={words}>
+      {children}
+    </span>
+  ) : (
+    <span className={className} role="status" aria-label={words} title={words}>
+      {children}
+    </span>
   );
 }

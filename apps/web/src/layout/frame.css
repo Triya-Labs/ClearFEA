@@ -116,6 +116,16 @@
   cursor: default;
 }
 
+/* The choice marked in a group of the menu (the interface mode). */
+.menu-choice[aria-checked="true"] {
+  color: var(--ui-accent-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+.menu-choice[aria-checked="true"] svg {
+  color: var(--ui-accent);
+}
+
 .shell > .app-header .app-save-saved svg {
   color: var(--ui-ok);
 }
@@ -221,16 +231,6 @@
   font-weight: var(--ui-weight-medium);
   letter-spacing: 0;
   text-transform: none;
-}
-
-/* The choice marked in a group of the menu (the interface mode). */
-.menu-choice[aria-checked="true"] {
-  color: var(--ui-accent-text);
-  font-weight: var(--ui-weight-medium);
-}
-
-.menu-choice[aria-checked="true"] svg {
-  color: var(--ui-accent);
 }
 
 /* ---- The notices under the title bar keep their words and their place ---- */
