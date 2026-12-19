@@ -440,6 +440,9 @@ describe("the permission", () => {
     expect(card.getByText(ASK_WORDS)).toBeTruthy();
     // The browser's own question waits for the press.
     expect(requestPermission).not.toHaveBeenCalled();
+    // A press elsewhere does not answer for the person.
+    fireEvent.mouseDown(document.body);
+    expect(screen.getByRole("dialog", { name: "Browser notifications" })).toBeTruthy();
     await act(async () => {
       fireEvent.click(card.getByRole("button", { name: "Allow browser notifications" }));
     });
@@ -460,6 +463,13 @@ describe("the permission", () => {
     render(<Notifications userId={USER} onOpen={vi.fn()} />);
     act(() => runQueued(USER, watched()));
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("dialog", { name: "Browser notifications" })).toBeNull();
+    // Escape closes it the same way.
+    act(() => {
+      window.localStorage.clear();
+      runQueued(USER, watched({ runId: "r9" }));
+    });
+    fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Browser notifications" })).toBeNull();
     act(() => runQueued(USER, watched({ runId: "r2" })));
     expect(screen.queryByRole("dialog", { name: "Browser notifications" })).toBeNull();

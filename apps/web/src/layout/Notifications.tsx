@@ -175,10 +175,9 @@ export function Notifications({
   useEffect(() => {
     if (!shown) return;
     const away = (event: MouseEvent) => {
-      if (root.current !== null && !root.current.contains(event.target as Node)) {
-        setOpen(false);
-        setAsking(false);
-      }
+      // The list closes on a press elsewhere; the card that asks stays until it is answered, since
+      // it is shown once and the next press after Run is rarely meant for it.
+      if (root.current !== null && !root.current.contains(event.target as Node)) setOpen(false);
     };
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
