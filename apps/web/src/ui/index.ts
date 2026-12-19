@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The shared controls (M25.2, ADR-348 items 1 and 2; SPEC 13.7, 13.11). Every panel, dialog and
+// floating list of the workbench is drawn from what this file names, with the spacing, type sizes
+// and colours of ./ui.css (the `--ui-` tokens, both themes). A task that lacks a control adds it
+// here, in the same pull request, and names it there; no panel styles a control of its own.
+//
+// How a panel is put together:
+//
+//   <FloatingCard title="Pull" tag="Force" foot={<PaneFoot note="Saved"><Button kind="main">…</Button></PaneFoot>}>
+//     <Group title="Definition">
+//       <TextField label="Name" … />
+//       <QuantityField label="X component" kind="force" hint="…" help="load" … />
+//     </Group>
+//     <Group title="Advanced" defaultOpen={false}>…</Group>
+//   </FloatingCard>
+//
+// - A property is one row: `PropertyRow`, or one of the fields, which draw their own row. The
+//   fields of ../setup/fields.tsx each have a twin here with the same name and properties, so a
+//   panel moves by importing from "../ui" instead; the sentence it gave as `hint` is then behind
+//   the row's ? mark, word for word, with the manual link of its `help` topic.
+// - A value that is only read is `<PropertyRow name="Type"><RowText>Force</RowText></PropertyRow>`,
+//   and several of them with numbers are a `ValueTable`.
+// - A row is marked only when its value fails a check: `state` and a short `reason`.
+// - A panel has one `main` button, in its `PaneFoot`; other actions are `plain`, and a small
+//   action inside a row is `quiet`.
+// - A question before the work goes on is a `Dialog`; a note beside a control is a `Popover`.
+//
+// ./Gallery.tsx draws every control once, and test/ui.test.tsx holds each to its keys and names.
+
+export {
+  Button,
+  type ButtonKind,
+  FloatingCard,
+  Group,
+  HelpMark,
+  PaneFoot,
+  PropertyRow,
+  type RowState,
+  RowText,
+  Tick,
+  type ValueColumn,
+  ValueTable,
+} from "./controls";
+export { Dialog, DialogItem } from "./Dialog";
+export {
+  AxesField,
+  BodiesField,
+  FacesField,
+  FormulaField,
+  NumberField,
+  QuantityField,
+  type Scoping,
+  SelectField,
+  type SelectOption,
+  scopingOf,
+  TagsField,
+  TextField,
+  TickField,
+  UnitField,
+} from "./fields";
+export { Popover, popoverPlace } from "./Popover";
