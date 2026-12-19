@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter, unfold, userMenu } from "./home";
+import { newProject, ribbonCommand, saveWithEnter, unfold, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -478,7 +478,9 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(ribbon.getByRole("button", { name: "Play" })).toBeVisible();
     await ribbon.getByRole("button", { name: "Play" }).click();
     const save = async (name: string) => {
-      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), ribbon.getByRole("button", { name }).click()]);
+      // The Export group is folded at this window's width (M25.3): the command is in its list.
+      const command = await ribbonCommand(page, name);
+      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), command.click()]);
       const path = `${OUT}/${file.suggestedFilename()}`;
       await file.saveAs(path);
       return { name: file.suggestedFilename(), bytes: readFileSync(path) };
@@ -604,10 +606,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     if (viewsWere === 0) await expect(views.getByRole("button", { name: "σ1 cut at mid-length", exact: true })).toBeVisible();
     await ribbon.getByRole("button", { name: "Saved views" }).click();
     await expect(views).toHaveCount(viewsWere);
-    const [file] = await Promise.all([
-      page.waitForEvent("download", { timeout: 30_000 }),
-      ribbon.getByRole("button", { name: "Reactions CSV" }).click(),
-    ]);
+    const reactions = await ribbonCommand(page, "Reactions CSV");
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), reactions.click()]);
     expect(file.suggestedFilename()).toMatch(/^clearfea-run-[0-9a-f]{8}-reactions\.csv$/);
     await expect(page.locator(".toasts")).toContainText(`Saved ${file.suggestedFilename()}.`);
     await page.screenshot({ path: `${OUT}/e01-ribbon-view-export.png` });

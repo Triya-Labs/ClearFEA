@@ -9,8 +9,8 @@
 // body and face, and Named views opens the simulation's saved views (M19.11d, ADR-202). Model info
 // counts the open model's bodies, faces, nodes and elements (M19.12d, ADR-208). Feedback opens the
 // dialog a note is written in (M22.6a, ADR-346). The others of 13.3's Tools table (examples,
-// duplicate, undo and redo) are greyed in their places until the tasks that build them switch them
-// on (M19.2b, ADR-178).
+// duplicate, undo and redo) are entries that start nothing until the tasks that build them switch
+// them on (M19.2b, ADR-178); the ribbon does not draw them until then (M25.3, ADR-348 item 5).
 
 import { Bookmark, BookOpen, Copy, Eye, FilePlus, FolderOpen, House, Info, Keyboard, LibraryBig, MessageSquare, Paintbrush, Scissors, Undo2 } from "lucide-react";
 import { USER_GUIDE_URL } from "../landing/content";
@@ -54,18 +54,26 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     name: "Units",
     tooltip: UNITS_TOOLTIP,
     group: "Model",
-    control: ({ units }) => (
-      <label className="ribbon-field">
-        <span>Units</span>
-        <select value={units.value} disabled={units.disabled} title={UNITS_TOOLTIP} onChange={(event) => units.onChange(event.target.value)}>
-          {units.systems.map((system) => (
-            <option key={system.id} value={system.id}>
-              {system.name}
-            </option>
-          ))}
-        </select>
-      </label>
-    ),
+    parts: ({ units }) => [
+      {
+        kind: "field",
+        key: "units",
+        label: "Units",
+        select: "wide",
+        node: (
+          <label className="ribbon-field">
+            <span>Units</span>
+            <select value={units.value} disabled={units.disabled} title={UNITS_TOOLTIP} onChange={(event) => units.onChange(event.target.value)}>
+              {units.systems.map((system) => (
+                <option key={system.id} value={system.id}>
+                  {system.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ),
+      },
+    ],
   }),
   command({
     id: "tools.start",

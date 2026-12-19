@@ -3174,6 +3174,14 @@ describe("run", () => {
     expect(failureText({ category: "platform_fault", cause: "worker_lost" })).toBe(
       "A fault in ClearFEA: the machine stopped responding. No solver time is counted.",
     );
+    // A run that met its slot's cap on disk, and one stopped for the machine's disk (M24.16).
+    expect(failureText({ category: "user_fault", cause: "scratch_full" })).toBe(
+      "Your setup or choice: the run needed more disk space than this site gives one job. Use a coarser mesh, " +
+        "fewer output requests, or fewer load cases or modes. The time it used counts.",
+    );
+    expect(failureText({ category: "platform_fault", cause: "host_disk_low" })).toBe(
+      "A fault in ClearFEA: the solver machine's disk ran short. No solver time is counted.",
+    );
     // An element type the deck or the result reader cannot take (ADR-216, M20.7b).
     expect(failureText({ category: "platform_fault", cause: "unsupported_elements" })).toBe(
       "A fault in ClearFEA: this site cannot yet solve or read the mesh's element types. No solver time is counted.",

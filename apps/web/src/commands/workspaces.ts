@@ -13,8 +13,23 @@ import { controlOf, controlsOf } from "../setup/meshControls";
 import { bodyOf, type ItemStatus, localSizeOf, namedMeshOf, worst } from "../setup/spec";
 import type { Workspace } from "./types";
 
-/** A tab of a workspace's ribbon: its name and the names of its groups, in 13.3's order. */
-export type WorkspaceTab = { name: string; groups: readonly string[] };
+/**
+ * A tab of a workspace's ribbon: its name and the names of its groups, in 13.3's order. Beside
+ * them, how the tab sizes itself to the window (SPEC 13.1; M25.3, ADR-348 item 4):
+ *
+ * - `leads`: for a group, the commands that stay large when the group steps down to its middle
+ *   size, by entry id, or `<entry id>:<part>` for one control of a command with several. A group
+ *   that names none keeps its first button large.
+ * - `order`: the groups in the order they step down and then fold as the window narrows. A group
+ *   it leaves out follows those it names, the rightmost first, which is the order of a tab that
+ *   names none: from the right.
+ */
+export type WorkspaceTab = {
+  name: string;
+  groups: readonly string[];
+  leads?: Readonly<Record<string, readonly string[]>>;
+  order?: readonly string[];
+};
 
 export type WorkspaceEntry = {
   id: Workspace;
@@ -27,7 +42,13 @@ export type WorkspaceEntry = {
   shortcut: string;
 };
 
-export const TOOLS_TAB: WorkspaceTab = { name: "Tools", groups: ["Model", "File", "View", "History", "Help"] };
+// The Tools tab's File and Help groups are also the title bar's app and Help menus (ADR-180), so
+// they are the first to step down and fold; the viewer's tools and the unit system stay longest.
+export const TOOLS_TAB: WorkspaceTab = {
+  name: "Tools",
+  groups: ["Model", "File", "View", "History", "Help"],
+  order: ["Help", "File", "View", "Model"],
+};
 
 /** The workspaces in the switcher's order; Ctrl+1 to Ctrl+4 open them in this order. */
 export const WORKSPACES: readonly WorkspaceEntry[] = [
@@ -37,8 +58,25 @@ export const WORKSPACES: readonly WorkspaceEntry[] = [
     name: "Prepare",
     purpose: "Getting from a STEP file to a model worth meshing, and meshing it",
     tabs: [
-      { name: "Geometry", groups: ["Import", "Inspect", "Heal", "Prepare", "Selections", "Reference"] },
-      { name: "Mesh", groups: ["Mesh", "Size", "Method", "Quality", "Export"] },
+      {
+        name: "Geometry",
+        groups: ["Import", "Inspect", "Heal", "Prepare", "Selections", "Reference"],
+        leads: { Inspect: ["geometry.bodies", "geometry.check"], Prepare: ["geometry.split", "geometry.preparations"] },
+        // The preparation steps are the largest group and the first to give room; Import, where
+        // a project starts, is the last.
+        order: ["Prepare", "Inspect", "Heal", "Selections", "Reference", "Import"],
+      },
+      {
+        name: "Mesh",
+        groups: ["Mesh", "Size", "Method", "Quality", "Export"],
+        leads: {
+          Mesh: ["mesh.settings", "mesh.estimate", "mesh.generate"],
+          Size: ["mesh.size.bodies", "mesh.size.faces"],
+          Method: ["mesh.method"],
+          Quality: ["mesh.quality.report"],
+        },
+        order: ["Size", "Quality", "Method", "Export", "Mesh"],
+      },
     ],
   },
   {
@@ -50,7 +88,12 @@ export const WORKSPACES: readonly WorkspaceEntry[] = [
       { name: "Materials", groups: ["Materials"] },
       { name: "Connections", groups: ["Bonds", "Contact"] },
       { name: "Supports", groups: ["Structural"] },
-      { name: "Loads", groups: ["Structural", "Body", "Thermal", "Cases"] },
+      {
+        name: "Loads",
+        groups: ["Structural", "Body", "Thermal", "Cases"],
+        leads: { Structural: ["loads.force", "loads.pressure"], Body: ["loads.gravity"], Thermal: ["loads.fixed_temperature", "loads.convection"] },
+        order: ["Structural", "Thermal", "Body", "Cases"],
+      },
       { name: "Analysis", groups: ["Type"] },
     ],
   },
@@ -59,7 +102,14 @@ export const WORKSPACES: readonly WorkspaceEntry[] = [
     shortcut: "Ctrl+3",
     name: "Solve",
     purpose: "Checking, estimating, running, watching",
-    tabs: [{ name: "Solve", groups: ["Check", "Run", "Solver", "Files", "Runs"] }],
+    tabs: [
+      {
+        name: "Solve",
+        groups: ["Check", "Run", "Solver", "Files", "Runs"],
+        leads: { Run: ["solve.control", "solve.run"] },
+        order: ["Files", "Runs", "Solver", "Run", "Check"],
+      },
+    ],
   },
   {
     id: "results",
@@ -67,7 +117,14 @@ export const WORKSPACES: readonly WorkspaceEntry[] = [
     name: "Results",
     purpose: "Reading results and making the report",
     tabs: [
-      { name: "Results", groups: ["Display", "Query", "Plots", "View", "Export"] },
+      {
+        name: "Results",
+        groups: ["Display", "Query", "Plots", "View", "Export"],
+        leads: { Display: ["results.legend:range", "results.animate:play"], Query: ["results.probe:probe"], View: ["results.view.cut"], Export: ["results.share"] },
+        // What is read first stays open longest: the files and the view's tools fold before the
+        // queries, and the lists that choose what is drawn fold last.
+        order: ["Export", "View", "Plots", "Query", "Display"],
+      },
       { name: "Report", groups: ["Report"] },
     ],
   },
