@@ -84,6 +84,22 @@ class SessionResponse(BaseModel):
     user: SessionUser
 
 
+class SignedOutResponse(BaseModel):
+    """
+    Answer to GET /api/session when nobody is signed in (HTTP 401): an ErrorResponse that may carry a server's own words for a sign-in it just refused (M22.1b, ADR-323 reading 3).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    error: str
+    refusal: str | None = None
+    """
+    A server's own words for the sign-in it refused through a provider (SPEC 17.14 rule 3, the code SIGN_IN_REFUSED), kept by the API from the provider's return in a cookie of its own and given once, in the first answer after it, for the sign-in screen to show as plain text. Absent otherwise. Never taken from the page's address.
+    """
+
+
 class SignInOptions(BaseModel):
     """
     Answer to GET /api/session/options: how this site signs people in (AUTH_MODE, ADR-097). "password" for the seeded local test users, "google" for Google sign-in on the live site.

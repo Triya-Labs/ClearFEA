@@ -245,7 +245,8 @@ import { type QualityActions, QualityPane, StatisticsPane } from "./layout/MeshQ
 
 type SessionState =
   | { kind: "checking" }
-  | { kind: "signedOut"; notice?: string }
+  /** `refusal`: a server's own words for a sign-in it just refused, which the API gave once (M22.1b). */
+  | { kind: "signedOut"; notice?: string; refusal?: string }
   | { kind: "signedIn"; user: SessionUser };
 
 /** The page the address names, as far as this component draws it: a project, else the home. */
@@ -366,7 +367,7 @@ export function App() {
     fetchSession().then((result) => {
       if (!current) return;
       if (result.kind === "ok") setSession({ kind: "signedIn", user: result.value });
-      else if (result.kind === "signedOut") setSession({ kind: "signedOut" });
+      else if (result.kind === "signedOut") setSession({ kind: "signedOut", refusal: result.refusal });
       else setSession({ kind: "signedOut", notice: result.problem });
     });
     return () => {
@@ -461,6 +462,7 @@ export function App() {
         {session.kind === "signedOut" && (
           <SignIn
             notice={session.notice}
+            refused={session.refusal}
             onSignedIn={(user) => {
               setSession({ kind: "signedIn", user });
               setSigningIn(false);
