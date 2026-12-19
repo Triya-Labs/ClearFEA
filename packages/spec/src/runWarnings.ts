@@ -28,14 +28,14 @@ export type RunCheck = { item: string; id: string; severity: "warning" | "info";
 
 /** The parts of topology.json the checks read. */
 export interface CheckTopology {
-  bodies: readonly { tag: number; name?: string }[];
+  bodies: readonly { tag: number; name?: string; volume?: number; fingerprint?: { centre?: readonly number[] } }[];
   faces: readonly { tag: number; type?: string; bodies?: readonly number[]; area?: number; bbox?: readonly number[] }[];
   edges?: readonly { tag: number; faces?: readonly number[]; points?: readonly number[]; length?: number }[];
   bonds?: readonly { faces: readonly [number, number]; bodies: readonly [number, number]; overlap?: number }[];
   /** The diagonal of the model's box, metres. */
   size?: number;
   bondTolerance?: number;
-  check?: { checks: readonly { check: string; value?: number | null; items: readonly { bodies: readonly number[] }[] }[] } | null;
+  check?: { checks: readonly { check: string; value?: number | null; items: readonly { bodies: readonly number[]; value?: number | null }[] }[] } | null;
   /** The preparation's records of its steps: a scale step's factor scales the model's tolerance (M22.12). */
   changes?: ToleranceTopology["changes"];
 }
@@ -665,58 +665,132 @@ function vertexEdges(points: readonly AxisPoint[], topology: Pick<CheckTopology,
  * the topology no longer holds are left out. `worker/tests/test_failure_evidence.py` holds the
  * import to the two facts this reads.
  */
-export function crossingBodies(topology: Pick<CheckTopology, "bodies" | "bonds" | "check">): [number, number][] {
+export function crossingBodies(topology: Pick<CheckTopology, "bodies" | "bonds" | "check" | "size">): [number, number][] {
+  return crossingPairs(topology).map((p) => p.bodies);
+}
+
+/** How near two volumes, or two centres by the model's size, must be for two bodies to be one twice (the worker's `SAME_BODY`). */
+const SAME_BODY = 1e-5;
+
+/**
+ * The share of each of two bodies' volumes that the space they share must reach for them to be
+ * said to be one body twice (the worker's `NEARLY_WHOLE`): the whole of each, or all but a copy's
+ * move of less than the bond tolerance.
+ */
+const NEARLY_WHOLE = 0.99;
+
+/**
+ * The share of the smaller body's volume above which the space two bodies share is no
+ * interference fit, however shallow their bonded faces cross: a fit is a thin layer at the faces
+ * that meet, while a copy moved by less than the bond tolerance shares nearly all of itself.
+ */
+const FIT_SHARE = 0.5;
+
+/**
+ * crossingBodies' pairs, each with whether its two bodies are one body twice in the same place (a
+ * body copied onto itself in CAD; M22.14, ADR-341): the space they share is then the whole of
+ * each, or `NEARLY_WHOLE` of it. A pair whose bonded faces cross by less than the bond tolerance
+ * is left out as an interference fit only while it shares no more than `FIT_SHARE` of the smaller
+ * body, so a copy moved by less than the tolerance is not taken for a fit. An item that names one body alone, as an import from before
+ * M22.14 wrote of such a copy ("Bodies 1 and 1"), is read as that body and every other body with
+ * its volume and its centre, which is how the copy lost its name.
+ */
+export function crossingPairs(topology: Pick<CheckTopology, "bodies" | "bonds" | "check" | "size">): { bodies: [number, number]; copy: boolean }[] {
   const fits = new Set((topology.bonds ?? []).filter((b) => (b.overlap ?? 0) > 0).map((b) => [...b.bodies].sort((x, y) => x - y).join(" ")));
-  const known = new Set(topology.bodies.map((b) => b.tag));
-  const pairs = new Map<string, [number, number]>();
+  const known = new Map(topology.bodies.map((b) => [b.tag, b]));
+  const near = (x: number, y: number) => Math.abs(x - y) <= SAME_BODY * Math.max(Math.abs(x), Math.abs(y));
+  const twins = (tag: number): number[] => {
+    const body = known.get(tag);
+    const centre = body?.fingerprint?.centre;
+    if (body?.volume === undefined || centre === undefined || topology.size === undefined) return [];
+    const reach = SAME_BODY * topology.size;
+    return topology.bodies
+      .filter((other) => {
+        const at = other.fingerprint?.centre;
+        if (other.tag === tag || other.volume === undefined || at === undefined || !near(other.volume, body.volume as number)) return false;
+        return Math.hypot(...centre.map((c, i) => c - (at[i] ?? Number.NaN))) <= reach;
+      })
+      .map((other) => other.tag);
+  };
+  const pairs = new Map<string, { bodies: [number, number]; copy: boolean }>();
   for (const row of topology.check?.checks ?? []) {
     if (row.check !== "interferences") continue;
     for (const item of row.items) {
-      const pair = [...new Set(item.bodies)].sort((x, y) => x - y);
-      const [a, b] = pair;
-      if (pair.length !== 2 || a === undefined || b === undefined || !known.has(a) || !known.has(b)) continue;
-      const key = `${a} ${b}`;
-      if (!fits.has(key)) pairs.set(key, [a, b]);
+      const named = [...new Set(item.bodies)].sort((x, y) => x - y);
+      const [only] = named;
+      const group = named.length === 1 && only !== undefined ? [only, ...twins(only)].sort((x, y) => x - y) : named;
+      const found = named.length === 1 ? group.flatMap((a, i) => group.slice(i + 1).map((b): [number, number] => [a, b])) : group.length === 2 ? [group as [number, number]] : [];
+      for (const [a, b] of found) {
+        const first = known.get(a);
+        const second = known.get(b);
+        if (first === undefined || second === undefined) continue;
+        const key = `${a} ${b}`;
+        if (pairs.has(key)) continue;
+        const shared = item.value ?? undefined;
+        const volumes = first.volume !== undefined && second.volume !== undefined ? [first.volume, second.volume] : undefined;
+        const deep = shared !== undefined && volumes !== undefined && shared > FIT_SHARE * Math.min(...volumes);
+        if (fits.has(key) && !deep) continue;
+        const copy = shared !== undefined && shared > 0 && volumes?.every((v) => shared >= NEARLY_WHOLE * v) === true;
+        pairs.set(key, { bodies: [a, b], copy });
+      }
     }
   }
-  return [...pairs.values()].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  return [...pairs.values()].sort((p, q) => p.bodies[0] - q.bodies[0] || p.bodies[1] - q.bodies[1]);
 }
 
 /**
  * The words of the Warning about a mesh of bodies that cross each other: the space two of them
  * share is filled twice and counted twice in the mass, and nothing joins two bodies across it (a
  * bond is found only between faces that lie on each other, SPEC 7.1, and the deck ties bonds
- * alone), so a pair joined by no bond passes no load and no heat between its bodies. Null when no
+ * alone), so a pair joined by no bond passes no load and no heat between its bodies. Two bodies
+ * that are one body twice in the same place are said first, in words of their own (M22.14,
+ * ADR-341): such a part is twice as heavy and, bonded face to face, twice as stiff. Null when no
  * pair crosses. `length` writes the bond tolerance.
  */
 export function crossingWords(
-  topology: Pick<CheckTopology, "bodies" | "bonds" | "check" | "bondTolerance">,
+  topology: Pick<CheckTopology, "bodies" | "bonds" | "check" | "bondTolerance" | "size">,
   bodyLabel: (tag: number) => string,
   length: (metres: number) => string,
 ): string | null {
-  const pairs = crossingBodies(topology);
-  const [first] = pairs;
-  if (first === undefined) return null;
-  const deeper = topology.bondTolerance === undefined ? "" : ` deeper than the bond tolerance of ${length(topology.bondTolerance)}`;
+  const all = crossingPairs(topology);
   const named = (p: [number, number]) => `${bodyLabel(p[0])} and ${bodyLabel(p[1])}`;
-  const bonded = new Set((topology.bonds ?? []).map((b) => [...b.bodies].sort((x, y) => x - y).join(" ")));
-  const unjoined = pairs.filter((p) => !bonded.has(`${p[0]} ${p[1]}`)).length;
-  let meshed: string;
-  if (pairs.length === 1) {
-    meshed =
-      unjoined === 1
-        ? "Each is meshed whole and no bond joins them, so no load or heat passes from one to the other, and the space they share is counted twice in the mass."
-        : "Each is meshed whole and they are bonded only where their faces touch, not across the space they share, which is counted twice in the mass.";
-  } else if (unjoined === pairs.length) {
-    meshed = "Each body is meshed whole and no bond joins the two of a pair, so no load or heat passes between them, and the space two share is counted twice in the mass.";
-  } else if (unjoined === 0) {
-    meshed = "Each body is meshed whole and bonded to the other of its pair only where their faces touch, not across the space they share, which is counted twice in the mass.";
-  } else {
-    meshed = `Each body is meshed whole: no bond joins the two bodies of ${unjoined} of the pairs, so no load or heat passes between them, the others are bonded only where their faces touch, and the space two share is counted twice in the mass.`;
+  const listed = (list: [number, number][]) => `${list.slice(0, 3).map(named).join("; ")}${list.length > 3 ? `; and ${list.length - 3} more` : ""}`;
+  const copies = all.filter((p) => p.copy).map((p) => p.bodies);
+  const pairs = all.filter((p) => !p.copy).map((p) => p.bodies);
+  const [copy] = copies;
+  const [first] = pairs;
+  const parts: string[] = [];
+  if (copy !== undefined) {
+    parts.push(
+      copies.length === 1
+        ? `${named(copy)} are the same body in the same place, as a body copied onto itself. Both are meshed, so the part is twice as heavy and, bonded face to face, twice as stiff. Suppress one of the two, or delete the copy in your CAD system.`
+        : `${copies.length} pairs of bodies are the same body in the same place, as a body copied onto itself: ${listed(copies)}. Each copy is meshed too, so its mass is counted again and, bonded face to face, its stiffness. Suppress all but one body of each, or delete the copies in your CAD system.`,
+    );
   }
-  return pairs.length === 1
-    ? `${named(first)} cross each other${deeper}. ${meshed} Fix interferences subtracts the smaller from the larger; or remove the overlap in your CAD system, or suppress one of the two.`
-    : `${pairs.length} pairs of bodies cross each other${deeper}: ${pairs.slice(0, 3).map(named).join("; ")}${pairs.length > 3 ? `; and ${pairs.length - 3} more` : ""}. ${meshed} Fix interferences subtracts the smaller of each pair from the larger; or remove the overlaps in your CAD system, or suppress one body of each pair.`;
+  if (first !== undefined) {
+    const deeper = topology.bondTolerance === undefined ? "" : ` deeper than the bond tolerance of ${length(topology.bondTolerance)}`;
+    const bonded = new Set((topology.bonds ?? []).map((b) => [...b.bodies].sort((x, y) => x - y).join(" ")));
+    const unjoined = pairs.filter((p) => !bonded.has(`${p[0]} ${p[1]}`)).length;
+    let meshed: string;
+    if (pairs.length === 1) {
+      meshed =
+        unjoined === 1
+          ? "Each is meshed whole and no bond joins them, so no load or heat passes from one to the other, and the space they share is counted twice in the mass."
+          : "Each is meshed whole and they are bonded only where their faces touch, not across the space they share, which is counted twice in the mass.";
+    } else if (unjoined === pairs.length) {
+      meshed = "Each body is meshed whole and no bond joins the two of a pair, so no load or heat passes between them, and the space two share is counted twice in the mass.";
+    } else if (unjoined === 0) {
+      meshed = "Each body is meshed whole and bonded to the other of its pair only where their faces touch, not across the space they share, which is counted twice in the mass.";
+    } else {
+      meshed = `Each body is meshed whole: no bond joins the two bodies of ${unjoined} of the pairs, so no load or heat passes between them, the others are bonded only where their faces touch, and the space two share is counted twice in the mass.`;
+    }
+    parts.push(
+      pairs.length === 1
+        ? `${named(first)} cross each other${deeper}. ${meshed} Fix interferences subtracts the smaller from the larger; or remove the overlap in your CAD system, or suppress one of the two.`
+        : `${pairs.length} pairs of bodies cross each other${deeper}: ${listed(pairs)}. ${meshed} Fix interferences subtracts the smaller of each pair from the larger; or remove the overlaps in your CAD system, or suppress one body of each pair.`,
+    );
+  }
+  return parts.length === 0 ? null : parts.join(" ");
 }
 
 /** A length in millimetres to four digits, as the API writes one (the browser writes the project's unit). */

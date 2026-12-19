@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dock, MessagePop } from "../src/layout/Dock";
 import {
   crossingBodies,
+  crossingPairs,
   crossingWarning,
   ELSEWHERE,
   failureActions,
@@ -284,6 +285,78 @@ describe("bodies that cross each other (SPEC 4.5's fourth row, as ADR-304 reads 
     );
     expect(fins?.evidence.bodies).toEqual([1, 2, 3, 4]);
     expect(crossingWarning(crossing([item([1, 3])]), label, mm)).toBeNull();
+  });
+
+  describe("a body that is in the model twice in the same place (M22.14, ADR-341)", () => {
+    const CUBE = 8000 * MM ** 3;
+    const solid = (tag: number, volume = CUBE, centre = [10 * MM, 10 * MM, 10 * MM]) => ({ tag, faces: [], volume, fingerprint: { centre, size: volume, type: "solid", neighbours: [] } });
+    const found = (bodies: number[], value = CUBE) => ({ ...item(bodies), value });
+    /** Two 20 mm cubes in one place, bonded on their six faces, and what the check found. */
+    function copied(rows: unknown[], bodies = [solid(1), solid(2)]): Crossing & { size: number } {
+      return { ...crossing(rows as never), bodies, bonds: [bond([1, 2], 0)], size: 34.64 * MM } as unknown as Crossing & { size: number };
+    }
+    const plain = (tag: number) => `Body ${tag}`;
+
+    it("warns of the copy in words of its own, and offers Suppress body with both named", () => {
+      const warning = crossingWarning(copied([found([1, 2])]), plain, mm);
+      expect(warning?.text).toBe(
+        "Body 1 and Body 2 are the same body in the same place, as a body copied onto itself. Both are meshed, so the part is twice as heavy and, bonded face to face, twice as stiff. Suppress one of the two, or delete the copy in your CAD system.",
+      );
+      expect(warning?.evidence).toEqual({ situation: "crossing", bodies: [1, 2], faces: [], edges: [], actions: ["suppress", "fix_interferences"] });
+    });
+
+    it("reads an item of one body, as an import from before wrote of a copy, as the body and its copy", () => {
+      // "Bodies 1 and 1 overlap": no Warning came of it, and the part ran twice as stiff.
+      const before = copied([found([1, 1])]);
+      expect(crossingBodies(before)).toEqual([[1, 2]]);
+      expect(crossingPairs(before)).toEqual([{ bodies: [1, 2], copy: true }]);
+      expect(crossingWarning(before, plain, mm)?.text).toContain("Body 1 and Body 2 are the same body in the same place");
+      // Three in one place: every pair, each once.
+      const three = copied([found([1, 1]), found([1, 1]), found([1, 1])], [solid(1), solid(2), solid(3)]);
+      expect(crossingBodies(three)).toEqual([[1, 2], [1, 3], [2, 3]]);
+      expect(crossingWarning(three, plain, mm)?.text).toBe(
+        "3 pairs of bodies are the same body in the same place, as a body copied onto itself: Body 1 and Body 2; Body 1 and Body 3; Body 2 and Body 3. Each copy is meshed too, so its mass is counted again and, bonded face to face, its stiffness. Suppress all but one body of each, or delete the copies in your CAD system.",
+      );
+      // A body of the same size elsewhere, or of another size in the same place, is not its copy.
+      expect(crossingBodies(copied([found([1, 1])], [solid(1), solid(2, CUBE, [40 * MM, 10 * MM, 10 * MM])]))).toEqual([]);
+      expect(crossingBodies(copied([found([1, 1])], [solid(1), solid(2, CUBE / 2)]))).toEqual([]);
+    });
+
+    it("says a copy and a crossing pair each in its words", () => {
+      const both = copied([found([1, 2]), found([1, 3], 200 * MM ** 3), found([2, 3], 200 * MM ** 3)], [solid(1), solid(2), solid(3, 1000 * MM ** 3)]);
+      expect(crossingPairs(both)).toEqual([
+        { bodies: [1, 2], copy: true },
+        { bodies: [1, 3], copy: false },
+        { bodies: [2, 3], copy: false },
+      ]);
+      const text = crossingWarning(both, plain, mm)?.text ?? "";
+      expect(text.startsWith("Body 1 and Body 2 are the same body in the same place")).toBe(true);
+      expect(text).toContain("2 pairs of bodies cross each other deeper than the bond tolerance of 0.1 mm: Body 1 and Body 3; Body 2 and Body 3.");
+    });
+
+    it("does not take a copy moved by less than the bond tolerance for an interference fit", () => {
+      // The copy moved 0.05 mm along x: the import bonds the two x faces with that overlap, and
+      // the two share 19.95 x 400 mm^3, 99.75 % of each. No Warning came of it.
+      const moved = { ...copied([found([1, 2], 7980 * MM ** 3)]), bonds: [bond([1, 2], 0.05 * MM), bond([1, 2], 0)] } as unknown as Crossing;
+      expect(crossingPairs(moved)).toEqual([{ bodies: [1, 2], copy: true }]);
+      expect(crossingWarning(moved, plain, mm)?.text).toContain("are the same body in the same place");
+      // A 3 mm plate and its copy moved 0.05 mm through the thickness share 98.3 %: not said to
+      // be one body twice, and no fit either.
+      const plate = 4800 * MM ** 3;
+      const plates = { ...copied([found([1, 2], 4720 * MM ** 3)], [solid(1, plate), solid(2, plate)]), bonds: [bond([1, 2], 0.05 * MM)] } as unknown as Crossing;
+      expect(crossingPairs(plates)).toEqual([{ bodies: [1, 2], copy: false }]);
+      // A pin pressed into a hole shares a thin layer of itself, and stays a fit.
+      const fit = { ...copied([found([1, 2], 20 * MM ** 3)]), bonds: [bond([1, 2], 0.05 * MM)] } as unknown as Crossing;
+      expect(crossingPairs(fit)).toEqual([]);
+    });
+
+    it("does not call two different bodies of one volume and centre copies", () => {
+      // A Z section and its mirror image: 5000 mm^3 each, sharing the 3000 mm^3 web.
+      const zed = 5000 * MM ** 3;
+      const zeds = copied([found([1, 2], 3000 * MM ** 3)], [solid(1, zed), solid(2, zed)]);
+      expect(crossingPairs(zeds)).toEqual([{ bodies: [1, 2], copy: false }]);
+      expect(crossingPairs(copied([found([1, 1], 3000 * MM ** 3)], [solid(1, zed), solid(2, zed)]))).toEqual([{ bodies: [1, 2], copy: false }]);
+    });
   });
 
   it("is a warning in Messages, beside an info note", () => {
