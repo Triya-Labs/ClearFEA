@@ -16,17 +16,32 @@ const TEXT = "#212529";
 const MARKER_COLOURS = { min: "#1864ab", max: "#c92a2a", probe: "#212529", path: "#d6336c" } as const;
 const AXIS_COLOURS = ["#c92a2a", "#2b8a3e", "#1864ab"] as const;
 
+/** The ground a report figure is painted on, top to bottom, as the approved drawing's figures
+ * (M25.9 follow-up): the model reads against it, and the page's white frames it. */
+export const REPORT_GROUND: readonly [string, string] = ["#f5f7fa", "#dfe4eb"];
+
 /** Draws the snapshot with its legend (for a result plot), markers and axes on a new canvas.
  * A screenshot of the viewer (M17.2) gives the colour behind the model, which the viewer's
  * canvas leaves clear, and draws the overlay smaller in proportion to its narrower picture. */
-export function paintFigure(snapshot: Snapshot, legend: LegendContent | null, background: string | null = null): HTMLCanvasElement {
+export function paintFigure(
+  snapshot: Snapshot,
+  legend: LegendContent | null,
+  background: string | readonly [string, string] | null = null,
+): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = snapshot.image.width;
   canvas.height = snapshot.image.height;
   const context = canvas.getContext("2d");
   if (context === null) return snapshot.image;
   if (background !== null) {
-    context.fillStyle = background;
+    if (typeof background === "string") context.fillStyle = background;
+    else {
+      // A report figure's ground (M25.9 follow-up): light at the top, a little darker below.
+      const ground = context.createLinearGradient(0, 0, 0, canvas.height);
+      ground.addColorStop(0, background[0]);
+      ground.addColorStop(1, background[1]);
+      context.fillStyle = ground;
+    }
     context.fillRect(0, 0, canvas.width, canvas.height);
   }
   context.drawImage(snapshot.image, 0, 0);

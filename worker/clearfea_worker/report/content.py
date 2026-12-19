@@ -146,6 +146,10 @@ class Section:
 
     title: str
     blocks: list[Block]
+    #: True for the opening standing statement ("About this report"), which a report that heads
+    #: its first page with its title block prints as one closing line of small type, unnumbered,
+    #: word for word (M25.9 follow-up); a report with a cover page numbers it as before.
+    statement: bool = False
 
 
 @dataclass(frozen=True)
@@ -1943,7 +1947,11 @@ class _Builder:
         # A report that prints its key results opens on them, and the opening statement follows
         # them, word for word (M25.9, ADR-356); any other opens on the statement, as before.
         after_first = bool(params.sections) and params.sections[0] == "keyResults"
-        about = [Section(opening[0].title, [Paragraph(opening[0].text, "note")])] if opening else []
+        about = (
+            [Section(opening[0].title, [Paragraph(opening[0].text, "note")], statement=True)]
+            if opening
+            else []
+        )
         if not after_first:
             sections += about
         builders = {
@@ -2237,6 +2245,10 @@ def _value(field: object) -> str:
     return str(getattr(field, "value", field))
 
 
+#: What the title block shows for a line the author left empty.
+NOT_GIVEN = "–"
+
+
 def build_report(
     params: ReportJobParams,
     topology: Topology | None,
@@ -2267,6 +2279,10 @@ def build_report(
         TitleLine("Checked by", t.checked_by),
         TitleLine("Approved by", t.approved_by),
     ]
+    if in_line:
+        # The order of the approved drawing: project, author, date and revision first.
+        first = ("Project", "Prepared by", "Date", "Revision")
+        lines.sort(key=lambda line: first.index(line.label) if line.label in first else len(first))
     title = t.title or params.simulation_name
     header = " · ".join(
         part
@@ -2277,13 +2293,21 @@ def build_report(
         ]
         if part
     )
+    # A title block at the head of the first page always shows who prepared the report and its
+    # revision, as a printed form does, with a dash where the author gave none (M25.9 follow-up).
+    always = {"Prepared by", "Revision"} if in_line else set()
+    cover = [
+        line if line.value or line.label not in always else TitleLine(line.label, NOT_GIVEN)
+        for line in lines
+        if line.value or line.label in always
+    ]
     return ReportDocument(
         title=title,
         company=params.company_name,
         logo="logo" if params.logo is not None else None,
         logo_size=None if params.logo is None else (params.logo.width, params.logo.height),
         date=report_date(params.generated_at),
-        cover=[line for line in lines if line.value],
+        cover=cover,
         header=header,
         sections=_Builder(params, run, topology, log, deck, files).build(),
         footer=footer_line(run.id, files if files is not None else RunFiles()),
