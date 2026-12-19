@@ -9,7 +9,8 @@
 // viewer/classificationLines.ts, its arithmetic viewer/linearisation.ts.
 
 import type { ClassificationLine } from "@clearfea/spec";
-import { ArrowRightLeft, Crosshair, FileSpreadsheet, Plus, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, Crosshair, FileSpreadsheet, Plus, Trash2, } from "lucide-react";
+import { FloatingCard } from "../ui";
 import { type PointerEvent as ReactPointerEvent, useState } from "react";
 import { tick } from "../setup/PropertyGraph";
 import { fromSi, toSi } from "../units/convert";
@@ -289,13 +290,7 @@ export function LinearisePanel({
     { key: "end", label: "End (outside)" },
   ];
   return (
-    <section className="viewer-panel viewer-linearise" aria-label="Linearize">
-      <div className="viewer-panel-title">
-        Linearize
-        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close Linearize" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Linearize" className="viewer-card viewer-linearise" onClose={onClose} closeLabel="Close Linearize">
       <div className="viewer-path-buttons">
         <label className="viewer-path-samples">
           Line
@@ -640,6 +635,6 @@ export function LinearisePanel({
         </>
       )}
       <span className="viewer-hint">On the undeformed model. Classification is the engineer's responsibility.</span>
-    </section>
+    </FloatingCard>
   );
 }

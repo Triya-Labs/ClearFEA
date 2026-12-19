@@ -99,7 +99,7 @@ export function ViewCube({
         aria-keyshortcuts="Numpad0"
         onClick={onIsometric}
       >
-        <Home size={14} />
+        <Home size={12} />
       </button>
     </fieldset>
   );

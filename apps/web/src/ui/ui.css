@@ -182,6 +182,32 @@
   font-size: var(--ui-text-sm);
 }
 
+/* The Close button of a card opened over the viewer (M25.4, M25.7b). */
+.ui-card-close.ui-card-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: none;
+  color: var(--ui-text-3);
+  cursor: pointer;
+}
+
+.ui-card-close.ui-card-close:hover {
+  background: var(--ui-field);
+  color: var(--ui-text);
+}
+
+.ui-card-close:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
 /* What scrolls when a card is taller than its place; the head and the foot stay. */
 .ui-card-body {
   flex: 1;

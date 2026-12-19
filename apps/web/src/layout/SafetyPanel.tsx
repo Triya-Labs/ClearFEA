@@ -3,7 +3,7 @@
 // the limit and the output the safety factor is drawn by, and a typed limit in the result's
 // pressure unit. The field itself is src/viewer/safety.ts.
 
-import { X } from "lucide-react";
+import { FloatingCard } from "../ui";
 import { useState } from "react";
 import { fromSi, toSi } from "../units/convert";
 import {
@@ -45,13 +45,7 @@ export function SafetyPanel({
   };
   const brittle = settings.theory === "maxPrincipal" || settings.theory === "mohrCoulomb";
   return (
-    <section className="viewer-panel viewer-safety-panel" aria-label="Safety factor tool">
-      <div className="viewer-panel-title">
-        Safety factor
-        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the safety factor tool" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <FloatingCard title="Safety factor" label="Safety factor tool" className="viewer-card viewer-safety-panel" onClose={onClose} closeLabel="Close the safety factor tool">
       <label className="viewer-field">
         Theory
         <select
@@ -133,6 +127,6 @@ export function SafetyPanel({
         Worked out from the nodal stresses, for reference only; a node of two materials takes the weaker.
       </span>
       {brittle && <span className="viewer-hint viewer-warning">{BRITTLE_WARNING}</span>}
-    </section>
+    </FloatingCard>
   );
 }
