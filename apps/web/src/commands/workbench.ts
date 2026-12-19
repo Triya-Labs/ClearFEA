@@ -96,6 +96,7 @@ import {
   ScanSearch,
   ScrollText,
   Search,
+  Send,
   SeparatorHorizontal,
   Settings,
   Settings2,
@@ -1211,6 +1212,25 @@ export const RESULT_DOORS = {
     group: "Export",
     item: "run",
     state: toRun,
+  }),
+  // Publish (SPEC 14.4, 17.15; M22.5b, ADR-344): not one of the registry's own commands. It is
+  // drawn after Share link (ADR-323 reading 8) only where the site's capabilities say `publish`
+  // (`commandsNow` in registry.ts). Like Share link it opens the run's panel, where the run's id
+  // is sent to the site's own route; the workbench makes nothing public itself.
+  publish: door({
+    id: "results.publish",
+    name: "Publish",
+    tooltip: "Send a succeeded run to this site to be published, in the run's panel; what is published, and under which terms, is this site's to say",
+    icon: Send,
+    level: 1,
+    workspace: "results",
+    tab: "Results",
+    group: "Export",
+    item: "run",
+    state: (context) => {
+      const unavailable = context.publishUnavailable ?? null;
+      return unavailable === null ? toRun(context) : { ...toRun(context), disabled: true, tooltip: unavailable };
+    },
   }),
   // The report's panel holds its sections, title block and figures and makes the files; each of
   // those commands opens it (ADR-176, ADR-178).

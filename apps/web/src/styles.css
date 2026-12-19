@@ -1547,6 +1547,20 @@ fieldset.field {
   font-size: var(--text-xs);
 }
 
+/* Publish on a run (M22.5b): the site's answer, as plain text that keeps its line breaks. */
+.publish-answer {
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2, transparent);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.publish-refusal {
+  margin-top: 8px;
+}
+
 .shared-name {
   font-weight: 600;
   margin: 0 0 8px;

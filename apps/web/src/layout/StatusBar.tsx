@@ -10,6 +10,7 @@
 import type { Capabilities, RunView } from "@clearfea/spec";
 import { Cpu, MousePointer2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { siteAddress } from "../api/address";
 import { capabilities } from "../api/capabilities";
 import { fetchHealth, type HealthState } from "../api/health";
 import { REPOSITORY_URL } from "../landing/content";
@@ -62,11 +63,7 @@ export const FOOTER_LINKS: readonly { key: keyof Capabilities["links"]; label: s
  * path on this site, as in a server's words (ADR-339), and nothing else (no script, no other scheme).
  */
 export function footerAddress(address: string | undefined): string | null {
-  if (address === undefined) return null;
-  const trimmed = address.trim();
-  if (/^https:\/\/[^\s/@]+(\/\S*)?$/.test(trimmed)) return trimmed;
-  if (/^\/(?![/\\])\S*$/.test(trimmed)) return trimmed;
-  return null;
+  return siteAddress(address);
 }
 
 /** A commit as the running line shows it: a hash cut to seven characters, anything else as it is. */
