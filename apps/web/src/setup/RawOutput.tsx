@@ -7,6 +7,7 @@
 import type { RunView } from "@clearfea/spec";
 import { useState } from "react";
 import { pinRun, runBundleUrl, runFileUrl } from "../api/runs";
+import { heldProps, useHeld } from "../session/held";
 
 const RAW_FILES = ["results.frd", "results.dat"] as const;
 
@@ -29,6 +30,8 @@ export function RawOutput({
   onRerun: (runId: string) => void;
   onSignedOut: (problem: string) => void;
 }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const raw = run.rawOutput;
@@ -57,7 +60,7 @@ export function RawOutput({
             Removed on {day(raw.removedAt)}, at the end of the retention period, because the run was not pinned. The
             results shown here, the solver input and the log are kept.
           </p>
-          <button type="button" onClick={() => onRerun(run.id)} disabled={requesting}>
+          <button type="button" onClick={() => onRerun(run.id)} {...heldProps(held, requesting)}>
             Run this setup again
           </button>
           <p className="field-hint">
@@ -92,7 +95,7 @@ export function RawOutput({
               </>
             )}
           </p>
-          <button type="button" onClick={() => void pin(!raw.pinned)} disabled={busy}>
+          <button type="button" onClick={() => void pin(!raw.pinned)} {...heldProps(held, busy)}>
             {raw.pinned ? "Unpin" : "Pin to keep"}
           </button>
         </>

@@ -291,6 +291,7 @@ export {
   bodiesWithoutProximity,
   type CheckTopology,
   crossingBodies,
+  crossingPairs,
   crossingWords,
   DENSITY_RANGE,
   DISPLACEMENT_SHARE,

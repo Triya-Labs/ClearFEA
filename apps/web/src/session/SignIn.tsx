@@ -11,6 +11,7 @@ import {
   startProviderSignIn,
 } from "../api/session";
 import { Logo } from "../layout/AppHeader";
+import { ServerWords } from "./ServerWords";
 import { type Access, accessLine, providerButton } from "./access";
 import { CHALLENGE_UNAVAILABLE, CHALLENGE_WAITING, type Challenge, useChallenge } from "./challenge";
 
@@ -141,9 +142,13 @@ export function SignIn({
       Back to {backTo}
     </button>
   );
+  // A server's own words for the sign-in it refused, a banned account's among them, are the API's
+  // (M22.1b): an address in them is drawn as a link, as in a standing's words (M22.2, ADR-339
+  // item 6; ADR-323 reading 5). Every other text here is plain.
+  const serverWords = refused !== undefined && refused.trim() !== "" && problem === refused;
   const shownProblem = problem && (
     <p className="form-problem" role="alert">
-      {problem}
+      {serverWords ? <ServerWords words={problem} /> : problem}
     </p>
   );
 

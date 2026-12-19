@@ -346,7 +346,7 @@ describe("the project page of an account set to be deleted (M24.14)", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Pump housing", level: 1 })).toBeTruthy();
     const line = screen.getByRole("status", { name: "Account set to be deleted" });
-    expect(line.textContent).toMatch(/^An admin of this server set your account to be deleted after 2027-01-15 10:00 UTC\. /);
+    expect(line.textContent).toMatch(/^The site's administrator set your account to be deleted after 2027-01-15 10:00 UTC\. /);
     expect(line.previousElementSibling?.matches("header.app-header")).toBe(true);
     fireEvent.click(within(line).getByRole("button", { name: "Profile page" }));
     expect(await screen.findByRole("region", { name: "Profile" })).toBeTruthy();

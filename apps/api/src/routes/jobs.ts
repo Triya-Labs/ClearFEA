@@ -36,6 +36,7 @@ export function view(job: Job): JobView {
     createdAt: job.createdAt,
     claimedAt: job.claimedAt,
     finishedAt: job.finishedAt,
+    software: job.software,
   };
 }
 

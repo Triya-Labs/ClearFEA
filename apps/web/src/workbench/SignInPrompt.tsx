@@ -10,6 +10,7 @@
 import { Lock } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { useAccess, visitorPrompt, wayIn } from "../session/access";
+import { heldProps, useHeld } from "../session/held";
 
 /** What the person tried: an edit of the setup, Generate (a mesh), Run, or Copy. */
 export type PromptAction = "edit" | "generate" | "run" | "copy";
@@ -51,6 +52,8 @@ export function SignInPrompt({
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const access = useAccess();
+  // An account held to reading (M22.2) cannot copy the example: greyed, with the reason.
+  const held = useHeld();
 
   useEffect(() => {
     first.current?.focus();
@@ -99,7 +102,7 @@ export function SignInPrompt({
         <div className="home-dialog-actions">
           {signedIn ? (
             <>
-              <button ref={first} type="button" className="visitor-prompt-go" onClick={onCopy} disabled={copying}>
+              <button ref={first} type="button" className="visitor-prompt-go" onClick={onCopy} {...heldProps(held, copying)}>
                 {copying ? "Copying…" : copyProblem === undefined ? "Copy to my projects" : "Try again"}
               </button>
               <button type="button" onClick={onClose}>

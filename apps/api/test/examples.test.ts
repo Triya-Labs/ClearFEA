@@ -280,6 +280,65 @@ describe("the examples' list and the loader's report", () => {
     expect(await listed(alice)).toEqual([]);
   });
 
+  it("raises an event for each load that does not meet its checks, and none for one that does (M24.9)", async () => {
+    const raised = async () =>
+      (
+        await env.DB.prepare("SELECT kind, level, user_id, job_id, message, detail FROM events WHERE kind = 'example_not_stored' ORDER BY id").all<{
+          kind: string;
+          level: string;
+          user_id: string;
+          job_id: string;
+          message: string;
+          detail: string;
+        }>()
+      ).results.map((row) => ({ ...row, detail: JSON.parse(row.detail) as unknown }));
+    await env.DB.prepare("DELETE FROM events WHERE kind = 'example_not_stored'").run();
+    const jobOf = async (runId: string) =>
+      (await env.DB.prepare("SELECT job_id FROM runs WHERE id = ?").bind(runId).first<{ job_id: string }>())?.job_id;
+    const [first, second, third] = examples.runIds;
+
+    // A first load that fails: nothing stored, and the event says so.
+    await report(system, "plate-with-hole", load(first ?? "", [passed("Reaction"), failed("Peak stress")]));
+    // A load that meets its checks raises nothing.
+    await report(system, "plate-with-hole", load(second ?? "", [passed("Reaction"), passed("Peak stress")]));
+    // A later one that fails keeps that stored run, and says which.
+    const checks = [passed("Reaction"), failed("Peak stress"), failed("Hole edge")];
+    await report(system, "plate-with-hole", { ...load(third ?? "", checks, CHANGED), kind: "verification" });
+
+    expect(await raised()).toEqual([
+      {
+        kind: "example_not_stored",
+        level: "warning",
+        user_id: SYSTEM_ACCOUNT_ID,
+        job_id: await jobOf(first ?? ""),
+        message: `The example plate-with-hole was loaded and did not meet 1 of its 2 checks (run ${first}); it had no stored run, so nothing is stored for it.`,
+        detail: { example: "plate-with-hole", kind: "example", runId: first, storedRunId: null, fingerprint: FINGERPRINT, unmet: ["Peak stress"] },
+      },
+      {
+        kind: "example_not_stored",
+        level: "warning",
+        user_id: SYSTEM_ACCOUNT_ID,
+        job_id: await jobOf(third ?? ""),
+        message: `The verification case plate-with-hole was loaded and did not meet 2 of its 3 checks (run ${third}); its stored run ${second} stays.`,
+        detail: {
+          example: "plate-with-hole",
+          kind: "verification",
+          runId: third,
+          storedRunId: second,
+          fingerprint: CHANGED,
+          unmet: ["Peak stress", "Hole edge"],
+        },
+      },
+    ]);
+    // The admin's event log lists them under their kind.
+    const admin = await call("GET", "/api/admin/events?kind=example_not_stored", { cookie: alice });
+    expect(admin.status).toBe(200);
+    expect(((await admin.json()) as { events: unknown[] }).events).toHaveLength(2);
+    // A report the route refuses raises nothing.
+    await call("POST", "/api/examples/plate-with-hole/loads", { cookie: system, json: load(alices.runIds[0] ?? "", [failed("x")]) });
+    expect(await raised()).toHaveLength(2);
+  });
+
   it("takes only a succeeded run of the system space", async () => {
     const theirs = await call("POST", "/api/examples/plate-with-hole/loads", { cookie: system, json: load(alices.runIds[0] ?? "", [passed("x")]) });
     const nobodys = await call("POST", "/api/examples/plate-with-hole/loads", { cookie: system, json: load(crypto.randomUUID(), [passed("x")]) });

@@ -13,7 +13,7 @@
       "density": { "value": 7850, "unit": "kg/m³" }
     }
   ],
-  "supports": [{ "id": "fixed", "type": "fixed", "name": "Held end", "faces": ["fixed"] }],
+  "supports": [{ "id": "fixed", "type": "fixed", "name": "Fixed end", "faces": ["fixed"] }],
   "loads": [],
   "modes": 6,
   "solver": "spooles",

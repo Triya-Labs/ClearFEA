@@ -305,7 +305,7 @@ describe("the line under the start page's title bar of an account set to be dele
     serve({ ...asked("admin"), "GET /api/projects": { status: 200, body: sample() } });
     render(<App />);
     expect((await screen.findByRole("status", { name: "Account set to be deleted" })).textContent).toMatch(
-      /^An admin of this server set your account to be deleted after 2027-01-15 10:00 UTC\. /,
+      /^The site's administrator set your account to be deleted after 2027-01-15 10:00 UTC\. /,
     );
   });
 

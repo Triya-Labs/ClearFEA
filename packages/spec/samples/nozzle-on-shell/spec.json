@@ -13,7 +13,7 @@
       "density": { "value": 7850, "unit": "kg/m³" }
     }
   ],
-  "supports": [{ "id": "held-end", "type": "fixed", "name": "Held end", "faces": ["held-end"] }],
+  "supports": [{ "id": "held-end", "type": "fixed", "name": "Fixed end", "faces": ["held-end"] }],
   "loads": [
     {
       "id": "pressure",
@@ -25,7 +25,7 @@
     {
       "id": "shell-thrust",
       "type": "force",
-      "name": "Head's pressure thrust",
+      "name": "Pressure end thrust on the shell",
       "faces": ["free-end"],
       "x": { "value": 125.664, "unit": "kN" },
       "y": { "value": 0, "unit": "kN" },
@@ -34,7 +34,7 @@
     {
       "id": "nozzle-thrust",
       "type": "force",
-      "name": "Nozzle's pressure thrust",
+      "name": "Pressure end thrust on the nozzle",
       "faces": ["nozzle-end"],
       "x": { "value": 0, "unit": "kN" },
       "y": { "value": 11.31, "unit": "kN" },

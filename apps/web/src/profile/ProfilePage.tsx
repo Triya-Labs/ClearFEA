@@ -252,7 +252,7 @@ export function ProfilePage({
       {profile.deletion !== undefined && (
         <p className="admin-alert admin-alert-warning profile-deletion-notice" role="status">
           {profile.deletion.requestedBy === "admin"
-            ? `An admin of this server set your account to be deleted after ${utc(profile.deletion.deleteAfter)} UTC.`
+            ? `The site's administrator set your account to be deleted after ${utc(profile.deletion.deleteAfter)} UTC.`
             : `Your account is set to be deleted after ${utc(profile.deletion.deleteAfter)} UTC.`}{" "}
           Until then you can open and read your work and download your data, but not change it or start anything. To keep your
           account, cancel the deletion at the bottom of this page.
