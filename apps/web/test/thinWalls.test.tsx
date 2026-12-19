@@ -5,8 +5,9 @@
 // path is in Setup.test.tsx ("warns of bodies meshed without proximity capture").
 
 import { emptySimulationSpec, type MeshQuality, type Topology } from "@clearfea/spec";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { helpText } from "./rows";
 import { messagesOf, warnedRows } from "../src/layout/messages";
 import { type RunWarning, SimulationControlPanel } from "../src/setup/RunPanel";
 import { bodiesWithoutProximity, thinWallWarning } from "../src/setup/thinWalls";
@@ -77,7 +78,7 @@ describe("the Warning's words", () => {
   });
 });
 
-describe("above the Run button", () => {
+describe("before the Run button", () => {
   const TOPOLOGY = {
     version: 1,
     size: 0.2,
@@ -87,13 +88,7 @@ describe("above the Run button", () => {
     edges: [{ tag: 1, length: 0.1, faces: [1, 2] }],
   } as unknown as Topology;
   const WARNING: RunWarning = { id: "m1:proximity", text: ONE, item: "mesh" };
-  const panel = (
-    warnings: readonly RunWarning[] | undefined,
-    onOpen = vi.fn(),
-    onRun = vi.fn(),
-    acknowledged = false,
-    onAcknowledge = vi.fn(),
-  ) =>
+  const panel = (warnings: readonly RunWarning[] | undefined, onRun = vi.fn(), acknowledged = false) =>
     render(
       <SimulationControlPanel
         currentSpec={{ ...emptySimulationSpec("00000000-0000-4000-8000-000000000001", TOPOLOGY), mesh: { size: { value: 10, unit: "mm" }, order: 2, local: [] } }}
@@ -103,8 +98,7 @@ describe("above the Run button", () => {
         blockers={[]}
         warnings={warnings}
         warningsAcknowledged={acknowledged}
-        onAcknowledgeWarnings={onAcknowledge}
-        onOpen={onOpen}
+        onOpen={vi.fn()}
         estimate={{ kind: "loading" }}
         meshElements={900}
         solver="pastix"
@@ -115,46 +109,36 @@ describe("above the Run button", () => {
       />,
     );
 
-  it("shows the Warning with a way to the mesh, and the Run button waits for its tick (M21.8)", () => {
-    const onOpen = vi.fn();
+  it("counts the Warning to accept at Run, and Run hands over to the dialog (M21.8, M25.6)", () => {
     const onRun = vi.fn();
-    const onAcknowledge = vi.fn();
-    panel([WARNING], onOpen, onRun, false, onAcknowledge);
-    const warnings = within(screen.getByRole("region", { name: "Warnings" }));
-    expect(warnings.getByText("Read this Warning before the run:")).toBeTruthy();
-    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`${ONE} Open the mesh`]);
+    panel([WARNING], onRun);
+    expect(screen.getByTestId("run-warnings").textContent).toBe("1 to accept at Run");
+    // Its words are the dialog's and Messages', not the panel's.
+    expect(screen.queryByText(ONE)).toBeNull();
     const run = screen.getByRole("button", { name: "Run" });
-    expect(run).toHaveProperty("disabled", true);
-    const tick = warnings.getByRole("checkbox", { name: "I have read this Warning and run anyway. The run records it." });
-    fireEvent.click(tick);
-    expect(onAcknowledge).toHaveBeenCalledWith(true);
-    fireEvent.click(warnings.getByRole("button", { name: "Open the mesh" }));
-    expect(onOpen).toHaveBeenCalledWith("mesh");
+    expect(run).toHaveProperty("disabled", false);
+    fireEvent.click(run);
+    expect(onRun).toHaveBeenCalledWith(3);
     cleanup();
-    // Ticked, Run starts it.
-    panel([WARNING], onOpen, onRun, true);
-    expect(screen.getByRole("checkbox")).toHaveProperty("checked", true);
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    expect(onRun).toHaveBeenCalledTimes(1);
+    // Accepted for the Warnings as they are now: counted as accepted.
+    panel([WARNING], onRun, true);
+    expect(screen.getByTestId("run-warnings").textContent).toBe("1 accepted");
   });
 
-  it("lists a note apart, which asks for no tick", () => {
-    const onRun = vi.fn();
-    panel([{ ...WARNING, id: "n1", severity: "info", text: "A note.", item: "supports" }], vi.fn(), onRun);
-    expect(screen.queryByRole("region", { name: "Warnings" })).toBeNull();
-    const notes = within(screen.getByRole("region", { name: "Notes before the run" }));
-    expect(notes.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["A note. Open the supports"]);
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    expect(onRun).toHaveBeenCalledTimes(1);
+  it("counts a note apart, which asks for nothing, with its words behind the row's ? mark", () => {
+    panel([{ ...WARNING, id: "n1", severity: "info", text: "A note.", item: "supports" }]);
+    expect(screen.getByTestId("run-warnings").textContent).toBe("0");
+    expect(screen.getByTestId("run-notes").textContent).toBe("1");
+    expect(helpText("Notes")).toBe("A note before the run, which stops nothing:A note.");
   });
 
-  it("shows no Warnings section without one", () => {
+  it("counts no Warning without one", () => {
     panel([]);
-    expect(screen.queryByRole("region", { name: "Warnings" })).toBeNull();
+    expect(screen.getByTestId("run-warnings").textContent).toBe("0");
+    expect(screen.queryByTestId("run-notes")).toBeNull();
     cleanup();
     panel(undefined);
-    expect(screen.queryByRole("region", { name: "Warnings" })).toBeNull();
+    expect(screen.getByTestId("run-warnings").textContent).toBe("0");
   });
 });
 

@@ -383,10 +383,12 @@ describe("the card before Run", () => {
   it("gives the mesh's own counts, its degrees of freedom, memory and time", () => {
     panel({ kind: "loaded", estimate });
     const facts = screen.getByTestId("estimate-before-run");
-    expect(facts.textContent).toContain("Elements31,716");
-    expect(facts.textContent).toContain("Nodes47,100");
+    // The mesh's elements are the Mesh row's, its nodes the Estimate group's ? mark's (M25.6).
+    expect(screen.getByTestId("run-mesh").textContent).toBe("Mesh 1 · 31,716 elements");
+    expect(screen.getByRole("group", { name: "Estimate" }).parentElement?.textContent).toContain("47,100 nodes");
     expect(facts.textContent).toContain("Degrees of freedom141,300");
-    expect(facts.textContent).toContain("about 410 MiB at its peak");
+    expect(facts.textContent).toContain("at its peak.about 410 MiB");
+    expect(facts.textContent).toContain("About 410 MiB at its peak.");
     expect(within(facts).getByTestId("estimate-solver-time").textContent).toBe("about 9 s");
     expect(screen.queryByTestId("estimate-before-generate")).toBeNull();
   });
@@ -426,7 +428,11 @@ describe("the card after a run", () => {
     expect(within(card).getByTestId("memory-ratio").textContent).toBe("0.73 ×");
     expect(card.textContent).toContain("Solver time9 s12 s");
     expect(card.textContent).toContain("Peak memory410 MiB300 MiB");
-    expect(card.textContent).toContain("estimator version 7");
+    // The estimator's version is a developer's figure (ADR-357 item 8, M25.6).
+    expect(card.textContent).not.toContain("estimator version");
+    cleanup();
+    render(<ActualAgainstEstimate run={finished({ seconds: 12, counted: true, peakMemoryBytes: 300 * 2 ** 20 })} developer />);
+    expect(screen.getByTestId("estimate-against-actual").textContent).toContain("estimator version 7");
   });
 
   it("gives no ratio for a run that did not finish, and says why", () => {

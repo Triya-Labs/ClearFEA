@@ -244,7 +244,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(control.getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
     // The estimate before the run (M2.12): memory and time; no machine size is shown (M18.4).
     const estimate = control.getByRole("region", { name: "Estimate", exact: true });
-    await expect(estimate).toContainText(/about [\d.]+ (MiB|GiB) at its peak/);
+    await expect(estimate).toContainText(/Solver memory.*about [\d.]+ (MiB|GiB)/);
     await expect(estimate.getByLabel("Machine size")).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/e01-estimate.png` });
     // In Simple mode the solver is chosen automatically (SPEC 10.1): it is chosen in Advanced.

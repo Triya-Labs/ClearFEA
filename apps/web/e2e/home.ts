@@ -115,18 +115,33 @@ export async function saveWithEnter(page: Page): Promise<void> {
 }
 
 /**
- * The Solver panel's Run button once it can be pressed. When the mesh's quality gate warns about
- * more than 0.2 percent of the mesh's elements (SPEC 4.3, 4.11; M20.9a, ADR-232; M20.35, ADR-265),
- * the panel lists the warned rows with a box that acknowledges them, and Run waits for it: this
- * ticks it, as a user who has read them does. A mesh that passes, or warns about fewer, has no box.
+ * The Solver panel's Run, once it can be pressed. When Warnings stand before the run (the mesh's
+ * quality gate warning about more than 0.2 percent of the mesh's elements, SPEC 4.3, 4.11; M20.35,
+ * ADR-265; or a Warning of the checks before a run, M21.8, ADR-310), the panel's Warnings row says
+ * how many wait "to accept at Run", and Run opens one dialog that lists them (M25.6, ADR-348 item
+ * 6): its `click` ticks the dialog's box and presses "Accept and run", as a user who has read them
+ * does. Without Warnings to accept Run starts at once, as a visitor's Run opens the sign-in prompt.
  */
-export async function readyToRun(solver: Locator, timeout = 60_000): Promise<Locator> {
+export async function readyToRun(solver: Locator, timeout = 60_000): Promise<{ click: () => Promise<void> }> {
   const run = solver.getByRole("button", { name: /^Run( again)?$/ });
-  const box = solver.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." });
-  await expect.poll(async () => (await box.isVisible()) || (await run.isEnabled()), { timeout }).toBe(true);
-  if ((await box.isVisible()) && !(await box.isChecked())) await box.check();
   await expect(run).toBeEnabled({ timeout });
-  return run;
+  return {
+    click: async () => {
+      const asks = /to accept at Run$/.test((await solver.getByTestId("run-warnings").textContent()) ?? "");
+      await run.click();
+      if (!asks) return;
+      const dialog = solver.page().getByRole("dialog", { name: /^Run with \d+ warnings?$/ });
+      // A visitor's Run opens the sign-in prompt in its place.
+      const shown = await dialog.waitFor({ state: "visible", timeout: 3_000 }).then(
+        () => true,
+        () => false,
+      );
+      if (!shown) return;
+      await dialog.getByRole("checkbox").check();
+      await dialog.getByRole("button", { name: "Accept and run" }).click();
+      await expect(dialog).toBeHidden();
+    },
+  };
 }
 
 /**

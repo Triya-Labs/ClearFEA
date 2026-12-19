@@ -93,11 +93,14 @@ export function acknowledgementKey(checks: readonly RunCheck[]): string {
   return JSON.stringify(warningsOf(checks).map((c) => [c.id, c.message]));
 }
 
-/** The line in the list of what stops a run while the Warnings wait for the tick. */
+/**
+ * The Solver item's note while the Warnings wait to be accepted (M25.6, ADR-348 item 6): Run opens
+ * the dialog that lists them. Until M25.6 the line said to tick the box under Solver.
+ */
 export function untickedWords(count: number): string {
   return count === 1
-    ? "Read the Warning before this run under Solver and tick the box to run."
-    : `Read the ${count} Warnings before this run under Solver and tick the box to run.`;
+    ? "Run asks you to read and accept the Warning before this run."
+    : `Run asks you to read and accept the ${count} Warnings before this run.`;
 }
 
 /**
@@ -115,7 +118,7 @@ export function checkModelWords({ stops, unlisted, warnings, acknowledged }: { s
         ? "Checked before a run: nothing stops it, and nothing needs reading first."
         : acknowledged
           ? `Checked before a run: nothing stops it, and ${warned} listed ${warnings === 1 ? "is" : "are"} ticked as read.`
-          : `Checked before a run: nothing stops it once ${warned} listed ${warnings === 1 ? "is" : "are"} read and ticked under Solver.`
+          : `Checked before a run: nothing stops it once ${warned} listed ${warnings === 1 ? "is" : "are"} read and accepted at Run.`
       : `Checked before a run: ${all === 1 ? "one thing stops" : `${all} things stop`} it${stops > 0 ? `, listed below${unlisted.length > 0 ? " and here" : ""}` : ""}.${warnings > 0 && !acknowledged ? ` Read ${warned} too.` : ""}`;
   return [head, ...unlisted].join(" ");
 }

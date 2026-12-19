@@ -19,10 +19,13 @@ import {
   type RunEstimate,
   type RunProgress,
   type RunView,
+  runChecks,
+  scaleSetup,
   type SimulationSpec,
   type SimulationView,
   type SolveResult,
   withFingerprints,
+  wordsFingerprint,
 } from "@clearfea/spec";
 import { rowValue } from "./rows";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -337,6 +340,26 @@ function choose(label: string, option: string) {
 function unfold(title: string) {
   const toggle = within(screen.getByRole("complementary", { name: "Settings" })).getByRole("button", { name: new RegExp(`^${title}`) });
   if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+}
+
+/**
+ * The dialog Run opens while Warnings stand (M25.6, ADR-348 item 6): ticks its one box and presses
+ * "Accept and run". Returns the dialog for a test that reads it first.
+ */
+async function acceptAtRun(read?: (dialog: ReturnType<typeof settings>) => void) {
+  const dialog = within(await screen.findByRole("dialog", { name: /^Run with \d+ warnings?$/ }));
+  read?.(dialog);
+  const accept = dialog.getByRole("button", { name: "Accept and run" });
+  expect(accept).toHaveProperty("disabled", true);
+  fireEvent.click(dialog.getByRole("checkbox"));
+  fireEvent.click(accept);
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Run with/ })).toBeNull());
+}
+
+/** The words behind the Solver panel's Warnings row's ? mark for the mesh gate, line by line. */
+function meshQualityLines(): string[] {
+  const hint = settings().getByTestId("mesh-quality-hint");
+  return [...hint.children].map((line) => line.textContent ?? "");
 }
 
 /**
@@ -2122,15 +2145,13 @@ describe("run", () => {
     const button = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
     // The estimate for the mesh: memory and time, with no machine size to pick (M18.4).
-    const estimate = within(await settings().findByLabelText("Estimate"));
-    expect(estimate.getByText("about 95 MiB at its peak")).toBeTruthy();
-    expect(estimate.getByText("about 3 s")).toBeTruthy();
-    expect(estimate.queryByRole("combobox", { name: "Machine size" })).toBeNull();
+    const estimate = within(await settings().findByRole("region", { name: "Estimate" }));
+    expect(estimate.getByText("About 95 MiB at its peak.")).toBeTruthy();
+    expect(estimate.getByTestId("estimate-solver-time").textContent).toBe("about 3 s");
+    expect(settings().queryByRole("combobox", { name: "Machine size" })).toBeNull();
     // The default stop limit: three times the estimate, but never under 30 s (M8.3).
-    expect((estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" }) as HTMLInputElement).value).toBe(
-      "3",
-    );
-    expect(estimate.getByTestId("stop-limit-hint").textContent).toBe(
+    expect((settings().getByRole("spinbutton", { name: "Stop limit" }) as HTMLInputElement).value).toBe("3");
+    expect(settings().getByTestId("stop-limit-hint").textContent).toBe(
       "The run is stopped if it is still solving after 30 s, and the time it used counts as solver time used.",
     );
     fireEvent.click(button);
@@ -2229,24 +2250,29 @@ describe("run", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
-    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Skewness above 0.9 (tetrahedra): 10 elements"]);
-    expect(warnings.getByText("The mesh's quality gate warns about 10 of its 4,000 elements (0.25 %):")).toBeTruthy();
-    expect(warnings.getByText("That is more than 0.2 % of the mesh, so the run waits for you to tick this box.")).toBeTruthy();
-    const button = settings().getByRole("button", { name: "Run" });
-    expect(button).toHaveProperty("disabled", true);
-    expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "The mesh's quality gate warns about 10 of its 4,000 elements, 0.25 %, which is more than 0.2 % (Skewness above 0.9 (tetrahedra): 10 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+    // Since M25.6 the gate's words are behind the Warnings row's ? mark, and Run asks for them.
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    expect(meshQualityLines()).toEqual([
+      "The mesh's quality gate warns about 10 of its 4,000 elements (0.25 %):",
+      "Skewness above 0.9 (tetrahedra): 10 elements",
+      "That is more than 0.2 % of the mesh, so Run asks you to accept them.",
     ]);
-    const box = warnings.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." });
-    fireEvent.click(box);
-    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    expect(settings().getByTestId("run-errors").textContent).toBe("0");
     expect(settings().queryByLabelText("Before running")).toBeNull();
-    fireEvent.click(box);
-    await waitFor(() => expect(button).toHaveProperty("disabled", true));
-    fireEvent.click(box);
+    const button = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    // Cancel runs nothing; the dialog asks again at the next Run.
     fireEvent.click(button);
+    const first = within(await screen.findByRole("dialog", { name: "Run with 1 warning" }));
+    fireEvent.click(first.getByRole("button", { name: "Cancel" }));
+    expect(fetchMock.mock.calls.some(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST")).toBe(false);
+    fireEvent.click(button);
+    await acceptAtRun((dialog) => {
+      expect(dialog.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent)).toEqual([
+        "The mesh's quality gate warns about 10 of its 4,000 elements, 0.25 %, which is more than 0.2 % (Skewness above 0.9 (tetrahedra): 10 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+      ]);
+      expect(dialog.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." })).toBeTruthy();
+    });
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeMeshWarnings: true });
@@ -2266,18 +2292,15 @@ describe("run", () => {
       );
       render(<App />);
       fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-      // The warned rows are still above the Run button, with the share of the mesh they are.
-      const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+      // The warned rows are still behind the Warnings row's ? mark, with the share of the mesh they are.
       const elements = warned === 1 ? "element" : "elements";
-      expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`Skewness above 0.9 (tetrahedra): ${warned} ${elements}`]);
-      expect(warnings.getByText(`The mesh's quality gate warns about ${warned} of its 4,000 elements (${share}):`)).toBeTruthy();
-      expect(
-        warnings.getByText(
-          "That is not more than 0.2 % of the mesh, so the run does not wait for a tick. The run's report counts these elements, and the Quality tab shows where they are.",
-        ),
-      ).toBeTruthy();
-      // No box, nothing before running, no message, and the mesh's row is not framed: its badge says it.
-      expect(settings().queryByRole("checkbox")).toBeNull();
+      await waitFor(() => expect(meshQualityLines()).toEqual([
+        `The mesh's quality gate warns about ${warned} of its 4,000 elements (${share}):`,
+        `Skewness above 0.9 (tetrahedra): ${warned} ${elements}`,
+        "That is not more than 0.2 % of the mesh, so the run does not wait for a tick. The run's report counts these elements, and the Quality tab shows where they are.",
+      ]));
+      // Nothing to accept, nothing before running, no message, and the mesh's row is not framed: its badge says it.
+      expect(settings().getByTestId("run-warnings").textContent).toBe("0");
       expect(settings().queryByLabelText("Before running")).toBeNull();
       const status = within(screen.getByRole("contentinfo", { name: "Status" }));
       expect(status.getByRole("button", { name: /^Messages/ }).getAttribute("aria-label")).not.toMatch(/warning/);
@@ -2310,21 +2333,20 @@ describe("run", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
-    expect(warnings.getByText("The mesh's quality gate warns about 8 of its 4,000 elements (0.2 %):")).toBeTruthy();
-    expect(
-      warnings.getByText(
-        "Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body, so the run waits for you to tick this box.",
-      ),
-    ).toBeTruthy();
-    const button = settings().getByRole("button", { name: "Run" });
-    expect(button).toHaveProperty("disabled", true);
-    expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "The mesh's quality gate warns about 8 of its 4,000 elements, 0.2 % (Skewness above 0.9 (tetrahedra): 8 elements). Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body. Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    expect(meshQualityLines()).toEqual([
+      "The mesh's quality gate warns about 8 of its 4,000 elements (0.2 %):",
+      "Skewness above 0.9 (tetrahedra): 8 elements",
+      "Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body, so Run asks you to accept them.",
     ]);
-    fireEvent.click(warnings.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." }));
+    const button = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
     fireEvent.click(button);
+    await acceptAtRun((dialog) =>
+      expect(dialog.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent)).toEqual([
+        "The mesh's quality gate warns about 8 of its 4,000 elements, 0.2 % (Skewness above 0.9 (tetrahedra): 8 elements). Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body. Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+      ]),
+    );
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeMeshWarnings: true });
@@ -2355,13 +2377,12 @@ describe("run", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
-    expect(
-      warnings.getByText(
+    await waitFor(() =>
+      expect(meshQualityLines()).toContain(
         "That is not more than 0.2 % of the mesh, and no body has more than 5 % of its elements warned (the most, body 2: 5 of its 100, 5 %), so the run does not wait for a tick. The run's report counts these elements, and the Quality tab shows where they are.",
       ),
-    ).toBeTruthy();
-    expect(settings().queryByRole("checkbox")).toBeNull();
+    );
+    expect(settings().getByTestId("run-warnings").textContent).toBe("0");
     expect(settings().queryByLabelText("Before running")).toBeNull();
     const button = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
@@ -2394,14 +2415,14 @@ describe("run", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
-    expect(
-      warnings.getByText(
-        "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % of its elements warned cannot be told until the mesh is generated again, so the run waits for you to tick this box.",
+    await waitFor(() =>
+      expect(meshQualityLines()).toContain(
+        "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % of its elements warned cannot be told until the mesh is generated again, so Run asks you to accept them.",
       ),
-    ).toBeTruthy();
-    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
-    expect(warnings.getByRole("checkbox")).toBeTruthy();
+    );
+    expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run");
+    fireEvent.click(settings().getByRole("button", { name: "Run" }));
+    expect(await screen.findByRole("dialog", { name: "Run with 1 warning" })).toBeTruthy();
   });
 
   it("never runs on a failed mesh, and names the rows that failed (M20.9a)", async () => {
@@ -2417,7 +2438,12 @@ describe("run", () => {
       "The mesh fails its quality gate, so it cannot be solved (Jacobian ratio 0 or less, or below 0.025: 2 elements). Refine the mesh where these are, with a smaller size there or a smaller global size, and mesh again.",
     ]);
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
-    expect(settings().queryByRole("region", { name: "Mesh quality warnings" })).toBeNull();
+    expect(settings().getByTestId("run-errors").textContent).toBe("1");
+    expect(settings().queryByTestId("mesh-quality-hint")).toBeNull();
+    // An Error blocks without the dialog: the ribbon's Run is greyed too (M25.6).
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: /^Solve/ }));
+    expect(within(screen.getByRole("toolbar", { name: "Ribbon" })).getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   // Bodies meshed without proximity capture (M20.29, ADR-254; M20.25's record on the body): the
@@ -2468,14 +2494,10 @@ describe("run", () => {
       render(<App />);
       fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
       await waitFor(() => expect(modeShown()).toBe(mode === "simple" ? "Simple" : "Advanced"));
-      const warnings = within(await settings().findByRole("region", { name: "Warnings" }));
-      expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`${THIN_WALLS} Open the mesh`]);
-      // It is not the quality gate's, and the run waits for its own tick (M21.8, ADR-310).
-      expect(settings().queryByRole("region", { name: "Mesh quality warnings" })).toBeNull();
-      const before = within(settings().getByLabelText("Before running"));
-      expect(before.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-        "Read the Warning before this run under Solver and tick the box to run.",
-      ]);
+      // Counted on the Warnings row; it is not the quality gate's, and Run asks for it (M21.8, ADR-310; M25.6).
+      await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+      expect(settings().queryByTestId("mesh-quality-hint")).toBeNull();
+      expect(settings().queryByLabelText("Before running")).toBeNull();
       // In Messages as a Warning of the pre-run checks, and the mesh's row carries the orange outline.
       const status = within(screen.getByRole("contentinfo", { name: "Status" }));
       await waitFor(() => expect(status.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toBe("Messages: 1 warning"));
@@ -2483,18 +2505,247 @@ describe("run", () => {
       fireEvent.click(status.getByRole("button", { name: /^Messages: / }));
       const row = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" })).getAllByRole("row")[1] as HTMLElement;
       expect(row.textContent).toBe(`Warnings${THIN_WALLS}Pre-run checkGo to object`);
-      // Run waits for the tick, then asks the API with the Warning's id.
+      // Run asks in the dialog, then asks the API with the Warning's id.
       const button = settings().getByRole("button", { name: "Run" });
-      expect(button).toHaveProperty("disabled", true);
-      fireEvent.click(warnings.getByRole("checkbox", { name: "I have read this Warning and run anyway. The run records it." }));
-      expect(settings().queryByLabelText("Before running")).toBeNull();
       expect(button).toHaveProperty("disabled", false);
       fireEvent.click(button);
+      await acceptAtRun((dialog) => {
+        expect(dialog.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent)).toEqual([THIN_WALLS]);
+        expect(dialog.getByRole("checkbox", { name: "I have read this Warning and run anyway. The run records it." })).toBeTruthy();
+      });
       expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
       const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
       expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeWarnings: ["m1:proximity"] });
     });
   }
+
+  // The dialog at Run (M25.6, ADR-348 item 6): the exit of its task. What is sent is what the
+  // boxes under Solver sent before it, byte for byte.
+  const posts = (fetchMock: ReturnType<typeof serve>) =>
+    fetchMock.mock.calls.filter(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST").map(([, init]) => String(init?.body));
+  const failedRun = () =>
+    run({
+      status: "failed",
+      stage: null,
+      problem: "Body 1 has no material. Assign a material to it.",
+      failure: { category: "user_fault", cause: "setup_invalid" },
+      usage: { seconds: 3, counted: true },
+      finishedAt: "2026-10-15T12:01:00.000Z",
+    });
+
+  it("sends, for the mesh gate, a Warning of the mesh and one of the setup together, the acknowledgements the boxes sent (M25.6)", async () => {
+    const soft: SimulationSpec = {
+      ...supported,
+      materials: supported.materials.map((m) => ({ ...m, youngsModulus: { value: 200, unit: "MPa" } })),
+    };
+    const quality = { ...gated("warn"), bodies: withProximity("proximity_off")?.bodies } as MeshQuality;
+    const fetchMock = serve(
+      routes([simulation(soft)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality }) }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("3 to accept at Run"));
+    fireEvent.click(settings().getByRole("button", { name: "Run" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Run with 3 warnings" }));
+    const words = dialog.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent ?? "");
+    expect(words).toEqual([
+      expect.stringMatching(/^Young's modulus of material "Steel" is 200 MPa, outside /),
+      THIN_WALLS,
+      expect.stringMatching(/^The mesh's quality gate warns about 10 of its 4,000 elements, 0\.25 %/),
+    ]);
+    // Without the tick nothing is sent: the button is greyed, and pressing it does nothing.
+    const accept = dialog.getByRole("button", { name: "Accept and run" });
+    expect(accept).toHaveProperty("disabled", true);
+    fireEvent.click(accept);
+    expect(posts(fetchMock)).toEqual([]);
+    fireEvent.click(dialog.getByRole("checkbox", { name: "I have read these Warnings and run anyway. The run records them." }));
+    fireEvent.click(accept);
+    expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+    // The ids are runChecks' own, in its order, each setup Warning's carrying its words' fingerprint.
+    const sanity = runChecks({ spec: soft, topology, held: null, mesh: null, length: (m) => `${m} m` }).filter((c) => c.id.startsWith("sanity:"));
+    expect(sanity.map((c) => c.message)).toEqual([words[0]]);
+    expect(sanity[0]?.id.endsWith(`@${wordsFingerprint(words[0] ?? "")}`)).toBe(true);
+    expect(posts(fetchMock)).toEqual([
+      JSON.stringify({ stopMultiplier: 3, acknowledgeMeshWarnings: true, acknowledgeWarnings: [sanity[0]?.id, "m1:proximity"] }),
+    ]);
+  });
+
+  it("runs nothing on Cancel, Esc or a press beside the dialog, and asks no more for Warnings it was given (M25.6)", async () => {
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: withProximity("proximity_off") }) }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: failedRun() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const button = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.click(button);
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Run with 1 warning" })).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(button);
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Run with 1 warning" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(posts(fetchMock)).toEqual([]);
+    // The ribbon's Run asks the same.
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: /^Solve/ }));
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Ribbon" })).getByRole("button", { name: "Run" }));
+    await acceptAtRun();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    // Accepted for the Warnings as they are, Run again asks nothing and sends the same.
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+    expect(settings().getByTestId("run-warnings").textContent).toBe("1 accepted");
+    fireEvent.click(settings().getByRole("button", { name: "Run again" }));
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posts(fetchMock)).toEqual([
+      JSON.stringify({ stopMultiplier: 3, acknowledgeWarnings: ["m1:proximity"] }),
+      JSON.stringify({ stopMultiplier: 3, acknowledgeWarnings: ["m1:proximity"] }),
+    ]);
+  });
+
+  it("asks again when a Warning is added and when a Warning's words change (M25.6)", async () => {
+    const { route } = saves();
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: withProximity("proximity_off") }) }] } },
+        "PUT /api/simulations/s1/spec": route,
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: failedRun() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const run1 = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(run1).toHaveProperty("disabled", false));
+    fireEvent.click(run1);
+    await acceptAtRun();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    // A Warning added: Young's modulus typed as 0.2 GPa.
+    const modulus = async (value: string) => {
+      fireEvent.click(tree().getByRole("button", { name: /^Steel,/ }));
+      fireEvent.change(await settings().findByLabelText("Young's modulus"), { target: { value } });
+      fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+    };
+    await modulus("0.2");
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("2 to accept at Run"));
+    fireEvent.click(settings().getByRole("button", { name: "Run again" }));
+    await acceptAtRun((dialog) =>
+      expect(dialog.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent)).toEqual([
+        expect.stringMatching(/^Young's modulus of material "Steel" is 0\.2 GPa, outside /),
+        THIN_WALLS,
+      ]),
+    );
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(2));
+    // Its words changed: 0.3 GPa.
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+    expect(settings().getByTestId("run-warnings").textContent).toBe("2 accepted");
+    await modulus("0.3");
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("2 to accept at Run"));
+    fireEvent.click(settings().getByRole("button", { name: "Run again" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Run with 2 warnings" }));
+    expect(dialog.getAllByRole("listitem")[0]?.textContent).toMatch(/^Young's modulus of material "Steel" is 0\.3 GPa, outside /);
+    expect(posts(fetchMock)).toHaveLength(2);
+  });
+
+  // A setup whose displacement a scale kept as typed: one Warning with Keep as typed.
+  const pulled: SimulationSpec = (() => {
+    const base = {
+      ...supported,
+      supports: [
+        ...supported.supports,
+        { id: "moved", type: "displacement", name: "Pulled", faces: [7], x: { value: 0.2, unit: "mm" }, y: "free", z: "free" },
+      ],
+    } as unknown as SimulationSpec;
+    const scaled = scaleSetup(base, 2).spec;
+    return { ...scaled, mesh: supported.mesh };
+  })();
+
+  it("closes when Keep as typed ends its last Warning, and does not open by itself for a later one (M25.6, second read)", async () => {
+    const { route } = saves();
+    const fetchMock = serve(
+      routes([simulation(pulled)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "PUT /api/simulations/s1/spec": route,
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    fireEvent.click(settings().getByRole("button", { name: "Run" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Run with 1 warning" }));
+    // Keyboard: the box has the keys first.
+    expect(document.activeElement).toBe(dialog.getByRole("checkbox"));
+    fireEvent.click(dialog.getByRole("button", { name: "Keep as typed" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Run with/ })).toBeNull());
+    expect(posts(fetchMock)).toEqual([]);
+    // Later, without pressing Run, a Warning appears: Young's modulus typed as 0.2 GPa.
+    fireEvent.click(tree().getByRole("button", { name: /^Steel,/ }));
+    fireEvent.change(await settings().findByLabelText("Young's modulus"), { target: { value: "0.2" } });
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    expect(screen.queryByRole("dialog", { name: /^Run with/ }), "no Run was pressed").toBeNull();
+  });
+
+  it("asks again, unticked, for the Warnings left when one is kept as typed in the dialog (M25.6)", async () => {
+    const { route } = saves();
+    const soft: SimulationSpec = { ...pulled, materials: pulled.materials.map((m) => ({ ...m, youngsModulus: { value: 200, unit: "MPa" } })) };
+    const fetchMock = serve(
+      routes([simulation(soft)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "PUT /api/simulations/s1/spec": route,
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("2 to accept at Run"));
+    fireEvent.click(settings().getByRole("button", { name: "Run" }));
+    let dialog = within(await screen.findByRole("dialog", { name: "Run with 2 warnings" }));
+    fireEvent.click(dialog.getByRole("checkbox"));
+    fireEvent.click(dialog.getByRole("button", { name: "Keep as typed" }));
+    dialog = within(await screen.findByRole("dialog", { name: "Run with 1 warning" }));
+    expect((dialog.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    expect(dialog.getByRole("button", { name: "Accept and run" })).toHaveProperty("disabled", true);
+    fireEvent.click(dialog.getByRole("checkbox"));
+    fireEvent.click(dialog.getByRole("button", { name: "Accept and run" }));
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    const body = JSON.parse(posts(fetchMock)[0] ?? "{}");
+    expect(body.acknowledgeMeshWarnings).toBeUndefined();
+    expect(body.acknowledgeWarnings).toHaveLength(1);
+    expect(String(body.acknowledgeWarnings[0])).toMatch(/^sanity:/);
+  });
+
+  it("opens from the command search's Run and sends nothing until accepted (M25.6)", async () => {
+    const fetchMock = serve(
+      routes([simulation(pulled)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    fireEvent.keyDown(window, { key: "k", code: "KeyK", ctrlKey: true });
+    const field = within(screen.getByRole("dialog", { name: "Search commands" })).getByRole("combobox", { name: "Search commands" });
+    fireEvent.change(field, { target: { value: "run" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    const dialog = within(await screen.findByRole("dialog", { name: "Run with 1 warning" }));
+    expect(posts(fetchMock)).toEqual([]);
+    // Esc in the dialog closes only it.
+    fireEvent.keyDown(dialog.getByRole("checkbox"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(posts(fetchMock)).toEqual([]);
+  });
 
   it("stops a run whose supports leave the part free to move, and lists a Warning of a value out of range (M21.8)", async () => {
     // Frictionless on the flat face alone holds it along its normal only: the part can still slide.
@@ -2514,16 +2765,15 @@ describe("run", () => {
     await waitFor(() =>
       expect(before.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
         expect.stringMatching(/^The supports do not hold the part in place: it can still slide along x, slide along y and turn about the z axis\. /),
-        "Read the Warning before this run under Solver and tick the box to run.",
       ]),
     );
-    const warnings = within(settings().getByRole("region", { name: "Warnings" }));
-    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      expect.stringMatching(/^Young's modulus of material "Steel" is 200 MPa, outside .* If you meant 200 GPa, change its unit\..* Open Steel$/),
-    ]);
-    // Ticked, the supports still stop it.
-    fireEvent.click(warnings.getByRole("checkbox"));
-    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+    expect(settings().getByTestId("run-errors").textContent).toBe("1");
+    expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run");
+    // The supports stop it without the dialog, whatever the Warnings (M25.6).
+    const button = settings().getByRole("button", { name: "Run" });
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("lists the same checks in Messages from Solve's Check model, with what stops a run above them, and queues nothing (M21.9)", async () => {
@@ -2563,7 +2813,9 @@ describe("run", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    fireEvent.click(within(await settings().findByRole("region", { name: "Warnings" })).getByRole("button", { name: "Open the mesh" }));
+    fireEvent.click(await settings().findByRole("button", { name: "Run" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Run with 1 warning" })).getByRole("button", { name: "Go to the mesh" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(await settings().findByRole("button", { name: "Generate mesh" })).toBeTruthy();
   });
 
@@ -2576,7 +2828,7 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     expect(await settings().findByRole("button", { name: "Run" })).toHaveProperty("disabled", false);
-    expect(settings().queryByRole("region", { name: "Warnings" })).toBeNull();
+    expect(settings().getByTestId("run-warnings").textContent).toBe("0");
     cleanup();
 
     // A mesh made at another size is not the one a run would use: the run is stopped until the
@@ -2594,7 +2846,7 @@ describe("run", () => {
     expect(within(await settings().findByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "The mesh settings changed after the mesh was made. Generate the mesh again.",
     ]);
-    expect(settings().queryByRole("region", { name: "Warnings" })).toBeNull();
+    expect(settings().getByTestId("run-warnings").textContent).toBe("0");
   });
 
   it("runs with the stop limit the user sets, and refuses one out of range (M8.3)", async () => {
@@ -2609,16 +2861,19 @@ describe("run", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    const estimate = within(await settings().findByLabelText("Estimate"));
-    const limit = estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" });
-    const hint = estimate.getByTestId("stop-limit-hint");
+    await settings().findByRole("region", { name: "Estimate" });
+    const limit = settings().getByRole("spinbutton", { name: "Stop limit" });
+    const hint = settings().getByTestId("stop-limit-hint");
     expect(hint.textContent).toBe("The run is stopped if it is still solving after 5:36, and the time it used counts as solver time used.");
     const button = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
     fireEvent.change(limit, { target: { value: "25" } });
-    expect(hint.textContent).toBe("Enter a multiplier from 0.25 to 20.");
+    // Out of range, the row says what to enter in its own reason line (M25.6).
+    expect(settings().getByText("Enter a multiplier from 0.25 to 20.")).toBeTruthy();
+    expect(settings().getByTestId("stops-after").textContent).toBe("–");
     expect(button).toHaveProperty("disabled", true);
     fireEvent.change(limit, { target: { value: "1.5" } });
+    expect(settings().queryByText("Enter a multiplier from 0.25 to 20.")).toBeNull();
     expect(hint.textContent).toBe("The run is stopped if it is still solving after 2:48, and the time it used counts as solver time used.");
     expect(button).toHaveProperty("disabled", false);
     fireEvent.click(button);
@@ -2685,8 +2940,8 @@ describe("run", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    const estimate = within(await settings().findByLabelText("Estimate"));
-    expect(estimate.queryByRole("combobox")).toBeNull();
+    const estimate = within(await settings().findByRole("region", { name: "Estimate" }));
+    expect(settings().queryByRole("combobox", { name: "Machine size" })).toBeNull();
     expect(
       estimate.getByText(
         "By the estimate no solver slot has enough memory for this mesh, so the run may stop for lack of memory, and the time it used then counts. A coarser mesh, or linear elements, needs less.",
@@ -2785,7 +3040,9 @@ describe("run", () => {
     const solver = (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
     expect(solver.value).toBe("pastix");
     expect([...solver.options].map((o) => o.value)).toEqual(["pastix", "spooles", "iterative_cholesky", "iterative_scaling"]);
-    expect(solver.options[0]?.text).toBe(
+    // The list names each solver and its kind; each one's limit is behind the row's ? mark (M25.6).
+    expect(solver.options[0]?.text).toBe("PaStiX (direct)");
+    expect(settings().getByTestId("solver-limits").querySelector('[data-solver-limit="pastix"]')?.textContent).toBe(
       `PaStiX (direct, fastest), up to ${maxElements("pastix", 2).toLocaleString("en-US")} elements`,
     );
     expect(settings().queryByText(/Iterative solvers stop at a fixed relative residual/)).toBeNull();
@@ -3097,7 +3354,8 @@ describe("run", () => {
     expect(record.getByText("0.0.0+d9d394b")).toBeTruthy();
     expect(record.getByText("2.21")).toBeTruthy();
     expect(record.getByText("with OpenCASCADE 7.9.0")).toBeTruthy();
-    expect(record.getByTestId("run-slot").textContent).toBe("solve lane on host-1");
+    // The host is a developer's figure (ADR-357 item 8, M25.6).
+    expect(record.getByTestId("run-slot").textContent).toBe("solve lane");
     expect(record.getByTestId("run-solve-time").textContent).toBe(
       "3 s, not counted: the run stopped because of a fault in ClearFEA.",
     );
@@ -4313,7 +4571,8 @@ describe("modal analysis (M6.1)", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const solver = (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
-    expect([...solver.options].map((o) => o.text)).toEqual([
+    expect([...solver.options].map((o) => o.text)).toEqual(["PaStiX (direct)", "SPOOLES (direct)", "Iterative Cholesky (iterative)", "Iterative scaling (iterative)"]);
+    expect([...settings().getByTestId("solver-limits").querySelectorAll("[data-solver-limit]")].map((o) => o.textContent)).toEqual([
       "PaStiX (direct, fastest), not for modal analysis",
       `SPOOLES (direct), up to ${maxElements("spooles", 2, modal).toLocaleString("en-US")} elements`,
       "Iterative Cholesky (iterative, least memory, less exact), not for modal analysis",
@@ -6651,14 +6910,11 @@ describe("sizes under the model's tolerance (SPEC 3.2; M22.12, ADR-329)", () => 
     fireEvent.click(status.getByRole("button", { name: /^Messages: / }));
     const row = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" })).getAllByRole("row")[1] as HTMLElement;
     expect(row.textContent).toBe(`Warnings${WORDS}Pre-run checkGo to object`);
-    // Above Run, where the run waits for its tick and then names it.
+    // Counted under Solver; Run asks for it in the dialog and then names it (M25.6).
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
-    const warnings = within(await settings().findByRole("region", { name: "Warnings" }));
-    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`${WORDS} Open the mesh`]);
-    const button = settings().getByRole("button", { name: "Run" });
-    expect(button).toHaveProperty("disabled", true);
-    fireEvent.click(warnings.getByRole("checkbox", { name: "I have read this Warning and run anyway. The run records it." }));
-    fireEvent.click(button);
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    fireEvent.click(settings().getByRole("button", { name: "Run" }));
+    await acceptAtRun((dialog) => expect(dialog.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent)).toEqual([WORDS]));
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeWarnings: ["m1:tolerance"] });
@@ -6674,7 +6930,7 @@ describe("sizes under the model's tolerance (SPEC 3.2; M22.12, ADR-329)", () => 
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     await waitFor(() => expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", false));
-    expect(settings().queryByRole("region", { name: "Warnings" })).toBeNull();
+    expect(settings().getByTestId("run-warnings").textContent).toBe("0");
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
     expect(await settings().findByRole("status", { name: "Latest mesh" })).toBeTruthy();
     expect(meshNote()).toBeNull();

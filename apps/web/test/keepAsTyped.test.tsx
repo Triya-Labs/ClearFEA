@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A value a scale of the model kept as typed (M20.55, ADR-311 item 6): its Warning before a run
-// carries a way to keep it as typed, which hands the record's key back; no other Warning does, and
+// carries a way to keep it as typed (in the dialog at Run since M25.6), which hands the record's key back; no other Warning does, and
 // none where the setup cannot be changed.
 
 import { scaledSetupChecks, scaleSetup, type SimulationSpec } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RunChecks, type RunWarning } from "../src/setup/RunChecks";
+import { RunDialog, type RunWarning } from "../src/setup/RunChecks";
 
 afterEach(cleanup);
 
@@ -31,22 +31,24 @@ function keptLine(): RunWarning {
 
 const MESH: RunWarning = { id: "m1:proximity", text: "Bodies were meshed without proximity capture.", item: "mesh" };
 
-describe("a value a scale kept as typed, above the Run button", () => {
+describe("a value a scale kept as typed, in the dialog at Run (M25.6)", () => {
   it("can be kept as typed from its Warning, which hands back its record's key", () => {
     const onKeep = vi.fn();
-    render(<RunChecks lines={[keptLine(), MESH]} acknowledged={false} onAcknowledge={vi.fn()} onOpen={vi.fn()} onKeep={onKeep} />);
-    const warnings = within(screen.getByRole("region", { name: "Warnings" }));
+    render(<RunDialog warnings={[keptLine(), MESH]} onOpen={vi.fn()} onKeep={onKeep} onCancel={vi.fn()} onAccept={vi.fn()} />);
+    const warnings = within(screen.getByRole("list", { name: "Read these 2 Warnings before the run:" }));
     const [kept, mesh] = warnings.getAllByRole("listitem");
-    expect(kept?.textContent).toContain("change it if it is not, or keep it as typed if it is. Open Pulled Keep as typed");
-    expect(mesh?.textContent).toBe(`${MESH.text} Open the mesh`);
+    expect(kept?.textContent).toContain("change it if it is not, or keep it as typed if it is.PulledGo toKeep as typed");
+    expect(mesh?.textContent).toBe(`${MESH.text}Go to`);
+    expect(warnings.getByRole("button", { name: "Go to Pulled" }).getAttribute("title")).toBe("Open Pulled");
+    expect(warnings.getByRole("button", { name: "Go to the mesh" }).getAttribute("title")).toBe("Open the mesh");
     expect(warnings.getAllByRole("button", { name: "Keep as typed" })).toHaveLength(1);
     fireEvent.click(warnings.getByRole("button", { name: "Keep as typed" }));
     expect(onKeep).toHaveBeenCalledWith("support:moved:displacement");
   });
 
   it("offers no way to keep it where the setup cannot be changed", () => {
-    render(<RunChecks lines={[keptLine()]} acknowledged={false} onAcknowledge={vi.fn()} onOpen={vi.fn()} />);
+    render(<RunDialog warnings={[keptLine()]} onOpen={vi.fn()} onCancel={vi.fn()} onAccept={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Keep as typed" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Open Pulled" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go to Pulled" })).toBeTruthy();
   });
 });

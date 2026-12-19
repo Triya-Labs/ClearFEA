@@ -9,6 +9,7 @@
 import { actualRatio, type CountRange, dofsPerNode, type ElementOrder, type RunEstimate, type RunView } from "@clearfea/spec";
 import { duration, memory } from "../billing/estimate";
 import { Lines } from "../geometry/parts";
+import { developerView } from "../layout/developer";
 import { Group, Notice, ReadRow } from "../ui";
 import type { BeforeGenerate } from "./useEstimate";
 
@@ -111,29 +112,24 @@ export function GenerateEstimate({
 
 /**
  * The figures before Run, from the mesh's own counts (ADR-049): the API's estimate, with the
- * mesh's elements and the degrees of freedom beside it.
+ * degrees of freedom beside it, as rows of the Solver panel since M25.6 (ADR-348 item 2). The
+ * mesh's elements are on its Mesh row and its nodes in the estimate's own text; "at its peak" and
+ * the solving time are behind the rows' ? marks.
  */
-export function RunEstimateFacts({ estimate, elements }: { estimate: RunEstimate; elements: number | null }) {
+export function RunEstimateFacts({ estimate }: { estimate: RunEstimate }) {
   const dofs = estimate.nodes * dofsPerNode(estimate.analysis ?? "linear_static");
   return (
-    <dl className="geometry-facts" data-testid="estimate-before-run">
-      {elements !== null && (
-        <>
-          <dt>Elements</dt>
-          <dd>{count(elements)}</dd>
-        </>
-      )}
-      <dt>Nodes</dt>
-      <dd>{count(estimate.nodes)}</dd>
-      <dt>Degrees of freedom</dt>
-      <dd>{count(dofs)}</dd>
-      <dt>Solver memory</dt>
-      <dd>about {memory(estimate.memoryBytes)} at its peak</dd>
-      <dt>Time</dt>
-      <dd>about {duration(estimate.seconds)} solving</dd>
-      <dt>Solver time</dt>
-      <dd data-testid="estimate-solver-time">about {duration(estimate.seconds)}</dd>
-    </dl>
+    <div className="solve-contents" data-testid="estimate-before-run">
+      <ReadRow name="Degrees of freedom" figures>
+        {count(dofs)}
+      </ReadRow>
+      <ReadRow name="Solver memory" figures hint={`About ${memory(estimate.memoryBytes)} at its peak.`}>
+        about {memory(estimate.memoryBytes)}
+      </ReadRow>
+      <ReadRow name="Solve time" figures hint={`About ${duration(estimate.seconds)} solving, which counts as solver time used.`}>
+        <span data-testid="estimate-solver-time">about {duration(estimate.seconds)}</span>
+      </ReadRow>
+    </div>
   );
 }
 
@@ -147,7 +143,14 @@ function ratioText(ratio: number | null): string {
  * estimated when it started beside what it used, and the ratio of the two. Both are stored for
  * the estimator's telemetry (17.8): the estimate on the run, what it used on its job.
  */
-export function ActualAgainstEstimate({ run }: { run: Pick<RunView, "estimate" | "usage" | "status"> }) {
+export function ActualAgainstEstimate({
+  run,
+  developer = developerView(),
+}: {
+  run: Pick<RunView, "estimate" | "usage" | "status">;
+  /** Whether the estimator's version is said: for developers only (ADR-348 item 12; M25.6). */
+  developer?: boolean;
+}) {
   const { estimate, usage } = run;
   if (estimate === null || usage === null) return null;
   const peak = usage.peakMemoryBytes ?? null;
@@ -184,8 +187,9 @@ export function ActualAgainstEstimate({ run }: { run: Pick<RunView, "estimate" |
         </tbody>
       </table>
       <p className="field-hint">
-        Estimated for the mesh's {count(estimate.nodes)} nodes by estimator version {estimate.estimator}. Both figures are
-        kept with the run for refitting the estimator.
+        Estimated for the mesh's {count(estimate.nodes)} nodes
+        {developer ? ` by estimator version ${estimate.estimator}` : ""}. Both figures are kept with the run for refitting
+        the estimator.
       </p>
       {!finished && (
         <p className="field-hint" data-testid="estimate-not-finished">

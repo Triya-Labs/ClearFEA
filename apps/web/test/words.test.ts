@@ -335,7 +335,6 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
             [2, "Pad"],
           ]),
           acknowledged: false,
-          onAcknowledge: () => {},
         },
         onOpen: () => {},
         estimate: { kind: "none" },
@@ -347,7 +346,8 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
       }),
     );
     expect(container.textContent).toContain("Smallest face angle below 5 degrees: 1 element");
-    expect(container.textContent).toContain(needed ? "so the run waits for you to tick this box" : "so the run does not wait for a tick");
+    // Behind the Warnings row's ? mark since M25.6; the dialog at Run asks for them where the run waits.
+    expect(container.textContent).toContain(needed ? "so Run asks you to accept them" : "so the run does not wait for a tick");
     expect(container.textContent?.match(VERDICTS) ?? []).toEqual([]);
   });
 });
