@@ -1,0 +1,957 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The shared controls (M25.2, ADR-348 items 1 and 2; SPEC 13.7, 13.11): one spacing scale, one
+   type scale and the colours of both themes, and the styles of every control in this folder.
+   A panel writes no control style of its own: it draws these controls and lays them out in its
+   own stylesheet with the tokens below. Every name here begins with `ui-`, so nothing in
+   styles.css reaches these rules and these reach nothing outside this folder's components.
+
+   Until M25.10b removes them, styles.css still styles the bare elements (`button`, `select`,
+   `input:not([type])`, with their hover and focus states). Where one of those rules would win
+   over a single class, the selector here names its class twice or carries `:not(:disabled)`;
+   that is the only reason for either. */
+
+:root {
+  /* Spacing: every gap and padding is one of these. */
+  --ui-space-1: 2px;
+  --ui-space-2: 4px;
+  --ui-space-3: 8px;
+  --ui-space-4: 12px;
+  --ui-space-5: 16px;
+  --ui-space-6: 24px;
+
+  /* Type: Inter throughout, in five sizes and three weights. Figures in a column are of equal
+     width (`.ui-figures`). */
+  --ui-font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --ui-text-xs: 11px;
+  --ui-text-sm: 12px;
+  --ui-text-md: 13px;
+  --ui-text-lg: 15px;
+  --ui-text-xl: 18px;
+  --ui-weight: 400;
+  --ui-weight-medium: 500;
+  --ui-weight-strong: 600;
+  --ui-line-height: 1.4;
+
+  /* Shape. */
+  --ui-radius-sm: 6px;
+  --ui-radius: 8px;
+  --ui-radius-lg: 14px;
+  --ui-radius-pill: 999px;
+  --ui-control-height: 30px;
+  --ui-row-height: 30px;
+
+  /* Colour, light theme. */
+  --ui-canvas-top: #f6f8fc;
+  --ui-canvas-bottom: #dde3ed;
+  --ui-card: #ffffff;
+  --ui-card-border: rgb(15 23 42 / 7%);
+  --ui-shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 10px 28px rgb(16 24 40 / 9%);
+  --ui-shadow-raised: 0 2px 6px rgb(16 24 40 / 8%), 0 20px 48px rgb(16 24 40 / 18%);
+  --ui-field: #f1f3f8;
+  --ui-field-hover: #e8ecf4;
+  --ui-line: #e9ecf2;
+  --ui-text: #0f172a;
+  --ui-text-2: #566175;
+  --ui-text-3: #76819a;
+  --ui-accent: #2563eb;
+  --ui-accent-hover: #1d4ed8;
+  --ui-accent-2: #7c5cf6;
+  --ui-accent-soft: #e8efff;
+  --ui-accent-text: #1d4ed8;
+  --ui-on-accent: #ffffff;
+  --ui-ok: #059669;
+  --ui-warn: #b45309;
+  --ui-warn-mark: #f59e0b;
+  --ui-warn-soft: #fef3c7;
+  --ui-error: #dc2626;
+  --ui-error-soft: #fee2e2;
+  --ui-backdrop: rgb(15 23 42 / 38%);
+  --ui-focus: 0 0 0 3px rgb(37 99 235 / 30%);
+}
+
+:root[data-theme="dark"] {
+  --ui-canvas-top: #0f1626;
+  --ui-canvas-bottom: #070b14;
+  --ui-card: #111827;
+  --ui-card-border: rgb(255 255 255 / 9%);
+  --ui-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px rgb(0 0 0 / 40%);
+  --ui-shadow-raised: 0 2px 6px rgb(0 0 0 / 35%), 0 24px 56px rgb(0 0 0 / 55%);
+  --ui-field: #1a2335;
+  --ui-field-hover: #222d44;
+  --ui-line: #1f2a3d;
+  --ui-text: #e6eaf2;
+  --ui-text-2: #9ca7ba;
+  --ui-text-3: #7c889d;
+  --ui-accent: #3b82f6;
+  --ui-accent-hover: #60a5fa;
+  --ui-accent-2: #8b6cf7;
+  --ui-accent-soft: rgb(59 130 246 / 18%);
+  --ui-accent-text: #93c5fd;
+  --ui-on-accent: #ffffff;
+  --ui-ok: #34d399;
+  --ui-warn: #fbbf24;
+  --ui-warn-mark: #f59e0b;
+  --ui-warn-soft: rgb(251 191 36 / 14%);
+  --ui-error: #f87171;
+  --ui-error-soft: rgb(248 113 113 / 15%);
+  --ui-backdrop: rgb(2 6 14 / 62%);
+  --ui-focus: 0 0 0 3px rgb(59 130 246 / 45%);
+}
+
+/* Read by a screen reader, not drawn. */
+.ui-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Figures of equal width, for numbers that stand in a column. */
+.ui-figures {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* The one model canvas the cards float over. */
+.ui-canvas {
+  background: linear-gradient(180deg, var(--ui-canvas-top), var(--ui-canvas-bottom));
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-line-height);
+}
+
+/* ---- The floating card ---- */
+
+.ui-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: 100%;
+  background: var(--ui-card);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-line-height);
+}
+
+.ui-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-3);
+}
+
+.ui-card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+.ui-card-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-card-tag {
+  flex: none;
+  padding: var(--ui-space-1) var(--ui-space-3);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-field);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+/* What scrolls when a card is taller than its place; the head and the foot stay. */
+.ui-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* ---- The folding group ---- */
+
+.ui-group {
+  padding: var(--ui-space-3) var(--ui-space-5) var(--ui-space-4);
+}
+
+.ui-group + .ui-group {
+  border-top: 1px solid var(--ui-line);
+}
+
+.ui-group-head {
+  margin: 0 0 var(--ui-space-2) calc(-1 * var(--ui-space-2));
+  font-size: var(--ui-text-md);
+}
+
+.ui-group[data-open="false"] .ui-group-head {
+  margin-bottom: 0;
+}
+
+.ui-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  width: 100%;
+  min-height: 26px;
+  padding: 0 var(--ui-space-2);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+  font-weight: var(--ui-weight-strong);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ui-group-toggle:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--ui-field);
+}
+
+.ui-group-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+.ui-group-chevron {
+  flex: none;
+  color: var(--ui-text-3);
+  transition: transform 120ms ease;
+}
+
+.ui-group[data-open="false"] .ui-group-chevron {
+  transform: rotate(-90deg);
+}
+
+.ui-group-count {
+  margin-left: auto;
+  color: var(--ui-text-3);
+  font-weight: var(--ui-weight);
+}
+
+.ui-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+
+.ui-group-body[hidden] {
+  display: none;
+}
+
+/* ---- The property row: name, ? mark, value ---- */
+
+.ui-row {
+  display: grid;
+  grid-template-columns: minmax(0, 40%) 20px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--ui-space-2);
+  min-height: var(--ui-row-height);
+  margin: 0;
+  padding: 0 0 0 var(--ui-space-3);
+  border: 0;
+  border-radius: var(--ui-radius);
+  min-width: 0;
+}
+
+.ui-row-name {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-row-help {
+  grid-column: 2;
+  display: grid;
+  place-items: center;
+}
+
+.ui-row-value {
+  grid-column: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2) var(--ui-space-3);
+  min-width: 0;
+  min-height: var(--ui-control-height);
+}
+
+/* A value that is only read sits where a field's text would. */
+.ui-row-text {
+  min-width: 0;
+  padding: 0 var(--ui-space-3);
+  overflow: hidden;
+  color: var(--ui-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-row-muted {
+  color: var(--ui-text-2);
+}
+
+/* The short reason of a row whose value fails a check, under the value. */
+.ui-row-reason {
+  grid-column: 3;
+  margin: 0;
+  padding: 0 var(--ui-space-3) var(--ui-space-2);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.ui-row[data-state="error"] .ui-row-reason {
+  color: var(--ui-error);
+}
+
+.ui-row[data-state="warn"] .ui-row-reason {
+  color: var(--ui-warn);
+}
+
+.ui-row[data-state="error"] .ui-row-name {
+  color: var(--ui-error);
+}
+
+.ui-row[data-state="warn"] .ui-row-name {
+  color: var(--ui-warn);
+}
+
+/* Parts of a value that take a line of their own under it (a field's buttons, a list of ticks). */
+.ui-row-under {
+  grid-column: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  padding-bottom: var(--ui-space-2);
+}
+
+.ui-row-under-column {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+/* ---- The ? mark ---- */
+
+.ui-help {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: none;
+  color: var(--ui-text-3);
+  cursor: pointer;
+}
+
+.ui-help:hover:not(:disabled),
+.ui-help[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+.ui-help:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+.ui-help-text {
+  margin: 0;
+  color: var(--ui-text);
+  white-space: pre-line;
+}
+
+.ui-help-link.ui-help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-3);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-accent-text);
+  font-weight: var(--ui-weight-medium);
+  text-decoration: none;
+}
+
+.ui-help-text + .ui-help-link {
+  margin-top: var(--ui-space-3);
+}
+
+.ui-help-link:first-child {
+  margin-top: 0;
+}
+
+.ui-help-link:hover {
+  text-decoration: underline;
+}
+
+.ui-help-link:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+/* ---- Fields: text, number, formula, list, number with its unit ---- */
+
+.ui-input.ui-input,
+.ui-select,
+.ui-quantity {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  min-width: 0;
+  height: var(--ui-control-height);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-line-height);
+  transition:
+    background-color 100ms ease,
+    box-shadow 100ms ease;
+}
+
+.ui-input.ui-input,
+.ui-select {
+  padding: 0 var(--ui-space-3);
+}
+
+.ui-input::placeholder,
+.ui-quantity-value::placeholder {
+  color: var(--ui-text-3);
+  opacity: 1;
+}
+
+.ui-input:hover,
+.ui-select:hover,
+.ui-quantity:hover {
+  background: var(--ui-field-hover);
+}
+
+.ui-input.ui-input:focus,
+.ui-select:focus,
+.ui-quantity:focus-within {
+  outline: none;
+  border-color: var(--ui-accent);
+  background: var(--ui-card);
+  box-shadow: var(--ui-focus);
+}
+
+.ui-input.ui-input[aria-invalid="true"],
+.ui-quantity[data-invalid="true"] {
+  border-color: var(--ui-error);
+  background: var(--ui-error-soft);
+}
+
+.ui-input:disabled,
+.ui-select:disabled {
+  color: var(--ui-text-3);
+  cursor: not-allowed;
+}
+
+/* The list: the browser's own, with the workbench's arrow. */
+.ui-select {
+  appearance: none;
+  padding-right: 26px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ui-text-3) 50%), linear-gradient(135deg, var(--ui-text-3) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 53%,
+    calc(100% - 10px) 53%;
+  background-repeat: no-repeat;
+  background-size:
+    5px 5px,
+    5px 5px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.ui-select option,
+.ui-select optgroup {
+  background: var(--ui-card);
+  color: var(--ui-text);
+}
+
+/* A number with its unit inside the one field. */
+.ui-quantity {
+  display: flex;
+  align-items: center;
+}
+
+.ui-quantity-value.ui-quantity-value {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  border-radius: var(--ui-radius) 0 0 var(--ui-radius);
+  padding: 0 var(--ui-space-2) 0 var(--ui-space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-quantity-value.ui-quantity-value:focus {
+  outline: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.ui-quantity-unit {
+  flex: none;
+  max-width: 55%;
+  min-height: 0;
+  height: 100%;
+  padding: 0 20px 0 var(--ui-space-2);
+  appearance: none;
+  border: 0;
+  border-radius: 0 var(--ui-radius) var(--ui-radius) 0;
+  background-color: transparent;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ui-text-3) 50%), linear-gradient(135deg, var(--ui-text-3) 50%, transparent 50%);
+  background-position:
+    calc(100% - 12px) 53%,
+    calc(100% - 8px) 53%;
+  background-repeat: no-repeat;
+  background-size:
+    4px 4px,
+    4px 4px;
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: var(--ui-text-sm);
+  text-align: right;
+  cursor: pointer;
+}
+
+.ui-quantity-unit:focus {
+  outline: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.ui-quantity-unit:focus-visible {
+  color: var(--ui-accent-text);
+}
+
+.ui-quantity-unit option {
+  background: var(--ui-card);
+  color: var(--ui-text);
+}
+
+.ui-input.ui-figures {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The tick ---- */
+
+.ui-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-height: 26px;
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  cursor: pointer;
+}
+
+.ui-tick-box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  appearance: none;
+  border: 1.5px solid var(--ui-text-3);
+  border-radius: 5px;
+  background: var(--ui-card);
+  cursor: pointer;
+  transition:
+    background-color 100ms ease,
+    border-color 100ms ease;
+}
+
+.ui-tick-box::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border-bottom: 2px solid var(--ui-on-accent);
+  border-left: 2px solid var(--ui-on-accent);
+  opacity: 0;
+  transform: rotate(-45deg);
+}
+
+.ui-tick-box:checked {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+}
+
+.ui-tick-box:checked::after {
+  opacity: 1;
+}
+
+.ui-tick-box:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+.ui-tick-box:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ui-tick:has(.ui-tick-box:disabled) {
+  color: var(--ui-text-3);
+  cursor: not-allowed;
+}
+
+/* ---- The three buttons ---- */
+
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-3);
+  flex: none;
+  height: 32px;
+  padding: 0 var(--ui-space-4);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-strong);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 100ms ease,
+    box-shadow 100ms ease,
+    filter 100ms ease;
+}
+
+.ui-button:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+.ui-button.ui-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ui-button-plain.ui-button-plain:disabled {
+  color: var(--ui-text);
+}
+
+.ui-button-quiet.ui-button-quiet:disabled {
+  color: var(--ui-text-2);
+}
+
+.ui-button-main.ui-button-main:disabled {
+  color: var(--ui-on-accent);
+}
+
+/* Main: the one button a panel or a dialog is for. */
+.ui-button-main {
+  padding: 0 var(--ui-space-5);
+  background: linear-gradient(100deg, var(--ui-accent), var(--ui-accent-2));
+  box-shadow: 0 4px 14px rgb(59 100 246 / 32%);
+  color: var(--ui-on-accent);
+}
+
+.ui-button-main:hover:not(:disabled) {
+  border-color: transparent;
+  background: linear-gradient(100deg, var(--ui-accent), var(--ui-accent-2));
+  filter: brightness(1.08);
+}
+
+.ui-button-main:focus-visible {
+  box-shadow:
+    var(--ui-focus),
+    0 4px 14px rgb(59 100 246 / 32%);
+}
+
+/* Plain: anything else that acts. */
+.ui-button-plain {
+  background: var(--ui-field);
+  color: var(--ui-text);
+}
+
+.ui-button-plain:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--ui-field-hover);
+}
+
+/* Quiet: a small action inside a row, a link's weight. */
+.ui-button-quiet {
+  height: 26px;
+  padding: 0 var(--ui-space-3);
+  background: none;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
+}
+
+.ui-button-quiet:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--ui-accent-soft);
+}
+
+.ui-button-danger.ui-button-plain,
+.ui-button-danger.ui-button-quiet {
+  color: var(--ui-error);
+}
+
+.ui-button-danger.ui-button-plain:hover:not(:disabled),
+.ui-button-danger.ui-button-quiet:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--ui-error-soft);
+}
+
+/* ---- The pane's foot: a panel's state and its one main button ---- */
+
+.ui-pane-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  flex: none;
+  padding: var(--ui-space-4) var(--ui-space-5);
+  border-top: 1px solid var(--ui-line);
+  border-radius: 0 0 var(--ui-radius-lg) var(--ui-radius-lg);
+  background: var(--ui-card);
+}
+
+.ui-pane-foot-note {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  flex: 1;
+  min-width: 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+/* ---- The table of values that are only read ---- */
+
+.ui-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+}
+
+.ui-table caption {
+  padding: 0 var(--ui-space-3) var(--ui-space-2);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  text-align: left;
+}
+
+.ui-table th,
+.ui-table td {
+  height: 26px;
+  padding: 0 var(--ui-space-3);
+  border: 0;
+  font-weight: var(--ui-weight);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ui-table thead th {
+  color: var(--ui-text-3);
+  font-size: var(--ui-text-sm);
+}
+
+.ui-table tbody th {
+  color: var(--ui-text-2);
+}
+
+.ui-table .ui-table-number {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  text-align: right;
+}
+
+.ui-table tbody tr:hover > * {
+  background: var(--ui-field);
+}
+
+.ui-table tbody tr > :first-child {
+  border-radius: var(--ui-radius-sm) 0 0 var(--ui-radius-sm);
+}
+
+.ui-table tbody tr > :last-child {
+  border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0;
+}
+
+.ui-table-unit {
+  margin-left: var(--ui-space-2);
+  color: var(--ui-text-3);
+}
+
+/* ---- The pop-over ---- */
+
+.ui-popover {
+  position: fixed;
+  z-index: 1200;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: var(--ui-space-4);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-raised);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  line-height: 1.5;
+}
+
+.ui-popover:focus {
+  outline: none;
+}
+
+/* ---- The dialog ---- */
+
+.ui-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  padding: var(--ui-space-6);
+  background: var(--ui-backdrop);
+  backdrop-filter: blur(6px);
+}
+
+.ui-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 560px);
+  max-height: 100%;
+  border: 1px solid var(--ui-card-border);
+  border-radius: 18px;
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-raised);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  line-height: 1.5;
+}
+
+.ui-dialog[data-size="wide"] {
+  width: min(100%, 760px);
+}
+
+.ui-dialog:focus {
+  outline: none;
+}
+
+.ui-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-5) var(--ui-space-5) 0;
+}
+
+.ui-dialog-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+.ui-dialog[data-tone="warn"] .ui-dialog-icon {
+  background: var(--ui-warn-soft);
+  color: var(--ui-warn-mark);
+}
+
+.ui-dialog[data-tone="error"] .ui-dialog-icon {
+  background: var(--ui-error-soft);
+  color: var(--ui-error);
+}
+
+.ui-dialog-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-strong);
+}
+
+.ui-dialog-note {
+  margin: 0;
+  padding: var(--ui-space-3) var(--ui-space-5) 0;
+  color: var(--ui-text-2);
+}
+
+.ui-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  min-height: 0;
+  padding: var(--ui-space-4) var(--ui-space-5);
+  overflow-y: auto;
+}
+
+.ui-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ui-space-3);
+  padding: 0 var(--ui-space-5) var(--ui-space-5);
+}
+
+/* An entry of a dialog's list (a Warning to accept, a file to keep). */
+.ui-dialog-item {
+  padding: var(--ui-space-4);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-field);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-group-chevron,
+  .ui-input,
+  .ui-select,
+  .ui-quantity,
+  .ui-button,
+  .ui-tick-box {
+    transition: none;
+  }
+}
