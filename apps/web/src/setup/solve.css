@@ -1,0 +1,131 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The Solver panel and the dialog at Run (M25.6, ADR-348 items 2 and 6): where the shared controls
+   of ../ui sit in them. No control is styled here; the spacing and colours are the tokens of
+   ../ui/ui.css. */
+
+/* The card takes the pane's height at most: its rows scroll between its head and its foot. */
+.pane-settings .solve-card {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* A wrapper a test finds, which takes no place of its own among a group's rows. */
+.solve-contents {
+  display: contents;
+}
+
+/* The stop limit's field ends in what its number multiplies. */
+.solve-suffix {
+  flex: none;
+  padding: 0 var(--ui-space-3) 0 var(--ui-space-2);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  white-space: nowrap;
+}
+
+/* Behind a ? mark, a text of several lines: each part on a line of its own. */
+.solve-hint-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+
+/* A row whose value fails a check is marked across its width, as the drawing marks the
+   Warnings that wait for Run. */
+.solve-card .ui-row[data-state="warn"] {
+  border-radius: var(--ui-radius);
+  background: var(--ui-warn-soft);
+}
+
+.solve-card .ui-row[data-state="error"] {
+  border-radius: var(--ui-radius);
+  background: var(--ui-error-soft);
+}
+
+/* What stops the run, under its Errors row. */
+.solve-blockers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The dialog at Run: one entry per Warning, its words with where it is, and the way to it. */
+.solve-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.solve-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-4);
+}
+
+.solve-warning-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.solve-warning-text > p {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-line-height);
+}
+
+.solve-warning-text > .solve-warning-where {
+  margin-top: var(--ui-space-2);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.solve-warning-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ui-space-2);
+}
+
+/* A line of what stops the run opens the tree item it is about. */
+.solve-open.solve-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.solve-open.solve-open:hover {
+  text-decoration: underline;
+}
+
+/* The drawing's rows stand close: the panel is one screen of the pane at 1280 by 720. */
+.solve-card .ui-group-body {
+  gap: 0;
+}
+
+/* Its groups stand a little closer than a long panel's, so that the mesh's name and elements may
+   take two lines at 1280 by 720 and the card still fits the pane. */
+.solve-card .ui-group {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.solve-card .ui-row[data-state="warn"] .ui-row-text {
+  color: var(--ui-warn);
+}
+
+.solve-card .ui-row[data-state="error"] .ui-row-text {
+  color: var(--ui-error);
+}

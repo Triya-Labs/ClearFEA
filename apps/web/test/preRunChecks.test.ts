@@ -23,8 +23,9 @@ describe("the tick for the Warnings before a run", () => {
   });
 
   it("is asked for in one line", () => {
-    expect(untickedWords(1)).toBe("Read the Warning before this run under Solver and tick the box to run.");
-    expect(untickedWords(3)).toBe("Read the 3 Warnings before this run under Solver and tick the box to run.");
+    // Since M25.6 (ADR-348 item 6) the Warnings are accepted in the dialog at Run.
+    expect(untickedWords(1)).toBe("Run asks you to read and accept the Warning before this run.");
+    expect(untickedWords(3)).toBe("Run asks you to read and accept the 3 Warnings before this run.");
   });
 });
 
@@ -45,8 +46,8 @@ describe("what Check model says above the Messages pane's list (SPEC 10.5, 13.3;
 
   it("says nothing stops a run, and what to read first", () => {
     expect(words(0, 0)).toBe("Checked before a run: nothing stops it, and nothing needs reading first.");
-    expect(words(0, 1)).toBe("Checked before a run: nothing stops it once the Warning listed is read and ticked under Solver.");
-    expect(words(0, 3)).toBe("Checked before a run: nothing stops it once the 3 Warnings listed are read and ticked under Solver.");
+    expect(words(0, 1)).toBe("Checked before a run: nothing stops it once the Warning listed is read and accepted at Run.");
+    expect(words(0, 3)).toBe("Checked before a run: nothing stops it once the 3 Warnings listed are read and accepted at Run.");
     expect(words(0, 2, true)).toBe("Checked before a run: nothing stops it, and the 2 Warnings listed are ticked as read.");
   });
 

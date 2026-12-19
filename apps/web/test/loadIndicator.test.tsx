@@ -354,8 +354,9 @@ describe("beside Run", () => {
       const waits = line.querySelector(".load-waits");
       if (Object.keys(answer.waitSeconds).length === 0) expect(waits).toBeNull();
       else expect(waits?.textContent).toBe("Wait to start: about 4 minutes for runs; less than a minute for imports, meshes and other jobs.");
-      // Right under Run, before anything else the panel says.
-      expect(line.previousElementSibling).toBe(screen.getByRole("button", { name: "Run" }));
+      // In the panel's foot, the last line above Run (M25.6: Run is at the pane's foot).
+      expect(line.nextElementSibling).toBeNull();
+      expect(line.parentElement?.nextElementSibling?.contains(screen.getByRole("button", { name: "Run" }))).toBe(true);
     });
   }
 
