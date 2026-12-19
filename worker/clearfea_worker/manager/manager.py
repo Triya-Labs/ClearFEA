@@ -149,6 +149,28 @@ class _SlotState:
         return self.relay is not None or self.container is not None
 
 
+class _UploadEnded(Exception):
+    """A try's uploads were ended by the manager. Not an OSError, so no transfer is tried again."""
+
+
+class _Held(io.RawIOBase):
+    """An output's stream that ends, with _UploadEnded, once ``ended`` gives a reason."""
+
+    def __init__(self, body: Any, ended: Callable[[], str | None]) -> None:
+        super().__init__()
+        self._body = body
+        self._ended = ended
+
+    def readable(self) -> bool:
+        return True
+
+    def read(self, size: int = -1) -> bytes:  # type: ignore[override]
+        why = self._ended()
+        if why is not None:
+            raise _UploadEnded(why)
+        return self._body.read(size)  # type: ignore[no-any-return]
+
+
 @dataclass
 class _Clocks:
     #: For scheduling claims.
@@ -778,6 +800,10 @@ class Manager:
                 log.warning("Job %s: %s", t.job.id, t.reader.outcome_problem)
             refused: str | None = None
             transfer: str | None = None
+            if t.started and finished is not None and t.began is not None:
+                # The time since the container ended is not the job's: a manager's look comes
+                # up to a poll later, and a job may end while no manager runs at all.
+                t.unwatched = max(0.0, self.clocks.wall() - max(finished, t.began))
             if outcome is not None or (t.stop_asked is not None and t.fill_failed is None):
                 if t.started and not container_state.get("OOMKilled"):
                     refused, transfer = self._send_outputs(t)
@@ -816,6 +842,9 @@ class Manager:
                     if t.gone:
                         return None, None
                     self._send_one(t, output.name, output.stream, output.size, uploads)
+        except _UploadEnded as ended:
+            log.warning("Job %s: its uploads were ended: %s", t.job.id, ended)
+            return (None, None) if t.gone else (None, str(ended))
         except OutputRefused as refused:
             log.warning("Job %s: %s", t.job.id, refused)
             return str(refused), None
@@ -833,16 +862,32 @@ class Manager:
     def _send_one(self, t: Try, name: str, stream: Any, size: int, uploads: dict[str, str]) -> None:
         path = f"{SCRATCH}/{OUTPUTS}/{name}"
 
+        def held(body: Any) -> Any:
+            return _Held(body, lambda: self._upload_ended(t))
+
         @contextmanager
         def source(attempt: int) -> Iterator[tuple[Any, int]]:
             if attempt == 0:
-                yield stream, size
+                yield held(stream), size
                 return
             # A second try reads the file again from Docker, on its own.
             with self.docker.get_archive(t.container, path) as again:
-                yield one_output(again, name)
+                body, length = one_output(again, name)
+                yield held(body), length
 
         t.client.send(uploads[name], source)
+
+    def _upload_ended(self, t: Try) -> str | None:
+        """Why a try's uploads go no further, asked at every read of an output: the API no longer
+        holds the job, or the try is past the manager's ceiling (CLEARFEA_JOB_MAX_SECONDS), which
+        holds the uploads as it holds the container. An output is as long as the job made it, and
+        a file of holes costs the job nothing to make."""
+        if t.gone:
+            return "the API no longer holds the job"
+        if t.began is not None and self.clocks.wall() - t.began > self.settings.job_max_seconds:
+            t.timed_out = True
+            return f"the try is past the {self.settings.job_max_seconds:.0f} s a job may take"
+        return None
 
     def _report(
         self,

@@ -7,10 +7,12 @@ uploads its outputs and reports its outcome with the time it measured itself."""
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import tarfile
 import threading
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,7 @@ from clearfea_worker.jobs import (
     JobContext,
     JobFailure,
 )
+from clearfea_worker.manager import messages
 from clearfea_worker.manager.archive import (
     FileTar,
     OutputRefused,
@@ -42,7 +45,7 @@ from clearfea_worker.manager.containers import (
     without_links,
 )
 from clearfea_worker.manager.docker import frame_time
-from clearfea_worker.manager.manager import Manager
+from clearfea_worker.manager.manager import Manager, _Clocks
 from clearfea_worker.manager.messages import (
     JOB_IO,
     LINE_CUT_NOTE,
@@ -62,6 +65,7 @@ from .test_manager import (
     FRAME,
     LIGHT_1,
     STANDARD_1,
+    Clock,
     FakeDocker,
     a_job,
     claims,
@@ -93,6 +97,7 @@ def a_mesh_job(api: FakeApi, job_id: str = "m1") -> None:
 def running(manager: Manager, docker: FakeDocker, job_id: str) -> str:
     """Ticks once, which claims, fills and starts the job's container; returns the container."""
     manager.tick()
+    docker.wall = manager.clocks.wall
     record = docker.jobs()[job_id]
     assert record["State"]["Status"] == "running"
     return str(record["Id"])
@@ -236,6 +241,37 @@ def test_an_upload_that_keeps_failing_fails_the_try_as_a_transfer(
         manager.tick()
     [(_, body)] = outcomes(api)
     assert (body["failureCategory"], body["failureCause"]) == ("platform_fault", "transfer_failed")
+
+
+@pytest.fixture
+def pipes_ignored() -> Iterator[None]:
+    """The fake API answers an upload the manager gave up on a connection the manager has closed
+    by then. Python ignores the signal that brings, but a test process that loaded Gmsh earlier
+    (a file's tests share a process under --dist loadfile) does not, and would end with it."""
+    before = signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    yield
+    signal.signal(signal.SIGPIPE, before)
+
+
+@pytest.mark.usefixtures("pipes_ignored")
+def test_the_managers_ceiling_holds_the_uploads_as_it_holds_the_container() -> None:
+    # The uploads come after the container's end, and an output is as long as the job made it (a
+    # file of holes costs it no disk): each read of an output asks whether the try is still
+    # inside CLEARFEA_JOB_MAX_SECONDS, which the job's own uploads were held to before M24.15.
+    docker = FakeDocker()
+    with FakeApi() as api:
+        a_mesh_job(api)
+        manager, clock = started(api, docker)
+        container = running(manager, docker, "m1")
+        # The job ends just inside the ceiling; its uploads would start past it.
+        clock.now += manager.settings.job_max_seconds + 10
+        docker.finish(
+            container, JobOutcome(status="succeeded", result=MESH_RESULT), {"mesh.bin": b"m" * 100}
+        )
+        manager.tick()
+    assert not any(api.uploads.values())
+    [(_, body)] = outcomes(api)
+    assert (body["status"], body["failureCause"]) == ("failed", "transfer_failed")
 
 
 def test_a_download_that_fails_is_left_out_and_the_job_fails_on_it_as_before(
@@ -449,7 +485,8 @@ def test_a_container_that_ends_without_its_outcome_fails_its_job_as_before(
     assert api.uploads == {}
     [(_, body)] = outcomes(api)
     assert (body["failureCategory"], body["failureCause"]) == ("platform_fault", "container_exited")
-    assert body["metering"] == {"billableMs": 2500}
+    # The container's run time by Docker's clock, which is two seconds on from its start here.
+    assert body["metering"] == {"billableMs": 2000}
 
 
 def test_a_container_stopped_at_its_memory_limit_reports_the_limit_as_its_peak() -> None:
@@ -504,6 +541,35 @@ def test_the_time_reported_is_the_managers_own_from_first_download_to_last_uploa
     if peak_reported is not None:
         expected["peakMemoryBytes"] = peak_reported
     assert body["metering"] == expected
+
+
+def test_the_time_after_the_container_ended_is_not_counted_even_while_no_manager_ran() -> None:
+    # A job runs ten seconds and ends; no manager runs for an hour; the next one uploads and
+    # reports. The wait from the container's end, by Docker's clock (the host's, as the manager's
+    # is), to the uploads is nobody's work: in ordinary running it is up to one look of the manager.
+    docker = FakeDocker()
+    with FakeApi() as api:
+        a_mesh_job(api)
+        first, clock = started(api, docker)
+        container = running(first, docker, "m1")
+        clock.now += 10
+        docker.finish(
+            container, JobOutcome(status="succeeded", result=MESH_RESULT), {"mesh.bin": b"m"}
+        )
+        later = Clock()
+        second = Manager(
+            manager_settings(api),
+            docker,
+            clocks=_Clocks(later, lambda: 1792663202.0 + 3600.0 + later.now - 1000.0),
+            background=lambda work: work(),
+        )
+        second.start()
+        second.tick()
+    [(_, body)] = outcomes(api)
+    # From the container's creation, where a restarted manager's measure starts (the stand-in
+    # Docker made it three seconds before the first manager's clock), to its end: 13 s, not the
+    # hour no manager ran.
+    assert (body["status"], body["metering"]) == ("succeeded", {"billableMs": 13_000})
 
 
 def test_the_job_cannot_name_its_time_a_job_id_or_a_link() -> None:
@@ -733,6 +799,53 @@ def test_an_outcome_larger_than_a_line_is_written_in_pieces_and_read_whole() -> 
     assert all(len(line) <= MAX_LINE_BYTES for line in lines)
     reader = read_messages(b"".join(lines))
     assert reader.outcome == outcome and reader.outcome_problem is None
+
+
+def test_a_second_outcome_voids_the_first() -> None:
+    first = list(outcome_lines(JobOutcome(status="succeeded", result={})))
+    second = list(outcome_lines(JobOutcome(status="succeeded", result={"x": 1})))
+    reader = read_messages(b"".join(first + second))
+    assert reader.outcome is None and reader.outcome_problem
+
+
+def test_an_outcome_is_held_to_what_a_row_of_the_api_can_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The API keeps a job's result in one database row; the manager reads an outcome into memory
+    # whole, in every slot at once, so it takes none longer than a row can hold, and keeps none of
+    # one that is.
+    assert messages.MAX_OUTCOME_CHARS <= 2_000_000
+    monkeypatch.setattr(messages, "MAX_OUTCOME_CHARS", 1000)
+    outcome = JobOutcome(status="succeeded", result={"rows": ["x" * 400] * 4})
+    reader = read_messages(b"".join(outcome_lines(outcome)))
+    assert reader.outcome is None and "over 1000 characters" in str(reader.outcome_problem)
+    assert reader._outcome == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "outputs/../mesh.bin",
+        "outputs/./mesh.bin",
+        "/outputs/mesh.bin",
+        "outputs//mesh.bin",
+        "outputs/sub/mesh.bin",
+        "other/mesh.bin",
+        "outputs\\mesh.bin",
+    ],
+)
+def test_an_output_named_anything_but_a_listed_file_in_outputs_is_refused(name: str) -> None:
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        folder = tarfile.TarInfo("outputs")
+        folder.type = tarfile.DIRTYPE
+        tar.addfile(folder)
+        info = tarfile.TarInfo(name)
+        info.size = 1
+        tar.addfile(info, io.BytesIO(b"x"))
+    raw.seek(0)
+    with pytest.raises(OutputRefused):
+        list(outputs(raw, frozenset({"mesh.bin"})))
 
 
 def test_the_output_reader_joins_docker_frames_and_passes_other_lines_on_as_log_text() -> None:

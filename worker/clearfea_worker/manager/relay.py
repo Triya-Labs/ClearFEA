@@ -62,6 +62,10 @@ class Try:
     #: wall clock): the span ADR-033's meter covers, measured by the manager.
     began: float | None = None
     ended: float | None = None
+    #: Seconds between the container's end, by Docker's clock, and the start of its outputs'
+    #: upload, which nobody's work filled: the wait for the manager's next look, or for a manager
+    #: to be there at all when the job ended while none ran. Left out of the time reported.
+    unwatched: float = 0.0
     #: Whether the container was started, and why the manager could not fill it.
     started: bool = False
     fill_failed: str | None = None
@@ -93,7 +97,8 @@ class Try:
         (ADR-033, ADR-108); and the job's peak memory, which no container holds past its limit."""
         measured = 0
         if self.began is not None and self.ended is not None:
-            measured = -(-max(0, round((self.ended - self.began) * 1e6)) // 1000)
+            span = self.ended - self.began - max(0.0, self.unwatched)
+            measured = -(-max(0, round(span * 1e6)) // 1000)
         uncharged = 0
         if outcome is not None and self.job.type == "solve":
             uncharged = min(outcome.uncharged_ms, measured)

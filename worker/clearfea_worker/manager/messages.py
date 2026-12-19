@@ -42,9 +42,11 @@ OUTPUTS = "outputs"
 MAX_LINE_BYTES = 65536
 #: The longest stage the manager passes on; a stage is a word or two (downloading, meshing).
 MAX_STAGE_CHARS = 200
-#: The longest outcome the manager takes, in characters of its JSON text: far above any result a
-#: job writes (a mesh's quality rows for hundreds of bodies are under a megabyte).
-MAX_OUTCOME_CHARS = 16 * 1024 * 1024
+#: The longest outcome the manager takes, in characters of its JSON text. The API keeps a job's
+#: result in one database row, which holds 2 MB at most, so a longer one could not be recorded;
+#: and the manager reads an outcome into memory whole, in every slot at once, in a container of
+#: 1 GiB (infra/vps/clearfea-manager.service), where 9 MiB of text can take 370 MiB.
+MAX_OUTCOME_CHARS = 2_000_000
 #: Said in the job's log where a line of its output was longer than MAX_LINE_BYTES.
 LINE_CUT_NOTE = "\n[ClearFEA] A line of the job's output was longer than 64 KiB; the rest is cut.\n"
 
@@ -192,6 +194,9 @@ class OutputReader:
             self._text(text + "\n", forward)
 
     def _outcome_piece(self, piece: str) -> None:
+        if self._outcome_chars > MAX_OUTCOME_CHARS:
+            # Refused already, and nothing of it kept: the rest of it is passed over.
+            return
         if self.outcome is not None or self.outcome_problem is not None:
             self.outcome, self.outcome_problem = None, "The job wrote more after its outcome."
             return
@@ -203,6 +208,8 @@ class OutputReader:
         self._outcome.append(piece)
 
     def _outcome_end(self, length: int) -> None:
+        if self._outcome_chars > MAX_OUTCOME_CHARS:
+            return
         if self.outcome is not None or self.outcome_problem is not None:
             self.outcome, self.outcome_problem = None, "The job wrote more after its outcome."
             return

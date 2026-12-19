@@ -9,6 +9,7 @@ import tarfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -69,6 +70,7 @@ class FakeDocker:
     """The Engine API calls the manager makes, on containers held in memory."""
 
     def __init__(self) -> None:
+        self.wall: Callable[[], float] | None = None
         self.images = {"clearfea-worker": "sha256:" + "a" * 64}
         #: Each image's names, as Docker lists them (RepoTags).
         self.tags = {"clearfea-worker": ["clearfea-worker:latest"]}
@@ -288,7 +290,14 @@ class FakeDocker:
 
     def exit(self, container: str, code: int, oom: bool = False) -> None:
         self.containers_by_id[container]["State"].update(
-            Status="exited", ExitCode=code, OOMKilled=oom, FinishedAt="2026-10-22T10:00:02.5Z"
+            Status="exited",
+            ExitCode=code,
+            OOMKilled=oom,
+            # Docker's clock is the host's, as the manager's is: a test that sets ``wall`` has
+            # the container end at the manager's own time.
+            FinishedAt="2026-10-22T10:00:02.5Z"
+            if self.wall is None
+            else datetime.fromtimestamp(self.wall(), UTC).isoformat().replace("+00:00", "Z"),
         )
 
     def jobs(self) -> dict[str, dict[str, Any]]:
