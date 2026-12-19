@@ -1,0 +1,143 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The title bar's notifications bell, its list and the card that asks about the browser's own
+   notifications (SPEC 13.1, 13.8; M22.6b). The list and the card are drawn as the title bar's
+   menus are (`.menu-list` in styles.css). */
+
+.notifications-bell {
+  position: relative;
+}
+
+.notifications-bell[aria-expanded="true"] {
+  background: var(--header-hover);
+  color: var(--header-text);
+}
+
+.notifications-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.notifications-list,
+.notifications-ask {
+  width: 340px;
+  max-width: min(340px, calc(100vw - 24px));
+}
+
+.notifications-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.notifications-runs {
+  display: flex;
+  flex-direction: column;
+  max-height: min(360px, 60vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.notifications-run {
+  align-items: flex-start;
+}
+
+.notifications-run svg {
+  margin-top: 2px;
+}
+
+.notifications-run-succeeded svg {
+  color: var(--ok);
+}
+
+.notifications-run-failed svg {
+  color: var(--error);
+}
+
+.notifications-run-stopped svg {
+  color: var(--warn);
+}
+
+.notifications-run-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.notifications-run-name {
+  overflow-wrap: anywhere;
+}
+
+.notifications-run-where {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notifications-new {
+  flex: none;
+  margin-top: 2px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.notifications-browser {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 9px 6px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.notifications-ask {
+  gap: 10px;
+  padding: 12px;
+}
+
+.notifications-ask p {
+  margin: 0;
+}
+
+.notifications-ask-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.notifications-allow {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.notifications-allow:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
