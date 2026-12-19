@@ -482,6 +482,10 @@ class JobView(BaseModel):
     created_at: Annotated[str, Field(alias="createdAt")]
     claimed_at: Annotated[str | None, Field(alias="claimedAt")]
     finished_at: Annotated[str | None, Field(alias="finishedAt")]
+    software: WorkerSoftware | None = None
+    """
+    The versions of the worker that claimed the job, as its claim named them (ADR-032); null before a claim, or when the claim named none. The examples loader reads a no-op job's to learn what the server's workers run now (M24.9, ADR-338). Absent from a server from before M24.9.
+    """
 
 
 class JobListResponse(BaseModel):

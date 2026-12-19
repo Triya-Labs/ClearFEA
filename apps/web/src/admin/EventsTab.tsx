@@ -23,6 +23,7 @@ const KIND_NAMES: Record<AdminEvent["kind"], string> = {
   host_offline: "Host offline",
   manager_started: "Manager restarted",
   admin_action: "Admin action",
+  example_not_stored: "Example not stored",
 };
 
 const LEVEL_NAMES: Record<AdminEvent["level"], string> = { info: "Info", warning: "Warning", error: "Error" };
