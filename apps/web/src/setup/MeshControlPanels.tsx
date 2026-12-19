@@ -5,6 +5,7 @@
 // list of sweepable bodies. Each item belongs to a named mesh; its edits are the panel's draft
 // until stored (ADR-204).
 
+import { Columns2, Cylinder, Globe, Shapes, SplitSquareHorizontal } from "lucide-react";
 import type {
   AxisPoint,
   BodyMeshMethod,
@@ -75,6 +76,7 @@ export function DivisionsPanel({
       className="prepare-card"
       title={item.name}
       label="Edge divisions"
+      icon={<SplitSquareHorizontal size={16} />}
       tag="Edge divisions"
       names="wrap"
       foot={<Remove spec={spec} id={item.id} label="Delete edge divisions" onChange={onChange} />}
@@ -179,6 +181,7 @@ export function RegionPanel({
       className="prepare-card"
       title={item.name}
       label={sphere ? "Sphere of influence" : "Box of influence"}
+      icon={<Globe size={16} />}
       tag={sphere ? "Sphere of influence" : "Box of influence"}
       names="wrap"
       help="meshSize"
@@ -258,6 +261,7 @@ export function GapPanel({ spec, item, status, selection, onChange }: Common & {
       className="prepare-card"
       title={item.name}
       label="Gap refinement"
+      icon={<Columns2 size={16} />}
       tag="Gap refinement"
       names="wrap"
       foot={<Remove spec={spec} id={item.id} label="Delete gap refinement" onChange={onChange} />}
@@ -388,6 +392,7 @@ export function BodyMethodPanel({
       className="prepare-card"
       title={item.name}
       label="Mesh method"
+      icon={<Shapes size={16} />}
       tag="Mesh method"
       names="wrap"
       foot={<Remove spec={spec} id={item.id} label="Delete mesh method" onChange={onChange} />}
@@ -484,6 +489,7 @@ export function SweepableBodiesPanel({
     <FloatingCard
       className="prepare-card"
       title="Sweepable bodies"
+      icon={<Cylinder size={16} />}
       help="meshMethod"
       hint={
         <>

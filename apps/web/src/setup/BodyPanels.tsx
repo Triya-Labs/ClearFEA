@@ -5,6 +5,7 @@
 // each body's own name (F2), its colour in the viewer, its volume, mass, centre and box, and a
 // button that shows it alone.
 
+import { Box, Boxes } from "lucide-react";
 import type { SimulationSpec, TopologyBody } from "@clearfea/spec";
 import { useId, useState } from "react";
 import { type SizeUnits, useSizeUnits } from "../units/sizes";
@@ -90,6 +91,7 @@ export function BodiesPanel({
     <FloatingCard
       className="prepare-card"
       title="Bodies"
+      icon={<Boxes size={16} />}
       help="bodies"
       hint={
         <>
@@ -218,6 +220,7 @@ export function BodyPanel({
       className="prepare-card"
       title={label}
       label="Body"
+      icon={<Box size={16} />}
       tag="Body"
       names="wrap"
       foot={

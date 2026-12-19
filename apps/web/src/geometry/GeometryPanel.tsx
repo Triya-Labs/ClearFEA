@@ -255,6 +255,7 @@ export function GeometryPanel({
     <FloatingCard
       className="prepare-card"
       title="Geometry"
+      icon={<Box size={16} />}
       label="Geometry"
       names="wrap"
       foot={

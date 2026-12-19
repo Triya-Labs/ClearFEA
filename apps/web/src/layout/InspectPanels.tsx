@@ -4,6 +4,7 @@
 // are worked out in viewer/measure.ts and viewer/massProperties.ts; here they are put in the
 // project's units.
 
+import { Ruler, Scale } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Lines } from "../geometry/parts";
 import { FloatingCard, Group, Notice, ReadRow, SelectField } from "../ui";
@@ -123,6 +124,7 @@ export function MeasurePanel({
     <FloatingCard
       className="viewer-panel viewer-measure prepare-float"
       title="Measure"
+      icon={<Ruler size={16} />}
       names="wrap"
       onClose={onClose}
       closeLabel="Close Measure"
@@ -218,6 +220,7 @@ export function MassPanel({
     <FloatingCard
       className="viewer-panel viewer-mass prepare-float"
       title="Mass properties"
+      icon={<Scale size={16} />}
       names="wrap"
       onClose={onClose}
       closeLabel="Close Mass properties"

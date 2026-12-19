@@ -8,6 +8,7 @@
 // What they read is the shown geometry's `topology.json`, the model as imported, which is what
 // the viewer draws and what a new simulation is set up on (ADR-224 item 8).
 
+import { Bandage, RefreshCw, ScanSearch, ZoomIn } from "lucide-react";
 import type { HealingOptions, Topology } from "@clearfea/spec";
 import { useEffect, useState } from "react";
 import { useMode } from "../commands/modes";
@@ -107,6 +108,7 @@ export function GeometryCheckPanel({
     <FloatingCard
       className="prepare-card"
       title="Check geometry"
+      icon={<ScanSearch size={16} />}
       hint={
         clear ? (
           <>
@@ -340,6 +342,7 @@ export function SmallFeaturesPanel({
     <FloatingCard
       className="prepare-card"
       title="Small features"
+      icon={<ZoomIn size={16} />}
       hint={
         list !== null && list.features.length > 0 ? (
           <>
@@ -470,6 +473,7 @@ export function HealingOptionsPanel({
     <FloatingCard
       className="prepare-card"
       title="Healing options"
+      icon={<Bandage size={16} />}
       names="wrap"
       hint={
         <>
@@ -559,6 +563,7 @@ export function ReimportPanel({
     <FloatingCard
       className="prepare-card"
       title="Re-import with options"
+      icon={<RefreshCw size={16} />}
       names="wrap"
       hint={
         <>

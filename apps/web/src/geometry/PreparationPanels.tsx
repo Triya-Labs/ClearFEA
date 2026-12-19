@@ -12,6 +12,7 @@
 //   simulation, Keep where it is leaves it, and Decide later leaves the report open, so the
 //   Geometry node keeps its "outdated" mark.
 
+import { ClipboardCheck, History } from "lucide-react";
 import type { AcceptMappingResponse, MappingItem, MappingReportView, PrepareResult, SimulationSpec, Topology } from "@clearfea/spec";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { acceptMappingReport, keepMappingReport, readMappingReport } from "../api/mappings";
@@ -104,6 +105,7 @@ export function PreparationsPanel({
     <FloatingCard
       className="prepare-card"
       title="Preparations"
+      icon={<History size={16} />}
       help="prepare"
       hint={
         <>
@@ -209,6 +211,7 @@ export function PreparationPanel({
     <FloatingCard
       className="prepare-card"
       title={row.name}
+      icon={<History size={16} />}
       label="Preparation"
       tag={row.current ? "Current" : "Preparation"}
       names="wrap"
@@ -467,6 +470,7 @@ export function MappingReportPanel({
       <FloatingCard
         className="prepare-card"
         title="Mapping report"
+        icon={<ClipboardCheck size={16} />}
         names="wrap"
         help="prepare"
         hint={

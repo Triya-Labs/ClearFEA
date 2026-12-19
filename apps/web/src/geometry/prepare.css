@@ -236,3 +236,23 @@
   padding-left: var(--ui-space-1);
   padding-right: var(--ui-space-1);
 }
+
+/* A line about the mesh's quality carries the notice's own mark, so the badge's dot is not drawn
+   a second time beside it; its words stay for a screen reader. */
+.prepare-lines .ui-notice .quality-badge-dot {
+  display: none;
+}
+
+/* A card whose foot leads with its main button (the Mesh panel's Generate), its state at the right. */
+.prepare-main-first .ui-pane-foot {
+  flex-direction: row-reverse;
+}
+
+.prepare-main-first .ui-pane-foot-note {
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+}
+
+.prepare-main-first .ui-pane-foot-note > svg {
+  color: var(--ui-ok, currentColor);
+}

@@ -7,6 +7,7 @@
 // before and after counts and what it would take away, and applies it as a new preparation, which
 // opens the mapping report of every simulation it touches (M20.10b) and can be undone by going back.
 
+import { Combine, Eraser, EyeOff, Layers2, Minimize2, Scaling, SquareSplitHorizontal, Stamp, Workflow } from "lucide-react";
 import { type PreparationView, type PrepRecipe, type Quantity, type Topology, unitsTable } from "@clearfea/spec";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useMode } from "../commands/modes";
@@ -98,6 +99,22 @@ const LENGTH_UNITS: readonly string[] = Object.keys(unitsTable.kinds.length?.uni
 const labelOf = (labels: ReadonlyMap<number, string>) => (tag: number) => labels.get(tag) ?? `Body ${tag}`;
 const NO_LABELS: ReadonlyMap<number, string> = new Map();
 
+/** A step's icon at the head of its card: the one its ribbon command carries. */
+function stepIcon(name: string): ReactNode {
+  const icons: Record<string, typeof EyeOff> = {
+    "Split by plane": SquareSplitHorizontal,
+    Imprint: Stamp,
+    "Share topology": Workflow,
+    Defeature: Eraser,
+    "Merge faces": Combine,
+    "Collapse edges": Minimize2,
+    Scale: Scaling,
+    "Fix interferences": Layers2,
+  };
+  const Icon = icons[name] ?? EyeOff;
+  return <Icon size={16} />;
+}
+
 /**
  * A step's panel (SPEC 13.7: a preparation step's panel always has Preview before Apply): its card
  * with what the step does behind the ? mark of its head, its rows, the outcome and the new
@@ -153,6 +170,7 @@ function StepCard({
       className="prepare-card"
       title={title}
       label={name}
+      icon={stepIcon(name)}
       tag={tag}
       names="wrap"
       hint={hint}

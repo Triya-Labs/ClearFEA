@@ -31,3 +31,15 @@ export function Lines({ children }: { children?: ReactNode }) {
 export function roomy(): boolean {
   return typeof window !== "undefined" && window.innerHeight >= 900;
 }
+
+/**
+ * Whether the settings pane is tall enough for a card of `height` px, so that groups the drawing
+ * shows open (the Mesh panel's local sizes and statistics) start open wherever the whole card
+ * still fits in one screen of the pane, and folded where it would not (today's frame at 1280 by
+ * 720). Without a pane on the page (a unit test) it is `roomy()`.
+ */
+export function paneHolds(height: number): boolean {
+  if (typeof document === "undefined") return false;
+  const pane = document.querySelector("aside.pane-settings");
+  return pane !== null && pane.clientHeight > 0 ? pane.clientHeight >= height : roomy();
+}
