@@ -58,12 +58,14 @@ export function Popover({
     return () => window.removeEventListener("resize", put);
   }, [anchor]);
 
-  // The keys go to its first link or button, or to the card itself when it holds none.
+  // The keys go to its first link or button, or to the card itself when it holds none: once it
+  // has its place, since a browser gives the keys to nothing that is still hidden (M25.3).
+  const placed = place !== null;
   useEffect(() => {
     const own = box.current;
-    if (own === null) return;
+    if (own === null || !placed) return;
     (own.querySelector<HTMLElement>(FOCUSABLE) ?? own).focus({ preventScroll: true });
-  }, []);
+  }, [placed]);
 
   // A press anywhere else closes it; what was pressed still gets its press.
   useEffect(() => {

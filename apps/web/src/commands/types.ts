@@ -8,11 +8,13 @@
 //
 // Since M19.2a an entry's name is the one SPEC 13.3 gives the command. Where the ribbon has
 // several controls for one command of 13.3 (the legend's colours, bands and range; the
-// animation's play, stop and speed), they are that one entry's parts, drawn together under its
-// name and each under its own label (ADR-173 reading 2, ADR-176).
+// animation's play, stop and speed), they are that one entry's parts, each under its own label
+// (ADR-173 reading 2, ADR-176). Since M25.3 a part is data the ribbon draws in the size its group
+// has, and no frame is drawn round the parts of a command (ADR-348 item 4).
 //
 // Since M19.2b the registry holds every command of 13.3: what the workbench does not do yet is a
-// greyed entry in its place, planned for a later block or not built yet (ADR-178).
+// greyed entry in its place, planned for a later block or not built yet (ADR-178). Since M25.3
+// the ribbon draws none of them (ADR-348 item 5); the command search and the roadmap read them.
 
 import type { AnalysisType, IsotropicMaterial, LocalMeshScope, RunView } from "@clearfea/spec";
 import type { LucideIcon } from "lucide-react";
@@ -62,7 +64,8 @@ type Entry<Context> = {
   tab: string;
   group: string;
   /** For a command of a later block, the block as SPEC 13.3 names it ("Phase 1", "Code_Aster
-   * block"): drawn greyed with a "planned" tag, the block on hover (SPEC 13.2 rule 6, 20.3).
+   * block"): not drawn in the ribbon and listed by the command search with a "planned" tag and
+   * its block (SPEC 13.2 rule 6, 20.3; ADR-348 item 5).
    * Null for a launch command. */
   planned: string | null;
   /** For a command under the cut line of SPEC 20.2, its cut number; null for any other. */
@@ -83,15 +86,48 @@ export type ActionCommand<Context> = Entry<Context> & {
   run: (context: Context) => void;
 };
 
-/** A command that is a list or a number: what it does is its control. */
+/**
+ * One control of a command that the ribbon works with a list or with several controls (M25.3):
+ * a button, or a list with its label. The ribbon draws a part in the size its group has now, a
+ * button large or as a small row and a list always as a row, so a part says what it is and
+ * leaves how it is drawn to the ribbon.
+ */
+export type CommandPart =
+  | {
+      kind: "button";
+      /** Its name among the command's parts; the ribbon knows it as `<entry id>:<key>`. */
+      key: string;
+      icon: LucideIcon;
+      label: string;
+      title: string;
+      /** The longest label it ever shows, where that is not the one it shows now: the room it is given. */
+      widest?: string;
+      disabled?: boolean;
+      /** For a part that turns something on and off: whether it is on. */
+      pressed?: boolean;
+      onClick: () => void;
+    }
+  | {
+      kind: "field";
+      key: string;
+      /** The label the list is drawn with, for the room it is given. */
+      label: string;
+      /** The room of its menu: wide for names, narrow for a number or a short word. */
+      select: "wide" | "narrow";
+      /** The list itself: a `label.ribbon-field` holding its label and its menu. */
+      node: ReactNode;
+    };
+
+/** A command that is a list or a number, or several controls: what it does is its parts. */
 export type ControlCommand<Context> = Entry<Context> & {
   kind: "control";
-  control: (context: Context) => ReactNode;
+  /** Its parts as its context has them now, in the order drawn; none when it has nothing to show. */
+  parts: (context: Context) => readonly CommandPart[];
 };
 
 /**
- * A command of 13.3 that the workbench does not do yet (M19.2b): drawn greyed in its place, and
- * it starts nothing. A planned one carries its block (SPEC 13.2 rule 6); a launch command not
+ * A command of 13.3 that the workbench does not do yet (M19.2b): it starts nothing, and since
+ * M25.3 the ribbon does not draw it (ADR-348 item 5); the command search lists it. A planned one carries its block (SPEC 13.2 rule 6); a launch command not
  * built yet carries none and says it is not available yet (ADR-173 reading 1). The task that
  * builds it makes it an action or a control in its place.
  */

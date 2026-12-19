@@ -2,12 +2,14 @@
 // The command registry in the four workspaces (SPEC 13.2, 13.3; M19.1, M19.2a). Every command
 // the ribbon had before the workspaces is found exactly once, in the workspace, tab and group
 // SPEC 13.3 gives it and under the name 13.3 gives it; the registry holds nothing the ribbon
-// does not draw; and the Tools tab is the same in every workspace. The ribbon is rendered in the
-// states of ribbonStates.tsx; each group names the entries it draws (`data-commands`), which are
-// held against what stands in the group.
+// does not draw but the entries that start nothing yet, which since M25.3 it leaves out (ADR-348
+// item 5); and the Tools tab is the same in every workspace. The ribbon is rendered in the states
+// of ribbonStates.tsx; each group names the entries it draws (`data-commands`) and each button and
+// list the entry it belongs to (`data-entry`), which are held against each other.
 
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ModeContext } from "../src/commands/modes";
 import { COMMANDS, command } from "../src/commands/registry";
 import type { Level, Workspace } from "../src/commands/types";
 import { tabsOf, TOOLS_TAB, WORKSPACES } from "../src/commands/workspaces";
@@ -22,7 +24,8 @@ afterEach(() => {
  * The catalogue of SPEC 13.3, every command of it, as 13.3 writes it: the registry's id for it,
  * the workspace, tab and group, the command's name, its level (L1 unless 13.3 marks it), its cut
  * number (20.2) and the block of a planned one, in 13.3's order; and whether the workbench does
- * it ("built") or draws it greyed (M19.2b). A command of the Tools tab, which is the same in every
+ * it ("built") or holds it as an entry that starts nothing yet ("greyed", M19.2b), which the
+ * ribbon does not draw (M25.3). A command of the Tools tab, which is the same in every
  * workspace, stands under "every".
  */
 const CATALOGUE: readonly (readonly [
@@ -272,6 +275,17 @@ const BEFORE: readonly (readonly [was: string, id: string, drawnAs: string])[] =
   ["Results / Report / Report", "report.open", "Generate"],
 ];
 
+/**
+ * The commands of SPEC 13.3 that the ribbon works with several controls, each with the labels of
+ * its parts (ADR-173 reading 2). Since M25.3 no frame with the command's name stands round them.
+ */
+const PARTS: Readonly<Record<string, readonly string[]>> = {
+  "results.legend": ["Colours", "Bands", "Log scale", "Smooth", "Range", "Fixed range"],
+  "results.animate": ["Play", "Pause", "Stop", "Speed", "Scale"],
+  "results.capture": ["Screenshot", "Record video", "Save GIF"],
+  "results.export.csv": ["Nodes CSV", "Reactions CSV", "Heat flows CSV"],
+};
+
 /** One entry as a group draws it. */
 type Drawn = {
   state: string;
@@ -279,14 +293,13 @@ type Drawn = {
   tab: string;
   group: string;
   id: string;
-  element: Element;
-  /** The name it stands under: a button's or a list's label, or the name on the frame of its parts. */
-  name: string;
+  /** What it is drawn with: its button, or the buttons and lists that are its parts, in order. */
+  elements: Element[];
   /** The labels of its buttons and lists: its own, or those of its parts. */
   labels: string[];
 };
 
-const label = (element: Element) => (element.querySelector("span")?.textContent ?? "").trim();
+const label = (element: Element) => (element.querySelector("span")?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 /** Every entry drawn, in every state, workspace and tab, with the id its group names for it. */
 function drawAll(): Drawn[] {
@@ -305,22 +318,23 @@ function drawAll(): Drawn[] {
         let controls = 0;
         for (const group of groups) {
           const ids = (group.getAttribute("data-commands") ?? "").split(" ").filter((id) => id !== "");
-          const children = Array.from(group.querySelector(".ribbon-group-body")?.children ?? []);
-          expect(children.length, `${where}: a group draws one element for each entry it names`).toBe(ids.length);
-          children.forEach((element, k) => {
-            const parts = element.matches("fieldset.ribbon-parts") ? Array.from(element.children).slice(1) : null;
-            controls += element.querySelectorAll("button, select").length + (element.matches("button") ? 1 : 0);
+          const drawn = Array.from(group.querySelectorAll(".ribbon-group-body [data-entry]"));
+          // What a group draws belongs to the entries it names, in their order, and to no other.
+          expect([...new Set(drawn.map((element) => element.getAttribute("data-entry")))], where).toEqual(ids);
+          for (const id of ids) {
+            const elements = drawn.filter((element) => element.getAttribute("data-entry") === id);
+            controls += elements.length;
+            for (const element of elements) expect(element.matches("button, .ribbon-row") && element.querySelectorAll("button, select").length <= 1, where).toBe(true);
             all.push({
               state: state.name,
               workspace: workspace.id,
               tab: tab.name,
               group: group.querySelector(".ribbon-group-label")?.textContent ?? "",
-              id: ids[k] ?? "",
-              element,
-              name: parts === null ? label(element) : (element.querySelector("legend")?.textContent ?? ""),
-              labels: (parts ?? [element]).map(label),
+              id,
+              elements,
+              labels: elements.map(label),
             });
-          });
+          }
         }
         // Nothing that can be pressed or chosen stands in the tab outside a group of the registry.
         expect(ribbon.querySelectorAll(".ribbon-panel button, .ribbon-panel select").length, where).toBe(controls);
@@ -361,11 +375,11 @@ describe("the command registry in the four workspaces", () => {
         expect(entry.tooltip, entry.id).not.toBe("");
         expect(entry.icon, entry.id).toBeTruthy();
       } else if (entry.kind === "control") {
-        expect(typeof entry.control, entry.id).toBe("function");
+        expect(typeof entry.parts, entry.id).toBe("function");
       } else {
         // A greyed entry starts nothing, and its tooltip says why: the block it is planned for, or
         // that it is not available yet (SPEC 13.2 rule 6, ADR-173 reading 1).
-        expect("run" in entry || "control" in entry, entry.id).toBe(false);
+        expect("run" in entry || "parts" in entry, entry.id).toBe(false);
         expect(entry.icon, entry.id).toBeTruthy();
         const ending = entry.planned === null ? ". Not available yet." : `. Planned: ${entry.planned}.`;
         expect(entry.tooltip.endsWith(ending), `${entry.id}: "${entry.tooltip}" ends with "${ending}"`).toBe(true);
@@ -382,30 +396,42 @@ describe("the command registry in the four workspaces", () => {
     ]);
   });
 
-  it("draws every entry in the workspace, tab and group it names, under its name, once in a workspace", () => {
+  it("draws every entry that works in the workspace, tab and group it names, under its name, once in a workspace", () => {
     const all = drawAll();
     const names = new Map<string, Set<string>>();
     for (const drawn of all) {
-      const where = `${drawn.state}, ${drawn.workspace} / ${drawn.tab} / ${drawn.group}: ${drawn.name}`;
+      const where = `${drawn.state}, ${drawn.workspace} / ${drawn.tab} / ${drawn.group}: ${drawn.labels.join(", ")}`;
       const entry = COMMANDS.find(({ id }) => id === drawn.id);
       expect(entry, `${where} is an entry of the registry`).toBeDefined();
       if (entry === undefined) continue;
-      // A command is drawn as a button; a list as its labelled control or, with parts, their frame.
-      expect(drawn.element.tagName, where).toBe(entry.kind !== "control" ? "BUTTON" : drawn.element.matches(".ribbon-parts") ? "FIELDSET" : "LABEL");
+      // An entry that starts nothing yet is not drawn (ADR-348 item 5).
+      expect(entry.kind, where).not.toBe("greyed");
+      // A command is drawn as one button; a list or a command with several controls as its parts,
+      // each a button or a list with its label.
+      if (entry.kind === "action") expect(drawn.elements.map((element) => element.tagName), where).toEqual(["BUTTON"]);
+      else for (const element of drawn.elements) expect(element.matches("button.ribbon-command, .ribbon-row"), where).toBe(true);
       expect([entry.workspace === "every" ? drawn.workspace : entry.workspace, entry.tab, entry.group], where).toEqual([
         drawn.workspace,
         drawn.tab,
         drawn.group,
       ]);
-      names.set(drawn.id, (names.get(drawn.id) ?? new Set()).add(drawn.name));
+      for (const name of drawn.labels) names.set(drawn.id, (names.get(drawn.id) ?? new Set()).add(name));
     }
     // No entry is drawn twice in one workspace of one state.
     const places = all.map((drawn) => `${drawn.state}|${drawn.workspace}|${drawn.id}`);
     expect(new Set(places).size).toBe(places.length);
-    // Every entry is drawn in some state, under its name.
-    for (const entry of COMMANDS) {
-      expect([...(names.get(entry.id) ?? [])], `${entry.id} is drawn, and under its name`).toContain(entry.name);
+    // Every entry that works is drawn in some state: a command and a list under its name, a
+    // command with several controls under the labels of its parts.
+    for (const entry of COMMANDS.filter(({ kind }) => kind !== "greyed")) {
+      const drawnAs = [...(names.get(entry.id) ?? [])];
+      if (PARTS[entry.id] === undefined) expect(drawnAs, `${entry.id} is drawn, and under its name`).toContain(entry.name);
+      else expect(drawnAs, `${entry.id} is drawn as its parts`).toEqual(expect.arrayContaining([...(PARTS[entry.id] ?? [])]));
     }
+    expect(Object.keys(PARTS).sort()).toEqual(
+      COMMANDS.filter((entry) => entry.kind === "control" && !(names.get(entry.id) ?? new Set()).has(entry.name))
+        .map(({ id }) => id)
+        .sort(),
+    );
   });
 
   /** Greyed commands switched on by a later task, each with its task. */
@@ -499,7 +525,7 @@ describe("the command registry in the four workspaces", () => {
   it("names each export file in its tooltip as the run's own export list does", () => {
     const exports = drawAll().filter((drawn) => drawn.id.startsWith("results.export."));
     expect(new Set(exports.map((drawn) => drawn.id))).toEqual(new Set(["results.export.csv", "results.export.vtk"]));
-    const tooltips = new Set(exports.flatMap((drawn) => (drawn.element instanceof HTMLButtonElement ? [drawn.element] : Array.from(drawn.element.querySelectorAll("button"))).map((button) => button.title)));
+    const tooltips = new Set(exports.flatMap((drawn) => drawn.elements.map((button) => (button as HTMLButtonElement).title)));
     expect(tooltips).toEqual(
       new Set(
         ["Results at every node (CSV)", "Reactions and loads (CSV)", "Heat flows (CSV)", "Mesh and results (VTK)"].map(
@@ -556,51 +582,46 @@ function spied() {
   return { calls, shown };
 }
 
-/** The element a group of the tab shown draws for an entry, or null when it is not drawn. */
+/** The first element the tab shown draws for an entry, or null when it is not drawn. */
 function drawnOf(ribbon: HTMLElement, id: string): Element | null {
-  for (const group of ribbon.querySelectorAll(".ribbon-panel fieldset.ribbon-group")) {
-    const ids = (group.getAttribute("data-commands") ?? "").split(" ");
-    const k = ids.indexOf(id);
-    if (k >= 0) return group.querySelector(".ribbon-group-body")?.children[k] ?? null;
-  }
-  return null;
+  return Array.from(ribbon.querySelectorAll(".ribbon-panel [data-entry]")).find((element) => element.getAttribute("data-entry") === id) ?? null;
 }
 
-describe("the rest of the catalogue (M19.2b)", () => {
-  it("draws every greyed entry greyed in its place, a planned one with its tag and block, and none starts anything", () => {
-    vi.stubGlobal("open", vi.fn());
+describe("the rest of the catalogue (M19.2b, M25.3)", () => {
+  it("draws no entry that starts nothing yet, planned or not built, in either mode (M25.3, ADR-348 item 5)", () => {
     const greyed = COMMANDS.filter((entry) => entry.kind === "greyed");
-    const seen = new Set<string>();
-    // A greyed support or load is offered where the analysis takes its group, so two analyses show them all.
-    for (const analysis of ["linear_static", "steady_thermal"] as const) {
-      const { calls, shown } = spied();
-      for (const workspace of WORKSPACES) {
-        const view = render(<Shell workspace={workspace.id} shown={{ ...shown, analysis }} result={STATIC_RUN} />);
-        const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
-        for (const tab of tabsOf(workspace.id)) {
-          fireEvent.click(within(ribbon).getByRole("tab", { name: tab.name }));
-          for (const entry of greyed.filter((e) => (e.workspace === "every" || e.workspace === workspace.id) && e.tab === tab.name)) {
-            const element = drawnOf(ribbon, entry.id);
-            if (element === null) continue;
-            seen.add(entry.id);
-            const where = `${analysis}, ${workspace.name} / ${tab.name}: ${entry.id}`;
-            if (!(element instanceof HTMLButtonElement)) throw new Error(`${where} is drawn as a button`);
-            expect(element.getAttribute("aria-disabled"), where).toBe("true");
-            expect(element.classList.contains("ribbon-greyed"), where).toBe(true);
-            // It stays reachable by the keyboard, so its tooltip can say why it is greyed.
-            expect(element.disabled, where).toBe(false);
-            expect(element.title, where).toBe(entry.tooltip);
-            expect(element.querySelector("span")?.textContent, where).toBe(entry.name);
-            expect(element.querySelector(".ribbon-tag")?.textContent ?? null, where).toBe(entry.planned === null ? null : "planned");
-            fireEvent.click(element);
+    expect(greyed.length).toBeGreaterThan(20);
+    // A greyed support or load would be offered where the analysis takes its group, so two analyses cover them all.
+    for (const mode of ["advanced", "simple"] as const) {
+      for (const analysis of ["linear_static", "steady_thermal"] as const) {
+        const { shown } = spied();
+        for (const workspace of WORKSPACES) {
+          const view = render(
+            <ModeContext.Provider value={mode}>
+              <Shell workspace={workspace.id} shown={{ ...shown, analysis }} result={STATIC_RUN} />
+            </ModeContext.Provider>,
+          );
+          const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
+          for (const tab of tabsOf(workspace.id)) {
+            fireEvent.click(within(ribbon).getByRole("tab", { name: tab.name }));
+            const where = `${mode}, ${analysis}, ${workspace.name} / ${tab.name}`;
+            for (const entry of greyed) {
+              expect(drawnOf(ribbon, entry.id), `${where}: ${entry.id}`).toBeNull();
+              expect(within(ribbon).queryByRole("button", { name: entry.name }), `${where}: ${entry.name}`).toBeNull();
+            }
+            // Nothing in the tab is marked as starting nothing, and no "planned" tag is drawn.
+            expect(ribbon.querySelectorAll('[aria-disabled="true"], .ribbon-greyed, .ribbon-tag'), where).toHaveLength(0);
+            // A group left with nothing to draw is not drawn.
+            for (const group of ribbon.querySelectorAll(".ribbon-panel fieldset.ribbon-group")) {
+              expect(group.querySelectorAll("button, select").length, `${where}: ${group.getAttribute("data-group")}`).toBeGreaterThan(0);
+            }
           }
+          view.unmount();
         }
-        view.unmount();
       }
-      for (const [name, spy] of Object.entries(calls)) expect(spy, `a click on a greyed entry called ${name}`).not.toHaveBeenCalled();
-      expect(window.open).not.toHaveBeenCalled();
     }
-    expect([...seen].sort()).toEqual(greyed.map(({ id }) => id).sort());
+    // The registry keeps them, each in its place, for the command search and the roadmap.
+    expect(greyed.filter((entry) => entry.planned !== null).length).toBe(25);
   });
 
   it("opens, with each command added for what the workbench already does, the panel that does it", () => {
