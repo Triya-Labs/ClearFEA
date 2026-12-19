@@ -7,9 +7,10 @@
 // New project and Open lead to the projects, where a project is started or picked, as the title
 // bar's app menu does with the same entries (M19.2c, ADR-180). Show all brings back every hidden
 // body and face, and Named views opens the simulation's saved views (M19.11d, ADR-202). Model info
-// counts the open model's bodies, faces, nodes and elements (M19.12d, ADR-208). The others of
-// 13.3's Tools table (examples, duplicate, undo and redo, feedback) are greyed in their places
-// until the tasks that build them switch them on (M19.2b, ADR-178).
+// counts the open model's bodies, faces, nodes and elements (M19.12d, ADR-208). Feedback opens the
+// dialog a note is written in (M22.6a, ADR-346). The others of 13.3's Tools table (examples,
+// duplicate, undo and redo) are greyed in their places until the tasks that build them switch them
+// on (M19.2b, ADR-178).
 
 import { Bookmark, BookOpen, Copy, Eye, FilePlus, FolderOpen, House, Info, Keyboard, LibraryBig, MessageSquare, Paintbrush, Scissors, Undo2 } from "lucide-react";
 import { USER_GUIDE_URL } from "../landing/content";
@@ -144,10 +145,12 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     group: "Help",
     run: ({ onKeyboardMap }) => onKeyboardMap(),
   }),
-  notYet(inTools("Help"), {
+  command({
     id: "tools.feedback",
     name: "Feedback",
-    full: "Feedback: a note with the project or run identifier and the browser details, never the model",
+    tooltip: "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model",
     icon: MessageSquare,
+    group: "Help",
+    run: ({ onFeedback }) => onFeedback(),
   }),
 ];

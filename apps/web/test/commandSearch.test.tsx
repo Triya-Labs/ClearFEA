@@ -40,6 +40,7 @@ function workbench(over: Partial<WorkbenchContext> = {}): WorkbenchContext {
     units: { value: "metric-mm", systems: [{ id: "metric-mm", name: "Metric (mm)" }], onChange: vi.fn(), disabled: false },
     tools: { current: null },
     onKeyboardMap: vi.fn(),
+    onFeedback: vi.fn(),
     onModelInfo: vi.fn(),
     onCheckModel: vi.fn(),
     quality: { unavailable: null, coloured: false, report: vi.fn(), worst: vi.fn(), colour: vi.fn(), section: vi.fn() },

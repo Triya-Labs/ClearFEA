@@ -54,7 +54,7 @@
       "type": "boolean"
     },
     "feedback": {
-      "description": "Where the Feedback command sends its note: an address to open.",
+      "description": "Where the Feedback command's note goes (SPEC 13.3, 22.1; M22.6a). A path under `/api/x/` is a route of the server's own, mounted through the extension seam's `routes`: the note is sent to it with POST as FeedbackNote and it answers with FeedbackResponse, or refuses as any route refuses (ErrorResponse of jobs.schema.json: its words, and `retryAt` where it gives a time). Any other address is opened in a new tab, and the workbench sends nothing itself: one starting with https://, or a path of this same site starting with /, to which the note and what goes with it are added as the query parameter `body`; an address of a GitHub repository's issues is opened as its new-issue form. An address of neither kind is not opened. This repository's answer is its own issues.",
       "type": "string"
     },
     "links": {
@@ -80,6 +80,73 @@
     }
   },
   "$defs": {
+    "FeedbackNote": {
+      "description": "Body of the POST to the route a server names in `feedback` (SPEC 13.3, 17.15, 22.1; M22.6a): what the person typed, and what the Feedback dialog showed them beside it before it went. Nothing else is sent: no name of a project, simulation or file, no model, setup or result. Who sent it is the route's to read from the session, if it wants to; a visitor who is not signed in may send one too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["note", "page", "browser", "window", "commit"],
+      "properties": {
+        "note": {
+          "description": "What the person typed, as plain text.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "projectId": {
+          "description": "The id of the project open in the workbench, or of the example read there; left out where none is open.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "runId": {
+          "description": "The id of the run shown, as GET /api/runs/:id names it; left out where none is shown.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "page": {
+          "description": "The path of the page the note was written on, without its query or fragment.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "browser": {
+          "description": "The browser's description of itself (its User-Agent string).",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "window": {
+          "description": "The size of the browser window's page area, in CSS pixels.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width", "height"],
+          "properties": {
+            "width": { "type": "integer", "minimum": 0, "maximum": 100000 },
+            "height": { "type": "integer", "minimum": 0, "maximum": 100000 }
+          }
+        },
+        "commit": {
+          "description": "The workbench's commit, as `commits.workbench` gives it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "FeedbackResponse": {
+      "description": "A 2xx answer of the route a server names in `feedback`: the server's words, which the Feedback dialog shows as plain text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message"],
+      "properties": {
+        "message": {
+          "description": "What the server did with the note, in plain words. Shown as text: nothing in it is drawn as markup or as a link.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    },
     "PublishRequest": {
       "description": "Body of POST /api/x/publish, the route a server whose capabilities say `publish` provides (SPEC 14.4, 17.14, 17.15; M22.5b): the run the signed-in person pressed Publish on, and nothing else of it. The workbench sends no name, setup, model or result; whose run it is, and whether it may be published, is the route's to check.",
       "type": "object",

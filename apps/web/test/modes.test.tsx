@@ -97,6 +97,7 @@ describe("the help menu in Simple and Advanced modes", () => {
     onHome: nothing,
     onNewProject: nothing,
     onKeyboardMap: nothing,
+    onFeedback: nothing,
     onModelInfo: nothing,
     onCheckModel: nothing,
     quality: { unavailable: null, coloured: false, report: nothing, worst: nothing, colour: nothing, section: nothing },
@@ -118,9 +119,9 @@ describe("the help menu in Simple and Advanced modes", () => {
     return names;
   };
 
-  it("leaves out the commands not built yet in Simple mode", () => {
+  it("offers every help command in both modes, now that Feedback is built (M22.6a)", () => {
     expect(items("advanced")).toEqual(["User guide", "Keyboard map", "Feedback"]);
-    expect(items("simple")).toEqual(["User guide", "Keyboard map"]);
+    expect(items("simple")).toEqual(["User guide", "Keyboard map", "Feedback"]);
   });
 });
 

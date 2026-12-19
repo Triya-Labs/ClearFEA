@@ -87,6 +87,7 @@ import {
   whereWords,
   withStoppedSelection,
 } from "./layout/failures";
+import { Feedback } from "./layout/Feedback";
 import { KeyboardMap } from "./layout/KeyboardMap";
 import { MeshExport } from "./layout/MeshExport";
 import { ModelInfo } from "./layout/ModelInfo";
@@ -889,6 +890,7 @@ function Workbench({
   // settings panel's name field and the tree's find field for the keys, counted so that every
   // press asks again.
   const [keyboardMapOpen, setKeyboardMapOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [modelInfoOpen, setModelInfoOpen] = useState(false);
   // Export the mesh (M20.10h): its dialog over the workbench.
   const [meshExportOpen, setMeshExportOpen] = useState(false);
@@ -3431,6 +3433,7 @@ function Workbench({
     },
     tools: viewerTools,
     onKeyboardMap: () => setKeyboardMapOpen(true),
+    onFeedback: () => setFeedbackOpen(true),
     onModelInfo: () => setModelInfoOpen(true),
     onCheckModel: () => {
       if (setup.kind !== "open") return;
@@ -3701,6 +3704,8 @@ function Workbench({
         />
       )}
       {keyboardMapOpen && <KeyboardMap onClose={() => setKeyboardMapOpen(false)} />}
+      {/* Feedback is given the ids of the project and the run shown, and nothing else of them (M22.6a). */}
+      {feedbackOpen && <Feedback projectId={projectId} runId={shownRun?.id ?? null} onClose={() => setFeedbackOpen(false)} />}
       {searchOpen && (
         <CommandSearch
           shown={workspace}
