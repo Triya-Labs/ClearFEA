@@ -1598,7 +1598,7 @@ describe("mesh", () => {
     // On faces: the selected face, then a size.
     fireEvent.click(settings().getByRole("button", { name: "Add a local size on faces", hidden: true }));
     expect(tree().getByRole("button", { name: "Local size 1, incomplete" }).getAttribute("title")).toBe("Enter the local size.");
-    expect(settings().getByText("7")).toBeTruthy();
+    expect(settings().getByText("Faces 7.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Size"), { target: { value: "1" } });
     expect(tree().getByRole("button", { name: "Local size 1, complete" })).toBeTruthy();
 
