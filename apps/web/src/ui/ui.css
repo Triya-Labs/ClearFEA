@@ -420,6 +420,40 @@
   gap: 0;
 }
 
+/* The end of a value's line: a scope row's Pick, after its count (ADR-348's drawing). The line
+   keeps them together: the count gives way first. */
+.ui-row-value:has(> .ui-row-end) {
+  flex-wrap: nowrap;
+}
+
+.ui-row-value:has(> .ui-row-end) > .ui-row-text {
+  flex: none;
+}
+
+.ui-row-end {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  margin-left: auto;
+}
+
+.ui-pick.ui-pick {
+  gap: var(--ui-space-2);
+  padding: 0 var(--ui-space-3);
+  background: var(--ui-field);
+}
+
+.ui-unpick.ui-unpick {
+  width: 26px;
+  padding: 0;
+  color: var(--ui-text-2);
+}
+
+/* Nothing to remove: the place is kept, so Pick does not move. */
+.ui-unpick.ui-unpick:disabled {
+  visibility: hidden;
+}
+
 /* ---- The ? mark ---- */
 
 .ui-help {

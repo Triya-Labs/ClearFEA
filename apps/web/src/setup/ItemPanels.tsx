@@ -39,9 +39,11 @@ import {
   type Support,
   supportKinds,
 } from "@clearfea/spec";
-import { Anchor, Layers, Plus, Trash2, Zap } from "lucide-react";
+import { Anchor, Check, CircleDot, Layers, Plus, Trash2, Zap } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
+import { fromSi, toSi } from "../units/convert";
+import { short } from "../units/sizes";
 import { type QuantityKind, useSystemUnit } from "../units/system";
 import {
   AxesField,
@@ -87,6 +89,7 @@ import {
   updateSupport,
 } from "./spec";
 import type { MaterialAction } from "./useMaterials";
+import type { SaveState } from "./useSimulation";
 import type { WorksheetRow } from "./worksheet";
 
 const groupTitles: Record<Group, string> = {
@@ -606,13 +609,43 @@ export function Worksheet({
   );
 }
 
-/** The foot of an item's panel: what removes the item, last (SPEC 13.7). */
-function RemoveFoot({ onRemove, what, children }: { onRemove: () => void; what: string; children?: ReactNode }) {
+/** The words of the foot's note for each state of the setup's saving (the drawing of ADR-348). */
+function savedNote(save: SaveState): { text: string; title: string; done: boolean } {
+  switch (save.kind) {
+    case "saved":
+      return { text: "Saved", title: "All changes saved.", done: true };
+    case "unsaved":
+      return { text: "Not saved yet", title: "Unsaved changes: Enter saves, Esc discards.", done: false };
+    case "saving":
+      return { text: "Saving…", title: "Saving…", done: false };
+    case "invalid":
+      return { text: "Not saved", title: `Not saved: ${save.problems.join(" ")}`, done: false };
+    case "failed":
+      return { text: "Not saved", title: `Not saved: ${save.problem}`, done: false };
+  }
+}
+
+/**
+ * The foot of an item's panel: whether the setup is saved on the left, and what removes the item
+ * last (SPEC 13.7). The button reads Delete; its name says what it deletes.
+ */
+function RemoveFoot({ onRemove, what, save, children }: { onRemove: () => void; what: string; save?: SaveState; children?: ReactNode }) {
+  const note = save === undefined ? undefined : savedNote(save);
   return (
-    <PaneFoot>
+    <PaneFoot
+      note={
+        note && (
+          // A foot with buttons of its own (a material's) keeps the note to its mark, its words read aloud.
+          <span className="model-saved" data-done={note.done ? "" : undefined} title={note.title}>
+            {note.done ? <Check size={14} aria-hidden="true" /> : <CircleDot size={14} aria-hidden="true" />}
+            <span className={children === undefined ? undefined : "ui-vh"}>{note.text}</span>
+          </span>
+        )
+      }
+    >
       {children}
-      <Button danger icon={<Trash2 size={14} aria-hidden="true" />} onClick={onRemove}>
-        Delete {what}
+      <Button icon={<Trash2 size={14} aria-hidden="true" />} aria-label={`Delete ${what}`} title={`Delete ${what}`} onClick={onRemove}>
+        Delete
       </Button>
     </PaneFoot>
   );
@@ -656,9 +689,12 @@ export function MaterialPanel({
   onChange,
   onSave,
   bodyLabels,
+  save,
 }: {
   spec: SimulationSpec;
   material: IsotropicMaterial;
+  /** The setup's saving, for the foot's note. */
+  save?: SaveState;
   /** What each body is called (M4.1): its part name, or "Body <tag>". */
   bodyLabels?: ReadonlyMap<number, string>;
   status: ItemStatus | undefined;
@@ -713,7 +749,7 @@ export function MaterialPanel({
         )
       }
       foot={
-        <RemoveFoot what="material" onRemove={() => onChange(removeItem(spec, material.id))}>
+        <RemoveFoot what="material" save={save} onRemove={() => onChange(removeItem(spec, material.id))}>
           <HelpMark
             label="Save to my materials"
             text={
@@ -926,9 +962,12 @@ export function SupportPanel({
   pickEdges,
   onPickEdgesChange,
   onChange,
+  save,
 }: {
   spec: SimulationSpec;
   support: Support;
+  /** The setup's saving, for the foot's note. */
+  save?: SaveState;
   status: ItemStatus | undefined;
   selection: ReadonlySet<number>;
   /** Edges selected in the viewer, for a fixed support or prescribed displacement (ADR-105). */
@@ -946,6 +985,7 @@ export function SupportPanel({
     scopingOf(spec, entity, support, (id) => onChange(updateSupport(spec, scopeItem(spec, support, id))));
   const title = supportKinds[support.type];
   const takesEdges = support.type === "fixed" || support.type === "displacement";
+  const edgesRow = takesEdges && (!edgesAvailable || pickEdges || (support.edges ?? []).length > 0);
   return (
     <FloatingCard
       title={support.name}
@@ -955,7 +995,7 @@ export function SupportPanel({
       className="model-panel"
       help="support"
       hint={supportHints[support.type]}
-      foot={<RemoveFoot what="support" onRemove={() => onChange(removeItem(spec, support.id))} />}
+      foot={<RemoveFoot what="support" save={save} onRemove={() => onChange(removeItem(spec, support.id))} />}
     >
       <Notes status={status} />
       <Fold title="Definition">
@@ -975,11 +1015,17 @@ export function SupportPanel({
             onChange={(next) => onPickEdgesChange(next === "edges")}
           />
         )}
-        <FacesField faces={support.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />
-        {/* The edges' row is there while edges are picked or held: a support on faces alone shows its faces. */}
-        {takesEdges &&
+        {/* One row, Geometry, while the support holds faces alone; Faces and Edges once edges are picked or held. */}
+        <FacesField
+          faces={support.faces}
+          selection={selection}
+          onChange={(faces) => set({ faces })}
+          name={edgesRow ? undefined : "Geometry"}
+          scoping={scoping("faces")}
+        />
+        {edgesRow &&
           (edgesAvailable ? (
-            (pickEdges || (support.edges ?? []).length > 0) && (
+            (
             <TagsField
               tags={support.edges ?? []}
               selection={edgeSelection}
@@ -1050,10 +1096,13 @@ function ComponentsField({
   values,
   onChange,
   help = "load",
+  resultant = false,
   children,
 }: {
   /** The user guide's topic of each component's help link. */
   help?: HelpTopic;
+  /** Whether a row under the components gives the vector's size (a force, a moment, an acceleration). */
+  resultant?: boolean;
   legend: string;
   kind: QuantityKind;
   values: { x: Quantity | null; y: Quantity | null; z: Quantity | null };
@@ -1066,8 +1115,46 @@ function ComponentsField({
       {displacementAxes.map((axis) => (
         <QuantityField key={axis} help={help} label={axis} kind={kind} value={values[axis]} onChange={(v) => onChange(axis, v)} />
       ))}
+      {resultant && <ResultantRow kind={kind} values={values} help={help} />}
       {children}
     </Fold>
+  );
+}
+
+/**
+ * The size of the vector three components make, √(x² + y² + z²), read only (the drawing of
+ * ADR-348). Each component is taken to SI through the units table and the length is shown in the
+ * unit of the first component, so components entered in different units still add up.
+ */
+function ResultantRow({
+  kind,
+  values,
+  help,
+}: {
+  kind: QuantityKind;
+  values: { x: Quantity | null; y: Quantity | null; z: Quantity | null };
+  help: HelpTopic;
+}) {
+  const components = displacementAxes.map((axis) => values[axis]);
+  const given = components.filter((c): c is Quantity => c !== null);
+  const unit = given[0]?.unit;
+  let text: string;
+  if (given.length < 3 || unit === undefined) {
+    text = "Needs x, y and z";
+  } else {
+    const si = Math.hypot(...given.map((c) => toSi(c.value, c.unit, kind)));
+    text = `${short(fromSi(si, unit, kind))} ${unit}`;
+  }
+  return (
+    <PropertyRow
+      name="Resultant"
+      help={help}
+      hint="The size of the vector the three components make, √(x² + y² + z²), in the unit of x."
+    >
+      <RowText figures muted={given.length < 3}>
+        {text}
+      </RowText>
+    </PropertyRow>
   );
 }
 
@@ -1167,12 +1254,14 @@ function RemoteFields({ load, set, axesField }: { load: RemoteLoad; set: (change
       <ComponentsField
         legend={`Force at the point (${axes})`}
         kind="force"
+        resultant
         values={load.force}
         onChange={(axis, value) => set({ force: { ...load.force, [axis]: value } })}
       />
       <ComponentsField
         legend={`Moment at the point (${axes}, right-hand rule)`}
         kind="moment"
+        resultant
         values={load.moment}
         onChange={(axis, value) => set({ moment: { ...load.moment, [axis]: value } })}
       >
@@ -1319,9 +1408,12 @@ export function LoadPanel({
   pickedPoints = [],
   onPickChange,
   onChange,
+  save,
 }: {
   spec: SimulationSpec;
   load: Load;
+  /** The setup's saving, for the foot's note. */
+  save?: SaveState;
   status: ItemStatus | undefined;
   selection: ReadonlySet<number>;
   /** Edges selected in the viewer, for a line load (M21.3, ADR-296) or a force on edges (M21.9). */
@@ -1355,7 +1447,9 @@ export function LoadPanel({
     scope.push(<ForceScopeField key="acts" load={load} edgesAvailable={edgesAvailable} onChange={onChange} spec={spec} onPickChange={onPickChange} />);
   }
   if (loadHasFaces(load) && (load.type !== "force" || forceScope(load) === "faces")) {
-    scope.push(<FacesField key="faces" faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />);
+    scope.push(
+      <FacesField key="faces" name="Geometry" faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />,
+    );
   }
   if (load.type === "force" && forceScope(load) === "edges") {
     scope.push(
@@ -1365,6 +1459,7 @@ export function LoadPanel({
         selection={edgeSelection}
         onChange={(edges) => set({ edges } as Partial<Load>)}
         noun={{ label: "Edges", one: "edge", many: "edges" }}
+        name="Geometry"
         scoping={scoping("edges")}
       />,
     );
@@ -1383,6 +1478,7 @@ export function LoadPanel({
           selection={edgeSelection}
           onChange={(edges) => set({ edges } as Partial<Load>)}
           noun={{ label: "Edges", one: "edge", many: "edges" }}
+          name="Geometry"
           scoping={scoping("edges")}
         />
       ) : (
@@ -1410,7 +1506,7 @@ export function LoadPanel({
       className="model-panel"
       help={thermal ? "thermal" : "load"}
       hint={loadHints[load.type]}
-      foot={<RemoveFoot what={title.toLowerCase()} onRemove={() => onChange(removeItem(spec, load.id))} />}
+      foot={<RemoveFoot what={title.toLowerCase()} save={save} onRemove={() => onChange(removeItem(spec, load.id))} />}
     >
       <Notes status={status} />
       <Fold title="Definition">
@@ -1427,6 +1523,7 @@ export function LoadPanel({
         <ComponentsField
           legend={`${COMPONENT_LEGENDS[load.type]} (${load.coordinateSystem ? "the system's axes" : "global axes"})`}
           kind={load.type === "gravity" || load.type === "acceleration" ? "acceleration" : load.type === "line" ? "forcePerLength" : "force"}
+          resultant
           values={load as ForceLoad | GravityLoad | AccelerationLoad | BearingLoad | LineLoad}
           onChange={(axis, value) => set({ [axis]: value } as Partial<Load>)}
         >

@@ -26,6 +26,7 @@ import {
   type SimulationSpec,
   unitsTable,
 } from "@clearfea/spec";
+import { MousePointerClick, X } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import type { HelpTopic } from "../setup/help";
 import { readQuantity } from "../units/parse";
@@ -607,16 +608,19 @@ function scopedBy(scoping: Scoping | undefined): SavedSelection | null {
   return scoping.selections.find((s) => s.id === scoping.value) ?? null;
 }
 
-/** The faces of a support or load, and buttons that take them from the viewer's selection. */
+/** The faces of a support or load, and Pick, which takes them from the viewer's selection. */
 export function FacesField({
   faces,
   selection,
   onChange,
+  name,
   scoping,
 }: {
   faces: readonly number[];
   selection: ReadonlySet<number>;
   onChange: (faces: number[]) => void;
+  /** The row's name where the panel calls it otherwise ("Geometry"). */
+  name?: string;
   /** The scoping method, when the item can be scoped by a saved selection (M20.10d). */
   scoping?: Scoping;
 }) {
@@ -626,27 +630,31 @@ export function FacesField({
       selection={selection}
       onChange={onChange}
       noun={{ label: "Faces", one: "face", many: "faces" }}
+      name={name}
       scoping={scoping}
     />
   );
 }
 
 /**
- * Faces or edges of an item (M2.8 adds edges): how many it holds and which, and buttons that take
- * them from the viewer's selection. What the field has to say about an empty or a scoped list is
- * behind its ? mark.
+ * Faces or edges of an item (M2.8 adds edges) in one row: how many it holds, and Pick, which
+ * takes them from the viewer's selection (the drawing of ADR-348). Which they are, and what the
+ * field has to say about an empty or a scoped list, is behind its ? mark. `name` is the row's
+ * name where the panel calls it otherwise ("Geometry"); the noun's label names it by default.
  */
 export function TagsField({
   tags,
   selection,
   onChange,
   noun,
+  name = noun.label,
   scoping,
 }: {
   tags: readonly number[];
   selection: ReadonlySet<number>;
   onChange: (tags: number[]) => void;
   noun: { label: string; one: string; many: string };
+  name?: string;
   /** The scoping method, when the item can be scoped by a saved selection (M20.10d). */
   scoping?: Scoping;
 }) {
@@ -662,40 +670,45 @@ export function TagsField({
         : `The ${noun.many} of saved selection "${by.name}": change what it holds under Saved selections, or pick in the viewer instead.`;
   } else if (tags.length === 0) {
     hint = `None yet. Click ${noun.many} in the viewer, then use them here.`;
+  } else {
+    hint = `${noun.label} ${list}.`;
   }
+  const pick = picked.length < 2 ? `Pick the selected ${noun.one}` : `Pick the ${picked.length} selected ${noun.many}`;
   const id = useId();
   return (
     <>
       <ScopingChoice scoping={scoping} label={noun.label} />
-      <PropertyRow
-        name={noun.label}
-        help="scope"
-        hint={hint}
-        hintId={`${id}-hint`}
-        under={
-          by === null ? (
-            <div className="ui-row-under">
-              <Button kind="quiet" disabled={picked.length === 0 || same} onClick={() => onChange(picked)}>
-                {picked.length < 2 ? `Use the selected ${noun.one}` : `Use the ${picked.length} selected ${noun.many}`}
-              </Button>
-              <Button kind="quiet" disabled={tags.length === 0} onClick={() => onChange([])}>
-                Remove all {noun.many}
-              </Button>
-            </div>
-          ) : undefined
-        }
-      >
+      <PropertyRow name={name} help="scope" hint={hint} hintId={`${id}-hint`}>
         {tags.length === 0 ? (
           <RowText muted>None yet</RowText>
         ) : (
-          <span className="ui-row-text" title={list}>
-            <span className="ui-figures">
-              {tags.length} {tags.length === 1 ? noun.one : noun.many}
-            </span>
-            <span className="ui-row-muted"> · </span>
-            <span className="ui-row-muted ui-figures" data-tags="">
-              {list}
-            </span>
+          <span className="ui-row-text ui-figures" title={`${noun.label} ${list}`}>
+            {tags.length} {tags.length === 1 ? noun.one : noun.many}
+          </span>
+        )}
+        {by === null && (
+          <span className="ui-row-end">
+            <Button
+              kind="quiet"
+              className="ui-unpick"
+              aria-label={`Remove all ${noun.many}`}
+              title={`Remove all ${noun.many}`}
+              disabled={tags.length === 0}
+              onClick={() => onChange([])}
+            >
+              <X size={14} aria-hidden="true" />
+            </Button>
+            <Button
+              kind="quiet"
+              className="ui-pick"
+              aria-label={pick}
+              title={pick}
+              icon={<MousePointerClick size={14} aria-hidden="true" />}
+              disabled={picked.length === 0 || same}
+              onClick={() => onChange(picked)}
+            >
+              Pick
+            </Button>
           </span>
         )}
       </PropertyRow>

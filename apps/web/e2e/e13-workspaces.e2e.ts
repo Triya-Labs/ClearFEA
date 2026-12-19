@@ -191,7 +191,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await treeRow(page, "Supports").click();
     await expectWorkspace(page, "Model", "Supports");
     await page.getByRole("button", { name: "Add a fixed support" }).click();
-    await expect(page.getByRole("region", { name: "Fixed support", exact: true }).getByText(String(end), { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Fixed support", exact: true }).getByTitle(`Faces ${end}`, { exact: true })).toBeVisible();
     await saved(page);
     // Enter left the keys in the support's name field, where no workbench key works (ADR-203):
     // the user clicks away from the field first, here on the panel's title.
@@ -209,7 +209,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await expectWorkspace(page, "Model", "Loads");
     await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
-    await expect(pressure.getByText(String(top), { exact: true })).toBeVisible();
+    await expect(pressure.getByTitle(`Faces ${top}`, { exact: true })).toBeVisible();
     await pressure.getByLabel("Magnitude", { exact: true }).fill("1");
     await pressure.getByLabel("Magnitude unit").selectOption("MPa");
     await saved(page);
