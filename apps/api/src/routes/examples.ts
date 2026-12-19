@@ -4,7 +4,8 @@
 //
 // GET  /api/examples             what the system space holds: each definition's stored run;
 //                                to visitors too where the server serves them (M19.7a)
-// POST /api/examples/:id/loads   the loader's report of one load (the system account only)
+// POST /api/examples/:id/loads   the loader's report of one load (the system account only); a
+//                                load whose checks are not all met raises an event (M24.9)
 //
 // The loader (verification/harness/examples.py) signs in as the system account with the server's
 // verification token and makes the example's records through the ordinary routes, which put them
@@ -58,7 +59,14 @@ examples.post("/:id/loads", requireUser, async (c) => {
     return c.json({ stored: true, example: await getExample(c.env.DB, id) } satisfies ExampleLoadResponse);
   }
   // A load whose checks are not all met keeps the stored run it had (SPEC 13.4); the failure is
-  // kept beside it, where the list shows it.
-  await keepFailedLoad(c.env.DB, c.var.userId, { id, fingerprint: load.fingerprint, runId: load.runId, checks: load.checks });
+  // kept beside it, where the list shows it, and raises an event for the admin (M24.9, ADR-338).
+  await keepFailedLoad(c.env.DB, c.var.userId, {
+    id,
+    kind: load.kind,
+    fingerprint: load.fingerprint,
+    runId: load.runId,
+    jobId: run.jobId,
+    checks: load.checks,
+  });
   return c.json({ stored: false, example: await getExample(c.env.DB, id) } satisfies ExampleLoadResponse);
 });
