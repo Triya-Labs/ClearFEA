@@ -4,7 +4,7 @@ ClearFEA is a workbench for finite element analysis in the browser. You bring a 
 
 You need a laptop or desktop with a current Chrome, Edge, Firefox or Safari and a mouse or trackpad. There is nothing to install. The workbench is made for a larger screen; the start page reads on a phone too.
 
-ClearFEA is an analysis tool. It gives numbers for the model you set up and never says whether a design is acceptable: that judgement stays with the engineer.
+ClearFEA is an analysis tool. It gives numbers for the model you set up and never says whether a design is acceptable: that judgement stays with the engineer. What it does not analyse, and the conditions under which a result can be wrong without anything failing, are on the [known limitations](LIMITATIONS.md) page.
 
 <!-- The pictures in docs/images/guide/ are taken by the browser test E-15 (apps/web/e2e/e15-user-guide.e2e.ts), which every `make e2e` runs; it writes them over the committed ones with CLEARFEA_WRITE_GUIDE=1. apps/web/test/guidePictures.test.ts holds the list of pictures, the guide and the folder in step. -->
 

@@ -8,8 +8,8 @@
 // literal and JSX text, through the TypeScript parser, so comments and names in code are not
 // words a user reads. A string written as a lowercase token without spaces (an id, a path, a CSS
 // class, such as "costs" or "/api/admin/costs") is code, not text, and is skipped. In
-// packages/spec/report-notes.json every string value, and in docs/USER_GUIDE.md every line but
-// the HTML comments.
+// packages/spec/report-notes.json every string value, and in docs/USER_GUIDE.md and
+// docs/LIMITATIONS.md every line but the HTML comments.
 //
 // The start page's Examples and Verification tabs (M19.6b, SPEC 1.6 item 4, 19.6) give numbers and
 // never a verdict: their sources' strings, and the tabs drawn with checks that were and were not
@@ -138,13 +138,19 @@ const e = <p className="wallet">Your wallet</p>;`;
     expect(hits).toEqual([]);
   });
 
-  it("finds none of them in the user guide", () => {
-    const guide = readFileSync(join(ROOT, "docs/USER_GUIDE.md"), "utf8").replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ""));
-    const hits = guide
-      .split("\n")
-      .flatMap((text, index) => forbiddenWords(text).map((word) => `docs/USER_GUIDE.md:${index + 1}: "${word}" in ${text.trim()}`));
-    expect(hits).toEqual([]);
-  });
+  // The known limitations page (SPEC 18.6, 19.4; M24.5) is linked from Help as the guide is.
+  for (const [what, page] of [
+    ["the user guide", "docs/USER_GUIDE.md"],
+    ["the known limitations page", "docs/LIMITATIONS.md"],
+  ] as const) {
+    it(`finds none of them in ${what}`, () => {
+      const text = readFileSync(join(ROOT, page), "utf8").replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ""));
+      const hits = text
+        .split("\n")
+        .flatMap((line, index) => forbiddenWords(line).map((word) => `${page}:${index + 1}: "${word}" in ${line.trim()}`));
+      expect(hits).toEqual([]);
+    });
+  }
 });
 
 describe("no closed beta (M22.1a)", () => {
