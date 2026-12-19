@@ -124,7 +124,7 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     await material.getByLabel("Name", { exact: true }).fill("Steel");
     await material.getByLabel("Young's modulus", { exact: true }).fill("200");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.3");
     await saved(page);
 
     const end = await faceWithBox(page, [0.04, 0, 0], [0.04, 0.02, 0.01]);

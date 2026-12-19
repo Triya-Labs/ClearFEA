@@ -51,7 +51,8 @@ afterEach(() => {
 it("keeps a name typed right after a stored name arrives", async () => {
   render(<Host />);
   const field = () => screen.getByLabelText("Name") as HTMLInputElement;
-  const heading = screen.getByRole("heading");
+  // The panel's own heading; its groups have headings of their own since M25.5.
+  const heading = screen.getByRole("heading", { level: 2 });
   // As in the app: the stored name comes back from a request, outside any event, and the next key
   // is typed as soon as the page shows it.
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;

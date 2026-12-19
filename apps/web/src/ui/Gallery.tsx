@@ -15,6 +15,7 @@ import {
   DialogItem,
   FacesField,
   FloatingCard,
+  Notice,
   FormulaField,
   Group,
   NumberField,
@@ -26,6 +27,7 @@ import {
   TagsField,
   TextField,
   Tick,
+  SliderField,
   TickField,
   UnitField,
   ValueTable,
@@ -183,10 +185,12 @@ function StatesPanel() {
 /** Values that are only read, the three buttons and the tick. */
 function ReadPanel({ onRun }: { onRun: () => void }) {
   const [ticked, setTicked] = useState(true);
+  const [fineness, setFineness] = useState(5);
   return (
     <FloatingCard
       title="Run 2"
       tag="Linear static"
+      hint="A panel's own text, which belongs to no single row, is behind the ? mark of its head."
       foot={
         <PaneFoot note="2 Warnings to accept at Run">
           <Button kind="main" icon={<Play size={14} aria-hidden="true" />} onClick={onRun}>
@@ -225,6 +229,18 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
         <PropertyRow name="Mesh quality" state="warn" reason="3.1 % of the elements of Body 1 are outside the warning limits.">
           <RowText>Warnings</RowText>
         </PropertyRow>
+      </Group>
+      <Group
+        title="Notices, a slider and a group's action"
+        hint="A group's own text is behind the ? mark of its heading."
+        action={<Button kind="quiet">Add</Button>}
+      >
+        <Notice kind="warn" action={<Button kind="quiet">Quality report</Button>}>
+          2 elements are outside the warning limits.
+        </Notice>
+        <Notice kind="error">The mesh could not be made: a face is folded.</Notice>
+        <Notice kind="info">Meshing with a size of 5 mm…</Notice>
+        <SliderField label="Fineness" min={1} max={10} value={fineness} valueText={`${fineness} of 10`} onChange={setFineness} hint="1 is very coarse, 10 very fine." />
       </Group>
       <Group title="Buttons and ticks">
         <PropertyRow name="Main">

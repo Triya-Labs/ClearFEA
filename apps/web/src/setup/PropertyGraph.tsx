@@ -5,6 +5,7 @@
 
 import type { PropertyTableRow } from "@clearfea/spec";
 import { shown } from "../units/parse";
+import "./model.css";
 
 const WIDTH = 300;
 const HEIGHT = 150;
@@ -52,7 +53,7 @@ export function PropertyGraph({
 }) {
   const points = graphRows(rows);
   if (points === null) {
-    return <p className="field-hint property-graph-empty">The graph shows once two rows are filled in, in rising temperature.</p>;
+    return <p className="model-summary">The graph shows once two rows are filled in, in rising temperature.</p>;
   }
   const t0 = points[0]?.temperature ?? 0;
   const t1 = points.at(-1)?.temperature ?? 1;
@@ -75,41 +76,41 @@ export function PropertyGraph({
   const valueUnit = unit === undefined ? "" : ` ${unit}`;
   const bottom = HEIGHT - BOTTOM;
   return (
-    <figure className="property-graph">
+    <figure className="model-graph-figure">
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="img"
         aria-label={`Graph of ${label} against temperature: ${points.length} rows from ${tick(t0)} to ${tick(t1)} ${temperatureUnit}, values from ${tick(Math.min(...values))} to ${tick(Math.max(...values))}${valueUnit}.`}
       >
-        <line className="property-graph-axis" x1={LEFT} y1={bottom} x2={WIDTH - RIGHT} y2={bottom} />
-        <line className="property-graph-axis" x1={LEFT} y1={TOP} x2={LEFT} y2={bottom} />
-        <text className="property-graph-tick" x={LEFT - 4} y={y(v1) + 4} textAnchor="end">
+        <line className="model-graph-axis" x1={LEFT} y1={bottom} x2={WIDTH - RIGHT} y2={bottom} />
+        <line className="model-graph-axis" x1={LEFT} y1={TOP} x2={LEFT} y2={bottom} />
+        <text className="model-graph-tick" x={LEFT - 4} y={y(v1) + 4} textAnchor="end">
           {tick(v1)}
         </text>
-        <text className="property-graph-tick" x={LEFT - 4} y={y(v0) + 4} textAnchor="end">
+        <text className="model-graph-tick" x={LEFT - 4} y={y(v0) + 4} textAnchor="end">
           {tick(v0)}
         </text>
-        <text className="property-graph-tick" x={x(t0)} y={bottom + 14} textAnchor="middle">
+        <text className="model-graph-tick" x={x(t0)} y={bottom + 14} textAnchor="middle">
           {tick(t0)}
         </text>
-        <text className="property-graph-tick" x={x(t1)} y={bottom + 14} textAnchor="middle">
+        <text className="model-graph-tick" x={x(t1)} y={bottom + 14} textAnchor="middle">
           {tick(t1)}
         </text>
-        <text className="property-graph-tick" x={(LEFT + WIDTH - RIGHT) / 2} y={HEIGHT - 4} textAnchor="middle">
+        <text className="model-graph-tick" x={(LEFT + WIDTH - RIGHT) / 2} y={HEIGHT - 4} textAnchor="middle">
           Temperature, {temperatureUnit}
         </text>
-        <line className="property-graph-beyond" x1={LEFT} y1={y(first.value)} x2={x(first.temperature)} y2={y(first.value)} />
-        <line className="property-graph-beyond" x1={x(last.temperature)} y1={y(last.value)} x2={WIDTH - RIGHT} y2={y(last.value)} />
-        <polyline className="property-graph-line" points={line} />
+        <line className="model-graph-beyond" x1={LEFT} y1={y(first.value)} x2={x(first.temperature)} y2={y(first.value)} />
+        <line className="model-graph-beyond" x1={x(last.temperature)} y1={y(last.value)} x2={WIDTH - RIGHT} y2={y(last.value)} />
+        <polyline className="model-graph-line" points={line} />
         {points.map((p) => (
-          <g key={p.temperature} className="property-graph-point">
+          <g key={p.temperature} className="model-graph-point">
             <title>{`${tick(p.temperature)} ${temperatureUnit}: ${shown(p.value)}${valueUnit}`}</title>
-            <circle className="property-graph-hit" cx={x(p.temperature)} cy={y(p.value)} r={8} />
-            <circle className="property-graph-dot" cx={x(p.temperature)} cy={y(p.value)} r={4} />
+            <circle className="model-graph-hit" cx={x(p.temperature)} cy={y(p.value)} r={8} />
+            <circle className="model-graph-dot" cx={x(p.temperature)} cy={y(p.value)} r={4} />
           </g>
         ))}
       </svg>
-      <figcaption className="field-hint">
+      <figcaption className="model-summary">
         {label}
         {valueUnit === "" ? "" : `,${valueUnit}`}: straight between rows, and the first or last value beyond them (dashed), as the
         solver reads the table.

@@ -3,14 +3,17 @@
 // each column in one unit picked above it. Values are kept as typed, like every quantity; the
 // worker converts them to SI. Steady-state thermal and thermal stress runs read the table, a
 // linear static run the single value above it. Rows may be pasted from a spreadsheet, and a graph
-// below the table draws them as the solver reads them (M21.10, ADR-275).
+// beside the table draws them as the solver reads them (M21.10, ADR-275). Since M25.5 the panel
+// shows one row for the table, how many rows it has, and the table opens in an editor of its own
+// (SPEC 13.7).
 
 import { type ExpansionTable, type PropertyTable, type PropertyTableRow, unitsTable } from "@clearfea/spec";
-import { type ClipboardEvent, useId, useState } from "react";
-import { QuantityInput } from "../units/QuantityInput";
+import { Plus, Trash2, X } from "lucide-react";
+import { type ClipboardEvent, useState } from "react";
+import { Button, Dialog, Notice, PropertyRow, QuantityField, RowText } from "../ui";
 import { type QuantityKind, useSystemUnit } from "../units/system";
-import { WithHelp } from "./help";
 import { PropertyGraph } from "./PropertyGraph";
+import "./model.css";
 import { type Column, MAX_TABLE_ROWS, notRising, type Pasted, pasteRows } from "./pasteRows";
 
 /** One cell's number: reported when the text is a number, null when empty. */
@@ -30,6 +33,7 @@ function Cell({
   const bad = text.trim() !== "" && !Number.isFinite(Number(text));
   return (
     <input
+      className="ui-input ui-figures"
       aria-label={label}
       inputMode="decimal"
       value={text}
@@ -59,7 +63,7 @@ function UnitChoice({
 }) {
   const units = Object.keys(unitsTable.kinds[kind]?.units ?? {});
   return (
-    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+    <select className="ui-select" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
       {!units.includes(value) && <option value={value}>{value}</option>}
       {units.map((u) => (
         <option key={u} value={u}>
@@ -69,6 +73,10 @@ function UnitChoice({
     </select>
   );
 }
+
+/** What a table is for and how its rows are read, behind the ? mark of its row. */
+const TABLE_TEXT =
+  "Steady-state thermal and thermal stress runs use this table in place of the value above: linear between rows, and the first or last value beyond them. A linear static run uses the value above. Rows copied from a spreadsheet, temperature and value side by side, can be pasted into a temperature cell.";
 
 export function PropertyTableField<T extends PropertyTable | ExpansionTable>({
   label,
@@ -91,15 +99,19 @@ export function PropertyTableField<T extends PropertyTable | ExpansionTable>({
 }) {
   const temperatureUnit = useSystemUnit("temperature");
   const systemUnit = useSystemUnit(kind ?? "temperature");
-  const id = useId();
+  // The table's editor is open (SPEC 13.7: tabular inputs open a table editor with graph preview).
+  const [editing, setEditing] = useState(false);
   // Counts pastes, so the cells are drawn again from the pasted values.
   const [pastes, setPastes] = useState(0);
   const [pasted, setPasted] = useState<Pasted | null>(null);
+  const property = /^(Young|Poisson)/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
   if (table === null) {
     return (
-      <div className="field-actions">
-        <button
-          type="button"
+      <PropertyRow name={label} label={`${label} against temperature`} help="thermal" hint={TABLE_TEXT}>
+        <RowText muted>One value</RowText>
+        <Button
+          kind="quiet"
+          aria-label={`Vary ${property} with temperature`}
           onClick={() => {
             const rows: PropertyTableRow[] = [
               { temperature: null, value: null },
@@ -112,11 +124,12 @@ export function PropertyTableField<T extends PropertyTable | ExpansionTable>({
               ...(expansion ? { referenceTemperature: null } : {}),
             };
             onChange(fresh as T);
+            setEditing(true);
           }}
         >
-          Vary {/^(Young|Poisson)/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)} with temperature
-        </button>
-      </div>
+          Vary
+        </Button>
+      </PropertyRow>
     );
   }
   const set = (changes: Partial<PropertyTable & ExpansionTable>) => onChange({ ...table, ...changes } as T);
@@ -136,113 +149,132 @@ export function PropertyTableField<T extends PropertyTable | ExpansionTable>({
     return true;
   };
   const unordered = notRising(table.rows);
+  const order = unordered === null ? undefined : `Row ${unordered} is not hotter than row ${unordered - 1}. List the rows in rising temperature.`;
+  const title = `${label} against temperature`;
   return (
-    <WithHelp topic="thermal" label={`${label} against temperature`}>
-    <fieldset className="field property-table" aria-labelledby={`${id}-legend`}>
-      <legend id={`${id}-legend`}>{label} against temperature</legend>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">
-              Temperature{" "}
-              <UnitChoice
-                label={`${label} table temperature unit`}
-                kind="temperature"
-                value={table.temperatureUnit}
-                onChange={(temperatureUnit) => set({ temperatureUnit })}
-              />
-            </th>
-            <th scope="col">
-              {label}{" "}
-              {kind !== null && table.unit !== undefined && (
-                <UnitChoice label={`${label} table unit`} kind={kind} value={table.unit} onChange={(u) => set({ unit: u })} />
-              )}
-            </th>
-            <th>
-              <span className="visually-hidden">Remove</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row, k) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity but their place.
-            <tr key={`${generation}-${k}`}>
-              <td>
-                <Cell
-                  label={`Row ${k + 1} temperature`}
-                  value={row.temperature}
-                  onChange={(temperature) => setRow(k, { temperature })}
-                  onPaste={paste(k, "temperature")}
-                />
-              </td>
-              <td>
-                <Cell
-                  label={`Row ${k + 1} ${label}`}
-                  value={row.value}
-                  onChange={(value) => setRow(k, { value })}
-                  onPaste={paste(k, "value")}
-                />
-              </td>
-              <td>
-                <button
-                  type="button"
-                  className="link-button"
-                  aria-label={`Remove row ${k + 1}`}
-                  onClick={() => {
-                    setPasted(null);
-                    set({ rows: table.rows.filter((_, j) => j !== k) });
-                  }}
-                >
-                  ×
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {pasted?.kind === "problem" && (
-        <p className="field-problem" role="alert">
-          {pasted.problem}
-        </p>
-      )}
-      {pasted?.kind === "rows" && (
-        <p className="field-hint" role="status">
-          Pasted {pasted.count === 1 ? "one row" : `${pasted.count} rows`}. Check the units above each column.
-        </p>
-      )}
-      {unordered !== null && (
-        <p className="field-problem" role="alert">
-          Row {unordered} is not hotter than row {unordered - 1}. List the rows in rising temperature.
-        </p>
-      )}
-      <PropertyGraph label={label} rows={table.rows} temperatureUnit={table.temperatureUnit} unit={kind === null ? undefined : table.unit} />
-      {expansion && "referenceTemperature" in table && (
-        <QuantityInput
-          label="Measured from"
-          kind="temperature"
-          value={table.referenceTemperature}
-          hint="Mean coefficients from this temperature to each row's, as handbooks print them (often 20 °C or 68 °F)."
-          onChange={(referenceTemperature) => set({ referenceTemperature })}
-        />
-      )}
-      <span className="field-hint">
-        Steady-state thermal and thermal stress runs use this table in place of the value above: linear between rows, and the
-        first or last value beyond them. A linear static run uses the value above. Rows copied from a spreadsheet, temperature
-        and value side by side, can be pasted into a temperature cell.
-      </span>
-      <div className="field-actions">
-        <button
-          type="button"
-          disabled={table.rows.length >= MAX_TABLE_ROWS}
-          onClick={() => set({ rows: [...table.rows, { temperature: null, value: null }] })}
+    <>
+      <PropertyRow name={label} label={`${label} against temperature`} help="thermal" hint={TABLE_TEXT} state={order === undefined ? undefined : "error"} reason={order}>
+        <RowText figures>{table.rows.length === 1 ? "1 row" : `${table.rows.length} rows`}</RowText>
+        <Button kind="quiet" aria-label={`Edit the table of ${property} against temperature`} onClick={() => setEditing(true)}>
+          Edit
+        </Button>
+      </PropertyRow>
+      {editing && (
+        <Dialog
+          title={title}
+          size="wide"
+          onClose={() => setEditing(false)}
+          foot={
+            <>
+              <Button
+                danger
+                icon={<Trash2 size={14} aria-hidden="true" />}
+                onClick={() => {
+                  setEditing(false);
+                  onChange(null);
+                }}
+              >
+                Remove the table
+              </Button>
+              <Button
+                icon={<Plus size={14} aria-hidden="true" />}
+                disabled={table.rows.length >= MAX_TABLE_ROWS}
+                onClick={() => set({ rows: [...table.rows, { temperature: null, value: null }] })}
+              >
+                Add a row
+              </Button>
+              <Button kind="main" data-autofocus="" onClick={() => setEditing(false)}>
+                Done
+              </Button>
+            </>
+          }
         >
-          Add a row
-        </button>
-        <button type="button" onClick={() => onChange(null)}>
-          Remove the table
-        </button>
-      </div>
-    </fieldset>
-    </WithHelp>
+          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame the dialog already is. */}
+          <div className="model-table-editor" role="group" aria-label={title}>
+            <div className="model-table-side">
+              <table className="ui-table model-table">
+                <thead>
+                  <tr>
+                    <th scope="col">
+                      Temperature{" "}
+                      <UnitChoice
+                        label={`${label} table temperature unit`}
+                        kind="temperature"
+                        value={table.temperatureUnit}
+                        onChange={(temperatureUnit) => set({ temperatureUnit })}
+                      />
+                    </th>
+                    <th scope="col">
+                      {label}{" "}
+                      {kind !== null && table.unit !== undefined && (
+                        <UnitChoice label={`${label} table unit`} kind={kind} value={table.unit} onChange={(u) => set({ unit: u })} />
+                      )}
+                    </th>
+                    <th>
+                      <span className="ui-vh">Remove</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.rows.map((row, k) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity but their place.
+                    <tr key={`${generation}-${k}`}>
+                      <td>
+                        <Cell
+                          label={`Row ${k + 1} temperature`}
+                          value={row.temperature}
+                          onChange={(temperature) => setRow(k, { temperature })}
+                          onPaste={paste(k, "temperature")}
+                        />
+                      </td>
+                      <td>
+                        <Cell
+                          label={`Row ${k + 1} ${label}`}
+                          value={row.value}
+                          onChange={(value) => setRow(k, { value })}
+                          onPaste={paste(k, "value")}
+                        />
+                      </td>
+                      <td>
+                        <Button
+                          kind="quiet"
+                          aria-label={`Remove row ${k + 1}`}
+                          onClick={() => {
+                            setPasted(null);
+                            set({ rows: table.rows.filter((_, j) => j !== k) });
+                          }}
+                        >
+                          <X size={14} aria-hidden="true" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {pasted?.kind === "problem" && <Notice kind="error">{pasted.problem}</Notice>}
+              {pasted?.kind === "rows" && (
+                <Notice kind="info">Pasted {pasted.count === 1 ? "one row" : `${pasted.count} rows`}. Check the units above each column.</Notice>
+              )}
+              {order !== undefined && <Notice kind="error">{order}</Notice>}
+              {expansion && "referenceTemperature" in table && (
+                <QuantityField
+                  label="Measured from"
+                  kind="temperature"
+                  value={table.referenceTemperature}
+                  hint="Mean coefficients from this temperature to each row's, as handbooks print them (often 20 °C or 68 °F)."
+                  onChange={(referenceTemperature) => set({ referenceTemperature })}
+                />
+              )}
+              <PropertyRow name="Rows" help="thermal" hint={TABLE_TEXT}>
+                <RowText figures>
+                  {table.rows.length} of at most {MAX_TABLE_ROWS}
+                </RowText>
+              </PropertyRow>
+            </div>
+            <PropertyGraph label={label} rows={table.rows} temperatureUnit={table.temperatureUnit} unit={kind === null ? undefined : table.unit} />
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
