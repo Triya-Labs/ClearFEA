@@ -1261,7 +1261,40 @@ describe("layout shell", () => {
   });
 });
 
+// The Worker check is for developers only since M25.8 (ADR-348 item 12, ADR-357): it is drawn when
+// the page's address carries ?developer, and for nobody else.
 describe("worker check", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/app/p/p1?developer");
+  });
+  afterEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  it("is not drawn for a person using a site, and stays once the tab was opened with ?developer", async () => {
+    window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/app/p/p1");
+    serve({
+      "GET /api/health": healthy,
+      "GET /api/session": signedIn,
+      "GET /api/jobs": () => ({ status: 200, body: { jobs: [] } }),
+      "GET /api/geometries?projectId=p1": noGeometries,
+    });
+    const first = render(<App />);
+    expect(await screen.findByRole("heading", { name: "Geometry" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Worker check" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Queue a no-op job" })).toBeNull();
+    first.unmount();
+    // Asked for once, the tab keeps it while the app moves between its pages.
+    window.history.replaceState(null, "", "/app/p/p1?developer");
+    const second = render(<App />);
+    expect(await screen.findByRole("button", { name: "Queue a no-op job" })).toBeTruthy();
+    second.unmount();
+    window.history.replaceState(null, "", "/app/p/p1");
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Queue a no-op job" })).toBeTruthy();
+  });
+
   it("queues a no-op job and follows it to succeeded", async () => {
     let jobs: unknown[] = [];
     serve({

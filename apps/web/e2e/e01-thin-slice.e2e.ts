@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, ribbonCommand, saveWithEnter, userMenu } from "./home";
+import { expectModeMarked, newProject, ribbonCommand, saveWithEnter, simulationMode, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -247,10 +247,10 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(estimate.getByLabel("Machine size")).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/e01-estimate.png` });
     // In Simple mode the solver is chosen automatically (SPEC 10.1): it is chosen in Advanced.
-    const modes = settings.getByRole("group", { name: "Interface mode" });
+    // The switch is in the title bar's user menu since M25.8 (ADR-348 item 8).
     if (SIMPLE) {
       await expect(control.getByRole("region", { name: "Equation solver", exact: true })).toHaveCount(0);
-      await modes.getByRole("radio", { name: "Advanced" }).check();
+      await simulationMode(page, "Advanced");
     }
     // The equation solver (ADR-063): PaStiX by default; an iterative one shows its accuracy note.
     const solver = control.getByRole("region", { name: "Equation solver", exact: true });
@@ -263,8 +263,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(solver).not.toContainText("Iterative solvers stop");
     await page.screenshot({ path: `${OUT}/e01-solver.png` });
     if (SIMPLE) {
-      await settings.getByRole("button", { name: "Use my default (Simple)" }).click();
-      await expect(modes.getByRole("radio", { name: "Simple" })).toBeChecked();
+      await simulationMode(page, "default");
+      await expectModeMarked(page, "Use my default (Simple)");
       await expect(solver).toHaveCount(0);
     }
     await expect(control.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });

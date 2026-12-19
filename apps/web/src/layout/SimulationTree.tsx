@@ -24,6 +24,7 @@
 // the rows that hold what is typed are marked, and Enter opens the next of them (Shift+Enter the
 // one before); Esc closes the find field.
 
+import "./frame.css";
 import {
   chosenMeshId,
   type GeometryStatus,
@@ -92,6 +93,34 @@ import { Loading } from "../ui/Loading";
 import { gateWords } from "../viewer/meshQuality";
 import { QualityBadge } from "./MeshQualityPanels";
 import { heldProps, useHeld } from "../session/held";
+
+/**
+ * The tree card's lengths at the smallest window the workbench is designed for, 1280 by 720, in
+ * pixels (M25.8, ADR-348 items 10 and 13): the tutorial's tree must stand there without a scroll
+ * bar. `frame.css` draws with the same numbers (`--tree-row`, `--tree-head`, the shell's rows):
+ * change both together; the tree's test holds the two equal and the tutorial's rows to the room.
+ */
+export const TREE_FRAME = {
+  /** One row of the tree. */
+  row: 20,
+  /** The card's head, with its name and Find. */
+  head: 26,
+  /** The card's own padding and border, top and bottom together. */
+  card: 14,
+  /** The room kept above and below the card. */
+  margins: 16,
+  /** The window, and what stands above and below the cards: the title bar, the ribbon with every group shown (ADR-348 item 4) and the status bar. */
+  window: 720,
+  titleBar: 44,
+  ribbon: 112,
+  statusBar: 28,
+} as const;
+
+/** How tall the tree's card is with this many rows, and how tall it may be at 1280 by 720. */
+export function treeCardHeight(rows: number): number {
+  return TREE_FRAME.head + rows * TREE_FRAME.row + TREE_FRAME.card;
+}
+export const TREE_ROOM = TREE_FRAME.window - TREE_FRAME.titleBar - TREE_FRAME.ribbon - TREE_FRAME.statusBar - TREE_FRAME.margins;
 
 /** How a mark is read out, after the name of what carries it. */
 export const markLabels: Record<Mark, string> = {
@@ -232,7 +261,9 @@ function Row({
       {badge !== undefined && <span className="tree-badge">{badge}</span>}
       {grade != null && <QualityBadge quality={grade} />}
       {changed && <SlidersHorizontal className="tree-advanced" size={12} strokeWidth={2} aria-hidden="true" />}
-      {mark !== null && <span className={`mark mark-${mark}`} aria-hidden="true" />}
+      {/* One mark to a row (M25.8): a graded mesh that is complete shows its grade's mark alone,
+          which is green where the gate passed. A mesh with something missing or wrong keeps both. */}
+      {mark !== null && !(grade != null && mark === "complete") && <span className={`mark mark-${mark}`} aria-hidden="true" />}
       {outdated !== undefined && <RefreshCw className="tree-outdated" size={12} strokeWidth={2.2} aria-hidden="true" />}
     </button>
   );
@@ -419,7 +450,9 @@ export function SimulationTree({
   return (
     <nav ref={nav} className="pane pane-tree" aria-label="Simulation tree">
       <div className="tree-head">
-        <h2 className="pane-title">{projectName ?? "Project"}</h2>
+        <h2 className="pane-title" title={projectName ?? undefined}>
+          Model tree
+        </h2>
         <button
           type="button"
           className="tree-find-open"
