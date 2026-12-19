@@ -1651,7 +1651,7 @@ describe("mesh", () => {
     // The scene is given the mesh in an effect, which can run just after the text appears.
     await waitFor(() => expect(scene.edges.at(-1)).toBe("elements"));
     expect(fetchMock.mock.calls.some(([path]) => path === "/api/meshes/m1/display")).toBe(true);
-    expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", true);
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", true);
 
     // Back on the geometry the viewer draws the faces again.
     fireEvent.click(tree().getByRole("button", { name: "bracket.step, complete" }));
@@ -1676,7 +1676,7 @@ describe("mesh", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, has a problem" }));
     expect(settings().getAllByText(problem)).toHaveLength(1);
-    expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", false);
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", false);
   });
 });
 
@@ -1774,12 +1774,12 @@ describe("mesh reuse (M2.10)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
     expect(settings().queryByText(/^Reused the mesh/)).toBeNull();
     // The mesh loads after the tree item opens; wait for its button (it was a race).
-    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
     expect(
       await settings().findByText("Reused the mesh made earlier with these settings. Nothing was meshed or counted again."),
     ).toBeTruthy();
     expect(tree().getByRole("button", { name: "Mesh 1, complete" })).toBeTruthy();
-    expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", true);
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", true);
   });
 
   it("does not say so for a new mesh", async () => {
@@ -2537,7 +2537,7 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     fireEvent.click(within(await settings().findByRole("region", { name: "Warnings" })).getByRole("button", { name: "Open the mesh" }));
-    expect(await settings().findByRole("button", { name: "Generate mesh again" })).toBeTruthy();
+    expect(await settings().findByRole("button", { name: "Generate mesh" })).toBeTruthy();
   });
 
   it("does not warn for a body that only lost its narrowest gaps, or for a mesh the settings have moved on from (M20.29)", async () => {
@@ -5893,7 +5893,7 @@ describe("hidden bodies (M19.11d)", () => {
     // The mesh and the run are asked for as they would be with every body shown, and hiding
     // saved nothing to the setup.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
-    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
     await waitFor(() => expect(meshRequests).toEqual([{ meshId: "mesh-1" }]));
     expect(scene.hidden.at(-1)).toEqual([7]);
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
@@ -5981,7 +5981,7 @@ describe("a body's own see-through (M22.8)", () => {
     // The mesh and the run are asked for as they would be with every body solid, and the
     // see-through body saved nothing to the setup.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
-    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
     await waitFor(() => expect(meshRequests).toEqual([{ meshId: "mesh-1" }]));
     expect(scene.seeThrough.at(-1)).toEqual([7]);
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));

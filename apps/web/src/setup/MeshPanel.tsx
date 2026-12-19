@@ -402,8 +402,8 @@ export function MeshPanel({
               ) : undefined
             }
           >
-            <Button kind="main" icon={<Grid3x3 size={14} aria-hidden="true" />} onClick={onGenerate} disabled={!canGenerate}>
-              {mesh === null ? "Generate mesh" : "Generate mesh again"}
+            <Button kind="main" icon={<Grid3x3 size={14} aria-hidden="true" />} onClick={onGenerate} disabled={!canGenerate} title={mesh === null ? undefined : "Generate mesh again"}>
+              Generate mesh
             </Button>
           </PaneFoot>
         </>
