@@ -590,7 +590,7 @@ function AccountDeletionSection({
         <div className="profile-deletion">
           <p>
             <strong>Your account will be deleted after {utc(deletion.deleteAfter)} UTC</strong> (
-            {deletion.requestedBy === "admin" ? "an admin of this server asked, in your place, on" : "you asked on"}{" "}
+            {deletion.requestedBy === "admin" ? "the site's administrator asked, in your place, on" : "you asked on"}{" "}
             {utc(deletion.requestedAt)} UTC). Until then you can open and read your work and download your data, but not change it
             or start anything, and your share links do not open. Cancel the deletion and everything is as it was.
           </p>

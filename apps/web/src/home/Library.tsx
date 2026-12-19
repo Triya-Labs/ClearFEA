@@ -131,11 +131,11 @@ function Frame({ tab, library, empty, children }: { tab: LibraryTab; library: Li
           ) : (
             <ClipboardList size={40} strokeWidth={1.3} aria-hidden="true" />
           )}
-          <p>{tab === "examples" ? "This server holds no examples yet." : "This server holds no verification cases yet."}</p>
+          <p>{tab === "examples" ? "This site holds no examples yet." : "This site holds no verification cases yet."}</p>
           <p className="home-empty-more">
             {tab === "examples"
-              ? "Ready-made models appear here once the server's administrator loads them, each with a picture, what it shows, its analysis type and how long it takes to solve."
-              : "Each verification case and the two acceptance cases appear here once the server's administrator loads them, with its reference value, ClearFEA's result and the difference between them."}
+              ? "Ready-made models appear here once the site's administrator loads them, each with a picture, what it shows, its analysis type and how long it takes to solve."
+              : "Each verification case and the two acceptance cases appear here once the site's administrator loads them, with its reference value, ClearFEA's result and the difference between them."}
           </p>
         </div>
       )}

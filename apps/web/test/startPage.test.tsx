@@ -273,13 +273,13 @@ describe("the start page", () => {
     fireEvent.click(tabs.getByRole("tab", { name: "Examples" }));
     expect(tabs.getByRole("tab", { name: "Examples" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("main", { name: "Examples" })).toBeTruthy();
-    expect(main().getByRole("tabpanel").textContent).toContain("This server holds no examples yet.");
+    expect(main().getByRole("tabpanel").textContent).toContain("This site holds no examples yet.");
     expect(main().queryByRole("button", { name: "New project" })).toBeNull();
     // The side bar's sections belong to the Projects tab.
     expect(sections().getByRole("button", { name: "Recent" }).getAttribute("aria-current")).toBeNull();
 
     fireEvent.click(tabs.getByRole("tab", { name: "Verification" }));
-    expect(main().getByRole("tabpanel").textContent).toContain("This server holds no verification cases yet.");
+    expect(main().getByRole("tabpanel").textContent).toContain("This site holds no verification cases yet.");
     expect(main().getByRole("tabpanel").textContent).toContain("reference value, ClearFEA's result and the difference");
 
     // A section of the side bar goes back to the Projects tab.
@@ -294,7 +294,7 @@ describe("the start page", () => {
     await loaded();
     fireEvent.click(main().getByRole("button", { name: /^Start from an example/ }));
     expect(main().getByRole("tab", { name: "Examples" }).getAttribute("aria-selected")).toBe("true");
-    expect(main().getByText("This server holds no examples yet.")).toBeTruthy();
+    expect(main().getByText("This site holds no examples yet.")).toBeTruthy();
   });
 
   it("shows a project's description in its details", async () => {

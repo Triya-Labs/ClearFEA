@@ -120,7 +120,7 @@ What you change in a panel is shown at once everywhere (the tree's marks, the vi
 
 **The dock** under the viewer has two tabs. **Messages** lists what stops a run and every job that failed, stopped or was cancelled, each with **Go to object**; a job's new message shows for 5 seconds and then stays as a count in the status bar. **Log** shows the open run's solver log.
 
-**The status bar** at the foot shows the unit system, what is selected, the project's jobs (imports, meshes, runs, reports) with their state, the message counts, the versions of the engines and whether the server answers. Click a job to open it. F11 gives the viewer the whole screen and Esc brings the rest back.
+**The status bar** at the foot shows the unit system, what is selected, the project's jobs (imports, meshes, runs, reports) with their state, the message counts, the versions of the engines and whether the server answers. On every page it ends with the links the site gives (Home, Status, Terms, Privacy, where it has them) and the commit of ClearFEA that is running, which opens that commit of the source. Click a job to open it. F11 gives the viewer the whole screen and Esc brings the rest back.
 
 ## 5. Selecting and looking
 

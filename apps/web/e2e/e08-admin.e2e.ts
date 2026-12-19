@@ -351,7 +351,7 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     );
     await bob.screenshot({ path: `${OUT}/e08-deletion-notice.png` });
     await notice.getByRole("button", { name: "Profile page" }).click();
-    await expect(bob.getByRole("region", { name: "Profile" }).getByText(/an admin of this server asked, in your place, on/)).toBeVisible();
+    await expect(bob.getByRole("region", { name: "Profile" }).getByText(/the site's administrator asked, in your place, on/)).toBeVisible();
 
     await bobRow.getByRole("button", { name: "Cancel the deletion of Bob (test user)'s account" }).click();
     const cancelling = admin.getByRole("form", { name: "Cancel the deletion of Bob (test user)'s account" });

@@ -375,7 +375,7 @@ function ProjectContent({
           ))}
         </ol>
         <p className="sheet-note">
-          Read from what the server records for the project: uploads, simulations, meshes, runs, reports and the share
+          Read from what this site records for the project: uploads, simulations, meshes, runs, reports and the share
           links in use. A revoked or replaced link leaves no line.
         </p>
       </Section>

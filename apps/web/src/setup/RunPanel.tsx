@@ -1058,7 +1058,7 @@ const FAILURE_CAUSES: Record<string, string> = {
   bad_mesh: "an internal error",
   // The deck generator or the result reader cannot take an element type of the mesh (ADR-212,
   // ADR-216): no setup of the user's causes it.
-  unsupported_elements: "this server cannot yet solve or read the mesh's element types",
+  unsupported_elements: "this site cannot yet solve or read the mesh's element types",
   internal_error: "an internal error",
 };
 

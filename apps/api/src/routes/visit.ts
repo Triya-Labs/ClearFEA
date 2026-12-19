@@ -62,7 +62,7 @@ const notAnExample = (c: C) => c.json({ error: NOT_AN_EXAMPLE }, 404);
 
 const missing = (what: string) =>
   Response.json(
-    { error: `The ${what} of this example is missing from this server's storage. Whoever runs the server can load the examples again.` },
+    { error: `The ${what} of this example is missing from this site's storage. The site's administrator can load the examples again.` },
     { status: 500 },
   );
 
@@ -219,7 +219,7 @@ visit.get("/:id/run/report/:format{docx|pdf}", async (c) => {
   const { run } = stored;
   const job = await latestReportJob(c.env.DB, VISITOR_ID, run.id);
   if (job === null || job.status !== "succeeded" || (format === "pdf" && reportView(job).pdfSizeBytes === null)) {
-    return c.json({ error: `This example has no ${format === "pdf" ? "PDF" : "Word"} report on this server yet.` }, 404);
+    return c.json({ error: `This example has no ${format === "pdf" ? "PDF" : "Word"} report on this site yet.` }, 404);
   }
   const object = await c.env.FILES.get(reportKey(run.spaceId, run.id, job.id, format));
   if (object === null) return missing("report");

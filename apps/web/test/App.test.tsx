@@ -1764,7 +1764,7 @@ describe("profile page (M15.4)", () => {
     const page = within(await screen.findByRole("region", { name: "Profile" }));
     expect(await page.findByText(/^The site's administrator set your account to be deleted after 2027-01-15 10:00 UTC\. Until then/)).toBeTruthy();
     const section = within(await page.findByRole("region", { name: "Delete your account" }));
-    expect(section.getByText(/an admin of this server asked, in your place, on 2026-12-16 10:00 UTC/)).toBeTruthy();
+    expect(section.getByText(/the site's administrator asked, in your place, on 2026-12-16 10:00 UTC/)).toBeTruthy();
     expect(section.queryByText(/you asked on/)).toBeNull();
     fireEvent.click(section.getByRole("button", { name: "Cancel the deletion" }));
     expect(await section.findByText("Deletion cancelled. Your account stays.")).toBeTruthy();

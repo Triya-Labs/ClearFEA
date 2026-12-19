@@ -198,7 +198,7 @@ export function CasePage({
         {library.kind === "ok" && held === undefined && (
           <div className="project-problem">
             <p className="form-problem" role="alert">
-              This server holds no verification case {caseId}. The start page's Verification tab lists the cases it holds.
+              This site holds no verification case {caseId}. The start page's Verification tab lists the cases it holds.
             </p>
             <button type="button" onClick={onBack}>
               Go to the verification cases
@@ -359,7 +359,7 @@ function CaseContent({
         {text.kind === "loading" && <Loading label="Loading the case's write-up…" />}
         {text.kind === "none" && (
           <p className="pane-empty">
-            This version of ClearFEA has no write-up of case {example.id}: the server holds a case from another version. Its
+            This version of ClearFEA has no write-up of case {example.id}: this site holds a case from another version. Its
             result is above.
           </p>
         )}
