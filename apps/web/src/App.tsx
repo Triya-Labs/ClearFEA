@@ -2584,6 +2584,7 @@ function Workbench({
           onChange={change}
           onSave={materials.save}
           bodyLabels={bodyLabels}
+          save={simulation.save}
         />
       );
     }
@@ -2601,6 +2602,7 @@ function Workbench({
           pickEdges={filter === "edges"}
           onPickEdgesChange={(edges) => setFilter(edges ? "edges" : "faces")}
           onChange={change}
+          save={simulation.save}
         />
       );
     }
@@ -2618,6 +2620,7 @@ function Workbench({
           pickedPoints={pickedPoints()}
           onPickChange={setFilter}
           onChange={change}
+          save={simulation.save}
         />
       );
     }

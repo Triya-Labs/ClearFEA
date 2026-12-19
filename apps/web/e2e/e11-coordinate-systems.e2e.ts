@@ -102,7 +102,7 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
     await page.getByRole("button", { name: "Add a fixed support" }).click();
     await clickFace(page, end);
     const support = page.getByRole("region", { name: "Fixed support", exact: true });
-    await support.getByRole("button", { name: "Use the selected face" }).click();
+    await support.getByRole("button", { name: "Pick the selected face" }).click();
     await saved(page);
   });
 
@@ -146,7 +146,7 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
     await page.getByRole("button", { name: "Clear", exact: true }).click();
     await clickFace(page, top);
     const force = page.getByRole("region", { name: "Force", exact: true });
-    await force.getByRole("button", { name: "Use the selected face" }).click();
+    await force.getByRole("button", { name: "Pick the selected face" }).click();
     await force.getByLabel("Axes", { exact: true }).selectOption({ label: "Turned" });
     const components = force.getByRole("group", { name: "Force (the system's axes)" });
     for (const [axis, value] of [

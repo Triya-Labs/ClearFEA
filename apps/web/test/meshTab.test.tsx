@@ -424,7 +424,7 @@ describe("the Size group's panels", () => {
     const item = controlOf(added.spec, added.id)?.item;
     if (item === undefined || !("count" in item)) throw new Error("no divisions");
     render(<DivisionsPanel spec={added.spec} item={item} status={undefined} edgeSelection={new Set([4, 2])} edgesAvailable onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Use the 2 selected edges" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick the 2 selected edges" }));
     expect(onChange.mock.lastCall?.[0].mesh.divisions[0].tags).toEqual([2, 4]);
     fireEvent.change(screen.getByLabelText("Elements along each edge"), { target: { value: "12" } });
     expect(onChange.mock.lastCall?.[0].mesh.divisions[0].count).toBe(12);
@@ -463,7 +463,7 @@ describe("the Size group's panels", () => {
     const item = controlOf(added.spec, added.id)?.item;
     if (item === undefined || !("cellsAcross" in item)) throw new Error("no gap");
     render(<GapPanel spec={added.spec} item={item} status={undefined} selection={new Set([9, 4, 6])} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Use the 2 selected faces" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick the 2 selected faces" }));
     expect(onChange.mock.lastCall?.[0].mesh.gaps[0].faces).toEqual([4, 6]);
     expect(screen.getByText(/Only the first two selected are used/)).toBeTruthy();
   });
