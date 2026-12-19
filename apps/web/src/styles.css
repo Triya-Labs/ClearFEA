@@ -1810,6 +1810,42 @@ fieldset.field {
   border-left: 1px solid var(--border);
 }
 
+/* The footer at the status bar's right end (SPEC 17.15, M22.5a): a server's links, what is running. */
+.status-site,
+.status-links,
+.status-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.status-site {
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
+.status-running {
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-running > span + span::before {
+  content: "·";
+  margin-right: 6px;
+}
+
+.status-site a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 2px;
+}
+
+.status-site a:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
 .status-units .unit-system {
   flex-direction: row;
   align-items: center;

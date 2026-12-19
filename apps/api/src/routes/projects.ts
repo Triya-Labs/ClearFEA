@@ -161,7 +161,7 @@ function trimmed(name: string | undefined): string | null | undefined {
 const EMPTY_NAME = "Give a name with at least one letter or digit in it.";
 
 /** An example the server does not hold, as the visitor routes and the copy route answer it. */
-export const NOT_AN_EXAMPLE = "There is no example with that id on this server. The Examples tab of the start page lists the ones it holds.";
+export const NOT_AN_EXAMPLE = "There is no example with that id on this site. The Examples tab of the start page lists the ones it holds.";
 
 /** A duplicate's body, which may be left out. */
 async function duplicateBody(c: AnyContext): Promise<{ value: DuplicateRequest } | { error: string }> {

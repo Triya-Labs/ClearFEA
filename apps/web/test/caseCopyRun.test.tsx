@@ -66,7 +66,7 @@ vi.mock("../src/viewer/ModelView", () => ({
 // A case of the test's own: its faces are the fixture's two, face 3 at z = 20 mm (vertices 0 to 2)
 // and face 7 at z = 0 (vertices 3 to 6).
 /** The copy route's answer for a case the server no longer holds (`NOT_AN_EXAMPLE`). */
-const NOT_HELD = "There is no example with that id on this server. The Examples tab of the start page lists the ones it holds.";
+const NOT_HELD = "There is no example with that id on this site. The Examples tab of the start page lists the ones it holds.";
 
 const CASE = "V-77";
 const V77: CaseChecks = {

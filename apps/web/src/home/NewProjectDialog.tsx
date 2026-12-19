@@ -22,9 +22,9 @@ export type NewProject = {
 };
 
 /** What the dialog says under Start from an example while the server holds none. */
-export const NO_EXAMPLES_YET = "This server holds no examples yet.";
+export const NO_EXAMPLES_YET = "This site holds no examples yet.";
 /** What it says while the server's examples are read, or when they cannot be. */
-export const EXAMPLES_UNREAD = "The server's examples could not be read yet.";
+export const EXAMPLES_UNREAD = "This site's examples could not be read yet.";
 /** What it says under Start from an example when there are examples to copy. */
 export const FROM_AN_EXAMPLE = "A copy of a ready-made model with its setup, mesh and results, private to you.";
 const TITLE = "New project";

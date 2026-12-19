@@ -3,11 +3,16 @@
 // answers. In a project's workbench also: the project's units, what is selected in the viewer,
 // the job strip, the count of messages (which opens the dock's Messages) and the engine versions
 // of the run open. Profile, Usage, Admin and Sign out moved to the title bar's user menu.
+// Everywhere, at its right end, the footer of SPEC 17.15 (M22.5a, ADR-323 reading 7, ADR-343): the
+// links a server gives (Home, Status, Terms, Privacy) and the running line, both from the page's
+// one read of the capabilities.
 
-import type { RunView } from "@clearfea/spec";
+import type { Capabilities, RunView } from "@clearfea/spec";
 import { Cpu, MousePointer2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { capabilities } from "../api/capabilities";
 import { fetchHealth, type HealthState } from "../api/health";
+import { REPOSITORY_URL } from "../landing/content";
 import { SeverityIcon } from "./Dock";
 import { type Counts, countText, SEVERITIES } from "./messages";
 
@@ -42,6 +47,89 @@ export function engineText(shown: Pick<RunView, "software"> | null, runs: readon
   if (recorded === undefined) return null;
   const { calculix, gmsh } = recorded.software;
   return [`CalculiX ${calculix ?? "not recorded"}`, `Gmsh ${gmsh ?? "not recorded"}`].join(" · ");
+}
+
+/** A server's links in the order the footer shows them, each with the word it is shown under (SPEC 17.15 `links`). */
+export const FOOTER_LINKS: readonly { key: keyof Capabilities["links"]; label: string }[] = [
+  { key: "home", label: "Home" },
+  { key: "status", label: "Status" },
+  { key: "terms", label: "Terms" },
+  { key: "privacy", label: "Privacy" },
+];
+
+/**
+ * The address a footer link opens, or null for one that is not shown: an `https://` address or a
+ * path on this site, as in a server's words (ADR-339), and nothing else (no script, no other scheme).
+ */
+export function footerAddress(address: string | undefined): string | null {
+  if (address === undefined) return null;
+  const trimmed = address.trim();
+  if (/^https:\/\/[^\s/@]+(\/\S*)?$/.test(trimmed)) return trimmed;
+  if (/^\/(?![/\\])\S*$/.test(trimmed)) return trimmed;
+  return null;
+}
+
+/** A commit as the running line shows it: a hash cut to seven characters, anything else as it is. */
+export function commitText(commit: string): string {
+  return isHash(commit) ? commit.slice(0, 7) : commit;
+}
+
+/** Whether a commit is a hash, which alone names a commit of the repository; `development` does not. */
+function isHash(commit: string): boolean {
+  return /^[0-9a-f]{7,40}$/.test(commit);
+}
+
+/**
+ * The footer (SPEC 17.15, 18.6): the links the server gives, each in a new tab, then the running
+ * line, "ClearFEA" and this repository's commit, linked to that commit, with the server's own
+ * commit beside it where it gives one, unlinked. Nothing until the capabilities answer, and
+ * nothing where they cannot be read.
+ */
+function SiteFooter() {
+  const [offered, setOffered] = useState<Pick<Capabilities, "links" | "commits"> | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    capabilities().then((result) => {
+      if (current && result.kind === "ok") setOffered(result.value);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  if (offered === null) return null;
+  const links = FOOTER_LINKS.flatMap(({ key, label }) => {
+    const href = footerAddress(offered.links[key]);
+    return href === null ? [] : [{ label, href }];
+  });
+  const { workbench, server } = offered.commits;
+  return (
+    <span className="status-site">
+      {links.length > 0 && (
+        <nav className="status-links" aria-label="This site">
+          {links.map(({ label, href }) => (
+            <a key={label} href={href} target="_blank" rel="noopener noreferrer">
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
+      <span className="status-running" data-testid="status-running">
+        <span title={isHash(workbench) ? "The commit of ClearFEA that is running" : "ClearFEA is running from a working copy, not from a commit"}>
+          ClearFEA{" "}
+          {isHash(workbench) ? (
+            <a href={`${REPOSITORY_URL}/commit/${workbench}`} target="_blank" rel="noopener noreferrer">
+              {commitText(workbench)}
+            </a>
+          ) : (
+            workbench
+          )}
+        </span>
+        {server !== undefined && server.trim() !== "" && <span title="This site's own commit">this site {commitText(server.trim())}</span>}
+      </span>
+    </span>
+  );
 }
 
 export type WorkbenchStatus = {
@@ -87,6 +175,7 @@ export function StatusBar({ workbench }: { workbench?: WorkbenchStatus }) {
                 {problem}
               </span>
             ))}
+          <SiteFooter />
         </>
       ) : (
         <>
@@ -115,6 +204,7 @@ export function StatusBar({ workbench }: { workbench?: WorkbenchStatus }) {
             <span data-testid="status-engines">{workbench.engines ?? "Engine versions show with a run"}</span>
           </span>
           {healthText}
+          <SiteFooter />
         </>
       )}
     </footer>

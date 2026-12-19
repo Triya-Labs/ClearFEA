@@ -282,7 +282,7 @@ describe("the Examples tab", () => {
   it("says when the server holds no examples, and when they cannot be read", async () => {
     serve({ "GET /api/examples": { status: 200, body: { examples: [V01] } } });
     await onTab("Examples");
-    expect(await main().findByText("This server holds no examples yet.")).toBeTruthy();
+    expect(await main().findByText("This site holds no examples yet.")).toBeTruthy();
     cleanup();
     serve({ "GET /api/examples": { status: 500, body: { error: "The database did not answer." } } });
     await onTab("Examples");
@@ -348,7 +348,7 @@ describe("the Verification tab", () => {
   it("says when the server holds no verification cases", async () => {
     serve({ "GET /api/examples": { status: 200, body: { examples: [PLATE] } } });
     await onTab("Verification");
-    expect(await main().findByText("This server holds no verification cases yet.")).toBeTruthy();
+    expect(await main().findByText("This site holds no verification cases yet.")).toBeTruthy();
   });
 });
 
