@@ -6927,7 +6927,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **What it changes.** `docs/DECISIONS.md` (this record), `docs/SPEC.md` (the places listed), `docs/PLAN.md` (M25, its place in the order, and the lines of M22.7, M22.10, M23.2b, M24.5, M24.6 and M24.11 that wait for it), `docs/SPEC-STATUS.md` (the rows whose task column gains an M25 task), `docs/PROGRESS.md`, `docs/images/interface-polish/` (four pictures).
 
-### ADR-349: The Probe tool is kept with the result panels, and a viewer without a ribbon has a toggle for it of its own
+### ADR-349: The Probe tool is kept with the result panels, a viewer without a ribbon has a toggle for it of its own, and a task of M25 runs the browser tests it touches
 
 **Date:** 2026-12-19. **Status:** accepted (M25.1). **Decides what ADR-348 item 3 leaves open;** it changes nothing of it.
 
@@ -6940,6 +6940,8 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 3. *When it turns off.* A second press of its control, Esc outside a field or dialog (after a box being drawn and an open menu, which Esc takes first), and whenever another run is shown, so that a run always opens with it off. Esc in full screen also leaves full screen, as before. The probes placed are untouched by all three; they still belong to the run they were placed on (ADR-052).
 4. *What shows it.* The pointer over the model is a cross hair while the tool is on. The Probes box is drawn only while the tool is on or a probe is placed; its hint only while the tool is on and nothing is probed yet. While a path's or a classification line's Pick is on, a click places that point, as before, whatever the tool's state.
 
+5. *Which browser tests a task of M25 runs.* Decided by the maintainer on 2026-12-19, while this task's whole `make e2e` ran for a change two tests drive: a task of M25 runs, before its pull request opens, the browser tests that drive what it changes, by name, and names them in the pull request; the whole of `make e2e` only where its change reaches what most of the tests drive (the ribbon, the frame, the Run panel), and in the closing task, M25.10b. The phase-end run at the milestone's close holds every test, as before. This replaces the sentence "Every task ends with `make e2e`" of ADR-348's consequences; `docs/PLAN.md` M25 says the same.
+
 **Not chosen.** *The state in the viewer alone, worked through the viewer's tools as Min and max is*: the ribbon's button would have no pressed state, which item 3 asks for. *A new property through the workbench*: `App.tsx` is shared by every task of M25, and the panels already travel the same way. *No toggle in the viewer*: a shared run's page would lose probing. *The toggle in the workbench's strip too*: measured, its last tool is cut off at 1280 by 720.
 
-**What it changes.** `apps/web/src/layout/Viewer.tsx`, `apps/web/src/commands/results.tsx`, the Probe entry of `apps/web/test/records/ribbon.txt`, `apps/web/test/Viewer.test.tsx`, E-01 and E-18 (each presses Probe before it probes; no assertion removed), `docs/USER_GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/SPEC-STATUS.md`. No schema, no migration, nothing of the solver input, the results or a run's record.
+**What it changes.** `apps/web/src/layout/Viewer.tsx`, `apps/web/src/commands/results.tsx`, the Probe entry of `apps/web/test/records/ribbon.txt`, `apps/web/test/Viewer.test.tsx`, E-01 and E-18 (each presses Probe before it probes; no assertion removed), `docs/USER_GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/SPEC-STATUS.md`, `docs/PLAN.md` (M25's rule on the browser tests). No schema, no migration, nothing of the solver input, the results or a run's record.
