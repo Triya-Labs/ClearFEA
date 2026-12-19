@@ -4,7 +4,7 @@
 // pane's foot and the table of values that are only read. Their styles are ui.css; a panel adds
 // none of its own.
 
-import { ChevronDown, CircleAlert, CircleHelp, ExternalLink, Info, TriangleAlert } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleHelp, ExternalLink, Info, TriangleAlert, X } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -70,6 +70,8 @@ export function FloatingCard({
   label,
   hint,
   help,
+  onClose,
+  closeLabel = "Close",
   foot,
   className,
   children,
@@ -85,6 +87,10 @@ export function FloatingCard({
   hint?: ReactNode;
   /** The user guide's topic of that ? mark's link. */
   help?: HelpTopic;
+  /** For a card that is opened over the viewer and shut again (M25.4, M25.7b): a Close button at the end of its head. */
+  onClose?: () => void;
+  /** That button's name ("Close the path plot"). */
+  closeLabel?: string;
   /** The pane's foot (`PaneFoot`). */
   foot?: ReactNode;
   className?: string;
@@ -110,6 +116,11 @@ export function FloatingCard({
           </h2>
           {tag !== undefined && <span className="ui-card-tag">{tag}</span>}
           <HelpMark label={label ?? title ?? "this panel"} text={hint} topic={help} />
+          {onClose !== undefined && (
+            <button type="button" className="ui-card-close" title="Close" aria-label={closeLabel} onClick={onClose}>
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
       <div className="ui-card-body">{children}</div>
