@@ -384,7 +384,8 @@ export function SmallFeaturesPanel({
                       <td>{quantityText(feature.value, FEATURE_QUANTITY[feature.kind], units)}</td>
                       <td>{quantityText(feature.threshold, FEATURE_QUANTITY[feature.kind], units)}</td>
                       <td>
-                        {feature.hint}
+                        <span className="prepare-actions">
+                        <HelpMark label={`what to try for ${feature.name.toLowerCase()} ${feature.tag}`} text={feature.hint} />
                         {acts &&
                           featureActions(feature, topology).map((action) => (
                             <Button
@@ -396,6 +397,7 @@ export function SmallFeaturesPanel({
                               {action.name}
                             </Button>
                           ))}
+                        </span>
                       </td>
                     </tr>
                   ))}

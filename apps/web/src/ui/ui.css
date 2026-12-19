@@ -148,7 +148,7 @@
   display: flex;
   align-items: center;
   gap: var(--ui-space-3);
-  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-5);
 }
 
 .ui-card-icon {
@@ -193,7 +193,13 @@
 /* ---- The folding group ---- */
 
 .ui-group {
-  padding: var(--ui-space-3) var(--ui-space-5) var(--ui-space-4);
+  padding: var(--ui-space-3) var(--ui-space-5);
+}
+
+/* A folded group is one line of the card: a panel's rarely read groups cost it little height (M25.4). */
+.ui-group[data-open="false"] {
+  padding-top: var(--ui-space-2);
+  padding-bottom: var(--ui-space-2);
 }
 
 .ui-group + .ui-group {
@@ -878,7 +884,7 @@
   align-items: center;
   gap: var(--ui-space-3);
   flex: none;
-  padding: var(--ui-space-4) var(--ui-space-5);
+  padding: var(--ui-space-3) var(--ui-space-5);
   border-top: 1px solid var(--ui-line);
   border-radius: 0 0 var(--ui-radius-lg) var(--ui-radius-lg);
   background: var(--ui-card);

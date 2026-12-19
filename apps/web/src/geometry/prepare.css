@@ -123,16 +123,16 @@
 
 /* A panel that floats over the viewer is as wide as its rows need. */
 .viewer-panel.prepare-float {
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.prepare-float > .ui-card {
+  gap: 0;
   width: 320px;
   max-width: 100%;
+  padding: 0;
+  border-color: var(--ui-card-border);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
 }
+
+
 
 /* What a job or a file is doing, in words, where nothing is said while nothing happens. */
 .prepare-status {
@@ -157,7 +157,7 @@
 
 /* A panel's notices stand over its foot, in view whatever the rows above are scrolled to. */
 .ui-card > .prepare-lines {
-  padding-top: var(--ui-space-3);
+  padding-top: var(--ui-space-2);
 }
 
 .prepare-list-plain {
@@ -173,7 +173,7 @@
 }
 
 .prepare-table .ui-select {
-  min-width: 110px;
+  min-width: 92px;
 }
 
 .prepare-list-marked {
@@ -215,4 +215,24 @@
 .prepare-prose ul {
   margin: 0 0 var(--ui-space-2);
   padding-left: var(--ui-space-5);
+}
+
+/* A table in the pane's width: closer columns, and a row's ? mark beside its small buttons. */
+.prepare-table .ui-table th,
+.prepare-table .ui-table td {
+  padding-left: var(--ui-space-2);
+  padding-right: var(--ui-space-2);
+}
+
+.prepare-table .prepare-actions {
+  flex-wrap: nowrap;
+}
+
+.prepare-table .ui-table {
+  font-size: var(--ui-text-sm);
+}
+
+.prepare-table .ui-table .ui-button-quiet {
+  padding-left: var(--ui-space-1);
+  padding-right: var(--ui-space-1);
 }

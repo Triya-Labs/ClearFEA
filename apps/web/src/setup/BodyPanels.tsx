@@ -129,10 +129,12 @@ export function BodiesPanel({
                 return (
                   <tr key={body.tag}>
                     <th scope="row">
-                      <span className="prepare-swatch" style={{ background: body.colour ?? BODY_GREY }} aria-hidden="true" />
-                      <Button kind="quiet" onClick={() => onOpen(bodyItem(body.tag))}>
-                        {label}
-                      </Button>
+                      <span className="prepare-actions">
+                        <span className="prepare-swatch" style={{ background: body.colour ?? BODY_GREY }} aria-hidden="true" />
+                        <Button kind="quiet" onClick={() => onOpen(bodyItem(body.tag))}>
+                          {label}
+                        </Button>
+                      </span>
                     </th>
                     <td>
                       <MaterialChoice spec={spec} tag={body.tag} label={label} id={`body-material-${body.tag}`} onChange={onChange} />
