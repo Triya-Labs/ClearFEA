@@ -18,10 +18,13 @@ export type GroupSize = "large" | "medium" | "folded";
 /** What a group draws, as far as its width goes: a button, or a list with its label beside it. */
 export type SizedItem =
   | { id: string; kind: "button"; label: string }
-  | { id: string; kind: "field"; label: string; select: "wide" | "narrow" };
+  | { id: string; kind: "field"; label: string; select: "wide" | "narrow" | "tiny"; beside?: boolean };
 
-/** One column of a group: a large button alone, or up to three rows. */
-export type Column = { width: number; large: boolean; items: readonly number[] };
+/**
+ * One column of a group: a large button alone, or up to three rows. `items` are its items in
+ * order, `rows` the same items by row: a list drawn beside the one before it shares its row.
+ */
+export type Column = { width: number; large: boolean; items: readonly number[]; rows: readonly (readonly number[])[] };
 
 /** A group as the fit sees it: its name, what it draws, and the commands that stay large. */
 export type SizedGroup = { name: string; items: readonly SizedItem[]; leads: ReadonlySet<string> };
@@ -38,6 +41,8 @@ export const METRICS = {
   /** The least width of a large button, and the room beside its label. */
   largeMin: 52,
   largePad: 12,
+  /** The widest label a large button keeps on one line; a wider one breaks between words. */
+  oneLine: 72,
   /** A small row: the room left of its icon, the icon, the gap to the label, the room right of it. */
   smallLead: 5,
   smallIcon: 15,
@@ -47,6 +52,9 @@ export const METRICS = {
   fieldGap: 6,
   wide: 130,
   narrow: 84,
+  tiny: 48,
+  /** Between two lists that share a row. */
+  besideGap: 8,
   /** Between two columns of a group. */
   columnGap: 2,
   /** Left and right of a group's body, and the line between two groups. */
@@ -79,10 +87,13 @@ export function textWidth(text: string, size: number = METRICS.text): number {
   return Math.ceil(width * size);
 }
 
-/** A label in at most two lines, split between words where the longer line is shortest. */
+/**
+ * A label in at most two lines: on one while it is no wider than `oneLine`, as the approved
+ * drawings set a short name, else split between words where the longer line is shortest.
+ */
 export function twoLines(label: string): readonly string[] {
   const words = label.split(" ");
-  if (words.length === 1) return [label];
+  if (words.length === 1 || textWidth(label) <= METRICS.oneLine) return [label];
   let best: readonly string[] = [label];
   let least = Number.POSITIVE_INFINITY;
   for (let cut = 1; cut < words.length; cut++) {
@@ -119,19 +130,24 @@ export function foldedWidth(name: string): number {
  */
 export function columnsOf(items: readonly SizedItem[], leads: ReadonlySet<string>, size: Exclude<GroupSize, "folded">): Column[] {
   const columns: Column[] = [];
-  let rows: number[] = [];
+  let rows: number[][] = [];
+  const width = (row: readonly number[]) =>
+    row.reduce((sum, k) => sum + rowWidth(items[k] as SizedItem), 0) + METRICS.besideGap * (row.length - 1);
   const close = () => {
     for (let at = 0; at < rows.length; at += ROWS) {
       const taken = rows.slice(at, at + ROWS);
-      columns.push({ large: false, items: taken, width: Math.max(...taken.map((k) => rowWidth(items[k] as SizedItem))) });
+      columns.push({ large: false, items: taken.flat(), rows: taken, width: Math.max(...taken.map(width)) });
     }
     rows = [];
   };
   items.forEach((item, k) => {
+    const last = rows.at(-1);
     if (item.kind === "button" && (size === "large" || leads.has(item.id))) {
       close();
-      columns.push({ large: true, items: [k], width: largeWidth(item.label) });
-    } else rows.push(k);
+      columns.push({ large: true, items: [k], rows: [[k]], width: largeWidth(item.label) });
+    } else if (item.kind === "field" && item.beside === true && last !== undefined && items[last.at(-1) as number]?.kind === "field") {
+      last.push(k);
+    } else rows.push([k]);
   });
   close();
   return columns;

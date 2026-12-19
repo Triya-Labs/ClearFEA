@@ -80,7 +80,14 @@ const list = (draft: Omit<ControlCommand<ResultContext>, Placed | "icon">): Resu
 });
 
 /** A list as a part: its key among the command's parts, its label, its menu's room, and the list itself. */
-const field = (key: string, label: string, select: "wide" | "narrow", node: ReactNode): CommandPart => ({ kind: "field", key, label, select, node });
+const field = (key: string, label: string, select: "wide" | "narrow" | "tiny", node: ReactNode, beside?: true): CommandPart => ({
+  kind: "field",
+  key,
+  label,
+  select,
+  node,
+  ...(beside ? { beside } : {}),
+});
 
 /** How fast the shape moves, as a multiple of one cycle in 1.6 s (M17.2). */
 const SPEEDS = [0.25, 0.5, 1, 2] as const;
@@ -292,8 +299,8 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
         field(
           "bands",
           "Bands",
-          "narrow",
-          <label className="ribbon-field ribbon-field-narrow">
+          "tiny",
+          <label className="ribbon-field ribbon-field-tiny">
             <span>Bands</span>
             <select value={legend.bands} onChange={(event) => onChange({ legend: { ...legend, bands: Number(event.target.value) } })}>
               {BAND_COUNTS.map((n) => (
@@ -303,6 +310,7 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
               ))}
             </select>
           </label>,
+          true,
         ),
         {
           kind: "button",

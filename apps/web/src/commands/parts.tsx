@@ -20,6 +20,7 @@ export function Command({
   pressed,
   primary = false,
   shortcut,
+  tone = "accent",
 }: {
   icon: LucideIcon;
   label: string;
@@ -37,12 +38,14 @@ export function Command({
   primary?: boolean;
   /** Its key as SPEC 13.10 writes it, for a command that has one (M19.12a). */
   shortcut?: string;
+  /** The tone of its icon drawn large (`tones.ts`): the accent's blue, or the second tone's violet. */
+  tone?: "accent" | "second";
 }) {
   const lines = size === "large" ? twoLines(label) : [label];
   return (
     <button
       type="button"
-      className={`ribbon-command ribbon-${size}${primary ? " ribbon-primary" : ""}`}
+      className={`ribbon-command ribbon-${size}${primary ? " ribbon-primary" : ""}${tone === "second" && size === "large" ? " ribbon-second" : ""}`}
       data-entry={entry}
       aria-current={active ? "true" : undefined}
       aria-pressed={pressed}

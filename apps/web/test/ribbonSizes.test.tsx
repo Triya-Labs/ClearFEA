@@ -242,7 +242,9 @@ describe("the ribbon at 1280 px", () => {
     const { sizes } = measured(results());
     // Two plots are as narrow large as in rows, so that group never steps down; it folds last but the lists and queries.
     expect(sizes).toEqual({ Display: "medium", Query: "medium", Plots: "large", View: "folded", Export: "folded" });
-    expect(measured(results({ width: 1440 })).sizes).toEqual({ Display: "medium", Query: "medium", Plots: "large", View: "medium", Export: "folded" });
+    // At 1440 the view's tools fold too: Cut plane and Iso-surface stay large when the group is open, as drawn at 1920.
+    expect(measured(results({ width: 1440 })).sizes).toEqual({ Display: "medium", Query: "medium", Plots: "large", View: "folded", Export: "folded" });
+    expect(measured(results({ width: 1920 })).sizes).toEqual({ Display: "large", Query: "large", Plots: "large", View: "medium", Export: "medium" });
     expect(measured(results({ width: 2560 })).sizes).toEqual({ Display: "large", Query: "large", Plots: "large", View: "large", Export: "large" });
   });
 
