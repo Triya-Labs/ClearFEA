@@ -272,7 +272,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | --- | --- | --- | --- | --- | --- | --- |
 | 14.1 | Google sign-in | Built | `api/session/providers.ts`, ADR-097 | 25 | – | |
 | 14.1 | GitHub sign-in | Built | `api/session/providers.ts`, `api/session/github.ts`, ADR-192 | 25 | – | On when its client is set; the verified primary address only; one address one account when both providers verified it |
-| 14.1 | Email allowlist | Built | `api/db/allowlist.ts`, `api/routes/admin.ts`, `web/session/access.ts`, `web/api/session.ts` | 25 | – | The sign-in screen asks for the account whose address the server's operator added, and a refused address is told it is not on the server's list and to ask whoever runs the server (M22.1a, ADR-332) |
+| 14.1 | Email allowlist | Built | `api/db/allowlist.ts`, `api/routes/admin.ts`, `web/session/access.ts`, `web/api/session.ts` | 25 | – | The sign-in screen asks for the account whose address is on the site's list (plain words with no server or operator, ADR-340), and a refused address is told it is not on the server's list and to ask whoever runs the server (M22.1a, ADR-332) |
 | 14.1 | Session list with "sign out the other browsers" | Built | `api/routes/profile.ts` | 25 | – | |
 | 14.1 | Local test logins | Built | `api/session/password.ts`, `apps/api/seed/test-users.sql` | – | – | |
 | 14.1 | Request rate limit, 120 a minute | Built | `apps/api/scripts/productionConfig.mjs` (`API_RATE_LIMIT`) | 20 | – | Added to the production configuration only |
