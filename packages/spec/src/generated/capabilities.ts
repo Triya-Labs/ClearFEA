@@ -39,7 +39,7 @@ export interface Capabilities {
    */
   visitorExamples: boolean;
   /**
-   * Show the Publish command on a run; the route behind it is the server's own.
+   * Show the Publish command on a finished run (SPEC 14.4; M22.5b). The route behind it is the server's own, mounted through the extension seam's `routes`: `POST /api/x/publish`, asked with PublishRequest and answered with PublishResponse, or refused as any route refuses (ErrorResponse of jobs.schema.json: its words, and `retryAt` where it gives a time). This repository mounts no such route and answers false.
    */
   publish: boolean;
   /**
@@ -63,5 +63,35 @@ export interface Capabilities {
     server?: string;
   };
 }
+/**
+ * Body of POST /api/x/publish, the route a server whose capabilities say `publish` provides (SPEC 14.4, 17.14, 17.15; M22.5b): the run the signed-in person pressed Publish on, and nothing else of it. The workbench sends no name, setup, model or result; whose run it is, and whether it may be published, is the route's to check.
+ *
+ * This interface was referenced by `Capabilities`'s JSON-Schema
+ * via the `definition` "PublishRequest".
+ */
+export interface PublishRequest {
+  /**
+   * The run's id, as GET /api/runs/:id names it.
+   */
+  runId: string;
+}
+/**
+ * A 2xx answer of POST /api/x/publish: the server's words, which the run's panel shows as plain text, and, if it wishes, an address the workbench opens in a new tab, where the server's own page takes over (what is shared, under which terms, confirming).
+ *
+ * This interface was referenced by `Capabilities`'s JSON-Schema
+ * via the `definition` "PublishResponse".
+ */
+export interface PublishResponse {
+  /**
+   * What the server did or asks next, in plain words. Shown as text: nothing in it is drawn as markup or as a link.
+   */
+  message: string;
+  /**
+   * An address to open in a new tab: one starting with https://, or a path of this same site starting with /. Any other is not opened and not shown.
+   */
+  url?: string;
+}
 
 export const validateCapabilities = validator<Capabilities>(schema);
+export const validatePublishRequest = validator<PublishRequest>(schema, "PublishRequest");
+export const validatePublishResponse = validator<PublishResponse>(schema, "PublishResponse");

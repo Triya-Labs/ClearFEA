@@ -17,7 +17,10 @@ import {
   type Topology,
   validateCapabilities,
   validateClaimResponse,
+  validateErrorResponse,
   validateLoadResponse,
+  validatePublishRequest,
+  validatePublishResponse,
   validateRunResponse,
   validateSessionResponse,
   validateSimulationResponse,
@@ -493,11 +496,21 @@ const ALLOW: Verdict = { allow: true };
 const FAKE_GRANT = { seconds: 90, reason: "A test server's own rule gave this time.", actor: "test-server-rule" };
 
 /**
+ * What the recording fake's own Publish route answers (M22.5b): a test server's words and the
+ * address of its own page; and the run it refuses, with its words and a time.
+ */
+const FAKE_PUBLISHED = { message: "This test server has your run. Its own page asks the rest.", url: "/published/next" };
+const FAKE_UNPUBLISHABLE = "run-this-test-server-refuses";
+const FAKE_PUBLISH_REFUSED = "This test server publishes one run a day for an account.";
+
+/**
  * The recording fake: every interface of the seam answering as the open defaults do, with each
  * call noted. It also mounts a route under each allowed prefix and schedules two tasks. Two more
  * routes use only what the package's entry exports, as a server's own code does (M19.16):
  * `GET /api/x/me` answers the signed-in user's id behind `requireUser`, and `POST /api/x/grant`
- * gives the signed-in user time through `grantSeconds`, with the fake as the seam.
+ * gives the signed-in user time through `grantSeconds`, with the fake as the seam. Its
+ * capabilities say `publish`, so it mounts the route that capability names (M22.5b, ADR-344):
+ * `POST /api/x/publish` behind `requireUser`, noting who asked and for which run.
  */
 function recording(): { ext: Extensions; calls: Noted[]; names: () => string[]; of: (name: string) => unknown[][] } {
   const calls: Noted[] = [];
@@ -531,6 +544,15 @@ function recording(): { ext: Extensions; calls: Noted[]; names: () => string[]; 
           return c.json(await grantSeconds(c.env.DB, c.var.userId, seconds, reason, actor, { env: c.env, seam }));
         });
         extra.route("/api/x/grant", own);
+        const publish = new Hono<SessionEnv>();
+        publish.post("/", requireUser, async (c) => {
+          const asked = validatePublishRequest(await c.req.json().catch(() => null));
+          if (!asked.ok) return c.json({ error: "This test server needs the run's id to publish it." }, 400);
+          calls.push({ name: "routes.publish", args: [c.var.userId, asked.value.runId] });
+          if (asked.value.runId === FAKE_UNPUBLISHABLE) return c.json({ error: FAKE_PUBLISH_REFUSED, retryAt: RETRY_AT }, 429);
+          return c.json(FAKE_PUBLISHED);
+        });
+        extra.route("/api/x/publish", publish);
       },
       scheduled: [
         { cron: "*/5 * * * *", run: async (_env, at) => void calls.push({ name: "routes.scheduled", args: ["*/5 * * * *", at] }) },
@@ -1320,6 +1342,47 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     expect((await call(built, "POST", "/api/x/grant")).status).toBe(401);
     expect(await listLedger(env.DB, BOB)).toHaveLength(after.length);
     expect(seen.of("hooks.onLedgerEntry")).toHaveLength(1);
+  });
+
+  it("Publish's route is the fake's own, reached through the app with the run's id (M22.5b)", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    const bob = await signIn("bob");
+    const offered = validateCapabilities(await (await call(built, "GET", "/api/capabilities")).json());
+    expect(offered.ok && offered.value.publish).toBe(true);
+    // The request is the shared schema's, and so is the answer: the server's words and its page.
+    const request = { runId: "run-of-bobs" };
+    expect(validatePublishRequest(request).ok).toBe(true);
+    const response = await call(built, "POST", "/api/x/publish", { cookie: bob, json: request });
+    expect(response.status).toBe(200);
+    const answer = validatePublishResponse(await response.json());
+    expect(answer.ok && answer.value).toEqual(FAKE_PUBLISHED);
+    expect(seen.of("routes.publish")).toEqual([[BOB, "run-of-bobs"]]);
+    // A refusal is the body every refusal has: the server's words, and when to try again.
+    const refused = await call(built, "POST", "/api/x/publish", { cookie: bob, json: { runId: FAKE_UNPUBLISHABLE } });
+    expect(refused.status).toBe(429);
+    const words = validateErrorResponse(await refused.json());
+    expect(words.ok && words.value).toEqual({ error: FAKE_PUBLISH_REFUSED, retryAt: RETRY_AT });
+    // Nothing but the run's id is taken, and nobody who is not signed in reaches the route.
+    for (const body of [{}, { runId: "" }, { runId: "run-of-bobs", name: "A bracket" }, "run-of-bobs"]) {
+      expect((await call(built, "POST", "/api/x/publish", { cookie: bob, json: body })).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await call(built, "POST", "/api/x/publish", { json: request })).status).toBe(401);
+    expect(seen.of("routes.publish")).toHaveLength(2);
+    // An account held to reading is refused at the gate in the server's words, as on this
+    // repository's routes: the web app's greyed button is not what stops it.
+    const waiting: Extensions = {
+      ...seen.ext,
+      entitlements: { ...seen.ext.entitlements, standing: async (_env, asked) => (asked === BOB ? { standing: "waiting", message: WAITING_WORDS } : { standing: "active" }) },
+    };
+    const held = await call(buildApp(waiting), "POST", "/api/x/publish", { cookie: bob, json: request });
+    expect([held.status, await held.json()]).toEqual([403, { error: WAITING_WORDS }]);
+    expect(seen.of("routes.publish")).toHaveLength(2);
+    // This repository mounts no such route and says so in its capabilities.
+    expect((await call(app, "POST", "/api/x/publish", { cookie: bob, json: request })).status).toBe(404);
+    const open = validateCapabilities(await (await call(app, "GET", "/api/capabilities")).json());
+    expect(open.ok && open.value.publish).toBe(false);
+    expect(app.routes.some((route) => route.path.includes("publish"))).toBe(false);
   });
 
   it("a route outside the three prefixes stops the build", () => {
