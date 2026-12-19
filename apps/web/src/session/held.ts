@@ -28,7 +28,7 @@ export type HeldStanding = Exclude<SessionUser["standing"], "active">;
  */
 export const STANDING_WORDS: Record<HeldStanding, string> = {
   waiting:
-    "Your account is on the waiting list. Until it is let in you can open the examples and read them, but not copy one, start a project or run anything.",
+    "Your account is on the waiting list. Until it is let in, you can open the examples and the verification cases and read them.",
   suspended: "Your account is suspended. You can read your work but not change it or start anything. Ask the site's administrator why.",
 };
 
