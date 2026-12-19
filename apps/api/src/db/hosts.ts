@@ -183,6 +183,19 @@ export async function listHosts(db: D1Database): Promise<SolverHost[]> {
 }
 
 /**
+ * The slot table of every host that has checked in within `host_silent_seconds`, the one that
+ * checked in last first, without its name (M23.4c, ADR-352): what the host benchmark sizes its
+ * models by. Null for a host whose manager sends no table.
+ */
+export async function onlineSlotTables(db: D1Database): Promise<{ slots: HostSlots[] | null }[]> {
+  const { results } = await db
+    .prepare(`SELECT slots FROM hosts WHERE last_seen_at >= ${SILENT_SINCE} ORDER BY last_seen_at DESC, name LIMIT ?`)
+    .bind(HOSTS_LISTED)
+    .all<{ slots: string | null }>();
+  return results.map((row) => ({ slots: row.slots === null ? null : (JSON.parse(row.slots) as HostSlots[]) }));
+}
+
+/**
  * Whether the solver is offline (SPEC 17.5, ADR-321 reading 5): some host has checked in to this
  * server, and none has for `host_silent_seconds`. A server no host has ever checked in to (a
  * developer's worker container, machines started on demand) is never offline, whatever MACHINES

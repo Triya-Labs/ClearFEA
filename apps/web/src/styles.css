@@ -5094,6 +5094,12 @@ details > summary {
    so in place of the save state, offers Copy to my projects and, to a visitor, Sign in; anything
    that would change the model opens the prompt. */
 .app-read-only {
+  /* It gives way before it runs under the workspace switcher (the title bar at 1280 px with Copy
+     to my projects and the bell, M22.6b); its words stay in its tooltip. */
+  flex: 0 1 auto;
+}
+
+.app-read-only svg {
   flex: none;
 }
 

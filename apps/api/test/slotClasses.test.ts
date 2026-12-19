@@ -11,6 +11,7 @@
 import {
   type ClaimResponse,
   type HostSlots,
+  type HostSlotTablesResponse,
   type JobTry,
   validateAdminResponse,
   validateJobTriesResponse,
@@ -35,7 +36,8 @@ type App = typeof app;
 
 const TOKEN = "test-worker-token";
 const BOB = "00000000-0000-4000-8000-000000000b0b";
-const BINDINGS: Env = { ...env, ADMIN_EMAIL: "alice@clearfea.test" };
+const VERIFY_TOKEN = "v".repeat(40);
+const BINDINGS: Env = { ...env, ADMIN_EMAIL: "alice@clearfea.test", VERIFY_TOKEN };
 const GIB = 2 ** 30;
 
 /** A host of 4 CPUs and 16 GB set out as SPEC 10.4's table 2 would be: one slot of each class. */
@@ -136,6 +138,35 @@ describe("a host's check-in (M23.1a, SPEC 17.5)", () => {
     await checkIn({ host: "vps-1", managerVersion: "0.1.0" });
     shown = await overview();
     expect(shown.hosts.find((h) => h.host === "vps-1")).toMatchObject({ online: true, slots: null, imageTag: null });
+  });
+
+  it("gives the verification and system accounts the tables of the hosts checking in, without their names (M23.4c)", async () => {
+    await checkIn({ host: "vps-1", slots: TABLE, imageTag: "v0.23.0" });
+    await checkIn({ host: "vps-2", managerVersion: "0.1.0" });
+    await checkIn({ host: "vps-3", slots: TABLE });
+    await env.DB.prepare(
+      "UPDATE hosts SET last_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-300 seconds') WHERE name = 'vps-3'",
+    ).run();
+    for (const account of ["", "?account=system"]) {
+      const signedIn = await call("POST", `/api/session/verification${account}`, { token: VERIFY_TOKEN });
+      expect(signedIn.status, await signedIn.clone().text()).toBe(200);
+      const cookie = (signedIn.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+      const response = await call("GET", "/api/jobs/slots", { cookie });
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      // The host that checked in last first; the silent one is left out; no name is given.
+      expect((JSON.parse(text) as HostSlotTablesResponse).hosts).toEqual([{ slots: null }, { slots: TABLE }]);
+      expect(text).not.toContain("vps-");
+    }
+    // To anyone else, the admin too, the route does not exist.
+    const bob = await call("POST", "/api/session", { json: { login: "bob", password: "bob-local" } });
+    for (const cookie of [alice, (bob.headers.get("Set-Cookie") ?? "").split(";")[0] ?? ""]) {
+      const response = await call("GET", "/api/jobs/slots", { cookie });
+      expect(response.status).toBe(404);
+      const unknown = await call("GET", "/api/no-such-route", { cookie });
+      expect(await response.text()).toBe(await unknown.text());
+    }
+    expect((await call("GET", "/api/jobs/slots")).status).toBe(401);
   });
 
   it("refuses a table that names a class twice, gives a slot no CPU set or is not a table, and records nothing", async () => {

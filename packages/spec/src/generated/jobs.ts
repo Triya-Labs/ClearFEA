@@ -353,6 +353,20 @@ export interface HostCheckInResponse {
   intervalSeconds: number;
 }
 /**
+ * Answer of GET /api/jobs/slots (M23.4c, ADR-352), which only the verification and system accounts are given: the slot table of each solver host that has checked in within host_silent_seconds, as its last check-in sent it. It names no host. The host benchmark sizes its models by it (verification/harness/benchmark.py).
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "HostSlotTablesResponse".
+ */
+export interface HostSlotTablesResponse {
+  hosts: {
+    /**
+     * One entry per class; null when the host's manager sends no table (one from before M23.1b), which the server reads as table 1 of SPEC 10.4.
+     */
+    slots: HostSlots[] | null;
+  }[];
+}
+/**
  * Answer of GET /internal/worker-image (M12.5, ADR-110, ADR-131): the worker image the solver host should run, a compressed `docker save` archive in R2 that the deploy stored for the API's own commit, or the tag asked for in ?tag= to roll back. The host's image updater downloads it from url, checks its size and SHA-256, and loads it between jobs.
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
@@ -710,6 +724,7 @@ export const validateHostCheckIn = validator<HostCheckIn>(schema, "HostCheckIn")
 export const validateHostLoad = validator<HostLoad>(schema, "HostLoad");
 export const validateContainerStats = validator<ContainerStats>(schema, "ContainerStats");
 export const validateHostCheckInResponse = validator<HostCheckInResponse>(schema, "HostCheckInResponse");
+export const validateHostSlotTablesResponse = validator<HostSlotTablesResponse>(schema, "HostSlotTablesResponse");
 export const validateWorkerImage = validator<WorkerImage>(schema, "WorkerImage");
 export const validateMetering = validator<Metering>(schema, "Metering");
 export const validateCompleteSucceeded = validator<CompleteSucceeded>(schema, "CompleteSucceeded");
