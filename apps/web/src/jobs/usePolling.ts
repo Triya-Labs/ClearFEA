@@ -3,7 +3,9 @@
 // a mesh, a run, a report) checks on it through this hook: first after 2 s, then twice as long
 // each time nothing changed, up to 30 s, and back to 2 s on a change; never sooner than the API's
 // `retryAfter` hint; never while the tab is hidden, and at once when it is shown again; one check
-// at a time; and not at all once the screen says the job has finished.
+// at a time; and not at all once the screen says the job has finished. The watch that tells a
+// person their run has ended (M22.6b) is the one user that goes on while the tab is hidden, since
+// that is when the telling is wanted; it asks only for the runs queued in this browser.
 
 import type { JobWait } from "@clearfea/spec";
 import { useEffect, useRef } from "react";
@@ -32,7 +34,12 @@ export function nextDelay(previous: number, outcome: PollOutcome): number {
  * counts as one that found no change. Exported apart from the hook so it can be tested with
  * fake timers and its own document.
  */
-export function startPolling(check: () => Promise<PollOutcome>, doc: Document = document): () => void {
+export function startPolling(
+  check: () => Promise<PollOutcome>,
+  doc: Document = document,
+  /** Goes on checking while the tab is hidden (the run watch, M22.6b). */
+  whileHidden = false,
+): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let delay = POLL_FIRST_MS;
@@ -42,7 +49,7 @@ export function startPolling(check: () => Promise<PollOutcome>, doc: Document = 
     timer = undefined;
     if (stopped) return;
     // Hidden: wait for the tab to be shown again, which checks at once.
-    if (doc.visibilityState === "hidden") return;
+    if (!whileHidden && doc.visibilityState === "hidden") return;
     checking = true;
     let outcome: PollOutcome = { changed: false };
     try {

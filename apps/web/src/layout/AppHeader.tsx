@@ -3,8 +3,8 @@
 // menu behind the ClearFEA mark, the way back to the projects home (M14.3), the project's name,
 // the open geometry's file and whether the setup is saved, the workspace switcher (13.2, M19.2a),
 // command search (13.5, M19.10), the solver time used today (M18.4) and, where the server offers
-// it, the load indicator beside it (17.15 `load`, M22.3), help, the light or dark theme and the
-// user menu. The project's unit system moved to the status bar (13.1).
+// it, the load indicator beside it (17.15 `load`, M22.3), the notifications bell (13.8, M22.6b),
+// help, the light or dark theme and the user menu. The project's unit system moved to the status bar (13.1).
 
 import type { GeometryView } from "@clearfea/spec";
 import { ChevronRight, CircleAlert, CircleCheck, CircleDot, FileBox, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
@@ -137,6 +137,7 @@ export function AppHeader({
   meter,
   switcher,
   search,
+  bell,
   help,
   userMenu,
   theme,
@@ -162,6 +163,8 @@ export function AppHeader({
   switcher?: ReactNode;
   /** Command search (M19.10), beside the switcher. */
   search?: ReactNode;
+  /** The notifications bell (M22.6b), for a signed-in person. */
+  bell?: ReactNode;
   /** The help menu (M19.2c). */
   help?: ReactNode;
   /** The user menu (M19.2c): Profile, Usage, Admin and Sign out. */
@@ -230,6 +233,7 @@ export function AppHeader({
         {actions}
         {meter !== undefined && <LoadIndicator />}
         {meter}
+        {bell}
         {help}
         <button
           type="button"

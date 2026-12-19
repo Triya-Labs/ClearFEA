@@ -26,7 +26,14 @@ function withRun(runs: readonly RunView[], next: RunView): RunView[] {
   return runs.some((r) => r.id === next.id) ? runs.map((r) => (r.id === next.id ? next : r)) : [next, ...runs];
 }
 
-export function useRun(simulationId: string | null, onSignedOut: (problem: string) => void) {
+export function useRun(
+  simulationId: string | null,
+  onSignedOut: (problem: string) => void,
+  /** Called with a run the API just queued, from Run or Run again (the run watch, M22.6b). */
+  onQueued?: (run: RunView) => void,
+) {
+  const queued = useRef(onQueued);
+  queued.current = onQueued;
   const [state, setState] = useState<RunState>({ kind: "none" });
   const [log, setLog] = useState({ runId: "", text: "", next: 0 });
   const [requesting, setRequesting] = useState(false);
@@ -150,6 +157,7 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
     setRequestProblem(undefined);
     setPickedId(null);
     setState((was) => ({ kind: "loaded", runs: withRun(was.kind === "loaded" ? was.runs : [], result.value) }));
+    queued.current?.(result.value);
     return true;
     },
     [simulationId, failed],
@@ -183,6 +191,7 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
       setRequestProblem(undefined);
       setPickedId(null);
       setState((was) => ({ kind: "loaded", runs: withRun(was.kind === "loaded" ? was.runs : [], result.value) }));
+      queued.current?.(result.value);
     },
     [failed],
   );
