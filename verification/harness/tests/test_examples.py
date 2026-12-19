@@ -105,7 +105,7 @@ def test_the_tutorial_examples_checks_follow_from_its_hand_checks() -> None:
     checks = {c.name: c for c in plate.case.checks}
     force, area = 30e3, 0.1 * 0.005
     assert checks["Reaction at the fixed end"].reference == pytest.approx(-force)
-    assert checks["Stress at the pulled end"].reference == pytest.approx(force / area)
+    assert checks["Nominal stress at the loaded end"].reference == pytest.approx(force / area)
     assert checks["Peak stress at the side of the hole"].reference == pytest.approx(
         3.03 * force / area, rel=2e-3
     )
@@ -161,8 +161,8 @@ def hand_checks() -> dict[str, dict[str, float]]:
     rim = w2 / 4 * ((3 + nu_steel) * 0.020**2 + (1 - nu_steel) * 0.100**2)
     return {
         "nozzle-on-shell": {
-            "Reaction at the held end along x": -(p * pi * ri**2 + 2e3),
-            "Reaction at the held end along y": 3e3,
+            "Reaction at the fixed end along x": -(p * pi * ri**2 + 2e3),
+            "Reaction at the fixed end along y": 3e3,
             "Membrane stress under the shell between the nozzle and the free end": hoop
             * sqrt(1 - 0.5 + 0.25),
         },
@@ -179,15 +179,17 @@ def hand_checks() -> dict[str, dict[str, float]]:
             "Reaction under the pad": -40e3,
             "Stress in the lug halfway up": 40e3 / (0.080 * 0.016),
         },
-        "saddle-vessel": {"Weight carried by the saddle": g * (1000 * water + rho_steel * steel)},
+        "saddle-vessel": {
+            "Vertical reaction at the saddle base": g * (1000 * water + rho_steel * steel)
+        },
         "bracket": {
             "Reaction at the bolts": 800.0,
             "Bending stress halfway up the upright": -800 * 0.075 / (0.080 * 0.010**2 / 6),
         },
         "stepped-shaft": {
-            "Moment at the held end": -100.0,
-            "Torsion stress in the thin part": sqrt(3) * 16 * 100 / (pi * 0.024**3),
-            "Torsion stress in the thick part": sqrt(3) * 16 * 100 / (pi * 0.040**3),
+            "Reaction torque at the fixed end": -100.0,
+            "Torsional stress in the 24 mm section": sqrt(3) * 16 * 100 / (pi * 0.024**3),
+            "Torsional stress in the 40 mm section": sqrt(3) * 16 * 100 / (pi * 0.040**3),
         },
         "cantilever-frequencies": {
             "First frequency, bending across the thickness": f1,
@@ -195,7 +197,7 @@ def hand_checks() -> dict[str, dict[str, float]]:
             "Third frequency, second bending across the thickness": f1 * (4.694091 / 1.875104) ** 2,
         },
         "heat-sink": {
-            "Heat carried away by the air": -2500 * 0.060**2,
+            "Heat flow by convection to the air": -2500 * 0.060**2,
             "Temperature of the heated base": 273.15 + 25 + rise,
         },
         "bimetal-strip": {"Deflection of the free end": -kappa * 0.100**2 / 2},
@@ -209,7 +211,7 @@ def hand_checks() -> dict[str, dict[str, float]]:
             * w2
             * (0.100**2 + (1 - nu_steel) / (3 + nu_steel) * 0.020**2),
             "Hoop stress at the rim": rim,
-            "Growth of the rim": 0.100 * rim / e_steel,
+            "Radial displacement of the rim": 0.100 * rim / e_steel,
         },
     }
 

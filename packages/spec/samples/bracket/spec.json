@@ -25,7 +25,7 @@
     {
       "id": "push",
       "type": "force",
-      "name": "Side push",
+      "name": "Lateral force",
       "faces": ["top"],
       "x": { "value": -800, "unit": "N" },
       "y": { "value": 0, "unit": "N" },

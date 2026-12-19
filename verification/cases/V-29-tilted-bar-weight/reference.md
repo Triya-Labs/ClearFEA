@@ -1,4 +1,4 @@
-# V-29 Tilted bar stretched and weighed along a local axis: reference values
+# V-29 Tilted bar, prescribed displacement and self-weight in a local coordinate system: reference values
 
 ## Model
 
@@ -24,7 +24,7 @@ The sideways contraction varies along the bar (−ν σ(x) / E), so plane sectio
 
 The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-29 --write` (`docs/VERIFICATION.md`, "Convergence tables").
 
-#### V-29 Tilted bar stretched and weighed along a local axis
+#### V-29 Tilted bar, prescribed displacement and self-weight in a local coordinate system
 
 |  | Mesh 1 | Mesh 2 |
 | --- | --- | --- |

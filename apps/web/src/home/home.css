@@ -785,7 +785,8 @@
   font-size: var(--text-sm);
   color: var(--text);
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  /* A summary is at most 200 characters (examples.schema.json), which eight lines hold on the narrowest card. */
+  -webkit-line-clamp: 8;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

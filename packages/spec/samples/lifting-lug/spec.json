@@ -18,7 +18,7 @@
     {
       "id": "pin",
       "type": "force",
-      "name": "Pin pull",
+      "name": "Pin load",
       "faces": ["hole-upper"],
       "x": { "value": 0, "unit": "kN" },
       "y": { "value": 40, "unit": "kN" },

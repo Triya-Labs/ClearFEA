@@ -414,7 +414,7 @@
    ]
   },
   "V-28": {
-   "title": "Tilted bar pulled along a local axis",
+   "title": "Tilted bar, axial force in a local coordinate system",
    "faceSlack": 1e-05,
    "faces": {"end": {"min": [0.1682051, 0.0864046, 0.0422618], "max": [0.1732051, 0.0984796, 0.0549849]}, "side-y": {"min": [-0.005, 0.0036227, 0.00366], "max": [0.1682051, 0.0984796, 0.0549849]}, "side-z": {"min": [-0.005, -0.0042262, 0.009063100000000001], "max": [0.1732051, 0.0942535, 0.0549849]}},
    "checks": [
@@ -435,7 +435,7 @@
    ]
   },
   "V-29": {
-   "title": "Tilted bar stretched and weighed along a local axis",
+   "title": "Tilted bar, prescribed displacement and self-weight in a local coordinate system",
    "faceSlack": 1e-05,
    "faces": {"end": {"min": [0.1682051, 0.0864046, 0.0422618], "max": [0.1732051, 0.0984796, 0.0549849]}},
    "checks": [
