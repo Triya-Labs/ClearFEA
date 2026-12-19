@@ -7,6 +7,7 @@
 // `GET /api/session` carries (M22.1b), for the sign-in screen.
 
 import { validateErrorResponse, validateSignedOutResponse, type Validation } from "@clearfea/spec";
+import { heldRefusal } from "../session/held";
 import { visitorFetch } from "../visit/reader";
 
 export type ApiResult<T> =
@@ -103,6 +104,10 @@ async function send<T>(
   validate: ((value: unknown) => Validation<T>) | null,
   init: RequestInit,
 ): Promise<ApiResult<T>> {
+  // An account held to reading (M22.2): what is not a read, and not the account's own, is answered
+  // here with the reason its controls are greyed with, and never sent.
+  const held = heldRefusal(init.method ?? "GET", path);
+  if (held !== null) return { kind: "error", problem: held };
   let response: Response;
   try {
     response = await visitorFetch(path, { ...init, credentials: "same-origin", redirect: "manual" });

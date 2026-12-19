@@ -68,6 +68,7 @@ import {
   trashedProjectCount,
   trashOf,
 } from "./tree";
+import { useHeld, useHeldKind } from "../session/held";
 import "./home.css";
 import { Loading } from "../ui/Loading";
 import { ExamplesTab, examplesOf, LibraryChoice, useLibrary, VerificationTab } from "./Library";
@@ -177,12 +178,16 @@ export function HomePage({
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [section, setSection] = useState<Section | null>(null);
-  const [tab, setTab] = useState<Tab>(openOn ?? "projects");
+  // An account held to reading (M22.2, ADR-339): what would change something is greyed with the
+  // reason; a waiting account, which has no work yet, lands on the Examples tab (ADR-323 reading 4).
+  const held = useHeld();
+  const waiting = useHeldKind() === "waiting";
+  const [tab, setTab] = useState<Tab>(openOn ?? (waiting ? "examples" : "projects"));
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("opened");
   const [layout, setLayout] = useState<Layout>("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState<"project" | "folder" | null>(startNew ? "project" : null);
+  const [creating, setCreating] = useState<"project" | "folder" | null>(startNew && held === null ? "project" : null);
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -193,7 +198,7 @@ export function HomePage({
   const [tutorialBusy, setTutorialBusy] = useState(false);
   const [tutorialProblem, setTutorialProblem] = useState<string>();
   // Whether the tab was chosen, by the user or for a new user, so it is chosen once.
-  const tabChosen = useRef(startNew || openOn !== undefined);
+  const tabChosen = useRef(startNew || openOn !== undefined || waiting);
 
   /** The value of an API answer, or undefined with its problem shown. */
   const handle = useCallback(
@@ -421,6 +426,7 @@ export function HomePage({
       <main className="home-main" aria-label={title}>
         {!(tab === "projects" && shown.kind === "trash") && (
           <StartNew
+            held={held}
             onImport={newProject}
             onExample={() => {
               tabChosen.current = true;
@@ -509,6 +515,8 @@ export function HomePage({
                     <button
                       type="button"
                       className="secondary"
+                      disabled={held !== null}
+                      title={held ?? undefined}
                       onClick={() => {
                         setCreating("folder");
                         setNewName("New folder");
@@ -517,7 +525,7 @@ export function HomePage({
                       <FolderPlus size={16} aria-hidden="true" />
                       New folder
                     </button>
-                    <button type="button" onClick={newProject}>
+                    <button type="button" onClick={newProject} disabled={held !== null} title={held ?? undefined}>
                       <Plus size={16} aria-hidden="true" />
                       New project
                     </button>
@@ -638,6 +646,7 @@ export function HomePage({
             item={selected}
             inTrash={shown.kind === "trash"}
             busy={busy}
+            held={held}
             onOpen={() => open(selected)}
             onProjectPage={selected.kind === "project" && onProjectPage ? () => onProjectPage(selected.project.id) : undefined}
             onRename={(name) =>
@@ -731,7 +740,7 @@ function Picture({ item }: { item: Item }) {
  * from an example goes to the Examples tab; Create in Triya Solid is greyed until block T2 (3.7),
  * drawn from the registry's own entry so the two say the same.
  */
-function StartNew({ onImport, onExample }: { onImport: () => void; onExample: () => void }) {
+function StartNew({ held, onImport, onExample }: { held: string | null; onImport: () => void; onExample: () => void }) {
   const cad = command("geometry.cad");
   const CadIcon = cad.icon;
   return (
@@ -740,12 +749,12 @@ function StartNew({ onImport, onExample }: { onImport: () => void; onExample: ()
         New
       </h2>
       <div className="home-start-cards">
-        <button type="button" className="home-start-card" onClick={onImport}>
+        <button type="button" className="home-start-card" onClick={onImport} disabled={held !== null} title={held ?? undefined}>
           <Upload size={22} aria-hidden="true" />
           <span className="home-start-name">Import a STEP file</span>
           <span className="home-start-text">Upload a model and start a project from it.</span>
         </button>
-        <button type="button" className="home-start-card" onClick={onExample}>
+        <button type="button" className="home-start-card" onClick={onExample} disabled={held !== null} title={held ?? undefined}>
           <LibraryBig size={22} aria-hidden="true" />
           <span className="home-start-name">Start from an example</span>
           <span className="home-start-text">A ready-made model with its setup, mesh and results.</span>
@@ -856,6 +865,7 @@ function Info({
   item,
   inTrash,
   busy,
+  held,
   onOpen,
   onProjectPage,
   onRename,
@@ -868,6 +878,8 @@ function Info({
   item: Item;
   inTrash: boolean;
   busy: boolean;
+  /** Why nothing here can be changed, for an account held to reading (M22.2); null otherwise. */
+  held: string | null;
   onOpen: () => void;
   /** Opens the project's page; not given for a folder. */
   onProjectPage?: () => void;
@@ -939,7 +951,7 @@ function Info({
       </dl>
       {inTrash ? (
         <div className="home-actions">
-          <button type="button" onClick={onRestore} disabled={busy}>
+          <button type="button" onClick={onRestore} disabled={busy || held !== null} title={held ?? undefined}>
             <RotateCcw size={15} aria-hidden="true" />
             Restore
           </button>
@@ -957,15 +969,15 @@ function Info({
                 Project page
               </button>
             )}
-            <button type="button" className="secondary" onClick={() => setRenaming(true)} disabled={busy || renaming}>
+            <button type="button" className="secondary" onClick={() => setRenaming(true)} disabled={busy || renaming || held !== null} title={held ?? undefined}>
               <Pencil size={15} aria-hidden="true" />
               Rename
             </button>
-            <button type="button" className="secondary" onClick={onDuplicate} disabled={busy}>
+            <button type="button" className="secondary" onClick={onDuplicate} disabled={busy || held !== null} title={held ?? undefined}>
               <Copy size={15} aria-hidden="true" />
               Duplicate
             </button>
-            <button type="button" className="secondary danger" onClick={onTrash} disabled={busy}>
+            <button type="button" className="secondary danger" onClick={onTrash} disabled={busy || held !== null} title={held ?? undefined}>
               <Trash2 size={15} aria-hidden="true" />
               Move to trash
             </button>
@@ -979,7 +991,7 @@ function Info({
           >
             <label className="field">
               <span>Move to</span>
-              <select value={moveTo} onChange={(event) => setMoveTo(event.target.value)}>
+              <select value={moveTo} onChange={(event) => setMoveTo(event.target.value)} disabled={held !== null} title={held ?? undefined}>
                 <option value={TOP}>My projects (top)</option>
                 {destinations.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -988,7 +1000,7 @@ function Info({
                 ))}
               </select>
             </label>
-            <button type="submit" className="secondary" disabled={busy || moveTo === (parent ?? TOP)}>
+            <button type="submit" className="secondary" disabled={busy || held !== null || moveTo === (parent ?? TOP)} title={held ?? undefined}>
               <FolderInput size={15} aria-hidden="true" />
               Move
             </button>

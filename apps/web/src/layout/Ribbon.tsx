@@ -24,6 +24,7 @@
 
 import { ChevronUp, Pin } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { stateOf } from "../commands/held";
 import { entryShown, useMode } from "../commands/modes";
 import { Command } from "../commands/parts";
 import { entriesOf } from "../commands/registry";
@@ -55,7 +56,7 @@ export function Group({
 
 /** An entry as its context says it looks now, or null when it is not offered there. */
 function drawn<Context>(entry: CommandEntry<Context>, context: Context): ReactNode | null {
-  const state = entry.state?.(context) ?? {};
+  const state = stateOf(entry, context);
   if (state.hidden ?? false) return null;
   if (entry.kind === "control") return entry.control(context);
   if (entry.kind === "greyed") {

@@ -7,6 +7,7 @@ import type { ShareLinkView } from "@clearfea/spec";
 import { useEffect, useState } from "react";
 import { getShareLink, makeShareLink, revokeShareLink, shareUrl } from "../api/shareLinks";
 import { useToast } from "../ui/Toasts";
+import { heldProps, useHeld } from "../session/held";
 
 /** An API timestamp as a fixed, unambiguous UTC time, as the run record shows it. */
 function utc(timestamp: string): string {
@@ -20,6 +21,8 @@ type State =
   | { kind: "failed"; problem: string };
 
 export function ShareLink({ runId, onSignedOut }: { runId: string; onSignedOut: (problem: string) => void }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -85,7 +88,7 @@ export function ShareLink({ runId, onSignedOut }: { runId: string; onSignedOut: 
             A read-only link shows this run's results to anyone who has it, without signing in. They cannot change
             anything or see the rest of your account.
           </p>
-          <button type="button" onClick={() => void make()} disabled={busy}>
+          <button type="button" onClick={() => void make()} {...heldProps(held, busy)}>
             Make a read-only link
           </button>
         </>
@@ -115,11 +118,11 @@ export function ShareLink({ runId, onSignedOut }: { runId: string; onSignedOut: 
               </button>
             )}
             {state.url === null && (
-              <button type="button" onClick={() => void make()} disabled={busy}>
+              <button type="button" onClick={() => void make()} {...heldProps(held, busy)}>
                 Make a new link
               </button>
             )}
-            <button type="button" onClick={() => void revoke()} disabled={busy}>
+            <button type="button" onClick={() => void revoke()} {...heldProps(held, busy)}>
               Revoke the link
             </button>
           </div>
