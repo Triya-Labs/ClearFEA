@@ -5,6 +5,9 @@
 // command search (13.5, M19.10), the solver time used today (M18.4) and, where the server offers
 // it, the load indicator beside it (17.15 `load`, M22.3), the notifications bell (13.8, M22.6b),
 // help, the light or dark theme and the user menu. The project's unit system moved to the status bar (13.1).
+// Since M25.8 (ADR-348 items 1 and 12) the bar stands on the canvas the cards float over, in the
+// theme's colours; the save state is an icon with its words in its name and tooltip; and the open
+// geometry's file name is shown only where the window has the room (it is the tree's first row).
 
 import type { GeometryView } from "@clearfea/spec";
 import { ChevronRight, CircleAlert, CircleCheck, CircleDot, FileBox, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
@@ -217,13 +220,16 @@ export function AppHeader({
         )}
         {readOnly}
         {readOnly === undefined && setup.kind === "open" && (
+          // The save state is an icon; its words are its name and its tooltip (M25.8, ADR-348 item 12).
+          // What was not saved also says so beside the icon, since a colour alone is not read.
           <span
             className={`app-save app-save-${save.kind}`}
             role={problem ? "alert" : "status"}
+            aria-label={saveText(save)}
             title={saveText(save)}
           >
-            <SaveIcon size={14} aria-hidden="true" className={save.kind === "saving" ? "spin" : undefined} />
-            {saveText(save)}
+            <SaveIcon size={15} aria-hidden="true" className={save.kind === "saving" ? "spin" : undefined} />
+            {problem && <span className="app-save-words">Not saved</span>}
           </span>
         )}
       </div>

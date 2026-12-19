@@ -614,9 +614,17 @@ describe("the read-only workbench", () => {
     const fetchMock = serve(visitorRoutes());
     await openExample();
     fireEvent.click(treeRow("Solver"));
-    fireEvent.click(settings().getByRole("radio", { name: "Simple" }));
-    await waitFor(() => expect((settings().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
-    expect(settings().getByText(/On this page only/)).toBeTruthy();
+    // The switch is in the title bar since M25.8: a visitor, who has no user menu, has it beside Sign in.
+    expect(settings().queryByRole("radio", { name: "Simple" })).toBeNull();
+    fireEvent.click(banner().getByRole("button", { name: "Interface mode" }));
+    const modes = within(screen.getByRole("menu", { name: "Interface mode" }));
+    expect(modes.getByText("On this page only")).toBeTruthy();
+    fireEvent.click(modes.getByRole("menuitemradio", { name: "Simple, on this page only" }));
+    fireEvent.click(banner().getByRole("button", { name: "Interface mode" }));
+    expect(
+      within(screen.getByRole("menu", { name: "Interface mode" })).getByRole("menuitemradio", { name: "Simple, on this page only" }).getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.keyDown(screen.getByRole("menu", { name: "Interface mode" }), { key: "Escape" });
     fireEvent.change(screen.getByRole("combobox", { name: "Unit system" }), { target: { value: "si" } });
     await waitFor(() => expect((screen.getByRole("combobox", { name: "Unit system" }) as HTMLSelectElement).value).toBe("si"));
     expect(prompt()).toBeNull();

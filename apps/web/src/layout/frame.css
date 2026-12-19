@@ -1,0 +1,608 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The workbench's frame (M25.8; ADR-348 items 1, 8, 10 and 12; SPEC 13.1): one canvas from the
+   title bar to the status bar, on which the ribbon, the tree and the settings panel are rounded
+   cards, the two beside the model view only as tall as what they hold. The spacing, type sizes
+   and colours are the shared controls' (`--ui-` tokens of ../ui/ui.css), in both themes.
+
+   Every rule is under `.shell`, the workbench's grid, so the pages that share a class with it
+   (the start page's title bar, a sheet's status bar) keep their look until M25.10a. styles.css
+   still holds the rules of before for the same elements; these come after it and name the shell,
+   which is why they win. The model view keeps the room between the two cards: its canvas is
+   transparent, so the gradient behind all three reads as one surface (ADR-357). */
+
+.shell {
+  /* The two cards' columns, each with its margin towards the window's edge. */
+  --frame-edge: 8px;
+  --frame-tree: 250px;
+  --frame-settings: 350px;
+  /* One tree row. At 1280 by 720 the tutorial's tree must fit without a scroll bar (ADR-348
+     item 10): the rows are denser there, and take their room back on a taller window. The
+     numbers are TREE_FRAME's in SimulationTree.tsx, which the tree's test holds to the window. */
+  --tree-row: 20px;
+  --tree-head: 26px;
+  grid-template-columns: var(--frame-tree) minmax(0, 1fr) var(--frame-settings);
+  grid-template-rows: 44px auto auto minmax(0, 1fr) auto 28px;
+  background: linear-gradient(180deg, var(--ui-canvas-top) 0%, var(--ui-canvas-bottom) 100%);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+}
+
+@media (min-height: 800px) {
+  .shell {
+    --tree-row: 24px;
+    --tree-head: 30px;
+  }
+}
+
+@media (min-width: 1680px) {
+  .shell {
+    --frame-tree: 280px;
+    --frame-settings: 388px;
+  }
+}
+
+.shell.shell-no-tree {
+  grid-template-columns: 0 minmax(0, 1fr) var(--frame-settings);
+}
+
+.shell.shell-no-settings {
+  grid-template-columns: var(--frame-tree) minmax(0, 1fr) 0;
+}
+
+.shell.shell-no-tree.shell-no-settings,
+.shell.shell-viewer-full {
+  grid-template-columns: 0 minmax(0, 1fr) 0;
+}
+
+/* ---- The title bar: on the canvas, in the theme's colours ---- */
+
+.shell > .app-header {
+  --header-bg: transparent;
+  --header-text: var(--ui-text);
+  --header-muted: var(--ui-text-2);
+  --header-hover: var(--ui-field-hover);
+  gap: var(--ui-space-3);
+  padding: 0 var(--ui-space-4);
+}
+
+.shell > .app-header .logo-mark-band {
+  fill: var(--ui-accent-soft);
+  stroke: var(--ui-accent);
+}
+
+.shell > .app-header .logo-mark-web {
+  stroke: var(--ui-accent);
+}
+
+.shell > .app-header .logo-mark-node {
+  fill: var(--ui-text);
+}
+
+.shell > .app-header .app-name strong {
+  background: none;
+  color: var(--ui-accent);
+}
+
+.shell > .app-header .app-brand {
+  padding-right: 0;
+}
+
+.shell > .app-header .app-document {
+  gap: var(--ui-space-3);
+  padding-left: 0;
+  border-left: none;
+}
+
+.shell > .app-header .app-home-link {
+  color: var(--ui-text-2);
+}
+
+.shell > .app-header .app-project {
+  min-width: 0;
+  color: var(--ui-text);
+  overflow: hidden;
+  font-weight: var(--ui-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The save state: an icon; its words are its name and its tooltip. */
+.shell > .app-header .app-save {
+  flex: none;
+  padding: 0;
+  background: none;
+  color: var(--ui-text-3);
+  cursor: default;
+}
+
+.shell > .app-header .app-save-saved svg {
+  color: var(--ui-ok);
+}
+
+.shell > .app-header .app-save-unsaved svg {
+  color: var(--ui-warn-mark);
+}
+
+.shell > .app-header .app-save-invalid,
+.shell > .app-header .app-save-failed {
+  padding: var(--ui-space-1) var(--ui-space-3);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-error-soft);
+  color: var(--ui-error);
+  font-weight: var(--ui-weight-medium);
+}
+
+.shell > .app-header .app-read-only {
+  padding: var(--ui-space-1) var(--ui-space-3);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-field);
+  color: var(--ui-text-2);
+}
+
+/* The workspace switcher: one pill on a card, the workspace shown filled. */
+.shell > .app-header .workspace-switcher {
+  gap: var(--ui-space-1);
+  padding: 3px;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+}
+
+.shell > .app-header .workspace-tab {
+  padding: 4px 14px;
+  border-radius: var(--ui-radius-pill);
+  font-weight: var(--ui-weight-medium);
+}
+
+.shell > .app-header .workspace-tab[aria-selected="true"],
+.shell > .app-header .workspace-tab[aria-selected="true"]:hover {
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+
+.shell > .app-header .header-search {
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-card);
+  color: var(--ui-text-2);
+}
+
+.shell > .app-header .header-search-key {
+  border-color: var(--ui-line);
+  background: var(--ui-field);
+  color: var(--ui-text-2);
+}
+
+.shell > .app-header .header-icon,
+.shell > .app-header .header-menu .menu-button {
+  border-radius: var(--ui-radius);
+}
+
+.shell > .app-header .usage-meter {
+  border-color: transparent;
+  background: none;
+  color: var(--ui-text-2);
+}
+
+.shell > .app-header .usage-meter:hover {
+  background: var(--ui-field-hover);
+  color: var(--ui-text);
+}
+
+.shell > .app-header .user-badge {
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+
+.shell > .app-header .header-sign-in,
+.shell > .app-header .header-copy {
+  border-radius: var(--ui-radius);
+}
+
+/* A menu's list is a card of its own, whatever bar its button stands in. */
+.shell .menu-list {
+  padding: var(--ui-space-2);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-raised);
+  color: var(--ui-text);
+}
+
+.shell .menu-item {
+  border-radius: var(--ui-radius-sm);
+}
+
+.shell .menu-heading {
+  color: var(--ui-text-3);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The choice marked in a group of the menu (the interface mode). */
+.menu-choice[aria-checked="true"] {
+  color: var(--ui-accent-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+.menu-choice[aria-checked="true"] svg {
+  color: var(--ui-accent);
+}
+
+/* ---- The notices under the title bar keep their words and their place ---- */
+
+.shell > .account-notice,
+.shell > .account-notices {
+  margin: 0 var(--frame-edge) var(--ui-space-3);
+  border: 1px solid color-mix(in srgb, var(--ui-warn-mark) 45%, transparent);
+  border-radius: var(--ui-radius);
+  background: var(--ui-warn-soft);
+  color: var(--ui-text);
+}
+
+/* ---- The ribbon: a card across the canvas (its own height and folding are M25.3's) ---- */
+
+.shell > .ribbon {
+  margin: 0 var(--frame-edge);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+}
+
+/* ---- The two cards beside the model view ---- */
+
+.shell > .pane-tree,
+.shell > .pane-settings {
+  z-index: 1;
+  align-self: start;
+  max-height: calc(100% - 2 * var(--ui-space-3));
+  margin: var(--ui-space-3) 0;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.shell > .pane-tree {
+  margin-left: var(--frame-edge);
+  padding: var(--ui-space-2) var(--ui-space-2) var(--ui-space-3);
+}
+
+.shell > .pane-settings {
+  margin-right: var(--frame-edge);
+  padding: var(--ui-space-4) var(--ui-space-5) 0;
+}
+
+/* What the panel holds ends with room under it; the draft's bar and a panel's foot stay in sight. */
+.shell > .pane-settings::after {
+  content: "";
+  flex: none;
+  height: var(--ui-space-5);
+}
+
+/* A panel that is drawn from the shared controls is a card already (`FloatingCard`): in the
+   settings panel it lies flat, edge to edge, and the panel scrolls, with the card's foot kept at
+   the panel's foot. */
+.shell > .pane-settings:has(.ui-card) {
+  padding: 0;
+}
+
+.shell > .pane-settings:has(.ui-card)::after {
+  content: none;
+}
+
+.shell > .pane-settings .ui-card {
+  max-height: none;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.shell > .pane-settings .ui-card-body {
+  overflow: visible;
+}
+
+.shell > .pane-settings .ui-pane-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--ui-card);
+}
+
+.shell > .pane-settings .pane-title {
+  padding-bottom: var(--ui-space-3);
+  border-bottom-color: var(--ui-line);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-strong);
+}
+
+.shell > .pane-settings .pane-subtitle {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-strong);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The draft's bar: Save and Discard, at the panel's foot while something is unsaved. */
+.shell > .pane-settings .panel-draft {
+  bottom: 0;
+  order: 1;
+  margin: var(--ui-space-4) calc(-1 * var(--ui-space-5)) 0;
+  padding: var(--ui-space-3) var(--ui-space-5);
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-card);
+}
+
+.shell > .pane-settings:has(.ui-card) .panel-draft {
+  margin: 0;
+}
+
+.panel-draft-actions {
+  display: flex;
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-3);
+}
+
+/* In Simple mode: the line that says which advanced settings of the item are changed. */
+.shell > .pane-settings .advanced-note {
+  margin: 0 0 var(--ui-space-4);
+  border: none;
+  border-radius: var(--ui-radius);
+  background: var(--ui-warn-soft);
+  color: var(--ui-text);
+}
+
+.shell > .pane-settings:has(.ui-card) .advanced-note {
+  margin: var(--ui-space-4) var(--ui-space-5) 0;
+}
+
+/* ---- The tree: denser rows, every mark kept ---- */
+
+.shell > .pane-tree .tree-head {
+  height: var(--tree-head);
+  margin: 0;
+  padding: 0 var(--ui-space-2) 0 var(--ui-space-3);
+}
+
+.shell > .pane-tree .tree-head > .pane-title {
+  padding: 0;
+  color: var(--ui-text-3);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.shell > .pane-tree .tree-row {
+  gap: var(--ui-space-3);
+  height: var(--tree-row);
+  margin: 0;
+  padding: 0 var(--ui-space-3);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  line-height: var(--tree-row);
+}
+
+.shell > .pane-tree .tree-row:hover:not(:disabled) {
+  background: var(--ui-field);
+}
+
+.shell > .pane-tree .tree-row[aria-current="true"] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+.shell > .pane-tree .tree-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--ui-text-3);
+}
+
+.shell > .pane-tree .tree-row[aria-current="true"] .tree-icon {
+  color: var(--ui-accent-text);
+}
+
+.shell > .pane-tree .tree .tree {
+  margin-left: 13px;
+  padding-left: var(--ui-space-2);
+  border-left-color: var(--ui-line);
+}
+
+.shell > .pane-tree .tree-badge {
+  border-color: var(--ui-line);
+  border-radius: var(--ui-radius-pill);
+  color: var(--ui-text-3);
+  line-height: 14px;
+}
+
+.shell > .pane-tree .tree-note {
+  margin: var(--ui-space-3) var(--ui-space-3) 0;
+}
+
+/* The marks (SPEC 13.6): green when complete, amber when something is wanted, red on an error,
+   each a dot on a soft ring of its own colour; a suppressed body keeps its struck ring. The
+   switcher's tabs draw the same marks. */
+.shell .mark {
+  width: 7px;
+  height: 7px;
+  margin: 0 2px;
+}
+
+.shell .mark-complete {
+  background: var(--ui-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-ok) 20%, transparent);
+}
+
+.shell .mark-incomplete {
+  border: none;
+  background: var(--ui-warn-mark);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-warn-mark) 26%, transparent);
+}
+
+.shell .mark-error {
+  background: var(--ui-error);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-error) 26%, transparent);
+}
+
+.shell .mark-suppressed {
+  box-shadow: none;
+}
+
+.shell .workspace-tab[aria-selected="true"] .mark {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 92%);
+}
+
+/* ---- The model view: the room between the cards, on the same canvas ---- */
+
+.shell > .pane-viewer {
+  background: none;
+}
+
+/* Alone on the screen (F11) the model view takes the canvas whole. */
+.shell.shell-viewer-full {
+  grid-template-rows: 0 0 0 minmax(0, 1fr) 0 0;
+}
+
+/* ---- The dock: a card over the status bar while it is open; folded, it draws nothing ---- */
+
+.shell > .dock {
+  margin: 0 var(--frame-edge) var(--ui-space-2);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  overflow: hidden;
+}
+
+.shell > .dock .dock-bar {
+  height: 34px;
+  padding: 0 var(--ui-space-3) 0 var(--ui-space-4);
+}
+
+.shell > .dock .dock-tabs {
+  align-items: center;
+  align-self: center;
+  gap: var(--ui-space-2);
+}
+
+.shell > .dock .dock-tab {
+  height: 26px;
+  padding: 0 var(--ui-space-4);
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+}
+
+.shell > .dock .dock-tab:hover:not(:disabled) {
+  background: var(--ui-field);
+  color: var(--ui-text);
+}
+
+.shell > .dock .dock-tab[aria-selected="true"] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+.shell > .dock .dock-panel {
+  border-top-color: var(--ui-line);
+}
+
+/* ---- The status bar: on the canvas; units, selection and the running job at the left, the
+        dock's one button, the API's dot and the footer at the right ---- */
+
+.shell > .pane-status {
+  gap: var(--ui-space-4);
+  padding: 0 var(--ui-space-4);
+  border-top: none;
+  background: none;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.shell > .pane-status .status-gap {
+  flex: 1;
+  min-width: 0;
+}
+
+.shell > .pane-status .status-health {
+  margin-left: 0;
+}
+
+.shell > .pane-status .status-selection,
+.shell > .pane-status .status-site {
+  padding-left: var(--ui-space-4);
+  border-left: 1px solid var(--ui-line);
+}
+
+.shell > .pane-status .status-units .unit-system > label {
+  color: var(--ui-text-3);
+  font-weight: var(--ui-weight);
+}
+
+.shell > .pane-status .status-units .unit-system select {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--ui-text-2);
+}
+
+.shell > .pane-status .status-units .unit-system select:hover {
+  background-color: var(--ui-field-hover);
+  color: var(--ui-text);
+}
+
+.shell > .pane-status .status-messages {
+  gap: var(--ui-space-3);
+  height: 22px;
+  padding: 0 var(--ui-space-3) 0 var(--ui-space-4);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-card);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.shell > .pane-status .status-messages:hover:not(:disabled),
+.shell > .pane-status .status-messages[aria-expanded="true"] {
+  background: var(--ui-field-hover);
+  color: var(--ui-text);
+}
+
+.shell > .pane-status .status-count {
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+.shell > .pane-status .job-strip {
+  padding-left: var(--ui-space-4);
+  border-left: 1px solid var(--ui-line);
+}
+
+.shell > .pane-status .job-strip-title {
+  color: var(--ui-text-3);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---- For developers only: the Worker check, asked for with ?developer in the address ---- */
+
+.shell > .pane-settings .test-jobs {
+  margin-top: var(--ui-space-5);
+  padding-top: var(--ui-space-4);
+  border-top: 1px solid var(--ui-line);
+}

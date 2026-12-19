@@ -249,11 +249,26 @@ describe("the badge on the Mesh node and the dock's tabs (SPEC 4.4, 13.1)", () =
     expect(container.querySelector(".quality-badge-clear")).toBeTruthy();
   });
 
+  // Since M25.8 (ADR-348 item 12) a tab is drawn when it has content: here a run's log, a mesh and an issue.
   it("puts Statistics and Quality in SPEC 13.1's order, the badge on Quality", () => {
+    const issue = { id: "i1", severity: "warning" as const, text: "A sliver face.", check: "smallFeatures" as never, checkName: "Small faces", target: { bodies: [], faces: [3], edges: [] } };
     render(
-      <Dock open tab="quality" onOpenChange={vi.fn()} onTabChange={vi.fn()} messages={[]} onGoTo={vi.fn()} log={null} quality={<p>quality here</p>} statistics={<p>stats</p>} qualityBadge={SUMMARY} />,
+      <Dock
+        open
+        tab="quality"
+        onOpenChange={vi.fn()}
+        onTabChange={vi.fn()}
+        messages={[]}
+        onGoTo={vi.fn()}
+        log={{ title: "Run 1 solver log", text: "" }}
+        issues={[issue]}
+        hasMesh
+        quality={<p>quality here</p>}
+        statistics={<p>stats</p>}
+        qualityBadge={SUMMARY}
+      />,
     );
-    expect(screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual(["Messages, 0", "Log", "Statistics", "Quality", "Issues, 0"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual(["Messages, 0", "Log", "Statistics", "Quality", "Issues, 1"]);
     expect(screen.getByRole("tab", { name: "Quality" }).querySelector(".quality-badge-failed")).toBeTruthy();
     expect(screen.getByText("quality here")).toBeTruthy();
   });
