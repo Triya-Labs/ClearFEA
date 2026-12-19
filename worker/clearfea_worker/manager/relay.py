@@ -79,6 +79,16 @@ class Try:
     #: Seconds past the limit and the grace at which the manager ended the try for its limit:
     #: its own lateness, left out of the time reported as ``unwatched`` is.
     overrun: float = 0.0
+    #: The most the job may hold in its scratch, and so the most its outputs may be in all, as
+    #: its slot gives it (M24.16, ADR-347); None for a try whose slot is not known.
+    scratch_bytes: int | None = None
+    scratch_files: int | None = None
+    #: Why the try is the job's own failure for its scratch: its file system was full when it
+    #: ended without success ("bytes" or "files"), or its outputs are longer than its slot
+    #: holds ("outputs").
+    scratch_over: str | None = None
+    #: Set once the manager stopped the container because the host's disk ran short.
+    disk_low: bool = False
     #: Whether the container was started, and why the manager could not fill it.
     started: bool = False
     fill_failed: str | None = None
@@ -122,6 +132,31 @@ class Try:
         if peak is None:
             return Metering(billable_ms=billable)
         return Metering(billable_ms=billable, peak_memory_bytes=peak)
+
+
+def scratch_words(over: str, slot_bytes: int | None, files: int | None, job_type: str) -> str:
+    """The failure's words for a job that met its slot's scratch cap: what it met, and what to
+    change."""
+    if slot_bytes is None:
+        room = ""
+    elif slot_bytes >= 1024**3:
+        room = f" ({slot_bytes / 1024**3:.1f} GiB)"
+    else:
+        room = f" ({slot_bytes / 1024**2:.0f} MiB)"
+    if over == "files":
+        met = "made more files than its slot holds" + ("" if files is None else f" ({files})")
+    elif over == "outputs":
+        met = f"left results larger than the disk space its slot holds{room}"
+    else:
+        met = f"needed more disk space than its slot holds{room}"
+    change = {
+        "solve": "Use a coarser mesh, fewer output requests, or fewer load cases or modes, and "
+        "run it again.",
+        "mesh": "Use a coarser mesh, and mesh it again.",
+        "report": "A report reads its run's results: run the simulation with a coarser mesh or "
+        "fewer load cases or modes, and make the report of that run.",
+    }.get(job_type, "Use a smaller or simpler model, and try again.")
+    return f"The job {met}, so it could not be finished. {change}"
 
 
 def refused_words(what: str) -> str:

@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """What a job container can see and do, from inside it (M24.1, SPEC 18.3). Standard library only:
 check.py runs this file's text with ``python -I -c`` in a container the compute manager's own
-``container_spec`` describes, as the job's user, so nothing here is installed in the image.
+``container_spec`` describes, as the job's user, so it runs in any image that has Python.
 
     python probe.py basics
     python probe.py network '{"gatewayPorts": [22], "addresses": [["peer", "172.17.0.3", 7000]]}'
     python probe.py listen PORT MARKER
     python probe.py find MARKER
     python probe.py pids LIMIT
-    python probe.py fill PATH MAX_MIB
+    python probe.py fill PATH MAX_MIB [plain|hidden|deleted|reserved]
+    python probe.py files PATH MAX_FILES
     python probe.py hog
     python probe.py work ROUNDS
 
@@ -288,14 +289,32 @@ def pids(limit: int) -> dict:
     return {"mode": "pids", "childrenStarted": started, "stoppedBy": error}
 
 
-def fill(path: str, max_mib: int) -> dict:
-    target = os.path.join(path, f"fill-{os.getpid()}")
+def fill(path: str, max_mib: int, how: str = "plain") -> dict:
+    """Writes up to ``max_mib`` into ``path`` and says what stopped it. ``how``: a plain file; a
+    file in a folder then made unreadable (hidden); a file deleted and kept open (deleted); or
+    space reserved without writing a byte (reserved, fallocate). What was taken is left in place,
+    for whoever counts from outside, until the probe's process ends."""
+    folder = path
+    if how == "hidden":
+        folder = os.path.join(path, f"hidden-{os.getpid()}")
+        os.mkdir(folder)
+    target = os.path.join(folder, f"fill-{os.getpid()}")
     block = os.urandom(1024 * 1024)
     written = 0
     error = None
     started = time.monotonic()
+    stream = open(target, "wb")  # noqa: SIM115 (kept open on purpose)
     try:
-        with open(target, "wb") as stream:
+        if how == "hidden":
+            os.chmod(folder, 0)
+        if how == "deleted":
+            os.remove(target)
+        if how == "reserved":
+            while written < max_mib:
+                step = min(256, max_mib - written)
+                os.posix_fallocate(stream.fileno(), written * 1024**2, step * 1024**2)
+                written += step
+        else:
             while written < max_mib:
                 stream.write(block)
                 written += 1
@@ -305,16 +324,40 @@ def fill(path: str, max_mib: int) -> dict:
         error = errname(failure)
     seconds = time.monotonic() - started
     space = os.statvfs(path)
-    if os.path.exists(target):
-        os.remove(target)
     return {
         "mode": "fill",
+        "how": how,
         "path": path,
         "writtenMiB": written,
         "stoppedBy": error,
         "seconds": round(seconds, 1),
-        "fileSystemGiB": round(space.f_blocks * space.f_frsize / 1024**3, 1),
-        "freeGiB": round(space.f_bavail * space.f_frsize / 1024**3, 1),
+        "fileSystemGiB": round(space.f_blocks * space.f_frsize / 1024**3, 2),
+        "freeGiB": round(space.f_bavail * space.f_frsize / 1024**3, 2),
+    }
+
+
+def files(path: str, most: int) -> dict:
+    """Makes up to ``most`` empty files in ``path`` and says what stopped it."""
+    made = 0
+    error = None
+    started = time.monotonic()
+    folder = os.path.join(path, f"files-{os.getpid()}")
+    os.mkdir(folder)
+    try:
+        while made < most:
+            os.close(os.open(os.path.join(folder, str(made)), os.O_CREAT | os.O_WRONLY))
+            made += 1
+    except OSError as failure:
+        error = errname(failure)
+    space = os.statvfs(path)
+    return {
+        "mode": "files",
+        "path": path,
+        "made": made,
+        "stoppedBy": error,
+        "seconds": round(time.monotonic() - started, 1),
+        "fileSystemFiles": space.f_files,
+        "freeFiles": space.f_favail,
     }
 
 
@@ -358,7 +401,8 @@ def main(argv: list[str]) -> None:
         "network": lambda: network(json.loads(args[0])),
         "find": lambda: find(args[0]),
         "pids": lambda: pids(int(args[0])),
-        "fill": lambda: fill(args[0], int(args[1])),
+        "fill": lambda: fill(args[0], int(args[1]), *args[2:3]),
+        "files": lambda: files(args[0], int(args[1])),
         "work": lambda: work(int(args[0])),
     }
     print(json.dumps(answers[mode]()), flush=True)

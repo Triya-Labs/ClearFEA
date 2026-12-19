@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Single entry point for ClearFEA.
 
-.PHONY: help dev install install-ts install-py spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus pilot families ccx-tests
+.PHONY: help dev install install-ts install-py spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check sandbox-check corpus pilot families ccx-tests
 
 help:
 	@echo "make install   install TypeScript (pnpm) and Python (uv) dependencies"
@@ -11,6 +11,7 @@ help:
 	@echo "make verify    verification cases through a fresh API and worker (VERIFY_TIER=full, CASES=\"V-01\")"
 	@echo "make e2e       browser end-to-end tests (Playwright) through a fresh API, worker and web app"
 	@echo "make kill-check  kill a solve container from outside and check its job is re-queued and finishes"
+	@echo "make sandbox-check  what a job container can see and do, and whether its scratch stops at its cap (SANDBOX_OUT=dir)"
 	@echo "make corpus    the corpus tier: the engine's tests and the corpus through the adapter, held to its baseline (CORPUS_OUT=dir)"
 	@echo "make pilot     the corpus tier's pilot models, fetched, through the adapter and the engine alone (hours)"
 	@echo "make families  generated part families through the import and mesh jobs, judged (FAMILIES_SET=quick|standard|full, FAMILIES_OUT=dir, FAMILIES_JOBS=n)"
@@ -90,6 +91,20 @@ e2e:
 # M12's exit check: a solve container killed from outside is re-queued and finishes. BUILD_CA as above.
 kill-check:
 	CLEARFEA_BUILD_CA=$(BUILD_CA) infra/kill-check.sh
+
+# The sandbox check of docs/SECURITY.md (M24.1; a command since M24.16, ADR-347): job containers
+# made as the compute manager makes them, each running a probe, under Docker's default runtime and
+# under runsc where Docker lists it; fails on a row that docs/SECURITY.md section 3 says holds. It
+# runs from the worker image with the Docker socket, as it does on a solver host. By hand, like
+# kill-check: at a milestone's close and after a change to the manager's container settings.
+# BUILD_CA as above; its report goes to SANDBOX_OUT (default: a temporary folder it names).
+sandbox-check: worker-image
+	@out=$$(realpath -m "$${SANDBOX_OUT:-$$(mktemp -d -t clearfea-sandbox-XXXXXX)}"); mkdir -p "$$out"; \
+	echo "Report: $$out/sandbox-check.json"; \
+	docker run --rm --user "$$(id -u):$$(stat -c %g /var/run/docker.sock)" --cap-drop ALL \
+	  --security-opt no-new-privileges:true \
+	  -v /var/run/docker.sock:/var/run/docker.sock -v "$$out:/out" \
+	  clearfea-worker sandbox-check --out /out
 
 # The engine's corpus tier (M20.1a, ADR-213; M20.1b, ADR-241): the engine's unit tests, every
 # verification case and example imported through the adapter against Gmsh's own import (M20.2a,
