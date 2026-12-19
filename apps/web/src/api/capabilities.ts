@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Client for GET /api/capabilities (SPEC 17.15): what this server offers, read once at start and
-// kept for the page's life. Shape: packages/spec/schemas/capabilities.schema.json. Nothing on
-// screen follows it yet; the places that will (the sign-in screen, the title-bar meter, the load
-// indicator, Publish, Feedback and the footer) arrive with M22.
+// kept for the page's life. Shape: packages/spec/schemas/capabilities.schema.json. The places of
+// M22 follow it: the sign-in screen, the visitor prompt, the title-bar meter, the load indicator
+// and the footer; Publish and Feedback arrive with M22.5b and M22.6a.
 
 import { type Capabilities, validateCapabilities } from "@clearfea/spec";
 import { type ApiResult, apiRequest } from "./request";
