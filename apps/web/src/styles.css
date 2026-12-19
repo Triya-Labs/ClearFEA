@@ -2510,166 +2510,9 @@ fieldset.field {
   }
 }
 
-/* The ribbon (UI redesign): tabs, then the active tab's groups of large commands. */
-.ribbon {
-  grid-area: ribbon;
-  background: var(--pane);
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 1px 3px rgb(16 24 40 / 5%);
-  position: relative;
-  z-index: 2;
-}
-
-.ribbon-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 0 10px;
-  background: var(--pane-2);
-  border-bottom: 1px solid var(--border);
-}
-
-.ribbon-tab {
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  padding: 7px 14px 6px;
-  font-weight: 550;
-  color: var(--muted);
-  border-bottom: 2px solid transparent;
-}
-
-.ribbon-tab:hover:not(:disabled) {
-  background: transparent;
-  color: var(--text);
-}
-
-.ribbon-tab[aria-selected="true"] {
-  color: var(--accent-text);
-  border-bottom-color: var(--accent);
-  background: var(--pane);
-}
-
-.ribbon-panel {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  padding: 6px 8px 2px;
-  /* Room for a two-line label and for the frame of a command with several parts, so the ribbon
-     keeps one height from tab to tab. */
-  min-height: 96px;
-  overflow-x: auto;
-}
-
-/* Folded to its tabs (Ctrl+F1): a tab clicked shows its commands over the viewer for a moment. */
-.ribbon-collapsed .ribbon-tabs {
-  border-bottom: none;
-}
-
-.ribbon-panel.ribbon-panel-peek {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  background: var(--pane);
-  border-bottom: 1px solid var(--border);
-  box-shadow: var(--shadow);
-}
-
-.ribbon-fold {
-  align-self: center;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin-left: auto;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--muted);
-}
-
-.ribbon-fold:hover:not(:disabled) {
-  background: var(--row-hover);
-  color: var(--text);
-}
-
-.ribbon-group {
-  margin: 0;
-  min-width: 0;
-  /* A crowded tab scrolls sideways rather than squeezing its groups over each other. */
-  flex-shrink: 0;
-  border: none;
-  display: flex;
-  flex-direction: column;
-  padding: 0 8px;
-  border-right: 1px solid var(--border);
-}
-
-.ribbon-group-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 2px;
-  flex: 1;
-}
-
-.ribbon-group-label {
-  text-align: center;
-  font-size: var(--text-2xs);
-  color: var(--muted);
-  padding: 2px 0 3px;
-  letter-spacing: 0.02em;
-}
-
-.ribbon-command {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 62px;
-  max-width: 92px;
-  padding: 6px 6px 4px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  font-size: var(--text-xs);
-  line-height: 1.15;
-  text-align: center;
-  color: var(--text);
-}
-
-.ribbon-command svg {
-  color: var(--accent-text);
-}
-
-.ribbon-command:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: transparent;
-}
-
-.ribbon-command[aria-current="true"] {
-  background: var(--accent-soft);
-  border-color: rgb(37 99 235 / 30%);
-}
-
-.ribbon-command:disabled svg {
-  color: var(--muted);
-}
-
-.ribbon-primary svg {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-radius: var(--radius-md);
-  padding: 3px;
-  box-sizing: content-box;
-  width: 18px;
-  height: 18px;
-}
-
-.ribbon-primary:disabled svg {
-  background: var(--border-strong);
-  color: var(--muted);
-}
-
+/* A list with its label over it, and the small tag of a planned item: the start page's sort
+   list and the command search draw with them. The ribbon's own rules are in layout/ribbon.css
+   (M25.3). */
 .ribbon-field {
   display: flex;
   flex-direction: column;
@@ -2688,23 +2531,6 @@ fieldset.field {
   min-width: 120px;
 }
 
-/* A command of SPEC 13.3 the workbench does not do yet (M19.2b, ADR-178): greyed as a disabled
-   command is, and starting nothing; it stays focusable, so its tooltip says why. A planned one
-   carries a small "planned" tag under its label (13.2 rule 6). */
-.ribbon-command.ribbon-greyed {
-  cursor: default;
-  color: var(--muted);
-  opacity: 0.65;
-}
-
-.ribbon-command.ribbon-greyed svg {
-  color: var(--muted);
-}
-
-.ribbon-command.ribbon-greyed:hover {
-  background: transparent;
-}
-
 .ribbon-tag {
   margin-top: -2px;
   padding: 0 4px;
@@ -2714,49 +2540,6 @@ fieldset.field {
   line-height: 13px;
   letter-spacing: 0.02em;
   color: var(--muted);
-}
-
-.ribbon-command[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-
-/* A command with several controls (M19.2a): its name on the frame around its parts. */
-.ribbon-parts {
-  display: flex;
-  align-items: flex-start;
-  gap: 2px;
-  min-width: 0;
-  margin: 0 2px;
-  padding: 0 3px 1px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.ribbon-parts > legend {
-  margin-left: 3px;
-  padding: 0 4px;
-  font-size: var(--text-2xs);
-  line-height: 1.1;
-  color: var(--muted);
-  letter-spacing: 0.02em;
-}
-
-.ribbon-parts > .ribbon-command {
-  padding-top: 3px;
-  padding-bottom: 2px;
-}
-
-.ribbon-parts > .ribbon-field {
-  padding-top: 1px;
-  padding-bottom: 3px;
-}
-
-.ribbon-note {
-  align-self: center;
-  margin: 0 12px;
-  color: var(--muted);
-  max-width: 420px;
 }
 
 /* The model tree: one row per item with its icon and status mark. */
@@ -5992,24 +5775,6 @@ details > summary {
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: var(--text-xs);
-}
-
-/* The command a search chose, marked for a moment where it stands on the ribbon. */
-.ribbon-found {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-radius: var(--radius-md);
-  animation: ribbon-found 1.6s ease-out forwards;
-}
-
-@keyframes ribbon-found {
-  0%,
-  60% {
-    outline-color: var(--accent);
-  }
-  100% {
-    outline-color: transparent;
-  }
 }
 
 /* Measure and Mass properties (M20.10e): label and value in two columns. */

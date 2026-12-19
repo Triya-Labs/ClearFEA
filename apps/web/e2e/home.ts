@@ -84,3 +84,26 @@ export async function readyToRun(solver: Locator, timeout = 60_000): Promise<Loc
   await expect(run).toBeEnabled({ timeout });
   return run;
 }
+
+/**
+ * A command of the ribbon, wherever the ribbon has put it. Since M25.3 (ADR-353) the ribbon sizes
+ * itself to the window: a group it has no room for is one button that opens the group's commands in
+ * a list beside it. This returns the command's button in the ribbon, or opens the folded group that
+ * holds it and returns its row of the list, so a test presses a command the same way at any width.
+ */
+export async function ribbonCommand(page: Page, name: string): Promise<Locator> {
+  const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
+  const inRibbon = ribbon.getByRole("button", { name, exact: true });
+  if ((await inRibbon.count()) > 0) return inRibbon;
+  const list = page.locator(".ribbon-flyout");
+  const groups = ribbon.locator(".ribbon-more");
+  for (let index = 0; index < (await groups.count()); index += 1) {
+    await groups.nth(index).click();
+    await expect(list).toBeVisible();
+    const inList = list.getByRole("button", { name, exact: true });
+    if ((await inList.count()) > 0) return inList;
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+  }
+  throw new Error(`The ribbon has no command "${name}" on this tab.`);
+}
