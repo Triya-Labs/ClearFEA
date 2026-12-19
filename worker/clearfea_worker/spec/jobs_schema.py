@@ -333,6 +333,29 @@ class HostCheckInResponse(BaseModel):
     """
 
 
+class Host(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    slots: list[HostSlots] | None
+    """
+    One entry per class; null when the host's manager sends no table (one from before M23.1b), which the server reads as table 1 of SPEC 10.4.
+    """
+
+
+class HostSlotTablesResponse(BaseModel):
+    """
+    Answer of GET /api/jobs/slots (M23.4c, ADR-352), which only the verification and system accounts are given: the slot table of each solver host that has checked in within host_silent_seconds, as its last check-in sent it. It names no host. The host benchmark sizes its models by it (verification/harness/benchmark.py).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    hosts: list[Host]
+
+
 class WorkerImage(BaseModel):
     """
     Answer of GET /internal/worker-image (M12.5, ADR-110, ADR-131): the worker image the solver host should run, a compressed `docker save` archive in R2 that the deploy stored for the API's own commit, or the tag asked for in ?tag= to roll back. The host's image updater downloads it from url, checks its size and SHA-256, and loads it between jobs.
