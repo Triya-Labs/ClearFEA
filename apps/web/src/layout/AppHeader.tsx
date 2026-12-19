@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The bar across the top of the workbench (UI redesign, ADR-094; SPEC 13.1, M19.2c): the app
 // menu behind the ClearFEA mark, the way back to the projects home (M14.3), the project's name,
-// the open geometry's file and whether the setup is saved, the workspace switcher (13.2, M19.2a),
+// and whether the setup is saved, the workspace switcher (13.2, M19.2a),
 // command search (13.5, M19.10), the solver time used today (M18.4) and, where the server offers
 // it, the load indicator beside it (17.15 `load`, M22.3), the notifications bell (13.8, M22.6b),
 // help, the light or dark theme and the user menu. The project's unit system moved to the status bar (13.1).
 // Since M25.8 (ADR-348 items 1 and 12) the bar stands on the canvas the cards float over, in the
-// theme's colours; the save state is an icon with its words in its name and tooltip; and the open
-// geometry's file name is shown only where the window has the room (it is the tree's first row).
+// theme's colours; the save state is an icon with its words in its name and tooltip; the open
+// geometry's file name is not repeated here (it is the tree's first row).
 
-import type { GeometryView } from "@clearfea/spec";
-import { ChevronRight, CircleAlert, CircleCheck, CircleDot, FileBox, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, CircleDot, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Workspace } from "../commands/types";
 import { WORKSPACES, type WorkspaceMarks } from "../commands/workspaces";
@@ -133,7 +132,6 @@ export function WorkspaceSwitcher({
 export function AppHeader({
   project,
   onHome,
-  geometry,
   setup,
   save,
   appMenu,
@@ -155,7 +153,6 @@ export function AppHeader({
   /** The open project's name, once it has loaded. */
   project: string | null;
   onHome: () => void;
-  geometry: GeometryView | null;
   setup: Setup;
   save: SaveState;
   /** The app menu (M19.2c), drawn as the ClearFEA mark. */
@@ -211,12 +208,6 @@ export function AppHeader({
               {project}
             </span>
           </>
-        )}
-        {geometry !== null && (
-          <span className="app-file" title={geometry.name}>
-            <FileBox size={15} aria-hidden="true" />
-            {geometry.name}
-          </span>
         )}
         {readOnly}
         {readOnly === undefined && setup.kind === "open" && (

@@ -7,7 +7,7 @@
 // state is an icon with its words; and the Worker check is asked for with ?developer.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { emptySimulationSpec, type GeometryView, type RunView, type SessionUser, type SimulationSpec, type SimulationView, type Topology } from "@clearfea/spec";
+import { emptySimulationSpec, type GeometryView, type MeshQuality, namedMeshes, type RunView, type SessionUser, type SimulationSpec, type SimulationView, type Topology } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppHeader, WorkspaceSwitcher } from "../src/layout/AppHeader";
@@ -362,12 +362,43 @@ describe("the status bar and the title bar (ADR-348 item 12)", () => {
     expect(screen.getByRole("contentinfo").textContent).not.toMatch(/CalculiX|Gmsh/);
   });
 
+  it("draws one mark on a graded mesh that is complete: its grade's, amber where the gate warned", () => {
+    const spec = tutorial();
+    const meshId = namedMeshes(spec)[0]?.id ?? "";
+    const statuses = new Map(setupStatus(spec));
+    statuses.set(meshId, { mark: "complete", notes: [] });
+    const grade = { gate: { verdict: "warn", failedElements: 0, warnedElements: 2, rules: [] } } as unknown as MeshQuality;
+    render(
+      <SimulationTree
+        projectName="Plate with a hole"
+        geometries={[geometry]}
+        geometry={geometry}
+        simulations={[simulation]}
+        openSimulationId="s1"
+        setup={{ kind: "open", id: "s1", spec, topology }}
+        statuses={statuses}
+        grades={new Map([[meshId, grade]])}
+        runs={[storedRun]}
+        selected="simulation"
+        onSelect={() => {}}
+        onPickGeometry={() => {}}
+        onPickSimulation={() => {}}
+        onStart={() => {}}
+        starting={false}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /^Mesh 1, complete/ });
+    expect(row.querySelectorAll(".mark, .quality-badge")).toHaveLength(1);
+    expect(row.querySelector(".quality-badge-warned")).not.toBeNull();
+    // A mesh with something missing keeps its own mark beside the grade.
+    cleanup();
+  });
+
   it("draws the save state as an icon with its words as its name and tooltip, and says in words what was not saved", () => {
     const header = (save: Parameters<typeof AppHeader>[0]["save"]) => (
       <AppHeader
         project="Plate with a hole"
         onHome={() => {}}
-        geometry={geometry}
         setup={{ kind: "open", id: "s1", spec: tutorial(), topology }}
         save={save}
         appMenu={null}
@@ -380,6 +411,8 @@ describe("the status bar and the title bar (ADR-348 item 12)", () => {
       />
     );
     const { rerender } = render(header({ kind: "saved" }));
+    // The file's name is the tree's first row, not the title bar's (the approved drawing).
+    expect(screen.getByRole("banner").textContent).not.toContain("plate-with-hole.step");
     const saved = screen.getByRole("status", { name: "All changes saved." });
     expect(saved.textContent).toBe("");
     expect(saved.getAttribute("title")).toBe("All changes saved.");

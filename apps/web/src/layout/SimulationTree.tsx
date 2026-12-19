@@ -261,7 +261,9 @@ function Row({
       {badge !== undefined && <span className="tree-badge">{badge}</span>}
       {grade != null && <QualityBadge quality={grade} />}
       {changed && <SlidersHorizontal className="tree-advanced" size={12} strokeWidth={2} aria-hidden="true" />}
-      {mark !== null && <span className={`mark mark-${mark}`} aria-hidden="true" />}
+      {/* One mark to a row (M25.8): a graded mesh that is complete shows its grade's mark alone,
+          which is green where the gate passed. A mesh with something missing or wrong keeps both. */}
+      {mark !== null && !(grade != null && mark === "complete") && <span className={`mark mark-${mark}`} aria-hidden="true" />}
       {outdated !== undefined && <RefreshCw className="tree-outdated" size={12} strokeWidth={2.2} aria-hidden="true" />}
     </button>
   );

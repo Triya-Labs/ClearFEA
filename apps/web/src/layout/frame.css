@@ -79,9 +79,22 @@
   fill: var(--ui-text);
 }
 
+.shell > .app-header .app-name {
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-strong);
+}
+
 .shell > .app-header .app-name strong {
   background: none;
   color: var(--ui-accent);
+}
+
+/* The switcher stands in the middle of a window wide enough for it: the two sides share what
+   room is left, and the right side never gets narrower than its buttons. */
+.shell > .app-header .app-header-tools {
+  flex: 1 1 0;
+  justify-content: flex-end;
+  min-width: max-content;
 }
 
 .shell > .app-header .app-brand {
@@ -384,6 +397,11 @@
   line-height: var(--tree-row);
 }
 
+/* The two headings of the tree, the geometries and the simulations, are a little heavier. */
+.shell > .pane-tree .tree-row.tree-depth-0 {
+  font-weight: var(--ui-weight-medium);
+}
+
 .shell > .pane-tree .tree-row:hover:not(:disabled) {
   background: var(--ui-field);
 }
@@ -442,6 +460,31 @@
 }
 
 .shell .mark-error {
+  background: var(--ui-error);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-error) 26%, transparent);
+}
+
+/* A mesh's grade in the tree is drawn as the row's mark, in the marks' own size and colours. */
+.shell > .pane-tree .quality-badge {
+  margin: 0 2px;
+}
+
+.shell > .pane-tree .quality-badge-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.shell > .pane-tree .quality-badge-clear .quality-badge-dot {
+  background: var(--ui-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-ok) 20%, transparent);
+}
+
+.shell > .pane-tree .quality-badge-warned .quality-badge-dot {
+  background: var(--ui-warn-mark);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-warn-mark) 26%, transparent);
+}
+
+.shell > .pane-tree .quality-badge-failed .quality-badge-dot {
   background: var(--ui-error);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-error) 26%, transparent);
 }

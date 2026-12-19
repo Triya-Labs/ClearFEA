@@ -3570,7 +3570,6 @@ function Workbench({
       <AppHeader
         project={project.state.kind === "open" ? project.state.project.name : null}
         onHome={onHome}
-        geometry={geometry}
         setup={setup}
         save={simulation.save}
         appMenu={<AppMenu context={commandContext} projectId={projectId} onOpenProject={onOpenProject} onProjectPage={onProjectPage} />}
