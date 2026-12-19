@@ -1552,6 +1552,39 @@ fieldset.field {
   margin: 0 0 8px;
 }
 
+/* The ClearFEA mark (M22.16): a band of triangular elements in the accent colour on its soft
+   fill, with the nodes in the text colour. The title bar is dark in both themes and has no accent
+   of its own, so there the mark takes the colours its drawing gives for a dark ground. */
+.logo-mark {
+  flex: none;
+}
+
+.logo-mark-band {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+}
+
+.logo-mark-web {
+  stroke: var(--accent);
+}
+
+.logo-mark-node {
+  fill: var(--text);
+}
+
+.app-header .logo-mark-band {
+  fill: rgb(91 157 255 / 18%);
+  stroke: #5b9dff;
+}
+
+.app-header .logo-mark-web {
+  stroke: #5b9dff;
+}
+
+.app-header .logo-mark-node {
+  fill: var(--header-text);
+}
+
 /* The header (UI redesign): brand, the open file and its save state, units and theme. */
 .app-header {
   grid-area: header;
