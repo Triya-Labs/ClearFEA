@@ -87,15 +87,24 @@ export async function pressEnter(page: Page): Promise<void> {
     (root) => root.contains(document.activeElement) && document.activeElement?.matches("input, select") === true,
   );
   if (focused) return page.keyboard.press("Enter");
-  const field = panel.locator(
-    // A panel of the Details grid is a card (M25.5); the panels not yet moved keep their own class.
-    ':is(.setup-panel, .ui-card) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), :is(.setup-panel, .ui-card) select',
-  );
+  // A panel drawn from the shared controls is a card (M25.4); a field in a folded group cannot be typed in.
+  const field = panel
+    .locator(':is(.setup-panel, .ui-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select):not(form *)')
+    .locator("visible=true");
   if ((await field.count()) > 0) return field.first().press("Enter");
   // A panel with no field to type in (the connections' list, for one) has its Save button while
   // something is unsaved; opening another item may already have stored the change.
   const save = panel.getByRole("region", { name: "Unsaved changes" }).getByRole("button", { name: "Save" });
   if ((await save.count()) > 0) await save.click();
+}
+
+/**
+ * Opens a folded group of a panel (M25.4): a group that is rarely read starts folded, and a field
+ * inside one can be typed in only once its heading has been pressed. An open group is left alone.
+ */
+export async function unfold(panel: Locator, group: string): Promise<void> {
+  const heading = panel.getByRole("button", { name: group, exact: true, expanded: false });
+  if ((await heading.count()) > 0) await heading.first().click();
 }
 
 /** Saves the panel's changes with Enter and waits until the header says they are stored. */

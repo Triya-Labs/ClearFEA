@@ -6,10 +6,11 @@
 // stored and no job runs. Esc or Close shuts it.
 
 import { unitsTable } from "@clearfea/spec";
-import { Download, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Download } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiResult } from "../api/request";
-import { HelpLink } from "../setup/help";
+import { Lines } from "../geometry/parts";
+import { Button, Choices, Dialog, Notice, SelectField } from "../ui";
 import { saveBlob } from "../saveBlob";
 import { toSi } from "../units/convert";
 import { elementKinds, MESH_FORMATS, MeshExportError, type MeshFormat, meshFileChunks, meshFileName } from "../viewer/meshExport";
@@ -49,24 +50,19 @@ export function fileSize(bytes: number): string {
 const count = (n: number | null, what: string) => (n === null ? null : `${n.toLocaleString("en-US")} ${what}`);
 
 export function MeshExport({ mesh, meshName, simulationName, read, bodyNames, unit, onSignedOut, onClose }: MeshExportProps) {
-  const titleId = useId();
-  const close = useRef<HTMLButtonElement>(null);
   const [format, setFormat] = useState<MeshFormat>("msh");
   const [length, setLength] = useState(LENGTH_UNITS.includes(unit) ? unit : "m");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   // The mesh read once, for every file written while the dialog is open.
   const parsed = useRef<{ id: string; mesh: VolumeMesh } | null>(null);
   const [kinds, setKinds] = useState<string | null>(null);
-  useEffect(() => {
-    close.current?.focus();
-  }, []);
-
   const name = meshFileName(`${simulationName} ${meshName}`, length, format);
   const working = status.kind === "working";
   // The browser takes the focus off the Download button while it is disabled, which leaves it on
   // the page and out of the dialog's reach of Esc: once the file is written, it goes back there.
   const downloadButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  // With the drawing that shows the file as written, not after it: Esc works from the moment "Saved" is read.
+  useLayoutEffect(() => {
     if (!working && (document.activeElement === null || document.activeElement === document.body)) downloadButton.current?.focus();
   }, [working]);
 
@@ -111,79 +107,49 @@ export function MeshExport({ mesh, meshName, simulationName, read, bodyNames, un
 
   const summary = [count(mesh.nodeCount, "nodes"), count(mesh.elementCount, "elements"), kinds].filter((x) => x !== null).join(" · ");
   return (
-    <div className="home-dialog-backdrop">
-      <div
-        className="pane home-dialog keymap mesh-export"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            onClose();
-          }
-        }}
-      >
-        <div className="keymap-head">
-          <h2 id={titleId} className="home-dialog-title keymap-title">
-            <Download size={18} aria-hidden="true" />
-            Export the mesh
-          </h2>
-          <button ref={close} type="button" className="keymap-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-        <p className="keymap-note">
+    <Dialog
+      title="Export the mesh"
+      icon={<Download size={18} />}
+      note={
+        <>
           <strong>{meshName}</strong>
           {summary === "" ? "" : ` · ${summary}`}
-        </p>
-        <fieldset className="mesh-export-formats" disabled={working}>
-          <legend>
-            Format <HelpLink topic="meshExport" label="the mesh file's format" />
-          </legend>
-          {MESH_FORMATS.map((f) => (
-            <label key={f.format} className="mesh-export-format">
-              <input type="radio" name="mesh-export-format" value={f.format} checked={format === f.format} onChange={() => setFormat(f.format)} />
-              <span>
-                <span className="mesh-export-format-name">{f.label}</span>
-                <span className="field-hint">{f.detail}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <label className="mesh-export-unit">
-          <span>Lengths in</span>
-          <select value={length} disabled={working} onChange={(event) => setLength(event.target.value)}>
-            {LENGTH_UNITS.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="field-hint">
-          Nodes are numbered as in the solver deck. A mesh file holds the mesh alone: the materials, supports and loads stay
-          in the simulation.
-        </p>
-        <div className="mesh-export-actions">
-          <button ref={downloadButton} type="button" disabled={working} onClick={() => void download()}>
-            <Download size={16} aria-hidden="true" />
+        </>
+      }
+      onClose={onClose}
+      foot={
+        <>
+          <Button data-autofocus="" onClick={onClose}>
+            Close
+          </Button>
+          <Button ref={downloadButton} kind="main" disabled={working} icon={<Download size={16} aria-hidden="true" />} onClick={() => void download()}>
             Download {name}
-          </button>
-          <span className="mesh-export-status" role="status">
-            {status.kind === "working"
-              ? status.what
-              : status.kind === "saved"
-                ? `Saved ${status.name} (${fileSize(status.bytes)}).`
-                : ""}
-          </span>
-        </div>
-        {status.kind === "failed" && (
-          <p className="form-problem" role="alert">
-            {status.problem}
-          </p>
-        )}
-      </div>
-    </div>
+          </Button>
+        </>
+      }
+    >
+      <Choices
+        label="Format"
+        help="meshExport"
+        value={format}
+        disabled={working}
+        options={MESH_FORMATS.map((f) => ({ value: f.format, label: f.label, detail: f.detail }))}
+        onChange={setFormat}
+      />
+      <SelectField
+        label="Lengths in"
+        value={length}
+        disabled={working}
+        options={LENGTH_UNITS.map((u) => ({ value: u, label: u }))}
+        hint="Nodes are numbered as in the solver deck. A mesh file holds the mesh alone: the materials, supports and loads stay in the simulation."
+        onChange={setLength}
+      />
+      <Lines>
+        <span className="prepare-status" role="status">
+          {status.kind === "working" ? status.what : status.kind === "saved" ? `Saved ${status.name} (${fileSize(status.bytes)}).` : ""}
+        </span>
+        {status.kind === "failed" && <Notice kind="error">{status.problem}</Notice>}
+      </Lines>
+    </Dialog>
   );
 }

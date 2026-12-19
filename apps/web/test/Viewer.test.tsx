@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { facetNote, momentNote } from "../src/layout/InspectPanels";
+import { rowLines } from "./rows";
 import { type SizeUnits, short } from "../src/units/sizes";
 import { type ClassificationLine, emptySimulationSpec, type GeometryView, type RunView, type ViewLegend } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -2994,7 +2995,8 @@ describe("Measure, Mass properties and the body list (M20.10e)", () => {
   };
   const measured = () => screen.getByRole("region", { name: "Measure" });
   const facts = (region: HTMLElement) =>
-    [...region.querySelectorAll(".viewer-facts dt")].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+    // The rows the panel reads out; the row that chooses whose mass properties are shown is not one of them.
+    rowLines(region).filter((line) => !line.startsWith("Mass properties of: "));
 
   it("measures one face, then the distance and angle between two, with a line between them", async () => {
     const { view, tools } = await start();

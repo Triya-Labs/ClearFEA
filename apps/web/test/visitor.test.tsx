@@ -584,7 +584,7 @@ describe("the read-only workbench", () => {
     expect(dialog.textContent).toContain("Generating a mesh needs a copy of this model of your own.");
     closePrompt();
     // The mesh's own button waits, as for an owner, while the mesh is made with its settings.
-    expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", true);
+    expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", true);
     expect(sent(fetchMock).filter((request) => !request.startsWith("GET "))).toEqual([]);
   });
 

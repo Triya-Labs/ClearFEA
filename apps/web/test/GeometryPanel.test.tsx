@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GeometryPanel } from "../src/geometry/GeometryPanel";
 import { checkStep } from "../src/geometry/stepCheck";
 import type { StepWorkerReply } from "../src/geometry/stepWorker";
+import { rowValue } from "./rows";
 
 // The browser's STEP reader runs in a web worker, which jsdom lacks; each test says what it read.
 vi.mock("../src/geometry/stepCheck", () => ({
@@ -101,7 +102,7 @@ describe("geometry panel", () => {
     fireEvent.change(screen.getByLabelText("Upload a STEP file"), { target: { files: [new File(["ISO-10303-21;"], "pair.step")] } });
     const facts = await screen.findByRole("region", { name: "Preview" });
     expect(facts.textContent).toContain("Bodies, faces2, 12");
-    expect(facts.textContent).toContain("Size100 × 50 × 20 mm");
+    expect(facts.textContent).toContain("Model size100 × 50 × 20 mm");
     expect(facts.textContent).toContain("Volume20000 mm³");
     expect(facts.textContent).toContain("Its header names mm as the length unit.");
     // The viewer is told from an effect, which runs after the facts are drawn.
@@ -192,8 +193,7 @@ describe("geometry panel", () => {
     const onScale = vi.fn();
     render(<GeometryPanel onSignedOut={() => {}} onScale={onScale} />);
     expect(await screen.findByText(/The unit is mm and is locked, because a simulation uses this geometry\. To use the file in another unit, upload it again, or scale the model\./)).toBeTruthy();
-    const units = screen.getByText("Model units").nextElementSibling as HTMLElement;
-    expect(units.textContent).toBe("mm (from file) Scale");
+    expect(rowValue("Model units")).toBe("mm (from file)Scale");
     fireEvent.click(screen.getByRole("button", { name: "Scale" }));
     expect(onScale).toHaveBeenCalledOnce();
   });
@@ -202,26 +202,26 @@ describe("geometry panel", () => {
     const used = geometry({ status: "ready", confirmedUnit: "mm", unitLocked: true, bbox: [0, 0, 0, 0.04, 0.02, 0.01] });
     serve({ "GET /api/geometries": { status: 200, body: { geometries: [used] } } });
     render(<GeometryPanel onSignedOut={() => {}} onScale={() => {}} scaled={{ factor: 25.4, preparation: "Preparation 3 · Scale" }} />);
-    const label = await screen.findByText("Model units");
-    expect((label.nextElementSibling as HTMLElement).textContent).toBe("mm (from file), scaled by 25.4 in Preparation 3 · Scale Scale");
-    expect((screen.getByText("Size").nextElementSibling as HTMLElement).textContent).toBe("40 × 20 × 10 mm; 1016 × 508 × 254 mm scaled");
+    await screen.findByText("Model units");
+    expect(rowValue("Model units")).toBe("mm (from file), scaled by 25.4 in Preparation 3 · ScaleScale");
+    expect(rowValue("Model size")).toBe("40 × 20 × 10 mm; 1016 × 508 × 254 mm scaled");
   });
 
   it("says nothing of a scale of 1", async () => {
     const used = geometry({ status: "ready", confirmedUnit: "mm", bbox: [0, 0, 0, 0.04, 0.02, 0.01] });
     serve({ "GET /api/geometries": { status: 200, body: { geometries: [used] } } });
     render(<GeometryPanel onSignedOut={() => {}} scaled={{ factor: 1, preparation: "Preparation 1 · As imported" }} />);
-    const label = await screen.findByText("Model units");
-    expect((label.nextElementSibling as HTMLElement).textContent).toBe("mm (from file)");
-    expect((screen.getByText("Size").nextElementSibling as HTMLElement).textContent).toBe("40 × 20 × 10 mm");
+    await screen.findByText("Model units");
+    expect(rowValue("Model units")).toBe("mm (from file)");
+    expect(rowValue("Model size")).toBe("40 × 20 × 10 mm");
   });
 
   it("says a unit chosen in place of the file's own is chosen, and offers no Scale without the workbench's", async () => {
     const chosen = geometry({ status: "ready", confirmedUnit: "in" });
     serve({ "GET /api/geometries": { status: 200, body: { geometries: [chosen] } } });
     render(<GeometryPanel onSignedOut={() => {}} />);
-    const label = await screen.findByText("Model units");
-    expect((label.nextElementSibling as HTMLElement).textContent).toBe("in (chosen)");
+    await screen.findByText("Model units");
+    expect(rowValue("Model units")).toBe("in (chosen)");
     expect(screen.queryByRole("button", { name: "Scale" })).toBeNull();
   });
 

@@ -69,7 +69,7 @@ test("E-12: a STEP file read in the browser before its upload", async ({ page })
     const preview = geometry.getByRole("region", { name: "Preview" });
     await expect(preview).toBeVisible({ timeout: 60_000 });
     await expect(preview).toContainText("Bodies, faces1, 6");
-    await expect(preview).toContainText("Size40 × 20 × 10 mm");
+    await expect(preview).toContainText("Model size40 × 20 × 10 mm");
     await expect(preview).toContainText("Volume8000 mm³");
     await expect(preview).toContainText("Its header names mm as the length unit.");
     await expect(page.locator(".viewer-hover")).toHaveText("Preview read in your browser");

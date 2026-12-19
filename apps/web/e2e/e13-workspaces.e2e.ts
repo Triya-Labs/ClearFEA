@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter } from "./home";
+import { newProject, saveWithEnter, unfold } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -236,6 +236,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
 
   await test.step("a ready mesh offers Model and stays in Prepare until the offer is taken", async () => {
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
+    await unfold(mesh, "Advanced");
     await mesh.getByLabel("Global size", { exact: true }).fill("5");
     await mesh.getByLabel("Global size unit").selectOption("mm");
     await saved(page);

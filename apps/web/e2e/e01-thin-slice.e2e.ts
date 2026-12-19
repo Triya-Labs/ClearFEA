@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { expectModeMarked, newProject, ribbonCommand, saveWithEnter, simulationMode, userMenu } from "./home";
+import { expectModeMarked, newProject, ribbonCommand, saveWithEnter, simulationMode, unfold as unfoldGroup, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -216,6 +216,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
       await expect(mesh.getByLabel("Fineness")).toHaveValue("5");
       await expect(mesh.getByLabel("Global size", { exact: true })).toHaveCount(0);
     } else {
+      await unfoldGroup(mesh, "Advanced");
       await mesh.getByLabel("Global size", { exact: true }).fill("5");
       await mesh.getByLabel("Global size unit").selectOption("mm");
       await saved(page);

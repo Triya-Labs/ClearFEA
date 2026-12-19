@@ -528,7 +528,8 @@ describe("the tick, the table, the card and the pane's foot", () => {
     const card = screen.getByRole("region", { name: "Pull" });
     expect(within(card).getByRole("heading", { name: "Pull", level: 2 })).toBeTruthy();
     expect(within(card).getByText("Force").className).toBe("ui-card-tag");
-    const foot = within(card).getByRole("contentinfo");
+    // A division, not a footer: a footer in a card reads as the page's own to a screen reader's landmarks.
+    const foot = card.querySelector(".ui-pane-foot") as HTMLElement;
     expect(within(foot).getByText("Saved")).toBeTruthy();
     expect(within(foot).getByRole("button", { name: "Run" })).toBeTruthy();
     expect([...card.children].map((child) => child.className)).toEqual(["ui-card-head", "ui-card-body", "ui-pane-foot"]);
@@ -605,6 +606,98 @@ describe("the notice, the slider and the texts of a group and of a card (M25.4)"
     expect(within(card).getByText("A run uses the mesh marked for runs.").className).toBe("ui-vh");
     fireEvent.click(within(card).getByRole("button", { name: "Help on Mesh" }));
     expect(within(screen.getByRole("dialog", { name: "Help on Mesh" })).getByText("A run uses the mesh marked for runs.")).toBeTruthy();
+  });
+});
+
+describe("the read row, the file button, the choice of one and the card's close (M25.4)", () => {
+  it("draws a value that is only read as a group named by its row, with its text behind the ? mark and its actions after it", () => {
+    const press = vi.fn();
+    render(
+      <ui.ReadRow
+        name="Model size"
+        hint="The box round the model."
+        figures
+        actions={
+          <ui.Button kind="quiet" onClick={press}>
+            Scale
+          </ui.Button>
+        }
+      >
+        300 × 100 × 5 mm
+      </ui.ReadRow>,
+    );
+    const row = screen.getByRole("group", { name: "Model size" });
+    const value = within(row).getByText("300 × 100 × 5 mm");
+    expect(value.className).toBe("ui-row-text ui-figures ui-row-wrap");
+    expect(within(row).getByText("The box round the model.").className).toBe("ui-vh");
+    fireEvent.click(within(row).getByRole("button", { name: "Scale" }));
+    expect(press).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws a file field as a button that hands on the files chosen and what a file field takes", () => {
+    const files = vi.fn();
+    render(
+      <ui.FileButton kind="main" accept=".step" aria-label="STEP file" onFiles={files}>
+        Upload a STEP file
+      </ui.FileButton>,
+    );
+    const input = screen.getByLabelText("STEP file") as HTMLInputElement;
+    expect([input.type, input.accept]).toEqual(["file", ".step"]);
+    expect(input.closest("label")?.className).toBe("ui-button ui-button-main ui-file");
+    expect(input.closest("label")?.textContent).toBe("Upload a STEP file");
+    fireEvent.change(input, { target: { files: [new File(["x"], "a.step")] } });
+    expect(files).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a choice of one as radios under their name, each with its detail, and reports the one pressed", () => {
+    const chosen = vi.fn();
+    render(
+      <ui.Choices
+        label="Format"
+        help="meshExport"
+        value="msh"
+        options={[
+          { value: "msh", label: "MSH", detail: "Gmsh's own format." },
+          { value: "vtk", label: "VTK" },
+        ]}
+        onChange={chosen}
+      />,
+    );
+    const group = screen.getByRole("group", { name: /^Format/ });
+    const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((r) => [r.value, r.checked])).toEqual([
+      ["msh", true],
+      ["vtk", false],
+    ]);
+    expect(within(group).getByRole("radio", { name: /^MSH/ })).toBe(radios[0]);
+    expect(within(group).getByText("Gmsh's own format.").className).toBe("ui-choice-detail");
+    expect(within(group).getByRole("button", { name: "Help on Format" })).toBeTruthy();
+    fireEvent.click(radios[1] as HTMLInputElement);
+    expect(chosen).toHaveBeenCalledWith("vtk");
+  });
+
+  it("closes a card that floats over the model from its head, and marks a table's heading rows and states", () => {
+    const close = vi.fn();
+    render(
+      <ui.FloatingCard title="Measure" names="wrap" onClose={close} closeLabel="Close Measure">
+        <ui.ValueTable
+          caption="Checks"
+          corner="Check"
+          columns={[{ name: "Outcome", text: true }]}
+          rows={[
+            { name: "Body 1", head: <button type="button">Show Body 1</button>, values: ["Clear"] },
+            { name: "Closed", values: ["No"], state: "warn" },
+          ]}
+        />
+      </ui.FloatingCard>,
+    );
+    const card = screen.getByRole("region", { name: "Measure" });
+    expect(card.getAttribute("data-names")).toBe("wrap");
+    fireEvent.click(within(card).getByRole("button", { name: "Close Measure" }));
+    expect(close).toHaveBeenCalledTimes(1);
+    const rows = within(card).getAllByRole("row");
+    expect(rows.map((r) => r.getAttribute("data-state"))).toEqual([null, null, "warn"]);
+    expect(within(rows[1] as HTMLElement).getByRole("button", { name: "Show Body 1" })).toBeTruthy();
   });
 });
 

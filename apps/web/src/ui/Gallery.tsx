@@ -11,9 +11,11 @@ import {
   AxesField,
   BodiesField,
   Button,
+  Choices,
   Dialog,
   DialogItem,
   FacesField,
+  FileButton,
   FloatingCard,
   Notice,
   FormulaField,
@@ -22,6 +24,7 @@ import {
   PaneFoot,
   PropertyRow,
   QuantityField,
+  ReadRow,
   RowText,
   SelectField,
   TagsField,
@@ -186,6 +189,7 @@ function StatesPanel() {
 function ReadPanel({ onRun }: { onRun: () => void }) {
   const [ticked, setTicked] = useState(true);
   const [fineness, setFineness] = useState(5);
+  const [format, setFormat] = useState("msh");
   return (
     <FloatingCard
       title="Run 2"
@@ -241,6 +245,28 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
         <Notice kind="error">The mesh could not be made: a face is folded.</Notice>
         <Notice kind="info">Meshing with a size of 5 mm…</Notice>
         <SliderField label="Fineness" min={1} max={10} value={fineness} valueText={`${fineness} of 10`} onChange={setFineness} hint="1 is very coarse, 10 very fine." />
+      </Group>
+      <Group title="Values that are read, a file and a choice of one">
+        <ReadRow name="Model size" figures hint="The box round the model, along the global axes." actions={<Button kind="quiet">Scale</Button>}>
+          300 × 100 × 5 mm
+        </ReadRow>
+        <ReadRow name="Added to" state="warn" reason="A newer preparation is current.">
+          Preparation 2
+        </ReadRow>
+        <PropertyRow name="File">
+          <FileButton accept=".step,.stp" onFiles={() => {}}>
+            Upload a STEP file
+          </FileButton>
+        </PropertyRow>
+        <Choices
+          label="Format"
+          value={format}
+          options={[
+            { value: "msh", label: "MSH", detail: "Gmsh's own format, version 4.1." },
+            { value: "vtk", label: "VTK", detail: "Legacy VTK, as text." },
+          ]}
+          onChange={setFormat}
+        />
       </Group>
       <Group title="Buttons and ticks">
         <PropertyRow name="Main">

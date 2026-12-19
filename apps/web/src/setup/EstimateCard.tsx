@@ -8,7 +8,8 @@
 
 import { actualRatio, type CountRange, dofsPerNode, type ElementOrder, type RunEstimate, type RunView } from "@clearfea/spec";
 import { duration, memory } from "../billing/estimate";
-import { WithHelp } from "./help";
+import { Lines } from "../geometry/parts";
+import { Group, Notice, ReadRow } from "../ui";
 import type { BeforeGenerate } from "./useEstimate";
 
 const count = (n: number) => n.toLocaleString("en-US");
@@ -51,56 +52,58 @@ export function GenerateEstimate({
   mesh?: { elements: number; nodes: number } | null;
 }) {
   const { size, bands } = estimate;
+  // Once the mesh is made its own count says whether the solver takes it.
+  const caution = estimate.problem ?? (mesh === null ? estimate.caution : null);
   return (
-    <section className="estimate-card" aria-label="Estimate before the mesh is made" data-testid="estimate-before-generate">
-      <WithHelp topic="estimate" label="Estimate">
-        <h3 className="pane-subtitle">Estimate</h3>
-      </WithHelp>
-      <dl className="geometry-facts">
-        <dt>Elements</dt>
-        <dd data-testid="estimate-elements">
-          {countRange(size.elements)} {ORDER_WORDS[estimate.order]}
-          {mesh !== null && <span className="field-hint"> · this mesh: {count(mesh.elements)}</span>}
-        </dd>
-        <dt>Nodes</dt>
-        <dd data-testid="estimate-nodes">
-          {countRange(size.nodes)}
-          {mesh !== null && <span className="field-hint"> · this mesh: {count(mesh.nodes)}</span>}
-        </dd>
-        <dt>Degrees of freedom</dt>
-        <dd>{countRange(estimate.dofs)}</dd>
+    <section className="prepare-contents" aria-label="Estimate before the mesh is made" data-testid="estimate-before-generate">
+      <Group
+        title="Estimate"
+        defaultOpen={false}
+        help="estimate"
+        hint={
+          <>
+            {rangeSource(estimate)}
+            {estimate.notCounted.length > 0 && <> Not counted: {estimate.notCounted.join(" and ")}; they add elements.</>}
+            {(size.extrapolated || bands?.extrapolated) && <> The mesh is larger than any the estimate was measured on, so the range is less certain.</>}
+          </>
+        }
+      >
+        <ReadRow name="Elements" figures>
+          <span data-testid="estimate-elements">
+            {countRange(size.elements)} {ORDER_WORDS[estimate.order]}
+            {mesh !== null && <span className="ui-row-muted"> · this mesh: {count(mesh.elements)}</span>}
+          </span>
+        </ReadRow>
+        <ReadRow name="Nodes" figures>
+          <span data-testid="estimate-nodes">
+            {countRange(size.nodes)}
+            {mesh !== null && <span className="ui-row-muted"> · this mesh: {count(mesh.nodes)}</span>}
+          </span>
+        </ReadRow>
+        <ReadRow name="Degrees of freedom" figures>
+          {countRange(estimate.dofs)}
+        </ReadRow>
         {bands !== null && (
           <>
-            <dt>Solver memory</dt>
-            <dd>{band(bands.memoryBytes, memory)} at its peak</dd>
-            <dt>Time</dt>
-            <dd>
+            <ReadRow name="Solver memory" figures>
+              {band(bands.memoryBytes, memory)} at its peak
+            </ReadRow>
+            <ReadRow name="Time" figures>
               meshing not measured yet; solving {band(bands.seconds, duration)}
-            </dd>
-            <dt>Solver time</dt>
-            <dd data-testid="estimate-solver-time">{band(bands.seconds, duration)}</dd>
+            </ReadRow>
+            <ReadRow name="Solver time" figures>
+              <span data-testid="estimate-solver-time">{band(bands.seconds, duration)}</span>
+            </ReadRow>
           </>
         )}
-      </dl>
-      {estimate.problem !== null && (
-        <p className="field-hint estimate-problem" role="note">
-          {estimate.problem}
-        </p>
-      )}
-      {/* Once the mesh is made its own count says whether the solver takes it. */}
-      {estimate.problem === null && estimate.caution !== null && mesh === null && (
-        <p className="field-hint estimate-problem" role="note">
-          {estimate.caution}
-        </p>
-      )}
-      <p className="field-hint">{rangeSource(estimate)}</p>
-      {estimate.notCounted.length > 0 && (
-        <p className="field-hint">Not counted: {estimate.notCounted.join(" and ")}; they add elements.</p>
-      )}
-      {(size.extrapolated || bands?.extrapolated) && (
-        <p className="field-hint">
-          The mesh is larger than any the estimate was measured on, so the range is less certain.
-        </p>
+      </Group>
+      {/* What the estimate warns of stays in view while the figures are folded. */}
+      {caution !== null && (
+        <Lines>
+          <Notice kind="warn" role="note">
+            {caution}
+          </Notice>
+        </Lines>
       )}
     </section>
   );

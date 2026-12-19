@@ -18,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter, showMessages } from "./home";
+import { newProject, saveWithEnter, showMessages, unfold } from "./home";
 
 // A step that cannot be done fails at once, not at the end of the test's limit.
 test.use({ actionTimeout: 30_000 });
@@ -64,6 +64,7 @@ test("E-17: a mesh of two bodies that cross names them in Messages, offers what 
   await test.step("the mesh is made, and its warning names the two bodies", async () => {
     await treeRow(page, "Mesh 1").click();
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
+    await unfold(mesh, "Advanced");
     await mesh.getByLabel("Global size", { exact: true }).fill("5");
     await mesh.getByLabel("Global size unit").selectOption("mm");
     await saveWithEnter(page);

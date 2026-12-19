@@ -148,7 +148,7 @@
   display: flex;
   align-items: center;
   gap: var(--ui-space-3);
-  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-5);
 }
 
 .ui-card-icon {
@@ -219,7 +219,13 @@
 /* ---- The folding group ---- */
 
 .ui-group {
-  padding: var(--ui-space-3) var(--ui-space-5) var(--ui-space-4);
+  padding: var(--ui-space-3) var(--ui-space-5);
+}
+
+/* A folded group is one line of the card: a panel's rarely read groups cost it little height (M25.4). */
+.ui-group[data-open="false"] {
+  padding-top: var(--ui-space-2);
+  padding-bottom: var(--ui-space-2);
 }
 
 .ui-group + .ui-group {
@@ -353,6 +359,21 @@
   color: var(--ui-text);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A read value that takes the lines it needs. */
+.ui-row-wrap {
+  padding-top: var(--ui-space-2);
+  padding-bottom: var(--ui-space-2);
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* A card whose long property names take a second line. */
+.ui-card[data-names="wrap"] .ui-row-name {
+  padding: var(--ui-space-2) 0;
+  white-space: normal;
 }
 
 .ui-row-muted {
@@ -791,6 +812,41 @@
   background: var(--ui-error-soft);
 }
 
+/* ---- The button that opens the file chooser ---- */
+
+.ui-file {
+  position: relative;
+  cursor: pointer;
+}
+
+.ui-file[data-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The input is there for the keyboard and a screen reader, and not drawn. */
+.ui-file-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.ui-file:focus-within {
+  box-shadow: var(--ui-focus);
+}
+
+/* A row of a table that fails a check. */
+.ui-table tr[data-state="warn"] th[scope="row"] {
+  color: var(--ui-warn);
+}
+
+.ui-table tr[data-state="error"] th[scope="row"] {
+  color: var(--ui-error);
+}
+
 /* ---- The slider ---- */
 
 .ui-slider {
@@ -858,10 +914,12 @@
 
 .ui-pane-foot {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--ui-space-3);
   flex: none;
-  padding: var(--ui-space-4) var(--ui-space-5);
+  padding: var(--ui-space-3) var(--ui-space-5);
   border-top: 1px solid var(--ui-line);
   border-radius: 0 0 var(--ui-radius-lg) var(--ui-radius-lg);
   background: var(--ui-card);
@@ -1069,4 +1127,92 @@
   .ui-tick-box {
     transition: none;
   }
+}
+
+/* ---- A choice of one among a few (M25.4) ---- */
+
+.ui-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ui-choices-name {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: 0 0 var(--ui-space-2);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
+}
+
+.ui-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  cursor: pointer;
+}
+
+.ui-choice:hover {
+  background: var(--ui-field);
+}
+
+.ui-choice:has(input:checked) {
+  background: var(--ui-accent-soft);
+}
+
+.ui-choice > input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--ui-accent);
+}
+
+.ui-choice-name {
+  display: block;
+  font-weight: var(--ui-weight-medium);
+}
+
+.ui-choice-detail {
+  display: block;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.ui-choices:disabled .ui-choice {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The Close button of a card opened over the viewer (M25.4). */
+.ui-card-close.ui-card-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: none;
+  color: var(--ui-text-3);
+  cursor: pointer;
+}
+
+.ui-card-close.ui-card-close:hover {
+  background: var(--ui-field);
+  color: var(--ui-text);
+}
+
+.ui-card-close:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
 }
