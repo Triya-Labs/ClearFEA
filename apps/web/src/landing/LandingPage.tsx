@@ -156,21 +156,21 @@ function SignInLink({ visitor, way, size }: { visitor: Visitor; way: WayIn; size
 
 /** The heading of the section on who may get an account, by the server's `access`. */
 const ACCOUNT_TITLES: Record<Access, string> = {
-  allowlist: "Sign in with an address this server knows",
+  allowlist: "Sign in with an address this site knows",
   waitlist: "Request access, then wait to be let in",
   open: "Make an account and start",
 };
 
 /** The section's first sentence, by the server's `access`. */
 const ACCOUNT_LEADS: Record<Access, string> = {
-  allowlist: "This server lets in the people whose addresses its operator added to its list.",
-  waitlist: "This server lets people in from a waiting list: request access, and once you are signed in ClearFEA tells you where you stand.",
-  open: "Anyone may make an account on this server.",
+  allowlist: "This site lets in the people whose addresses are on its list.",
+  waitlist: "New accounts start on a waiting list: request access, and once you are signed in you will see where you stand.",
+  open: "Anyone may make an account here.",
 };
 
 /** The line under the section's button for a visitor who is not signed in, by the server's `access`. */
 const ACCOUNT_NOTES: Record<Access, string> = {
-  allowlist: "Not on the list yet? Ask whoever runs this server to add your address.",
+  allowlist: "Not on the list yet? Ask the site's administrator to add your address.",
   waitlist: "Asked already? Sign in to see where you stand.",
   open: "Your account is made the first time you sign in.",
 };

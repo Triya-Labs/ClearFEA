@@ -239,7 +239,7 @@ describe("a server's own words for a refused sign-in (M22.1b, ADR-323 reading 3)
     render(<App />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe(
-      "This server did not let this GitHub account sign in. Try again; if it happens again, ask whoever runs this server why, or sign in with another account.",
+      "This GitHub account could not sign in. Try again, or sign in with another account.",
     );
     expect(alert.textContent).not.toContain("number");
   });
@@ -253,7 +253,7 @@ describe("a server's own words for a refused sign-in (M22.1b, ADR-323 reading 3)
     });
     render(<App />);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("This Google account's address is not on this server's list of people who may sign in.");
+    expect(alert.textContent).toContain("This Google account's address is not on this site's list of people who may sign in.");
     expect(alert.textContent).not.toContain("Monday");
   });
 

@@ -499,6 +499,6 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | An example says "Sign in to copy and run this model" | Examples are read-only. Sign in, then **Copy to my projects** in the title bar. |
 | The status bar says your job is in the queue | Others' jobs go first; yours starts by itself, even if you close the page. |
 | "The solver is offline, so no new imports, meshes, runs or reports can start" | The solver server stopped; its administrator restarts it. Work already queued waits and starts when it is back. |
-| "Google sign-in could not start: the server answered HTTP 403", with a company filter's name | Your company's web filter blocks the site. Ask your IT to allow your ClearFEA server's domain, or sign in from another network. |
+| "Google sign-in could not start: the site answered HTTP 403", with a company filter's name | Your company's web filter blocks the site. Ask your IT to allow your ClearFEA server's domain, or sign in from another network. |
 
 When something is wrong in ClearFEA itself, tell whoever runs your server, with what you did, what you expected, a screenshot and, for a run, a read-only link to it (section 12). Do not share geometry you are not allowed to share.
