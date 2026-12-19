@@ -1420,7 +1420,7 @@ For every task of this milestone:
 - The controls, spacing, type sizes and colours come from `apps/web/src/ui/` (M25.2). A task adds no control style of its own; one it lacks is added to `apps/web/src/ui/` in the same pull request and named there.
 - `apps/web/src/styles.css` is shared by every task and owned by none: a task writes its rules in the stylesheet it owns (named in its Owns line, imported by its component), and in `styles.css` only deletes the rules of the components it owns. `apps/web/src/App.tsx` is shared in the same way: M25.8 owns its layout, and any other task changes in it only the lines that wire its own component.
 - A test that holds the interface is written again on purpose, with the reason in the pull request, never to get green: the ribbon's record (`apps/web/test/records/ribbon.txt`), the word lists, the keyboard map, the browser tests' selectors (`apps/web/e2e/`, no step or assertion removed, each change listed as ADR-185 did). The user guide's pictures and the examples' pictures are written again once, by M25.10b; until then `docs/images/guide/` shows the screens of before, which `apps/web/test/guidePictures.test.ts` allows.
-- `make e2e` runs in the session before the pull request opens.
+- The browser tests that drive what the task changes run in the session before the pull request opens, by name (`infra/e2e.sh e01 e18`), and the pull request names them. The whole of `make e2e` runs only for a task whose change reaches what most of the tests drive (the ribbon, the frame, the Run panel) and for the closing task, M25.10b; the phase-end run at the milestone's close holds every one (the maintainer's decision of 2026-12-19, ADR-349 item 5, in place of ADR-348's "every task ends with `make e2e`").
 - Screenshots of each changed state in the pull request, light and dark, at 1280 by 720 and at 1920 by 1080, with the same state before the change beside each. At 1280 by 720 nothing the task owns scrolls sideways.
 - A task takes its decision record number only if it decides something ADR-348 leaves open; most need none.
 
@@ -1443,7 +1443,7 @@ For every task of this milestone:
 
 #### The tasks
 
-- [ ] M25.1 **Probe as a tool, off by default.** P3. The first task built.
+- [x] M25.1 **Probe as a tool, off by default.** P3. The first task built.
   - Owns: the first row of the table.
   - Implements: ADR-348 item 3; SPEC 11.3. The Results tab's Probe is a button with a pressed state, off when a run is opened. Only while it is on does a click on the model place a probe at the nearest surface node (ADR-052 item 2, unchanged); a second press or Esc turns it off; the probes placed stay listed and marked until cleared; a second click on a probed node still removes it while the tool is on. The hint "Click the model to probe" shows only while the tool is on. A path or an XY plot that takes points from the probes reads them as before.
   - Exit: unit tests: no probe from a click while the tool is off; one while it is on; Esc and a second press; the probes kept when it is turned off; a new run opens with it off. E-01's probe step presses Probe first, with no assertion removed. The ribbon's record changes in the Probe entry only. The user guide's sentence on probing.
