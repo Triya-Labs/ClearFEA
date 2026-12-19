@@ -14,8 +14,8 @@
 .shell {
   /* The two cards' columns, each with its margin towards the window's edge. */
   --frame-edge: 8px;
-  --frame-tree: 250px;
-  --frame-settings: 350px;
+  --frame-tree: 272px;
+  --frame-settings: 364px;
   /* One tree row. At 1280 by 720 the tutorial's tree must fit without a scroll bar (ADR-348
      item 10): the rows are denser there, and take their room back on a taller window. The
      numbers are TREE_FRAME's in SimulationTree.tsx, which the tree's test holds to the window. */

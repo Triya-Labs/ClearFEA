@@ -109,12 +109,11 @@ body {
 
 /* Desktop only: the minimum supported width is a laptop screen. The header and ribbon span the
    top; tree, viewer and settings share the middle; the dock and the status bar run along the
-   bottom (SPEC 13.1, M19.2c). The line under the header is there only while the account has
+   bottom (SPEC 13.1, M19.2c); the columns and rows are in layout/frame.css (M25.8). The line under
+   the header is there only while the account has
    something to be told (`.account-notice`, M24.14). */
 .shell {
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr) 360px;
-  grid-template-rows: 48px auto auto minmax(0, 1fr) auto 30px;
   grid-template-areas:
     "header header header"
     "notice notice notice"
@@ -125,18 +124,6 @@ body {
   height: 100vh;
   min-width: 1024px;
   min-height: 600px;
-}
-
-.shell-no-tree {
-  grid-template-columns: 0 minmax(0, 1fr) 360px;
-}
-
-.shell-no-settings {
-  grid-template-columns: 272px minmax(0, 1fr) 0;
-}
-
-.shell-no-tree.shell-no-settings {
-  grid-template-columns: 0 minmax(0, 1fr) 0;
 }
 
 /* The line under the title bar while the account is set to be deleted (SPEC 14.5, M24.14,
