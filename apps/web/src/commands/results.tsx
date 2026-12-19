@@ -10,8 +10,8 @@
 // 13.3's order (M19.2a, ADR-176). A list is an entry with its control as what it does. A command
 // that the ribbon works with several controls (the legend's colours, bands and range; the
 // animation's play, stop, speed and scale; the picture and the video of a capture; the CSV
-// files) is one entry whose control draws them together under the command's name, each under
-// its own label (ADR-173 reading 2).
+// files) is one entry with those controls as its parts, each under its own label (ADR-173
+// reading 2). The ribbon draws the parts in the size the command's group has (M25.3).
 
 import type { ColourMap } from "@clearfea/spec";
 import {
@@ -42,6 +42,7 @@ import {
   Superscript,
   Video,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Deformation, ResultPanel } from "../layout/Viewer";
 import { type ExportKind, exportsOf } from "../setup/RunExport";
 import { ComponentsField, DEFORMATIONS, MODE_DEFORMATIONS, offersComponents, QUANTITY_GROUPS, ResultSetField } from "../setup/RunPanel";
@@ -60,8 +61,7 @@ import {
 } from "../viewer/resultFields";
 import { xyAxisOf } from "../viewer/xyPlot";
 import { at, planned } from "./greyed";
-import { Command, Parts } from "./parts";
-import type { ActionCommand, ControlCommand, RegistryEntry, ResultCommand, ResultContext } from "./types";
+import type { ActionCommand, CommandPart, ControlCommand, RegistryEntry, ResultCommand, ResultContext } from "./types";
 import { RESULT_DOORS } from "./workbench";
 
 type Placed = "kind" | "planned" | "cut" | "shortcut" | "level" | "workspace" | "tab";
@@ -78,6 +78,9 @@ const list = (draft: Omit<ControlCommand<ResultContext>, Placed | "icon">): Resu
   ...PLACE,
   ...draft,
 });
+
+/** A list as a part: its key among the command's parts, its label, its menu's room, and the list itself. */
+const field = (key: string, label: string, select: "wide" | "narrow", node: ReactNode): CommandPart => ({ kind: "field", key, label, select, node });
 
 /** How fast the shape moves, as a multiple of one cycle in 1.6 s (M17.2). */
 const SPEEDS = [0.25, 0.5, 1, 2] as const;
@@ -125,40 +128,42 @@ function exportOf({ run }: ResultContext, kind: ExportKind) {
 }
 
 /** The button of one export file: greyed while any file is prepared, and saying so on its own. */
-function ExportPart({ context, kind, label }: { context: ResultContext; kind: ExportKind; label: string }) {
+function exportPart(context: ResultContext, kind: ExportKind, label: string): CommandPart[] {
   const offered = exportOf(context, kind);
-  if (offered === undefined) return null;
-  return (
-    <Command
-      icon={kind === "vtk" ? FileBox : FileSpreadsheet}
-      label={context.exporting === kind ? "Preparing…" : label}
-      title={exportTooltip(offered.label)}
-      disabled={context.exporting !== null || offered.disabled}
-      onClick={() => context.save(kind)}
-    />
-  );
+  if (offered === undefined) return [];
+  return [
+    {
+      kind: "button",
+      key: kind,
+      icon: kind === "vtk" ? FileBox : FileSpreadsheet,
+      label: context.exporting === kind ? "Preparing…" : label,
+      widest: label,
+      title: exportTooltip(offered.label),
+      disabled: context.exporting !== null || offered.disabled,
+      onClick: () => context.save(kind),
+    },
+  ];
 }
 
-function PlayPart({ context }: { context: ResultContext }) {
+function playPart(context: ResultContext): CommandPart {
   const now = playing(context);
-  return (
-    <Command
-      icon={now ? Pause : Play}
-      label={now ? "Pause" : "Play"}
-      title={
-        movable(context)
-          ? now
-            ? "Hold the shape where it is"
-            : isModalRun(context.run)
-              ? "Swing the mode shape about the undeformed shape"
-              : "Grow the deformed shape from the undeformed one and back"
-          : "Choose a deformed shape to animate it"
-      }
-      disabled={!movable(context)}
-      pressed={now}
-      onClick={() => context.onChange(now ? { paused: true } : { animate: true, paused: false })}
-    />
-  );
+  return {
+    kind: "button",
+    key: "play",
+    icon: now ? Pause : Play,
+    label: now ? "Pause" : "Play",
+    widest: "Pause",
+    title: movable(context)
+      ? now
+        ? "Hold the shape where it is"
+        : isModalRun(context.run)
+          ? "Swing the mode shape about the undeformed shape"
+          : "Grow the deformed shape from the undeformed one and back"
+      : "Choose a deformed shape to animate it",
+    disabled: !movable(context),
+    pressed: now,
+    onClick: () => context.onChange(now ? { paused: true } : { animate: true, paused: false }),
+  };
 }
 
 export const RESULT_COMMANDS: readonly ResultCommand[] = [
@@ -169,22 +174,35 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     group: "Display",
     // A modal run has one quantity, the shape of a mode, so its list chooses the mode.
     state: ({ run }) => ({ label: isModalRun(run) ? "Mode" : undefined }),
-    control: ({ run, choice, onChange }) =>
-      isModalRun(run) ? (
-        <label className="ribbon-field">
-          <span>Mode</span>
-          <select value={choice.mode} onChange={(event) => onChange({ mode: Number(event.target.value) })}>
-            {Array.from({ length: run.result?.frequencies?.length ?? 0 }, (_, k) => k + 1).map((mode) => (
-              <option key={mode} value={mode}>
-                Mode {mode}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <>
-          {/* A run of load cases (M21.4, ADR-317) chooses the load case or combination first. */}
-          {run.result != null && <ResultSetField ribbon result={run.result} set={choice.set} onChange={(set) => onChange({ set })} />}
+    parts: ({ run, choice, onChange }) => {
+      if (isModalRun(run)) {
+        return [
+          field(
+            "mode",
+            "Mode",
+            "wide",
+            <label className="ribbon-field">
+              <span>Mode</span>
+              <select value={choice.mode} onChange={(event) => onChange({ mode: Number(event.target.value) })}>
+                {Array.from({ length: run.result?.frequencies?.length ?? 0 }, (_, k) => k + 1).map((mode) => (
+                  <option key={mode} value={mode}>
+                    Mode {mode}
+                  </option>
+                ))}
+              </select>
+            </label>,
+          ),
+        ];
+      }
+      return [
+        // A run of load cases (M21.4, ADR-317) chooses the load case or combination first.
+        ...(run.result != null && (run.result.resultSets ?? []).length > 0
+          ? [field("set", "Result set", "wide", <ResultSetField ribbon result={run.result} set={choice.set} onChange={(set) => onChange({ set })} />)]
+          : []),
+        field(
+          "quantity",
+          "Quantity",
+          "wide",
           <label className="ribbon-field">
             <span>Quantity</span>
             <select value={choice.quantity} onChange={(event) => onChange({ quantity: event.target.value as Quantity })}>
@@ -200,9 +218,10 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
                 </optgroup>
               ))}
             </select>
-          </label>
-        </>
-      ),
+          </label>,
+        ),
+      ];
+    },
   }),
   list({
     id: "results.component",
@@ -210,9 +229,14 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     tooltip: null,
     group: "Display",
     state: ({ run, choice }) => ({ hidden: isModalRun(run) || !offersComponents(run, choice.quantity) }),
-    control: ({ run, choice, onChange }) => (
-      <ComponentsField ribbon run={run} choice={choice.components ?? null} onChange={(components) => onChange({ components })} />
-    ),
+    parts: ({ run, choice, onChange }) => [
+      field(
+        "component",
+        "Component",
+        "wide",
+        <ComponentsField ribbon run={run} choice={choice.components ?? null} onChange={(components) => onChange({ components })} />,
+      ),
+    ],
   }),
   list({
     id: "results.deformation",
@@ -221,28 +245,36 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     group: "Display",
     // A thermal run has no displacement, so it is drawn undeformed. A mode has a shape.
     state: ({ run }) => ({ hidden: isThermalRun(run), label: isModalRun(run) ? "Shape" : undefined }),
-    control: ({ run, choice, onChange }) => (
-      <label className="ribbon-field">
-        <span>{isModalRun(run) ? "Shape" : "Deformed shape"}</span>
-        <select value={choice.deformation} onChange={(event) => onChange({ deformation: event.target.value as Deformation })}>
-          {(isModalRun(run) ? MODE_DEFORMATIONS : (Object.keys(DEFORMATIONS) as Deformation[])).map((d) => (
-            <option key={d} value={d}>
-              {DEFORMATIONS[d]}
-            </option>
-          ))}
-        </select>
-      </label>
-    ),
+    parts: ({ run, choice, onChange }) => [
+      field(
+        "shape",
+        isModalRun(run) ? "Shape" : "Deformed shape",
+        "wide",
+        <label className="ribbon-field">
+          <span>{isModalRun(run) ? "Shape" : "Deformed shape"}</span>
+          <select value={choice.deformation} onChange={(event) => onChange({ deformation: event.target.value as Deformation })}>
+            {(isModalRun(run) ? MODE_DEFORMATIONS : (Object.keys(DEFORMATIONS) as Deformation[])).map((d) => (
+              <option key={d} value={d}>
+                {DEFORMATIONS[d]}
+              </option>
+            ))}
+          </select>
+        </label>,
+      ),
+    ],
   }),
   list({
     id: "results.legend",
     name: "Legend",
     tooltip: null,
     group: "Display",
-    control: ({ choice, onChange, panels, toggle }) => {
+    parts: ({ choice, onChange, panels, toggle }) => {
       const legend = legendSettings(choice.legend);
-      return (
-        <Parts name="Legend">
+      return [
+        field(
+          "colours",
+          "Colours",
+          "narrow",
           <label className="ribbon-field ribbon-field-narrow">
             <span>Colours</span>
             <select
@@ -255,7 +287,12 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
                 </option>
               ))}
             </select>
-          </label>
+          </label>,
+        ),
+        field(
+          "bands",
+          "Bands",
+          "narrow",
           <label className="ribbon-field ribbon-field-narrow">
             <span>Bands</span>
             <select value={legend.bands} onChange={(event) => onChange({ legend: { ...legend, bands: Number(event.target.value) } })}>
@@ -265,30 +302,37 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
                 </option>
               ))}
             </select>
-          </label>
-          <Command
-            icon={Superscript}
-            label="Log scale"
-            title="Place the colours by the logarithm of the value, for values that span several powers of ten"
-            pressed={legend.scale === "log"}
-            onClick={() => onChange({ legend: legendSettings({ ...legend, scale: legend.scale === "log" ? undefined : "log" }) })}
-          />
-          <Command
-            icon={Blend}
-            label="Smooth"
-            title="Colours that change smoothly with the value, in place of bands of one colour each"
-            pressed={legend.continuous === true}
-            onClick={() => onChange({ legend: legendSettings({ ...legend, continuous: legend.continuous !== true }) })}
-          />
-          <Command
-            icon={Ruler}
-            label={legend.range === null ? "Range" : "Fixed range"}
-            title="The values the bands span: the values drawn or a fixed range"
-            pressed={panels.has("legend")}
-            onClick={() => toggle("legend")}
-          />
-        </Parts>
-      );
+          </label>,
+        ),
+        {
+          kind: "button",
+          key: "log",
+          icon: Superscript,
+          label: "Log scale",
+          title: "Place the colours by the logarithm of the value, for values that span several powers of ten",
+          pressed: legend.scale === "log",
+          onClick: () => onChange({ legend: legendSettings({ ...legend, scale: legend.scale === "log" ? undefined : "log" }) }),
+        },
+        {
+          kind: "button",
+          key: "smooth",
+          icon: Blend,
+          label: "Smooth",
+          title: "Colours that change smoothly with the value, in place of bands of one colour each",
+          pressed: legend.continuous === true,
+          onClick: () => onChange({ legend: legendSettings({ ...legend, continuous: legend.continuous !== true }) }),
+        },
+        {
+          kind: "button",
+          key: "range",
+          icon: Ruler,
+          label: legend.range === null ? "Range" : "Fixed range",
+          widest: "Fixed range",
+          title: "The values the bands span: the values drawn or a fixed range",
+          pressed: panels.has("legend"),
+          onClick: () => toggle("legend"),
+        },
+      ];
     },
   }),
   list({
@@ -298,16 +342,21 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     group: "Display",
     // Not offered for a thermal run, which has no displacement.
     state: ({ run }) => ({ hidden: isThermalRun(run) }),
-    control: (context) => (
-      <Parts name="Animate">
-        <PlayPart context={context} />
-        <Command
-          icon={Square}
-          label="Stop"
-          title="Stop the motion at the deformed shape"
-          disabled={!movable(context) || !context.choice.animate}
-          onClick={() => context.onChange({ animate: false, paused: false })}
-        />
+    parts: (context) => [
+      playPart(context),
+      {
+        kind: "button",
+        key: "stop",
+        icon: Square,
+        label: "Stop",
+        title: "Stop the motion at the deformed shape",
+        disabled: !movable(context) || !context.choice.animate,
+        onClick: () => context.onChange({ animate: false, paused: false }),
+      },
+      field(
+        "speed",
+        "Speed",
+        "narrow",
         <label className="ribbon-field ribbon-field-narrow">
           <span>Speed</span>
           <select value={context.choice.speed ?? 1} onChange={(event) => context.onChange({ speed: Number(event.target.value) })}>
@@ -317,7 +366,12 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
               </option>
             ))}
           </select>
-        </label>
+        </label>,
+      ),
+      field(
+        "scale",
+        "Scale",
+        "narrow",
         <label className="ribbon-field ribbon-field-narrow">
           <span>Scale</span>
           <select
@@ -332,9 +386,9 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
               </option>
             ))}
           </select>
-        </label>
-      </Parts>
-    ),
+        </label>,
+      ),
+    ],
   }),
   list({
     id: "results.probe",
@@ -343,23 +397,25 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     group: "Query",
     // A tool, off until chosen (M25.1, ADR-348 item 3): while it is on a click on the model
     // probes the value there. The probes placed stay until Clear probes takes them away.
-    control: ({ tools, panels, toggle }) => (
-      <Parts name="Probe">
-        <Command
-          icon={Locate}
-          label="Probe"
-          title="Click the model to read the value at the nearest node; press again or Escape to stop"
-          pressed={panels.has("probe")}
-          onClick={() => toggle("probe")}
-        />
-        <Command
-          icon={Eraser}
-          label="Clear probes"
-          title="Take away the values probed by clicking on the model"
-          onClick={() => tools.current?.clearProbes()}
-        />
-      </Parts>
-    ),
+    parts: ({ tools, panels, toggle }) => [
+      {
+        kind: "button",
+        key: "probe",
+        icon: Locate,
+        label: "Probe",
+        title: "Click the model to read the value at the nearest node; press again or Escape to stop",
+        pressed: panels.has("probe"),
+        onClick: () => toggle("probe"),
+      },
+      {
+        kind: "button",
+        key: "clear",
+        icon: Eraser,
+        label: "Clear probes",
+        title: "Take away the values probed by clicking on the model",
+        onClick: () => tools.current?.clearProbes(),
+      },
+    ],
   }),
   command({
     // The viewer marks the smallest and largest value on the model with its own Min and max
@@ -430,30 +486,37 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     name: "Capture",
     tooltip: null,
     group: "View",
-    control: ({ recording, screenshot, record, gif }) => (
-      <Parts name="Capture">
-        <Command
-          icon={Camera}
-          label="Screenshot"
-          title="Save the view as a PNG picture with its legend, markers and axes"
-          onClick={screenshot}
-        />
-        <Command
-          icon={Video}
-          label={recording ? "Recording…" : "Record video"}
-          title="Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model"
-          disabled={recording}
-          onClick={record}
-        />
-        <Command
-          icon={Film}
-          label={recording ? "Recording…" : "Save GIF"}
-          title="Save one cycle of the moving shape as an animated GIF with its legend; play the animation first"
-          disabled={recording}
-          onClick={gif}
-        />
-      </Parts>
-    ),
+    parts: ({ recording, screenshot, record, gif }) => [
+      {
+        kind: "button",
+        key: "screenshot",
+        icon: Camera,
+        label: "Screenshot",
+        title: "Save the view as a PNG picture with its legend, markers and axes",
+        onClick: screenshot,
+      },
+      {
+        kind: "button",
+        key: "video",
+        icon: Video,
+        label: recording ? "Recording…" : "Record video",
+        widest: "Record video",
+        title:
+          "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model",
+        disabled: recording,
+        onClick: record,
+      },
+      {
+        kind: "button",
+        key: "gif",
+        icon: Film,
+        label: recording ? "Recording…" : "Save GIF",
+        widest: "Recording…",
+        title: "Save one cycle of the moving shape as an animated GIF with its legend; play the animation first",
+        disabled: recording,
+        onClick: gif,
+      },
+    ],
   }),
   list({
     id: "results.export.csv",
@@ -461,13 +524,7 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     tooltip: null,
     group: "Export",
     state: (context) => ({ hidden: (Object.keys(CSV_LABELS) as (keyof typeof CSV_LABELS)[]).every((kind) => exportOf(context, kind) === undefined) }),
-    control: (context) => (
-      <Parts name="CSV">
-        {(Object.keys(CSV_LABELS) as (keyof typeof CSV_LABELS)[]).map((kind) => (
-          <ExportPart key={kind} context={context} kind={kind} label={CSV_LABELS[kind]} />
-        ))}
-      </Parts>
-    ),
+    parts: (context) => (Object.keys(CSV_LABELS) as (keyof typeof CSV_LABELS)[]).flatMap((kind) => exportPart(context, kind, CSV_LABELS[kind])),
   }),
   command({
     id: "results.export.vtk",

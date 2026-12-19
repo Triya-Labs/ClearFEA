@@ -1,0 +1,362 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The ribbon (SPEC 13.1, 13.3; M25.3, ADR-348 items 1, 4 and 5): a card with the workspace's
+   tabs and, under them, the shown tab's groups. A group's body is three rows tall; a command is
+   drawn large, its two-tone icon over its label, or as one row of icon and label. Every width
+   here comes from `commands/sizing.ts`, which fits the groups to the window, so nothing in the
+   panel wraps, grows or scrolls sideways. The lengths below are the ones `METRICS` names there.
+
+   Colours, type sizes, radii and shadows are the shared tokens of `ui/ui.css`. */
+
+.ribbon {
+  grid-area: ribbon;
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  margin: 6px 8px 0;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+}
+
+/* ---- The tabs ---- */
+
+.ribbon-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  height: 28px;
+  padding: 0 var(--ui-space-3);
+}
+
+.ribbon-tab.ribbon-tab {
+  height: 22px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
+}
+
+.ribbon-tab.ribbon-tab:hover:not(:disabled) {
+  background: var(--ui-field);
+  color: var(--ui-text);
+}
+
+.ribbon-tab.ribbon-tab[aria-selected="true"] {
+  background: var(--ui-field);
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-strong);
+}
+
+.ribbon-fold.ribbon-fold {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: none;
+  color: var(--ui-text-3);
+}
+
+.ribbon-fold.ribbon-fold:hover:not(:disabled) {
+  background: var(--ui-field);
+  color: var(--ui-text);
+}
+
+/* ---- The panel: the shown tab's groups, side by side ---- */
+
+.ribbon-panel {
+  display: flex;
+  align-items: stretch;
+  /* Three rows of 22 px and the group's name: with the tabs and the border, 112 px. */
+  height: 82px;
+  padding: 2px 6px 0;
+  overflow: hidden;
+}
+
+/* Folded to its tabs (Ctrl+F1): a tab clicked shows its commands over the viewer for a moment. */
+.ribbon-panel.ribbon-panel-peek {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: -1px;
+  right: -1px;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-raised);
+}
+
+.ribbon-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0 6px;
+  border: none;
+  border-right: 1px solid var(--ui-line);
+}
+
+.ribbon-group:last-of-type {
+  border-right-color: transparent;
+}
+
+.ribbon-group-body {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+  height: 66px;
+}
+
+.ribbon-group-label {
+  height: 14px;
+  overflow: hidden;
+  color: var(--ui-text-3);
+  font-size: 10.5px;
+  line-height: 14px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Rows that follow each other stand three to a column. */
+.ribbon-column {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ---- A command ---- */
+
+.ribbon-command.ribbon-command {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 0;
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight);
+}
+
+.ribbon-command.ribbon-command:hover:not(:disabled) {
+  background: var(--ui-field);
+}
+
+.ribbon-command.ribbon-command:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+.ribbon-command.ribbon-command[aria-current="true"],
+.ribbon-command.ribbon-command[aria-pressed="true"],
+.ribbon-command.ribbon-command[aria-expanded="true"] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+/* Built, and unable to act now: greyed in its place, its tooltip saying why. */
+.ribbon-command.ribbon-command:disabled {
+  color: var(--ui-text-3);
+  opacity: 0.6;
+}
+
+.ribbon-command span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Large: the icon over the label, which may take two lines. */
+.ribbon-large.ribbon-large {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  height: 66px;
+  padding: 6px 0 0;
+  line-height: 14px;
+  text-align: center;
+}
+
+.ribbon-large span {
+  max-width: 100%;
+}
+
+/* Small: one row, the icon then the label. */
+.ribbon-small.ribbon-small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 22px;
+  padding: 0 7px 0 5px;
+  line-height: 22px;
+  text-align: left;
+}
+
+.ribbon-command svg {
+  flex: none;
+  color: var(--ui-accent);
+}
+
+/* The two tones of a large icon: its first stroke in the accent, the strokes after it in the
+   second accent, and its closed shapes filled lightly. */
+.ribbon-large > svg > :nth-child(n + 2) {
+  stroke: var(--ui-accent-2);
+}
+
+.ribbon-large > svg > rect,
+.ribbon-large > svg > circle,
+.ribbon-large > svg > ellipse,
+.ribbon-large > svg > polygon {
+  fill: color-mix(in srgb, var(--ui-accent-2) 14%, transparent);
+}
+
+.ribbon-command:disabled svg,
+.ribbon-command:disabled svg > * {
+  color: var(--ui-text-3);
+  stroke: currentcolor;
+  fill: none;
+}
+
+/* A folded group's button: the group's name with a chevron, under the icon of its first command. */
+.ribbon-more .ribbon-chevron {
+  margin-left: 2px;
+  vertical-align: -1px;
+  color: var(--ui-text-3);
+  stroke: currentcolor;
+}
+
+/* ---- A list: its label, then its menu, in one row ---- */
+
+.ribbon-row {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 22px;
+}
+
+.ribbon-row .ribbon-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  white-space: nowrap;
+}
+
+.ribbon-row .ribbon-field > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The menus of a column stand under each other: each has its room, at the row's right. */
+.ribbon-row .ribbon-field select {
+  flex: none;
+  box-sizing: border-box;
+  width: 130px;
+  min-width: 0;
+  min-height: 0;
+  height: 20px;
+  /* Its own small arrow, drawn in the text's colour, leaves the menu's room to its words. */
+  padding: 0 16px 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  appearance: none;
+  background-color: var(--ui-field);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(135deg, currentcolor 50%, transparent 50%);
+  background-position:
+    calc(100% - 9px) 8px,
+    calc(100% - 5px) 8px;
+  background-repeat: no-repeat;
+  background-size: 4px 4px;
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  text-overflow: ellipsis;
+}
+
+.ribbon-row .ribbon-field-narrow select {
+  width: 84px;
+}
+
+.ribbon-row .ribbon-field select:hover:not(:disabled) {
+  background-color: var(--ui-field-hover);
+}
+
+.ribbon-row .ribbon-field select:focus-visible {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: var(--ui-focus);
+}
+
+/* ---- A folded group's commands, one to a row, in a pop-over under its button ---- */
+
+.ui-popover.ribbon-flyout {
+  max-width: none;
+  padding: var(--ui-space-2);
+}
+
+.ribbon-flyout-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ribbon-flyout-rows .ribbon-row,
+.ribbon-flyout-rows .ribbon-small.ribbon-small {
+  height: 26px;
+}
+
+.ribbon-flyout-rows .ribbon-row {
+  padding: 2px 5px;
+}
+
+/* ---- What a tab says when it has nothing to offer yet ---- */
+
+.ribbon-note {
+  flex: 1 1 0;
+  align-self: center;
+  min-width: 0;
+  max-height: 60px;
+  margin: 0 12px;
+  overflow: hidden;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+/* The command a search chose, marked for a moment where it stands. */
+.ribbon-found {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+  border-radius: var(--ui-radius-sm);
+  animation: ribbon-found 1.6s ease-out forwards;
+}
+
+@keyframes ribbon-found {
+  0%,
+  60% {
+    outline-color: var(--ui-accent);
+  }
+
+  100% {
+    outline-color: transparent;
+  }
+}

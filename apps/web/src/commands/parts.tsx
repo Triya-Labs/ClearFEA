@@ -1,68 +1,69 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What the ribbon draws a command with (M19.2a): the large button of a command, and the frame
-// that holds the parts of a command with more than one control under the command's name, such
-// as the legend's colours, bands and range (ADR-173 reading 2). A greyed command (M19.2b) is the
-// same button, marked and starting nothing.
+// What the ribbon draws a command with (M19.2a; M25.3, ADR-348 item 4): one button in two sizes.
+// Large, its icon stands over its label, which may take two lines, and the icon is drawn in two
+// tones (`layout/ribbon.css`). Small, it is one row: its icon, then its label. The ribbon chooses
+// the size from the size of the command's group (`sizing.ts`) and gives the button its width.
 
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { twoLines } from "./sizing";
 
 export function Command({
   icon: Icon,
   label,
   title,
   onClick,
+  size = "large",
+  width,
+  entry,
   disabled = false,
   active = false,
   pressed,
   primary = false,
-  greyed = false,
-  tag,
   shortcut,
 }: {
   icon: LucideIcon;
   label: string;
   title: string;
-  /** Left out for a greyed command, which starts nothing. */
-  onClick?: () => void;
+  onClick: () => void;
+  size?: "large" | "small";
+  /** Its width in px, as the ribbon's fit worked it out; left out where it takes its own. */
+  width?: number;
+  /** The registry entry it is, or is a part of. */
+  entry?: string;
   disabled?: boolean;
   active?: boolean;
   /** For a command that turns something on and off (M17.1): whether it is on. */
   pressed?: boolean;
   primary?: boolean;
-  /** A command of SPEC 13.3 the workbench does not do yet (M19.2b): drawn greyed, it starts
-   * nothing. It stays focusable and keeps its tooltip, which says why. */
-  greyed?: boolean;
-  /** A word drawn under the label, such as "planned" for a command of a later block. */
-  tag?: string;
   /** Its key as SPEC 13.10 writes it, for a command that has one (M19.12a). */
   shortcut?: string;
 }) {
+  const lines = size === "large" ? twoLines(label) : [label];
   return (
     <button
       type="button"
-      className={`ribbon-command${primary ? " ribbon-primary" : ""}${greyed ? " ribbon-greyed" : ""}`}
+      className={`ribbon-command ribbon-${size}${primary ? " ribbon-primary" : ""}`}
+      data-entry={entry}
       aria-current={active ? "true" : undefined}
       aria-pressed={pressed}
-      aria-disabled={greyed ? "true" : undefined}
       aria-keyshortcuts={shortcut?.replace("Ctrl+", "Control+").replace(" ", "")}
       title={title}
       disabled={disabled}
-      onClick={greyed ? undefined : onClick}
+      style={width === undefined ? undefined : { width }}
+      onClick={onClick}
     >
-      <Icon size={22} strokeWidth={1.6} aria-hidden="true" />
-      <span>{label}</span>
-      {tag !== undefined && <span className="ribbon-tag">{tag}</span>}
+      <Icon size={size === "large" ? 24 : 15} strokeWidth={size === "large" ? 1.6 : 1.8} aria-hidden="true" />
+      {/* One span, so the label reads as one name; a large button breaks it where the fit did. */}
+      <span>
+        {lines.length === 1 ? (
+          label
+        ) : (
+          <>
+            {lines[0]} <br />
+            {lines[1]}
+          </>
+        )}
+      </span>
     </button>
-  );
-}
-
-/** One command of SPEC 13.3 with several controls: its name, the frame's own, over its parts. */
-export function Parts({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <fieldset className="ribbon-parts">
-      <legend>{name}</legend>
-      {children}
-    </fieldset>
   );
 }
