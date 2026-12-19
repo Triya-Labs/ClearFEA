@@ -260,7 +260,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
   await test.step("the report, then Done; the mark is gone from the start page", async () => {
     await next.click();
     await expect(overlay.getByRole("heading", { name: "Make the report" })).toBeVisible();
-    const word = page.getByRole("region", { name: "Report" }).getByRole("group", { name: "Word and PDF report" });
+    const word = page.getByRole("region", { name: "Report" });
     await word.getByRole("button", { name: "Make the report" }).click();
     await expect(word.getByRole("link", { name: "Download the Word report" })).toBeVisible({ timeout: 180_000 });
     await page.screenshot({ path: `${OUT}/e14-overlay-report.png` });

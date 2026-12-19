@@ -6,6 +6,7 @@
 // sends each one. Shapes: packages/spec/schemas/report.schema.json.
 
 import {
+  isAutomaticPlot,
   type ReportFigureKind,
   ReportFigureKindValues,
   type ReportFigureListResponse,
@@ -65,7 +66,8 @@ reportFigures.delete("/:id/figures", refusesInTrash("run"), async (c) => {
 
 /**
  * Stores one figure: the PNG as the body, the caption and position in the query. A support or
- * load must be one of the run's frozen setup, a view one of the simulation's saved views, a line
+ * load must be one of the run's frozen setup, a view one of the simulation's saved views or one of
+ * the run's automatic plots (M25.9, ADR-356; automaticPlots of packages/spec), a line
  * one of the classification lines of the simulation's setup (which a run's frozen setup never
  * holds, ADR-286).
  */
@@ -102,7 +104,9 @@ reportFigures.put("/:id/figures/:kind/:item", refusesInTrash("run"), async (c) =
         ? run.spec.loads.some((l) => l.id === item)
         : kind === "line"
           ? ((await getSimulation(c.env.DB, c.var.userId, run.simulationId))?.spec.classificationLines ?? []).some((l) => l.id === item)
-          : (await listViews(c.env.DB, c.var.userId, run.simulationId)).some((v) => v.id === item);
+          : // A plot of one of the run's main quantities, drawn where the report picks no saved
+            // view (M25.9, ADR-356), or a saved view.
+            isAutomaticPlot(run, item) || (await listViews(c.env.DB, c.var.userId, run.simulationId)).some((v) => v.id === item);
   if (!known) {
     const what =
       kind === "view"

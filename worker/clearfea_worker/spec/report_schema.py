@@ -15,11 +15,13 @@ Report options (M7.1, ADR-074): what a simulation's report prints (its sections,
 
 
 type ReportSection = Literal[
+    "keyResults",
     "project",
     "revisions",
     "scope",
     "assumptions",
     "codes",
+    "model",
     "geometry",
     "materials",
     "mesh",
@@ -36,7 +38,7 @@ type ReportSection = Literal[
     "appendix",
 ]
 """
-A section the report can print. The first eleven are DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, the linearisation tables of the simulation's classification lines (SPEC 12.2 section 17; M21.1, ADR-286), run warnings. The other eight are SPEC 12.2's sections 2, 3, 4, 5, 10, 12, 19 and 20 (M21.12, ADR-305): the revision table and sign-off lines, scope and objective, assumptions, codes and standards referenced, connections, analysis settings, conclusion and the appendix. The values are listed in SPEC 12.2's order, which is the order a report prints them in until its author moves them. The standing statements (M7.5) are always printed and are not a section.
+A section the report can print. The first eleven are DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, the linearisation tables of the simulation's classification lines (SPEC 12.2 section 17; M21.1, ADR-286), run warnings. The other eight are SPEC 12.2's sections 2, 3, 4, 5, 10, 12, 19 and 20 (M21.12, ADR-305): the revision table and sign-off lines, scope and objective, assumptions, codes and standards referenced, connections, analysis settings, conclusion and the appendix. Two more are the Summary's own (M25.9, ADR-348 item 7, ADR-356): the key results (the run's largest values at a glance, which a report that prints them opens on) and the model in brief (one picture of each support and load and one table of the geometry, materials, mesh with what its quality limits found, supports, loads and analysis). The values are listed in SPEC 12.2's order, which is the order a report prints them in until its author moves them. The standing statements (M7.5) are always printed and are not a section.
 """
 
 
@@ -129,7 +131,7 @@ class ReportOptions(BaseModel):
 
 class ReportOptionsResponse(BaseModel):
     """
-    Answer to GET and PUT /api/simulations/:id/report-options. Until options are saved the answer holds the defaults (every section, no views, the simulation's name as the title, the project's unit system) with saved false. Views deleted since are left out.
+    Answer to GET and PUT /api/simulations/:id/report-options. Until options are saved the answer holds the defaults (the Summary preset's sections since M25.9, ADR-348 item 7; no views, the simulation's name as the title, the project's unit system) with saved false. Views deleted since are left out.
     """
 
     model_config = ConfigDict(
@@ -196,7 +198,7 @@ class ReportBrandingResponse(BaseModel):
 
 type ReportFigureKind = Literal["support", "load", "view", "line"]
 """
-What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286).
+What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results) or, under an item that begins with auto-, one of the plots drawn of the run's main quantities when the report picks no saved view (M25.9, ADR-356; automaticPlots in packages/spec/src/reportOptions.ts), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286).
 """
 
 

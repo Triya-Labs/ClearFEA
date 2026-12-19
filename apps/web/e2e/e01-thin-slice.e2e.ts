@@ -707,10 +707,16 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await page.screenshot({ path: `${OUT}/e01-export.png` });
   });
 
+  const report = settings.getByRole("region", { name: "Report", exact: true });
+  /** A group of the Report panel, by its heading (the shared controls' Group, M25.2). */
+  const group = (title: string) => report.locator(".ui-group").filter({ has: page.getByRole("button", { name: new RegExp(`^${title}`) }) });
+  const unfold = (title: string) => report.getByRole("button", { name: new RegExp(`^${title}`), expanded: false }).click();
   await test.step("set the report options with a logo (M7.1) and the report's unit system (M7.6)", async () => {
     await treeRow(page, "Report").click();
-    const report = settings.getByRole("region", { name: "Report", exact: true });
     await expect(report.getByLabel("Report title", { exact: true })).toHaveValue(/.+/);
+    // A new simulation's report is the Summary (M25.9); its sections and the company are folded.
+    await expect(report.getByLabel("Preset", { exact: true })).toHaveValue("summary");
+    await unfold("Sections");
     await report.getByRole("checkbox", { name: "Run warnings" }).uncheck();
     await report.getByRole("checkbox", { name: "σ1 cut at mid-length" }).check();
     await report.getByLabel("Document number", { exact: true }).fill("CF-E01-001");
@@ -720,6 +726,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const reportUnits = report.getByLabel("Report unit system", { exact: true });
     await expect(reportUnits).toHaveValue("metric-mm");
     await reportUnits.selectOption("us-in");
+    await unfold("Company");
     await report.getByLabel("Company name", { exact: true }).fill("Example Engineering");
     const logo = `${OUT}/e01-logo.png`;
     writeFileSync(logo, logoPng(240, 80));
@@ -733,6 +740,9 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await page.reload();
     await treeRow(page, "Report").click();
     await expect(report.getByLabel("Document number", { exact: true })).toHaveValue("CF-E01-001");
+    // The sections are the author's own now, so their group opens unfolded.
+    await expect(report.getByLabel("Preset", { exact: true })).toHaveValue("custom");
+    await unfold("Company");
     await expect(report.getByLabel("Company name", { exact: true })).toHaveValue("Example Engineering");
     await expect(report.getByLabel("Report unit system", { exact: true })).toHaveValue("us-in");
     await expect(page.getByLabel("Unit system", { exact: true })).toHaveValue("metric-mm");
@@ -741,15 +751,15 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(report.getByRole("img", { name: "Your logo" })).toHaveJSProperty("naturalWidth", 240);
     await expect(page.locator("body")).not.toContainText(/\b(PASS|FAIL)\b|compliant/i);
     await page.screenshot({ path: `${OUT}/e01-report-options.png`, fullPage: true });
-    await report.getByRole("group", { name: "Units" }).scrollIntoViewIfNeeded();
+    await report.getByLabel("Report unit system", { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/e01-report-units.png` });
-    await report.getByRole("group", { name: "Company" }).scrollIntoViewIfNeeded();
+    await group("Company").scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/e01-report-company.png` });
   });
 
   await test.step("draw the report's figures (M7.2)", async () => {
-    const report = settings.getByRole("region", { name: "Report", exact: true });
-    const figuresGroup = report.getByRole("group", { name: "Figures" });
+    const figuresGroup = group("Figures");
+    await unfold("Figures");
     await figuresGroup.getByRole("button", { name: "Draw the figures" }).click();
     // One for the support, one for the pressure, one for the view picked.
     await expect(figuresGroup.getByText("Drew 3 figures.")).toBeVisible({ timeout: 60_000 });
@@ -761,6 +771,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     // Stored on the run: a reload lists them again, in the report's order.
     await page.reload();
     await treeRow(page, "Report").click();
+    await unfold("Figures");
     await expect(list.getByRole("listitem")).toHaveText(captions);
     const sources = await list.getByRole("img").evaluateAll((images) => images.map((i) => (i as HTMLImageElement).src));
     for (const [k, source] of sources.entries()) {

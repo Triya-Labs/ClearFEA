@@ -51,13 +51,15 @@ LOAD_KINDS: dict[str, str] = {
 }
 
 #: Section headings, as reportSectionLabels names them, without the options' explanations, in
-#: SPEC 12.2's order (M21.12, ADR-305).
+#: SPEC 12.2's order (M21.12, ADR-305), with the Summary's two (M25.9, ADR-356).
 SECTION_TITLES: dict[str, str] = {
+    "keyResults": "Key results",
     "project": "Project and revision",
     "revisions": "Revisions and sign-off",
     "scope": "Scope and objective",
     "assumptions": "Assumptions",
     "codes": "Codes and standards referenced",
+    "model": "Model",
     "geometry": "Geometry and units",
     "materials": "Materials",
     "mesh": "Mesh statistics",
