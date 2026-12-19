@@ -74,13 +74,13 @@ export function accessLine(access: Access, providers: string | null): string {
   switch (access) {
     case "waitlist":
       return providers === null
-        ? "This server lets people in from a waiting list. Request access by signing in, and ClearFEA tells you where you stand."
-        : `This server lets people in from a waiting list. Request access with your ${providers} account, and once you are signed in ClearFEA tells you where you stand.`;
+        ? "New accounts start on a waiting list. Request access by signing in, and you will see where you stand."
+        : `New accounts start on a waiting list. Request access with your ${providers} account, and once you are signed in you will see where you stand.`;
     case "open":
       return providers === null ? "Sign in, or make an account." : `Sign in, or make an account, with ${providers}.`;
     default:
       return providers === null
-        ? "Sign in with the account whose address this server's operator added."
-        : `Sign in with the ${providers} account whose address this server's operator added.`;
+        ? "Sign in with the account whose address is on this site's list."
+        : `Sign in with the ${providers} account whose address is on this site's list.`;
   }
 }

@@ -8,7 +8,9 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { LandingPage } from "../src/landing/LandingPage";
-import { type Access, OPEN_DEFAULT_ACCESS } from "../src/session/access";
+import { providerErrorMessage, providerStartRefused } from "../src/api/session";
+import { type Access, accessLine, OPEN_DEFAULT_ACCESS } from "../src/session/access";
+import { CHALLENGE_UNAVAILABLE, CHALLENGE_WAITING } from "../src/session/challenge";
 import { SignIn } from "../src/session/SignIn";
 import { SignInPrompt } from "../src/workbench/SignInPrompt";
 
@@ -74,20 +76,20 @@ const WORDS: Record<
   allowlist: {
     line: (names) =>
       names === null
-        ? "Sign in with the account whose address this server's operator added."
-        : `Sign in with the ${names} account whose address this server's operator added.`,
+        ? "Sign in with the account whose address is on this site's list."
+        : `Sign in with the ${names} account whose address is on this site's list.`,
     button: (name) => `Sign in with ${name}`,
     prompt: "Sign in to copy and run this model",
     promptButton: "Sign in",
     landingButton: "Sign in",
-    accountTitle: "Sign in with an address this server knows",
-    accountNote: "Not on the list yet? Ask whoever runs this server to add your address.",
+    accountTitle: "Sign in with an address this site knows",
+    accountNote: "Not on the list yet? Ask the site's administrator to add your address.",
   },
   waitlist: {
     line: (names) =>
       names === null
-        ? "This server lets people in from a waiting list. Request access by signing in, and ClearFEA tells you where you stand."
-        : `This server lets people in from a waiting list. Request access with your ${names} account, and once you are signed in ClearFEA tells you where you stand.`,
+        ? "New accounts start on a waiting list. Request access by signing in, and you will see where you stand."
+        : `New accounts start on a waiting list. Request access with your ${names} account, and once you are signed in you will see where you stand.`,
     button: (name) => `Request access with ${name}`,
     prompt: "Request access to copy and run this model",
     promptButton: "Request access",
@@ -113,7 +115,7 @@ const CASES = (["allowlist", "waitlist", "open"] as const).flatMap((access) => P
 describe("the open default", () => {
   it("is the allowlist, whose words are reading 1's", () => {
     expect(OPEN_DEFAULT_ACCESS).toBe("allowlist");
-    expect(WORDS.allowlist.line("Google")).toBe("Sign in with the Google account whose address this server's operator added.");
+    expect(WORDS.allowlist.line("Google")).toBe("Sign in with the Google account whose address is on this site's list.");
     expect(WORDS.allowlist.prompt).toBe("Sign in to copy and run this model");
   });
 });
@@ -125,7 +127,7 @@ describe("the sign-in screen by access (M22.1a)", () => {
     const main = await screen.findByRole("main", { name: "Sign in" });
     if (names === null) {
       // Nothing to press: the server has no provider, whoever it lets in.
-      expect(await within(main).findByText(/no sign-in provider is set up on its server/)).toBeTruthy();
+      expect(await within(main).findByText(/no sign-in provider is set up\. Tell the site's administrator\./)).toBeTruthy();
       expect(within(main).queryAllByRole("button")).toEqual([]);
       return;
     }
@@ -135,6 +137,8 @@ describe("the sign-in screen by access (M22.1a)", () => {
       providers.map((provider) => WORDS[access].button(NAMES[provider] as string)),
     );
     expect(main.textContent).not.toMatch(/closed beta|invit/i);
+    // Plain words: no server and no operator (ADR-340).
+    expect(main.textContent).not.toMatch(/server|operator/i);
   });
 
   it("keeps the local password form as it is, whatever the access", async () => {
@@ -181,5 +185,30 @@ describe("the landing page's way in by access (M22.1a)", () => {
       within(account).getByText(names === null ? "Nothing to install: a browser is all it takes" : `Nothing to install: a browser and your ${names} account`),
     ).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/closed beta|invit/i);
+    expect(account.textContent).not.toMatch(/server|operator/i);
+  });
+});
+
+describe("the sign-in screen's own words name no server and no operator (ADR-340)", () => {
+  const providers = [null, "google", "github"] as const;
+  const codes = ["SIGN_IN_REFUSED", "NOT_INVITED", "access_denied", "account_not_linked", "email_not_found", "state_mismatch", "<b>made up</b>"];
+
+  it.each(codes)("the words for %s", (code) => {
+    for (const provider of providers) expect(providerErrorMessage(code, provider)).not.toMatch(/server|operator/i);
+  });
+
+  it("the words for a start that failed, the check's words and every access line", () => {
+    for (const provider of ["google", "github"] as const) {
+      for (const status of [403, 500]) expect(providerStartRefused(status, "{}", provider)).not.toMatch(/server|operator/i);
+    }
+    expect(CHALLENGE_WAITING).not.toMatch(/server|operator/i);
+    expect(CHALLENGE_UNAVAILABLE).not.toMatch(/server|operator/i);
+    for (const access of ["allowlist", "waitlist", "open"] as const) {
+      for (const names of [null, "Google", "Google or GitHub"]) expect(accessLine(access, names)).not.toMatch(/server|operator/i);
+    }
+  });
+
+  it("shows a server's own refusal words as they came, whatever they say", () => {
+    expect(providerErrorMessage("SIGN_IN_REFUSED", "google", "This server takes no new accounts today.")).toBe("This server takes no new accounts today.");
   });
 });

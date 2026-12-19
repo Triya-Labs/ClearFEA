@@ -111,7 +111,7 @@ export function providerStartRefused(status: number, text: string, provider: Sig
     return `Your browser did not say that this sign-in came from ${window.location.origin}, so it was refused (HTTP ${status}, ${code}). Open ${window.location.origin}/app by typing it in the address bar, or try a private window with extensions turned off.`;
   }
   const detail = [code, message].filter((part) => part !== "").join(": ");
-  return `${SIGN_IN_PROVIDERS[provider].name} sign-in could not start: the server answered HTTP ${status}${detail ? ` (${detail})` : ""}. Try again in a minute; if it keeps happening, send this message to whoever runs this server.`;
+  return `${SIGN_IN_PROVIDERS[provider].name} sign-in could not start: the site answered HTTP ${status}${detail ? ` (${detail})` : ""}. Try again in a minute; if it keeps happening, send this message to the site's administrator.`;
 }
 
 /** Better Auth's own answer, not a ClearFEA shape: only the address to go to is read, and it must be the provider's. */
@@ -138,11 +138,11 @@ export function providerErrorMessage(code: string, provider: SignInProvider | nu
     case "SIGN_IN_REFUSED":
       return refusal !== undefined && refusal.trim() !== ""
         ? refusal
-        : `This server did not let this ${name} account sign in. Try again; if it happens again, ask whoever runs this server why, or sign in with another account.`;
+        : `This ${name} account could not sign in. Try again, or sign in with another account.`;
     case "NOT_INVITED":
       return provider === "github"
-        ? "This GitHub account's address is not on this server's list of people who may sign in. Only the account's primary email address counts, and GitHub must have verified it. Ask whoever runs this server to add that exact address, or sign in with an account whose address is on the list."
-        : `This ${name} account's address is not on this server's list of people who may sign in. Ask whoever runs this server to add that exact address, or sign in with an account whose address is on the list.`;
+        ? "This GitHub account's address is not on this site's list of people who may sign in. Only the account's primary email address counts, and GitHub must have verified it. Ask the site's administrator to add that exact address, or sign in with an account whose address is on the list."
+        : `This ${name} account's address is not on this site's list of people who may sign in. Ask the site's administrator to add that exact address, or sign in with an account whose address is on the list.`;
     case "access_denied":
       return `${name} sign-in was cancelled. Sign in again when you are ready.`;
     case "account_not_linked":
@@ -152,7 +152,7 @@ export function providerErrorMessage(code: string, provider: SignInProvider | nu
     default: {
       // The code comes from the address bar, so only a plain code is repeated back.
       const shown = /^[A-Za-z0-9_]{1,40}$/.test(code) ? ` (${code})` : "";
-      return `${name} sign-in did not finish${shown}. Try again; if it keeps happening, tell whoever runs this server.`;
+      return `${name} sign-in did not finish${shown}. Try again; if it keeps happening, tell the site's administrator.`;
     }
   }
 }
