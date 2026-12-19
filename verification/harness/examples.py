@@ -8,10 +8,18 @@ Each definition of packages/spec/samples/manifest.json (and each verification ca
 V-01, or every case and both acceptance cases with --cases, M19.6d) is run through the full
 platform path, as the system account, the one writer of the system space: upload, import, mesh,
 solve, its checks, its saved view, and its report, which the loader waits for (ADR-196). When
-every check is met the run becomes the definition's stored run; when one is not, the server keeps
-the stored run it had and the failure beside it. A definition whose fingerprint equals the stored
-one is not loaded again (nothing is uploaded and no job starts), unless --force says so; if its
-stored run has no report yet, the loader makes that and nothing else.
+every check is met the run becomes the definition's stored run, which the loader pins so that its
+raw solver output is kept, and unpins the one it replaced; when one is not, the server keeps the
+stored run it had and the failure beside it, and raises an event for the admin (M24.9, ADR-338).
+
+A definition is loaded again when it changed (its fingerprint differs from the stored one), or
+when the server's workers no longer run the versions that made its stored run (ClearFEA's worker,
+the deck format, CalculiX and Gmsh): the loader learns those from a no-op job of the system
+account, which it queues only when some definition would otherwise be left as it is (M24.9,
+ADR-338). --force loads every definition again. A definition left as it is gets only what its
+stored run lacks: its report, and its pin. --all names every example, every verification case and
+both acceptance cases: the refresh of the system space (SPEC 13.4, 19.6). Every job of the system
+account runs on idle capacity, never while another account's job waits in its lane.
 
 After loading, the loader reads the list of the system space and downloads each stored run's PDF
 report from the example's own page (/api/visit/<id>/run/report/pdf). With --compare and the
@@ -55,6 +63,17 @@ TIER = "coarse"
 LIMITS = {"name": 200, "expected": 200, "found": 300, "error": 200, "tolerance": 100}
 #: A report still being made (report.schema.json, RunReport.status).
 REPORT_BUSY = {"queued", "making"}
+#: A job not finished yet (jobs.schema.json, JobStatus).
+JOB_BUSY = {"queued", "claimed", "running"}
+#: The versions a stored run records that the worker claiming a job names (jobs.schema.json,
+#: WorkerSoftware; ADR-032), with the words the table uses: a stored run made by others is loaded
+#: again (M24.9, ADR-338).
+VERSIONS = {
+    "clearfea": "ClearFEA",
+    "deckFormat": "deck format",
+    "calculix": "CalculiX",
+    "gmsh": "Gmsh",
+}
 #: Verification cases that cannot be shown to a user as they are, each with the reason; the loader
 #: does not hold them in the system space and lists them with the reason (M19.6d). V-26 keeps its
 #: first-order mesh through the harness only (ADR-172), which the API refuses to run for a user
@@ -83,13 +102,16 @@ class Result:
     definition: Definition
     #: loaded (the run is the stored run), unchanged (nothing done), kept (a check was not met:
     #: the earlier stored run stays), failed (no run to report: nothing changed on the server),
-    #: changed (only with --expect-unchanged: the definition differs from the stored one, or its
-    #: stored run has no report), held back (a case of HELD_BACK: not loaded, for its reason).
+    #: changed (only with --expect-unchanged: the definition differs from the stored one, the
+    #: server's workers run other versions than its stored run's, or its stored run has no report
+    #: or no pin), held back (a case of HELD_BACK: not loaded, for its reason).
     status: str
     example: dict[str, Any] | None = None
     outcome: Outcome | None = None
     problem: str | None = None
     rows: list[Row] = field(default_factory=list)
+    #: Why it was loaded: nothing stored, its definition changed, the versions changed, or forced.
+    why: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -291,21 +313,138 @@ def load(
         answer = api.json("POST", f"/api/examples/{definition.id}/loads", report)
     except ApiError as error:
         return Result(definition, "failed", held, outcome, str(error).replace("\n", " "))
-    status = "loaded" if answer["stored"] else "kept"
-    return Result(definition, status, answer["example"], outcome)
+    if not answer["stored"]:
+        return Result(definition, "kept", answer["example"], outcome)
+    result = Result(definition, "loaded", answer["example"], outcome)
+    # The stored run keeps its raw solver output, which a copy of it takes along (ADR-184 item 8);
+    # the one it replaced no longer needs to (M24.9, ADR-338).
+    row = pin(api, outcome.run_id, True)
+    result.rows.append(row)
+    if held is not None and held.get("runId") not in (None, outcome.run_id):
+        result.rows.append(pin(api, held["runId"], False))
+    if not all(r.ok for r in result.rows):
+        result.status = "failed"
+        result.problem = "; ".join(r.computed for r in result.rows if not r.ok)
+    return result
+
+
+def pin(api: Client, run_id: str, pinned: bool) -> Row:
+    """Pins a run, so the storage sweep keeps its raw solver output, or unpins it (M8.6)."""
+    name = (
+        "The stored run's raw output is kept (pinned)"
+        if pinned
+        else "The run it replaced is unpinned"
+    )
+    try:
+        run = api.json("PUT", f"/api/runs/{run_id}/pin", {"pinned": pinned})["run"]
+    except ApiError as error:
+        return Row(name, str(pinned), str(error).replace("\n", " "), "", "", False)
+    found = run["rawOutput"]["pinned"]
+    return Row(name, str(pinned), str(found), "", "", found is pinned)
+
+
+def software_of(job_or_run: dict[str, Any]) -> dict[str, Any] | None:
+    """The versions of VERSIONS a job's or a run's `software` names, or None when it names none."""
+    software = job_or_run.get("software")
+    if not isinstance(software, dict):
+        return None
+    return {key: software.get(key) for key in VERSIONS}
+
+
+def version_change(stored: dict[str, Any] | None, now: dict[str, Any]) -> str | None:
+    """How the versions the server's workers run now differ from those that made a stored run, in
+    words, or None when they are the same."""
+    if stored is None:
+        return "the versions that made its stored run are not known"
+    changed = [
+        f"{VERSIONS[key]} {stored.get(key) or 'none'} to {now.get(key) or 'none'}"
+        for key in VERSIONS
+        if stored.get(key) != now.get(key)
+    ]
+    return None if not changed else "the server's workers run other versions: " + ", ".join(changed)
+
+
+class WorkerVersions:
+    """What the server's workers run now (M24.9, ADR-338): the versions the worker that claims a
+    no-op job of the system account names, asked once, and only when a definition would otherwise
+    be left as it is. The job waits for idle capacity, as every job of the system account does. A
+    server from before M24.9 does not show a job's versions: then only the definitions are compared,
+    as before, and the table says so. A question that failed fails every definition that needs its
+    answer, with the same words."""
+
+    def __init__(self, api: Client, timeout: float) -> None:
+        self.api, self.timeout = api, timeout
+        self._asked = False
+        self._error: ApiError | None = None
+        self.now: dict[str, Any] | None = None
+        self.note: str | None = None
+
+    def get(self) -> dict[str, Any] | None:
+        if not self._asked:
+            self._asked = True
+            try:
+                self.now = self._ask()
+            except ApiError as error:
+                self._error = error
+        if self._error is not None:
+            raise self._error
+        return self.now
+
+    def _ask(self) -> dict[str, Any] | None:
+        job = self.api.json("POST", "/api/jobs", {"type": "noop"})["job"]
+        if job["status"] in JOB_BUSY:
+            job = self.api.wait(f"/api/jobs/{job['id']}", "job", JOB_BUSY, self.timeout)
+        if job["status"] != "succeeded":
+            raise ApiError(
+                f"The no-op job {job['id']} that asks the server's workers for their versions "
+                f"ended {job['status']}: {job.get('failureMessage') or 'no reason given'}."
+            )
+        if "software" not in job:
+            self.note = (
+                "The server does not show a job's versions (it is from before M24.9): "
+                "definitions are compared, not versions."
+            )
+            return None
+        now = software_of(job)
+        if now is None:
+            raise ApiError(f"The worker that ran the no-op job {job['id']} named no versions.")
+        return now
+
+
+def same_definition(definition: Definition, held: dict[str, Any] | None) -> bool:
+    return held is not None and held["fingerprint"] == definition.fingerprint
 
 
 def decide(
-    definition: Definition, held: dict[str, Any] | None, force: bool, expect_unchanged: bool
+    definition: Definition,
+    held: dict[str, Any] | None,
+    force: bool,
+    expect_unchanged: bool,
+    versions: str | None = None,
 ) -> Result | None:
     """What to do without the platform: nothing for an unchanged definition, a refusal under
-    --expect-unchanged for a changed one, and None when it is to be loaded."""
-    if held is not None and held["fingerprint"] == definition.fingerprint and not force:
+    --expect-unchanged for a changed one, and None when it is to be loaded. `versions` says how
+    the versions the server's workers run now differ from those that made the stored run, or is
+    None when they are the same (or were not compared)."""
+    if same_definition(definition, held) and versions is None and not force:
         return Result(definition, "unchanged", held)
     if expect_unchanged:
-        why = "nothing stored" if held is None else "its definition differs from the stored one"
+        why = reason(definition, held, force, versions)
         return Result(definition, "changed", held, problem=f"Not loaded: {why}.")
     return None
+
+
+def reason(
+    definition: Definition, held: dict[str, Any] | None, force: bool, versions: str | None
+) -> str:
+    """Why a definition is loaded, in the table's words."""
+    if held is None:
+        return "nothing stored"
+    if not same_definition(definition, held):
+        return "its definition differs from the stored one"
+    if versions is not None:
+        return versions
+    return "--force"
 
 
 def held_report(api: Client, result: Result, expect_unchanged: bool, timeout: float) -> Result:
@@ -328,6 +467,24 @@ def held_report(api: Client, result: Result, expect_unchanged: bool, timeout: fl
     result.rows.append(row)
     if not row.ok:
         result.status, result.problem = "failed", f"The stored run's report: {row.computed}"
+    return result
+
+
+def held_pin(api: Client, result: Result, stored: dict[str, Any], expect_unchanged: bool) -> Result:
+    """An unchanged definition whose stored run is not pinned, as on a server loaded before the
+    loader pinned them (M24.9): the loader pins it and nothing else. Under --expect-unchanged it
+    pins nothing and refuses the definition instead. `stored` is the stored run as GET
+    /api/runs/{id} shows it."""
+    if result.status != "unchanged" or stored["rawOutput"]["pinned"]:
+        return result
+    if expect_unchanged:
+        result.status = "changed"
+        result.problem = result.problem or "Not loaded: its stored run is not pinned."
+        return result
+    row = pin(api, stored["id"], True)
+    result.rows.append(row)
+    if not row.ok:
+        result.status, result.problem = "failed", f"The stored run's pin: {row.computed}"
     return result
 
 
@@ -417,10 +574,32 @@ def compared_rows(results: list[Result], verified: list[dict[str, Any]]) -> None
             result.problem = "Its differences are not those of the make verify run."
 
 
+def chosen(ids: list[str], cases: bool, everything: bool) -> list[Definition]:
+    """The definitions a run names: the examples and cases named by id, or every example; with
+    `cases` every verification case and both acceptance cases too (beside the examples named, or
+    in their place); with `everything` (--all) every example and every case."""
+    examples = read_manifest()
+    if everything and ids:
+        raise ValueError("--all names every definition; give either --all or ids.")
+    if ids:
+        known = {d.id for d in examples}
+        definitions = [d for d in examples if d.id in ids]
+        rest = [i for i in ids if i not in known]
+        folders = case_folders(rest)
+        missing = [i for i in rest if not any(f.name.startswith(f"{i}-") for f in folders)]
+        if missing:
+            raise ValueError(f"No example or case matches {missing}.")
+    else:
+        definitions, folders = ([] if cases and not everything else examples), []
+    if cases or everything:
+        folders = all_case_folders()
+    return definitions + [case_definition(folder) for folder in folders]
+
+
 def summary(results: list[Result]) -> str:
     lines = [
-        "| Definition | Kind | Outcome | Stored run | Estimated | Used | Problem |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| Definition | Kind | Outcome | Why | Stored run | Estimated | Used | Problem |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in results:
         e = r.example or {}
@@ -428,8 +607,8 @@ def summary(results: list[Result]) -> str:
         estimated = "" if estimated is None else f"{estimated} s"
         used = "" if used is None else f"{used} s"
         lines.append(
-            f"| {r.definition.id} | {r.definition.kind} | {r.status} | {e.get('runId', '')} "
-            f"| {estimated} | {used} | {r.problem or ''} |"
+            f"| {r.definition.id} | {r.definition.kind} | {r.status} | {r.why or ''} "
+            f"| {e.get('runId', '')} | {estimated} | {used} | {r.problem or ''} |"
         )
     back = [r for r in results if r.status == "held back"]
     loaded = sum(1 for r in results if r.ok and r not in back)
@@ -457,6 +636,12 @@ def main() -> int:
         help="also every verification case and both acceptance cases, on their coarse mesh",
     )
     parser.add_argument(
+        "--all",
+        action="store_true",
+        help="every example, every verification case and both acceptance cases: the refresh of "
+        "the system space (M24.9)",
+    )
+    parser.add_argument(
         "--compare",
         type=Path,
         default=None,
@@ -465,7 +650,11 @@ def main() -> int:
     parser.add_argument("--api", required=True, help="API base URL")
     parser.add_argument("--timeout", type=float, default=900.0, help="seconds per mesh or solve")
     parser.add_argument("--out", type=Path, default=None, help="folder for results.md and .json")
-    parser.add_argument("--force", action="store_true", help="load unchanged definitions again")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="load every definition again, even one whose definition and versions are unchanged",
+    )
     parser.add_argument(
         "--expect-unchanged",
         action="store_true",
@@ -473,27 +662,18 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    examples = read_manifest()
-    if args.ids:
-        known = {d.id for d in examples}
-        definitions = [d for d in examples if d.id in args.ids]
-        rest = [i for i in args.ids if i not in known]
-        folders = case_folders(rest)
-        missing = [i for i in rest if not any(f.name.startswith(f"{i}-") for f in folders)]
-        if missing:
-            print(f"No example or case matches {missing}.", file=sys.stderr)
-            return 2
-    else:
-        definitions, folders = ([] if args.cases else examples), []
-    if args.cases:
-        folders = all_case_folders()
-    definitions += [case_definition(folder) for folder in folders]
+    try:
+        definitions = chosen(args.ids, args.cases, args.all)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
     out = args.out or Path(tempfile.mkdtemp(prefix="examples-"))
     out.mkdir(parents=True, exist_ok=True)
 
     api = Client(args.api)
     api.sign_in_system()
     held = {e["id"]: e for e in api.json("GET", "/api/examples")["examples"]}
+    workers = WorkerVersions(api, args.timeout)
     results = []
     for definition in definitions:
         entry = held.get(definition.id)
@@ -502,14 +682,31 @@ def main() -> int:
             print(f"[examples] {definition.id}: held back ({result.problem})", flush=True)
             results.append(result)
             continue
-        result = decide(definition, entry, args.force, args.expect_unchanged)
+        # A definition that has not changed is compared by the versions that made its stored run.
+        stored: dict[str, Any] | None = None
+        versions: str | None = None
+        if entry is not None and same_definition(definition, entry) and not args.force:
+            try:
+                stored = api.json("GET", f"/api/runs/{entry['runId']}")["run"]
+                now = workers.get()
+                versions = None if now is None else version_change(software_of(stored), now)
+            except ApiError as error:
+                problem = str(error).replace("\n", " ")
+                results.append(Result(definition, "failed", entry, problem=problem))
+                print(f"[examples] {definition.id}: failed ({problem})", flush=True)
+                continue
+        result = decide(definition, entry, args.force, args.expect_unchanged, versions)
         if result is not None and result.status == "unchanged":
             result = held_report(api, result, args.expect_unchanged, args.timeout)
+            if stored is not None:
+                result = held_pin(api, result, stored, args.expect_unchanged)
         if result is None:
-            print(f"[examples] {definition.id}: loading", flush=True)
+            why = reason(definition, entry, args.force, versions)
+            print(f"[examples] {definition.id}: loading ({why})", flush=True)
             work = out / definition.id
             work.mkdir(exist_ok=True)
             result = load(api, definition, entry, work, args.timeout)
+            result.why = why
         print(f"[examples] {definition.id}: {result.status}", flush=True)
         results.append(result)
     listed_rows(results, {e["id"]: e for e in api.json("GET", "/api/examples")["examples"]})
@@ -522,6 +719,11 @@ def main() -> int:
         if r.outcome is not None:
             r.outcome.rows.extend(r.rows)
     text = summary(results)
+    if workers.now is not None:
+        now = ", ".join(f"{VERSIONS[key]} {value}" for key, value in workers.now.items())
+        text += f"\n\nThe server's workers run {now}."
+    if workers.note is not None:
+        text += f"\n\n{workers.note}"
     if ran:
         text += "\n\n" + table(ran, TIER)
     print("\n" + text)

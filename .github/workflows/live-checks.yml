@@ -2,8 +2,9 @@
 # Live checks (M10.9, ADR-095 item 11, ADR-104): the verification harness run against a deployed site,
 # whose address is given when the run is started (M18.5, ADR-170), signed in as the verification
 # account with the VERIFY_TOKEN secret.
-# Started by hand from the Actions tab; nothing runs it on its own, since every solve uses solver
-# time the maintainer pays for. The site is behind Cloudflare Access, so every request carries the
+# Started by hand from the Actions tab, and once a week by Refresh the examples (refresh.yml) for the
+# examples suite alone (M24.9, ADR-338); nothing else runs it on its own, since every solve uses
+# solver time the maintainer pays for. The site is behind Cloudflare Access, so every request carries the
 # Access service token from the CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET secrets (ADR-111).
 # Suites:
 #   quick       the coarse verification tier (every V case) and the wallet ledger check
@@ -11,7 +12,10 @@
 #   limits      a model at each solver's element limit (gate item 4; about four hours)
 #   examples    loads the examples of packages/spec/samples/manifest.json into the site's system space
 #               as the system account, with the same token (M19.6a, ADR-181); an unchanged example
-#               is not loaded again, and one whose checks fail leaves the site's stored run in place
+#               is not loaded again unless the site's workers run other versions than those that
+#               made its stored run, and one whose checks fail leaves the site's stored run in place
+#               and raises an event (M24.9, ADR-338); `--all` in `cases` takes every example,
+#               verification case and both acceptance cases, the refresh of the system space
 #   benchmark   the host benchmark (M23.4a, ADR-321 readings 1, 2 and 8, ADR-324): the short set,
 #               about an hour, as the verification and system accounts, every slot kept busy; its
 #               rows and table are kept as the run's artefact (docs/DEPLOYMENT.md 4.3)
@@ -33,6 +37,18 @@ on:
         default: quick
       cases:
         description: Case ids or keys, separated by spaces (empty for the whole suite)
+        type: string
+        default: ""
+  # Refresh the examples (refresh.yml) runs the examples suite through here (M24.9, ADR-338).
+  workflow_call:
+    inputs:
+      site:
+        type: string
+        required: true
+      suite:
+        type: string
+        required: true
+      cases:
         type: string
         default: ""
 

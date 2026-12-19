@@ -496,6 +496,7 @@ const EVENT_KINDS: AdminEvent["kind"][] = [
   "host_offline",
   "manager_started",
   "admin_action",
+  "example_not_stored",
 ];
 const EVENT_LEVELS: AdminEvent["level"][] = ["info", "warning", "error"];
 

@@ -2,8 +2,10 @@
 import { JobTypeValues } from "@clearfea/spec";
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createJob, getJob } from "../src/db/jobs";
+import { claimJob, createJob, getJob } from "../src/db/jobs";
+import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { jobWait, retryAfter } from "../src/jobs/wait";
+import { view } from "../src/routes/jobs";
 
 const TOKEN = "test-worker-token";
 
@@ -29,6 +31,7 @@ beforeEach(async () => {
     env.DB.prepare(
       "INSERT OR IGNORE INTO users (id, login, name) VALUES ('alice', 'alice', 'Alice'), ('bob', 'bob', 'Bob')",
     ),
+    env.DB.prepare("INSERT OR IGNORE INTO users (id, login, name) VALUES (?, 'system', 'Examples (system account)')").bind(SYSTEM_ACCOUNT_ID),
   ]);
 });
 
@@ -220,11 +223,87 @@ describe("internal job routes", () => {
   });
 });
 
+describe("the system account's jobs, on idle capacity only (M24.9, ADR-338)", () => {
+  /** A job of the owner's, queued at the second given, so the queue's order is explicit. */
+  async function queuedAt(owner: string, type: "noop" | "solve", second: number): Promise<string> {
+    const job = await createJob(env.DB, owner, type);
+    await env.DB.prepare("UPDATE jobs SET created_at = ? WHERE id = ?")
+      .bind(`2026-01-01T00:00:${String(second).padStart(2, "0")}.000Z`, job.id)
+      .run();
+    return job.id;
+  }
+
+  async function claimedId(workerId: string, jobTypes = ["noop"]): Promise<string | null> {
+    const response = await claim(workerId, jobTypes);
+    if (response.status === 204) return null;
+    return (await response.json<{ job: { id: string } }>()).job.id;
+  }
+
+  it("waits while another account's job waits in its lane, though it was queued first", async () => {
+    const system = await queuedAt(SYSTEM_ACCOUNT_ID, "noop", 0);
+    const hers = await queuedAt("alice", "noop", 1);
+    expect(await claimedId("w1")).toBe(hers);
+    // Nothing else waits now, so the system account's job starts, beside hers.
+    expect(await claimedId("w2")).toBe(system);
+  });
+
+  it("is not held by a job waiting in the other lane", async () => {
+    await queuedAt("alice", "solve", 0);
+    const system = await queuedAt(SYSTEM_ACCOUNT_ID, "noop", 1);
+    expect(await claimedId("light", ["noop"])).toBe(system);
+  });
+
+  it("is held by another account's job that cannot start yet, as its owner is at the running limit", async () => {
+    // queue_running_per_user is 1, as seeded.
+    await queuedAt("alice", "noop", 0);
+    expect(await claimedId("w1")).not.toBeNull();
+    await queuedAt("alice", "noop", 1);
+    await queuedAt(SYSTEM_ACCOUNT_ID, "noop", 2);
+    // Alice's second job waits for her first; the system account's waits for hers.
+    expect(await claimedId("w2")).toBeNull();
+  });
+
+  it("is not claimed when another account's job came to wait after the list was read", async () => {
+    const system = await queuedAt(SYSTEM_ACCOUNT_ID, "noop", 0);
+    let late = "";
+    const lists: string[][] = [];
+    const claimed = await claimJob(env.DB, "w1", ["noop"], null, null, async (waiting) => {
+      lists.push(waiting.map((job) => job.id));
+      if (late !== "") return waiting[0]?.id ?? null;
+      // Bob queues meanwhile: the claim of the system account's job is refused in its statement.
+      late = (await createJob(env.DB, "bob", "noop")).id;
+      return system;
+    });
+    // Asked again, the list holds Bob's job alone, and the claim takes it.
+    expect(lists).toEqual([[system], [late]]);
+    expect(claimed?.id).toBe(late);
+    expect((await getJob(env.DB, SYSTEM_ACCOUNT_ID, system))?.status).toBe("queued");
+  });
+
+  it("is not counted ahead of another account's job in its place in the queue", async () => {
+    await queuedAt(SYSTEM_ACCOUNT_ID, "noop", 0);
+    const bobs = await queuedAt("bob", "noop", 1);
+    await queuedAt(SYSTEM_ACCOUNT_ID, "noop", 2);
+    const hers = await queuedAt("alice", "noop", 3);
+    expect((await jobWait(env, "bob", bobs))?.queuePosition).toBe(1);
+    expect((await jobWait(env, "alice", hers))?.queuePosition).toBe(2);
+  });
+});
+
 describe("job data access", () => {
   it("stores every job type the shared schema defines", async () => {
     for (const type of JobTypeValues) {
       expect((await createJob(env.DB, "alice", type)).type).toBe(type);
     }
+  });
+
+  it("shows its owner the versions the worker that claimed it named (M24.9)", async () => {
+    const job = await createJob(env.DB, "alice", "noop");
+    expect(view(job).software).toBeNull();
+    const software = { clearfea: "0.0.0+abc1234", deckFormat: 7, calculix: "2.23", gmsh: "4.15.0" };
+    expect((await post("/jobs/claim", { workerId: "w1", jobTypes: ["noop"], software })).status).toBe(200);
+    const claimed = await getJob(env.DB, "alice", job.id);
+    expect(claimed && view(claimed).software).toEqual(software);
   });
 
   it("does not show one user's job to another", async () => {

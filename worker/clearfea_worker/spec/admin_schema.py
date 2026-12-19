@@ -343,9 +343,10 @@ class AdminEvent(BaseModel):
         "host_offline",
         "manager_started",
         "admin_action",
+        "example_not_stored",
     ]
     """
-    sign_in and sign_in_refused: a sign-in, or one refused (Google, a local password or the verification token); job_failed: a job ended failed, through the user's setup (info) or a fault in ClearFEA (error); job_retried: a machine fault ended a try and the job was queued again; host_online and host_offline: the solver host checked in after a silence (or for the first time), or has been silent for 120 s; manager_started: its compute manager restarted while the host stayed online; admin_action: the admin changed something.
+    sign_in and sign_in_refused: a sign-in, or one refused (Google, a local password or the verification token); job_failed: a job ended failed, through the user's setup (info) or a fault in ClearFEA (error); job_retried: a machine fault ended a try and the job was queued again; host_online and host_offline: the solver host checked in after a silence (or for the first time), or has been silent for 120 s; manager_started: its compute manager restarted while the host stayed online; admin_action: the admin changed something; example_not_stored: a load of an example or verification case by the examples loader did not meet all its checks, so its earlier stored run stays (M24.9, ADR-338).
     """
     level: Literal["info", "warning", "error"]
     user_id: Annotated[str | None, Field(alias="userId")]

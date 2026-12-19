@@ -44,6 +44,7 @@ import {
 } from "../src/buildWorker";
 import { recordCheckIn } from "../src/db/hosts";
 import { claimJob, createJob, laneOf, laneSql } from "../src/db/jobs";
+import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { userProject } from "../src/db/projects";
 import { QUEUE_PAUSED_SQL } from "../src/db/settings";
 import type { Env } from "../src/env";
@@ -141,7 +142,8 @@ describe("open defaults: people", () => {
 
 /**
  * The queued jobs this repository's own rules let a host start now, as the claim finds them
- * today (`claimJob`): the queue's order is left to the scheduler.
+ * today (`claimJob`): the queue's order is left to the scheduler. The system account's are among
+ * them only while no other account's job waits in their lane (M24.9, ADR-338).
  */
 async function waitingJobs(): Promise<WaitingJob[]> {
   const { results } = await env.DB.prepare(
@@ -157,8 +159,13 @@ async function waitingJobs(): Promise<WaitingJob[]> {
               WHERE held.owner_id = candidate.owner_id AND held.status IN ('claimed', 'running')
                 AND ${laneSql("held.type")} = ${laneSql("candidate.type")})
             < (SELECT value FROM settings WHERE name = 'queue_running_per_user')
+        AND (candidate.owner_id <> ?1 OR NOT EXISTS (
+              SELECT 1 FROM jobs other WHERE other.status = 'queued' AND other.owner_id <> ?1
+                AND ${laneSql("other.type")} = ${laneSql("candidate.type")}))
       ORDER BY id DESC`,
-  ).all<{ id: string; owner_id: string; type: WaitingJob["type"]; created_at: string; owner_busy: number; owner_served_at: string | null }>();
+  )
+    .bind(SYSTEM_ACCOUNT_ID)
+    .all<{ id: string; owner_id: string; type: WaitingJob["type"]; created_at: string; owner_busy: number; owner_served_at: string | null }>();
   return results.map((row) => ({
     id: row.id,
     userId: row.owner_id,
@@ -178,10 +185,15 @@ describe("open defaults: scheduling", () => {
 
   it("picks the job that today's claim takes, at every step of a mixed queue", async () => {
     // Two users, both lanes, and a user allowed two jobs at once, so that a busy user's job is
-    // also among the candidates and has to go behind the others.
+    // also among the candidates and has to go behind the others; and the system account's jobs,
+    // queued first, which wait while either user's job waits in their lane (M24.9).
     await setting("queue_running_per_user", 2);
+    await env.DB.prepare("INSERT OR IGNORE INTO users (id, login, name) VALUES (?, 'system', 'Examples (system account)')")
+      .bind(SYSTEM_ACCOUNT_ID)
+      .run();
     const queued: string[] = [];
     for (const [user, type] of [
+      [SYSTEM_ACCOUNT_ID, "noop"], [SYSTEM_ACCOUNT_ID, "solve"],
       [ALICE, "noop"], [ALICE, "noop"], [BOB, "noop"], [ALICE, "solve"], [BOB, "solve"],
       [ALICE, "noop"], [BOB, "noop"], [BOB, "solve"], [ALICE, "solve"], [BOB, "noop"],
     ] as const) {
