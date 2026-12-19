@@ -55,6 +55,9 @@ services:
       CLEARFEA_WORKER_TOKEN: ${CLEARFEA_WORKER_TOKEN:-local-dev-worker-token}
       CLEARFEA_HOST_NAME: ${CLEARFEA_HOST_NAME:-local}
       CLEARFEA_JOB_IMAGE: clearfea-worker
+      # The cap on every job's scratch (M24.16), to try it: unset, each slot class's default.
+      CLEARFEA_SCRATCH_MAX: ${CLEARFEA_SCRATCH_MAX:-}
+      CLEARFEA_SCRATCH_FILES_MAX: ${CLEARFEA_SCRATCH_FILES_MAX:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     extra_hosts:

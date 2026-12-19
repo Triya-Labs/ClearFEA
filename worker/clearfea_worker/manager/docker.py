@@ -230,8 +230,22 @@ class DockerClient:
             raise
         return [str(tag) for tag in answer.get("RepoTags") or []]
 
-    def create_volume(self, name: str, labels: dict[str, str]) -> None:
-        self._call("POST", "/volumes/create", (201,), body={"Name": name, "Labels": labels})
+    def create_volume(
+        self, name: str, labels: dict[str, str], options: dict[str, str] | None = None
+    ) -> None:
+        """A volume of Docker's local driver: a folder on its disk, or with ``options`` what the
+        driver mounts for it (a job's scratch file system, M24.16)."""
+        body: dict[str, Any] = {"Name": name, "Labels": labels}
+        if options:
+            body["Driver"] = "local"
+            body["DriverOpts"] = options
+        self._call("POST", "/volumes/create", (201,), body=body)
+
+    def volume_names(self, label: str) -> list[str]:
+        """The names of the volumes that carry the label (name=value)."""
+        filters = json.dumps({"label": [label]})
+        answer = self._call("GET", "/volumes", (200,), query={"filters": filters})
+        return [str(volume["Name"]) for volume in (answer or {}).get("Volumes") or []]
 
     def remove_volume(self, name: str) -> None:
         self._call("DELETE", f"/volumes/{name}", (204, 404), query={"force": "true"})

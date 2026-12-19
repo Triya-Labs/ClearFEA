@@ -10,7 +10,13 @@ job's stage, log text and outcome from the container's output and sends the hear
 its own clock, passes a stop or a cancel the API asks for on as SIGTERM and kills the container a
 grace period later, kills it at once when the API no longer holds the job, and once the container
 has ended uploads the regular files it left at the names the claim lists, then reports the job's
-outcome with the time it measured itself. Since M24.17 (ADR-345) every job but a no-op has a time
+outcome with the time it measured itself. Since M24.16 (ADR-347) a job's scratch volume is a
+file system of its slot's cap, in bytes and in files, which the manager has made for the job and
+removes after it (`scratch.py`): a job that met the cap and did not succeed fails as its owner's,
+and so does one whose outputs are longer than the cap; on a host where no such file system can be
+made the volumes are plain, as before. Either way the manager reads the free space and files of
+the disk that holds the volumes at every look, and stops the running job containers when either
+falls under half of what a claim needs. Since M24.17 (ADR-345) every job but a no-op has a time
 limit, which its claim names: the manager holds it from the claim, whether or not the API answers,
 and a grace period past it ends the container and, for any job but a solve, its downloads and
 uploads, and reports the try as stopped, which the API records as the limit's.
@@ -65,7 +71,7 @@ from .archive import (
     outputs,
     plain_name,
 )
-from .config import SLOT_TABLE, ManagerSettings, Slot, SlotClassRow, table_misfit
+from .config import SLOT_TABLE, ManagerSettings, Slot, SlotClassRow, fitted_caps, table_misfit
 from .containers import (
     HOST_LABEL,
     JOB_LABEL,
@@ -87,7 +93,8 @@ from .containers import (
 )
 from .docker import DockerClient, DockerError
 from .messages import OUTPUTS, JobOutcome, OutputReader
-from .relay import Try, refused_words
+from .relay import Try, refused_words, scratch_words
+from .scratch import ScratchError, ScratchFs, Usage
 from .stats import SAMPLE_SECONDS, ContainerSampler, CpuTimes, host_load
 
 log = logging.getLogger(__name__)
@@ -104,6 +111,18 @@ OUTPUT_REFUSED = "output_refused"
 #: as stopped (M24.17, ADR-345): the owner's, as the API records a job at its limit, never a fault
 #: of the machine, which would be tried again.
 TIME_LIMIT = "time_limit"
+
+#: ... and for a try whose job met its slot's scratch cap without succeeding, or left outputs
+#: longer than the cap (M24.16, ADR-347): the owner's, never tried again.
+SCRATCH_FULL = "scratch_full"
+#: ... and for a try whose container it stopped because the host's disk ran short (M24.16): a
+#: fault of the machine that is not tried again at once, since the disk is short.
+HOST_DISK_LOW = "host_disk_low"
+DISK_LOW_WORDS = (
+    "The solver ran short of disk space and stopped the jobs it was running. This is a fault in "
+    "ClearFEA, not in your setup, so no solver time is counted; run it again in a few minutes, "
+    "and report it if it fails the same way."
+)
 
 #: Pause before checking in again after a check-in failed.
 CHECK_IN_RETRY_SECONDS = 30.0
@@ -142,6 +161,8 @@ class _SlotState:
     job_worker_id: str | None = None
     #: Set when the manager killed the container for running past job_max_seconds.
     timed_out: bool = False
+    #: Set when the manager stopped the container because the host's disk ran short (M24.16).
+    disk_low: bool = False
     #: The slot's try of a job whose files and messages the manager relays (M24.15); the fields
     #: above are for a container a manager from before M24.15 started, which relays itself.
     relay: Try | None = None
@@ -181,6 +202,30 @@ class _Held(io.RawIOBase):
         return self._body.read(size)  # type: ignore[no-any-return]
 
 
+class _OutputsOver(Exception):
+    """A try's outputs are longer in all than its slot's scratch holds."""
+
+
+@dataclass(frozen=True)
+class Disk:
+    """A disk's free and whole space, in bytes and in files (inodes)."""
+
+    free_bytes: int
+    total_bytes: int
+    free_files: int
+    total_files: int
+
+
+def _disk(path: str) -> Disk:
+    found = os.statvfs(path)
+    return Disk(
+        free_bytes=found.f_bavail * found.f_frsize,
+        total_bytes=found.f_blocks * found.f_frsize,
+        free_files=found.f_favail,
+        total_files=found.f_files,
+    )
+
+
 @dataclass
 class _Clocks:
     #: For scheduling claims.
@@ -199,6 +244,8 @@ class Manager:
     proc: Path = Path("/proc")
     #: Free bytes on the disk at a path; replaced in tests.
     free_bytes: Callable[[str], int] = lambda path: shutil.disk_usage(path).free
+    #: The free and whole space of the disk at a path, in bytes and in files; replaced in tests.
+    disk: Callable[[str], Disk] = _disk
     #: Runs a try's transfers beside the main loop, which goes on sending every slot's heartbeats;
     #: replaced in tests by a call in place.
     background: Callable[[Callable[[], None]], None] = lambda work: threading.Thread(
@@ -223,6 +270,15 @@ class Manager:
     #: asks for it and is refused clears it; every check-in sets it again, so an API that was
     #: taken back and deployed again is asked again within a check-in's interval.
     _api_gives_limits: bool = field(default=True, init=False)
+    #: The maker of the jobs' scratch file systems (M24.16), once this host has proved that it
+    #: can make one; None before that is known and on a host that cannot, whose scratch volumes
+    #: are plain.
+    _fs: ScratchFs | None = field(default=None, init=False)
+    _fs_asked: bool = field(default=False, init=False)
+    #: Whether the disk was short at the last look, so that it is said once.
+    _disk_short: bool = field(default=False, init=False)
+    #: Each slot's scratch cap as fitted to the disk at the manager's start (`_caps_fit`).
+    _caps: dict[str, int] = field(default_factory=dict, init=False)
 
     def __post_init__(self) -> None:
         factory = self.client_factory or _default_client
@@ -284,6 +340,8 @@ class Manager:
             "; ".join(_row_text(row) for row in self.settings.table),
             SLOT_TABLE if self.settings.table_given else "table 1, from the lanes' settings",
         )
+        self._caps_fit()
+        self._open_scratch()
         by_name = {s.slot.name: s for s in self._slots}
         for summary in self.docker.containers(f"{HOST_LABEL}={self.settings.host}"):
             found = summary.get("Labels") or {}
@@ -317,6 +375,125 @@ class Manager:
             # first slot, under the worker id the container was given.
             reporter = state or self._slots[0]
             self._finish(reporter, container, job_id, found.get(JOB_TYPE_LABEL))
+        self._sweep_volumes()
+
+    def _open_scratch(self) -> None:
+        """Finds out, once, whether this host can hold a job's scratch in a file system of its
+        cap (M24.16, ADR-347), by making one: the helper attaches again the file systems of the
+        job containers an earlier manager left, whose loop devices a restart of the host took,
+        and removes every other. Asked again at the first claim when the worker image is not
+        loaded yet. A host that cannot keeps plain volumes, and is told so."""
+        image_id = self.docker.image_id(self.settings.image)
+        if image_id is None:
+            return
+        self._fs_asked = True
+        fs = ScratchFs(self.docker, self.settings.host, image_id)
+        try:
+            removed = fs.open(sorted(self._job_volumes()))
+        except (ScratchError, DockerError) as error:
+            log.warning(
+                "This host cannot hold a job's scratch in a file system of its own, so a job's "
+                "scratch volume has no cap of its own in bytes or in files: %s The manager "
+                "stops the running jobs when the disk at %s has under %.1f GiB free, and a "
+                "job's outputs are held to its slot's cap. docs/SECURITY.md section 6 says what "
+                "a host needs for the cap.",
+                error,
+                self.settings.scratch_path or "CLEARFEA_SCRATCH_PATH (not set: nothing is read)",
+                self.settings.scratch_min_free_bytes / 2 / 1024**3,
+            )
+            return
+        self._fs = fs
+        log.info(
+            "Each job's scratch is a file system of its slot's cap (%s)%s",
+            "; ".join(
+                f"{row.slot_class} {_gib(self._cap(slot))}, {slot.scratch_files} files"
+                for row in self.settings.table
+                for slot in row.slots()[:1]
+            ),
+            f"; removed what earlier jobs left: {', '.join(removed)}" if removed else "",
+        )
+
+    def _job_volumes(self) -> set[str]:
+        """The names of the scratch volumes of this host's job containers, whatever their
+        state."""
+        return {
+            resource_name(job_id)
+            for summary in self.docker.containers(f"{HOST_LABEL}={self.settings.host}")
+            if (job_id := (summary.get("Labels") or {}).get(JOB_LABEL))
+        }
+
+    def _caps_fit(self) -> None:
+        """Sizes the slots' scratch caps to the disk this manager finds (`fitted_caps`): the
+        defaults are brought down in proportion where the disk does not have them all free
+        beyond what a claim needs, and said. Warns when the caps still do not fit, since the
+        settings name them or the disk is very small: every slot may then fill its scratch and
+        the disk run short, which `_hold_disk` ends by stopping the jobs. Read once, at the
+        manager's start: a scratch a job it follows still holds counts as used."""
+        path = self.settings.scratch_path
+        if path is None:
+            return
+        try:
+            free = self.free_bytes(path)
+        except OSError:
+            return
+        room = max(0, free - self.settings.scratch_min_free_bytes)
+        wanted = sum(slot.scratch_bytes for slot in self.settings.slots)
+        self._caps = fitted_caps(self.settings.table, room)
+        caps = sum(self._caps.values())
+        if caps < wanted:
+            log.info(
+                "The disk at %s has %s free beyond the %s a claim needs, less than the slots' "
+                "default scratch caps (%s in all), so each is held to its share of it: %s.",
+                path,
+                _gib(room),
+                _gib(self.settings.scratch_min_free_bytes),
+                _gib(wanted),
+                ", ".join(f"{name} {_gib(cap)}" for name, cap in self._caps.items()),
+            )
+        if caps > room:
+            log.warning(
+                "The slots' scratch caps are %s in all, and the disk at %s has %s free beyond "
+                "the %s a claim needs: jobs that fill their scratch together would run the disk "
+                "short, and the manager would stop them. Set CLEARFEA_SCRATCH_MAX in the host's "
+                "settings file to what the disk holds for each slot, or give the host a larger "
+                "disk.",
+                _gib(caps),
+                path,
+                _gib(room),
+                _gib(self.settings.scratch_min_free_bytes),
+            )
+
+    def _cap(self, slot: Slot) -> int:
+        """The slot's scratch cap in bytes, as fitted to this host's disk."""
+        return self._caps.get(slot.name, slot.scratch_bytes)
+
+    def _sweep_volumes(self) -> None:
+        """Removes every scratch volume of this host that has no container, with its file
+        system: one left when a manager stopped between making the volume and its container
+        (docs/SECURITY.md finding 7). The volumes of the tries the slots hold are theirs."""
+        mine = {resource_name(s.relay.job.id) for s in self._slots if s.relay is not None}
+        try:
+            names = set(self.docker.volume_names(f"{HOST_LABEL}={self.settings.host}"))
+            left = sorted(names - mine - self._job_volumes()) if names - mine else []
+        except DockerError as error:
+            log.warning("Cannot list the scratch volumes: %s", error)
+            return
+        for name in left:
+            log.warning("Removing the scratch volume %s, which has no container", name)
+            self._remove_scratch(name)
+
+    def _remove_scratch(self, name: str) -> None:
+        """Removes a job's scratch volume and, where it is a file system of its own, that."""
+        try:
+            self.docker.remove_volume(name)
+        except DockerError as error:
+            log.warning("Removing the scratch volume %s: %s", name, error)
+        if self._fs is None:
+            return
+        try:
+            self._fs.drop(name)
+        except (ScratchError, DockerError) as error:
+            log.warning("Removing the scratch file system of %s: %s", name, error)
 
     def _take_over(
         self, state: _SlotState | None, container: str, found: dict[str, str], running: bool
@@ -340,6 +517,7 @@ class Manager:
             t.began = created if created is not None else self.clocks.wall()
             # Its limit runs from its claim, which its container's creation followed at once.
             t.limit, t.claimed = limit_of(found), t.began
+            t.scratch_bytes, t.scratch_files = self._cap(state.slot), state.slot.scratch_files
             t.reader = OutputReader(forward_from_ns=int(self.clocks.wall() * 1e9))
             state.relay = t
             log.info("Following job %s again in the slot %s", job.id, state.slot.name)
@@ -362,7 +540,7 @@ class Manager:
                 log.info("The API did not take job %s's failure: %s", job_id, error)
         self.docker.remove(container)
         if job_id is not None:
-            self.docker.remove_volume(resource_name(job_id))
+            self._remove_scratch(resource_name(job_id))
 
     def _slot_of(self, by_name: dict[str, _SlotState], labels: dict[str, str]) -> _SlotState | None:
         """The slot a container left on this host ran in: by its slot label, or, for a container
@@ -414,6 +592,7 @@ class Manager:
     def tick(self) -> None:
         if self.clocks.monotonic() >= self._next_check_in:
             self._check_in()
+        self._hold_disk()
         for state in self._slots:
             if state.relay is not None:
                 self._watch_relayed(state, state.relay)
@@ -527,7 +706,7 @@ class Manager:
             return
         self._finish(state, state.container, state.job_id, state.job_type, info)
         state.container = state.job_id = state.job_type = state.job_worker_id = None
-        state.timed_out = False
+        state.timed_out = state.disk_low = False
         state.sampler, state.next_sample = ContainerSampler(), 0.0
         # Look for the next job at once.
         state.next_claim = 0.0
@@ -566,6 +745,8 @@ class Manager:
                 # peak (ADR-108); the limit it was created with, else its slot's.
                 limit = ((info or {}).get("HostConfig") or {}).get("Memory")
                 peak_memory_bytes = int(limit) if limit else state.slot.memory_bytes
+            elif state.disk_low:
+                cause, billable_ms = HOST_DISK_LOW, 0
             elif state.timed_out:
                 cause = JOB_TIMEOUT
             elif started is None:
@@ -588,6 +769,7 @@ class Manager:
                     job_id,
                     "platform_fault",
                     cause,
+                    DISK_LOW_WORDS if cause == HOST_DISK_LOW else None,
                     billable_ms=billable_ms,
                     peak_memory_bytes=peak_memory_bytes,
                 )
@@ -645,6 +827,55 @@ class Manager:
         elif now >= t.next_beat:
             t.next_beat = now + self.settings.worker.heartbeat_seconds
             self._beat(t)
+
+    def _hold_disk(self) -> None:
+        """The last line (M24.16, ADR-347), at every look: reads the free bytes and files of the
+        disk that holds the scratch volumes, which nothing a job does hides, and when either is
+        under half of what a claim needs (CLEARFEA_SCRATCH_MIN_FREE, and the same share of the
+        disk's files) stops every running job container. Every one, since none can be named:
+        with each scratch a file system of its cap every job is inside its cap, and without,
+        no count of a volume is one a job cannot hide from. Their tries fail as the machine's,
+        not tried again, and no job is claimed until the disk has room. Asked again at every
+        look while a container still runs."""
+        path = self.settings.scratch_path
+        if path is None:
+            return
+        try:
+            disk = self.disk(path)
+        except OSError:
+            # A claim says so (`_scratch_has_room`).
+            return
+        least = self.settings.scratch_min_free_bytes / 2
+        short = None
+        if disk.free_bytes < least:
+            short = f"{_gib(disk.free_bytes)} free, under {_gib(least)}"
+        elif disk.total_bytes > 0 and disk.free_files < disk.total_files * least / disk.total_bytes:
+            short = (
+                f"{disk.free_files} files (inodes) free of {disk.total_files}, under the share "
+                f"that {_gib(least)} is of the disk"
+            )
+        if short is None:
+            self._disk_short = False
+            return
+        if not self._disk_short:
+            log.error(
+                "The scratch disk at %s has %s: stopping the running job containers. Free space "
+                "on the solver host; no job is claimed until it has room.",
+                path,
+                short,
+            )
+        self._disk_short = True
+        for state in self._slots:
+            t = state.relay
+            try:
+                if t is not None and t.phase == "running":
+                    t.disk_low = True
+                    self.docker.kill(t.container)
+                elif t is None and state.container is not None:
+                    state.disk_low = True
+                    self.docker.kill(state.container)
+            except DockerError as error:
+                log.error("%s", error)
 
     def _release(self, state: _SlotState) -> None:
         """Frees a slot whose try is over."""
@@ -829,9 +1060,9 @@ class Manager:
             log.exception("Job %s could not be finished", t.job.id)
         try:
             self.docker.remove(t.container)
-            self.docker.remove_volume(resource_name(t.job.id))
         except DockerError as error:
             log.warning("Clearing up job %s's container: %s", t.job.id, error)
+        self._remove_scratch(resource_name(t.job.id))
         t.phase = "done"
 
     def _report_relayed(self, state: _SlotState, t: Try) -> None:
@@ -858,12 +1089,18 @@ class Manager:
                 log.warning("Job %s: %s", t.job.id, t.reader.outcome_problem)
             refused: str | None = None
             transfer: str | None = None
+            asked_to_end = (t.stop_asked is not None or t.past_limit) and t.fill_failed is None
+            usage = self._scratch_usage(t)
+            succeeded = outcome is not None and outcome.status == "succeeded"
+            if usage is not None and not succeeded and not asked_to_end and not t.disk_low:
+                # A job that met its slot's cap and did not succeed failed for that, whatever
+                # it or its container's end says of it: its owner's, not the machine's.
+                t.scratch_over = usage.full
             if t.started and finished is not None and t.began is not None:
                 # The time since the container ended is not the job's: a manager's look comes
                 # up to a poll later, and a job may end while no manager runs at all.
                 t.unwatched = max(0.0, self.clocks.wall() - max(finished, t.began))
-            asked_to_end = (t.stop_asked is not None or t.past_limit) and t.fill_failed is None
-            if outcome is not None or asked_to_end:
+            if (outcome is not None or asked_to_end) and t.scratch_over is None and not t.disk_low:
                 if t.started and not container_state.get("OOMKilled"):
                     refused, transfer = self._send_outputs(t)
             t.ended = self.clocks.wall()
@@ -885,6 +1122,31 @@ class Manager:
             run_ms=run_ms,
         )
 
+    def _scratch_usage(self, t: Try) -> Usage | None:
+        """What the ended job's scratch file system holds, by the file system's own counts,
+        whether its container ran or its downloads alone were written into it; None where the
+        scratch is a plain volume or the counts cannot be read."""
+        if self._fs is None:
+            return None
+        try:
+            usage = self._fs.usage(resource_name(t.job.id))
+        except (ScratchError, DockerError) as error:
+            log.warning("Job %s: its scratch could not be read: %s", t.job.id, error)
+            return None
+        if usage is not None:
+            log.info(
+                "Job %s (%s) held at most %s of its scratch's %s, and %d of its %d files at "
+                "its end%s",
+                t.job.id,
+                t.job.type,
+                _gib(usage.held_bytes),
+                _gib(usage.bytes),
+                usage.files - usage.free_files,
+                usage.files,
+                f": full ({usage.full})" if usage.full else "",
+            )
+        return usage
+
     def _send_outputs(self, t: Try) -> tuple[str | None, str | None]:
         """Uploads the regular files the job left at the names the claim lists, streamed from
         Docker's archive of the ended container to their links. Returns why an output was
@@ -895,12 +1157,21 @@ class Manager:
             if transfer.direction == "upload" and plain_name(transfer.name)
         }
         folder = f"{SCRATCH}/{OUTPUTS}"
+        length = 0
         try:
             with self.docker.get_archive(t.container, folder) as archive:
                 for output in outputs(archive, frozenset(uploads)):
                     if t.gone:
                         return None, None
+                    # The length the archive names, before anything of the file is read: a
+                    # file of holes takes no disk and may be named longer than any disk.
+                    length += output.size
+                    self._within_cap(t, output.name, length)
                     self._send_one(t, output.name, output.stream, output.size, uploads)
+        except _OutputsOver as over:
+            log.warning("Job %s: %s", t.job.id, over)
+            t.scratch_over = "outputs"
+            return None, None
         except _UploadEnded as ended:
             log.warning("Job %s: its uploads were ended: %s", t.job.id, ended)
             return (None, None) if t.gone else (None, str(ended))
@@ -918,6 +1189,15 @@ class Manager:
             return None, str(error)
         return None, None
 
+    def _within_cap(self, t: Try, name: str, length: int) -> None:
+        """Refuses an output with which the job's outputs are longer in all than its slot's
+        scratch holds (M24.16): nothing of it is read or uploaded."""
+        if t.scratch_bytes is not None and length > t.scratch_bytes:
+            raise _OutputsOver(
+                f"its outputs up to {name!r} are {length} bytes long, more than the "
+                f"{t.scratch_bytes} its slot's scratch holds"
+            )
+
     def _send_one(self, t: Try, name: str, stream: Any, size: int, uploads: dict[str, str]) -> None:
         path = f"{SCRATCH}/{OUTPUTS}/{name}"
 
@@ -932,6 +1212,7 @@ class Manager:
             # A second try reads the file again from Docker, on its own.
             with self.docker.get_archive(t.container, path) as again:
                 body, length = one_output(again, name)
+                self._within_cap(t, name, length)
                 yield held(body), length
 
         t.client.send(uploads[name], source)
@@ -991,6 +1272,22 @@ class Manager:
                     OUTPUT_REFUSED,
                     refused_words(refused),
                     billable_ms=metering.billable_ms,
+                )
+            elif t.disk_low:
+                # The manager stopped it because the host's disk ran short (M24.16): whatever
+                # the job wrote of itself before, the try is the machine's, and its time is not
+                # counted.
+                t.client.fail(
+                    job_id, "platform_fault", HOST_DISK_LOW, DISK_LOW_WORDS, billable_ms=0
+                )
+            elif t.scratch_over is not None:
+                t.client.fail(
+                    job_id,
+                    "user_fault",
+                    SCRATCH_FULL,
+                    scratch_words(t.scratch_over, t.scratch_bytes, t.scratch_files, t.job.type),
+                    billable_ms=metering.billable_ms,
+                    peak_memory_bytes=metering.peak_memory_bytes,
                 )
             elif t.past_limit and (
                 transfer is not None
@@ -1124,6 +1421,9 @@ class Manager:
         if not self._scratch_has_room():
             state.next_claim = now + DISK_RETRY_SECONDS
             return
+        if not self._fs_asked:
+            # The worker image was not loaded when the manager started.
+            self._open_scratch()
         try:
             job = self._ask(state, software, slot_class)
             state.blocked = 0
@@ -1210,9 +1510,19 @@ class Manager:
         claimed = self.clocks.wall()
         try:
             spec = container_spec(self.settings, state.slot, job, image_id, self._host_cpus)
-            self.docker.create_volume(name, labels(self.settings, state.slot, job))
+            # A volume without a container, and one an earlier try of this very job left, which
+            # Docker would hand to this try as it is.
+            self._sweep_volumes()
+            self.docker.remove_volume(name)
+            found = labels(self.settings, state.slot, job)
+            if self._fs is not None:
+                self._fs.image_id = image_id
+                options = self._fs.make(name, self._cap(state.slot), state.slot.scratch_files)
+                self.docker.create_volume(name, found, options)
+            else:
+                self.docker.create_volume(name, found)
             container = self.docker.create_container(name, spec)
-        except (DockerError, JobTooLarge) as error:
+        except (DockerError, JobTooLarge, ScratchError) as error:
             log.error("Job %s's container could not be created: %s", job.id, error)
             try:
                 state.client.fail(job.id, "platform_fault", CONTAINER_START_FAILED, billable_ms=0)
@@ -1231,14 +1541,15 @@ class Manager:
             try:
                 if container is not None:
                     self.docker.remove(container)
-                self.docker.remove_volume(name)
             except DockerError as cleanup:
                 log.warning("Clearing up job %s's container: %s", job.id, cleanup)
+            self._remove_scratch(name)
             # Wait before the next claim, so a broken Docker set-up does not fail the queue.
             state.next_claim = self.clocks.monotonic() + IMAGE_RETRY_SECONDS
             return
         t = Try(job, state.worker_id, state.client, container)
         t.limit, t.claimed = job.stop_after_seconds, claimed
+        t.scratch_bytes, t.scratch_files = self._cap(state.slot), state.slot.scratch_files
         state.relay = t
         # The first heartbeat moves the job from claimed to running, before any download.
         t.next_beat = self.clocks.monotonic() + self.settings.worker.heartbeat_seconds
@@ -1288,13 +1599,38 @@ class Manager:
             log.error("Cannot read the free space at %s (%s), so no job is claimed.", path, error)
             return False
         if free >= self.settings.scratch_min_free_bytes:
-            return True
+            return self._files_have_room(path)
         log.error(
             "The scratch disk at %s has %.1f GiB free, under the %.1f GiB a job may need, so no "
             "job is claimed. Free space on the solver host; trying again in %.0f s.",
             path,
             free / 1024**3,
             self.settings.scratch_min_free_bytes / 1024**3,
+            DISK_RETRY_SECONDS,
+        )
+        return False
+
+    def _files_have_room(self, path: str) -> bool:
+        """Whether the scratch disk has the free files (inodes) a job may need: the share of
+        them that CLEARFEA_SCRATCH_MIN_FREE is of its bytes (M24.16). A disk whose counts cannot
+        be read is judged by its free bytes alone."""
+        try:
+            disk = self.disk(path)
+        except OSError:
+            return True
+        if disk.total_bytes <= 0:
+            return True
+        least = disk.total_files * self.settings.scratch_min_free_bytes / disk.total_bytes
+        if disk.free_files >= least:
+            return True
+        log.error(
+            "The scratch disk at %s has %d files (inodes) free of %d, under the %.0f a job may "
+            "need, so no job is claimed. Remove files on the solver host; trying again in "
+            "%.0f s.",
+            path,
+            disk.free_files,
+            disk.total_files,
+            least,
             DISK_RETRY_SECONDS,
         )
         return False
@@ -1350,6 +1686,11 @@ class Manager:
         log.info("Worker image %s: %s", image_id[:19], software.model_dump_json(by_alias=True))
         self._software[image_id] = software
         return software
+
+
+def _gib(size: int | float) -> str:
+    """A size for the log: in GiB, or in MiB under one."""
+    return f"{size / 1024**3:.1f} GiB" if size >= 1024**3 else f"{size / 1024**2:.0f} MiB"
 
 
 def _host_slots(row: SlotClassRow) -> HostSlots:

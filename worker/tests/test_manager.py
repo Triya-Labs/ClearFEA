@@ -52,6 +52,7 @@ from clearfea_worker.manager.manager import (
     _Clocks,
 )
 from clearfea_worker.manager.messages import JOB_IO, RELAYED, JobOutcome, outcome_lines
+from clearfea_worker.manager.scratch import SCRATCH_LABEL
 
 from .fake_api import FakeApi
 
@@ -79,6 +80,19 @@ class FakeDocker:
         self.memory = 24 * 1024**3
         self.containers_by_id: dict[str, dict[str, Any]] = {}
         self.volumes: set[str] = set()
+        #: Each job volume's labels and, for one that is a file system of its own, its options.
+        self.volume_labels: dict[str, dict[str, str]] = {}
+        self.volume_options: dict[str, dict[str, str]] = {}
+        #: Whether this host can make a scratch file system (M24.16): False as a host without
+        #: loop devices, whose helper fails. With True, the file systems the helper holds, by
+        #: volume name: their counts as its ``usage`` answers them, which a test may change.
+        self.scratch = False
+        self.file_systems: dict[str, dict[str, int]] = {}
+        #: Every run of the helper, as its words after the host's name.
+        self.helper_runs: list[list[str]] = []
+        self.helper_volumes: set[str] = set()
+        #: Each job volume made or removed, in order, as ("create" or "remove", name).
+        self.volume_events: list[tuple[str, str]] = []
         self.killed: list[str] = []
         #: Every signal sent, in order, as (container, signal).
         self.signals: list[tuple[str, str]] = []
@@ -111,11 +125,58 @@ class FakeDocker:
     def image_tags(self, name: str) -> list[str]:
         return self.tags.get(name, []) if name in self.images else []
 
-    def create_volume(self, name: str, labels: dict[str, str]) -> None:
+    def create_volume(
+        self, name: str, labels: dict[str, str], options: dict[str, str] | None = None
+    ) -> None:
+        if SCRATCH_LABEL in labels:
+            self.helper_volumes.add(name)
+            return
+        if options is not None:
+            # Docker's local driver mounts the device the options name, which must be there.
+            assert name in self.file_systems, f"no file system was made for {name}"
+            self.volume_options[name] = options
         self.volumes.add(name)
+        self.volume_labels[name] = labels
+        self.volume_events.append(("create", name))
 
     def remove_volume(self, name: str) -> None:
+        if name in self.volumes:
+            self.volume_events.append(("remove", name))
         self.volumes.discard(name)
+        self.volume_labels.pop(name, None)
+        self.volume_options.pop(name, None)
+
+    def volume_names(self, label: str) -> list[str]:
+        name, value = label.split("=", 1)
+        return sorted(v for v in self.volumes if self.volume_labels[v].get(name) == value)
+
+    def _helper(self, words: list[str]) -> dict[str, Any]:
+        """The scratch helper's answer (clearfea_worker.manager.scratch.helper), on file systems
+        held in memory."""
+        command, *rest = words[1:]
+        self.helper_runs.append([command, *rest])
+        if command == "open":
+            removed = sorted(set(self.file_systems) - set(rest))
+            for name in removed:
+                del self.file_systems[name]
+            return {"removed": removed}
+        if command == "make":
+            name, size, files = rest
+            self.file_systems[name] = {
+                "bytes": int(size),
+                "freeBytes": int(size) - 64 * 1024**2,
+                "files": int(files) + 16,
+                "freeFiles": int(files),
+                "heldBytes": 64 * 1024**2,
+            }
+            return {}
+        if command == "usage":
+            found = self.file_systems.get(rest[0])
+            return {"exists": False} if found is None else {"exists": True, **found}
+        assert command == "drop"
+        # Its volume is removed first: Docker has it mounted while a container holds it.
+        assert rest[0] not in self.volumes, f"{rest[0]} was dropped before its volume"
+        return {"removed": self.file_systems.pop(rest[0], None) is not None}
 
     def create_container(self, name: str, spec: dict[str, Any]) -> str:
         if self.fail_create and spec["Cmd"] == ["job"]:
@@ -160,6 +221,13 @@ class FakeDocker:
         record = self.containers_by_id[container]
         if record["Spec"]["Cmd"][0] == "software":
             self.exit(container, 0 if self.image_relays else 2)
+        if record["Spec"]["Cmd"][0] == "scratch":
+            record["Answer"] = (
+                json.dumps(self._helper(record["Spec"]["Cmd"][1:]))
+                if self.scratch
+                else "losetup: cannot find an unused loop device"
+            )
+            self.exit(container, 0 if self.scratch else 1)
         return record["State"]["ExitCode"]
 
     def stats(self, container: str) -> dict[str, Any] | None:
@@ -252,6 +320,8 @@ class FakeDocker:
             if not self.image_relays:
                 return "clearfea_worker: error: unrecognized arguments: --relayed\n"
             return self.software_output + "\n"
+        if record["Spec"]["Cmd"][0] == "scratch":
+            return record["Answer"] + "\n"
         return "Running job\n"
 
     def containers(self, label: str) -> list[dict[str, Any]]:

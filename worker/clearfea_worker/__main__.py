@@ -12,6 +12,7 @@ from pathlib import Path
 from .api import ApiClient, ApiError
 from .config import ConfigError, load_settings
 from .jobs import HANDLERS, JobContext
+from .manager.docker import DEFAULT_SOCKET
 from .runner import run_forever, run_job, run_once, run_relayed_job
 from .versions import calculix_version, gmsh_loads, gmsh_version, worker_software
 
@@ -108,6 +109,26 @@ def run_manager() -> int:
     return 0
 
 
+def clear_scratch(host: str) -> int:
+    """Removes the scratch file systems a compute manager of this host name left, with their
+    loop devices and the volume of their files: what taking a stack down leaves otherwise."""
+    from .manager.docker import DockerClient, DockerError
+    from .manager.scratch import ScratchError, ScratchFs
+
+    docker = DockerClient(os.environ.get("CLEARFEA_DOCKER_SOCKET", "").strip() or DEFAULT_SOCKET)
+    image = os.environ.get("CLEARFEA_JOB_IMAGE", "").strip() or "clearfea-worker"
+    try:
+        image_id = docker.image_id(image)
+        if image_id is None:
+            print(f"No image {image}.", file=sys.stderr)
+            return 1
+        ScratchFs(docker, host, image_id).clear()
+    except (ScratchError, DockerError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="clearfea_worker", description=__doc__)
     sub = parser.add_subparsers(dest="command")
@@ -123,6 +144,28 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub.add_parser("job", help="run the one job in CLEARFEA_JOB (a compute manager's container)")
     sub.add_parser("manager", help="run the compute manager: one container per job (ADR-107)")
+    scratch = sub.add_parser(
+        "scratch",
+        help="make, read or remove a job's scratch file system: the compute manager's helper "
+        "container, as root (M24.16)",
+    )
+    scratch.add_argument("words", nargs="+")
+    clear = sub.add_parser(
+        "scratch-clear",
+        help="remove every scratch file system of a compute manager's host name, through the "
+        "Docker socket: for a stack that is taken down (M24.16)",
+    )
+    clear.add_argument("host")
+    sub.add_parser(
+        "sandbox-check",
+        add_help=False,
+        help="run the sandbox check of docs/SECURITY.md through the Docker socket (M24.16)",
+    )
+    words = sys.argv[1:] if argv is None else argv
+    if words[:1] == ["sandbox-check"]:
+        from .sandbox.check import main as sandbox_check
+
+        return sandbox_check(words[1:])
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -135,6 +178,12 @@ def main(argv: list[str] | None = None) -> int:
         return run_claimed_job()
     if args.command == "manager":
         return run_manager()
+    if args.command == "scratch":
+        from .manager.scratch import helper
+
+        return helper(args.words)
+    if args.command == "scratch-clear":
+        return clear_scratch(args.host)
 
     try:
         settings = load_settings()

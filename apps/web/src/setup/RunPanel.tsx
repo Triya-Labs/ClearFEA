@@ -1048,6 +1048,11 @@ const FAILURE_CAUSES: Record<string, string> = {
   container_exited: "the job's container stopped unexpectedly",
   container_start_failed: "the job's container did not start",
   job_timeout: "the job stopped answering and was ended",
+  // The compute manager's words for a job that met its slot's cap on disk, and for one it stopped
+  // because the solver machine's disk ran short (M24.16, ADR-347).
+  scratch_full:
+    "the run needed more disk space than this site gives one job. Use a coarser mesh, fewer output requests, or fewer load cases or modes",
+  host_disk_low: "the solver machine's disk ran short",
   solver_error: "the solver stopped on its input",
   solver_missing: "the solver is missing",
   results_unreadable: "the results could not be read",
