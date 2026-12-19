@@ -333,6 +333,30 @@ describe("bodies that cross each other (SPEC 4.5's fourth row, as ADR-304 reads 
       expect(text.startsWith("Body 1 and Body 2 are the same body in the same place")).toBe(true);
       expect(text).toContain("2 pairs of bodies cross each other deeper than the bond tolerance of 0.1 mm: Body 1 and Body 3; Body 2 and Body 3.");
     });
+
+    it("does not take a copy moved by less than the bond tolerance for an interference fit", () => {
+      // The copy moved 0.05 mm along x: the import bonds the two x faces with that overlap, and
+      // the two share 19.95 x 400 mm^3, 99.75 % of each. No Warning came of it.
+      const moved = { ...copied([found([1, 2], 7980 * MM ** 3)]), bonds: [bond([1, 2], 0.05 * MM), bond([1, 2], 0)] } as unknown as Crossing;
+      expect(crossingPairs(moved)).toEqual([{ bodies: [1, 2], copy: true }]);
+      expect(crossingWarning(moved, plain, mm)?.text).toContain("are the same body in the same place");
+      // A 3 mm plate and its copy moved 0.05 mm through the thickness share 98.3 %: not said to
+      // be one body twice, and no fit either.
+      const plate = 4800 * MM ** 3;
+      const plates = { ...copied([found([1, 2], 4720 * MM ** 3)], [solid(1, plate), solid(2, plate)]), bonds: [bond([1, 2], 0.05 * MM)] } as unknown as Crossing;
+      expect(crossingPairs(plates)).toEqual([{ bodies: [1, 2], copy: false }]);
+      // A pin pressed into a hole shares a thin layer of itself, and stays a fit.
+      const fit = { ...copied([found([1, 2], 20 * MM ** 3)]), bonds: [bond([1, 2], 0.05 * MM)] } as unknown as Crossing;
+      expect(crossingPairs(fit)).toEqual([]);
+    });
+
+    it("does not call two different bodies of one volume and centre copies", () => {
+      // A Z section and its mirror image: 5000 mm^3 each, sharing the 3000 mm^3 web.
+      const zed = 5000 * MM ** 3;
+      const zeds = copied([found([1, 2], 3000 * MM ** 3)], [solid(1, zed), solid(2, zed)]);
+      expect(crossingPairs(zeds)).toEqual([{ bodies: [1, 2], copy: false }]);
+      expect(crossingPairs(copied([found([1, 1], 3000 * MM ** 3)], [solid(1, zed), solid(2, zed)]))).toEqual([{ bodies: [1, 2], copy: false }]);
+    });
   });
 
   it("is a warning in Messages, beside an info note", () => {

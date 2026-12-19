@@ -673,9 +673,25 @@ export function crossingBodies(topology: Pick<CheckTopology, "bodies" | "bonds" 
 const SAME_BODY = 1e-5;
 
 /**
+ * The share of each of two bodies' volumes that the space they share must reach for them to be
+ * said to be one body twice (the worker's `NEARLY_WHOLE`): the whole of each, or all but a copy's
+ * move of less than the bond tolerance.
+ */
+const NEARLY_WHOLE = 0.99;
+
+/**
+ * The share of the smaller body's volume above which the space two bodies share is no
+ * interference fit, however shallow their bonded faces cross: a fit is a thin layer at the faces
+ * that meet, while a copy moved by less than the bond tolerance shares nearly all of itself.
+ */
+const FIT_SHARE = 0.5;
+
+/**
  * crossingBodies' pairs, each with whether its two bodies are one body twice in the same place (a
  * body copied onto itself in CAD; M22.14, ADR-341): the space they share is then the whole of
- * each, to `SAME_BODY` of its volume. An item that names one body alone, as an import from before
+ * each, or `NEARLY_WHOLE` of it. A pair whose bonded faces cross by less than the bond tolerance
+ * is left out as an interference fit only while it shares no more than `FIT_SHARE` of the smaller
+ * body, so a copy moved by less than the tolerance is not taken for a fit. An item that names one body alone, as an import from before
  * M22.14 wrote of such a copy ("Bodies 1 and 1"), is read as that body and every other body with
  * its volume and its centre, which is how the copy lost its name.
  */
@@ -709,9 +725,12 @@ export function crossingPairs(topology: Pick<CheckTopology, "bodies" | "bonds" |
         const second = known.get(b);
         if (first === undefined || second === undefined) continue;
         const key = `${a} ${b}`;
-        if (fits.has(key) || pairs.has(key)) continue;
+        if (pairs.has(key)) continue;
         const shared = item.value ?? undefined;
-        const copy = shared !== undefined && shared > 0 && first.volume !== undefined && second.volume !== undefined && near(shared, first.volume) && near(shared, second.volume);
+        const volumes = first.volume !== undefined && second.volume !== undefined ? [first.volume, second.volume] : undefined;
+        const deep = shared !== undefined && volumes !== undefined && shared > FIT_SHARE * Math.min(...volumes);
+        if (fits.has(key) && !deep) continue;
+        const copy = shared !== undefined && shared > 0 && volumes?.every((v) => shared >= NEARLY_WHOLE * v) === true;
         pairs.set(key, { bodies: [a, b], copy });
       }
     }

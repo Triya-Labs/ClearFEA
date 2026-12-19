@@ -574,6 +574,13 @@ def _tolerance(facts: KernelFacts) -> CheckRow:
 #: is the line within which the engine's trace of a body takes one body for another.
 SAME_BODY = 1e-5
 
+#: The share of each of two bodies' volumes that the space they share must reach for them to be
+#: said to be one body twice: the whole of each, or all but a copy's move of less than the bond
+#: tolerance. Two different bodies alike in volume, area, centre and box (a Z section and its
+#: mirror image) share less, and are bodies that overlap. `packages/spec/src/runWarnings.ts`
+#: holds the same line.
+NEARLY_WHOLE = 0.99
+
 
 def _same_place(a: Row, b: Row, diagonal: float, *, wholly: bool) -> bool:
     """Whether two bodies of the engine's report have the same volume and centre, which is all
@@ -620,6 +627,14 @@ def _overlapping(report: Row) -> list[tuple[int, int, bool, Row]]:
             if other != tag and _same_place(body, row, diagonal, wholly=wholly)
         ]
 
+    def copy(pair: tuple[int, int], row: Row) -> bool:
+        # One body twice: the space the two share is the whole of each, or nearly.
+        shared = float(row.get("volume") or 0.0)
+        volumes = [bodies.get(tag, {}).get("volume") for tag in pair]
+        return pair[0] != pair[1] and all(
+            v is not None and shared >= NEARLY_WHOLE * float(v) > 0.0 for v in volumes
+        )
+
     found: dict[tuple[int, int], tuple[bool, Row]] = {}
     for row in report.get("interfaces") or []:
         if row.get("kind") != "overlap":
@@ -634,8 +649,8 @@ def _overlapping(report: Row) -> list[tuple[int, int, bool, Row]]:
                 (min(p, q), max(p, q)) for p in [a, *copies_a] for q in [b, *copies_b] if p != q
             ]
         for pair in pairs:
-            found.setdefault(pair, (pair[1] in like(pair[0], wholly=True), row))
-    return [(a, b, copy, row) for (a, b), (copy, row) in sorted(found.items())]
+            found.setdefault(pair, (copy(pair, row), row))
+    return [(a, b, is_copy, row) for (a, b), (is_copy, row) in sorted(found.items())]
 
 
 def _interferences(report: Row) -> CheckRow:
