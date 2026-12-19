@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from docx import Document
+from docx.shared import Mm
 
 from clearfea_worker.report.content import FigureRow, Table, Tiles, build_report
 from clearfea_worker.report.docx import write_docx
@@ -299,3 +300,37 @@ def test_the_model_in_brief_says_how_many_nodes_the_ties_left_free() -> None:
     assert rows["Connections"] == (
         "1 bonded face pair, tied; 36 of 40 nodes tied, 4 not tied; 1 candidate bond removed"
     )
+
+
+def test_the_summary_is_laid_out_as_the_approved_drawing(tmp_path: Path) -> None:
+    """The look of the approved drawing (M25.9 follow-up, ADR-356), with every word kept: the
+    opening statement is one unnumbered line in small type, the sections after it are numbered
+    on, the title block always names who prepared the report and its revision, tables have no
+    grid, and figures stay small enough for two to a page."""
+    for name in ("figure-0.png", "figure-1.png", "figure-2.png", "logo"):
+        (tmp_path / name).write_bytes(png())
+    params = static_params()
+    params["titleBlock"]["preparedBy"] = ""
+    document = build(params, SUMMARY)
+    out = tmp_path / "report.docx"
+    write_docx(document, tmp_path, out, "2026-10-17T04:10:00.000Z")
+    docx = Document(str(out))
+    paragraphs = [p.text for p in docx.paragraphs]
+    headings = [p.text for p in docx.paragraphs if p.style.name == "Heading 1"]
+    assert headings[:3] == ["1  Key results", "2  Model", "3  Reaction and balance check"]
+    about = next(s for s in document.sections if s.title == "About this report")
+    statement = about.blocks[0]
+    assert f"About this report. {statement.text}" in paragraphs  # type: ignore[union-attr]
+    cells = [c.text for t in docx.tables for row in t.rows for c in row.cells]
+    # Each line of the title block is its name over its value; an empty one shows a dash.
+    assert "Prepared by\n–" in cells and "Revision\nA" in cells
+    assert "Finite element analysis report · Linear static" in paragraphs
+    xml = docx.element.xml
+    assert "Table Grid" not in "".join(t.style.name for t in docx.tables if t.style is not None)
+    assert 'w:insideV w:val="nil"' in xml
+    for shape in docx.inline_shapes:
+        assert shape.height <= Mm(88) + 1
+    # A report with its cover page numbers the statement as before.
+    old = build(static_params(), BEFORE)
+    write_docx(old, tmp_path, out, "2026-10-17T04:10:00.000Z")
+    assert "1  About this report" in [p.text for p in Document(str(out)).paragraphs]
