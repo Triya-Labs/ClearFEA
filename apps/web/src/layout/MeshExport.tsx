@@ -7,7 +7,7 @@
 
 import { unitsTable } from "@clearfea/spec";
 import { Download } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiResult } from "../api/request";
 import { Lines } from "../geometry/parts";
 import { Button, Choices, Dialog, Notice, SelectField } from "../ui";
@@ -61,7 +61,8 @@ export function MeshExport({ mesh, meshName, simulationName, read, bodyNames, un
   // The browser takes the focus off the Download button while it is disabled, which leaves it on
   // the page and out of the dialog's reach of Esc: once the file is written, it goes back there.
   const downloadButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  // With the drawing that shows the file as written, not after it: Esc works from the moment "Saved" is read.
+  useLayoutEffect(() => {
     if (!working && (document.activeElement === null || document.activeElement === document.body)) downloadButton.current?.focus();
   }, [working]);
 
