@@ -293,7 +293,7 @@ export function sweepFallback(quality: Pick<MeshQuality, "bodies"> | null | unde
 }
 
 /** The pairs of bodies that cross each other deeper than an interference fit (in @clearfea/spec since M21.8, ADR-310). */
-export { crossingBodies } from "@clearfea/spec";
+export { crossingBodies, crossingPairs } from "@clearfea/spec";
 
 /**
  * The warning about a mesh of bodies that cross each other (SPEC 4.5's fourth row; M20.9d,
@@ -303,7 +303,7 @@ export { crossingBodies } from "@clearfea/spec";
  * writes the bond tolerance in the project's unit.
  */
 export function crossingWarning(
-  topology: Pick<Topology, "bodies" | "bonds" | "check" | "bondTolerance">,
+  topology: Pick<Topology, "bodies" | "bonds" | "check" | "bondTolerance"> & { size?: number },
   bodyLabel: (tag: number) => string,
   length: (metres: number) => string,
 ): { text: string; evidence: FailureEvidence } | null {

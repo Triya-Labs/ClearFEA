@@ -19,6 +19,7 @@ Pure: no Gmsh, no engine import. Every length, area and volume is in metres, as 
 report is (the import asks the engine for metres, ADR-215).
 """
 
+import math
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -569,20 +570,106 @@ def _tolerance(facts: KernelFacts) -> CheckRow:
     )
 
 
+#: How near two bodies' volume, area, centre and box must be for them to be one body twice. It
+#: is the line within which the engine's trace of a body takes one body for another.
+SAME_BODY = 1e-5
+
+
+def _same_place(a: Row, b: Row, diagonal: float, *, wholly: bool) -> bool:
+    """Whether two bodies of the engine's report have the same volume and centre, which is all
+    its trace of a body reads; ``wholly``: and the same area and box too, a body twice."""
+
+    def close(x: float, y: float) -> bool:
+        return abs(x - y) <= SAME_BODY * max(abs(x), abs(y), 1e-30)
+
+    read = ("volume", "centroid", "area", "bbox") if wholly else ("volume", "centroid")
+    if any(row.get(fact) is None for row in (a, b) for fact in read):
+        return False  # a report that does not say: no body is taken for another
+    reach = SAME_BODY * diagonal
+    same = close(float(a["volume"]), float(b["volume"])) and (
+        math.dist(a["centroid"], b["centroid"]) <= reach
+    )
+    if not same or not wholly:
+        return same
+    return close(float(a["area"]), float(b["area"])) and all(
+        abs(float(p) - float(q)) <= reach for p, q in zip(a["bbox"], b["bbox"], strict=True)
+    )
+
+
+def _overlapping(report: Row) -> list[tuple[int, int, bool, Row]]:
+    """The pairs of bodies that overlap, lower tag first, each once: whether the two are one body
+    twice in the same place, and the engine's row.
+
+    The engine finds an overlap between two bodies of the file and then names each by the body
+    of the model with its volume and centre, the first it comes to. Of a body copied onto itself
+    it therefore names the first copy twice, "bodies 1 and 1", and an overlap of the second copy
+    with a third body it gives to the first (M22.14, ADR-341). A row of one body is read here as
+    the bodies that body cannot be told from (the copies of it if it has any), and a row of a
+    body that has copies as a row of each copy.
+    """
+    bodies = {int(b["tag"]): b for b in report["bodies"]}
+    diagonal = float(report.get("diagonal") or 0.0)
+
+    def like(tag: int, *, wholly: bool) -> list[int]:
+        body = bodies.get(tag)
+        if body is None:
+            return []
+        return [
+            other
+            for other, row in bodies.items()
+            if other != tag and _same_place(body, row, diagonal, wholly=wholly)
+        ]
+
+    found: dict[tuple[int, int], tuple[bool, Row]] = {}
+    for row in report.get("interfaces") or []:
+        if row.get("kind") != "overlap":
+            continue
+        a, b = int(row["body_a"]), int(row["body_b"])
+        copies_a, copies_b = like(a, wholly=True), like(b, wholly=True)
+        if a == b:
+            group = [a, *(copies_a or like(a, wholly=False))]
+            pairs = [(p, q) for p in group for q in group if p < q] or [(a, a)]
+        else:
+            pairs = [
+                (min(p, q), max(p, q)) for p in [a, *copies_a] for q in [b, *copies_b] if p != q
+            ]
+        for pair in pairs:
+            found.setdefault(pair, (pair[1] in like(pair[0], wholly=True), row))
+    return [(a, b, copy, row) for (a, b), (copy, row) in sorted(found.items())]
+
+
 def _interferences(report: Row) -> CheckRow:
-    items = [
-        _item(
-            f"Bodies {int(row['body_a'])} and {int(row['body_b'])} overlap: each is meshed "
-            "whole, joined to the other only where their faces touch, and the space they share "
-            "is counted twice in the mass. Fix interferences subtracts the smaller from the "
-            "larger; or remove the overlap in your CAD system.",
-            bodies=[int(row["body_a"]), int(row["body_b"])],
-            faces=[int(f) for f in row.get("face_tags") or []],
-            value=float(row.get("volume") or 0.0),
+    items = []
+    for a, b, copy, row in _overlapping(report):
+        if a == b:
+            text = (
+                f"Body {a} overlaps another body, which the check could not name: each is "
+                "meshed whole and the space they share is counted twice in the mass. Look for a "
+                "body that lies inside it or on it, and suppress one of the two or remove the "
+                "overlap in your CAD system."
+            )
+        elif copy:
+            text = (
+                f"Bodies {a} and {b} are the same body in the same place, as a body copied "
+                "onto itself: both are meshed, so the part is twice as heavy and, bonded face "
+                "to face, twice as stiff. Suppress one of the two, or delete the copy in your "
+                "CAD system."
+            )
+        else:
+            text = (
+                f"Bodies {a} and {b} overlap: each is meshed "
+                "whole, joined to the other only where their faces touch, and the space they share "
+                "is counted twice in the mass. Fix interferences subtracts the smaller from the "
+                "larger; or remove the overlap in your CAD system."
+            )
+        items.append(
+            _item(
+                text,
+                bodies=[a, b],
+                faces=[int(f) for f in row.get("face_tags") or []],
+                value=float(row.get("volume") or 0.0),
+            )
         )
-        for row in report.get("interfaces") or []
-        if row.get("kind") == "overlap"
-    ]
     return _row("interferences", items)
 
 

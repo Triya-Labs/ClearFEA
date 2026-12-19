@@ -55,7 +55,7 @@ import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
 import { GeometryCheckPanel, HealingOptionsPanel, ReimportPanel, SmallFeaturesPanel } from "./geometry/CheckPanels";
-import { checkRows, facesOf as targetFaces, issuesOf, leftOutNote, NO_HEALING, currentBlock, simulationBlock, type Target } from "./geometry/check";
+import { checkRows, copiedBodies, facesOf as targetFaces, issuesOf, leftOutNote, NO_HEALING, currentBlock, simulationBlock, type Target } from "./geometry/check";
 import { fetchTopology } from "./api/geometries";
 import type { StepPreview } from "./geometry/stepPreview";
 import { CasePage } from "./home/CasePage";
@@ -75,6 +75,7 @@ import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
 import { CommandSearch, CommandSearchButton } from "./layout/CommandSearch";
 import { Dock, type DockTab, type MessageFailure, MessagePop, usePoppedMessages } from "./layout/Dock";
 import {
+  crossingPairs,
   crossingWarning,
   failureActions,
   type MessageAction,
@@ -2006,6 +2007,12 @@ function Workbench({
             if (action.kind === "reupload") return openItem("geometry");
             if (action.kind === "leaveLoose") return openItem("loose");
             if (action.kind === "fixInterferences") return openItem("interferences");
+            if (action.kind === "suppressCopies") {
+              setSelection(new Set());
+              setEdgeSelection(new Set());
+              setBodySelection(new Set(action.bodies));
+              return openItem("suppress");
+            }
             setReimportPreset(action.options);
             openItem("reimport");
           }}
@@ -3061,7 +3068,12 @@ function Workbench({
     if (action === "split" || action === "suppress" || action === "fix_interferences") {
       setSelection(new Set());
       setEdgeSelection(new Set());
-      setBodySelection(new Set(evidence.bodies));
+      // Of a body that is in the model twice in the same place only the copies are picked to be
+      // suppressed (M22.14, ADR-341), so that one of it is left; a pair that crosses otherwise is
+      // picked whole, and the user chooses.
+      const pairs = evidence.situation === "crossing" ? crossingPairs(setup.topology) : [];
+      const copies = action === "suppress" && pairs.length > 0 && pairs.every((p) => p.copy) ? copiedBodies(setup.topology) : null;
+      setBodySelection(new Set(copies ?? evidence.bodies));
       openItem(action === "fix_interferences" ? "interferences" : action);
       setSettingsShown(true);
       return;

@@ -173,6 +173,12 @@ describe("the check's rows (SPEC 3.2)", () => {
     ]);
     // Fix interferences, a step of a new preparation (M22.13, ADR-333).
     expect(actionsOf("interferences", solids)).toEqual([{ kind: "fixInterferences", label: "Fix interferences" }]);
+    // Of a body in the model twice in the same place the copies are suppressed first (M22.14, ADR-341).
+    expect(actionsOf("interferences", solids, false, [2]).map((a) => [a.kind, a.label])).toEqual([
+      ["suppressCopies", "Suppress the copy"],
+      ["fixInterferences", "Fix interferences"],
+    ]);
+    expect(actionsOf("interferences", solids, false, [2, 3])[0]).toEqual({ kind: "suppressCopies", label: "Suppress the copies", bodies: [2, 3] });
     for (const kind of ["tolerance", "gaps", "validation_properties"] as const) expect(actionsOf(kind, solids)).toEqual([]);
   });
 

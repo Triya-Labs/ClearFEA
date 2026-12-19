@@ -11,6 +11,7 @@ import {
   type CheckItem,
   type CheckKind,
   type CheckRow,
+  crossingPairs,
   type HealingOptions,
   modelTolerance,
   type SmallFeature,
@@ -87,6 +88,7 @@ export type CheckAction =
   | { kind: "heal"; label: string; options: Partial<HealingOptions> }
   | { kind: "leaveLoose"; label: string }
   | { kind: "fixInterferences"; label: string }
+  | { kind: "suppressCopies"; label: string; bodies: number[] }
   | { kind: "reupload"; label: string }
   | { kind: "unavailable"; label: string; reason: string };
 
@@ -112,9 +114,10 @@ export function hasLooseFaces(items: readonly Pick<CheckItem, "bodies" | "faces"
  * Sew and close is offered only where the file was made only of surfaces, since sewing never
  * acts on a file that has solids (SPEC 3.1). Faces of the file in no solid (`loose`) can be left
  * out, carrying on with the solids alone (M20.22, ADR-243), or fixed in the CAD system and
- * uploaded again. Bodies that overlap are fixed by Fix interferences (M22.13, ADR-333).
+ * uploaded again. Bodies that overlap are fixed by Fix interferences (M22.13, ADR-333); where two
+ * are one body twice in the same place, Suppress body is opened with the `copies` picked.
  */
-export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">, loose = false): CheckAction[] {
+export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">, loose = false, copies: readonly number[] = []): CheckAction[] {
   switch (kind) {
     case "invalid_shape":
       return [
@@ -140,10 +143,20 @@ export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">, 
     case "interferences":
       // A step of a new preparation (M22.13, ADR-333): the smaller of two bodies that overlap
       // subtracted from the larger, previewed before it is applied (SPEC 3.2, 3.8).
-      return [FIX_INTERFERENCES];
+      // Of a body that is in the model twice in the same place the copies are suppressed first
+      // (M22.14, ADR-341): the fix would leave nothing of one of them, and refuses.
+      return copies.length > 0 ? [{ kind: "suppressCopies", label: copies.length === 1 ? "Suppress the copy" : "Suppress the copies", bodies: [...copies] }, FIX_INTERFERENCES] : [FIX_INTERFERENCES];
     default:
       return [];
   }
+}
+
+/**
+ * The bodies to suppress so that one is left of every body the model holds twice or more in the
+ * same place (M22.14, ADR-341): of each pair of copies the check names, the body numbered later.
+ */
+export function copiedBodies(topology: Parameters<typeof crossingPairs>[0]): number[] {
+  return [...new Set(crossingPairs(topology).filter((p) => p.copy).map((p) => p.bodies[1]))].sort((a, b) => a - b);
 }
 
 /** What a finding or a small feature points at in the model: the viewer shows these. */
@@ -232,7 +245,7 @@ export function checkRows(topology: Topology, leftOutBy: string | null = null): 
       note: settled ? `${loose === 1 ? "The file's loose face is" : "The file's loose faces are"} left out by ${leftOutBy}, the current preparation.` : row.note,
       items,
       poles: row.items.length - shown.length,
-      actions: items.length > 0 ? actionsOf(row.check, topology, row.check === "open_sheet" && hasLooseFaces(items)) : [],
+      actions: items.length > 0 ? actionsOf(row.check, topology, row.check === "open_sheet" && hasLooseFaces(items), row.check === "interferences" ? copiedBodies(topology) : []) : [],
     };
   });
 }
