@@ -22,6 +22,7 @@ import type { WaitingJob } from "../extensions";
 import { QUEUE_PAUSED_SQL } from "./settings";
 import { NO_SPACE, SYSTEM_ACCOUNT_ID, scope } from "./policy";
 import { SYSTEM_SPACE_ID } from "./users";
+import { VERIFICATION_USER_ID } from "../session/verification";
 import { repairSpaces } from "./spaces";
 
 export interface Job {
@@ -418,12 +419,15 @@ const UNDER_RUNNING_LIMIT = (job: string) => `(SELECT COUNT(*) FROM jobs held
  * A job may start on idle capacity only, when it is the system account's (SPEC 13.4, 19.2; M24.9,
  * ADR-338): the examples loader's uploads, meshes, solves and reports, its refresh of the stored
  * runs among them, wait while a job of any other account waits in their lane, whether or not that
- * job can start now. Another account's job never waits for them. The id is a constant of the code,
+ * job can start now. Another account's job never waits for them. The verification account's jobs
+ * are not a user's: they do not hold the system account's back, so the two take turns as any two
+ * owners do, which the host benchmark runs on (M23.4a, ADR-324). The ids are constants of the code,
  * written into the statement.
  */
 const ON_IDLE_CAPACITY = (job: string) => `(${job}.owner_id <> '${SYSTEM_ACCOUNT_ID}' OR NOT EXISTS (
                   SELECT 1 FROM jobs other
-                   WHERE other.status = 'queued' AND other.owner_id <> '${SYSTEM_ACCOUNT_ID}'
+                   WHERE other.status = 'queued'
+                     AND other.owner_id NOT IN ('${SYSTEM_ACCOUNT_ID}', '${VERIFICATION_USER_ID}')
                      AND ${laneSql("other.type")} = ${laneSql(`${job}.type`)}))`;
 
 /**

@@ -649,6 +649,12 @@ def main() -> int:
     )
     parser.add_argument("--api", required=True, help="API base URL")
     parser.add_argument("--timeout", type=float, default=900.0, help="seconds per mesh or solve")
+    parser.add_argument(
+        "--queue-timeout",
+        type=float,
+        default=14400.0,
+        help="seconds one job may wait in the queue for idle capacity before --timeout counts",
+    )
     parser.add_argument("--out", type=Path, default=None, help="folder for results.md and .json")
     parser.add_argument(
         "--force",
@@ -671,6 +677,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     api = Client(args.api)
+    api.queue_patience = args.queue_timeout
     api.sign_in_system()
     held = {e["id"]: e for e in api.json("GET", "/api/examples")["examples"]}
     workers = WorkerVersions(api, args.timeout)

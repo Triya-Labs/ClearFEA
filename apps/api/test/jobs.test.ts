@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { claimJob, createJob, getJob } from "../src/db/jobs";
 import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { jobWait, retryAfter } from "../src/jobs/wait";
+import { VERIFICATION_USER_ID } from "../src/session/verification";
 import { view } from "../src/routes/jobs";
 
 const TOKEN = "test-worker-token";
@@ -278,6 +279,28 @@ describe("the system account's jobs, on idle capacity only (M24.9, ADR-338)", ()
     expect(lists).toEqual([[system], [late]]);
     expect(claimed?.id).toBe(late);
     expect((await getJob(env.DB, SYSTEM_ACCOUNT_ID, system))?.status).toBe("queued");
+  });
+
+  it("takes turns with the verification account, whose jobs are not a user's (the host benchmark's two owners)", async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO users (id, login, name) VALUES (?, 'verification', 'Verification')").bind(VERIFICATION_USER_ID).run();
+    const done = (id: string) => env.DB.prepare("UPDATE jobs SET status = 'succeeded' WHERE id = ?").bind(id).run();
+    const system = await queuedAt(SYSTEM_ACCOUNT_ID, "solve", 0);
+    const first = await queuedAt(VERIFICATION_USER_ID, "solve", 1);
+    // Neither was served yet: the older goes first.
+    expect(await claimedId("slot", ["solve"])).toBe(system);
+    await done(system);
+    const next = await queuedAt(SYSTEM_ACCOUNT_ID, "solve", 2);
+    expect(await claimedId("slot", ["solve"])).toBe(first);
+    await done(first);
+    await queuedAt(VERIFICATION_USER_ID, "solve", 3);
+    expect(await claimedId("slot", ["solve"])).toBe(next);
+    // A user's job still holds the system account's back, and not the verification account's.
+    await done(next);
+    const held = await queuedAt(SYSTEM_ACCOUNT_ID, "solve", 4);
+    const hers = await queuedAt("alice", "solve", 5);
+    await env.DB.prepare("UPDATE jobs SET status = 'cancelled' WHERE owner_id = ? AND status = 'queued'").bind(VERIFICATION_USER_ID).run();
+    expect(await claimedId("slot", ["solve"])).toBe(hers);
+    expect((await getJob(env.DB, SYSTEM_ACCOUNT_ID, held))?.status).toBe("queued");
   });
 
   it("is not counted ahead of another account's job in its place in the queue", async () => {
