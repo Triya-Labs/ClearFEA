@@ -306,16 +306,12 @@ const text = (value: string | null | undefined) => JSON.stringify((value ?? "").
 
 function button(el: HTMLButtonElement): string {
   const icon = el.querySelector("svg")?.getAttribute("class")?.replace(/^lucide /, "") ?? "none";
-  const tag = el.querySelector(".ribbon-tag")?.textContent ?? null;
-  const label = tag === null ? el.textContent : el.querySelector("span")?.textContent;
   return [
-    `command ${text(label)}`,
+    `command ${text(el.textContent)}`,
     `tooltip ${text(el.title)}`,
     `icon ${icon}`,
     ...(el.classList.contains("ribbon-primary") ? ["primary"] : []),
     ...(el.disabled ? ["disabled"] : []),
-    ...(el.getAttribute("aria-disabled") === "true" ? ["greyed"] : []),
-    ...(tag === null ? [] : [`tag ${text(tag)}`]),
     ...(el.getAttribute("aria-pressed") === null ? [] : [`pressed ${el.getAttribute("aria-pressed")}`]),
     ...(el.getAttribute("aria-current") === null ? [] : ["current"]),
   ].join(" | ");
@@ -343,18 +339,19 @@ function field(el: HTMLLabelElement): string[] {
   ];
 }
 
-/** A command or list as drawn, or the parts of a command with several, under its name. */
+/** A command or a list as drawn. */
 function item(el: Element, indent = "      "): string[] {
   if (el instanceof HTMLButtonElement && el.classList.contains("ribbon-command")) return [`${indent}${button(el)}`];
-  if (el instanceof HTMLLabelElement && el.classList.contains("ribbon-field")) return field(el).map((line) => `${indent}${line}`);
-  if (el instanceof HTMLFieldSetElement && el.classList.contains("ribbon-parts")) {
-    const [name, ...parts] = Array.from(el.children);
-    return [`${indent}parts ${text(name?.textContent)}`, ...parts.flatMap((part) => item(part, `${indent}  `))];
-  }
+  const list = el.matches(".ribbon-row") ? el.firstElementChild : null;
+  if (list instanceof HTMLLabelElement && list.classList.contains("ribbon-field")) return field(list).map((line) => `${indent}${line}`);
   return [`${indent}other ${el.outerHTML}`];
 }
 
-/** The tab shown: its groups in order with their commands and lists, and the notes beside them. */
+/**
+ * The tab shown: its groups in order with their commands and lists, and the notes beside them.
+ * The commands and lists of a group are read in the order drawn, whatever columns they stand in
+ * (M25.3).
+ */
 export function outline(ribbon: HTMLElement): string[] {
   const panel = ribbon.querySelector(".ribbon-panel");
   if (panel === null) return ["  no panel"];
@@ -364,7 +361,7 @@ export function outline(ribbon: HTMLElement): string[] {
     if (!child.matches("fieldset.ribbon-group") || body === null) return [`    other ${child.outerHTML}`];
     return [
       `    group ${text(child.querySelector(":scope > .ribbon-group-label")?.textContent)} (named ${text(child.getAttribute("aria-label"))})`,
-      ...Array.from(body.children).flatMap((child) => item(child)),
+      ...Array.from(body.querySelectorAll(".ribbon-command, .ribbon-row")).flatMap((child) => item(child)),
     ];
   });
 }
