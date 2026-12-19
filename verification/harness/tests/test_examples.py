@@ -30,17 +30,23 @@ from harness.examples import (
     SAMPLES,
     Definition,
     Result,
+    WorkerVersions,
     all_case_folders,
     case_definition,
     case_folders,
+    chosen,
     compared_rows,
     decide,
     downloaded_rows,
     fingerprint,
+    held_pin,
     held_report,
     load,
     make_report,
     read_manifest,
+    reason,
+    software_of,
+    version_change,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -336,6 +342,8 @@ def test_an_unchanged_definition_is_not_loaded_again() -> None:
     assert refused is not None and refused.status == "changed" and not refused.ok
 
 
+#: The versions a worker names (jobs.schema.json, WorkerSoftware), as a no-op job shows them.
+NOW = {"clearfea": "0.24.0", "deckFormat": 7, "calculix": "2.22", "gmsh": "4.13.1"}
 MADE = {"status": "succeeded", "problem": None, "sizeBytes": 9000, "pdfSizeBytes": 12000}
 MAKING = {"status": "making", "problem": None, "sizeBytes": None, "pdfSizeBytes": None}
 FAILED = {"status": "failed", "problem": "The report could not be made.", "sizeBytes": None,
@@ -352,15 +360,26 @@ class FakeApi:
         report: dict[str, Any] | None = None,
         made: dict[str, Any] = MADE,
         pdf: bytes | ApiError = b"%PDF-1.7 ...",
+        job: dict[str, Any] | None = None,
+        pinning: ApiError | None = None,
     ) -> None:
         self.sent: list[tuple[str, str, Any]] = []
         self.stored = stored
         self.report, self.made, self.pdf = report, made, pdf
+        self.job = job if job is not None else {"id": "j1", "status": "succeeded", "software": NOW}
+        self.pinning = pinning
 
     def json(self, method: str, path: str, body: Any = None) -> Any:
         self.sent.append((method, path, body))
         if path == "/api/projects":
             return {"project": {"id": "new-project"}}
+        if path.endswith("/pin"):
+            if self.pinning is not None:
+                raise self.pinning
+            run_id = path.split("/")[3]
+            return {"run": {"id": run_id, "rawOutput": {"pinned": body["pinned"]}}}
+        if path == "/api/jobs":
+            return {"job": {"id": self.job["id"], "status": "queued"}}
         if path.endswith("/loads"):
             example = {"runId": body["runId"], "fingerprint": body["fingerprint"]}
             return {"stored": self.stored, "example": example if self.stored else None}
@@ -373,6 +392,8 @@ class FakeApi:
 
     def wait(self, path: str, key: str, busy: set[str], timeout: float) -> dict[str, Any]:
         self.sent.append(("WAIT", path, None))
+        if key == "job":
+            return self.job
         self.report = self.made
         return self.made
 
@@ -422,10 +443,26 @@ def test_a_load_reports_every_check_and_saves_the_view(
     assert order.index(("WAIT", "/api/runs/run-1/report")) > made
     assert order.index(("POST", "/api/examples/plate-with-hole/loads")) > made
 
-    # A second load of a changed definition goes into the example's own project.
+    # The stored run keeps its raw output (M24.9): the loader pins it.
+    assert ("PUT", "/api/runs/run-1/pin", {"pinned": True}) in api.sent
+    assert result.rows[-1].ok and "pinned" in result.rows[-1].check
+
+    # A second load of a changed definition goes into the example's own project, and unpins the
+    # stored run it replaced.
     held = {"projectId": "p-1", "fingerprint": "0" * 64, "runId": "r0"}
-    load(FakeApi(), plate, held, tmp_path, 60)  # type: ignore[arg-type]
-    assert seen["project"] == "p-1"
+    again = FakeApi()
+    result = load(again, plate, held, tmp_path, 60)  # type: ignore[arg-type]
+    assert seen["project"] == "p-1" and result.status == "loaded"
+    pins = [(p, b) for m, p, b in again.sent if p.endswith("/pin")]
+    assert pins == [
+        ("/api/runs/run-1/pin", {"pinned": True}),
+        ("/api/runs/r0/pin", {"pinned": False}),
+    ]
+
+    # A stored run that cannot be pinned is said: the load is reported as failed, though stored.
+    refused = load(FakeApi(pinning=ApiError("PUT answered 403")), plate, None, tmp_path, 60)  # type: ignore[arg-type]
+    assert refused.status == "failed" and "403" in (refused.problem or "")
+    assert refused.example is not None and refused.example["runId"] == "run-1"
 
 
 def test_a_load_over_the_quick_lane_or_failing_a_check_is_reported_as_failing(
@@ -437,6 +474,8 @@ def test_a_load_over_the_quick_lane_or_failing_a_check_is_reported_as_failing(
     api = FakeApi(stored=False)
     result = load(api, plate, {"projectId": "p", "fingerprint": "x"}, tmp_path, 60)  # type: ignore[arg-type]
     assert result.status == "kept" and not result.ok
+    # The server keeps its stored run, and its pin: the loader pins and unpins nothing.
+    assert not any(p.endswith("/pin") for _, p, _ in api.sent)
     [report] = [b for m, p, b in api.sent if p.endswith("/loads")]
     lane = next(c for c in report["checks"] if c["name"].startswith("Estimated solve time"))
     assert lane["ok"] is False and lane["found"] == "61 s"
@@ -587,3 +626,107 @@ def test_cases_takes_every_verification_case_and_both_acceptance_cases() -> None
     assert len(set(ids)) == len(ids) == 58
     # Every case held back names a case there is, and says why.
     assert set(HELD_BACK) <= set(ids) and all(HELD_BACK.values())
+
+
+def test_an_unchanged_definition_is_loaded_again_when_the_workers_run_other_versions() -> None:
+    plate = read_manifest()[0]
+    held = {"fingerprint": plate.fingerprint, "runId": "r1", "projectId": "p1"}
+    stored = {"software": {**NOW, "gmsh": "4.13.1", "occt": "7.8.1"}}
+    assert software_of(stored) == NOW
+    assert software_of({"software": None}) is None and software_of({}) is None
+    assert version_change(software_of(stored), NOW) is None
+
+    newer = {**NOW, "calculix": "2.23", "deckFormat": 8}
+    words = version_change(NOW, newer)
+    assert words == (
+        "the server's workers run other versions: deck format 7 to 8, CalculiX 2.22 to 2.23"
+    )
+    assert version_change(None, NOW) == "the versions that made its stored run are not known"
+    # A stored run from before workers named a version reads as none.
+    partly = version_change({**NOW, "deckFormat": None}, NOW)
+    assert partly == "the server's workers run other versions: deck format none to 7"
+
+    assert decide(plate, held, force=False, expect_unchanged=False, versions=words) is None
+    assert reason(plate, held, False, words) == words
+    refused = decide(plate, held, force=False, expect_unchanged=True, versions=words)
+    assert refused is not None and refused.status == "changed"
+    assert refused.problem == f"Not loaded: {words}."
+    # The definition's own change is named before the versions, and --force last.
+    assert reason(plate, {**held, "fingerprint": "0" * 64}, True, words).startswith(
+        "its definition"
+    )
+    assert reason(plate, held, True, None) == "--force"
+    assert reason(plate, None, False, None) == "nothing stored"
+
+
+def test_the_workers_versions_are_asked_once_by_a_no_op_job() -> None:
+    api = FakeApi()
+    workers = WorkerVersions(api, 60)  # type: ignore[arg-type]
+    assert workers.get() == NOW and workers.get() == NOW
+    assert [(m, p) for m, p, _ in api.sent] == [("POST", "/api/jobs"), ("WAIT", "/api/jobs/j1")]
+    assert api.sent[0][2] == {"type": "noop"}
+    assert workers.note is None
+
+    # A server from before M24.9 shows no versions: definitions are compared alone, and said so.
+    old = WorkerVersions(FakeApi(job={"id": "j2", "status": "succeeded"}), 60)  # type: ignore[arg-type]
+    assert old.get() is None and old.note is not None and "before M24.9" in old.note
+
+    # A no-op job that did not succeed fails every definition that needs the answer, once asked.
+    failing = FakeApi(job={"id": "j3", "status": "failed", "failureMessage": "no worker"})
+    workers = WorkerVersions(failing, 60)  # type: ignore[arg-type]
+    for _ in range(2):
+        with pytest.raises(ApiError, match="j3 .* ended failed: no worker"):
+            workers.get()
+    assert [p for m, p, _ in failing.sent if m == "POST"] == ["/api/jobs"]
+
+    # A worker that names no versions is not taken as "the same versions".
+    silent = WorkerVersions(FakeApi(job={"id": "j4", "status": "succeeded", "software": None}), 60)  # type: ignore[arg-type]
+    with pytest.raises(ApiError, match="named no versions"):
+        silent.get()
+
+
+def test_an_unchanged_definition_whose_stored_run_is_not_pinned_gets_its_pin_and_nothing_else() -> (
+    None
+):
+    plate = read_manifest()[0]
+    held = {"fingerprint": plate.fingerprint, "runId": "r1", "projectId": "p1"}
+    unpinned = {"id": "r1", "rawOutput": {"pinned": False}}
+
+    api = FakeApi()
+    result = held_pin(api, Result(plate, "unchanged", held), unpinned, False)  # type: ignore[arg-type]
+    assert result.status == "unchanged" and result.ok
+    assert api.sent == [("PUT", "/api/runs/r1/pin", {"pinned": True})]
+
+    pinned = FakeApi()
+    stored = {"id": "r1", "rawOutput": {"pinned": True}}
+    assert held_pin(pinned, Result(plate, "unchanged", held), stored, False).ok  # type: ignore[arg-type]
+    assert pinned.sent == []
+
+    # --expect-unchanged pins nothing: a stored run without its pin is refused instead.
+    checked = FakeApi()
+    result = held_pin(checked, Result(plate, "unchanged", held), unpinned, True)  # type: ignore[arg-type]
+    assert result.status == "changed" and "not pinned" in (result.problem or "")
+    assert checked.sent == []
+
+    refused = FakeApi(pinning=ApiError("PUT /api/runs/r1/pin answered 404"))
+    result = held_pin(refused, Result(plate, "unchanged", held), unpinned, False)  # type: ignore[arg-type]
+    assert result.status == "failed" and "404" in (result.problem or "")
+
+    # A definition already failed (its report) is left as it is.
+    failed = Result(plate, "failed", held, problem="The stored run's report: none")
+    assert held_pin(FakeApi(), failed, unpinned, False) is failed  # type: ignore[arg-type]
+
+
+def test_all_takes_every_example_and_every_case() -> None:
+    examples, cases = read_manifest(), all_case_folders()
+    everything = chosen([], cases=False, everything=True)
+    assert [d.id for d in everything[: len(examples)]] == [d.id for d in examples]
+    assert len(everything) == len(examples) + len(cases)
+    assert [d.id for d in chosen([], cases=False, everything=False)] == [d.id for d in examples]
+    assert len(chosen([], cases=True, everything=False)) == len(cases)
+    named = chosen(["plate-with-hole", "V-01"], cases=False, everything=False)
+    assert [d.id for d in named] == ["plate-with-hole", "V-01"]
+    with pytest.raises(ValueError, match="either --all or ids"):
+        chosen(["V-01"], cases=False, everything=True)
+    with pytest.raises(ValueError, match="V-999"):
+        chosen(["V-999"], cases=False, everything=False)
