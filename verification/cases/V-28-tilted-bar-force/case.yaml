@@ -3,7 +3,7 @@
 # given in a local coordinate system and held along that axis by a prescribed displacement in
 # the same system. Reference values and their derivation: reference.md.
 id: V-28
-title: Tilted bar pulled along a local axis
+title: Tilted bar, axial force in a local coordinate system
 analysis: linear_static
 features: [local coordinate system, force, prescribed displacement, frictionless support, mixed input units]
 geometry:
