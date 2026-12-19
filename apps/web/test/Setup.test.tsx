@@ -4523,7 +4523,8 @@ describe("report options (M7.1)", () => {
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     // Figures (M7.2) are drawn from a solved run.
     unfold("Figures");
-    expect(within(settings().getByRole("group", { name: "Figures" })).getByText("None yet")).toBeTruthy();
+    // The group and its one row are both named Figures (a row is a group of its own since M25.5).
+    expect(within(settings().getAllByRole("group", { name: "Figures" })[0] as HTMLElement).getByText("None yet")).toBeTruthy();
     expect(settings().getByText("Run the simulation to make the report. It is made from the latest solved run.")).toBeTruthy();
   });
 
