@@ -148,6 +148,7 @@ jobs:
             limits) uv run --project ../worker --locked python -m harness.limits --api "$SITE_URL" --out "$OUT" $CASES ;;
             examples) uv run --project ../worker --locked python -m harness.examples --api "$SITE_URL" --out "$OUT" $CASES ;;
             benchmark) uv run --project ../worker --locked python -m harness.benchmark --api "$SITE_URL" --out "$OUT" $CASES ;;
+            *) echo "::error::There is no suite '$SUITE': give quick, acceptance, limits, examples or benchmark."; exit 1 ;;
           esac
 
       - name: Result table

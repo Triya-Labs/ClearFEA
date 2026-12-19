@@ -420,7 +420,7 @@ Each later release goes live the same way (7.1). The first **Worker image** job 
 
 To remove someone, select **Remove** next to their address on the dashboard's **Users** tab. They are signed out at once and cannot sign in again; their projects stay in the database. Adding the address again lets them back in to the same account.
 
-If someone sees "This Google account is not invited", the address they chose on Google's screen is not on the list: check for a second Google account, or add the exact address they used.
+If someone sees "This Google account's address is not on this site's list of people who may sign in", the address they chose on Google's screen is not on the list: check for a second Google account, or add the exact address they used.
 
 ## 7. Day to day
 

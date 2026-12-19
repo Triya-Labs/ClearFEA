@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Client for /api/session (ADR-022) and the start of sign-in with Google (M10.3, ADR-097) or
-// GitHub (M19.8, ADR-192).
+// GitHub (M19.8, ADR-192), with a server's bot-check token where it asks for one (M22.1b).
 // Shapes: packages/spec/schemas/session.schema.json.
 
 import { type SessionUser, validateSessionResponse } from "@clearfea/spec";
@@ -8,6 +8,10 @@ import { WORKBENCH_PATH } from "../pages";
 import { examplePath, visitedExample } from "../visit/address";
 import { type ApiResult, apiRequest } from "./request";
 
+/**
+ * Who is signed in. Signed out, the answer may carry a server's own words for a sign-in it has
+ * just refused (`refusal`, M22.1b, ADR-323 reading 3), which the API gives once.
+ */
 export async function fetchSession(): Promise<ApiResult<SessionUser>> {
   const result = await apiRequest("GET", "/api/session", validateSessionResponse);
   return result.kind === "ok" ? { kind: "ok", value: result.value.user } : result;
@@ -40,20 +44,27 @@ export function providerOfAddress(value: string | null): SignInProvider | null {
 }
 
 /**
+ * The header the token of a server's bot-check goes in, with the request that starts a sign-in
+ * (SPEC 17.15 `signIn.challenge`); the API keeps it for the provider's return (M22.1b).
+ */
+export const CHALLENGE_HEADER = "X-ClearFEA-Challenge";
+
+/**
  * Starts sign-in with a provider: the API answers with the provider's address, and the browser
  * goes there. The provider sends it back to the workbench, signed in, or with `?error=<code>`
  * when refused; the error address also names the provider (`?via=`), so the screen can say
  * which account was refused. From an example opened read-only (M19.7b) it comes back to that
- * example, whichever provider signed in.
+ * example, whichever provider signed in. `challengeToken` is the token of the server's
+ * bot-check, where it asks for one (M22.1b), sent as it came.
  */
-export async function startProviderSignIn(provider: SignInProvider): Promise<ApiResult<undefined>> {
+export async function startProviderSignIn(provider: SignInProvider, challengeToken?: string): Promise<ApiResult<undefined>> {
   const example = visitedExample();
   const back = example === null ? WORKBENCH_PATH : examplePath(example);
   let response: Response;
   try {
     response = await fetch("/api/auth/sign-in/social", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(challengeToken !== undefined && { [CHALLENGE_HEADER]: challengeToken }) },
       credentials: "same-origin",
       body: JSON.stringify({ provider, callbackURL: back, errorCallbackURL: `${WORKBENCH_PATH}?via=${provider}` }),
     });
@@ -100,7 +111,7 @@ export function providerStartRefused(status: number, text: string, provider: Sig
     return `Your browser did not say that this sign-in came from ${window.location.origin}, so it was refused (HTTP ${status}, ${code}). Open ${window.location.origin}/app by typing it in the address bar, or try a private window with extensions turned off.`;
   }
   const detail = [code, message].filter((part) => part !== "").join(": ");
-  return `${SIGN_IN_PROVIDERS[provider].name} sign-in could not start: the server answered HTTP ${status}${detail ? ` (${detail})` : ""}. Try again in a minute; if it keeps happening, send this message to whoever runs this server.`;
+  return `${SIGN_IN_PROVIDERS[provider].name} sign-in could not start: the site answered HTTP ${status}${detail ? ` (${detail})` : ""}. Try again in a minute; if it keeps happening, send this message to the site's administrator.`;
 }
 
 /** Better Auth's own answer, not a ClearFEA shape: only the address to go to is read, and it must be the provider's. */
@@ -116,16 +127,22 @@ function validateProviderStart(value: unknown, provider: SignInProvider) {
  * What a refused or failed sign-in means, from the `error` code the provider or the API put in
  * the address, and the provider the address names (Google when it names none, as before M19.8).
  * `NOT_INVITED` is the open default's refusal, the allowlist's (SPEC 14.1): the address is not on
- * this server's list (ADR-323 reading 1). The words are this repository's for each code; words in
- * the address are never shown.
+ * this server's list (ADR-323 reading 1). `SIGN_IN_REFUSED` is a server's own rule (SPEC 17.14
+ * rule 3): its own words where the API carried them (`refusal`, M22.1b, ADR-323 reading 3), as
+ * they came, else this repository's. Words in the address are never shown: a link anyone made can
+ * bring up only this repository's text for its code.
  */
-export function providerErrorMessage(code: string, provider: SignInProvider | null = null): string {
+export function providerErrorMessage(code: string, provider: SignInProvider | null = null, refusal?: string): string {
   const name = SIGN_IN_PROVIDERS[provider ?? "google"].name;
   switch (code) {
+    case "SIGN_IN_REFUSED":
+      return refusal !== undefined && refusal.trim() !== ""
+        ? refusal
+        : `This ${name} account could not sign in. Try again, or sign in with another account.`;
     case "NOT_INVITED":
       return provider === "github"
-        ? "This GitHub account's address is not on this server's list of people who may sign in. Only the account's primary email address counts, and GitHub must have verified it. Ask whoever runs this server to add that exact address, or sign in with an account whose address is on the list."
-        : `This ${name} account's address is not on this server's list of people who may sign in. Ask whoever runs this server to add that exact address, or sign in with an account whose address is on the list.`;
+        ? "This GitHub account's address is not on this site's list of people who may sign in. Only the account's primary email address counts, and GitHub must have verified it. Ask the site's administrator to add that exact address, or sign in with an account whose address is on the list."
+        : `This ${name} account's address is not on this site's list of people who may sign in. Ask the site's administrator to add that exact address, or sign in with an account whose address is on the list.`;
     case "access_denied":
       return `${name} sign-in was cancelled. Sign in again when you are ready.`;
     case "account_not_linked":
@@ -135,7 +152,7 @@ export function providerErrorMessage(code: string, provider: SignInProvider | nu
     default: {
       // The code comes from the address bar, so only a plain code is repeated back.
       const shown = /^[A-Za-z0-9_]{1,40}$/.test(code) ? ` (${code})` : "";
-      return `${name} sign-in did not finish${shown}. Try again; if it keeps happening, tell whoever runs this server.`;
+      return `${name} sign-in did not finish${shown}. Try again; if it keeps happening, tell the site's administrator.`;
     }
   }
 }

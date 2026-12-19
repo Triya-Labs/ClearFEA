@@ -65,6 +65,19 @@ export interface SessionResponse {
   user: SessionUser;
 }
 /**
+ * Answer to GET /api/session when nobody is signed in (HTTP 401): an ErrorResponse that may carry a server's own words for a sign-in it just refused (M22.1b, ADR-323 reading 3).
+ *
+ * This interface was referenced by `Session`'s JSON-Schema
+ * via the `definition` "SignedOutResponse".
+ */
+export interface SignedOutResponse {
+  error: string;
+  /**
+   * A server's own words for the sign-in it refused through a provider (SPEC 17.14 rule 3, the code SIGN_IN_REFUSED), kept by the API from the provider's return in a cookie of its own and given once, in the first answer after it, for the sign-in screen to show as plain text. Absent otherwise. Never taken from the page's address.
+   */
+  refusal?: string;
+}
+/**
  * Answer to GET /api/session/options: how this site signs people in (AUTH_MODE, ADR-097). "password" for the seeded local test users, "google" for Google sign-in on the live site.
  *
  * This interface was referenced by `Session`'s JSON-Schema
@@ -77,4 +90,5 @@ export interface SignInOptions {
 export const validateLoginRequest = validator<LoginRequest>(schema, "LoginRequest");
 export const validateSessionUser = validator<SessionUser>(schema, "SessionUser");
 export const validateSessionResponse = validator<SessionResponse>(schema, "SessionResponse");
+export const validateSignedOutResponse = validator<SignedOutResponse>(schema, "SignedOutResponse");
 export const validateSignInOptions = validator<SignInOptions>(schema, "SignInOptions");

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SessionUser } from "@clearfea/spec";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { capabilities } from "../api/capabilities";
 import {
   providerErrorMessage,
@@ -12,12 +12,17 @@ import {
 } from "../api/session";
 import { Logo } from "../layout/AppHeader";
 import { type Access, accessLine, providerButton } from "./access";
+import { CHALLENGE_UNAVAILABLE, CHALLENGE_WAITING, type Challenge, useChallenge } from "./challenge";
 
 /**
  * What the screen offers: still asking, the local password form, or a button per provider, worded
- * by who may get an account on this server (SPEC 17.15 `access`, M22.1a).
+ * by who may get an account on this server (SPEC 17.15 `access`, M22.1a), behind the server's
+ * bot-check where it names one (`signIn.challenge`, M22.1b).
  */
-type Offer = { kind: "checking" } | { kind: "password" } | { kind: "providers"; providers: SignInProvider[]; access: Access };
+type Offer =
+  | { kind: "checking" }
+  | { kind: "password" }
+  | { kind: "providers"; providers: SignInProvider[]; access: Access; challenge: Challenge };
 
 /** The provider buttons in the order the screen shows them. */
 const BUTTON_ORDER: SignInProvider[] = ["google", "github"];
@@ -25,8 +30,10 @@ const BUTTON_ORDER: SignInProvider[] = ["google", "github"];
 /**
  * The refused or failed sign-in the provider's callback reported in the address (`?error=`,
  * with `?via=` naming the provider), taken out of the address so a reload does not show it again.
+ * `refused` is a server's own words for it, which the API carried (M22.1b); the address's own
+ * words (`error_description`) are never read.
  */
-function takeSignInError(): string | undefined {
+function takeSignInError(refused: string | undefined): string | undefined {
   const url = new URL(window.location.href);
   const code = url.searchParams.get("error");
   if (code === null) return undefined;
@@ -35,7 +42,7 @@ function takeSignInError(): string | undefined {
   url.searchParams.delete("error_description");
   url.searchParams.delete("via");
   window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  return providerErrorMessage(code, provider);
+  return providerErrorMessage(code, provider, refused);
 }
 
 /** "Google", "GitHub" or "Google or GitHub", for the screen's sentences. */
@@ -46,12 +53,14 @@ function names(providers: SignInProvider[]): string {
 /**
  * The sign-in screen. On a live site (M10.3, ADR-097) it is a button for each provider the
  * server's capabilities list (SPEC 17.15 `signIn.providers`: Google, GitHub or both, M19.8), with
- * a line and buttons worded by the server's `access` (M22.1a, ADR-323 reading 1); locally it is
- * the form for the seeded test users (ADR-022).
+ * a line and buttons worded by the server's `access` (M22.1a, ADR-323 reading 1), and, where the
+ * server names one, its bot-check above the buttons, which wait for its token (M22.1b); locally it
+ * is the form for the seeded test users (ADR-022).
  */
 export function SignIn({
   onSignedIn,
   notice,
+  refused,
   onBack,
   backTo = "the example",
 }: {
@@ -61,13 +70,17 @@ export function SignIn({
   /** Where Back goes, as its words say it: the example, or the examples of a visitor's start page. */
   backTo?: string;
   notice?: string;
+  /** A server's own words for the sign-in it refused, as the API gave them (M22.1b); shown as plain text. */
+  refused?: string;
 }) {
   const [offer, setOffer] = useState<Offer>({ kind: "checking" });
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
-  const [problem, setProblem] = useState<string | undefined>(() => takeSignInError() ?? notice);
+  const [problem, setProblem] = useState<string | undefined>(() => takeSignInError(refused) ?? notice);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState<SignInProvider | null>(null);
+  const checkPlace = useRef<HTMLDivElement>(null);
+  const check = useChallenge(offer.kind === "providers" && offer.providers.length > 0 ? offer.challenge : null, checkPlace);
 
   useEffect(() => {
     let current = true;
@@ -85,6 +98,7 @@ export function SignIn({
           kind: "providers",
           providers: BUTTON_ORDER.filter((provider) => listed.includes(provider)),
           access: result.value.access,
+          challenge: result.value.signIn.challenge,
         });
     });
     return () => {
@@ -102,9 +116,10 @@ export function SignIn({
   }
 
   async function start(provider: SignInProvider) {
+    if (check.kind === "waiting" || check.kind === "unavailable") return;
     setOpening(provider);
     setProblem(undefined);
-    const result = await startProviderSignIn(provider);
+    const result = await startProviderSignIn(provider, check.kind === "token" ? check.token : undefined);
     // On success the browser is already leaving for the provider.
     if (result.kind !== "ok") {
       setOpening(null);
@@ -140,20 +155,30 @@ export function SignIn({
           {heading}
           {providers.length === 0 ? (
             <p className="signin-beta">
-              This site offers no way to sign in yet: no sign-in provider is set up on its server. Tell the person who
-              runs it.
+              This site offers no way to sign in yet: no sign-in provider is set up. Tell the site's administrator.
             </p>
           ) : (
             <p className="signin-beta">{accessLine(access, names(providers))}</p>
           )}
           {shownProblem}
+          {offer.challenge !== null && providers.length > 0 && (
+            <>
+              <div className={check.kind === "unavailable" ? "signin-challenge unavailable" : "signin-challenge"} ref={checkPlace} />
+              {check.kind === "waiting" && <p className="signin-hint">{CHALLENGE_WAITING}</p>}
+              {check.kind === "unavailable" && (
+                <p className="form-problem" role="alert">
+                  {CHALLENGE_UNAVAILABLE}
+                </p>
+              )}
+            </>
+          )}
           {providers.map((provider) => (
             <button
               key={provider}
               type="button"
               className={`${provider}-button`}
               onClick={() => start(provider)}
-              disabled={opening !== null}
+              disabled={opening !== null || check.kind === "waiting" || check.kind === "unavailable"}
             >
               {provider === "google" ? <GoogleMark /> : <GitHubMark />}
               {opening === provider ? `Opening ${SIGN_IN_PROVIDERS[provider].name}…` : providerButton(access, SIGN_IN_PROVIDERS[provider].name)}

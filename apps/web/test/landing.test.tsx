@@ -87,14 +87,14 @@ describe("the landing page", () => {
     render(<LandingPage />);
     await waitFor(() => expect(screen.getAllByRole("link", { name: "Open the workbench" }).length).toBe(3));
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
-    expect(screen.queryByText("Not on the list yet? Ask whoever runs this server to add your address.")).toBeNull();
+    expect(screen.queryByText("Not on the list yet? Ask the site's administrator to add your address.")).toBeNull();
   });
 
   it("keeps the open default's words when the capabilities cannot be read", async () => {
     serve({ "GET /api/session": signedOut, "GET /api/capabilities": { status: 500, json: { error: "Down." } } });
     render(<LandingPage />);
     await waitFor(() => expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBe(3));
-    expect(screen.getByText("Sign in with the account whose address this server's operator added.")).toBeTruthy();
+    expect(screen.getByText("Sign in with the account whose address is on this site's list.")).toBeTruthy();
   });
 
   it("states no verdict, only numbers", () => {

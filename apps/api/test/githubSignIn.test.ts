@@ -11,6 +11,8 @@ import { buildApp } from "../src/buildWorker";
 import type { Env } from "../src/env";
 import { openDefaults } from "../src/extensions";
 import { app } from "../src/index";
+import { CHALLENGE_HEADER } from "../src/seam";
+import { SIGNED_OUT_MESSAGE } from "../src/session";
 import { githubUserInfo, primaryAddress } from "../src/session/github";
 
 const ADMIN = "Admin.Person@Example.com";
@@ -41,8 +43,12 @@ function remember(jar: Jar, response: Response): void {
   }
 }
 
-function call(method: string, path: string, options: { jar?: Jar; json?: unknown; config?: Env; server?: Server } = {}): Promise<Response> {
-  const headers: Record<string, string> = { Origin: "http://localhost" };
+function call(
+  method: string,
+  path: string,
+  options: { jar?: Jar; json?: unknown; config?: Env; server?: Server; headers?: Record<string, string> } = {},
+): Promise<Response> {
+  const headers: Record<string, string> = { Origin: "http://localhost", ...options.headers };
   if (options.json !== undefined) headers["Content-Type"] = "application/json";
   if (options.jar && options.jar.size > 0) headers.Cookie = [...options.jar].map(([name, value]) => `${name}=${value}`).join("; ");
   const request = new Request(`http://localhost${path}`, {
@@ -145,13 +151,15 @@ function account(id: number, email: string, verified = true): GitHubAccount {
  */
 async function signIn(
   provider: "github" | "google",
-  options: { jar?: Jar; server?: Server; config?: Env } = {},
+  options: { jar?: Jar; server?: Server; config?: Env; challenge?: string } = {},
 ): Promise<{ location: URL; jar: Jar; start: URL }> {
   const jar = options.jar ?? new Map();
   const start = await call("POST", "/api/auth/sign-in/social", {
     jar,
     server: options.server,
     config: options.config,
+    // The sign-in screen sends a bot-check's token with the start (M22.1b).
+    ...(options.challenge !== undefined && { headers: { [CHALLENGE_HEADER]: options.challenge } }),
     json: { provider, callbackURL: "/app", errorCallbackURL: `/app?via=${provider}` },
   });
   expect(start.status, await start.clone().text()).toBe(200);
@@ -168,7 +176,7 @@ async function signIn(
   return { location: new URL(callback.headers.get("Location") ?? "", "http://localhost"), jar, start: url };
 }
 
-async function withGitHub(who: GitHubAccount, options: { jar?: Jar; server?: Server; config?: Env } = {}) {
+async function withGitHub(who: GitHubAccount, options: { jar?: Jar; server?: Server; config?: Env; challenge?: string } = {}) {
   github = who;
   return signIn("github", options);
 }
@@ -277,7 +285,7 @@ describe("GitHub sign-in", () => {
     // The error address keeps the provider the sign-in screen named, for its words.
     expect(location.searchParams.get("via")).toBe("github");
     expect(location.searchParams.get("error")).toBe("NOT_INVITED");
-    expect(location.searchParams.get("error_description")).toContain("This GitHub account is not invited");
+    expect(location.searchParams.get("error_description")).toContain("This GitHub account's address is not on this site's list of people who may sign in.");
     expect((await sessionUser(jar)).status).toBe(401);
     expect(await count("SELECT COUNT(*) AS n FROM users")).toBe(0);
     expect((await events()).map((e) => [e.kind, e.level, e.user_id, e.message, e.detail])).toEqual([
@@ -289,6 +297,39 @@ describe("GitHub sign-in", () => {
         { method: "github", email: "stranger@example.com", reason: "not_invited" },
       ],
     ]);
+  });
+
+  it("carries the bot-check's token through GitHub's redirect to a server's own rule, and its refusal's words to the signed-out session, once (M22.1b)", async () => {
+    // A server's own rule that wants a token from a new account's bot-check, and lets in the rest.
+    const WORDS = "This test server could not tell that a person is signing up. Try again from the sign-in page.";
+    const told: (string | null)[] = [];
+    const checking = buildApp({
+      ...openDefaults,
+      abuse: {
+        ...openDefaults.abuse,
+        checkSignUp: async (_env, _user, meta) => {
+          told.push(meta.challengeToken ?? null);
+          return meta.challengeToken === "robot" ? { allow: false, status: 403, error: WORDS } : { allow: true };
+        },
+      },
+    });
+    const welcome = await withGitHub(account(21, "person@example.com"), { server: checking, challenge: "person" });
+    expect(welcome.location.searchParams.get("error")).toBeNull();
+    // Given to the check of the account it makes, not to the session's.
+    expect(told).toEqual(["person", null]);
+    expect((await sessionUser(welcome.jar, { server: checking })).user).toMatchObject({ login: "person@example.com" });
+
+    told.length = 0;
+    const robot = await withGitHub(account(22, "robot@example.com"), { server: checking, challenge: "robot" });
+    expect(told).toEqual(["robot"]);
+    expect(robot.location.searchParams.get("error")).toBe("SIGN_IN_REFUSED");
+    expect(robot.location.searchParams.get("via")).toBe("github");
+    const first = await call("GET", "/api/session", { jar: robot.jar, server: checking });
+    expect([first.status, await first.json()]).toEqual([401, { error: SIGNED_OUT_MESSAGE, refusal: WORDS }]);
+    remember(robot.jar, first);
+    const second = await call("GET", "/api/session", { jar: robot.jar, server: checking });
+    expect(await second.json()).toEqual({ error: SIGNED_OUT_MESSAGE });
+    expect(await count("SELECT COUNT(*) AS n FROM users WHERE email = 'robot@example.com'")).toBe(0);
   });
 
   it("refuses a primary address GitHub has not verified, even an invited one and the admin's, with an event", async () => {

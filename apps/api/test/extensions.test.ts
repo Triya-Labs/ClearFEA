@@ -67,6 +67,7 @@ import {
   SIGNED_OUT_MESSAGE,
   STANDING_MESSAGE,
 } from "../src/session";
+import { CHALLENGE_COOKIE, CHALLENGE_NOT_TAKEN, MAX_REFUSAL_BYTES, nowSeconds, REFUSAL_COOKIE, seal } from "../src/session/kept";
 import { NOT_INVITED_MESSAGE, notInvitedMessage, SIGN_IN_REFUSED } from "../src/session/providers";
 import { READ_ONLY_MESSAGE } from "../src/session/visitor";
 import { NOT_AN_EXAMPLE } from "../src/routes/visit";
@@ -126,7 +127,7 @@ describe("open defaults: people", () => {
   it("asks the same of a GitHub address, and refuses it in words that name GitHub (M19.8)", async () => {
     const github = (email: string, emailVerified = true) => ({ email, emailVerified, provider: "github" });
     const refused = { allow: false, status: 403, error: notInvitedMessage("github") };
-    expect(refused.error).toContain("This GitHub account is not invited");
+    expect(refused.error).toContain("This GitHub account's address is not on this site's list of people who may sign in.");
     expect(await openDefaults.abuse.checkSignUp(env, github("Alice@ClearFEA.test"), META)).toEqual({ allow: true });
     expect(await openDefaults.abuse.checkSignUp(env, github("mallory@example.com"), META)).toEqual(refused);
     expect(await openDefaults.abuse.checkSignUp(env, github("alice@clearfea.test", false), META)).toEqual(refused);
@@ -822,12 +823,31 @@ afterEach(async () => {
   ]);
 });
 
+/** Where a sign-in with Google ended, and the cookies each step set (M22.1b). */
+interface GoogleSignIn {
+  location: URL;
+  /** The cookies the browser holds after the callback, as a `Cookie` header. */
+  cookie: string;
+  /** The provider's address the start answered with. */
+  providerAddress: string;
+  /** The `Set-Cookie` values of the start and of the callback. */
+  started: string[];
+  ended: string[];
+}
+
 /**
  * Signs in with Google as a browser does, at an app built with a set of extensions: the start,
  * then Google's redirect back with a code. Returns where the callback sent the browser and the
- * cookies it set.
+ * cookies it set. `challenge` is sent as the sign-in screen sends a bot-check's token, with the
+ * start (M22.1b); `carried` puts cookies in the browser between the start and the callback, given
+ * the sign-in's `state`, as a copied or forged cookie would be.
  */
-async function signInWithGoogle(built: Built, email: string, headers: Record<string, string> = {}): Promise<{ location: URL; cookie: string }> {
+async function signInWithGoogle(
+  built: Built,
+  email: string,
+  headers: Record<string, string> = {},
+  options: { challenge?: string; carried?: (state: string) => Promise<Record<string, string>> } = {},
+): Promise<GoogleSignIn> {
   googleAccount = { sub: `g-${email}`, email, verified: true };
   const jar = new Map<string, string>();
   const remember = (response: Response) => {
@@ -841,12 +861,14 @@ async function signInWithGoogle(built: Built, email: string, headers: Record<str
   const cookie = () => [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
   const start = await call(built, "POST", "/api/auth/sign-in/social", {
     config: GOOGLE,
-    headers: { Origin: "http://localhost" },
+    headers: { Origin: "http://localhost", ...(options.challenge !== undefined && { [CHALLENGE_HEADER]: options.challenge }) },
     json: { provider: "google", callbackURL: "/app", errorCallbackURL: "/app" },
   });
   expect(start.status, await start.clone().text()).toBe(200);
   remember(start);
-  const state = new URL((await start.json<{ url: string }>()).url).searchParams.get("state") ?? "";
+  const providerAddress = (await start.json<{ url: string }>()).url;
+  const state = new URL(providerAddress).searchParams.get("state") ?? "";
+  for (const [name, value] of Object.entries((await options.carried?.(state)) ?? {})) jar.set(name, value);
   const callback = await call(built, "GET", `/api/auth/callback/google?code=test-code&state=${encodeURIComponent(state)}`, {
     config: GOOGLE,
     cookie: cookie(),
@@ -854,8 +876,24 @@ async function signInWithGoogle(built: Built, email: string, headers: Record<str
   });
   expect(callback.status, await callback.clone().text()).toBe(302);
   remember(callback);
-  return { location: new URL(callback.headers.get("Location") ?? "", "http://localhost"), cookie: cookie() };
+  return {
+    location: new URL(callback.headers.get("Location") ?? "", "http://localhost"),
+    cookie: cookie(),
+    providerAddress,
+    started: start.headers.getSetCookie(),
+    ended: callback.headers.getSetCookie(),
+  };
 }
+
+/** The `Set-Cookie` values of one cookie of the API's own (session/kept.ts). */
+const setCookiesOf = (name: string, values: string[]) => values.filter((value) => value.startsWith(`${name}=`));
+
+/** A `Cookie` header without one cookie, as a browser holds it once an answer has cleared it. */
+const without = (cookie: string, name: string) =>
+  cookie
+    .split("; ")
+    .filter((pair) => !pair.startsWith(`${name}=`))
+    .join("; ");
 
 const userCount = async (email: string) =>
   (await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE email = ?").bind(email).first<{ n: number }>())?.n ?? 0;
@@ -874,6 +912,14 @@ describe("requestMeta", () => {
   it("takes the country from Cloudflare's own record of the request before the header", () => {
     const request = new Request("http://localhost/", { headers: { "CF-IPCountry": "IN" }, cf: { country: "DE" } });
     expect(requestMeta(request).country).toBe("DE");
+  });
+
+  it("takes a token given in place of the header, as a provider's callback gives the one kept for it (M22.1b)", () => {
+    const request = new Request("http://localhost/", { headers: { "User-Agent": "TestBrowser/1.0", [CHALLENGE_HEADER]: "from-a-header" } });
+    expect(requestMeta(request, "kept-token")).toEqual({ ...META, userAgent: "TestBrowser/1.0", challengeToken: "kept-token" });
+    // Null is none, whatever the header says: the callback had none kept for it.
+    expect(requestMeta(request, null)).toEqual({ ...META, userAgent: "TestBrowser/1.0" });
+    expect(requestMeta(request).challengeToken).toBe("from-a-header");
   });
 });
 
@@ -908,6 +954,146 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     await signInWithGoogle(built, "newcomer@seam.test", ASKING);
     expect(seen.of("abuse.checkSignUp")).toHaveLength(3);
     expect(seen.of("hooks.onUserCreated")).toHaveLength(1);
+  });
+
+  it("hands checkSignUp the bot-check token the start of a sign-in carried, for the account it makes, and none where none was sent (M22.1b)", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    await env.DB.prepare("INSERT INTO allowed_emails (email) VALUES ('checked@seam.test'), ('unchecked@seam.test')").run();
+    const checked = { email: "checked@seam.test", emailVerified: true, provider: "google" };
+    const unchecked = { ...checked, email: "unchecked@seam.test" };
+
+    const flow = await signInWithGoogle(built, "checked@seam.test", ASKING, { challenge: "token-from-the-widget" });
+    expect(flow.location.searchParams.get("error")).toBeNull();
+    // The account about to be made is asked with the token; the session it then starts without,
+    // so the token serves the one check it was sent for (ADR-323 reading 2).
+    expect(seen.of("abuse.checkSignUp")).toEqual([
+      [checked, { ...ASKED, challengeToken: "token-from-the-widget" }],
+      [checked, ASKED],
+    ]);
+    // Kept in a cookie of the API's own: no script reads it, it goes back only to the providers'
+    // callbacks, for ten minutes, and the callback clears it. It never goes through an address.
+    expect(setCookiesOf(CHALLENGE_COOKIE, flow.started)).toEqual([
+      expect.stringMatching(/^clearfea\.challenge=v1\.\d+\.[\w-]+\.[\w-]+\.[\w-]+; Path=\/api\/auth\/callback; Max-Age=600; HttpOnly; SameSite=Lax$/),
+    ]);
+    expect(setCookiesOf(CHALLENGE_COOKIE, flow.ended)).toEqual(["clearfea.challenge=; Path=/api/auth/callback; Max-Age=0; HttpOnly; SameSite=Lax"]);
+    expect(flow.providerAddress).not.toContain("token-from-the-widget");
+    expect(flow.location.href).not.toContain("token-from-the-widget");
+
+    // A start without a token: none is given, and none kept before is left behind.
+    seen.calls.length = 0;
+    const plain = await signInWithGoogle(built, "unchecked@seam.test", ASKING);
+    expect(seen.of("abuse.checkSignUp")).toEqual([
+      [unchecked, ASKED],
+      [unchecked, ASKED],
+    ]);
+    expect(setCookiesOf(CHALLENGE_COOKIE, plain.started)).toEqual(["clearfea.challenge=; Path=/api/auth/callback; Max-Age=0; HttpOnly; SameSite=Lax"]);
+
+    // A returning person's token is dropped unused: no account is made, so no check is given it.
+    seen.calls.length = 0;
+    await signInWithGoogle(built, "checked@seam.test", ASKING, { challenge: "another-token" });
+    expect(seen.of("abuse.checkSignUp")).toEqual([[checked, ASKED]]);
+    expect(seen.of("hooks.onUserCreated")).toEqual([]);
+  });
+
+  it("gives a kept token to the sign-in it was sent with alone, within its ten minutes, and only if the API wrote it (M22.1b)", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    const addresses = ["first", "copied", "late", "forged", "in-time"].map((name) => `${name}@seam.test`);
+    await env.DB.batch(addresses.map((email) => env.DB.prepare("INSERT INTO allowed_emails (email) VALUES (?)").bind(email)));
+    const secret = GOOGLE.BETTER_AUTH_SECRET ?? "";
+    const tokenGiven = () => (seen.of("abuse.checkSignUp")[0]?.[1] as { challengeToken?: string } | undefined)?.challengeToken;
+    const cookieValue = (cookie: string) => cookie.slice(cookie.indexOf("=") + 1, cookie.indexOf(";"));
+
+    const first = await signInWithGoogle(built, "first@seam.test", {}, { challenge: "token-1" });
+    expect(tokenGiven()).toBe("token-1");
+    const kept = cookieValue(setCookiesOf(CHALLENGE_COOKIE, first.started)[0] ?? "");
+
+    // Its cookie, copied and sent with another sign-in, is not that sign-in's: no token.
+    seen.calls.length = 0;
+    await signInWithGoogle(built, "copied@seam.test", {}, { carried: async () => ({ [CHALLENGE_COOKIE]: kept }) });
+    expect(seen.of("abuse.checkSignUp")).toHaveLength(2);
+    expect(tokenGiven()).toBeUndefined();
+
+    // One kept for this sign-in but past its ten minutes is not given, nor one the API did not write.
+    seen.calls.length = 0;
+    await signInWithGoogle(built, "late@seam.test", {}, {
+      carried: async (state) => ({ [CHALLENGE_COOKIE]: await seal(secret, "challenge", nowSeconds() - 1, [state, "token-late"]) }),
+    });
+    expect(tokenGiven()).toBeUndefined();
+    seen.calls.length = 0;
+    await signInWithGoogle(built, "forged@seam.test", {}, {
+      carried: async (state) => ({ [CHALLENGE_COOKIE]: await seal("another-secret-0123456789abcdef0123456789", "challenge", nowSeconds() + 600, [state, "token-forged"]) }),
+    });
+    expect(tokenGiven()).toBeUndefined();
+    // The same made in time with the API's secret is given: the two above were refused for their end and their maker.
+    seen.calls.length = 0;
+    await signInWithGoogle(built, "in-time@seam.test", {}, {
+      carried: async (state) => ({ [CHALLENGE_COOKIE]: await seal(secret, "challenge", nowSeconds() + 600, [state, "token-in-time"]) }),
+    });
+    expect(tokenGiven()).toBe("token-in-time");
+  });
+
+  it("leaves a token kept for another sign-in to that sign-in's own callback: two tabs, or a link to a callback (M22.1b)", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    await env.DB.prepare("INSERT INTO allowed_emails (email) VALUES ('tabs@seam.test')").run();
+    const jar = new Map<string, string>();
+    const remember = (response: Response) => {
+      for (const header of response.headers.getSetCookie()) {
+        const [pair = ""] = header.split(";");
+        const name = pair.slice(0, pair.indexOf("="));
+        const value = pair.slice(pair.indexOf("=") + 1);
+        if (value === "" || /max-age=0/i.test(header)) jar.delete(name);
+        else jar.set(name, value);
+      }
+    };
+    const cookie = () => [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+    const start = async (token: string) => {
+      const answer = await call(built, "POST", "/api/auth/sign-in/social", {
+        config: GOOGLE,
+        cookie: cookie(),
+        headers: { Origin: "http://localhost", [CHALLENGE_HEADER]: token },
+        json: { provider: "google", callbackURL: "/app", errorCallbackURL: "/app" },
+      });
+      remember(answer);
+      return new URL((await answer.json<{ url: string }>()).url).searchParams.get("state") ?? "";
+    };
+    const first = await start("token-first");
+    const second = await start("token-second");
+    // The first tab's callback ends on the sign-in module's own state, and a link to a callback of
+    // no provider ends at once; neither clears the second sign-in's token.
+    googleAccount = { sub: "g-tabs", email: "tabs@seam.test", verified: true };
+    for (const path of [`/api/auth/callback/google?code=test-code&state=${first}`, "/api/auth/callback/nothing?code=x&state=y"]) {
+      const answer = await call(built, "GET", path, { config: GOOGLE, cookie: cookie() });
+      expect(setCookiesOf(CHALLENGE_COOKIE, answer.headers.getSetCookie())).toEqual([]);
+      remember(answer);
+    }
+    expect(seen.of("abuse.checkSignUp")).toEqual([]);
+    const ended = await call(built, "GET", `/api/auth/callback/google?code=test-code&state=${second}`, { config: GOOGLE, cookie: cookie() });
+    expect(new URL(ended.headers.get("Location") ?? "", "http://localhost").searchParams.get("error")).toBeNull();
+    expect((seen.of("abuse.checkSignUp")[0]?.[1] as { challengeToken?: string } | undefined)?.challengeToken).toBe("token-second");
+    expect(setCookiesOf(CHALLENGE_COOKIE, ended.headers.getSetCookie())).toEqual(["clearfea.challenge=; Path=/api/auth/callback; Max-Age=0; HttpOnly; SameSite=Lax"]);
+  });
+
+  it("refuses a start whose header is not a token, before the provider is asked (M22.1b)", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    for (const header of ["x".repeat(2049), "two words", "tab\tinside"]) {
+      const start = await call(built, "POST", "/api/auth/sign-in/social", {
+        config: GOOGLE,
+        headers: { Origin: "http://localhost", [CHALLENGE_HEADER]: header },
+        json: { provider: "google", callbackURL: "/app", errorCallbackURL: "/app" },
+      });
+      expect([start.status, await errorOf(start)]).toEqual([400, CHALLENGE_NOT_TAKEN]);
+      expect(start.headers.getSetCookie()).toEqual([]);
+    }
+    const longest = await call(built, "POST", "/api/auth/sign-in/social", {
+      config: GOOGLE,
+      headers: { Origin: "http://localhost", [CHALLENGE_HEADER]: "x".repeat(2048) },
+      json: { provider: "google", callbackURL: "/app", errorCallbackURL: "/app" },
+    });
+    expect(longest.status).toBe(200);
   });
 
   it("each route that queues a job asks checkJob, checkRun for a metered job, then admit, and each job is queued; the provisioner hears of it after", async () => {
@@ -1243,19 +1429,72 @@ describe("the denying fake is answered in its own words (SPEC 17.14 rule 3)", ()
     expect(location.searchParams.get("error")).toBe(SIGN_IN_REFUSED);
     expect(location.searchParams.get("error_description")).toBe(DENIED.signUp);
     expect(await userCount("invited@seam.test")).toBe(0);
-    expect((await call(built, "GET", "/api/session", { config: GOOGLE, cookie })).status).toBe(401);
+    // The words reach the screen through the API, once (M22.1b, ADR-323 reading 3): the signed-out
+    // session's answer carries them and clears them, and the next answer has none.
+    const refused = await call(built, "GET", "/api/session", { config: GOOGLE, cookie });
+    expect([refused.status, await refused.json()]).toEqual([401, { error: SIGNED_OUT_MESSAGE, refusal: DENIED.signUp }]);
+    expect(setCookiesOf(REFUSAL_COOKIE, refused.headers.getSetCookie())).toEqual(["clearfea.refusal=; Path=/api/session; Max-Age=0; HttpOnly; SameSite=Lax"]);
+    const next = await call(built, "GET", "/api/session", { config: GOOGLE, cookie: without(cookie, REFUSAL_COOKIE) });
+    expect([next.status, await next.json()]).toEqual([401, { error: SIGNED_OUT_MESSAGE }]);
     const event = await env.DB.prepare("SELECT kind, level, message, detail FROM events").first<{ kind: string; level: string; message: string; detail: string }>();
     expect(event).toMatchObject({ kind: "sign_in_refused", level: "warning" });
     expect(event?.message).toBe("A Google sign-in as invited@seam.test was refused: this server's own rule refused it.");
     expect(JSON.parse(event?.detail ?? "{}")).toEqual({ method: "google", email: "invited@seam.test", reason: "refused" });
 
-    // The open build refuses a stranger in this repository's words and code, as before the seam.
+    // The open build refuses a stranger in this repository's words and code, as before the seam,
+    // and keeps nothing for the screen, which has its own text for the code.
     const stranger = await signInWithGoogle(app, "stranger@seam.test");
     expect(stranger.location.searchParams.get("error")).toBe("NOT_INVITED");
     expect(stranger.location.searchParams.get("error_description")).toBe(NOT_INVITED_MESSAGE);
+    expect(setCookiesOf(REFUSAL_COOKIE, stranger.ended)).toEqual([]);
+    const ours = await call(app, "GET", "/api/session", { config: GOOGLE, cookie: stranger.cookie });
+    expect(await ours.json()).toEqual({ error: SIGNED_OUT_MESSAGE });
     // And lets the invited address in.
     expect((await signInWithGoogle(app, "invited@seam.test")).location.searchParams.get("error")).toBeNull();
     expect(await userCount("invited@seam.test")).toBe(1);
+  });
+
+  it("keeps the refusal's words in a cookie of the API's own for ten minutes, and gives none it did not write (M22.1b)", async () => {
+    const built = buildApp(denying);
+    const { ended, cookie } = await signInWithGoogle(built, "someone@seam.test");
+    expect(setCookiesOf(REFUSAL_COOKIE, ended)).toEqual([
+      expect.stringMatching(/^clearfea\.refusal=v1\.\d+\.[\w-]+\.[\w-]+; Path=\/api\/session; Max-Age=600; HttpOnly; SameSite=Lax$/),
+    ]);
+    const secret = GOOGLE.BETTER_AUTH_SECRET ?? "";
+    const answered = async (value: string, config: Env = GOOGLE) =>
+      (await call(built, "GET", "/api/session", { config, cookie: `${without(cookie, REFUSAL_COOKIE)}; ${REFUSAL_COOKIE}=${value}` })).json();
+    // Past its end, of another purpose, or written with another secret: none.
+    expect(await answered(await seal(secret, "refusal", nowSeconds() - 1, ["Too late."]))).toEqual({ error: SIGNED_OUT_MESSAGE });
+    expect(await answered(await seal(secret, "challenge", nowSeconds() + 600, ["Another purpose."]))).toEqual({ error: SIGNED_OUT_MESSAGE });
+    expect(await answered(await seal("another-secret-0123456789abcdef0123456789", "refusal", nowSeconds() + 600, ["Forged."]))).toEqual({
+      error: SIGNED_OUT_MESSAGE,
+    });
+    expect(await answered("v1.9999999999.V29yZHM.c2lnbmF0dXJl")).toEqual({ error: SIGNED_OUT_MESSAGE });
+    // Made by the API in time: given, as plain text, whatever it holds.
+    const marked = "Refused <b>here</b> & now.";
+    expect(await answered(await seal(secret, "refusal", nowSeconds() + 600, [marked]))).toEqual({ error: SIGNED_OUT_MESSAGE, refusal: marked });
+    // A server that signs in with local passwords keeps none and gives none.
+    expect(await answered(await seal(secret, "refusal", nowSeconds() + 600, [marked]), env)).toEqual({ error: SIGNED_OUT_MESSAGE });
+  });
+
+  it("carries no words too long for a cookie: the screen shows ClearFEA's own text for the code (M22.1b)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const long = "w".repeat(MAX_REFUSAL_BYTES + 1);
+    const wordy: Extensions = { ...denying, abuse: { ...denying.abuse, checkSignUp: async () => ({ allow: false, status: 403, error: long }) } };
+    const { location, ended, cookie } = await signInWithGoogle(buildApp(wordy), "wordy@seam.test");
+    expect(location.searchParams.get("error")).toBe(SIGN_IN_REFUSED);
+    expect(setCookiesOf(REFUSAL_COOKIE, ended)).toEqual([]);
+    expect(await (await call(buildApp(wordy), "GET", "/api/session", { config: GOOGLE, cookie })).json()).toEqual({ error: SIGNED_OUT_MESSAGE });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("too long to carry"));
+    warn.mockRestore();
+    // At the limit, they are carried.
+    const most = "w".repeat(MAX_REFUSAL_BYTES);
+    const fits: Extensions = { ...denying, abuse: { ...denying.abuse, checkSignUp: async () => ({ allow: false, status: 403, error: most }) } };
+    const carried = await signInWithGoogle(buildApp(fits), "fits@seam.test");
+    expect(await (await call(buildApp(fits), "GET", "/api/session", { config: GOOGLE, cookie: carried.cookie })).json()).toEqual({
+      error: SIGNED_OUT_MESSAGE,
+      refusal: most,
+    });
   });
 
   it("serves no examples to visitors: the examples' routes ask for a sign-in, and a signed-in user still reads (M19.7a)", async () => {
@@ -1496,7 +1735,9 @@ describe("the waiting-standing fake: an account held to reading", () => {
     const { location, cookie } = await signInWithGoogle(built, "closed@seam.test");
     expect(location.searchParams.get("error")).toBe(SIGN_IN_REFUSED);
     expect(location.searchParams.get("error_description")).toBe(STANDING_MESSAGE.banned);
-    expect((await call(built, "GET", "/api/session", { config: GOOGLE, cookie })).status).toBe(401);
+    // The words reach the screen through the signed-out session's answer (M22.1b).
+    const refused = await call(built, "GET", "/api/session", { config: GOOGLE, cookie });
+    expect([refused.status, await refused.json()]).toEqual([401, { error: SIGNED_OUT_MESSAGE, refusal: STANDING_MESSAGE.banned }]);
     const event = await env.DB.prepare("SELECT detail FROM events WHERE kind = 'sign_in_refused'").first<{ detail: string }>();
     expect(JSON.parse(event?.detail ?? "{}")).toEqual({ method: "google", email: "closed@seam.test", reason: "banned" });
   });

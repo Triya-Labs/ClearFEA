@@ -26,7 +26,7 @@ An admin is a user whose role is admin (ADR-186). The first admin is made by the
 
 **Before you invite anyone, two things to know.**
 
-- **Company networks can block sign-in.** A corporate web filter such as Zscaler can block the Google sign-in request to the site: the sign-in card then says "Google sign-in could not start: the server answered HTTP 403", usually with the filter's name in brackets. ClearFEA never sees the request, so nothing on the admin page helps. Tell engineers on a company network up front: either their IT adds `fea.example.com` to the filter's allow list, or they sign in from a non-corporate network (home broadband, or a phone on mobile data).
+- **Company networks can block sign-in.** A corporate web filter such as Zscaler can block the Google sign-in request to the site: the sign-in card then says "Google sign-in could not start: the site answered HTTP 403", usually with the filter's name in brackets. ClearFEA never sees the request, so nothing on the admin page helps. Tell engineers on a company network up front: either their IT adds `fea.example.com` to the filter's allow list, or they sign in from a non-corporate network (home broadband, or a phone on mobile data).
 - **Cloudflare Access comes first, if you use it.** When the site is behind Cloudflare Access (ADR-111, DEPLOYMENT.md section 1.8), a person reaches the sign-in page only if the Access application's policy for people lets them through. If that policy lists addresses, add theirs there too (step 0 below).
 
 An invitation takes these steps. Ask for the exact Google address they will sign in with; many people have a second Google account (a work one, say) that would be refused.
@@ -118,7 +118,7 @@ Before you open the server to everyone, have two or three engineers complete the
 
 | They say | What to do |
 | --- | --- |
-| "This Google account is not invited" | The address they picked on Google's screen is not on the allowed list. Ask which address it was; add that one (section 1) or have them pick the invited one. |
+| "This Google account's address is not on this site's list of people who may sign in" | The address they picked on Google's screen is not on the allowed list. Ask which address it was; add that one (section 1) or have them pick the invited one. |
 | "Access blocked: ClearFEA has not completed the Google verification process" | The address is not a test user on Google's side: section 1, step 2. |
 | Google warns that it has not verified the app | Normal while the Google client is in Testing: they choose **Continue**. |
 | A job waits "… in the queue" for long | Look at **Overview**: the lane's running job and what waits. A paused queue says so at the top; resume it. A job that runs far past its estimate stops at its stop limit by itself. |
@@ -127,7 +127,7 @@ Before you open the server to everyone, have two or three engineers complete the
 | "You already have 2 … waiting to start", "The solver queue is full", "You have started 30 runs today" | The queue limits (M11.3): per account, 2 jobs waiting in each lane (runs; imports, meshes and reports) and 30 runs a day (UTC); 20 jobs waiting in all. One job per account runs at a time in each lane. Change them on the admin page → **Settings** → **Queue and workers**; each change is listed under **Events**. |
 | "Your account sent more than 120 requests in the last minute" | Workers rate limiting (M11.3). A page that keeps doing it is a bug: note the page and report it. The limit is in `apps/api/scripts/productionConfig.mjs` and changes with a deploy. |
 | A run stopped at "the 12-hour ceiling" | No run is let run longer than 12 hours (M11.3), whatever its stop limit; a coarser mesh or a faster solver shortens it. |
-| "Google sign-in could not start: the server answered HTTP 403 (Internet Security by Zscaler …)" (or another company filter's name) | Their company's web filter blocks the site, not ClearFEA. Ask their IT to allow `fea.example.com`; meanwhile they can sign in from a phone on mobile data or a home network. |
+| "Google sign-in could not start: the site answered HTTP 403 (Internet Security by Zscaler …)" (or another company filter's name) | Their company's web filter blocks the site, not ClearFEA. Ask their IT to allow `fea.example.com`; meanwhile they can sign in from a phone on mobile data or a home network. |
 
 For anything about deploys, keys or the solver host, see DEPLOYMENT.md section 8.
 
@@ -140,7 +140,8 @@ The examples are ready-made models every server holds in its **system space**, a
 **Keeping them current.** The workflow **Refresh the examples** does that run, `examples` with `--all`, by itself every Sunday at 03:00 UTC against the site in your copy's `CLEARFEA_DOMAIN` variable (DEPLOYMENT.md section 7.7); a copy that names no site skips it. You can also start it from the Actions tab after a release (M24.9, ADR-338). Each run loads again only what needs it, so a week in which nothing changed costs one no-op job:
 
 - An example whose definition has not changed since its last load is not loaded again, unless your workers now run other versions than those that made its stored run (ClearFEA's worker, the deck format, CalculiX or Gmsh, as after a release that changes the worker image). The loader learns the versions from one no-op job of the system account, which shows on **Jobs and runs**, and its table's **Why** column says why each definition was loaded. `--force` under **cases** loads every one again.
-- The examples' jobs run on idle capacity only: a job of the system account waits while a job of any other account waits in its lane, and never holds one back. A refresh on a busy site takes longer, and no engineer waits for it.
+- The examples' jobs run on idle capacity only: a job of the system account waits while a person's job waits in its lane, and never holds one back. A refresh on a busy site takes longer, and no engineer waits for it: the loader waits up to four hours a job for its turn (`--queue-timeout` under **cases** changes that) before it counts the job's own time limit.
+- An example or case that keeps failing its checks is loaded again at each refresh, each time with a warning on **Events** and a run kept in its project beside the stored run.
 - A load whose checks are all met becomes the example's **stored run**, which is pinned (its raw solver output is kept, so a copy of it takes the output along); the stored run it replaces is unpinned. A load whose checks are not all met leaves the stored run it had in place, and the failure is kept beside it; the run's table says which check failed and by how much, and **Events** shows a warning, **Example not stored**, naming the example, the run and the stored run that stays.
 - Each load also makes the run's **report** (Word and PDF), as the system account, and waits for it: a run becomes the stored run only with its report, so the report a visitor downloads always matches the stored run. An unchanged example whose stored run has no report yet (loaded before reports were made) gets one at the next load, and nothing else is run (ADR-196).
 - Every example is sized for a short run: its estimated solve time must be at most 60 seconds (SPEC 10.4), or its load fails that check.
