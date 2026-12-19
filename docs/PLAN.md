@@ -1462,7 +1462,7 @@ For every task of this milestone:
   - Implements: ADR-348 item 2; SPEC 13.7, 3, 4. The geometry, a body, the geometry check and its healing options, saved selections, the preparation steps (each still with Preview before Apply, SPEC 3.8), the history and the mapping report, the mesh with its settings, local sizes, methods and repair, the estimate card, the quality report and the mesh export: rows under folding groups, each text behind its ? mark, the main button at the pane's foot. A mesh's Warnings and its gate outcome stay in view where they apply, one line each with the way to the report.
   - Exit: unit tests hold every text that was printed to be reachable from a ? mark or a fold (a list of the panels' strings before and after, in the pull request); the Mesh panel no taller than one screen of the pane, and no panel of the task taller than two, at 1280 by 720 with the tutorial open; E-16 and E-17 pass.
   - Waits for: M25.2. Beside: M25.5, M25.3, M25.7b, M25.8, M25.9. If it proves too large for one pull request, it is split at Geometry and Mesh, the two tabs.
-- [ ] M25.5 **The Model panels as a Details grid.** P7.
+- [x] M25.5 **The Model panels as a Details grid.** P7.
   - Owns: the fifth row.
   - Implements: ADR-348 item 2; SPEC 13.7, 6 to 9, 2.3. Materials and the library, bonds, coordinate systems, every support and load, the group worksheets, load cases and combinations, analysis settings, output requests, a simulation and the simulations list. SPEC 13.7's field order is kept. A table of temperature-dependent values and a formula keep their editors, opened from their row.
   - Exit: as M25.4's first clause; a support, a load and a material each on one screen of the pane at 1280 by 720; E-02, E-03, E-04, E-09, E-11 and E-18 pass.

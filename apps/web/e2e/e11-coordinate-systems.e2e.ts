@@ -90,7 +90,7 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
     const material = page.getByRole("region", { name: "Material", exact: true });
     await material.getByLabel("Young's modulus", { exact: true }).fill("200");
     await material.getByLabel("Young's modulus unit").selectOption("GPa");
-    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await material.getByLabel("Poisson's ratio", { exact: true }).fill("0.3");
     await saved(page);
   });
 
@@ -130,9 +130,11 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
     await saved(page);
     // The axes as unit vectors, and the triad drawn from the origin on the top face.
     const axes = system.getByLabel("Axes in global components");
-    await expect(axes).toContainText("x axis(0.7071, 0.7071, 0)");
-    await expect(axes).toContainText("y axis(-0.7071, 0.7071, 0)");
-    await expect(axes).toContainText("z axis(0, 0, 1)");
+    // A table of the three axes' components since M25.5, where each was a line of text.
+    const axis = (name: string) => axes.getByRole("row", { name: new RegExp(`^${name}`) }).getByRole("cell");
+    await expect(axis("x axis")).toHaveText(["0.7071", "0.7071", "0"]);
+    await expect(axis("y axis")).toHaveText(["-0.7071", "0.7071", "0"]);
+    await expect(axis("z axis")).toHaveText(["0", "0", "1"]);
     await expect(treeRow(page, "Turned")).toHaveAccessibleName(/complete/);
     await page.screenshot({ path: `${OUT}/e11-coordinate-system.png` });
   });

@@ -12,23 +12,30 @@ import {
   systemAxes,
   type Vector3,
 } from "@clearfea/spec";
-import { NumberField, QuantityField, TextField } from "./fields";
+import { Axis3d, Plus, Trash2 } from "lucide-react";
+import { Button, FloatingCard, Group, Notice, NumberField, PaneFoot, QuantityField, TextField, ValueTable } from "../ui";
 import { Notes } from "./ItemPanels";
+import "./model.css";
 import { type ItemStatus, removeItem, updateCoordinateSystem } from "./spec";
 
 export function CoordinateSystemsPanel({ status, onAdd }: { status: ItemStatus | undefined; onAdd: () => void }) {
   return (
-    <section className="setup-panel" aria-label="Coordinate systems">
-      <h2 className="pane-title">Coordinate systems</h2>
+    <FloatingCard
+      title="Coordinate systems"
+      icon={<Axis3d size={16} />}
+      className="model-panel"
+      help="coordinates"
+      hint="A local coordinate system gives a force, a remote load, gravity or a prescribed displacement its directions, for example along a sloping face. Everything else stays in the global axes."
+    >
       <Notes status={status} />
-      <p className="field-hint">
-        A local coordinate system gives a force, a remote load, gravity or a prescribed displacement its directions,
-        for example along a sloping face. Everything else stays in the global axes.
-      </p>
-      <button type="button" onClick={onAdd}>
-        Add a coordinate system
-      </button>
-    </section>
+      <Group title="Add">
+        <div className="model-adds">
+          <Button icon={<Plus size={14} aria-hidden="true" />} onClick={onAdd}>
+            Add a coordinate system
+          </Button>
+        </div>
+      </Group>
+    </FloatingCard>
   );
 }
 
@@ -44,24 +51,17 @@ function DirectionField({
   onChange: (value: AxisDirection) => void;
 }) {
   return (
-    <fieldset className="setup-components">
-      <legend>{legend}</legend>
+    <Group title={legend} help="coordinates" hint={hint}>
       {displacementAxes.map((axis) => (
-        <NumberField
-          key={axis}
-          help="coordinates"
-          label={axis}
-          value={value[axis]}
-          hint={axis === "x" ? hint : undefined}
-          onChange={(v) => onChange({ ...value, [axis]: v })}
-        />
+        <NumberField key={axis} help="coordinates" label={axis} value={value[axis]} onChange={(v) => onChange({ ...value, [axis]: v })} />
       ))}
-    </fieldset>
+    </Group>
   );
 }
 
-function vectorText(v: Vector3): string {
-  return `(${v.map((c) => String(Number((c + 0).toFixed(4)) + 0)).join(", ")})`;
+/** A component of a unit vector, to four decimals, without a negative zero. */
+function component(c: number): string {
+  return String(Number((c + 0).toFixed(4)) + 0);
 }
 
 export function CoordinateSystemPanel({
@@ -79,16 +79,29 @@ export function CoordinateSystemPanel({
   const axes = systemAxes(system);
   const users = itemsInSystem(spec, system.id);
   return (
-    <section className="setup-panel" aria-label="Coordinate system">
-      <h2 className="pane-title">Coordinate system</h2>
+    <FloatingCard
+      title={system.name}
+      label="Coordinate system"
+      tag="Coordinate system"
+      icon={<Axis3d size={16} />}
+      className="model-panel"
+      help="coordinates"
+      hint="A Cartesian system: x along the x direction, y at right angles to it in the plane of the two directions, z at right angles to both (right-handed). Directions are in global axes and of any length."
+      foot={
+        users.length > 0 ? undefined : (
+          <PaneFoot>
+            <Button danger icon={<Trash2 size={14} aria-hidden="true" />} onClick={() => onChange(removeItem(spec, system.id))}>
+              Delete coordinate system
+            </Button>
+          </PaneFoot>
+        )
+      }
+    >
       <Notes status={status} />
-      <TextField help="coordinates" label="Name" rename value={system.name} onChange={(name) => set({ name })} />
-      <p className="field-hint">
-        A Cartesian system: x along the x direction, y at right angles to it in the plane of the two directions, z
-        at right angles to both (right-handed). Directions are in global axes and of any length.
-      </p>
-      <fieldset className="setup-components">
-        <legend>Origin (global coordinates)</legend>
+      <Group title="Definition">
+        <TextField help="coordinates" label="Name" rename value={system.name} onChange={(name) => set({ name })} />
+      </Group>
+      <Group title="Origin (global coordinates)">
         {displacementAxes.map((axis) => (
           <QuantityField
             key={axis}
@@ -99,7 +112,7 @@ export function CoordinateSystemPanel({
             onChange={(v) => set({ origin: { ...system.origin, [axis]: v } })}
           />
         ))}
-      </fieldset>
+      </Group>
       <DirectionField
         legend="x direction"
         value={system.xDirection}
@@ -113,24 +126,20 @@ export function CoordinateSystemPanel({
         onChange={(xyDirection) => set({ xyDirection })}
       />
       {typeof axes !== "string" && (
-        <dl className="setup-axes" aria-label="Axes in global components">
-          {(["x", "y", "z"] as const).map((name, k) => (
-            <div key={name}>
-              <dt>{name} axis</dt>
-              <dd>{vectorText(axes[k] as Vector3)}</dd>
-            </div>
-          ))}
-        </dl>
+        <Group title="Axes in global components">
+          <ValueTable
+            caption="Axes in global components"
+            captionHidden
+            columns={[{ name: "x" }, { name: "y" }, { name: "z" }]}
+            rows={(["x", "y", "z"] as const).map((name, k) => ({ name: `${name} axis`, values: (axes[k] as Vector3).map(component) }))}
+          />
+        </Group>
       )}
-      {users.length > 0 ? (
-        <p className="field-hint">
+      {users.length > 0 && (
+        <Notice kind="info">
           Used by {users.map((u) => u.name).join(", ")}. Set their axes to global or another system to delete it.
-        </p>
-      ) : (
-        <button type="button" className="setup-remove" onClick={() => onChange(removeItem(spec, system.id))}>
-          Delete coordinate system
-        </button>
+        </Notice>
       )}
-    </section>
+    </FloatingCard>
   );
 }

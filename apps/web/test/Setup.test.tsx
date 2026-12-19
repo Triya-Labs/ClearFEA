@@ -293,13 +293,32 @@ const header = () => within(screen.getByRole("banner"));
 const settings = () => within(screen.getByRole("complementary", { name: "Settings" }));
 
 /**
+ * A list of the Details grid, by its row's name (M25.5): the choices that were radio buttons
+ * (analysis type, where the temperatures come from, what the viewer picks) are lists now.
+ */
+const list = (label: string) => within(screen.getByRole("complementary", { name: "Settings" })).getByLabelText(label) as HTMLSelectElement;
+const chosen = (label: string) => list(label).selectedOptions[0]?.textContent;
+function choose(label: string, option: string) {
+  const field = list(label);
+  const value = [...field.options].find((o) => o.textContent === option)?.value;
+  expect(value, `${label} offers ${option}`).toBeDefined();
+  fireEvent.change(field, { target: { value } });
+}
+/** Unfolds a group of the open panel that starts folded (Thermal, Against temperature, Solve). */
+function unfold(title: string) {
+  const toggle = within(screen.getByRole("complementary", { name: "Settings" })).getByRole("button", { name: new RegExp(`^${title}`) });
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+}
+
+/**
  * Presses Enter in the open panel, as a user does after typing (M19.12b): in its first field, or
  * on the Save of its unsaved changes when it has no field to type in.
  */
 function pressEnter() {
   const panel = screen.getByRole("complementary", { name: "Settings" });
   const field = panel.querySelector<HTMLElement>(
-    '.setup-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .setup-panel select',
+    // A panel of the Details grid is a card (M25.5); the panels not yet moved keep their own class.
+    ':is(.setup-panel, .ui-card) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), :is(.setup-panel, .ui-card) select',
   );
   if (field !== null) fireEvent.keyDown(field, { key: "Enter" });
   else {
@@ -996,7 +1015,8 @@ describe("setup tree", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     fireEvent.click(settings().getByRole("button", { name: "Add a pressure" }));
     expect(tree().getByRole("button", { name: "Pressure 1, incomplete" })).toBeTruthy();
-    expect(settings().getByText(/None yet/)).toBeTruthy();
+    // The row says it, and so does the text behind its ? mark.
+    expect(settings().getAllByText(/None yet/).length).toBeGreaterThan(0);
     act(() => scene.events[0]?.onPick(7));
     fireEvent.click(settings().getByRole("button", { name: "Use the selected face" }));
     fireEvent.change(settings().getByLabelText("Magnitude"), { target: { value: "2.5" } });
@@ -1022,7 +1042,7 @@ describe("setup tree", () => {
       "Pick the faces or edges to fix.",
     );
     // Picking edges draws the geometry's edges and a click picks one instead of a face.
-    fireEvent.click(settings().getByLabelText("Edges"));
+    choose("Viewer picks", "Edges");
     expect(scene.geometryEdges.at(-1)).toEqual([5, 6]);
     expect(await screen.findByText(/Click an edge to select it/)).toBeTruthy();
     act(() => scene.events[0]?.onPick(6));
@@ -1035,7 +1055,7 @@ describe("setup tree", () => {
     );
 
     // Back to faces, the viewer picks faces again; reopening the support picks its edges.
-    fireEvent.click(settings().getByLabelText("Faces"));
+    choose("Viewer picks", "Faces");
     expect(scene.geometryEdges.at(-1)).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: "bracket.step, complete" }));
     fireEvent.click(tree().getByRole("button", { name: "Fixed support 1, complete" }));
@@ -1082,11 +1102,11 @@ describe("setup tree", () => {
     // A fixed support takes faces or edges: its own choice and the filter are one.
     fireEvent.click(tree().getByRole("button", { name: "Supports, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a fixed support" }));
-    expect((settings().getByLabelText("Faces") as HTMLInputElement).checked).toBe(true);
+    expect(chosen("Viewer picks")).toBe("Faces");
     fireEvent.keyDown(window, { key: "e", code: "KeyE", ctrlKey: true });
-    expect((settings().getByLabelText("Edges") as HTMLInputElement).checked).toBe(true);
+    expect(chosen("Viewer picks")).toBe("Edges");
     expect(pressed()).toEqual(["Edge"]);
-    fireEvent.click(settings().getByLabelText("Faces"));
+    choose("Viewer picks", "Faces");
     expect(pressed()).toEqual(["Face"]);
     expect((filters().getByRole("button", { name: "Body" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -1123,7 +1143,7 @@ describe("setup tree", () => {
 
     fireEvent.click(tree().getByRole("button", { name: "Supports, complete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a frictionless support" }));
-    expect(settings().getByRole("heading", { name: "Frictionless support" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Frictionless support" })).toBeTruthy();
     expect(settings().getByText(/slide in its plane/)).toBeTruthy();
     pressEnter();
     await waitFor(() =>
@@ -1144,7 +1164,7 @@ describe("setup tree", () => {
     act(() => scene.events[0]?.onPick(3));
     fireEvent.click(tree().getByRole("button", { name: "Supports, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add an elastic support" }));
-    expect(settings().getByRole("heading", { name: "Elastic support" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Elastic support" })).toBeTruthy();
     expect(settings().getByText(/does not stop the faces sliding/)).toBeTruthy();
     expect(tree().getByRole("button", { name: "Elastic support 1, incomplete" })).toBeTruthy();
     expect(settings().getByText("Enter the foundation stiffness.")).toBeTruthy();
@@ -1172,7 +1192,7 @@ describe("setup tree", () => {
     act(() => scene.events[0]?.onPick(7));
     fireEvent.click(tree().getByRole("button", { name: "Supports, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a cylindrical support" }));
-    expect(settings().getByRole("heading", { name: "Cylindrical support" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Cylindrical support" })).toBeTruthy();
     expect(settings().getByText(/The axis is found from the mesh/)).toBeTruthy();
     const direction = (name: string) => settings().getByLabelText(name) as HTMLSelectElement;
     expect(["Radial", "Tangential", "Axial"].map((name) => direction(name).value)).toEqual(["fixed", "free", "free"]);
@@ -1219,7 +1239,7 @@ describe("setup tree", () => {
     act(() => scene.events[0]?.onPick(3));
     fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a temperature change" }));
-    expect(settings().getByRole("heading", { name: "Temperature change" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Temperature change" })).toBeTruthy();
     expect(settings().queryByText("Faces")).toBeNull();
     expect(settings().getByText("Enter the temperature change (negative for cooling).")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Change"), { target: { value: "-30" } });
@@ -1259,7 +1279,7 @@ describe("setup tree", () => {
     act(() => scene.events[0]?.onPick(3));
     fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a force" }));
-    expect(settings().getByRole("heading", { name: "Force" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Force" })).toBeTruthy();
     expect(settings().getByText("Enter the x component (0 for none).")).toBeTruthy();
     for (const [axis, value] of [["x", "0"], ["y", "-2"], ["z", "0"]]) {
       fireEvent.change(settings().getByLabelText(axis as string), { target: { value } });
@@ -1283,7 +1303,7 @@ describe("setup tree", () => {
     // Gravity has no faces, and makes the material ask for its density.
     fireEvent.click(tree().getByRole("button", { name: "Loads, complete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add gravity" }));
-    expect(settings().getByRole("heading", { name: "Gravity" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Gravity" })).toBeTruthy();
     expect(settings().queryByText("Faces")).toBeNull();
     for (const [axis, value] of [["x", "0"], ["y", "0"], ["z", "-9.81"]]) {
       fireEvent.change(settings().getByLabelText(axis as string), { target: { value } });
@@ -1328,7 +1348,7 @@ describe("setup tree", () => {
     act(() => scene.events[0]?.onPick(3));
     fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a remote force and moment" }));
-    expect(settings().getByRole("heading", { name: "Remote load" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Remote load" })).toBeTruthy();
     expect(settings().getByText("Enter the reference point.")).toBeTruthy();
     expect(settings().getByText("Enter the force (0 for none).")).toBeTruthy();
     expect(settings().getByText("Enter the moment (0 for none).")).toBeTruthy();
@@ -1364,16 +1384,18 @@ describe("setup tree", () => {
     await screen.findByText(/Click a face to select it/);
     fireEvent.click(tree().getByRole("button", { name: "Coordinate systems, complete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a coordinate system" }));
-    expect(settings().getByRole("heading", { name: "Coordinate system" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Coordinate system" })).toBeTruthy();
     // It starts as the global axes at the origin; x is turned to (3, 4, 0), the x-y plane to hold global z.
     const directions = settings().getAllByLabelText(/^[xyz]$/).slice(3);
     for (const [k, value] of ["3", "4", "0", "0", "0", "1"].entries()) {
       fireEvent.change(directions[k] as HTMLElement, { target: { value } });
     }
     const axes = within(settings().getByLabelText("Axes in global components"));
-    expect(axes.getByText("(0.6, 0.8, 0)")).toBeTruthy();
-    expect(axes.getByText("(0, 0, 1)")).toBeTruthy();
-    expect(axes.getByText("(0.8, -0.6, 0)")).toBeTruthy();
+    // A table of the three axes' components since M25.5, where it was a line of text for each.
+    const axis = (name: string) => [...(axes.getByRole("row", { name: new RegExp(`^${name}`) }) as HTMLTableRowElement).cells].slice(1).map((c) => c.textContent);
+    expect(axis("x axis")).toEqual(["0.6", "0.8", "0"]);
+    expect(axis("y axis")).toEqual(["0", "0", "1"]);
+    expect(axis("z axis")).toEqual(["0.8", "-0.6", "0"]);
     expect(tree().getByRole("button", { name: "Coordinate system 1, complete" })).toBeTruthy();
     // The viewer draws the system's axes while it is open.
     await waitFor(() => expect(scene.arrows.at(-1)?.[0]?.map((c) => Number(c.toFixed(6)))).toEqual([0.6, 0.8, 0]));
@@ -1424,7 +1446,7 @@ describe("setup tree", () => {
     act(() => scene.events[0]?.onPick(3));
     fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a hydrostatic pressure" }));
-    expect(settings().getByRole("heading", { name: "Hydrostatic pressure" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Hydrostatic pressure" })).toBeTruthy();
     expect(settings().getByText("Enter the fluid density.")).toBeTruthy();
     expect(settings().getByText("Enter the gravity (0 for none).")).toBeTruthy();
     expect(settings().getByText("Enter a point on the free surface.")).toBeTruthy();
@@ -3600,16 +3622,14 @@ describe("steady-state thermal analysis (M5.1)", () => {
       "Body 1, complete",
     ]);
     fireEvent.click(analysis);
-    const linear = settings().getByRole("radio", { name: "Linear static" });
-    const thermal = settings().getByRole("radio", { name: "Steady-state thermal" });
-    expect(linear).toHaveProperty("checked", true);
+    expect(chosen("Analysis type")).toBe("Linear static");
     expect(
       settings().getByText(
         "Steady-state heat conduction: temperatures from fixed temperatures, heat fluxes, convection and radiation on faces and heat generated in bodies; faces with none of them are insulated.",
       ),
     ).toBeTruthy();
 
-    fireEvent.click(thermal);
+    choose("Analysis type", "Steady-state thermal");
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.analysis).toBe("steady_thermal"));
     // Only the analysis changed; the support and the pressure stay, marked as having no effect.
@@ -3628,7 +3648,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     fireEvent.click(settings().getByRole("button", { name: "Delete support" }));
     expect(tree().queryByRole("button", { name: /^Supports,/ })).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: "Analysis settings, complete" }));
-    fireEvent.click(settings().getByRole("radio", { name: "Linear static" }));
+    choose("Analysis type", "Linear static");
     expect(tree().getByRole("button", { name: "Supports, incomplete" })).toBeTruthy();
     expect(tree().getByRole("button", { name: "Top, complete" })).toBeTruthy();
   });
@@ -3654,7 +3674,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
         "Select faces in the viewer first to give a new fixed temperature, heat flux, convection or radiation those faces. Heat generation acts on the bodies you tick. Every body needs a fixed temperature, convection or radiation.",
       ),
     ).toBeTruthy();
-    expect(within(settings().getByRole("region", { name: "Thermal conditions" })).getAllByRole("button").map((b) => b.textContent)).toEqual([
+    expect(within(settings().getByRole("group", { name: "Add" })).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Add a fixed temperature",
       "Add a heat flux",
       "Add a heat flow",
@@ -3665,7 +3685,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     ]);
     fireEvent.click(settings().getByRole("button", { name: "Add a fixed temperature" }));
     expect(tree().getByRole("button", { name: "Fixed temperature 1, incomplete" })).toBeTruthy();
-    expect(settings().getByRole("heading", { name: "Fixed temperature" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Fixed temperature" })).toBeTruthy();
     expect(
       settings().getByText(
         "Holds every node of the faces at this temperature. Faces with no thermal load are insulated: no heat crosses them.",
@@ -3713,8 +3733,10 @@ describe("steady-state thermal analysis (M5.1)", () => {
     render(<App />);
     await screen.findByText(/Click a face to select it/);
     fireEvent.click(tree().getByRole("button", { name: "Steel, incomplete" }));
+    // The tables are a folded group of the material's panel, and a table's editor a dialog (M25.5).
+    unfold("Against temperature");
     fireEvent.click(settings().getByRole("button", { name: "Vary thermal conductivity with temperature" }));
-    const table = within(settings().getByRole("group", { name: "Thermal conductivity against temperature" }));
+    const table = within(screen.getByRole("dialog", { name: "Thermal conductivity against temperature" }));
     expect(table.getByLabelText("Thermal conductivity table temperature unit")).toHaveProperty("value", "°C");
     expect(table.getByLabelText("Thermal conductivity table unit")).toHaveProperty("value", "W/(m·°C)");
     // Two empty rows to start with; the material lists what the table still needs.
@@ -3755,8 +3777,10 @@ describe("steady-state thermal analysis (M5.1)", () => {
     render(<App />);
     await screen.findByText(/Click a face to select it/);
     fireEvent.click(tree().getByRole("button", { name: "Steel, incomplete" }));
+    // The tables are a folded group of the material's panel, and a table's editor a dialog (M25.5).
+    unfold("Against temperature");
     fireEvent.click(settings().getByRole("button", { name: "Vary thermal conductivity with temperature" }));
-    const table = within(settings().getByRole("group", { name: "Thermal conductivity against temperature" }));
+    const table = within(screen.getByRole("dialog", { name: "Thermal conductivity against temperature" }));
     expect(table.getByText("The graph shows once two rows are filled in, in rising temperature.")).toBeTruthy();
     // Three rows copied from a spreadsheet with their heading, pasted into the first temperature cell.
     const text = "T\tk\r\n20\t50\r\n200\t44\r\n400\t38\r\n";
@@ -3769,7 +3793,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(graph.getAttribute("aria-label")).toBe(
       "Graph of Thermal conductivity against temperature: 3 rows from 20 to 400 °C, values from 38 to 50 W/(m·°C).",
     );
-    expect(graph.querySelectorAll(".property-graph-dot")).toHaveLength(3);
+    expect(graph.querySelectorAll(".model-graph-dot")).toHaveLength(3);
     pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.materials[0]?.thermalConductivityTable?.rows).toEqual([
@@ -3808,7 +3832,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     act(() => scene.events[0]?.onPick(7));
     fireEvent.click(tree().getByRole("button", { name: "Thermal conditions, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add convection" }));
-    expect(settings().getByRole("heading", { name: "Convection" })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Convection" })).toBeTruthy();
     expect(settings().getByText("Enter the convection coefficient.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Convection coefficient"), { target: { value: "25" } });
     fireEvent.change(settings().getByLabelText("Ambient temperature"), { target: { value: "20" } });
@@ -3884,7 +3908,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     serve(routes([simulation({ ...stressed, stressFreeTemperature: null })], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Analysis settings, incomplete" }));
-    expect(settings().getByRole("radio", { name: "Thermal stress" })).toHaveProperty("checked", true);
+    expect(chosen("Analysis type")).toBe("Thermal stress");
     expect(settings().getByText("Enter the stress-free temperature.")).toBeTruthy();
     // Supports and both kinds of load are offered; a uniform temperature change is not.
     expect(tree().getByRole("button", { name: "Base, complete" })).toBeTruthy();
@@ -3906,11 +3930,11 @@ describe("steady-state thermal analysis (M5.1)", () => {
     serve(routes([simulation(stressed)], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Analysis settings, complete" }));
-    expect(settings().getByRole("radio", { name: "Solved by the thermal step" })).toHaveProperty("checked", true);
+    expect(chosen("Temperatures")).toBe("Solved by the thermal step");
     expect(settings().queryByLabelText("Temperature formula T(x, y, z)")).toBeNull();
 
     // Chosen, the formula starts empty, in the project's units, and the item asks for it.
-    fireEvent.click(settings().getByRole("radio", { name: "Given by a formula" }));
+    choose("Temperatures", "Given by a formula");
     expect(tree().getByRole("button", { name: "Analysis settings, incomplete" })).toBeTruthy();
     expect(settings().getByText("Enter the temperature formula.")).toBeTruthy();
     expect(settings().getByLabelText("Unit of x, y and z")).toHaveProperty("value", "mm");
@@ -3944,11 +3968,11 @@ describe("steady-state thermal analysis (M5.1)", () => {
     // Back to the thermal step: no field, the loads count again, and the formula comes back
     // while the panel is open.
     fireEvent.click(tree().getByRole("button", { name: "Analysis settings, complete" }));
-    fireEvent.click(settings().getByRole("radio", { name: "Solved by the thermal step" }));
+    choose("Temperatures", "Solved by the thermal step");
     expect(tree().getByRole("button", { name: "Hot, complete" })).toBeTruthy();
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.temperatureField).toBeNull());
-    fireEvent.click(settings().getByRole("radio", { name: "Given by a formula" }));
+    choose("Temperatures", "Given by a formula");
     expect(settings().getByLabelText("Temperature formula T(x, y, z)")).toHaveProperty("value", "20 + 0.1 * sqrt(x^2 + y^2)");
   });
 
@@ -4174,7 +4198,7 @@ describe("modal analysis (M6.1)", () => {
     serve(routes([simulation(supported)], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Analysis settings, complete" }));
-    fireEvent.click(settings().getByRole("radio", { name: "Modal" }));
+    choose("Analysis type", "Modal");
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.analysis).toBe("modal"));
     expect(sent.at(-1)?.modes).toBe(10);
@@ -5615,7 +5639,8 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     expect(within(ribbon().getByRole("group", { name: "Check commands" })).getByRole("button", { name: "Check model" })).toBeTruthy();
     // The Loads group's panel offers the L1 loads only.
     fireEvent.click(tree().getByRole("button", { name: /^Loads,/ }));
-    const adds = within(await settings().findByRole("region", { name: "Loads" })).getAllByRole("button").map((b) => b.textContent);
+    await settings().findByRole("region", { name: "Loads" });
+    const adds = within(settings().getByRole("group", { name: "Add" })).getAllByRole("button").map((b) => b.textContent);
     expect(adds).toEqual(["Add a pressure", "Add a force", "Add gravity", "Add a temperature change"]);
     // The mesh shows its element order without the choice.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));

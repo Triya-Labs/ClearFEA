@@ -1,0 +1,229 @@
+(suppressed: left out of the solve)
+). A node can follow one face only, so where those faces meet its nodes were tied by the first bond alone. Check the counts above; remove one of the bonds if the bodies should not all be joined there.
+, 1% of the model's size. The deck ties each pair within it.
+, by your choice.
+, right-hand rule)
+, values from
+, whose nodes follow the blue face by your choice.
+, whose nodes followed the blue face in the last run.
+. A face may follow one face only, since each of its nodes can be tied once, so the run will not start. Swap the sides of one of these bonds, set it back to Automatic, or remove it.
+. Advanced mode chooses the tolerance.
+. Check the units above each column.
+. List the rows in rising temperature.
+. Set their axes to global or another system to delete it.
+. Tick each in a load case, or suppress it.
+: straight between rows, and the first or last value beyond them (dashed), as the solver reads the table.
+: waiting for the solver host.
+; mean coefficients from
+; values in
+A Cartesian system: x along the x direction, y at right angles to it in the plane of the two directions, z at right angles to both (right-handed). Directions are in global axes and of any length.
+A direction in the x-y plane
+A force and a moment acting at a reference point, carried to the faces they are attached to. The faces stay free to deform, and the force also turns them about the point when it is off their centre. Enter 0 for a component it does not have.
+A force carried by cylindrical faces as a pin or shaft carries it: a pressure p0 cos θ normal to the faces on the half the force pushes on and none on the other half, adding up to the force. On a hole it pushes outwards, on a shaft inwards. The axis is found from the mesh, and the force must be at right angles to it. Select every face of the hole or shaft: a round face is often two halves.
+A force per unit length along edges, the same at every point, along the axes, global or of a coordinate system: the total is the force per length × the edges' length. The stresses right at the edges are not meaningful, since the force is on a line; read them a little away. Enter 0 for a component it does not have.
+A local coordinate system gives a force, a remote load, gravity or a prescribed displacement its directions, for example along a sloping face. Everything else stays in the global axes.
+A pair found again keeps its review, a new pair is detected and a pair no longer found leaves the list. The preparation and its faces do not change.
+A plane of symmetry of the model: each flat face is held against moving along its normal and slides freely in its plane, as the other half of a symmetric part would hold it. The solver gets the same as a frictionless support. Loads and supports must be symmetric about the plane too.
+A point on the axis (global coordinates)
+A point on the free surface (global coordinates)
+A pressure that varies over the faces, p(x, y, z) of the position in the global axes on the undeformed faces, normal to each face: positive pushes on the face towards the body, negative pulls. Where it changes sign or falls to zero inside an element face, the face is split so that the change is followed. Water up to z = h in metres, for example, is max(0, 9.81 * (h - z)) in kPa with x, y and z in m.
+A total force along the axes, global or of a coordinate system. On faces it is spread in proportion to their area (a uniform traction), on edges in proportion to their length, and on vertices shared equally between them. On an edge or a vertex the force is on a line or a point, so the stresses right there are not meaningful; read them a little away. Enter 0 for a component it does not have.
+A total heat crossing the faces, in W: spread over them as the same heat flux everywhere, the heat flow over their area. Positive into the body, negative out of it. Heat flows and heat fluxes on the same face add up.
+Above 0 and at most 1, for example 0.8 for oxidised steel.
+Acceleration of gravity
+Acceleration of the frame
+Accept the bond
+Add a bearing load
+Add a centrifugal load
+Add a coordinate system
+Add a cylindrical support
+Add a fixed support
+Add a fixed temperature
+Add a force
+Add a frictionless support
+Add a heat flow
+Add a heat flux
+Add a hydrostatic pressure
+Add a line load
+Add a prescribed displacement
+Add a pressure
+Add a pressure by formula
+Add a remote force and moment
+Add a row
+Add a symmetry plane
+Add a temperature change
+Add an acceleration
+Add an elastic support
+Add an empty material
+Add heat generation
+Add load case
+Add load cases first; a combination adds their results with factors.
+Add one from the library below, or an empty one to fill in, then give each body its material under Geometry.
+Add perfectly insulated faces
+Add this material
+Any direction not along x, for example 0, 0, 1 to put global z in the system's x-y plane.
+Any length, for example 0, 0, 1 for the z axis.
+Automatic: the face with the finer mesh follows, which the run decides on its mesh.
+Automatic: the face with the finer mesh follows. In
+Axes in global components
+Axis direction (global axes)
+Between -1 and 0.5, for example 0.3.
+Bodies made of this material
+CalculiX's stress error estimate at each node, for judging the mesh.
+Click in the viewer to select
+Coefficient of linear thermal expansion, for example 12e-6 1/°C for steel. Needed for a temperature change and a thermal stress analysis.
+Delete coordinate system
+Delete every load case and combination
+Delete from your materials
+Delete load case
+Directions of each face's cylinder
+Displacement (global axes)
+Displacement (the system's axes)
+Each load case is solved as a static step of its own, on the same supports and mesh, in one run. A combination adds the load cases' results with factors after the solve, value by value, which holds for a linear static analysis. Without load cases, every load is solved together. A run of
+Each support's reaction force and moment, and the balance of loads and reactions.
+Enter Young's modulus and Poisson's ratio to save it to your materials.
+Error for the bond
+Every body spinning steadily about an axis, pushed outwards by density × angular velocity² × distance from the axis. The sense of rotation does not matter. A setup can have one.
+Every body warms (positive) or cools (negative) by the same amount from the temperature at which it is free of stress. Each material expands by its thermal expansion × the change, and the supports resist it. A setup can have one.
+Faces of different bodies that touch are bonded: the solver ties the nodes of one face to the other. Accept each bond, or remove it where the parts should not be joined. Show a bond to select its faces in the viewer. Bodies that should be joined but are not listed may be farther apart than the tolerance: Re-detect them with a wider one.
+Finding the bonds within
+Finds the bonds again within
+For example 1, 1, 0 for x at 45° between global x and y.
+For example 10 W/(m²·K) for still air, 1000 W/(m²·K) for flowing water.
+For example 45 W/(m·K) for carbon steel. Needed for a steady-state thermal and a thermal stress analysis.
+Force at the point (
+Force carried by the faces
+Force per length
+From the library or your materials
+From the thermal loads: fixed temperatures, heat fluxes, convection, radiation and heat generation.
+Generic values for linear analysis. The yield and tensile strengths are minimums for the product or grade named in the source; other tempers, thicknesses and grades differ. Check them against your material's own data.
+Given by a formula
+Gravity acts on every body.
+Gravity and a centrifugal load act on every body.
+Gravity and a centrifugal load act on every body; heat generation on the bodies you tick.
+Gravity on the fluid (global axes; z = -1 g for downwards along z)
+Heat crossing the faces, the same per unit area everywhere: positive into the body, negative out of it. Heat fluxes on the same face add up.
+Heat leaving the faces to a surrounding fluid: coefficient × (surface temperature − ambient temperature) per unit area. One convection per face.
+Heat leaving the faces to surroundings at the ambient temperature: emissivity × Stefan–Boltzmann constant × (surface temperature⁴ − ambient temperature⁴) per unit area. Each face sees only the surroundings, not other faces. One radiation per face.
+Heat per volume
+Heat produced inside the bodies, the same per unit volume everywhere (for example from an electric current): negative for heat absorbed.
+Holds cylindrical faces, such as a bore on a pin or a shaft in a bearing, in the directions of each face's own cylinder: radial (towards or away from its axis), tangential (round it) and axial (along it), each fixed or free, both ways (it does not lift off). The axis is found from the mesh.
+Holds each flat face against moving along its normal and lets it slide in its plane, both ways (it does not lift off). Use it on symmetry planes.
+Holds every displacement component of the faces and edges at zero. On an edge it holds the line of nodes along it; stresses right next to a held edge are not meaningful.
+Holds every node of the faces at this temperature. Faces with no thermal load are insulated: no heat crosses them.
+How far apart two faces of different bodies may be and still be bonded; under
+How many natural frequencies to find, the lowest first: 1 to 100.
+How many natural frequencies to find, the lowest first: 1 to 100. The ones inside the range are kept, so ask for at least as many as lie below its upper bound.
+In no load case, so not solved:
+Keeps a copy you can add to any of your simulations.
+Left out of the solve. The
+Let the finer mesh choose the side of the bond
+Limit the search to a frequency range
+Linear elastic, isotropic.
+Linear static on temperatures solved by a steady-state heat conduction step, or given by a formula: temperatures, and the displacements, stresses and reactions they cause with the supports and structural loads.
+Load cases and combinations are an Advanced setting: switch to Advanced mode to change them.
+Load cases are solved in a linear static analysis only. This analysis solves every load together, and its run leaves the load cases and combinations below out.
+Loading the material library…
+Loads have no effect in a modal analysis, which finds the natural frequencies of the bodies as they are held. Delete them, or set the analysis type to linear static.
+Mean coefficients from this temperature to each row's, as handbooks print them (often 20 °C or 68 °F).
+Moment at the point (
+Moves the faces and edges by the given amounts along the x, y and z axes, global or of a coordinate system. 0 holds a direction; a free one is left to the solution. On an edge it holds or moves the line of nodes along it; stresses right next to it are not meaningful.
+Name one below and pick its geometry to start the setup.
+Natural frequencies of the bodies as the supports hold them, lowest first, with no loads. A body no support holds vibrates freely: its six rigid-body modes come out at or near zero.
+Needed for gravity and centrifugal loads, a modal analysis and a body's mass.
+No combination yet. A new one adds every load case with the factor 1; enter the factors, and leave a field empty to leave that load case out.
+No faces of different bodies touch within the tolerance, so no bonds were found. Bodies that should be joined must touch in the CAD model, or be found again below with a wider tolerance.
+No heat crosses the faces. A face with no thermal condition is insulated already, so the solver gets nothing for it; listing faces here records that they are meant to be, and another thermal condition on one of them is refused.
+No load case in it yet.
+No load case yet. The first takes every load; move loads to the next ones.
+No load yet.
+No material yet.
+No simulation yet.
+No support yet.
+No thermal condition yet.
+Not given; enter it for a temperature change.
+Not given; enter it for a thermal analysis.
+Not given; enter it for the safety factor against yield.
+Number of modes
+Numbers, x, y, z and pi with + - * / ^ and parentheses, and sqrt, abs, exp, ln, log10, sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, min and max; angles in radians.
+Off: the run finds the lowest natural frequencies.
+Origin (global coordinates)
+Output requests are an Advanced setting: switch to Advanced mode to change them.
+Pressure formula p(x, y, z)
+Read beside the stress: tick Stress to keep it.
+Reference point (global coordinates)
+Remove the bond
+Remove the table
+Removed, not tied
+Restore the bond
+Save to my materials
+Select faces in the viewer first to give a new fixed temperature, heat flux or convection those faces. Every body needs a fixed temperature or convection.
+Select faces in the viewer first to give a new fixed temperature, heat flux, convection or radiation those faces. Heat generation acts on the bodies you tick. Every body needs a fixed temperature, convection or radiation.
+Select faces in the viewer first to give a new load those faces. The temperatures come from the formula under Analysis settings, so only structural loads apply; they act with the temperatures in the static step.
+Select faces in the viewer first to give a new load those faces. The thermal loads set the temperatures; the structural loads act with them in the static step.
+Select faces in the viewer first to give a new pressure or force those faces. Gravity and a temperature change act on every body.
+Select faces in the viewer first to give a new pressure, force, remote load, hydrostatic pressure, pressure by formula or bearing load those faces, and edges to give a new line load those edges. Gravity, a centrifugal load and a temperature change act on every body.
+Select faces in the viewer first to give the new item those faces.
+Select faces in the viewer first to give the new item those faces. A body no support holds vibrates freely: its six rigid-body modes come out at or near zero.
+Select faces in the viewer, then add a fixed temperature or a convection to them, or a heat flux.
+Select the bond
+Select the faces the load acts on in the viewer, then add the load.
+Select the faces to hold in the viewer, then add the support they need.
+Show every tied bond
+Show the bond
+Side of the bond
+Small displacements of linear elastic bodies under supports and loads: displacements, stresses and reactions.
+Solved by the thermal step
+Steady-state heat conduction: temperatures from fixed temperatures, heat fluxes, convection and radiation on faces and heat generated in bodies; faces with none of them are insulated.
+Steady-state thermal and thermal stress runs use this table in place of the value above: linear between rows, and the first or last value beyond them. A linear static run uses the value above. Rows copied from a spreadsheet, temperature and value side by side, can be pasted into a temperature cell.
+Supports have no effect in a steady-state thermal analysis. Delete them, or set the analysis type to linear static.
+Swap sides of
+Swap the sides of the bond
+T(x, y, z) at every node, in the global axes, with no thermal step: thermal loads have no effect, and no conductivity is needed.
+Temperature formula T(x, y, z)
+Tensile yield strength. The result shows the safety factor against yield when every material has one.
+The acceleration of gravity along the axes, global or of a coordinate system, acting on every body through its density; the weight points along it. For gravity downwards along z, enter z = -1 g.
+The acceleration of the frame the bodies are in, along the axes, global or of a coordinate system. Each body is loaded by its inertia, density × acceleration, in the opposite direction: an acceleration of +1 g along y loads it as gravity of 1 g along -y. Needs every material's density.
+The analysis is linear: displacements are taken as small, and the bodies keep their undeformed stiffness and shape. Large deflection comes with the nonlinear analyses.
+The face with the finer mesh follows the other, which is the more accurate way round; Swap sides makes the other face follow instead, for example the face of the more flexible body.
+The faces rest on an elastic foundation that pushes back along their normals with a pressure of stiffness × normal displacement, both ways (it does not lift off). It does not stop the faces sliding, so the part may need other supports too.
+The geometry has one body, so there is nothing to bond.
+The geometry's length unit is locked once a simulation uses it.
+The graph shows once two rows are filled in, in rising temperature.
+The highest frequency to keep, above the lower bound; empty for none.
+The lowest frequency to keep, 0 or more; empty for none.
+The pressure of a still fluid on the faces: fluid density × gravity × depth below the free surface, and nothing above it. The fluid is outside the body and pushes on the faces towards it. Gravity here acts on the fluid only; add gravity under Loads for the part's own weight.
+The run finds the lowest modes, as many as asked, and keeps those inside the range, so it can find fewer, and none in a range above them. Leave a bound empty for none on that side.
+The setup has no load yet. Add loads on the Loads tab.
+The temperature at which the bodies have no thermal strain, for example the assembly temperature of 20 °C. Thermal strain is the thermal expansion × (temperature − this temperature).
+The two faces lie on each other: hide one of the bodies to see the other's face.
+This geometry was imported before bonds were detected. Upload the STEP file again, or Re-detect below, to find the faces where its bodies touch.
+This geometry was imported before edges could be picked. Upload the STEP file again to hold its edges.
+This geometry was imported before edges could be picked. Upload the STEP file again to load its edges.
+Total strain components and the equivalent strain; with temperatures, the mechanical and thermal strain.
+Ultimate tensile strength, at least the yield strength. The solver does not use it; it is shown with the material and in the report.
+Uniform and normal to each face. Positive pushes on the face towards the body; negative pulls (suction).
+Unit of T
+Unit of p
+Unit of x, y and z
+Upload a STEP file and confirm its length unit first.
+Von Mises, Tresca, principal and component stresses, and the safety factor.
+Warning for the bond
+Warning for the side of the bond
+What the static step writes and the run keeps. The displacement is always kept. Leaving a result out makes the run's files smaller; the result view, the summary and the report then leave it out too.
+What this item needs
+a geometry no longer listed
+followed the other face in
+held by supports
+is not hotter than row
+is set to follow here and in
+keeps its values; untick to solve it again.
+max(0, 9.81 * (2 - z))
+out of the solve, as if it were deleted, keeping its values.
+several load cases
+table temperature unit
+takes about as many times as long as one of them.
+the last run
+the system's axes
+tied by another bond
+to solve every load together again.
