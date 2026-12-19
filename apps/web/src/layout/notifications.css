@@ -62,15 +62,15 @@
   margin-top: 2px;
 }
 
-.notifications-run-succeeded svg {
+.menu-item.notifications-run-succeeded svg {
   color: var(--ok);
 }
 
-.notifications-run-failed svg {
+.menu-item.notifications-run-failed svg {
   color: var(--error);
 }
 
-.notifications-run-stopped svg {
+.menu-item.notifications-run-stopped svg {
   color: var(--warn);
 }
 

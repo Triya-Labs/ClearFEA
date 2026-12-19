@@ -196,6 +196,13 @@ export function endRun(userId: string, runId: string, status: EndStatus, endedAt
   return mine;
 }
 
+/** Marks one ended run seen: the person was looking at its project when it ended. */
+export function markRunSeen(userId: string, runId: string): void {
+  change(userId, (was) =>
+    was.ended.some((e) => e.runId === runId && !e.seen) ? { ...was, ended: was.ended.map((e) => (e.runId === runId ? { ...e, seen: true } : e)) } : was,
+  );
+}
+
 /** Marks every ended run seen, as opening the bell's list does. */
 export function markSeen(userId: string): void {
   change(userId, (was) => (was.ended.some((e) => !e.seen) ? { ...was, ended: was.ended.map((e) => ({ ...e, seen: true })) } : was));

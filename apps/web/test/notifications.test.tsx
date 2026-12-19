@@ -585,6 +585,32 @@ describe("telling a run's end", () => {
     expect(shown).toHaveLength(0);
   });
 
+  it("lists the run as seen, with no toast, while the person is looking at its own project", async () => {
+    const { shown } = browser("granted");
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    window.history.replaceState(null, "", "/app/p/p1");
+    const states = openTabs(1);
+    states.r1 = apiRun("solving");
+    act(() => runQueued(USER, watched()));
+    await tick(POLL_FIRST_MS);
+    states.r1 = apiRun("succeeded", "2026-12-19T10:00:00.000Z");
+    await tick(2 * POLL_FIRST_MS);
+    expect(screen.queryByText(/Run 3 of/)).toBeNull();
+    expect(shown).toHaveLength(0);
+    expect(readNotices(USER).ended).toMatchObject([{ runId: "r1", seen: true, told: true }]);
+    window.history.replaceState(null, "", "/");
+    // On another project's page it is told as anywhere.
+    window.history.replaceState(null, "", "/app/p/p2");
+    states.r2 = apiRun("solving");
+    act(() => runQueued(USER, watched({ runId: "r2" })));
+    await tick(POLL_FIRST_MS);
+    states.r2 = apiRun("succeeded", "2026-12-19T10:05:00.000Z");
+    await tick(2 * POLL_FIRST_MS);
+    expect(screen.getByText("Run 3 of “Static, 5 kN” finished.")).toBeTruthy();
+    expect(unseenCount(readNotices(USER))).toBe(1);
+    window.history.replaceState(null, "", "/");
+  });
+
   it("says nothing of a run the person cancelled", async () => {
     const { shown } = browser("granted");
     const states = openTabs(2);

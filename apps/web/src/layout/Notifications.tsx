@@ -3,7 +3,8 @@
 // While a page of the workbench is open, a run of the signed-in person's that finishes, fails or
 // is stopped at its limit is told: the bell counts it and lists it for seven days, a toast says
 // it in the page and, where the person allowed it and is looking elsewhere, the browser says it
-// too. A run the person cancelled is not told. The record is the browser's own (`runNotices.ts`),
+// too. A run that ends while the person is looking at its own project is listed as seen, since
+// the workbench says its end there. A run the person cancelled is not told. The record is the browser's own (`runNotices.ts`),
 // so the count survives a reload and every tab shows the same; one tab tells (`runWatch.ts`).
 //
 // The person is asked about browser notifications the first time a run is queued, never when a
@@ -17,6 +18,7 @@ import {
   type EndStatus,
   KEPT_DAYS,
   markAsked,
+  markRunSeen,
   markSeen,
   type Notices,
   readNotices,
@@ -24,6 +26,7 @@ import {
   unseenCount,
 } from "../jobs/runNotices";
 import { onRunQueued, startRunWatch } from "../jobs/runWatch";
+import { projectPath } from "../pages";
 import { useToast } from "../ui/Toasts";
 import "./notifications.css";
 
@@ -72,13 +75,22 @@ export const ASK_WORDS =
 
 const ICONS = { succeeded: CircleCheck, failed: CircleAlert, stopped: OctagonX };
 
+/** Whether the person is looking at this page now. */
+function inView(): boolean {
+  return document.visibilityState === "visible" && document.hasFocus();
+}
+
 /**
- * Tells a run's end outside the list: a toast in this page and, where allowed and while the page
- * does not have the person's attention, the browser's own notification, which opens the run.
+ * Tells a run's end outside the list. Where the person is looking at the run's own project, its
+ * workbench says the end itself (the run's panel, the job strip, the offer of Results): the run
+ * is listed as seen and nothing more is said. Anywhere else: a toast in this page and, where
+ * allowed and while the page does not have the person's attention, the browser's own
+ * notification, which opens the run.
  */
-function tell(run: EndedRun, toast: ReturnType<typeof useToast>, onOpen: (run: EndedRun) => void): void {
+function tell(userId: string, run: EndedRun, toast: ReturnType<typeof useToast>, onOpen: (run: EndedRun) => void): void {
+  if (inView() && window.location.pathname === projectPath(run.projectId)) return markRunSeen(userId, run.runId);
   toast.show(endSentence(run), run.status === "succeeded" ? "done" : "problem");
-  if (browserPermission() !== "granted" || (document.visibilityState === "visible" && document.hasFocus())) return;
+  if (browserPermission() !== "granted" || inView()) return;
   try {
     const shown = new Notification(endSentence(run), { body: run.projectName, tag: run.runId });
     shown.onclick = () => {
@@ -120,7 +132,7 @@ export function useRunTelling(userId: string | null, onOpen: (run: EndedRun) => 
   useEffect(() => {
     if (userId === null) return;
     return startRunWatch(userId, {
-      onEnded: (run) => tell(run, toast, (r) => opens.current(r)),
+      onEnded: (run) => tell(userId, run, toast, (r) => opens.current(r)),
       onSignedOut: () => leaves.current?.(),
     });
   }, [userId, toast]);
