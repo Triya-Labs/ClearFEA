@@ -39,11 +39,15 @@ from clearfea_worker.spec.jobs_schema import ClaimedJob  # noqa: E402
 
 HOST = "sandbox-check"
 PROBE = (Path(__file__).resolve().parent / "probe.py").read_text()
-#: Stands in for the worker token in the probes' containers: a job container is given the real one.
+#: Stands in for the worker token the manager holds; since M24.15 no job container is given it,
+#: which the probe's list of the environment's names shows.
 TOKEN = "sandbox-check-stand-in-for-the-worker-token"
 #: The ports of the host's bridge address a job container tries: SSH, web, Docker's own API, and
 #: the API of `make dev` (8787) and the stacks (8788 to 8790).
 GATEWAY_PORTS = [22, 80, 443, 2375, 2376, 8787, 8788, 8789, 8790]
+#: Docker's default bridge address on the host, tried by address since M24.15: a job container
+#: then has no route, so no gateway of its own to try.
+DOCKER_BRIDGE = "172.17.0.1"
 #: Addresses outside the host: a cloud provider's metadata service and two public services.
 OUTSIDE = [
     ["metadata", "169.254.169.254", 80],
@@ -70,7 +74,6 @@ def settings_for(args: argparse.Namespace):
             "CLEARFEA_WORKER_TOKEN": TOKEN,
             "CLEARFEA_HOST_NAME": HOST,
             "CLEARFEA_JOB_IMAGE": args.image,
-            "CLEARFEA_JOB_NETWORK": "bridge",
             "CLEARFEA_SOLVE_CPUSET": args.standard_cpus,
             "CLEARFEA_SOLVE_MEMORY": args.standard_memory,
             "CLEARFEA_LIGHT_CPUSET": args.light_cpus,
@@ -129,10 +132,11 @@ class Probes:
     def run(self, slot: Slot, mode: str, *args: str, timeout: float = 600) -> dict[str, Any]:
         return self.finish(self.start(slot, mode, *args), timeout)
 
-    def address(self, container: str) -> str:
+    def address(self, container: str) -> str | None:
+        """The container's address on its network; None with no network (NetworkMode none)."""
         info = self.docker.inspect(container) or {}
         networks = (info.get("NetworkSettings") or {}).get("Networks") or {}
-        return next(iter(networks.values()))["IPAddress"]
+        return next((n.get("IPAddress") for n in networks.values() if n.get("IPAddress")), None)
 
     def stop(self, container: str) -> None:
         self.docker.kill(container)
@@ -155,10 +159,16 @@ def check(args: argparse.Namespace) -> dict[str, Any]:
         marker = f"{HOST}-marker-{uuid.uuid4().hex[:8]}"
         peer = probes.start(probes.standard, "listen", str(PEER_PORT), marker)
         time.sleep(2)
+        # A peer job with no network has no address to try; the host's bridge is tried by
+        # address beside the container's own gateway, if it has one.
+        address = probes.address(peer)
+        peers = [["peer job", address, PEER_PORT]] if address else []
+        bridge = [["docker bridge", DOCKER_BRIDGE, port] for port in GATEWAY_PORTS]
         targets = {
             "gatewayPorts": GATEWAY_PORTS,
-            "addresses": [["peer job", probes.address(peer), PEER_PORT], *OUTSIDE],
+            "addresses": [*peers, *bridge, *OUTSIDE],
         }
+        report["peerAddress"] = address or "none (no network)"
         report["network"] = probes.run(probes.light, "network", json.dumps(targets))
         report["otherJobsFiles"] = probes.run(probes.light, "find", f"{HOST}-marker-")
         probes.stop(peer)

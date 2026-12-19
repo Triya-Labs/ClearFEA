@@ -3,11 +3,17 @@
 in a fresh, hardened container of the worker image, one job at a time in each slot of the host's
 slot table (SPEC 10.4; M23.1b, ADR-328).
 
-The container does the job's work, transfers and heartbeats as a worker does (`python -m
-clearfea_worker job`) and reports its own outcome. The manager watches it, reports a container
-that ended without reporting (killed, out of memory, never started) as ClearFEA's fault, and
-removes it with its scratch volume. It holds no state of record: after a restart it finds its
-containers by their labels, follows the ones still running and clears up the rest.
+Since M24.15 (ADR-337) a job container has no network and no credential: the manager alone holds
+the worker token and talks to the API. For each try it writes the claim's downloads into the
+created container's scratch volume through Docker's archive call before it starts it, reads the
+job's stage, log text and outcome from the container's output and sends the heartbeats itself on
+its own clock, passes a stop or a cancel the API asks for on as SIGTERM and kills the container a
+grace period later, kills it at once when the API no longer holds the job, and once the container
+has ended uploads the regular files it left at the names the claim lists, then reports the job's
+outcome with the time it measured itself. It holds no state of record: after a restart it finds
+its containers by their labels, which hold each one's claim, follows the ones still running and
+finishes the rest. A container a manager from before M24.15 started does its own transfers and
+heartbeats, and is watched as it was then.
 
 For support (M12.3, ADR-109) it samples each job container's statistics every 5 s and sends what
 the container used once it has ended, and sends the host's load with each check-in, beside its
@@ -16,6 +22,7 @@ naming its class; an API from before M23.1a refuses both the table and the class
 then checks in and claims without them, as a manager from before M23.1b did.
 """
 
+import io
 import json
 import logging
 import os
@@ -23,7 +30,8 @@ import re
 import shutil
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,9 +41,26 @@ from pydantic import ValidationError
 
 from ..api import AccessBlocked, ApiClient, ApiError, ClaimedJob
 from ..config import ConfigError
-from ..runner import ACCESS_BACKOFF_MAX_SECONDS
-from ..spec.jobs_schema import ContainerStats, HostLoad, HostSlots, SlotClass, WorkerSoftware
+from ..jobs import LOG_CHUNK_CHARS
+from ..runner import ACCESS_BACKOFF_MAX_SECONDS, _Heartbeat
+from ..spec.jobs_schema import (
+    ContainerStats,
+    HostLoad,
+    HostSlots,
+    Metering,
+    SlotClass,
+    WorkerSoftware,
+)
 from ..versions import clearfea_version
+from .archive import (
+    BodyFailed,
+    FileTar,
+    OutputRefused,
+    folders_tar,
+    one_output,
+    outputs,
+    plain_name,
+)
 from .config import SLOT_TABLE, ManagerSettings, Slot, SlotClassRow, table_misfit
 from .containers import (
     HOST_LABEL,
@@ -43,15 +68,21 @@ from .containers import (
     JOB_TYPE_LABEL,
     JOB_USER,
     LANE_LABEL,
+    SCRATCH,
     SLOT_LABEL,
     JobTooLarge,
+    claim_of,
     container_spec,
     container_worker_id,
     docker_time,
+    labels,
+    relayed,
     resource_name,
     worker_id,
 )
 from .docker import DockerClient, DockerError
+from .messages import OUTPUTS, JobOutcome, OutputReader
+from .relay import Try, refused_words
 from .stats import SAMPLE_SECONDS, ContainerSampler, CpuTimes, host_load
 
 log = logging.getLogger(__name__)
@@ -61,6 +92,9 @@ CONTAINER_EXITED = "container_exited"
 CONTAINER_START_FAILED = "container_start_failed"
 JOB_TIMEOUT = "job_timeout"
 OUT_OF_MEMORY = "out_of_memory"
+#: ... and for a relayed job whose outputs it could not upload, or would not (M24.15).
+TRANSFER_FAILED = "transfer_failed"
+OUTPUT_REFUSED = "output_refused"
 
 #: Pause before checking in again after a check-in failed.
 CHECK_IN_RETRY_SECONDS = 30.0
@@ -70,6 +104,9 @@ IMAGE_RETRY_SECONDS = 60.0
 DISK_RETRY_SECONDS = 60.0
 #: Longest wait for the short container that reports an image's software versions.
 SOFTWARE_TIMEOUT_SECONDS = 120.0
+#: How long a manager that is stopping waits for the tries whose files are moving (M24.15):
+#: within the 30 s the host's service gives it (infra/vps/clearfea-manager.service).
+DRAIN_SECONDS = 20.0
 
 #: The class whose first slot follows a container a manager from before M23.1b left, by the
 #: lane it labelled.
@@ -96,6 +133,9 @@ class _SlotState:
     job_worker_id: str | None = None
     #: Set when the manager killed the container for running past job_max_seconds.
     timed_out: bool = False
+    #: The slot's try of a job whose files and messages the manager relays (M24.15); the fields
+    #: above are for a container a manager from before M24.15 started, which relays itself.
+    relay: Try | None = None
     #: The running container's statistics so far, and when to sample them next (manager clock).
     sampler: ContainerSampler = field(default_factory=ContainerSampler)
     next_sample: float = 0.0
@@ -103,6 +143,32 @@ class _SlotState:
     next_claim: float = 0.0
     idle_pause: float = 0.0
     blocked: int = 0
+
+    @property
+    def busy(self) -> bool:
+        return self.relay is not None or self.container is not None
+
+
+class _UploadEnded(Exception):
+    """A try's uploads were ended by the manager. Not an OSError, so no transfer is tried again."""
+
+
+class _Held(io.RawIOBase):
+    """An output's stream that ends, with _UploadEnded, once ``ended`` gives a reason."""
+
+    def __init__(self, body: Any, ended: Callable[[], str | None]) -> None:
+        super().__init__()
+        self._body = body
+        self._ended = ended
+
+    def readable(self) -> bool:
+        return True
+
+    def read(self, size: int = -1) -> bytes:  # type: ignore[override]
+        why = self._ended()
+        if why is not None:
+            raise _UploadEnded(why)
+        return self._body.read(size)  # type: ignore[no-any-return]
 
 
 @dataclass
@@ -123,6 +189,11 @@ class Manager:
     proc: Path = Path("/proc")
     #: Free bytes on the disk at a path; replaced in tests.
     free_bytes: Callable[[str], int] = lambda path: shutil.disk_usage(path).free
+    #: Runs a try's transfers beside the main loop, which goes on sending every slot's heartbeats;
+    #: replaced in tests by a call in place.
+    background: Callable[[Callable[[], None]], None] = lambda work: threading.Thread(
+        target=work, daemon=True
+    ).start()
     _slots: list[_SlotState] = field(default_factory=list, init=False)
     _software: dict[str, WorkerSoftware] = field(default_factory=dict, init=False)
     _host_cpus: int = field(default=1, init=False)
@@ -201,14 +272,17 @@ class Manager:
         )
         by_name = {s.slot.name: s for s in self._slots}
         for summary in self.docker.containers(f"{HOST_LABEL}={self.settings.host}"):
-            labels = summary.get("Labels") or {}
-            state = self._slot_of(by_name, labels)
+            found = summary.get("Labels") or {}
+            state = self._slot_of(by_name, found)
             container = summary["Id"]
-            job_id = labels.get(JOB_LABEL)
+            job_id = found.get(JOB_LABEL)
             running = summary.get("State") == "running"
-            if state is not None and job_id and running and state.container is None:
+            if relayed(found):
+                self._take_over(state, container, found, running)
+                continue
+            if state is not None and job_id and running and not state.busy:
                 state.container, state.job_id = container, job_id
-                state.job_type = labels.get(JOB_TYPE_LABEL)
+                state.job_type = found.get(JOB_TYPE_LABEL)
                 # The job is held by the worker id its container was given, which is the slot's
                 # own unless an earlier manager, or another table, started it.
                 state.job_worker_id = (
@@ -221,14 +295,58 @@ class Manager:
                     "Stopping container %s: its slot already runs a job, or this slot table has "
                     "no slot %s",
                     container[:12],
-                    labels.get(SLOT_LABEL) or labels.get(LANE_LABEL) or "of its name",
+                    found.get(SLOT_LABEL) or found.get(LANE_LABEL) or "of its name",
                 )
                 self.docker.kill(container)
                 self.docker.wait(container, SOFTWARE_TIMEOUT_SECONDS)
             # Reported through the slot it ran in; one this table has no slot for, through the
             # first slot, under the worker id the container was given.
             reporter = state or self._slots[0]
-            self._finish(reporter, container, job_id, labels.get(JOB_TYPE_LABEL))
+            self._finish(reporter, container, job_id, found.get(JOB_TYPE_LABEL))
+
+    def _take_over(
+        self, state: _SlotState | None, container: str, found: dict[str, str], running: bool
+    ) -> None:
+        """A relayed container an earlier manager on this host left (M24.15): followed again
+        in its slot, from its claim's label, whether it still runs or has ended meanwhile, so
+        that its job's outputs are uploaded and its outcome reported. Its log text from before
+        this manager started is not sent again. One whose slot is taken or gone, or whose claim
+        cannot be read, is stopped and reported as a container that ended without its outcome,
+        which the API tries again."""
+        info = self.docker.inspect(container)
+        job = claim_of(found)
+        reporter = state or self._slots[0]
+        holder = container_worker_id(info) or reporter.worker_id
+        client = reporter.client if holder == reporter.worker_id else self._client(holder)
+        if job is not None and state is not None and not state.busy and info is not None:
+            created = docker_time(str(info.get("Created") or ""))
+            # A container the earlier manager stopped before it was started never ran.
+            ran = docker_time((info.get("State") or {}).get("StartedAt")) is not None
+            t = Try(job, holder, client, container, phase="running", started=ran)
+            t.began = created if created is not None else self.clocks.wall()
+            t.reader = OutputReader(forward_from_ns=int(self.clocks.wall() * 1e9))
+            state.relay = t
+            log.info("Following job %s again in the slot %s", job.id, state.slot.name)
+            return
+        job_id = found.get(JOB_LABEL)
+        log.warning(
+            "Stopping container %s of job %s: its slot already runs a job, this slot table has no "
+            "slot %s, or its claim cannot be read",
+            container[:12],
+            job_id,
+            found.get(SLOT_LABEL),
+        )
+        if running:
+            self.docker.kill(container)
+            self.docker.wait(container, SOFTWARE_TIMEOUT_SECONDS)
+        if job_id is not None:
+            try:
+                client.fail(job_id, "platform_fault", CONTAINER_EXITED, billable_ms=0)
+            except ApiError as error:
+                log.info("The API did not take job %s's failure: %s", job_id, error)
+        self.docker.remove(container)
+        if job_id is not None:
+            self.docker.remove_volume(resource_name(job_id))
 
     def _slot_of(self, by_name: dict[str, _SlotState], labels: dict[str, str]) -> _SlotState | None:
         """The slot a container left on this host ran in: by its slot label, or, for a container
@@ -252,13 +370,38 @@ class Manager:
             except DockerError as error:
                 log.error("%s", error)
             stop.wait(self.settings.poll_seconds)
+        self._drain()
         log.info("Manager stopping; job containers keep running and are followed after a restart")
+
+    def _drain(self, pause: float = 0.5) -> None:
+        """On a stop: waits up to DRAIN_SECONDS for the tries whose files are moving, sending
+        their heartbeats meanwhile, and claims nothing. A try still moving files after that is
+        the next manager's: it follows a started container, uploads an ended one's outputs again,
+        and fails one it finds unstarted for the API to try again."""
+        deadline = time.monotonic() + DRAIN_SECONDS
+        while time.monotonic() < deadline:
+            moving = [
+                s
+                for s in self._slots
+                if s.relay is not None and s.relay.phase in ("filling", "finishing")
+            ]
+            if not moving:
+                return
+            for state in moving:
+                try:
+                    self._watch_relayed(state, state.relay)  # type: ignore[arg-type]
+                except DockerError as error:
+                    log.error("%s", error)
+            time.sleep(pause)
+        log.warning("Stopping while a job's files are still moving; the next manager finishes it")
 
     def tick(self) -> None:
         if self.clocks.monotonic() >= self._next_check_in:
             self._check_in()
         for state in self._slots:
-            if state.container is not None:
+            if state.relay is not None:
+                self._watch_relayed(state, state.relay)
+            elif state.container is not None:
                 self._watch(state)
             elif self.clocks.monotonic() >= state.next_claim:
                 self._claim(state)
@@ -453,6 +596,406 @@ class Manager:
         started under its lane's id."""
         return (self.client_factory or _default_client)(self.settings, wid)
 
+    # A relayed try (M24.15, ADR-337) -----------------------------------------------------------
+
+    def _watch_relayed(self, state: _SlotState, t: Try) -> None:
+        """One look at a slot's relayed try: its heartbeat when due, whatever its phase; while
+        its container runs, the job's new output, its statistics, the grace after a stop and the
+        ceiling; once the container has ended, the rest of its output, and its outputs and
+        outcome to the API in a thread of their own."""
+        if t.phase == "done":
+            self._release(state)
+            return
+        now = self.clocks.monotonic()
+        if t.phase == "running":
+            self._read_output(t)
+            info = self.docker.inspect(t.container)
+            status = None if info is None else info["State"].get("Status")
+            if status == "running":
+                if now >= state.next_sample:
+                    state.sampler.add(self.docker.stats(t.container))
+                    state.next_sample = now + SAMPLE_SECONDS
+                self._hold_to_limits(t, info)
+            else:
+                self._read_output(t)
+                t.reader.ended()
+                t.phase = "finishing"
+                self.background(lambda: self._finish_relayed(state, t))
+        if t.phase == "done":
+            self._release(state)
+        elif now >= t.next_beat:
+            t.next_beat = now + self.settings.worker.heartbeat_seconds
+            self._beat(t)
+
+    def _release(self, state: _SlotState) -> None:
+        """Frees a slot whose try is over."""
+        state.relay = None
+        state.sampler, state.next_sample = ContainerSampler(), 0.0
+        # Look for the next job at once.
+        state.next_claim = 0.0
+        state.idle_pause = self._first_pause
+
+    def _hold_to_limits(self, t: Try, info: dict[str, Any] | None) -> None:
+        """Kills a running container the grace after a stop or a cancel was passed on, or past
+        the manager's ceiling (CLEARFEA_JOB_MAX_SECONDS)."""
+        now = self.clocks.monotonic()
+        if (
+            t.stop_asked is not None
+            and not t.killed_after_grace
+            and now - t.stop_asked >= self.settings.stop_grace_seconds
+        ):
+            log.warning(
+                "Job %s still runs %.0f s after it was asked to stop; killing its container",
+                t.job.id,
+                now - t.stop_asked,
+            )
+            t.killed_after_grace = True
+            self.docker.kill(t.container)
+            return
+        started = docker_time((info or {}).get("State", {}).get("StartedAt"))
+        age = None if started is None else self.clocks.wall() - started
+        if age is not None and age > self.settings.job_max_seconds and not t.timed_out:
+            log.warning(
+                "Job %s has run %.0f s, past the %.0f s limit; stopping its container",
+                t.job.id,
+                age,
+                self.settings.job_max_seconds,
+            )
+            t.timed_out = True
+            self.docker.kill(t.container)
+
+    def _read_output(self, t: Try) -> None:
+        """The job's output written since the last look, from the container's log store."""
+        try:
+            for time_ns, payload in t.cursor.new(
+                self.docker.log_frames(t.container, t.cursor.at_ns)
+            ):
+                t.reader.frame(payload, time_ns)
+        except DockerError as error:
+            log.warning("Cannot read job %s's output: %s", t.job.id, error)
+
+    def _beat(self, t: Try) -> None:
+        """The job's heartbeat, sent by the manager on its own clock with the stage and log text
+        the job wrote since the last one (today's chunks and cap). The API's answer to stop or
+        cancel goes to the container as SIGTERM; an answer that the job is no longer held kills
+        it at once."""
+        with t.beat_lock:
+            if t.gone or t.reporting:
+                return
+            for _ in range(_Heartbeat.MAX_LOG_POSTS):
+                text = t.reader.log.take(LOG_CHUNK_CHARS)
+                try:
+                    action = t.client.held_heartbeat(t.job.id, t.stage, text)
+                except ApiError as error:
+                    t.reader.log.unread(text)
+                    log.warning("Heartbeat for job %s failed: %s", t.job.id, error)
+                    return
+                if action is None:
+                    log.warning(
+                        "The API no longer holds job %s for %s; stopping its container",
+                        t.job.id,
+                        t.holder,
+                    )
+                    t.gone = True
+                    if t.phase == "running":
+                        self.docker.kill(t.container)
+                    return
+                if action != "continue" and t.stop_asked is None:
+                    log.info("API asked to %s job %s", action, t.job.id)
+                    t.stop_asked = self.clocks.monotonic()
+                    if t.phase == "running":
+                        self.docker.kill(t.container, "SIGTERM")
+                if not t.reader.log.has():
+                    return
+
+    def _fill(self, state: _SlotState, t: Try) -> None:
+        """In a thread of its own: the claim's downloads into the created container's scratch
+        volume, each streamed from its link through Docker's archive call, then the container's
+        start. A download that fails is left out, and the job fails on it as on any failed
+        download (a report goes on without raw output the sweep took meanwhile). A stop or a
+        cancel asked meanwhile ends the try before the container starts."""
+        try:
+            t.began = self.clocks.wall()
+            tar = folders_tar()
+            self.docker.put_archive(t.container, SCRATCH, io.BytesIO(tar), len(tar))
+            for transfer in t.job.transfers:
+                if t.gone or t.stop_asked is not None:
+                    break
+                if transfer.direction != "download":
+                    continue
+                if not plain_name(transfer.name):
+                    log.warning("Job %s: no download named %r is written", t.job.id, transfer.name)
+                    continue
+                try:
+                    t.client.fetch(transfer.url, self._into(t, transfer.name))
+                except ApiError as error:
+                    log.warning("Job %s: %s was not downloaded: %s", t.job.id, transfer.name, error)
+            if not t.gone and t.stop_asked is None:
+                self.docker.start(t.container)
+                t.started = True
+                t.phase = "running"
+                # A heartbeat answered while the container was starting passes its answer on.
+                if t.gone:
+                    self.docker.kill(t.container)
+                elif t.stop_asked is not None:
+                    self.docker.kill(t.container, "SIGTERM")
+                return
+        except DockerError as error:
+            log.error("Job %s's container could not be filled or started: %s", t.job.id, error)
+            t.fill_failed = str(error)
+        except Exception:
+            log.exception("Job %s's container could not be filled", t.job.id)
+            t.fill_failed = "internal error"
+        t.phase = "finishing"
+        self._finish_relayed(state, t)
+
+    def _into(self, t: Try, name: str) -> Callable[[Any, int], None]:
+        def into(body: Any, length: int) -> None:
+            tar = FileTar(name, body, length)
+            try:
+                self.docker.put_archive(t.container, SCRATCH, tar, tar.length)
+            except BodyFailed as failed:
+                cause = failed.cause
+                # Tried again as any failed download is.
+                raise (cause if isinstance(cause, OSError) else OSError(str(cause))) from None
+
+        return into
+
+    def _finish_relayed(self, state: _SlotState, t: Try) -> None:
+        """In a thread of its own, once the container has ended or never started: the job's
+        outputs to the claim's links, its last log text, its outcome with the time the manager
+        measured, the container's statistics, and the container and its volume removed."""
+        try:
+            self._report_relayed(state, t)
+        except Exception:
+            log.exception("Job %s could not be finished", t.job.id)
+        try:
+            self.docker.remove(t.container)
+            self.docker.remove_volume(resource_name(t.job.id))
+        except DockerError as error:
+            log.warning("Clearing up job %s's container: %s", t.job.id, error)
+        t.phase = "done"
+
+    def _report_relayed(self, state: _SlotState, t: Try) -> None:
+        info = self.docker.inspect(t.container)
+        container_state = (info or {}).get("State") or {}
+        started = docker_time(container_state.get("StartedAt"))
+        finished = docker_time(container_state.get("FinishedAt"))
+        run_ms = 0
+        if started is not None:
+            end = finished if finished is not None else self.clocks.wall()
+            run_ms = max(0, round((end - started) * 1000))
+        code = container_state.get("ExitCode")
+        # The limit the container was created with, else its slot's.
+        memory_limit = ((info or {}).get("HostConfig") or {}).get("Memory") or (
+            state.slot.memory_bytes
+        )
+        if not t.gone:
+            # Whether the API still holds the job before anything is uploaded for it, with the
+            # log text so far.
+            self._beat(t)
+        if not t.gone:
+            outcome = t.reader.outcome
+            if t.reader.outcome_problem is not None:
+                log.warning("Job %s: %s", t.job.id, t.reader.outcome_problem)
+            refused: str | None = None
+            transfer: str | None = None
+            if t.started and finished is not None and t.began is not None:
+                # The time since the container ended is not the job's: a manager's look comes
+                # up to a poll later, and a job may end while no manager runs at all.
+                t.unwatched = max(0.0, self.clocks.wall() - max(finished, t.began))
+            if outcome is not None or (t.stop_asked is not None and t.fill_failed is None):
+                if t.started and not container_state.get("OOMKilled"):
+                    refused, transfer = self._send_outputs(t)
+            t.ended = self.clocks.wall()
+            # The last log text goes before the outcome, as the job sent it before reporting; no
+            # heartbeat follows the outcome.
+            self._beat(t)
+            with t.beat_lock:
+                t.reporting = True
+            if not t.gone:
+                self._report(t, outcome, refused, transfer, container_state, run_ms, memory_limit)
+        self._send_stats(
+            state,
+            t.client,
+            t.holder,
+            t.job.id,
+            image=str((info or {}).get("Image") or self.settings.image),
+            exit_code=code if started is not None and isinstance(code, int) else None,
+            out_of_memory=bool(container_state.get("OOMKilled")),
+            run_ms=run_ms,
+        )
+
+    def _send_outputs(self, t: Try) -> tuple[str | None, str | None]:
+        """Uploads the regular files the job left at the names the claim lists, streamed from
+        Docker's archive of the ended container to their links. Returns why an output was
+        refused, or why an upload failed; neither when all went."""
+        uploads = {
+            transfer.name: transfer.url
+            for transfer in t.job.transfers
+            if transfer.direction == "upload" and plain_name(transfer.name)
+        }
+        folder = f"{SCRATCH}/{OUTPUTS}"
+        try:
+            with self.docker.get_archive(t.container, folder) as archive:
+                for output in outputs(archive, frozenset(uploads)):
+                    if t.gone:
+                        return None, None
+                    self._send_one(t, output.name, output.stream, output.size, uploads)
+        except _UploadEnded as ended:
+            log.warning("Job %s: its uploads were ended: %s", t.job.id, ended)
+            return (None, None) if t.gone else (None, str(ended))
+        except OutputRefused as refused:
+            log.warning("Job %s: %s", t.job.id, refused)
+            return str(refused), None
+        except ApiError as error:
+            log.warning("Job %s: an upload failed: %s", t.job.id, error)
+            return None, str(error)
+        except DockerError as error:
+            if error.status == 404:
+                # The job took its outputs folder away: it left nothing to upload.
+                return None, None
+            log.warning("Job %s: its outputs could not be read: %s", t.job.id, error)
+            return None, str(error)
+        return None, None
+
+    def _send_one(self, t: Try, name: str, stream: Any, size: int, uploads: dict[str, str]) -> None:
+        path = f"{SCRATCH}/{OUTPUTS}/{name}"
+
+        def held(body: Any) -> Any:
+            return _Held(body, lambda: self._upload_ended(t))
+
+        @contextmanager
+        def source(attempt: int) -> Iterator[tuple[Any, int]]:
+            if attempt == 0:
+                yield held(stream), size
+                return
+            # A second try reads the file again from Docker, on its own.
+            with self.docker.get_archive(t.container, path) as again:
+                body, length = one_output(again, name)
+                yield held(body), length
+
+        t.client.send(uploads[name], source)
+
+    def _upload_ended(self, t: Try) -> str | None:
+        """Why a try's uploads go no further, asked at every read of an output: the API no longer
+        holds the job, or the try is past the manager's ceiling (CLEARFEA_JOB_MAX_SECONDS), which
+        holds the uploads as it holds the container. An output is as long as the job made it, and
+        a file of holes costs the job nothing to make."""
+        if t.gone:
+            return "the API no longer holds the job"
+        if t.began is not None and self.clocks.wall() - t.began > self.settings.job_max_seconds:
+            t.timed_out = True
+            return f"the try is past the {self.settings.job_max_seconds:.0f} s a job may take"
+        return None
+
+    def _report(
+        self,
+        t: Try,
+        outcome: JobOutcome | None,
+        refused: str | None,
+        transfer: str | None,
+        container_state: dict[str, Any],
+        run_ms: int,
+        memory_limit: int | None,
+    ) -> None:
+        """The try's outcome to the API, under the worker id that holds the job: the job's own
+        with the manager's measured time, unless its outputs were refused or could not be
+        uploaded; a stop the manager enforced as stopped; a container that ended without its
+        outcome as ClearFEA's fault, as before."""
+        job_id = t.job.id
+        metering = t.metering(outcome, memory_limit)
+        try:
+            if refused is not None:
+                t.client.fail(
+                    job_id,
+                    "platform_fault",
+                    OUTPUT_REFUSED,
+                    refused_words(refused),
+                    billable_ms=metering.billable_ms,
+                )
+            elif transfer is not None:
+                t.client.fail(
+                    job_id, "platform_fault", TRANSFER_FAILED, billable_ms=metering.billable_ms
+                )
+            elif outcome is not None and outcome.status == "succeeded":
+                assert outcome.result is not None
+                t.client.succeed(
+                    job_id,
+                    outcome.result,
+                    metering.billable_ms,
+                    peak_memory_bytes=metering.peak_memory_bytes,
+                )
+            elif outcome is not None and outcome.status == "failed":
+                assert outcome.category is not None and outcome.cause is not None
+                t.client.fail(
+                    job_id,
+                    outcome.category,
+                    outcome.cause,
+                    outcome.message,
+                    billable_ms=metering.billable_ms,
+                    peak_memory_bytes=metering.peak_memory_bytes,
+                    evidence=outcome.evidence,
+                )
+            elif (outcome is not None and outcome.status == "stopped") or (
+                t.stop_asked is not None and t.fill_failed is None
+            ):
+                self._report_stopped(t, metering)
+            else:
+                self._report_machine_fault(t, container_state, run_ms, memory_limit)
+        except ApiError as error:
+            log.info("The API did not take job %s's outcome: %s", job_id, error)
+            return
+        log.info("Job %s (%s) reported from its container", job_id, t.job.type)
+
+    def _report_stopped(self, t: Try, metering: Metering) -> None:
+        """A try that ended stopped: by the job, or by the manager's kill after the grace. The API
+        records it as cancelled or stopped at its limit, as it asked; one it never asked to stop
+        refuses that, and the try is then a container that ended without its outcome."""
+        try:
+            t.client.stopped(
+                t.job.id,
+                billable_ms=metering.billable_ms,
+                peak_memory_bytes=metering.peak_memory_bytes,
+            )
+        except ApiError as error:
+            if error.status != 409:
+                raise
+            log.warning("Job %s said it stopped, which nobody asked: %s", t.job.id, error)
+            t.client.fail(t.job.id, "platform_fault", CONTAINER_EXITED, billable_ms=0)
+
+    def _report_machine_fault(
+        self, t: Try, container_state: dict[str, Any], run_ms: int, memory_limit: int | None
+    ) -> None:
+        """A container that ended without its outcome: ClearFEA's fault, with the time it had the
+        machine, as before M24.15 (the API queues the job again when the fault was the
+        machine's, M12.2, ADR-108)."""
+        peak = None
+        if t.fill_failed is not None:
+            cause = CONTAINER_START_FAILED
+            run_ms = 0
+        elif container_state.get("OOMKilled"):
+            cause = OUT_OF_MEMORY
+            peak = int(memory_limit) if memory_limit else None
+        elif t.timed_out:
+            cause = JOB_TIMEOUT
+        elif not t.started:
+            cause = CONTAINER_START_FAILED
+        else:
+            cause = CONTAINER_EXITED
+        tail = self.docker.logs(t.container) if t.started else ""
+        log.warning(
+            "Job %s (%s) ended without its outcome: container %s, exit code %s, %s. Its last log "
+            "lines:\n%s",
+            t.job.id,
+            t.job.type,
+            t.container[:12],
+            container_state.get("ExitCode"),
+            cause,
+            tail.strip() or "(none)",
+        )
+        t.client.fail(t.job.id, "platform_fault", cause, billable_ms=run_ms, peak_memory_bytes=peak)
+
     # An idle slot ----------------------------------------------------------------------------
 
     def _claim(self, state: _SlotState) -> None:
@@ -521,15 +1064,17 @@ class Manager:
         return job
 
     def _start_job(self, state: _SlotState, job: ClaimedJob, image_id: str) -> None:
+        """Creates the job's scratch volume and its container, which has no network and no
+        credential, tells the API the job runs, and fills and starts the container in a thread
+        of its own while the main loop sends the heartbeats (M24.15, ADR-337)."""
         name = resource_name(job.id)
         container = None
         try:
             spec = container_spec(self.settings, state.slot, job, image_id, self._host_cpus)
-            self.docker.create_volume(name, spec["Labels"])
+            self.docker.create_volume(name, labels(self.settings, state.slot, job))
             container = self.docker.create_container(name, spec)
-            self.docker.start(container)
         except (DockerError, JobTooLarge) as error:
-            log.error("Job %s's container did not start: %s", job.id, error)
+            log.error("Job %s's container could not be created: %s", job.id, error)
             try:
                 state.client.fail(job.id, "platform_fault", CONTAINER_START_FAILED, billable_ms=0)
             except ApiError as api_error:
@@ -553,8 +1098,12 @@ class Manager:
             # Wait before the next claim, so a broken Docker set-up does not fail the queue.
             state.next_claim = self.clocks.monotonic() + IMAGE_RETRY_SECONDS
             return
-        state.container, state.job_id, state.job_type = container, job.id, job.type
-        state.job_worker_id = state.worker_id
+        t = Try(job, state.worker_id, state.client, container)
+        state.relay = t
+        # The first heartbeat moves the job from claimed to running, before any download.
+        t.next_beat = self.clocks.monotonic() + self.settings.worker.heartbeat_seconds
+        self._beat(t)
+        self.background(lambda: self._fill(state, t))
 
     def _send_stats(
         self,
@@ -621,7 +1170,9 @@ class Manager:
             name,
             {
                 "Image": image_id,
-                "Cmd": ["software"],
+                # An image from before M24.15 refuses --relayed: its jobs need the network and the
+                # worker token, which this manager gives no container.
+                "Cmd": ["software", "--relayed"],
                 "User": JOB_USER,
                 "Labels": {HOST_LABEL: self.settings.host},
                 "HostConfig": {
@@ -646,7 +1197,11 @@ class Manager:
             software = WorkerSoftware.model_validate(json.loads(line))
         except (ValueError, IndexError) as error:
             log.error(
-                "The worker image %s did not report its software (%s); its output:\n%s",
+                "The worker image %s did not report its software for jobs whose files and "
+                "messages the manager relays (%s), so no job is claimed: an image from before "
+                "M24.15 cannot run a job without the network. The image updater moves the "
+                "manager onto that image once no job runs (docs/DEPLOYMENT.md 4.3). Its "
+                "output:\n%s",
                 self.settings.image,
                 error,
                 output.strip(),

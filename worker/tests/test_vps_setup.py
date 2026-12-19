@@ -66,7 +66,7 @@ def test_template_with_its_secrets_filled_in_gives_the_vps_lanes() -> None:
     settings = load_manager_settings(env)
     assert settings.worker.api_url == "https://fea.example.com"
     assert settings.image == "clearfea-worker:current"
-    assert settings.network == "bridge"
+    assert settings.stop_grace_seconds == 60.0
     # Table 1 of SPEC 10.4, read from the lanes' settings a host has had since M12.5.
     assert not settings.table_given
     slots = {slot.name: slot for slot in settings.slots}

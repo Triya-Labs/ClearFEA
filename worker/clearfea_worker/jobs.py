@@ -2,6 +2,8 @@
 """Job handlers, one per job type."""
 
 import json
+import os
+import shutil
 import threading
 import time
 from collections.abc import Callable
@@ -53,8 +55,14 @@ class Files:
     """The job's transfer URLs (ADR-005), used by name."""
 
     job: ClaimedJob
-    client: "ApiClient"
+    #: None where the compute manager moves the files (RelayedFiles).
+    client: "ApiClient | None"
     workdir: Path
+
+    def _api(self) -> "ApiClient":
+        if self.client is None:
+            raise RuntimeError("This job's files are moved by the compute manager.")
+        return self.client
 
     def _url(self, name: str, direction: str) -> str:
         for transfer in self.job.transfers:
@@ -70,11 +78,49 @@ class Files:
 
     def download(self, name: str) -> Path:
         path = self.workdir / name
-        self.client.download(self._url(name, "download"), path)
+        self._api().download(self._url(name, "download"), path)
         return path
 
     def upload(self, name: str, path: Path) -> None:
-        self.client.upload(self._url(name, "upload"), path)
+        self._api().upload(self._url(name, "upload"), path)
+
+
+@dataclass
+class RelayedFiles(Files):
+    """The job's files when the compute manager moves them (M24.15, ADR-337): the job container
+    has no network, so the manager wrote each download into ``workdir`` before the container
+    started, and uploads the files the job leaves in ``outputs`` once it has ended. The names
+    are still the claim's, so a name the API did not offer fails as it does with transfer URLs;
+    a file the manager could not download is a failed transfer, as a failed download is."""
+
+    outputs: Path = Path("/nonexistent")
+
+    def download(self, name: str) -> Path:
+        self._url(name, "download")
+        path = self.workdir / name
+        if not path.is_file():
+            raise ApiError(f"The compute manager could not download {name} for this job.")
+        return path
+
+    def upload(self, name: str, path: Path) -> None:
+        """Leaves the file for the manager to upload under ``name``: a second name for the same
+        file where the file system allows, else a copy. Each name holds a file of its own, since
+        the manager takes a link between two of them as a link and refuses it."""
+        self._url(name, "upload")
+        self.outputs.mkdir(exist_ok=True)
+        target = self.outputs / name
+        target.unlink(missing_ok=True)
+        held = path.stat()
+        if any(
+            (other.stat().st_dev, other.stat().st_ino) == (held.st_dev, held.st_ino)
+            for other in self.outputs.iterdir()
+        ):
+            shutil.copyfile(path, target)
+            return
+        try:
+            os.link(path, target)
+        except OSError:
+            shutil.copyfile(path, target)
 
 
 #: Most log text one heartbeat carries (HeartbeatRequest.log in jobs.schema.json).
@@ -82,6 +128,48 @@ LOG_CHUNK_CHARS = 65536
 #: Most log text a job streams to the API; the full log is uploaded as a file.
 LOG_STREAM_CHARS = 1_000_000
 LOG_CUT_NOTE = "\n[The log is too long to show here; the full log is kept with the run.]\n"
+
+
+@dataclass
+class LogQueue:
+    """Log text on its way to the API's heartbeats: at most LOG_STREAM_CHARS in all, then one
+    note and nothing more; taken in chunks of at most LOG_CHUNK_CHARS. The job's own, and the
+    compute manager's for each job container it relays (M24.15), which holds the job to the same
+    cap whatever the job writes."""
+
+    _log: list[str] = field(default_factory=list)
+    _logged: int = 0
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def add(self, text: str) -> None:
+        """Queues log text. Past LOG_STREAM_CHARS, adds one note and drops the rest."""
+        with self._lock:
+            room = LOG_STREAM_CHARS - self._logged
+            if room <= 0:
+                return
+            if len(text) > room:
+                self._log.append(text[:room] + LOG_CUT_NOTE)
+                self._logged = LOG_STREAM_CHARS
+            else:
+                self._log.append(text)
+                self._logged += len(text)
+
+    def take(self, limit: int = LOG_CHUNK_CHARS) -> str:
+        """Removes and returns up to ``limit`` characters of queued log text."""
+        with self._lock:
+            text = "".join(self._log)
+            self._log = [text[limit:]] if len(text) > limit else []
+            return text[:limit]
+
+    def has(self) -> bool:
+        with self._lock:
+            return any(self._log)
+
+    def unread(self, text: str) -> None:
+        """Puts back text that could not be sent, ahead of anything queued since."""
+        if text:
+            with self._lock:
+                self._log.insert(0, text)
 
 
 @dataclass
@@ -96,9 +184,7 @@ class JobContext:
     #: Time on the machine that is ClearFEA's fault, left out of the billable time: a solve that
     #: crashed before the run was solved again with another solver (M12.2, ADR-108).
     uncharged_ns: int = 0
-    _log: list[str] = field(default_factory=list)
-    _logged: int = 0
-    _log_lock: threading.Lock = field(default_factory=threading.Lock)
+    _log: LogQueue = field(default_factory=LogQueue)
 
     def set_stage(self, stage: str) -> None:
         self.stage = stage
@@ -111,33 +197,18 @@ class JobContext:
     def log(self, text: str) -> None:
         """Queues log text for the next heartbeat. Past LOG_STREAM_CHARS, adds one note
         and drops the rest."""
-        with self._log_lock:
-            room = LOG_STREAM_CHARS - self._logged
-            if room <= 0:
-                return
-            if len(text) > room:
-                self._log.append(text[:room] + LOG_CUT_NOTE)
-                self._logged = LOG_STREAM_CHARS
-            else:
-                self._log.append(text)
-                self._logged += len(text)
+        self._log.add(text)
 
     def take_log(self, limit: int = LOG_CHUNK_CHARS) -> str:
         """Removes and returns up to ``limit`` characters of queued log text."""
-        with self._log_lock:
-            text = "".join(self._log)
-            self._log = [text[limit:]] if len(text) > limit else []
-            return text[:limit]
+        return self._log.take(limit)
 
     def has_log(self) -> bool:
-        with self._log_lock:
-            return any(self._log)
+        return self._log.has()
 
     def unread_log(self, text: str) -> None:
         """Puts back text that could not be sent, ahead of anything queued since."""
-        if text:
-            with self._log_lock:
-                self._log.insert(0, text)
+        self._log.unread(text)
 
     def require_files(self) -> Files:
         if self.files is None:

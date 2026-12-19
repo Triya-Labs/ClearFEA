@@ -7,11 +7,12 @@ import os
 import signal
 import sys
 import threading
+from pathlib import Path
 
 from .api import ApiClient, ApiError
 from .config import ConfigError, load_settings
-from .jobs import HANDLERS
-from .runner import run_forever, run_job, run_once
+from .jobs import HANDLERS, JobContext
+from .runner import run_forever, run_job, run_once, run_relayed_job
 from .versions import calculix_version, gmsh_loads, gmsh_version, worker_software
 
 
@@ -30,9 +31,14 @@ def check() -> int:
 
 def run_claimed_job() -> int:
     """Runs the one job the compute manager claimed and passed in CLEARFEA_JOB (M12.1): the
-    container's whole life. Exit code 0 once the outcome is reported, 1 when it could not be."""
+    container's whole life. Under a manager that relays the job's files and messages (M24.15),
+    exit code 0 once the outcome is written for the manager to read; under one from before it,
+    0 once the outcome is reported, 1 when it could not be."""
     from .manager.containers import JOB_VARIABLE, decode_job
+    from .manager.messages import JOB_IO, RELAYED
 
+    if os.environ.get(JOB_IO) == RELAYED:
+        return run_relayed()
     try:
         settings = load_settings()
         job = decode_job(os.environ[JOB_VARIABLE])
@@ -50,6 +56,29 @@ def run_claimed_job() -> int:
         print(error, file=sys.stderr)
         return 1
     logging.getLogger(__name__).info("Job %s finished: %s", job.id, status)
+    return 0
+
+
+def run_relayed() -> int:
+    """The job's side of a job container whose files and messages the compute manager relays
+    (M24.15, ADR-337): no network, no credential, the files in the scratch volume. The job's
+    messages go to standard output as Docker received it; what the job's libraries and child
+    processes print goes to standard error instead, which the manager keeps out of the job's
+    messages. A stop or a cancel the API asked for reaches the job as SIGTERM."""
+    from .manager.containers import JOB_VARIABLE, SCRATCH, decode_job
+
+    try:
+        job = decode_job(os.environ[JOB_VARIABLE])
+    except (KeyError, ValueError) as error:
+        print(f"No job to run: {error}", file=sys.stderr)
+        return 2
+    out = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)
+    context = JobContext()
+    signal.signal(signal.SIGTERM, lambda *_: context.cancelled.set())
+    logging.getLogger(__name__).info("Running job %s (%s)", job.id, job.type)
+    status = run_relayed_job(job, HANDLERS, out, Path(SCRATCH), context)
+    logging.getLogger(__name__).info("Job %s ended: %s", job.id, status)
     return 0
 
 
@@ -85,7 +114,13 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.add_parser("run", help="claim and run jobs (default)")
     run.add_argument("--once", action="store_true", help="claim at most one job, then exit")
     sub.add_parser("check", help="print solver versions and check that Gmsh loads")
-    sub.add_parser("software", help="print the versions a claim reports, as JSON")
+    software = sub.add_parser("software", help="print the versions a claim reports, as JSON")
+    software.add_argument(
+        "--relayed",
+        action="store_true",
+        help="the same, from an image whose jobs run with their files and messages relayed by "
+        "the compute manager (M24.15); an image from before refuses it",
+    )
     sub.add_parser("job", help="run the one job in CLEARFEA_JOB (a compute manager's container)")
     sub.add_parser("manager", help="run the compute manager: one container per job (ADR-107)")
     args = parser.parse_args(argv)
