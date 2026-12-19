@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The parts every panel is drawn from (M25.2, ADR-348 items 1 and 2; SPEC 13.7): the floating
+// card, the folding group, the property row with its ? mark, the three buttons, the tick, the
+// pane's foot and the table of values that are only read. Their styles are ui.css; a panel adds
+// none of its own.
+
+import { ChevronDown, CircleHelp, ExternalLink } from "lucide-react";
+import {
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { type HelpTopic, helpUrl } from "../setup/help";
+import { Popover } from "./Popover";
+import "./ui.css";
+
+/** Class names joined, the missing ones left out. */
+function names(...parts: (string | false | undefined)[]): string {
+  return parts.filter(Boolean).join(" ");
+}
+
+/* ---- The three buttons ---- */
+
+export type ButtonKind = "main" | "plain" | "quiet";
+
+/**
+ * A button of one of three kinds: `main`, the one button a panel or a dialog is for; `plain`,
+ * anything else that acts; `quiet`, a small action inside a row. It never submits a form unless
+ * it is told to.
+ */
+export function Button({
+  kind = "plain",
+  danger = false,
+  icon,
+  className,
+  children,
+  type = "button",
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  kind?: ButtonKind;
+  /** An action that removes something. Never with `main`. */
+  danger?: boolean;
+  /** A small picture before the words. */
+  icon?: ReactNode;
+}) {
+  return (
+    <button type={type} className={names("ui-button", `ui-button-${kind}`, danger && "ui-button-danger", className)} {...rest}>
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+/* ---- The floating card ---- */
+
+/**
+ * A rounded card that floats over the model canvas and is only as tall as its content: the
+ * settings panel, the tree, a list over the viewer. With a `title` it is a named region with a
+ * head; what is given as `foot` stays at its lower edge while the rest scrolls.
+ */
+export function FloatingCard({
+  title,
+  icon,
+  tag,
+  label,
+  foot,
+  className,
+  children,
+}: {
+  title?: string;
+  /** A small picture before the title. */
+  icon?: ReactNode;
+  /** What kind of thing the card is about, at the end of its head ("Force"). */
+  tag?: string;
+  /** Its name for a screen reader when it has no title. */
+  label?: string;
+  /** The pane's foot (`PaneFoot`). */
+  foot?: ReactNode;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const titleId = useId();
+  return (
+    <section
+      className={names("ui-card", className)}
+      aria-labelledby={title === undefined ? undefined : titleId}
+      aria-label={title === undefined ? label : undefined}
+    >
+      {title !== undefined && (
+        <header className="ui-card-head">
+          {icon !== undefined && (
+            <span className="ui-card-icon" aria-hidden="true">
+              {icon}
+            </span>
+          )}
+          <h2 id={titleId} className="ui-card-title">
+            {title}
+          </h2>
+          {tag !== undefined && <span className="ui-card-tag">{tag}</span>}
+        </header>
+      )}
+      <div className="ui-card-body">{children}</div>
+      {foot}
+    </section>
+  );
+}
+
+/**
+ * The foot of a pane: what the panel has to say about its state on the left (Saved, the count of
+ * Warnings) and its buttons on the right, the one main button last.
+ */
+export function PaneFoot({ note, children }: { note?: ReactNode; children?: ReactNode }) {
+  return (
+    <footer className="ui-pane-foot">
+      <div className="ui-pane-foot-note">{note}</div>
+      {children}
+    </footer>
+  );
+}
+
+/* ---- The folding group ---- */
+
+/**
+ * Properties under a heading that folds (Definition, Scope, Advanced). The rarely changed ones
+ * start folded (`defaultOpen={false}`). A folded group that holds a field with a problem opens,
+ * so that what stops a save is never out of sight.
+ */
+export function Group({
+  title,
+  count,
+  defaultOpen = true,
+  children,
+}: {
+  title: string;
+  /** How many things it holds, at the end of its heading. */
+  count?: number;
+  defaultOpen?: boolean;
+  children?: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const body = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
+  // Runs after every drawing of the group: a problem inside a folded group unfolds it.
+  useEffect(() => {
+    if (!open && body.current?.querySelector('[aria-invalid="true"]') != null) setOpen(true);
+  });
+  return (
+    <section className="ui-group" data-open={open}>
+      <h3 className="ui-group-head">
+        <button type="button" className="ui-group-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
+          <ChevronDown className="ui-group-chevron" size={14} aria-hidden="true" />
+          {title}
+          {count !== undefined && <span className="ui-group-count ui-figures">{count}</span>}
+        </button>
+      </h3>
+      <div ref={body} id={bodyId} className="ui-group-body" hidden={!open}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/* ---- The ? mark ---- */
+
+/**
+ * The ? mark at the end of a property's name (SPEC 13.7, ADR-348 item 2): a button that opens
+ * the field's text, word for word as it stood under the field, and the link to the manual page
+ * about it (ADR-204). Enter or Space opens it from the keyboard and Esc closes it; while it is
+ * closed a screen reader still reads the text as the field's description (`describedBy`).
+ * Nothing is drawn for a field with neither a text nor a topic.
+ */
+export function HelpMark({
+  label,
+  text,
+  topic,
+  textId,
+}: {
+  /** The field's name. */
+  label: string;
+  /** The field's text. */
+  text?: ReactNode;
+  /** The user guide's topic about the field. */
+  topic?: HelpTopic;
+  /** The id of the text as a screen reader finds it, for the field's `aria-describedby`. */
+  textId?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const mark = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  if (text === undefined && topic === undefined) return null;
+  return (
+    <>
+      <button
+        ref={mark}
+        type="button"
+        className="ui-help"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        title={`Help on ${label}`}
+        onClick={() => setOpen(!open)}
+      >
+        <CircleHelp size={14} aria-hidden="true" />
+        <span className="ui-vh">Help on {label}</span>
+      </button>
+      {/* The field's description, there whether the mark is open or not. */}
+      {text !== undefined && !open && (
+        <span id={textId} className="ui-vh" data-help-text="">
+          {text}
+        </span>
+      )}
+      {open && (
+        <Popover anchor={mark} label={`Help on ${label}`} onClose={close}>
+          {text !== undefined && (
+            <p id={textId} className="ui-help-text" data-help-text="">
+              {text}
+            </p>
+          )}
+          {topic !== undefined && (
+            <a className="ui-help-link" href={helpUrl(topic)} target="_blank" rel="noreferrer" data-help={topic}>
+              User guide
+              <span className="ui-vh">: {label}</span>
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+          )}
+        </Popover>
+      )}
+    </>
+  );
+}
+
+/* ---- The property row ---- */
+
+/** Why a row is marked: its value fails a check (red) or deserves a second look (amber). */
+export type RowState = "error" | "warn";
+
+/**
+ * One property: its name on the left, the ? mark, its value on the right (ADR-348 item 2). The
+ * value is a field of ./fields.tsx or, for a value that is only read, text. A row is marked, with
+ * a short reason under the value, only when its value fails a check.
+ *
+ * `htmlFor` names the field the row's name labels. A row without it is a group named by its name
+ * (a value that is only read, or several controls).
+ */
+export function PropertyRow({
+  name,
+  htmlFor,
+  help,
+  hint,
+  hintId,
+  state,
+  reason,
+  reasonId,
+  under,
+  children,
+}: {
+  name: string;
+  htmlFor?: string;
+  /** The user guide's topic of the ? mark's link. */
+  help?: HelpTopic;
+  /** The field's text, behind the ? mark. */
+  hint?: ReactNode;
+  /** The id of the hint for the field's `aria-describedby`. */
+  hintId?: string;
+  state?: RowState;
+  /** The short reason, shown while the row is marked. */
+  reason?: ReactNode;
+  reasonId?: string;
+  /** Parts of the value that take lines of their own under it (a field's buttons). */
+  under?: ReactNode;
+  children?: ReactNode;
+}) {
+  const nameId = useId();
+  const grouped = htmlFor === undefined;
+  // A row without a field of its own is a group named by its name.
+  const group = grouped ? { role: "group", "aria-labelledby": nameId } : {};
+  return (
+    <div className="ui-row" data-state={state} {...group}>
+      {grouped ? (
+        <span id={nameId} className="ui-row-name" title={name}>
+          {name}
+        </span>
+      ) : (
+        <label htmlFor={htmlFor} className="ui-row-name" title={name}>
+          {name}
+        </label>
+      )}
+      <span className="ui-row-help">
+        <HelpMark label={name} text={hint} topic={help} textId={hintId} />
+      </span>
+      <div className="ui-row-value">{children}</div>
+      {reason !== undefined && reason !== null && reason !== false && (
+        <p id={reasonId} className="ui-row-reason" role={state === "error" ? undefined : "status"}>
+          {reason}
+        </p>
+      )}
+      {under}
+    </div>
+  );
+}
+
+/** A value that is only read, where a field's text would stand; `figures` for a number. */
+export function RowText({ figures = false, muted = false, children }: { figures?: boolean; muted?: boolean; children?: ReactNode }) {
+  return <span className={names("ui-row-text", figures && "ui-figures", muted && "ui-row-muted")}>{children}</span>;
+}
+
+/* ---- The tick ---- */
+
+/** A tick box with its words beside it. In a property row use `TickField` of ./fields.tsx. */
+export function Tick({
+  children,
+  className,
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { children?: ReactNode }) {
+  return (
+    <label className={names("ui-tick", className)}>
+      <input type="checkbox" className="ui-tick-box" {...rest} />
+      <span>{children}</span>
+    </label>
+  );
+}
+
+/* ---- The table of values that are only read ---- */
+
+export type ValueColumn = {
+  /** The column's heading ("X", "Force"). */
+  name: string;
+  /** The unit of the column's numbers, after its heading. */
+  unit?: string;
+  /** Text, left-aligned; numbers are right-aligned with figures of equal width. */
+  text?: boolean;
+};
+
+/**
+ * Values that are only read (ADR-348 item 2): a row's name, then its numbers right-aligned with
+ * figures of equal width, so that a vector is three columns. No rules are drawn. `caption` names
+ * the table for a screen reader and is drawn above it unless `captionHidden`.
+ */
+export function ValueTable({
+  caption,
+  captionHidden = false,
+  corner = "",
+  columns,
+  rows,
+}: {
+  caption: string;
+  captionHidden?: boolean;
+  /** The heading over the rows' names. */
+  corner?: string;
+  columns: readonly ValueColumn[];
+  rows: readonly { name: string; values: readonly ReactNode[] }[];
+}) {
+  return (
+    <table className="ui-table">
+      <caption className={captionHidden ? "ui-vh" : undefined}>{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{corner}</th>
+          {columns.map((column) => (
+            <th key={column.name} scope="col" className={column.text ? undefined : "ui-table-number"}>
+              {column.name}
+              {column.unit !== undefined && <span className="ui-table-unit">{column.unit}</span>}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.name}>
+            <th scope="row">{row.name}</th>
+            {columns.map((column, index) => (
+              <td key={column.name} className={column.text ? undefined : "ui-table-number"}>
+                {row.values[index]}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

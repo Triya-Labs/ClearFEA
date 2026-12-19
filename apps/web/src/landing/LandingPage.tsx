@@ -297,7 +297,8 @@ export function LandingPage() {
   const visitor = useVisitor();
   const way = useWayIn();
   const names = providerNames(way.providers);
-  // The landing page is not the workbench: light until the user chooses (SPEC 13.11, ADR-203).
+  // The landing page follows the device as the workbench does, and a chosen theme stands on both
+  // (SPEC 13.11, ADR-348 item 9); it is light where a browser cannot say what its device asks for.
   const [theme, setTheme] = useTheme("light");
   const summary = VERIFICATION_SUMMARY;
 

@@ -429,6 +429,12 @@ const results = {
 
 const UNITS = { length: "mm", pressure: "MPa", strain: "mm/mm", ratio: "1" };
 
+/** The result panels of a harness that keeps them, as the app does, and the ribbon's press of Probe
+ * (M25.1): the viewer draws no Probe toggle of its own where the ribbon holds the tool. */
+const kept: { change: ((next: (was: ReadonlySet<ResultPanel>) => ReadonlySet<ResultPanel>) => void) | null } = { change: null };
+const pressProbe = () =>
+  act(() => kept.change?.((was) => new Set(was.has("probe") ? [...was].filter((p) => p !== "probe") : [...was, "probe"])));
+
 function ResultHarness({ quantity, deformation }: { quantity: Quantity; deformation: Deformation }) {
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
   return (
@@ -592,9 +598,17 @@ describe("result view", () => {
     serve(results);
     const { rerender } = render(<ResultHarness quantity="vonMises" deformation="auto" />);
     await screen.findByLabelText("Legend");
+    const view = scene.instances[0];
+    // The Probe tool is off until chosen (M25.1, ADR-348 item 3): a click places nothing, and
+    // nothing asks for one.
+    expect((screen.getByLabelText("Probe") as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByLabelText("Probes")).toBeNull();
+    act(() => view?.events.onProbe?.(4));
+    expect(screen.queryByLabelText("Probes")).toBeNull();
+    await vi.waitFor(() => expect(view?.markers.at(-1)).toHaveLength(2));
+    fireEvent.click(screen.getByLabelText("Probe"));
     const probes = screen.getByLabelText("Probes");
     expect(probes.textContent).toBe("Click the model to probe the value at the nearest node.");
-    const view = scene.instances[0];
     act(() => view?.events.onProbe?.(4));
     act(() => view?.events.onProbe?.(2));
     // Vertex v carries v * 15 MPa; the position is the undeformed one, in mm.
@@ -615,6 +629,87 @@ describe("result view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear probes" }));
     expect(probes.textContent).toMatch(/^Click the model to probe/);
     expect(probes.textContent).not.toMatch(/pass|fail|complian/i);
+  });
+
+  it("keeps the probes placed when the Probe tool is turned off, by a second press or by Escape", async () => {
+    serve(results);
+    render(<ResultHarness quantity="vonMises" deformation="auto" />);
+    await screen.findByLabelText("Legend");
+    const view = scene.instances[0];
+    const tool = () => screen.getByLabelText("Probe") as HTMLInputElement;
+    const rows = () => [...(screen.queryByLabelText("Probes")?.querySelectorAll("li") ?? [])].map((li) => li.textContent);
+    fireEvent.click(tool());
+    act(() => view?.events.onProbe?.(4));
+    expect(rows()).toHaveLength(1);
+    // A second press: the probe stays listed and marked, and a click places no other.
+    fireEvent.click(tool());
+    expect(tool().checked).toBe(false);
+    act(() => view?.events.onProbe?.(2));
+    act(() => view?.events.onProbe?.(4));
+    expect(rows()).toEqual([expect.stringMatching(/^1: 60 MPa at/)]);
+    await vi.waitFor(() => expect(view?.markers.at(-1)?.slice(2)).toEqual([{ vertex: 4, kind: "probe", text: "1: 60 MPa" }]));
+    expect(screen.getByLabelText("Probes").textContent).not.toMatch(/Click the model/);
+    // On again, then Escape.
+    fireEvent.click(tool());
+    act(() => view?.events.onProbe?.(2));
+    expect(rows()).toHaveLength(2);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(tool().checked).toBe(false);
+    act(() => view?.events.onProbe?.(6));
+    expect(rows()).toHaveLength(2);
+    // Clear probes works with the tool off, and then nothing is left to show.
+    fireEvent.click(screen.getByRole("button", { name: "Clear probes" }));
+    expect(screen.queryByLabelText("Probes")).toBeNull();
+  });
+
+  it("keeps the Probe tool with the result panels, where the ribbon reads it, and opens another run with it off", async () => {
+    serve({
+      ...results,
+      "/api/runs/r2/surface": results["/api/runs/r1/surface"],
+      "/api/runs/r2/fields": results["/api/runs/r1/fields"],
+    });
+    let panels: ReadonlySet<ResultPanel> = new Set();
+    const signedOut = () => {};
+    function ProbeHarness({ run }: { run: RunView }) {
+      const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
+      const [open, setOpen] = useState<ReadonlySet<ResultPanel>>(new Set(["probe", "legend"]));
+      panels = open;
+      kept.change = setOpen;
+      return (
+        <Viewer
+          geometry={geometry()}
+          result={{ run, quantity: "vonMises", deformation: "auto", units: UNITS, mode: 1, animate: false }}
+          selection={selection}
+          onSelectionChange={setSelection}
+          resultPanels={open}
+          onResultPanelsChange={setOpen}
+          onSignedOut={signedOut}
+        />
+      );
+    }
+    const { rerender } = render(<ProbeHarness run={succeeded} />);
+    await screen.findByLabelText("Legend");
+    const view = scene.instances[0];
+    // The tool is off whenever a run is opened, whatever the panels held; the other panels stay.
+    await vi.waitFor(() => expect([...panels]).toEqual(["legend"]));
+    // The ribbon holds the tool, so the viewer's strip does not repeat it; off, a click places nothing.
+    expect(screen.queryByLabelText("Probe")).toBeNull();
+    act(() => view?.events.onProbe?.(4));
+    expect(screen.queryByLabelText("Probes")).toBeNull();
+    // The ribbon's button puts "probe" into the panels, and a click probes.
+    pressProbe();
+    expect(panels.has("probe")).toBe(true);
+    expect(screen.getByLabelText("Probes").textContent).toMatch(/^Click the model to probe/);
+    act(() => view?.events.onProbe?.(4));
+    expect(screen.getByLabelText("Probes").querySelectorAll("li")).toHaveLength(1);
+    // Another run: its probes are its own, and it opens with the tool off.
+    rerender(<ProbeHarness run={{ ...succeeded, id: "r2" }} />);
+    await vi.waitFor(() => expect(panels.has("probe")).toBe(false));
+    expect(panels.has("legend")).toBe(true);
+    await screen.findByLabelText("Legend");
+    expect(screen.queryByLabelText("Probes")).toBeNull();
+    act(() => view?.events.onProbe?.(4));
+    expect(screen.queryByLabelText("Probes")).toBeNull();
   });
 
   it("cuts the model across x and colours the section from the values at every node", async () => {
@@ -836,6 +931,7 @@ describe("the ribbon's View group (close of M17)", () => {
     act(() => tools.current?.cut());
     expect(screen.queryByLabelText("Cut plane", { selector: "section" })).toBeNull();
     const view = scene.instances[0];
+    fireEvent.click(screen.getByLabelText("Probe"));
     act(() => view?.events.onProbe?.(4));
     const probes = screen.getByLabelText("Probes");
     expect(probes.querySelectorAll("li")).toHaveLength(1);
@@ -936,6 +1032,7 @@ describe("inside the model: iso-surface and threshold (M17.3), path plot (M21.5)
   function InsideHarness({ panels }: { panels: ResultPanel[] }) {
     const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
     const [open, setOpen] = useState<ReadonlySet<ResultPanel>>(new Set(panels));
+    kept.change = setOpen;
     return (
       <Viewer
         geometry={geometry()}
@@ -1080,6 +1177,7 @@ describe("inside the model: iso-surface and threshold (M17.3), path plot (M21.5)
     expect(value("x of A")).toBe("100");
     // Through the probes: a path through their nodes, in the order they were placed.
     expect((screen.getByRole("button", { name: /Through the probes/ }) as HTMLButtonElement).disabled).toBe(true);
+    pressProbe();
     act(() => view?.events.onProbe?.(2));
     act(() => view?.events.onProbe?.(4));
     fireEvent.click(screen.getByRole("button", { name: /Through the probes/ }));
@@ -1639,6 +1737,7 @@ describe("thermal results (M5.1)", () => {
         { kind: "min", text: "Min 20 °C" },
       ]),
     );
+    fireEvent.click(screen.getByLabelText("Probe"));
     act(() => view?.events.onProbe?.(4));
     const probes = screen.getByLabelText("Probes");
     expect(probes.querySelector("li")?.textContent).toMatch(/^1: 60 °C at/);
@@ -1810,9 +1909,13 @@ describe("XY plot (M21.5)", () => {
   };
   const SET_UNITS = { ...UNITS, force: "N", moment: "N·m", frequency: "Hz" };
 
+  // One function for every render, as the app's is: a new one would read the run's files again.
+  const stay = () => {};
+
   function XyHarness({ run, set, quantity }: { run: RunView; set?: number; quantity: Quantity }) {
     const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
     const [open, setOpen] = useState<ReadonlySet<ResultPanel>>(new Set(["xy"]));
+    kept.change = setOpen;
     return (
       <Viewer
         geometry={geometry()}
@@ -1821,7 +1924,7 @@ describe("XY plot (M21.5)", () => {
         onSelectionChange={setSelection}
         resultPanels={open}
         onResultPanelsChange={setOpen}
-        onSignedOut={() => {}}
+        onSignedOut={stay}
       />
     );
   }
@@ -1851,6 +1954,7 @@ describe("XY plot (M21.5)", () => {
     expect(panel.textContent).toContain("No curve yet.");
     const view = scene.instances[0];
     // A probe at vertex 4: 60 MPa in the first load case shown.
+    pressProbe();
     act(() => view?.events.onProbe?.(4));
     expect(screen.getByLabelText("Probes").textContent).toContain("1: 60 MPa");
     const of = within(panel).getByLabelText("Curve of") as HTMLSelectElement;
@@ -1932,6 +2036,7 @@ describe("XY plot (M21.5)", () => {
     expect(panel.textContent).toContain("Against mode number: 2 modes");
     // A modal run has no reactions to offer.
     expect(within(panel).queryByRole("group", { name: "Reactions" })).toBeNull();
+    pressProbe();
     act(() => scene.instances[0]?.events.onProbe?.(0));
     fireEvent.click(within(panel).getByRole("button", { name: "Add curve" }));
     // Vertex 0 stays still in mode 1 and moves the most in mode 2.
