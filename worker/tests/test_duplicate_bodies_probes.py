@@ -10,6 +10,7 @@ same volume, area, centre of mass and box, and shares the web alone with it, 300
 
 import json
 import math
+import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -107,6 +108,20 @@ MODELS = {
 }
 
 
+#: The models the fast tier imports: one of each reading the row's words hang on. The rest are
+#: imported with CLEARFEA_IMPORT_ALL=1, as the engine's wider import test is (`make corpus`), so
+#: that the fast tier keeps inside its time.
+FAST = ("moved-0.05", "moved-0.5", "four", "zeds", "apart")
+EVERY = os.environ.get("CLEARFEA_IMPORT_ALL") == "1"
+if not EVERY:
+    MODELS = {name: MODELS[name] for name in FAST}
+
+
+def held(name: str) -> None:
+    if name not in MODELS:
+        pytest.skip("imported with CLEARFEA_IMPORT_ALL=1")
+
+
 @pytest.fixture(scope="module")
 def items(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[dict[str, Any]]]:
     folder = tmp_path_factory.mktemp("duplicate-body-probes")
@@ -131,6 +146,7 @@ COPY = "are the same body in the same place"
 def test_a_copy_is_said_to_be_one(items: dict[str, list[dict[str, Any]]], name: str) -> None:
     # A copy at any scale, one turned onto itself, and one moved by less than the bond tolerance
     # (0.05 mm of 20: the two share 99.75 % of each).
+    held(name)
     [item] = items[name]
     assert item["bodies"] == [1, 2] and COPY in item["text"]
 
@@ -139,8 +155,10 @@ def test_every_pair_of_four_copies_and_both_of_two_copied_bodies_are_named(
     items: dict[str, list[dict[str, Any]]],
 ) -> None:
     assert [i["bodies"] for i in items["four"]] == [[1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 4]]
+    assert all(COPY in i["text"] for i in items["four"])
+    held("two-pairs")
     assert [i["bodies"] for i in items["two-pairs"]] == [[1, 3], [2, 4]]
-    assert all(COPY in i["text"] for i in items["four"] + items["two-pairs"])
+    assert all(COPY in i["text"] for i in items["two-pairs"])
 
 
 @pytest.mark.parametrize(("name", "shared"), [("zeds", 3000.0), ("crossed", 1000.0)])
@@ -148,6 +166,7 @@ def test_different_bodies_alike_in_every_fact_are_not_called_copies(
     items: dict[str, list[dict[str, Any]]], name: str, shared: float
 ) -> None:
     # The Z section and its mirror image have one volume, area, centre and box, and share the web.
+    held(name)
     [item] = items[name]
     assert item["bodies"] == [1, 2]
     assert item["value"] == pytest.approx(shared * MM3, rel=1e-6)
@@ -168,4 +187,5 @@ def test_identical_parts_apart_and_concentric_shells_are_no_copies(
 ) -> None:
     [item] = items["apart"]
     assert item["bodies"] == [2, 3] and COPY not in item["text"]
+    held("shells")
     assert items["shells"] == []
