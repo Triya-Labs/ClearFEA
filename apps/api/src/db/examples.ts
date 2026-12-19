@@ -141,7 +141,7 @@ export function failedLoadEvent(userId: string, failed: FailedLoad, storedRunId:
     level: "warning",
     userId,
     jobId: failed.jobId,
-    message: `The ${what} ${failed.id} was loaded again and did not meet ${unmet.length} of its ${failed.checks.length} ${checks} (run ${failed.runId}); ${stays}.`,
+    message: `The ${what} ${failed.id} was loaded and did not meet ${unmet.length} of its ${failed.checks.length} ${checks} (run ${failed.runId}); ${stays}.`,
     detail: { example: failed.id, kind: failed.kind, runId: failed.runId, storedRunId, fingerprint: failed.fingerprint, unmet },
   };
 }

@@ -311,7 +311,7 @@ describe("the examples' list and the loader's report", () => {
         level: "warning",
         user_id: SYSTEM_ACCOUNT_ID,
         job_id: await jobOf(first ?? ""),
-        message: `The example plate-with-hole was loaded again and did not meet 1 of its 2 checks (run ${first}); it had no stored run, so nothing is stored for it.`,
+        message: `The example plate-with-hole was loaded and did not meet 1 of its 2 checks (run ${first}); it had no stored run, so nothing is stored for it.`,
         detail: { example: "plate-with-hole", kind: "example", runId: first, storedRunId: null, fingerprint: FINGERPRINT, unmet: ["Peak stress"] },
       },
       {
@@ -319,7 +319,7 @@ describe("the examples' list and the loader's report", () => {
         level: "warning",
         user_id: SYSTEM_ACCOUNT_ID,
         job_id: await jobOf(third ?? ""),
-        message: `The verification case plate-with-hole was loaded again and did not meet 2 of its 3 checks (run ${third}); its stored run ${second} stays.`,
+        message: `The verification case plate-with-hole was loaded and did not meet 2 of its 3 checks (run ${third}); its stored run ${second} stays.`,
         detail: {
           example: "plate-with-hole",
           kind: "verification",
