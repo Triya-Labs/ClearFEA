@@ -582,6 +582,23 @@ describe("a run's report", () => {
     expect(told?.problem).toContain("fault in ClearFEA, not in your run (time_limit)");
   });
 
+  it("gives the compute manager's words when the report met its slot's cap on disk (M24.16)", async () => {
+    await call("POST", `/api/runs/${runId}/report`, { cookie: alice });
+    const job = await claimReport();
+    const words =
+      "The job needed more disk space than its slot holds (12.0 GiB), so it could not be finished. " +
+      "A report reads its run's results: run the simulation with a coarser mesh or fewer load cases or modes, and make the report of that run.";
+    await complete(job.id, { status: "failed", failureCategory: "user_fault", failureCause: "scratch_full", failureMessage: words });
+    const failed = await report(await call("GET", `/api/runs/${runId}/report`, { cookie: alice }));
+    expect(failed).toMatchObject({ status: "failed", problem: words });
+    // The same cause as ClearFEA's fault keeps ClearFEA's words.
+    await call("POST", `/api/runs/${runId}/report`, { cookie: alice });
+    const other = await claimReport();
+    await complete(other.id, { status: "failed", failureCategory: "platform_fault", failureCause: "scratch_full", failureMessage: words });
+    const told = await report(await call("GET", `/api/runs/${runId}/report`, { cookie: alice }));
+    expect(told?.problem).toContain("fault in ClearFEA, not in your run (scratch_full)");
+  });
+
   it("is refused while one is being made, for a run that has not succeeded, and for another user", async () => {
     expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
     const again = await call("POST", `/api/runs/${runId}/report`, { cookie: alice });

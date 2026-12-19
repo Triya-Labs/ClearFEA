@@ -701,6 +701,9 @@ const ROUTES: Record<string, Route> = {
   ),
   // The examples loader's report: the system account's alone (examples.test.ts).
   "POST /api/examples/:id/loads": { area: "system" },
+  // The hosts' slot tables for the host benchmark (M23.4c): the verification and system accounts' alone
+  // (slotClasses.test.ts); to a signed-in user, the admin included, the route does not exist.
+  "GET /api/jobs/slots": { area: "system" },
   // Copy to my projects (M19.7c, exampleCopy.test.ts): the example read as the visitor, the copy written in the user's own space.
   "POST /api/projects/examples/:exampleId/copy": { area: "copy", copy: (id) => ({ path: `/api/projects/examples/${id}/copy`, json: {} }) },
   "GET /api/profile": { area: "account" },
@@ -822,6 +825,7 @@ const SYSTEM_CALLS: Record<string, Request> = {
       checks: [{ name: "c", expected: "", found: "", error: "", tolerance: "", ok: true }],
     },
   },
+  "GET /api/jobs/slots": { path: "/api/jobs/slots" },
 };
 
 /** The allowlist, the cloud size list and the settings as they stand, to show a refused call changed nothing. */
@@ -1498,7 +1502,9 @@ describe("the system space", () => {
         const request = SYSTEM_CALLS[key];
         if (request === undefined) throw new Error(key);
         for (const runId of [examples.ids.runId, mine.runId]) {
-          const response = await call(method, { ...request, json: { ...(request.json as object), runId } }, cookie);
+          // A route without a body (a read) is asked as it is.
+          const asked = request.json === undefined ? request : { ...request, json: { ...(request.json as object), runId } };
+          const response = await call(method, asked, cookie);
           const text = await textOf(response);
           expect(response.status, `${key}: ${text}`).toBe(404);
           expect(text, key).toBe(unknownText);
