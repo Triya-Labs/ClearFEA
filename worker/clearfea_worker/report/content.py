@@ -417,9 +417,27 @@ class _Builder:
         for m in spec.materials:
             rows.append(["Material", self.material_line(m, used.get(m.id, []) if several else [])])
         tied = [b for b in spec.bonds or [] if b.status != "removed"]
+        removed = len(spec.bonds or []) - len(tied)
         if tied:
             pairs = "1 bonded face pair" if len(tied) == 1 else f"{len(tied)} bonded face pairs"
-            rows.append(["Connections", f"{pairs}, tied"])
+            # How many nodes the ties left free qualifies "tied": the connections section's
+            # counts, summed (second read of M25.9).
+            counted = {tuple(n.faces): n for n in self.result.bonds or []}
+            found = [counted.get((b.faces[0], b.faces[1])) for b in tied]
+            words = f"{pairs}, tied"
+            if found and all(n is not None for n in found):
+                held = [n for n in found if n is not None]
+                nodes = sum(n.nodes for n in held)
+                tied_nodes = sum(n.tied for n in held)
+                free = sum(n.unmatched for n in held)
+                words += f"; {tied_nodes:,} of {nodes:,} nodes tied, {free:,} not tied"
+            if removed:
+                words += f"; {removed} candidate {'bond' if removed == 1 else 'bonds'} removed"
+            rows.append(["Connections", words])
+        elif removed:
+            rows.append(["Connections", "Every candidate bond was removed: no faces are joined"])
+        elif self.topology is not None and len(self.topology.bodies) > 1:
+            rows.append(["Connections", "None: each body is held on its own"])
         mesh = self.run.mesh
         quality = (
             None
@@ -467,7 +485,9 @@ class _Builder:
         solver = self.result.solver or spec.solver or "spooles"
         analysis = ANALYSIS_KINDS[spec.analysis]
         if spec.analysis != "steady_thermal":
-            analysis += ", small deformation"
+            # As the analysis settings read it from the solver input, where it was read.
+            large = self.deck is not None and self.deck.nlgeom
+            analysis += ", large deflection (NLGEOM)" if large else ", small deformation"
         if spec.analysis == "modal" and spec.modes:
             analysis += f", {spec.modes} modes asked for"
         calculix = self.run.software.calculix

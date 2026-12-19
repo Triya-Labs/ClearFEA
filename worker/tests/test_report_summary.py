@@ -289,3 +289,13 @@ def test_the_summary_s_title_block_heads_the_first_page(tmp_path: Path) -> None:
 def test_each_new_section_is_named_in_the_options(name: str) -> None:
     text = (REPO / "packages/spec/src/reportOptions.ts").read_text(encoding="utf-8")
     assert re.search(rf'\b{name}: "{re.escape(SECTION_TITLES[name])}', text)
+
+
+def test_the_model_in_brief_says_how_many_nodes_the_ties_left_free() -> None:
+    """Second read of M25.9: "tied" alone would hide the nodes the connections section counts as
+    not tied, and the candidate bonds the author removed."""
+    model = next(s for s in build(bonded(), SUMMARY).sections if s.title == "Model")
+    rows = dict(r for b in model.blocks if isinstance(b, Table) for r in b.rows)
+    assert rows["Connections"] == (
+        "1 bonded face pair, tied; 36 of 40 nodes tied, 4 not tied; 1 candidate bond removed"
+    )
