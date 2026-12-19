@@ -13,10 +13,10 @@ import type { Extensions, Standing } from "../extensions";
  */
 export const STANDING_MESSAGE: Record<Exclude<Standing, "active">, string> = {
   waiting:
-    "Your account is waiting for access on this server, so you can open and read your work but not change it or start anything. You can still edit your profile, download your data and sign out. Ask whoever runs this server when your account will be let in.",
+    "Your account is on the waiting list. Until it is let in, you can open the examples and the verification cases and read them.",
   suspended:
-    "Your account is suspended on this server, so you can open and read your work but not change it or start anything. You can still edit your profile, download your data and sign out. Ask whoever runs this server why.",
-  banned: "Your account is not allowed on this server, so you cannot sign in. Ask whoever runs this server why.",
+    "Your account is suspended on this site, so you can open and read your work but not change it or start anything. You can still edit your profile, download your data and sign out. Ask the site's administrator why.",
+  banned: "This account is not allowed on this site, so you cannot sign in. Ask the site's administrator why.",
 };
 
 /** An account's standing with the words it is told: the server's own, or this repository's. */

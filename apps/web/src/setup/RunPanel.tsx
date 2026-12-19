@@ -134,6 +134,7 @@ import { ShareLink } from "./ShareLink";
 import { type ItemStatus, sameSpec } from "./spec";
 import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
 import type { BeforeGenerate, EstimateState } from "./useEstimate";
+import { heldProps, useHeld } from "../session/held";
 
 /** What each display kind is called in the Run panel's unit choice. */
 const KIND_LABELS: Record<DisplayKind, string> = {
@@ -1110,6 +1111,8 @@ function RunningJob({
   requesting: boolean;
   onCancel: () => void;
 }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   const progress = run.progress;
   const ticked = useTicking(progress);
   const waiting = progress === null || progress.elapsedMs === null;
@@ -1147,7 +1150,7 @@ function RunningJob({
           )}
         </dl>
       )}
-      <button type="button" onClick={onCancel} disabled={requesting || cancelling}>
+      <button type="button" onClick={onCancel} {...heldProps(held, requesting || cancelling)}>
         Cancel the run
       </button>
       <p className="field-hint">

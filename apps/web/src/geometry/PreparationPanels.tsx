@@ -36,6 +36,7 @@ import {
   selectionScopes,
   unanswered,
 } from "./preparations";
+import { heldProps, useHeld } from "../session/held";
 
 /** What a click on an item shows in the viewer, on the new preparation. */
 export interface Highlight {
@@ -95,6 +96,8 @@ export function PreparationsPanel({
   onOpen: (id: string) => void;
   onMakeCurrent: (id: string) => void;
 }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   return (
     <section className="setup-panel preparations" aria-label="Preparations">
       <h2 className="pane-title">Preparations</h2>
@@ -128,7 +131,7 @@ export function PreparationsPanel({
               </p>
               {!row.current && !readOnly && (
                 <div className="field-actions">
-                  <button type="button" disabled={busy} onClick={() => onMakeCurrent(row.id)}>
+                  <button type="button" {...heldProps(held, busy)} onClick={() => onMakeCurrent(row.id)}>
                     Go back to {row.name}
                   </button>
                 </div>
@@ -168,6 +171,8 @@ export function PreparationPanel({
   onMakeCurrent: () => void;
   onHistory: () => void;
 }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   const own = row.renamed ? row.name : "";
   const [name, setName] = useState(own);
   useEffect(() => setName(own), [own]);
@@ -203,13 +208,13 @@ export function PreparationPanel({
             maxLength={100}
             data-rename=""
             placeholder={row.numbered}
-            disabled={readOnly}
+            {...heldProps(held, readOnly)}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
         <p className="field-hint">Left empty, it is called by its number and its last step: {row.numbered}.</p>
         {!readOnly && (
-          <button type="submit" disabled={busy || !unsaved}>
+          <button type="submit" {...heldProps(held, busy || !unsaved)}>
             Rename
           </button>
         )}
@@ -243,7 +248,7 @@ export function PreparationPanel({
           <p className="field-hint">This is the geometry's current preparation.</p>
         ) : (
           !readOnly && (
-            <button type="button" disabled={busy} onClick={onMakeCurrent}>
+            <button type="button" {...heldProps(held, busy)} onClick={onMakeCurrent}>
               Go back to this preparation
             </button>
           )
@@ -311,6 +316,8 @@ export function MappingReportPanel({
    */
   scale?: number;
 }) {
+  // An account held to reading (M22.2): what writes here is greyed, with the reason.
+  const held = useHeld();
   const [report, setReport] = useState<MappingReportView | null>(null);
   const [topology, setTopology] = useState<Topology | null>(null);
   const [choices, setChoices] = useState<Choices>(new Map());
@@ -410,7 +417,7 @@ export function MappingReportPanel({
         {item.status === "unmatched" && <p className="field-hint">Left out: not found in the new preparation.</p>}
         {item.note !== undefined && <p className="field-hint mapping-note">{item.note}</p>}
         {item.status === "ambiguous" && (
-          <fieldset className="mapping-choice" disabled={!open || busy}>
+          <fieldset className="mapping-choice" {...heldProps(held, !open || busy)}>
             <legend className="visually-hidden">Where {what} goes</legend>
             {item.candidates.map((tag) => (
               <label key={tag} className="checkbox">
@@ -450,7 +457,7 @@ export function MappingReportPanel({
                 Go back makes {applied.before} current again and keeps {simulationName} on {fromName}.
               </p>
               <div className="field-actions">
-                <button type="button" disabled={busy} onClick={() => void goBack()}>
+                <button type="button" {...heldProps(held, busy)} onClick={() => void goBack()}>
                   Go back to {applied.before}
                 </button>
               </div>
@@ -513,10 +520,10 @@ export function MappingReportPanel({
                 </p>
               )}
               <div className="field-actions">
-                <button type="button" disabled={busy || waiting.length > 0} onClick={() => void accept()}>
+                <button type="button" {...heldProps(held, busy || waiting.length > 0)} onClick={() => void accept()}>
                   Accept and move the simulation
                 </button>
-                <button type="button" disabled={busy} onClick={() => void keep()}>
+                <button type="button" {...heldProps(held, busy)} onClick={() => void keep()}>
                   Keep it where it is
                 </button>
                 <button type="button" className="link-button" disabled={busy} onClick={onLater}>
