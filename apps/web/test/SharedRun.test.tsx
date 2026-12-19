@@ -154,12 +154,13 @@ describe("a shared run's page", () => {
     // The quantity and units can be changed for this page only.
     fireEvent.change(results.getByLabelText("Quantity"), { target: { value: "displacement" } });
     await waitFor(() => expect(screen.getByLabelText("Legend").textContent).toContain("Displacement"));
-    // Nothing on the page edits, runs or shares; only the link's routes were read.
+    // Nothing on the page edits, runs or shares; only the link's routes were read, beside the two
+    // every page's status bar asks without sign-in: the API's health and what the server offers (M22.5a).
     expect(screen.queryByRole("button", { name: /^Run/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "Share" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Views" })).toBeNull();
     const paths = fetchMock.mock.calls.map(([path]) => String(path));
-    expect(paths.filter((path) => path !== "/api/health").every((path) => path.startsWith(`/api/shared/${TOKEN}`))).toBe(true);
+    expect(paths.filter((path) => path !== "/api/health" && path !== "/api/capabilities").every((path) => path.startsWith(`/api/shared/${TOKEN}`))).toBe(true);
   });
 
   it("says plainly when the link does not work", async () => {
