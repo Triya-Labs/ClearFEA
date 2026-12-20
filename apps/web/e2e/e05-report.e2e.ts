@@ -284,12 +284,16 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
   const word = report;
 
   await test.step("make the report and download the Word file", async () => {
+    // The Summary's files are offered until the new report is asked for, under the time it was
+    // made. The new report's line names another time; "Making the report…" may last less than a
+    // second, too short to wait for.
+    const made = word.getByText(/^Made .+:$/);
+    const summaryMade = await made.textContent();
     await word.getByRole("button", { name: "Make the report" }).click();
     // The figures are drawn first: the support, the pressure and the view.
     await expect(group("Figures").getByText("Drew 3 figures.")).toBeVisible({ timeout: 60_000 });
     const link = word.getByRole("link", { name: "Download the Word report" });
-    // The Summary's files are offered until the new report is made.
-    await expect(word.getByText("Making the report…")).toBeVisible({ timeout: 60_000 });
+    await expect(made).not.toHaveText(summaryMade ?? "", { timeout: 180_000 });
     await expect(link).toBeVisible({ timeout: 120_000 });
     await page.screenshot({ path: `${OUT}/e05-report-panel.png` });
     const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
