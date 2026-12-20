@@ -14,7 +14,9 @@
 # The manager itself runs from the same image: it is started when it is enabled but not running
 # (the first image after bootstrap.sh), and restarted onto a new image once no job container
 # runs (a restart would not stop a job, ADR-121 item 5, but the job's statistics so far would be
-# lost), so it may lag behind while jobs run back to back.
+# lost), so it may lag behind while jobs run back to back. In the same way it restarts the manager
+# once no job runs when the environment file or the manager's unit is newer than the running
+# manager (M24.19, ADR-373): bootstrap.sh run again with a changed value, or an edit by hand.
 #
 # Settings come from the manager's environment file (CLEARFEA_ENV_FILE, default
 # /etc/clearfea/manager.env). The worker token and the Access pair never go on a command line,
@@ -26,6 +28,7 @@
 set -euo pipefail
 
 ENV_FILE=${CLEARFEA_ENV_FILE:-/etc/clearfea/manager.env}
+MANAGER_UNIT=${CLEARFEA_MANAGER_UNIT:-/etc/systemd/system/clearfea-manager.service}
 WORK_DIR=${CLEARFEA_IMAGE_DIR:-/var/lib/clearfea/images}
 REPOSITORY=clearfea-worker
 CURRENT=$REPOSITORY:current
@@ -41,6 +44,18 @@ die() {
 # The value of NAME in the environment file (the last line that sets it), as Docker reads it.
 setting() {
   grep -E "^$1=" "$ENV_FILE" | tail -n 1 | cut -d= -f2- || true
+}
+
+# Whether the manager's environment file or its unit changed after the running manager started
+# (bootstrap.sh run again with a new value, or an edit by hand), to the second.
+settings_newer() {
+  local started since file
+  started=$(docker inspect --format '{{.State.StartedAt}}' "$MANAGER" 2>/dev/null) || return 1
+  since=$(date -d "$started" +%s 2>/dev/null) || return 1
+  for file in "$ENV_FILE" "$MANAGER_UNIT"; do
+    if [ -f "$file" ] && [ "$(stat -c %Y "$file")" -gt "$since" ]; then return 0; fi
+  done
+  return 1
 }
 
 image_id() {
@@ -157,11 +172,19 @@ if [ -z "$manager_image" ]; then
     echo "update-image: starting the manager on $TAG"
     systemctl start "$MANAGER"
   fi
-elif [ "$manager_image" != "$(image_id "$CURRENT")" ]; then
-  if [ -z "$(docker ps --quiet --filter "label=$HOST_LABEL")" ]; then
-    echo "update-image: restarting the manager on $TAG"
+else
+  moves=""
+  if [ "$manager_image" != "$(image_id "$CURRENT")" ]; then
+    moves="to $TAG"
+  elif settings_newer; then
+    moves="onto the settings or unit that changed after it started"
+  fi
+  if [ -z "$moves" ]; then
+    :
+  elif [ -z "$(docker ps --quiet --filter "label=$HOST_LABEL")" ]; then
+    echo "update-image: restarting the manager $moves"
     systemctl try-restart "$MANAGER"
   else
-    echo "update-image: the manager moves to $TAG once its running jobs have ended"
+    echo "update-image: the manager moves $moves once its running jobs have ended"
   fi
 fi
