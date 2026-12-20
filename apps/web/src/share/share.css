@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* A shared run's page (M8.7; its frame drawn by M25.10a, ADR-348 items 1 and 13): the
+   workbench's canvas, title bar and status bar, the run's record on the tree's card. The model
+   view and the run's results panel are the workbench's own and are drawn by their stylesheets. */
+
+.shared-shell > .pane-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-5);
+}
+
+.shared-shell .shared-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-strong);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.shared-shell .shared-name {
+  margin: 0;
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+.shared-shell > .app-header .app-save {
+  padding: var(--ui-space-1) var(--ui-space-3);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-field);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}

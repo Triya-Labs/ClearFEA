@@ -14,6 +14,9 @@ import { Logo } from "../layout/AppHeader";
 import { ServerWords } from "./ServerWords";
 import { type Access, accessLine, providerButton } from "./access";
 import { CHALLENGE_UNAVAILABLE, CHALLENGE_WAITING, type Challenge, useChallenge } from "./challenge";
+import { Button } from "../ui";
+import "../home/screens.css";
+import "./signin.css";
 
 /**
  * What the screen offers: still asking, the local password form, or a button per provider, worded
@@ -138,9 +141,9 @@ export function SignIn({
     </>
   );
   const back = onBack && (
-    <button type="button" className="link-button signin-back" onClick={onBack}>
+    <Button kind="quiet" className="signin-back" onClick={onBack}>
       Back to {backTo}
-    </button>
+    </Button>
   );
   // A server's own words for the sign-in it refused, a banned account's among them, are the API's
   // (M22.1b): an address in them is drawn as a link, as in a standing's words (M22.2, ADR-339
@@ -204,9 +207,10 @@ export function SignIn({
     <main className="signin" aria-label="Sign in">
       <form className="signin-form" onSubmit={submit}>
         {heading}
-        <label className="field">
+        <label className="screen-field">
           <span>Login</span>
           <input
+            className="ui-input"
             name="login"
             autoComplete="username"
             value={login}
@@ -214,9 +218,10 @@ export function SignIn({
             required
           />
         </label>
-        <label className="field">
+        <label className="screen-field">
           <span>Password</span>
           <input
+            className="ui-input"
             name="password"
             type="password"
             autoComplete="current-password"
@@ -226,9 +231,9 @@ export function SignIn({
           />
         </label>
         {shownProblem}
-        <button type="submit" disabled={busy || offer.kind === "checking"}>
+        <Button kind="main" type="submit" disabled={busy || offer.kind === "checking"}>
           {busy ? "Signing in…" : "Sign in"}
-        </button>
+        </Button>
         <p className="signin-hint">
           Local test users are listed in <code>apps/api/seed/test-users.sql</code>.
         </p>

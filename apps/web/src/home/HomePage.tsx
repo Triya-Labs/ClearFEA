@@ -47,7 +47,6 @@ import {
   thumbnailUrl,
 } from "../api/projects";
 import type { ApiResult } from "../api/request";
-import { command } from "../commands/registry";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
 import {
@@ -69,8 +68,10 @@ import {
   trashOf,
 } from "./tree";
 import { useHeld, useHeldKind } from "../session/held";
-import "./home.css";
+import { Button } from "../ui";
 import { Loading } from "../ui/Loading";
+import "./home.css";
+import "./screens.css";
 import { ExamplesTab, examplesOf, LibraryChoice, useLibrary, VerificationTab } from "./Library";
 import { type NewProject, NewProjectDialog } from "./NewProjectDialog";
 import { TUTORIAL_ID } from "./pictures";
@@ -365,7 +366,7 @@ export function HomePage({
   };
 
   return (
-    <div className="home-shell">
+    <div className="home-shell screen">
       <header className="app-header">
         <div className="app-brand">
           <Logo />
@@ -490,9 +491,9 @@ export function HomePage({
                     />
                   </label>
                 )}
-                <label className="ribbon-field home-sort">
+                <label className="home-sort">
                   <span>Sort by</span>
-                  <select value={sort} onChange={(event) => setSort(event.target.value as Sort)} disabled={shown.kind === "recent" && !searching}>
+                  <select className="ui-select" value={sort} onChange={(event) => setSort(event.target.value as Sort)} disabled={shown.kind === "recent" && !searching}>
                     {(Object.keys(SORTS) as Sort[])
                       .filter((s) => shown.kind !== "trash" || s !== "opened")
                       .map((s) => (
@@ -512,40 +513,35 @@ export function HomePage({
                 </div>
                 {shown.kind !== "trash" && (
                   <div className="home-new">
-                    <button
-                      type="button"
-                      className="secondary"
+                    <Button
                       disabled={held !== null}
                       title={held ?? undefined}
+                      icon={<FolderPlus size={16} aria-hidden="true" />}
                       onClick={() => {
                         setCreating("folder");
                         setNewName("New folder");
                       }}
                     >
-                      <FolderPlus size={16} aria-hidden="true" />
                       New folder
-                    </button>
-                    <button type="button" onClick={newProject} disabled={held !== null} title={held ?? undefined}>
-                      <Plus size={16} aria-hidden="true" />
+                    </Button>
+                    <Button kind="main" onClick={newProject} disabled={held !== null} title={held ?? undefined} icon={<Plus size={16} aria-hidden="true" />}>
                       New project
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
 
               {creating === "folder" && (
                 <form className="home-create" onSubmit={create}>
-                  <label className="field">
+                  <label className="screen-field">
                     <span>Folder name</span>
                     {/* biome-ignore lint/a11y/noAutofocus: the form opens because the user asked to name a new item */}
-                    <input value={newName} maxLength={120} autoFocus onChange={(event) => setNewName(event.target.value)} />
+                    <input className="ui-input" value={newName} maxLength={120} autoFocus onChange={(event) => setNewName(event.target.value)} />
                   </label>
-                  <button type="submit" disabled={busy || newName.trim() === ""}>
+                  <Button kind="main" type="submit" disabled={busy || newName.trim() === ""}>
                     Create
-                  </button>
-                  <button type="button" className="secondary" onClick={() => setCreating(null)}>
-                    Cancel
-                  </button>
+                  </Button>
+                  <Button onClick={() => setCreating(null)}>Cancel</Button>
                   <span className="home-create-where">In {whereNew}</span>
                 </form>
               )}
@@ -737,12 +733,10 @@ function Picture({ item }: { item: Item }) {
 
 /**
  * The start page's New area (SPEC 13.4): Import a STEP file opens the new-project dialog; Start
- * from an example goes to the Examples tab; Create in Triya Solid is greyed until block T2 (3.7),
- * drawn from the registry's own entry so the two say the same.
+ * from an example goes to the Examples tab. Only what works is drawn (ADR-348 item 5): Create in
+ * Triya Solid, planned for after launch, is listed on the roadmap and not here (M25.10a).
  */
 function StartNew({ held, onImport, onExample }: { held: string | null; onImport: () => void; onExample: () => void }) {
-  const cad = command("geometry.cad");
-  const CadIcon = cad.icon;
   return (
     <section className="home-start" aria-labelledby="home-start-title">
       <h2 id="home-start-title" className="home-start-title">
@@ -758,16 +752,6 @@ function StartNew({ held, onImport, onExample }: { held: string | null; onImport
           <LibraryBig size={22} aria-hidden="true" />
           <span className="home-start-name">Start from an example</span>
           <span className="home-start-text">A ready-made model with its setup, mesh and results.</span>
-        </button>
-        <button type="button" className="home-start-card" disabled title={cad.tooltip ?? undefined} aria-describedby="home-start-cad">
-          {CadIcon && <CadIcon size={22} aria-hidden="true" />}
-          <span className="home-start-name">
-            {cad.name}
-            <span className="ribbon-tag">planned</span>
-          </span>
-          <span className="home-start-text" id="home-start-cad">
-            Model the part in Triya Solid and send it here. Planned for after launch.
-          </span>
         </button>
       </div>
     </section>
@@ -917,17 +901,17 @@ function Info({
       )}
       {renaming ? (
         <form className="home-rename" onSubmit={rename}>
-          <label className="field">
+          <label className="screen-field">
             <span>Name</span>
             {/* biome-ignore lint/a11y/noAutofocus: the field opens because the user asked to rename */}
-            <input value={name} maxLength={120} autoFocus onChange={(event) => setName(event.target.value)} />
+            <input className="ui-input" value={name} maxLength={120} autoFocus onChange={(event) => setName(event.target.value)} />
           </label>
-          <button type="submit" disabled={busy || name.trim() === ""}>
-            Save name
-          </button>
-          <button type="button" className="secondary" onClick={() => setRenaming(false)}>
-            Cancel
-          </button>
+          <div className="home-actions">
+            <Button kind="main" type="submit" disabled={busy || name.trim() === ""}>
+              Save name
+            </Button>
+            <Button onClick={() => setRenaming(false)}>Cancel</Button>
+          </div>
         </form>
       ) : (
         <p className="home-details-name">{itemName(item)}</p>
@@ -951,36 +935,30 @@ function Info({
       </dl>
       {inTrash ? (
         <div className="home-actions">
-          <button type="button" onClick={onRestore} disabled={busy || held !== null} title={held ?? undefined}>
-            <RotateCcw size={15} aria-hidden="true" />
+          <Button kind="main" onClick={onRestore} disabled={busy || held !== null} title={held ?? undefined} icon={<RotateCcw size={15} aria-hidden="true" />}>
             Restore
-          </button>
+          </Button>
         </div>
       ) : (
         <>
           <div className="home-actions">
-            <button type="button" onClick={onOpen}>
-              <FolderOpen size={15} aria-hidden="true" />
+            <Button kind="main" onClick={onOpen} icon={<FolderOpen size={15} aria-hidden="true" />}>
               {item.kind === "folder" ? "Open folder" : "Open project"}
-            </button>
+            </Button>
             {onProjectPage && (
-              <button type="button" className="secondary" onClick={onProjectPage}>
-                <LayoutList size={15} aria-hidden="true" />
+              <Button onClick={onProjectPage} icon={<LayoutList size={15} aria-hidden="true" />}>
                 Project page
-              </button>
+              </Button>
             )}
-            <button type="button" className="secondary" onClick={() => setRenaming(true)} disabled={busy || renaming || held !== null} title={held ?? undefined}>
-              <Pencil size={15} aria-hidden="true" />
+            <Button onClick={() => setRenaming(true)} disabled={busy || renaming || held !== null} title={held ?? undefined} icon={<Pencil size={15} aria-hidden="true" />}>
               Rename
-            </button>
-            <button type="button" className="secondary" onClick={onDuplicate} disabled={busy || held !== null} title={held ?? undefined}>
-              <Copy size={15} aria-hidden="true" />
+            </Button>
+            <Button onClick={onDuplicate} disabled={busy || held !== null} title={held ?? undefined} icon={<Copy size={15} aria-hidden="true" />}>
               Duplicate
-            </button>
-            <button type="button" className="secondary danger" onClick={onTrash} disabled={busy || held !== null} title={held ?? undefined}>
-              <Trash2 size={15} aria-hidden="true" />
+            </Button>
+            <Button danger onClick={onTrash} disabled={busy || held !== null} title={held ?? undefined} icon={<Trash2 size={15} aria-hidden="true" />}>
               Move to trash
-            </button>
+            </Button>
           </div>
           <form
             className="home-move"
@@ -989,9 +967,9 @@ function Info({
               void onMove(moveTo === TOP ? null : moveTo);
             }}
           >
-            <label className="field">
+            <label className="screen-field">
               <span>Move to</span>
-              <select value={moveTo} onChange={(event) => setMoveTo(event.target.value)} disabled={held !== null} title={held ?? undefined}>
+              <select className="ui-select" value={moveTo} onChange={(event) => setMoveTo(event.target.value)} disabled={held !== null} title={held ?? undefined}>
                 <option value={TOP}>My projects (top)</option>
                 {destinations.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -1000,10 +978,9 @@ function Info({
                 ))}
               </select>
             </label>
-            <button type="submit" className="secondary" disabled={busy || held !== null || moveTo === (parent ?? TOP)} title={held ?? undefined}>
-              <FolderInput size={15} aria-hidden="true" />
+            <Button type="submit" disabled={busy || held !== null || moveTo === (parent ?? TOP)} title={held ?? undefined} icon={<FolderInput size={15} aria-hidden="true" />}>
               Move
-            </button>
+            </Button>
           </form>
           {item.kind === "project" ? (
             <p className="home-note">A duplicate holds the geometries and setups, not meshes, runs or reports.</p>

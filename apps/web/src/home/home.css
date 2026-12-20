@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The projects home (M14.3): the header across the top, sections and folders on the left, the
-   items in the middle, the chosen item's details on the right, the status bar along the bottom.
-   Colours come from the app's tokens in styles.css, so light and dark both work. */
+/* The start page (M14.3, M19.5a; drawn on the canvas by M25.10a, ADR-348 items 1, 5 and 13): the
+   title bar across the top, the sections and folders on a card at the left, the items on the
+   canvas in the middle, the chosen item's details on a card at the right, the status bar along
+   the bottom. The page is a `.screen` (./screens.css); colours, spacing and type are the shared
+   controls' tokens, so light and dark both work. */
 
 .home-shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr) 320px;
-  grid-template-rows: 48px auto minmax(0, 1fr) 28px;
+  grid-template-rows: 44px auto minmax(0, 1fr) 28px;
   grid-template-areas:
     "header header header"
     "notice notice notice"
@@ -17,26 +19,40 @@
   min-height: 600px;
 }
 
+/* The sections, the folders and the usage: a card as tall as the room beside the items. */
 .home-nav {
   grid-area: nav;
-  border-right: 1px solid var(--border);
-  padding: 12px 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--ui-space-1);
+  min-height: 0;
+  margin: 0 0 var(--frame-edge) var(--frame-edge);
+  padding: var(--ui-space-3);
+  overflow-y: auto;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
 }
 
-.home-nav-item {
+.home-nav-item.home-nav-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ui-space-3);
   width: 100%;
-  padding: 6px 10px;
+  min-height: 30px;
+  padding: var(--ui-space-2) var(--ui-space-3);
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--ui-radius);
   background: none;
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
   text-align: left;
-  color: var(--text);
+}
+
+.home-nav-item > svg {
+  flex: none;
+  color: var(--ui-text-2);
 }
 
 .home-nav-item span {
@@ -45,11 +61,19 @@
   white-space: nowrap;
 }
 
-.home-nav-item[aria-current="page"],
-.home-nav-item[aria-current="page"]:hover:not(:disabled) {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-weight: 600;
+.home-nav-item.home-nav-item:hover:not(:disabled) {
+  background: var(--ui-field-hover);
+}
+
+.home-nav-item.home-nav-item[aria-current="page"],
+.home-nav-item.home-nav-item[aria-current="page"]:hover:not(:disabled) {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+.home-nav-item[aria-current="page"] > svg {
+  color: var(--ui-accent);
 }
 
 .home-tree {
@@ -59,26 +83,27 @@
 }
 
 .home-nav > .home-nav-trash {
-  margin-top: 8px;
-  border-top: 1px solid var(--border);
-  border-radius: 0 0 6px 6px;
-  padding-top: 10px;
+  margin-top: var(--ui-space-3);
+  border-top: 1px solid var(--ui-line);
+  border-radius: 0 0 var(--ui-radius) var(--ui-radius);
+  padding-top: var(--ui-space-3);
 }
 
 .home-main {
   grid-area: main;
-  overflow: auto;
-  padding: 18px 24px 32px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--ui-space-5);
+  min-width: 0;
+  overflow: auto;
+  padding: var(--ui-space-2) var(--ui-space-6) var(--ui-space-6);
 }
 
 .home-toolbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 14px;
+  gap: var(--ui-space-3) var(--ui-space-4);
 }
 
 .home-heading {
@@ -88,8 +113,9 @@
 
 .home-heading h1 {
   margin: 0;
-  font-size: var(--text-xl);
-  font-weight: 650;
+  color: var(--ui-text);
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-strong);
   letter-spacing: -0.01em;
 }
 
@@ -97,167 +123,171 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
-  font-size: var(--text-lg);
+  gap: var(--ui-space-2);
+  font-size: var(--ui-text-lg);
 }
 
 .home-breadcrumb-step {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  color: var(--muted);
+  gap: var(--ui-space-2);
+  color: var(--ui-text-3);
 }
 
 .home-breadcrumb-step h1 {
-  color: var(--text);
+  color: var(--ui-text);
 }
 
+/* The search: a shared field with its picture inside it. */
 .home-search {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--input-bg);
-  color: var(--muted);
+  gap: var(--ui-space-3);
+  height: var(--ui-control-height);
+  padding: 0 var(--ui-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-card);
+  box-shadow: inset 0 0 0 1px var(--ui-card-border);
+  color: var(--ui-text-3);
 }
 
+.home-search input.home-search-input,
 .home-search input {
-  border: none;
-  background: none;
   width: 220px;
-  padding: 6px 0;
+  padding: 0;
+  border: none;
   outline: none;
-  color: var(--text);
+  background: none;
+  box-shadow: none;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: var(--ui-text-md);
 }
 
 .home-search:focus-within {
-  box-shadow: var(--focus);
-  border-color: var(--accent);
+  border-color: var(--ui-accent);
+  box-shadow: var(--ui-focus);
 }
 
+/* Sort by and its list on one line. */
 .home-sort {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: var(--text-md);
+  gap: var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
+  white-space: nowrap;
 }
 
+.home-sort .ui-select {
+  width: auto;
+  min-width: 150px;
+}
+
+/* Grid or list: two icons as one switch. */
 .home-layout {
   display: flex;
-  gap: 2px;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-1);
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
 }
 
-.home-layout .header-icon {
-  color: var(--muted);
-  border: 1px solid transparent;
+.home-layout .header-icon.header-icon {
+  width: 28px;
+  height: 26px;
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: none;
+  color: var(--ui-text-2);
 }
 
-.home-layout .header-icon[aria-pressed="true"] {
-  color: var(--accent-text);
-  background: var(--accent-soft);
+.home-layout .header-icon.header-icon:hover:not(:disabled) {
+  background: var(--ui-field-hover);
+  color: var(--ui-text);
+}
+
+.home-layout .header-icon.header-icon[aria-pressed="true"] {
+  background: var(--ui-card);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 12%);
+  color: var(--ui-accent);
 }
 
 .home-new {
   display: flex;
-  gap: 8px;
+  gap: var(--ui-space-3);
 }
 
-.home-new button,
-.home-actions button,
-.home-create button,
-.home-rename button,
-.home-move button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
 }
 
-/* The main action of each group is the accent button. */
-.home-new > button:not(.secondary),
-.home-create button[type="submit"],
-.home-rename button[type="submit"],
-.home-actions > button:first-child {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-.home-new > button:not(.secondary):hover:not(:disabled),
-.home-create button[type="submit"]:hover:not(:disabled),
-.home-rename button[type="submit"]:hover:not(:disabled),
-.home-actions > button:first-child:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-
-.home-actions > button.danger {
-  color: var(--error);
-}
-
+/* Naming a new folder: a card with its field and buttons. */
 .home-create {
   display: flex;
   align-items: flex-end;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--pane);
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4) var(--ui-space-5);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
 }
 
-.home-create .field {
+.home-create .screen-field {
   min-width: 260px;
 }
 
 .home-create-where {
-  color: var(--muted);
-  font-size: var(--text-md);
   padding-bottom: 6px;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
 }
 
-.home-note {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-md);
-}
-
+/* The items as a grid of cards. */
 .home-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 16px;
+  gap: var(--ui-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.home-card {
+.home-card.home-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--ui-space-2);
   width: 100%;
-  padding: 0 0 10px;
+  height: auto;
+  padding: 0 0 var(--ui-space-4);
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--pane);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
   text-align: left;
-  box-shadow: 0 1px 2px rgb(16 24 40 / 5%);
+  transition:
+    box-shadow 120ms ease,
+    transform 120ms ease;
 }
 
-.home-card:hover:not(:disabled) {
-  background: var(--pane);
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow);
+.home-card.home-card:hover:not(:disabled) {
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-raised);
 }
 
-.home-card[aria-pressed="true"],
-.home-card[aria-pressed="true"]:hover:not(:disabled) {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow);
+.home-card.home-card[aria-pressed="true"],
+.home-card.home-card[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--ui-accent);
+  box-shadow:
+    0 0 0 2px var(--ui-accent-soft),
+    var(--ui-shadow);
 }
 
 .home-card-picture {
@@ -265,117 +295,159 @@
   width: 100%;
   aspect-ratio: 8 / 5;
   object-fit: cover;
-  background: linear-gradient(180deg, var(--viewport-top), var(--viewport-bottom));
-  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--ui-canvas-top), var(--ui-canvas-bottom));
+  border-bottom: 1px solid var(--ui-line);
 }
 
 .home-card-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
+  color: var(--ui-text-3);
 }
 
 .home-card-folder {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
 }
 
 .home-card-name {
-  padding: 4px 12px 0;
-  font-weight: 600;
+  padding: var(--ui-space-2) var(--ui-space-4) 0;
   overflow: hidden;
+  font-weight: var(--ui-weight-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .home-card-meta {
-  padding: 0 12px;
-  font-size: var(--text-sm);
-  color: var(--muted);
+  padding: 0 var(--ui-space-4);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
 }
 
+/* The items as a list: rows on a card, a faint line under the heading row only. */
 .home-list {
   width: 100%;
-  border-collapse: collapse;
-  background: var(--pane);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: var(--text-md);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  font-size: var(--ui-text-md);
 }
 
 .home-list th {
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
   text-align: left;
-  font-weight: 600;
-  color: var(--muted);
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
 }
 
 .home-list td {
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
+  padding: var(--ui-space-1) var(--ui-space-4);
+  border-bottom: none;
+  color: var(--ui-text-2);
 }
 
-.home-list tr[aria-selected="true"] td {
-  background: var(--accent-soft);
+.home-list tbody tr:hover td,
+.home-list tbody tr:hover th {
+  background: var(--ui-field);
 }
 
-.home-row {
+.home-list tr[aria-selected="true"] td,
+.home-list tr[aria-selected="true"] th {
+  background: var(--ui-accent-soft);
+}
+
+.home-row.home-row {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) 0;
   border: none;
   background: none;
-  padding: 4px 0;
-  color: var(--text);
-  font-weight: 600;
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-medium);
 }
 
-.home-row:hover:not(:disabled) {
+.home-row > svg {
+  color: var(--ui-text-2);
+}
+
+.home-row.home-row:hover:not(:disabled) {
   background: none;
-  color: var(--accent-text);
+  color: var(--ui-accent-text);
 }
 
 .home-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: var(--ui-space-3);
   padding: 60px 20px;
-  color: var(--muted);
+  color: var(--ui-text-2);
   text-align: center;
 }
 
+.home-empty > svg {
+  color: var(--ui-text-3);
+}
+
+/* The chosen item's details: a card as tall as what it holds. */
 .home-info {
   grid-area: info;
-  border-left: 1px solid var(--border);
-  padding: 14px 16px 24px;
+  align-self: start;
+  max-height: calc(100% - var(--frame-edge));
+  margin: 0 var(--frame-edge) var(--frame-edge) 0;
+  padding: var(--ui-space-5);
+  overflow-y: auto;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+}
+
+.home-info > .pane-title,
+.home-details > .pane-title {
+  margin: 0 0 var(--ui-space-3);
+  padding: 0;
+  border: none;
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-strong);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.home-info > .pane-empty {
+  margin: 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-line-height);
 }
 
 .home-details {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--ui-space-4);
 }
 
 .home-details-picture .home-card-picture {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
 }
 
 .home-details-name {
   margin: 0;
-  font-size: var(--text-lg);
-  font-weight: 650;
   overflow-wrap: anywhere;
-}
-
-.home-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-strong);
 }
 
 .home-rename,
@@ -383,11 +455,11 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--ui-space-3);
 }
 
-.home-rename .field,
-.home-move .field {
+.home-rename .screen-field,
+.home-move .screen-field {
   align-self: stretch;
 }
 
@@ -413,18 +485,20 @@
 .project-unavailable {
   max-width: 520px;
   margin: 15vh auto 0;
-  padding: 24px;
+  padding: var(--ui-space-6);
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--pane);
+  gap: var(--ui-space-4);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
 }
 
 .project-unavailable h1 {
   margin: 0;
-  font-size: var(--text-xl);
+  font-size: var(--ui-text-xl);
 }
 
 .home-shell > .sheet-page {
@@ -445,56 +519,64 @@
   max-width: 280px;
 }
 
-/* The start page (M19.5a, SPEC 13.4): the New area, the three tabs and the Usage area. */
-.home-nav {
-  overflow-y: auto;
-}
-
+/* The start page's New area (M19.5a, SPEC 13.4): the commands that start a project, as cards. */
 .home-start {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--ui-space-3);
 }
 
 .home-start-title,
 .home-usage-title {
   margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .home-start-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  max-width: 960px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-4);
+  max-width: 720px;
 }
 
-.home-start-card {
+.home-start-card.home-start-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto auto;
-  column-gap: 12px;
-  row-gap: 2px;
+  column-gap: var(--ui-space-4);
+  row-gap: var(--ui-space-1);
   align-items: start;
   align-content: start;
-  padding: 12px 14px;
+  height: auto;
+  padding: var(--ui-space-4) var(--ui-space-5);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
   text-align: left;
-  border-radius: var(--radius);
-  background: var(--pane);
+}
+
+.home-start-card.home-start-card:hover:not(:disabled) {
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-raised);
 }
 
 .home-start-card > svg {
   grid-row: 1 / span 2;
-  margin-top: 2px;
-  color: var(--accent);
+  box-sizing: content-box;
+  padding: var(--ui-space-3);
+  border-radius: var(--ui-radius);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
 }
 
 .home-start-card:disabled > svg {
-  color: var(--muted);
+  color: var(--ui-text-3);
 }
 
 .home-start-name {
@@ -502,56 +584,58 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 8px;
-  font-weight: 650;
-}
-
-.home-start-name .ribbon-tag {
-  margin-top: 0;
-  font-weight: 400;
+  font-weight: var(--ui-weight-strong);
 }
 
 .home-start-text {
-  font-size: var(--text-sm);
-  color: var(--muted);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
 }
 
+/* The three tabs: one pill, the open tab filled, as the workbench's tabs are. */
 .home-tabs {
   display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
+  align-self: flex-start;
+  gap: var(--ui-space-1);
+  padding: 3px;
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
 }
 
-.home-tab {
-  margin-bottom: -1px;
-  padding: 7px 14px;
+.home-tab.home-tab {
+  height: 28px;
+  padding: 0 var(--ui-space-5);
   border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border-radius: var(--ui-radius-pill);
   background: none;
-  color: var(--muted);
-  font-weight: 600;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
 }
 
-.home-tab:hover:not(:disabled) {
-  background: none;
-  color: var(--text);
+.home-tab.home-tab:hover:not(:disabled) {
+  background: var(--ui-field-hover);
+  color: var(--ui-text);
 }
 
-.home-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--accent-text);
+.home-tab.home-tab[aria-selected="true"],
+.home-tab.home-tab[aria-selected="true"]:hover:not(:disabled) {
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
 }
 
 .home-tab-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--ui-space-5);
 }
 
 .home-empty-more {
   max-width: 520px;
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--ui-text-sm);
 }
 
 .home-empty p {
@@ -561,7 +645,7 @@
 .home-usage {
   margin-top: auto;
   padding: 12px 10px 4px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ui-line);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -578,11 +662,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 8px;
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--ui-text-sm);
 }
 
 .home-usage-facts dt {
-  color: var(--muted);
+  color: var(--ui-text-2);
 }
 
 .home-usage-facts dd {
@@ -594,13 +678,13 @@
 
 .home-usage-note {
   margin: 0;
-  font-size: var(--text-sm);
-  color: var(--muted);
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-2);
 }
 
 .home-usage-open {
   align-self: flex-start;
-  font-size: var(--text-sm);
+  font-size: var(--ui-text-sm);
 }
 
 /* Over the storage limit, and raw solver output going soon (M23.5, SPEC 15.6). */
@@ -616,142 +700,43 @@
   gap: 6px;
   margin: 0;
   padding: 6px 8px;
-  border: 1px solid var(--warn);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--warn) 10%, var(--pane));
-  color: var(--text);
-  font-size: var(--text-sm);
+  border-radius: var(--ui-radius);
+  background: var(--ui-warn-soft);
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
   line-height: 1.4;
 }
 
 .home-usage-notice svg {
   flex: none;
   margin-top: 2px;
-  color: var(--warn);
+  color: var(--ui-warn-mark);
 }
 
 .home-details-description {
   white-space: pre-wrap;
 }
 
-/* The new-project dialog (M19.5a, SPEC 13.8). */
-.home-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 12vh;
-  background: rgb(10 15 26 / 45%);
-}
-
-.home-dialog {
-  width: min(480px, calc(100vw - 32px));
-  padding: 20px 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-}
-
-.home-dialog-title {
-  margin: 0 0 14px;
-  font-size: var(--text-xl);
-  font-weight: 650;
-}
-
+/* The new-project dialog (M19.5a, SPEC 13.8), drawn as the shared Dialog (M25.10a). */
 .home-dialog-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-.home-dialog-form textarea {
-  resize: vertical;
-  min-height: 64px;
-  padding: 5px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--input-bg);
-}
-
-.home-dialog-form textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: var(--focus);
-}
-
-.home-dialog-start {
-  margin: 0;
-  padding: 0;
-  border: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.home-dialog-start legend {
-  margin-bottom: 4px;
-  padding: 0;
-}
-
-.home-dialog-choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.home-dialog-choice:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  gap: var(--ui-space-4);
 }
 
 .home-dialog-choice[aria-disabled="true"] {
   cursor: default;
-  opacity: 0.65;
+  opacity: 0.6;
 }
 
-.home-dialog-choice input {
-  margin-top: 3px;
-}
-
-.home-dialog-choice span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.home-dialog-choice small {
-  font-size: var(--text-sm);
-  color: var(--muted);
+.home-dialog-choice[aria-disabled="true"]:hover {
+  background: none;
 }
 
 .home-dialog-where {
   margin: 0;
-  font-size: var(--text-sm);
-  color: var(--muted);
-}
-
-.home-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.home-dialog-actions button[type="submit"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-.home-dialog-actions button[type="submit"]:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-2);
 }
 
 /* The Examples and Verification tabs (M19.6b, SPEC 13.4, 19.6): a card per example with its
@@ -769,7 +754,7 @@
 .home-visitor-intro p {
   margin: 0;
   max-width: 720px;
-  color: var(--muted);
+  color: var(--ui-text-2);
 }
 
 .home-examples {
@@ -782,8 +767,8 @@
 
 .home-example-summary {
   padding: 0 12px;
-  font-size: var(--text-sm);
-  color: var(--text);
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text);
   display: -webkit-box;
   /* A summary is at most 200 characters (examples.schema.json), which eight lines hold on the narrowest card. */
   -webkit-line-clamp: 8;
@@ -832,12 +817,12 @@
   text-align: left;
   font-weight: 400;
   padding: 4px 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--ui-line);
   max-width: 280px;
 }
 
 .home-cases tr[aria-selected="true"] th[scope="rowgroup"] {
-  background: var(--accent-soft);
+  background: var(--ui-accent-soft);
 }
 
 .home-cases .home-row {
@@ -853,12 +838,12 @@
 .home-case-title {
   display: block;
   font-weight: 400;
-  color: var(--muted);
+  color: var(--ui-text-2);
 }
 
 .home-details-summary {
   margin: 0;
-  font-size: var(--text-md);
+  font-size: var(--ui-text-md);
 }
 
 /* The details panel scrolls when a chosen example's picture and words are taller than the window. */
@@ -885,8 +870,8 @@
 }
 
 .home-example-start .home-card {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 1px var(--ui-accent);
 }
 
 .home-start-here-tag {
@@ -894,9 +879,9 @@
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--text-xs, 11px);
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  font-size: var(--ui-text-xs);
   font-weight: 600;
   vertical-align: 1px;
 }
@@ -904,13 +889,13 @@
 .home-start-here {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--ui-space-4);
   max-width: 520px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--pane);
+  padding: var(--ui-space-5);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
 }
 
 .home-start-here p {
@@ -924,22 +909,6 @@
   gap: 12px;
 }
 
-.home-start-here-go,
-.home-start-here-go:hover:not(:disabled) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-.home-start-here-go:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-
 /* A verification case's page (M21.6, SPEC 19.6): the project page's frame, its sections in one
    column of a readable width, and the case's write-up (reference.md) drawn by markdown.tsx. */
 .case-main > * {
@@ -948,10 +917,8 @@
   box-sizing: border-box;
 }
 
-.case-back .link-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.case-back {
+  margin-left: calc(-1 * var(--ui-space-3));
 }
 
 /* Open in the workbench and Copy to my projects (M21.6, ADR-320), the copy in the accent colour. */
@@ -962,27 +929,14 @@
   gap: 8px;
 }
 
-.case-actions .case-copy,
-.case-actions .case-copy:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-.case-actions .case-copy:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-
 .case-lead {
   margin: 0 0 10px;
-  color: var(--muted);
-  font-size: var(--text-md);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
 }
 
 .case-checks td.home-case-check {
-  color: var(--text);
+  color: var(--ui-text);
 }
 
 /* A long reading (an automatic row's three components) wraps, as on the Verification tab; the difference stays on one line. */
@@ -997,9 +951,9 @@
 }
 
 .markdown {
-  font-size: var(--text-md);
+  font-size: var(--ui-text-md);
   line-height: 1.55;
-  color: var(--text);
+  color: var(--ui-text);
 }
 
 .markdown > :first-child {
@@ -1007,7 +961,7 @@
 }
 
 .markdown h2 {
-  font-size: var(--text-lg);
+  font-size: var(--ui-text-lg);
   margin: 22px 0 8px;
 }
 
@@ -1015,7 +969,7 @@
 .markdown h4,
 .markdown h5,
 .markdown h6 {
-  font-size: var(--text-md);
+  font-size: var(--ui-text-md);
   margin: 16px 0 6px;
 }
 
@@ -1039,9 +993,9 @@
 .markdown code {
   font-family: ui-monospace, "Cascadia Code", SFMono-Regular, Menlo, monospace;
   font-size: 0.92em;
-  background: var(--pane-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  background: var(--ui-field);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
   padding: 0 3px;
 }
 
@@ -1049,9 +1003,9 @@
   margin: 0 0 10px;
   padding: 10px 12px;
   overflow-x: auto;
-  background: var(--pane-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  background: var(--ui-field);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
 }
 
 .markdown pre code {
@@ -1061,7 +1015,7 @@
 }
 
 .markdown a {
-  color: var(--accent-text);
+  color: var(--ui-accent-text);
   overflow-wrap: anywhere;
 }
 
@@ -1072,29 +1026,54 @@
 
 .markdown-table table {
   border-collapse: collapse;
-  font-size: var(--text-sm);
+  font-size: var(--ui-text-sm);
 }
 
 .markdown-table th,
 .markdown-table td {
-  border: 1px solid var(--border);
+  border: none;
+  border-bottom: 1px solid var(--ui-line);
   padding: 4px 8px;
   text-align: left;
   vertical-align: top;
 }
 
 .markdown-table thead th {
-  background: var(--pane-2);
-  font-weight: 600;
+  color: var(--ui-text-2);
+  font-weight: var(--ui-weight-medium);
 }
 
 .markdown-table tbody th {
   font-weight: 500;
-  color: var(--muted);
+  color: var(--ui-text-2);
   max-width: 360px;
 }
 
 .markdown-table .home-number {
   text-align: right;
   white-space: nowrap;
+}
+
+/* The verification table fits the main column at 1280 px: tighter cells, so the Difference column is in view (M25.10a). */
+.home-list.home-cases th,
+.home-list.home-cases td {
+  padding-left: var(--ui-space-2);
+  padding-right: var(--ui-space-2);
+}
+
+.home-list.home-cases th:first-child {
+  padding-left: var(--ui-space-4);
+}
+
+.home-list.home-cases th:last-child,
+.home-list.home-cases td:last-child {
+  padding-right: var(--ui-space-4);
+}
+
+.home-cases .home-case-check {
+  min-width: 150px;
+}
+
+.home-cases .home-number {
+  min-width: 76px;
 }

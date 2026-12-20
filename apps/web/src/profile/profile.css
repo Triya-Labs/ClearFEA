@@ -1,0 +1,162 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The Profile page (M15.4; drawn on the canvas by M25.10a, ADR-348 items 1, 2 and 13): the
+   account, the defaults for new projects and reports as cards of name and value rows, the save
+   at their foot, then the browsers, the data, usage and storage and the account's deletion, each
+   on a card. The page is a sheet of ../home/screens.css. */
+
+.profile-page {
+  overflow-y: auto;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--ui-space-5);
+  align-items: start;
+}
+
+/* A fieldset drawn as a card, its legend the card's heading. */
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-5);
+}
+
+.profile-card > .profile-card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  float: left;
+  width: 100%;
+  margin: 0 0 var(--ui-space-3);
+  padding: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-strong);
+}
+
+.profile-card > .profile-card-title + * {
+  clear: both;
+}
+
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  margin-bottom: var(--ui-space-3);
+}
+
+.profile-identity-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+}
+
+.profile-picture {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--ui-line);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.profile-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-size: 22px;
+  font-weight: var(--ui-weight-strong);
+}
+
+.profile-page .field-hint {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.profile-facts {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: var(--ui-space-3) 0 0;
+  font-size: var(--ui-text-md);
+}
+
+.profile-facts div {
+  display: flex;
+  gap: var(--ui-space-3);
+}
+
+.profile-facts dt {
+  min-width: 110px;
+  color: var(--ui-text-2);
+}
+
+.profile-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.profile-logo .report-logo {
+  max-width: 100%;
+  max-height: 48px;
+}
+
+.profile-save {
+  align-items: center;
+}
+
+.profile-page .field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-5);
+}
+
+/* Usage and storage: the Usage page's cards under a heading of their own. */
+.profile-usage {
+  padding: 0;
+}
+
+/* The account set to be deleted (M24.4): the notice at the top, the section at the bottom. */
+.profile-deletion-notice {
+  margin: 0;
+}
+
+.profile-deletion {
+  display: grid;
+  gap: var(--ui-space-4);
+  max-width: 640px;
+  padding: var(--ui-space-4) var(--ui-space-5);
+  border-radius: var(--ui-radius);
+  background: var(--ui-error-soft);
+}
+
+.profile-deletion p {
+  margin: 0;
+}
+
+.profile-deletion .screen-field {
+  color: var(--ui-text);
+}

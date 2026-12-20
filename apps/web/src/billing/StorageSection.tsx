@@ -20,6 +20,8 @@ import { fetchStorage } from "../api/storage";
 import { bytes } from "./bytes";
 import { Loading } from "../ui/Loading";
 import { heldProps, useHeld } from "../session/held";
+import { Button, HelpMark } from "../ui";
+import { HardDrive } from "lucide-react";
 
 const KIND_LABELS: Record<StorageKind, string> = {
   geometry: "Geometry (STEP files, topology, display meshes)",
@@ -59,8 +61,17 @@ export function StorageSection({ refresh, onSignedOut }: { refresh: number; onSi
   }
 
   return (
-    <section aria-label="Storage" className="sheet-storage">
-      <h3 className="sheet-subtitle">Storage</h3>
+    <section aria-label="Storage" className="sheet-storage screen-card sheet-card">
+      <h3 className="screen-card-title">
+        <HardDrive size={16} aria-hidden="true" />
+        Storage
+        {state.kind === "loaded" && (
+          <HelpMark
+            label="Storage"
+            text={`Geometry, setups, solver input, logs, viewer files and reports are kept permanently. Raw solver output is removed ${state.storage.retentionDays} days after its run ends unless the run is pinned; running the same setup again makes it again. What is in the trash does not count against the limit; it is removed for good at the end of its time there.`}
+          />
+        )}
+      </h3>
       {state.kind === "loading" && <Loading label="Loading storage…" />}
       {state.kind === "problem" && (
         <p className="form-problem" role="alert">
@@ -89,7 +100,7 @@ function Loaded({ storage, busy, onPin }: { storage: StorageView; busy: string |
   const notice = rawOutputNoticeWords(going);
   return (
     <>
-      <dl className="sheet-totals">
+      <dl className="sheet-totals screen-figures">
         <div>
           <dt>Stored</dt>
           <dd data-testid="storage-used">{bytes(storage.usedBytes)}</dd>
@@ -112,13 +123,7 @@ function Loaded({ storage, busy, onPin }: { storage: StorageView; busy: string |
           {overLimitLine(counted, storage.freeBytes)}
         </p>
       )}
-      <p className="sheet-note">
-        Geometry, setups, solver input, logs, viewer files and reports are kept permanently. Raw solver output is
-        removed {storage.retentionDays} days after its run ends unless the run is pinned; running the same setup again
-        makes it again. What is in the trash does not count against the limit; it is removed for good at the end of
-        its time there.
-      </p>
-      <table className="sheet-table" aria-label="Storage by kind">
+      <table className="screen-table" aria-label="Storage by kind">
         <thead>
           <tr>
             <th>Kind</th>
@@ -145,7 +150,7 @@ function Loaded({ storage, busy, onPin }: { storage: StorageView; busy: string |
       {storage.runs.length === 0 ? (
         <p className="pane-empty">None.</p>
       ) : (
-        <table className="sheet-table" aria-label="Raw solver output">
+        <table className="screen-table" aria-label="Raw solver output">
           <thead>
             <tr>
               <th>Run</th>
@@ -166,9 +171,9 @@ function Loaded({ storage, busy, onPin }: { storage: StorageView; busy: string |
                 </td>
                 <td className="sheet-number">{bytes(run.bytes)}</td>
                 <td>
-                  <button type="button" {...heldProps(held, busy !== null)} onClick={() => onPin(run.id, !run.pinned)}>
+                  <Button kind="quiet" {...heldProps(held, busy !== null)} onClick={() => onPin(run.id, !run.pinned)}>
                     {run.pinned ? "Unpin" : "Pin"}
-                  </button>
+                  </Button>
                 </td>
               </tr>
             ))}

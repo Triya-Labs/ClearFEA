@@ -1,0 +1,174 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The sign-in screen and its states (M22.1a, M22.1b; drawn on the canvas by M25.10a, ADR-348
+   items 1 and 13), and the pages drawn like it: an address that is not found, a shared run that
+   is opening or cannot be read, a project that cannot be opened. One card on the workbench's
+   canvas, in both themes, with the shared controls' tokens (../ui/ui.css). The buttons of a
+   sign-in provider keep the look its branding guidelines ask for. */
+
+.signin-page {
+  display: grid;
+  grid-template-rows: 1fr 28px;
+  grid-template-areas:
+    "main"
+    "status";
+  height: 100vh;
+  min-width: 1024px;
+  min-height: 600px;
+  background:
+    radial-gradient(1100px 560px at 18% 8%, color-mix(in srgb, var(--ui-accent) 12%, transparent), transparent 62%),
+    radial-gradient(900px 560px at 88% 92%, color-mix(in srgb, var(--ui-accent-2) 10%, transparent), transparent 62%),
+    linear-gradient(180deg, var(--ui-canvas-top) 0%, var(--ui-canvas-bottom) 100%);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+}
+
+.signin {
+  grid-area: main;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.signin-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  width: 360px;
+  padding: var(--ui-space-6) 28px 28px;
+  border: 1px solid var(--ui-card-border);
+  border-radius: 18px;
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-raised);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+}
+
+.signin-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin: 0 0 2px;
+  color: var(--ui-text);
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-strong);
+  letter-spacing: -0.01em;
+}
+
+.signin-title .logo-mark-band {
+  fill: var(--ui-accent-soft);
+  stroke: var(--ui-accent);
+}
+
+.signin-title .logo-mark-web {
+  stroke: var(--ui-accent);
+}
+
+.signin-title .logo-mark-node {
+  fill: var(--ui-text);
+}
+
+.signin-tagline {
+  margin: calc(-1 * var(--ui-space-3)) 0 var(--ui-space-2);
+  color: var(--ui-text-2);
+}
+
+/* The main button fills the card's width. */
+.signin-form > .ui-button-main {
+  justify-content: center;
+  height: 36px;
+}
+
+.signin-hint {
+  margin: 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-line-height);
+}
+
+.signin-hint code {
+  font-size: 0.95em;
+}
+
+/* Who may get an account here (SPEC 17.15 `access`): one line in the accent's soft colour. */
+.signin-beta {
+  margin: 0;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-radius: var(--ui-radius);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+  line-height: var(--ui-line-height);
+}
+
+.signin-form .form-problem,
+.signin .form-problem {
+  margin: 0;
+  color: var(--ui-error);
+  line-height: var(--ui-line-height);
+}
+
+/* A server's bot-check (M22.1b): its script draws in this element, above the buttons. */
+.signin-challenge {
+  display: flex;
+  justify-content: center;
+}
+
+/* A check that did not load leaves its place empty: no gap above the words that say so. */
+.signin-challenge.unavailable {
+  display: none;
+}
+
+/* Google's sign-in button: white with the "G", as Google's branding guidelines ask; GitHub's
+   (M19.8) the same, one under the other. */
+.signin-form .google-button,
+.signin-form .github-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid #747775;
+  border-radius: var(--ui-radius);
+  background: #fff;
+  color: #1f1f1f;
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+}
+
+.signin-form .github-button {
+  color: #1f2328;
+}
+
+.signin-form .google-button:hover:not(:disabled) {
+  background: #f2f6fc;
+}
+
+.signin-form .github-button:hover:not(:disabled) {
+  background: #f6f8fa;
+}
+
+.signin-back {
+  align-self: center;
+}
+
+/* A shared run's or a page's message on the card, and the way on. */
+.signin-form [role="status"] {
+  margin: 0;
+  color: var(--ui-text-2);
+}
+
+/* The status bar on the canvas, as the workbench's. */
+.signin-page > .pane-status {
+  gap: var(--ui-space-4);
+  padding: 0 var(--ui-space-4);
+  border-top: none;
+  background: none;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.signin-form > a.ui-button {
+  text-decoration: none;
+}

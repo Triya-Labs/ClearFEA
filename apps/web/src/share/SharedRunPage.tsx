@@ -9,10 +9,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSharedRun, sharedSource } from "../api/shareLinks";
 import { Logo } from "../layout/AppHeader";
 import { StatusBar } from "../layout/StatusBar";
+import { useTheme } from "../layout/theme";
 import { Viewer } from "../layout/Viewer";
 import { useDisplayUnits } from "../setup/displayUnits";
 import { ORDERS, type ResultChoice, RunResults, utc } from "../setup/RunPanel";
+import { HelpMark } from "../ui";
 import { UnitSystemProvider } from "../units/system";
+import "../home/screens.css";
+import "../session/signin.css";
+import "./share.css";
 import { runChoice, runOfSet } from "../viewer/resultFields";
 
 type State = { kind: "loading" } | { kind: "failed"; problem: string } | { kind: "shown"; shared: SharedRunResponse };
@@ -29,6 +34,8 @@ export function SharedRunPage({ token }: { token: string }) {
     animate: false,
   });
   const source = useMemo(() => sharedSource(token), [token]);
+  // The page follows the device's theme, or the one the person chose, as every page does (ADR-348 item 9).
+  useTheme();
 
   useEffect(() => {
     let current = true;
@@ -78,7 +85,7 @@ export function SharedRunPage({ token }: { token: string }) {
   const count = (n: number | null) => (n === null ? "?" : n.toLocaleString("en-US"));
   return (
     <UnitSystemProvider value={system}>
-      <div className="shell">
+      <div className="shell screen shared-shell">
         <header className="app-header">
           <div className="app-brand">
             <Logo />
@@ -92,11 +99,14 @@ export function SharedRunPage({ token }: { token: string }) {
           </div>
         </header>
         <nav className="pane pane-tree" aria-label="Shared run">
-          <h2 className="pane-title">Shared run</h2>
+          <h2 className="pane-title shared-title">
+            Shared run
+            <HelpMark
+              label="Shared run"
+              text="Read-only: someone shared this run's results with you. You can look at them but not change anything."
+            />
+          </h2>
           <p className="shared-name">{simulationName}</p>
-          <p className="field-hint" role="note">
-            Read-only: someone shared this run's results with you. You can look at them but not change anything.
-          </p>
           <dl className="geometry-facts" aria-label="Run record">
             <dt>Analysis</dt>
             <dd>{analysisKinds[run.spec.analysis]}</dd>
