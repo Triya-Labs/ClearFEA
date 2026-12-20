@@ -2966,6 +2966,14 @@ export interface RunProgress {
   startedAt: string | null;
   elapsedMs: number | null;
   cancelling: boolean;
+  /**
+   * For a run of several steps (load cases, or a thermal stress run's heat and stress steps), the steps the solver has finished, from its status file (M23.2c, ADR-374); null for a run of one step and until the solver has said. Absent from a server from before M23.2c.
+   */
+  stepsDone?: number | null;
+  /**
+   * The steps of a run of several, given with stepsDone; null when stepsDone is.
+   */
+  steps?: number | null;
 }
 /**
  * Versions that produced a run (ADR-032): gmsh and occt made its mesh; clearfea, deckFormat and calculix are the worker's that solved it. Null when not known, for example before the worker has reported or for runs made before M1.10.

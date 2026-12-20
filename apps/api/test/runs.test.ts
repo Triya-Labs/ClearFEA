@@ -3,6 +3,7 @@ import {
   type ClaimResponse,
   type MeshGateRuleId,
   type MeshResult,
+  type JobView,
   type RunView,
   type SimulationSpec,
   type SolveResult,
@@ -17,6 +18,7 @@ import {
   validateEstimateResponse,
   validateRunListResponse,
   validateRunLogResponse,
+  validateJobResponse,
   validateRunResponse,
   validateSimulationResponse,
   validateSolveParams,
@@ -494,7 +496,7 @@ describe("a solving run's progress (M8.2)", () => {
   it("is waiting while queued, then counts time from the worker's claim", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
-    expect(run.progress).toEqual({ startedAt: null, elapsedMs: null, cancelling: false });
+    expect(run.progress).toEqual({ startedAt: null, elapsedMs: null, cancelling: false, stepsDone: null, steps: null });
     const job = await claim("solve");
     // As if the worker had taken it 2.5 s ago.
     await env.DB.prepare(
@@ -516,6 +518,88 @@ describe("a solving run's progress (M8.2)", () => {
     await upload(job, RUN_FILES);
     await complete(job.id, { status: "succeeded", result: SOLVED });
     expect((await readRun(run.id)).progress).toBeNull();
+  });
+
+});
+
+describe("a run's steps from the solver's status file (M23.2c, ADR-374)", () => {
+  async function beatWith(jobId: string, progress?: unknown): Promise<Response> {
+    return call("POST", `/internal/jobs/${jobId}/heartbeat`, {
+      json: { workerId: "w1", stage: "solving", ...(progress === undefined ? {} : { progress }) },
+      token: TOKEN,
+    });
+  }
+
+  async function jobView(jobId: string): Promise<JobView> {
+    const response = await call("GET", `/api/jobs/${jobId}`, { cookie: alice });
+    expect(response.status).toBe(200);
+    const body = validateJobResponse(await response.json());
+    if (!body.ok) throw new Error(body.errors.join(" "));
+    return body.value.job;
+  }
+
+  it("reads a run of three load cases as one, two and three of three, in the run and in its job", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    expect((await beatWith(job.id, { stepsDone: 0, steps: 3 })).status).toBe(200);
+    expect((await readRun(run.id)).progress).toMatchObject({ stepsDone: 0, steps: 3 });
+    for (const done of [1, 2, 3]) {
+      expect((await beatWith(job.id, { stepsDone: done, steps: 3 })).status).toBe(200);
+      expect((await readRun(run.id)).progress).toMatchObject({ stepsDone: done, steps: 3, cancelling: false });
+      expect((await jobView(job.id)).progress).toEqual({ stepsDone: done, steps: 3 });
+    }
+    // Once the run has ended, neither says anything.
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: SOLVED });
+    expect((await readRun(run.id)).progress).toBeNull();
+    expect((await jobView(job.id)).progress).toBeNull();
+  });
+
+  it("keeps the steps through a heartbeat that carries none, as an older worker's or the manager's between steps", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    expect((await beatWith(job.id, { stepsDone: 1, steps: 2 })).status).toBe(200);
+    expect((await beatWith(job.id)).status).toBe(200);
+    expect((await readRun(run.id)).progress).toMatchObject({ stepsDone: 1, steps: 2 });
+  });
+
+  it("says nothing for a run of one step, or from a worker that sends no progress", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    // An older worker's heartbeat: no progress property at all.
+    const old = await call("POST", `/internal/jobs/${job.id}/heartbeat`, { json: { workerId: "w1", stage: "solving", log: "x" }, token: TOKEN });
+    expect(old.status).toBe(200);
+    expect(await old.json()).toEqual({ action: "continue" });
+    expect((await readRun(run.id)).progress).toMatchObject({ stepsDone: null, steps: null });
+    expect((await jobView(job.id)).progress).toBeNull();
+  });
+
+  it("refuses progress of fewer than two steps or a count it cannot hold, and takes a count past its steps as all of them", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    for (const progress of [{ stepsDone: 0, steps: 1 }, { stepsDone: -1, steps: 3 }, { stepsDone: 1 }, { stepsDone: 1, steps: 3, more: 1 }]) {
+      expect((await beatWith(job.id, progress)).status, JSON.stringify(progress)).toBe(400);
+    }
+    expect((await beatWith(job.id, { stepsDone: 5, steps: 3 })).status).toBe(200);
+    expect((await readRun(run.id)).progress).toMatchObject({ stepsDone: 3, steps: 3 });
+  });
+
+  it("clears the steps when the job is queued again, so the next try starts from none", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    expect((await beatWith(job.id, { stepsDone: 2, steps: 3 })).status).toBe(200);
+    const requeue = await call("POST", `/api/admin/jobs/${job.id}/requeue`, { cookie: alice, json: { reason: "The host is being moved." } });
+    expect(requeue.status).toBe(200);
+    expect((await readRun(run.id)).progress).toMatchObject({ stepsDone: null, steps: null });
+    const again = await claim("solve");
+    expect(again.id).toBe(job.id);
+    expect((await beatWith(job.id)).status).toBe(200);
+    expect((await readRun(run.id)).progress).toMatchObject({ stepsDone: null, steps: null });
   });
 });
 

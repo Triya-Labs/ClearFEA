@@ -2268,7 +2268,17 @@
       "properties": {
         "startedAt": { "type": ["string", "null"] },
         "elapsedMs": { "type": ["integer", "null"], "minimum": 0 },
-        "cancelling": { "type": "boolean" }
+        "cancelling": { "type": "boolean" },
+        "stepsDone": {
+          "description": "For a run of several steps (load cases, or a thermal stress run's heat and stress steps), the steps the solver has finished, from its status file (M23.2c, ADR-374); null for a run of one step and until the solver has said. Absent from a server from before M23.2c.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "steps": {
+          "description": "The steps of a run of several, given with stepsDone; null when stepsDone is.",
+          "type": ["integer", "null"],
+          "minimum": 2
+        }
       }
     },
     "RunSoftware": {

@@ -35,6 +35,7 @@ from .spec.jobs_schema import (
     HostCheckInResponse,
     HostLoad,
     HostSlots,
+    JobProgress,
     JobType,
     Metering,
     SlotClass,
@@ -42,6 +43,10 @@ from .spec.jobs_schema import (
 )
 
 log = logging.getLogger(__name__)
+
+#: The most steps a heartbeat's progress names (JobProgress in jobs.schema.json); a deck of more
+#: sends none.
+MAX_STEPS = 10000
 
 __all__ = ["AccessBlocked", "ApiClient", "ApiError", "ClaimedJob", "HeartbeatAction"]
 
@@ -340,28 +345,58 @@ class ApiClient:
         (M12.3, ADR-109). ``stats`` names this client's worker id."""
         self._post(f"/jobs/{job_id}/stats", stats)
 
-    def heartbeat(self, job_id: str, stage: str | None, log: str = "") -> HeartbeatAction:
-        """Reports the job alive at ``stage``, with any log text written since the last one."""
+    def heartbeat(
+        self,
+        job_id: str,
+        stage: str | None,
+        log: str = "",
+        progress: tuple[int, int] | None = None,
+    ) -> HeartbeatAction:
+        """Reports the job alive at ``stage``, with any log text written since the last one and,
+        for a solve of several steps, its steps finished of steps (M23.2c)."""
         # None: this worker no longer holds the job. It was queued again after the worker went
         # silent (M12.2, ADR-108) and may be another's now, so this worker gives up on it.
-        return self.held_heartbeat(job_id, stage, log) or "cancel"
+        return self.held_heartbeat(job_id, stage, log, progress) or "cancel"
 
     def held_heartbeat(
-        self, job_id: str, stage: str | None, log: str = ""
+        self,
+        job_id: str,
+        stage: str | None,
+        log: str = "",
+        progress: tuple[int, int] | None = None,
     ) -> HeartbeatAction | None:
         """A heartbeat that tells a job this worker no longer holds (cancelled meanwhile, failed
         as lost, claimed again: HTTP 404 or 409) apart from one asked to stop or cancel: None.
-        The compute manager kills a job container at once on None (M24.15)."""
+        The compute manager kills a job container at once on None (M24.15). ``progress`` is a
+        solve's (steps finished, steps), sent only for two steps or more (M23.2c, ADR-374). An
+        API from before M23.2c refuses a heartbeat that carries it (400, the property is not in
+        its schema): the heartbeat is sent again without it, and this client sends none after."""
         path = f"/jobs/{job_id}/heartbeat"
-        extra = {"log": log} if log else {}
+        extra: dict[str, Any] = {"log": log} if log else {}
+        sent = self._progress_taken and progress is not None and 2 <= progress[1] <= MAX_STEPS
+        if sent:
+            assert progress is not None
+            done, steps = progress
+            extra["progress"] = JobProgress(steps_done=min(max(done, 0), steps), steps=steps)
         request = HeartbeatRequest(worker_id=self._worker_id, stage=stage, **extra)
         try:
             _, body = self._post(path, request)
         except ApiError as error:
+            if error.status == 400 and sent:
+                # (``log`` is the heartbeat's text here, not the module's logger.)
+                logging.getLogger(__name__).info(
+                    "The API takes no progress in a heartbeat; sending none from now on"
+                )
+                self._progress_taken = False
+                return self.held_heartbeat(job_id, stage, log)
             if error.status not in (404, 409):
                 raise
             return None
         return self._parse(HeartbeatResponse, path, body).action
+
+    #: Whether the API takes a heartbeat's progress: until it refuses one (an API from before
+    #: M23.2c).
+    _progress_taken = True
 
     def succeed(
         self,

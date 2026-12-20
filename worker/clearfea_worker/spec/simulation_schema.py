@@ -2004,6 +2004,14 @@ class RunProgress(BaseModel):
     started_at: Annotated[str | None, Field(alias="startedAt")]
     elapsed_ms: Annotated[int | None, Field(alias="elapsedMs", ge=0)]
     cancelling: bool
+    steps_done: Annotated[int | None, Field(alias="stepsDone", ge=0)] = None
+    """
+    For a run of several steps (load cases, or a thermal stress run's heat and stress steps), the steps the solver has finished, from its status file (M23.2c, ADR-374); null for a run of one step and until the solver has said. Absent from a server from before M23.2c.
+    """
+    steps: Annotated[int | None, Field(ge=2)] = None
+    """
+    The steps of a run of several, given with stepsDone; null when stepsDone is.
+    """
 
 
 class RunSoftware(BaseModel):

@@ -61,17 +61,22 @@ runs.use("*", requireUser);
 const NOT_FOUND = "There is no run with that id in your account.";
 
 /**
- * A solving run's progress: the time since the worker took it. It counts from the claim, a
- * little before the worker's measured phase starts, so it is at most a second or so above the
- * solver time the run will count for that time.
+ * A solving run's progress: the time since the worker took it, and for a run of several steps
+ * the steps its solver has finished. The time counts from the claim, a little before the worker's
+ * measured phase starts, so it is at most a second or so above the solver time the run will count
+ * for that time.
  */
 function progressOf(run: Run): RunProgress | null {
   if (run.status !== "solving") return null;
   const elapsed = run.jobClaimedAt === null ? null : run.jobElapsedMs;
+  // Steps finished of steps for a run of several, while its solve job runs (M23.2c, ADR-374).
+  const steps = run.jobStatus === "claimed" || run.jobStatus === "running" ? run.jobProgress : null;
   return {
     startedAt: run.jobClaimedAt,
     elapsedMs: elapsed,
     cancelling: run.stopRequested,
+    stepsDone: steps?.stepsDone ?? null,
+    steps: steps?.steps ?? null,
   };
 }
 

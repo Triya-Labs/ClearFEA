@@ -1011,17 +1011,17 @@ class Manager:
             log.warning("Cannot read job %s's output: %s", t.job.id, error)
 
     def _beat(self, t: Try) -> None:
-        """The job's heartbeat, sent by the manager on its own clock with the stage and log text
-        the job wrote since the last one (today's chunks and cap). The API's answer to stop or
-        cancel goes to the container as SIGTERM; an answer that the job is no longer held kills
-        it at once."""
+        """The job's heartbeat, sent by the manager on its own clock with the stage, the progress
+        (M23.2c) and log text the job wrote since the last one (today's chunks and cap). The API's
+        answer to stop or cancel goes to the container as SIGTERM; an answer that the job is no
+        longer held kills it at once."""
         with t.beat_lock:
             if t.gone or t.reporting:
                 return
             for _ in range(_Heartbeat.MAX_LOG_POSTS):
                 text = t.reader.log.take(LOG_CHUNK_CHARS)
                 try:
-                    action = t.client.held_heartbeat(t.job.id, t.stage, text)
+                    action = t.client.held_heartbeat(t.job.id, t.stage, text, t.reader.progress)
                 except ApiError as error:
                     t.reader.log.unread(text)
                     log.warning("Heartbeat for job %s failed: %s", t.job.id, error)

@@ -65,6 +65,8 @@ class FakeApi:
         #: When set, the API is one from before M24.17: its closed schema refuses a claim that
         #: asks for the job's time limit (HTTP 400), and it names none.
         self.before_limits = False
+        #: An API from before M23.2c: a heartbeat with progress is refused, as its schema has none.
+        self.before_progress = False
         #: When set, a job reported stopped is refused (HTTP 409) as one nobody asked to stop
         #: and that is not at its limit by the API's clock.
         self.stop_not_asked = False
@@ -155,6 +157,8 @@ class FakeApi:
             return 204, None
         if parts[4] == "heartbeat":
             HeartbeatRequest.model_validate(body)
+            if self.before_progress and "progress" in body:
+                return 400, {"error": "Body does not match the schema: progress is not allowed"}
             if self.heartbeat_gone:
                 return 404, {"error": "This worker holds no job with that id."}
             job["status"] = "running"

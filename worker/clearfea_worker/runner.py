@@ -14,7 +14,15 @@ from typing import Any, BinaryIO
 from .api import AccessBlocked, ApiClient, ApiError, ClaimedJob
 from .config import Settings
 from .jobs import HANDLERS, Files, Handler, JobContext, JobFailure, JobStopped, RelayedFiles
-from .manager.messages import INPUTS, OUTPUTS, JobOutcome, log_lines, outcome_lines, stage_line
+from .manager.messages import (
+    INPUTS,
+    OUTPUTS,
+    JobOutcome,
+    log_lines,
+    outcome_lines,
+    progress_line,
+    stage_line,
+)
 from .versions import worker_software
 
 log = logging.getLogger(__name__)
@@ -43,7 +51,9 @@ class _Heartbeat:
         for _ in range(self.MAX_LOG_POSTS):
             text = self._context.take_log()
             try:
-                action = self._client.heartbeat(self._job.id, self._context.stage, text)
+                action = self._client.heartbeat(
+                    self._job.id, self._context.stage, text, self._context.progress
+                )
             except ApiError as error:
                 self._context.unread_log(text)
                 log.warning("Heartbeat for job %s failed: %s", self._job.id, error)
@@ -197,13 +207,15 @@ def run_job(
 
 
 class _Messages:
-    """The job's side of a relayed job (M24.15, ADR-337): writes its stage and log text to the
-    compute manager every RELAY_SECONDS, and its outcome at the end, as lines on ``out``."""
+    """The job's side of a relayed job (M24.15, ADR-337): writes its stage, its progress (a solve of
+    several steps, M23.2c) and log text to the compute manager every RELAY_SECONDS, and its outcome
+    at the end, as lines on ``out``."""
 
     def __init__(self, out: BinaryIO, context: JobContext) -> None:
         self._out = out
         self._context = context
         self._stage: str | None = None
+        self._progress: tuple[int, int] | None = None
         self._lock = threading.Lock()
         self._done = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
@@ -219,6 +231,10 @@ class _Messages:
         if stage is not None and stage != self._stage:
             self._stage = stage
             self._write([stage_line(stage)])
+        progress = self._context.progress
+        if progress is not None and progress != self._progress:
+            self._progress = progress
+            self._write([progress_line(*progress)])
         while self._context.has_log():
             self._write(log_lines(self._context.take_log()))
 

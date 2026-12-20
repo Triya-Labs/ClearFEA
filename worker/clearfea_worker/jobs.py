@@ -184,10 +184,16 @@ class JobContext:
     #: Time on the machine that is ClearFEA's fault, left out of the billable time: a solve that
     #: crashed before the run was solved again with another solver (M12.2, ADR-108).
     uncharged_ns: int = 0
+    #: A solve of several steps: (steps finished, steps), from the solver's status file, which the
+    #: heartbeat carries (M23.2c, ADR-374); None for anything else, and until the solver starts.
+    progress: tuple[int, int] | None = None
     _log: LogQueue = field(default_factory=LogQueue)
 
     def set_stage(self, stage: str) -> None:
         self.stage = stage
+
+    def set_progress(self, steps_done: int, steps: int) -> None:
+        self.progress = (steps_done, steps)
 
     def check_stopped(self) -> None:
         """Ends the handler with JobStopped once the API has asked for the job to end."""
@@ -793,6 +799,7 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         machine=params.machine,
         solver=solver,
         threads=params.threads,
+        on_progress=context.set_progress,
     )
     context.peak_memory_bytes = run.peak_memory_bytes
     fallback = params.fallback_solver
@@ -826,6 +833,7 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
             machine=params.machine,
             solver=solver,
             threads=params.threads,
+            on_progress=context.set_progress,
         )
         context.peak_memory_bytes = max(
             (m for m in (context.peak_memory_bytes, run.peak_memory_bytes) if m is not None),

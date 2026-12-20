@@ -226,21 +226,17 @@ class ClaimResponse(BaseModel):
     job: ClaimedJob
 
 
-class HeartbeatRequest(BaseModel):
+class JobProgress(BaseModel):
     """
-    Body of POST /internal/jobs/{id}/heartbeat.
+    A solve's progress as steps finished of the steps its deck has (SPEC 10.6 as ADR-321 reading 10 reads it): a run of several steps only, such as a run of load cases or a thermal stress run, since a run of one step says nothing until it ends. stepsDone is never more than steps.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    worker_id: Annotated[WorkerId, Field(alias="workerId")]
-    stage: str | None = None
-    log: Annotated[str | None, Field(max_length=65536)] = None
-    """
-    Log text the job wrote since the previous heartbeat, appended to the job's log as one chunk (ADR-030).
-    """
+    steps_done: Annotated[int, Field(alias="stepsDone", ge=0, le=10000)]
+    steps: Annotated[int, Field(ge=2, le=10000)]
 
 
 class HeartbeatResponse(BaseModel):
@@ -519,6 +515,10 @@ class JobView(BaseModel):
     """
     The versions of the worker that claimed the job, as its claim named them (ADR-032); null before a claim, or when the claim named none. The examples loader reads a no-op job's to learn what the server's workers run now (M24.9, ADR-338). Absent from a server from before M24.9.
     """
+    progress: JobProgress | None = None
+    """
+    How far a solve of several steps has got while it runs (M23.2c, ADR-374): steps finished of steps, as the worker last reported them; null for a job that is not running, a run of one step, and before the solver has said. Absent from a server from before M23.2c.
+    """
 
 
 class JobListResponse(BaseModel):
@@ -706,6 +706,27 @@ class ClaimRequest(BaseModel):
     limits: Literal[True] | None = None
     """
     Asks for the claimed job's time limit in the answer (ClaimedJob.stopAfterSeconds; M24.17, ADR-345). Sent by a compute manager, which holds the job to it; an API from before M24.17 refuses the field, and the manager then claims without it.
+    """
+
+
+class HeartbeatRequest(BaseModel):
+    """
+    Body of POST /internal/jobs/{id}/heartbeat.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    worker_id: Annotated[WorkerId, Field(alias="workerId")]
+    stage: str | None = None
+    log: Annotated[str | None, Field(max_length=65536)] = None
+    """
+    Log text the job wrote since the previous heartbeat, appended to the job's log as one chunk (ADR-030).
+    """
+    progress: JobProgress | None = None
+    """
+    How far a solve of several steps has got, from the solver's status file (M23.2c, ADR-374); absent while nothing is known, for a run of one step, for every other job and from a worker from before M23.2c. A heartbeat without it leaves the progress recorded before.
     """
 
 
