@@ -61,6 +61,13 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  border-radius: var(--ui-radius-sm);
+}
+
+/* The keys start on the list when the dialog opens. */
+.solve-warnings:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
 }
 
 .solve-warning {

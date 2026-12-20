@@ -100,7 +100,7 @@ test("E-15: the user guide's walk, from a visitor's start page through the tutor
   });
 
   await test.step("the tour: Run gives bob's own result, then the report", async () => {
-    // The tutorial plate's mesh warns about a few elements, too few for Run to wait for a tick (M20.35).
+    // The tutorial plate's mesh warns about a few elements, too few for Run to ask to accept them (M20.35).
     await (await readyToRun(page.getByRole("region", { name: "Solver", exact: true }))).click();
     await expect(switcherTab(page, "Results")).toHaveAttribute("aria-selected", "true", { timeout: 180_000 });
     await expect(next).toBeEnabled();

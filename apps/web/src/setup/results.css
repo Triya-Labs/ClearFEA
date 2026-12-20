@@ -149,33 +149,35 @@
   display: none;
 }
 
-/* The tables of the summary fit the card: a row's name wraps, the figures keep their line. */
-.run-card .ui-table th,
-.run-card .ui-table td {
+/* The tables of the summary fit the card: a row's name wraps, the figures keep their line. The
+   shared run page draws the same answers in its Results pane, held to the same rules, so that no
+   column of the reactions is cut at 1280 px. */
+:is(.run-card, .shared-results) .ui-table th,
+:is(.run-card, .shared-results) .ui-table td {
   height: auto;
   padding: var(--ui-space-1) var(--ui-space-2);
 }
 
-.run-card .ui-table tbody th {
+:is(.run-card, .shared-results) .ui-table tbody th {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
 /* A row's name has the room the drawing gives it: the card's values are short. */
-.run-card .ui-row {
+:is(.run-card, .shared-results) .ui-row {
   grid-template-columns: minmax(0, 52%) 20px minmax(0, 1fr);
 }
 
 /* A tile's name keeps one line: its ? mark sits beside the value, not the name. */
-.run-card .ui-tile {
+:is(.run-card, .shared-results) .ui-tile {
   padding-left: var(--ui-space-4);
   padding-right: var(--ui-space-3);
 }
 
-.run-card .ui-tile-name {
+:is(.run-card, .shared-results) .ui-tile-name {
   padding-right: 0;
 }
 
-.run-card .ui-tile-help {
+:is(.run-card, .shared-results) .ui-tile-help {
   top: calc(var(--ui-space-3) + var(--ui-text-sm) * 1.5 + var(--ui-space-1) + 2px);
 }

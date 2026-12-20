@@ -317,7 +317,7 @@ function MeshWarningsText({ warnings }: { warnings: MeshWarnings }) {
                 most === undefined ? "" : ` (the most, ${warnedBodyName(most.tag, warnings.labels)}: ${most.warned.toLocaleString("en")} of its ${most.elements.toLocaleString("en")}, ${warnedBodyPercent(most)})`
               }`
             : ""}
-          , so the run does not wait for a tick. The run&apos;s report counts these elements, and the Quality tab shows where they are.
+          , so Run does not ask you to accept them. The run&apos;s report counts these elements, and the Quality tab shows where they are.
         </span>
       )}
     </span>

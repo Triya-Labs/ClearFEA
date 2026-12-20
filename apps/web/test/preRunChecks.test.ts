@@ -48,7 +48,7 @@ describe("what Check model says above the Messages pane's list (SPEC 10.5, 13.3;
     expect(words(0, 0)).toBe("Checked before a run: nothing stops it, and nothing needs reading first.");
     expect(words(0, 1)).toBe("Checked before a run: nothing stops it once the Warning listed is read and accepted at Run.");
     expect(words(0, 3)).toBe("Checked before a run: nothing stops it once the 3 Warnings listed are read and accepted at Run.");
-    expect(words(0, 2, true)).toBe("Checked before a run: nothing stops it, and the 2 Warnings listed are ticked as read.");
+    expect(words(0, 2, true)).toBe("Checked before a run: nothing stops it, and the 2 Warnings listed have been read and accepted.");
   });
 
   it("counts what stops it, and says in words what the list cannot hold", () => {

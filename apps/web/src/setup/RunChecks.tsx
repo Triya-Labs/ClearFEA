@@ -12,7 +12,7 @@
 
 import { keptKeyOf } from "@clearfea/spec";
 import { Play, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button, Dialog, DialogItem, Tick } from "../ui";
 import "./solve.css";
 
@@ -89,6 +89,7 @@ export function RunDialog({
   onAccept: () => void;
 }) {
   const [read, setRead] = useState(false);
+  const listId = useId();
   const one = warnings.length === 1;
   return (
     <Dialog
@@ -96,6 +97,7 @@ export function RunDialog({
       tone="warn"
       icon={<TriangleAlert size={18} />}
       note="The setup can be solved. These points are unusual and are recorded with the run."
+      details={listId}
       onClose={onCancel}
       foot={
         <>
@@ -106,7 +108,8 @@ export function RunDialog({
         </>
       }
     >
-      <ul className="solve-warnings" aria-label={one ? "Read this Warning before the run:" : `Read these ${warnings.length} Warnings before the run:`}>
+      {/* The keys start on the Warnings, so that they are read before the tick (the second read of M25.6). */}
+      <ul id={listId} className="solve-warnings" tabIndex={-1} data-autofocus="" aria-label={one ? "Read this Warning before the run:" : `Read these ${warnings.length} Warnings before the run:`}>
         {warnings.map((line) => {
           const kept = onKeep === undefined ? null : keptKeyOf(line.id);
           return (
@@ -133,7 +136,7 @@ export function RunDialog({
           );
         })}
       </ul>
-      <Tick checked={read} onChange={(event) => setRead(event.target.checked)} data-autofocus="">
+      <Tick checked={read} onChange={(event) => setRead(event.target.checked)}>
         {tickWords(warnings)}
       </Tick>
     </Dialog>

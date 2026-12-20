@@ -77,7 +77,7 @@ The tour has six steps. **Next** and **Back** move between them, and each step o
 
    ![Step 3 of the tour: the load on the end face](images/guide/05-tour-load.jpg)
 
-4. **Press Run.** The Solve workspace opens on the Solver panel with the run's estimate. Press **Run** there; the tour waits for the run. The tutorial's mesh has a few elements that the mesh's quality gate warns about, which the panel lists above **Run** (see Run below); they are too few for the run to wait for a tick.
+4. **Press Run.** The Solve workspace opens on the Solver panel with the run's estimate. Press **Run** there; the tour waits for the run. The tutorial's mesh has a few elements that the mesh's quality gate warns about, which the panel lists above **Run** (see Run below); they are too few for Run to ask you to accept them.
 
    ![Step 4 of the tour: the Solver panel before the run](images/guide/06-tour-run.jpg)
 
@@ -328,7 +328,7 @@ The **Supports** and **Loads** nodes of the tree (**Thermal conditions** in a st
 
 ### Checks before a run
 
-ClearFEA checks, without solving, that every body has a material, that the model is held against rigid-body motion and that every item has its faces and values. What is missing shows as the item's orange ring, at the top of its panel, in **Messages** and on the Solver panel. **Check model** on the Solve workspace's Solve tab opens Messages on these checks, with a line above the list saying how many things stop a run and how many Warnings wait for you to read and tick them; it starts nothing and uses no solver time, and the line follows the setup as you put things right.
+ClearFEA checks, without solving, that every body has a material, that the model is held against rigid-body motion and that every item has its faces and values. What is missing shows as the item's orange ring, at the top of its panel, in **Messages** and on the Solver panel. **Check model** on the Solve workspace's Solve tab opens Messages on these checks, with a line above the list saying how many things stop a run and how many Warnings wait for you to read and accept at Run; it starts nothing and uses no solver time, and the line follows the setup as you put things right.
 
 ## 10. Model: connections
 
