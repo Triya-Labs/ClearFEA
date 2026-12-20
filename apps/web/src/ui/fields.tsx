@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The fields of a settings panel as property rows (M25.2, ADR-348 item 2; SPEC 13.7). Each field
-// of ../setup/fields.tsx has its twin here, with the same name and the same properties, so that a
-// panel moves by changing its import: `QuantityField`, `NumberField`, `TextField`, `FormulaField`,
+// was built as the twin of one of the old setup/fields.tsx, with the same name and properties, and
+// is held to what that one did (test/records/field-twins.json; the old file was deleted by M25.10b):
+// `QuantityField`, `NumberField`, `TextField`, `FormulaField`,
 // `UnitField`, `FacesField`, `TagsField`, `BodiesField`, `AxesField`, and `scopingOf` with its
 // `Scoping`. Two more are the list and the tick as rows, `SelectField` and `TickField`, for the
 // lists and tick boxes the panels wrote by hand.
@@ -11,7 +12,7 @@
 // topic; a screen reader still gets it as the field's description. Under the value stands only
 // the short reason of a value that is refused. A physical value's unit is inside its field.
 //
-// What a field reports, and when, is what its twin reports: a number field keeps what is typed
+// What a field reports, and when, is what its twin reported: a number field keeps what is typed
 // and reports a value only when the text is a number; a physical value is read by
 // ../units/parse.ts (physics-critical, unchanged) and nothing here converts. What is reported is
 // the panel's draft until Enter saves it (ADR-204).

@@ -23,6 +23,7 @@ import {
 import { deleteLogo, fetchBranding, logoPath, saveCompanyName, uploadLogo } from "../api/report";
 import type { ApiResult } from "../api/request";
 import { UsageBody } from "../billing/UsagePage";
+import { initials } from "../layout/HeaderMenus";
 import { saveBlob } from "../saveBlob";
 import { UNIT_SYSTEMS } from "../units/system";
 import { Button, FileButton, HelpMark, PropertyRow } from "../ui";
@@ -88,15 +89,6 @@ function TextField({ label, value, onChange }: { label: string; value: string; o
       <input className="ui-input" id={id} value={value} maxLength={200} onChange={(event) => onChange(event.target.value)} />
     </PropertyRow>
   );
-}
-
-/** The initials shown in place of a picture. */
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 export function ProfilePage({

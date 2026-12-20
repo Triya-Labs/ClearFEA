@@ -13,6 +13,12 @@
    transparent, so the gradient behind all three reads as one surface (ADR-357). */
 
 .shell {
+  /* The frame holds the window and nothing outside it moves the page: a text hidden for a screen
+     reader deep in a scrolled panel (positioned against the page, not the panel) made the page
+     itself taller than the window, and scrolling a panel's part into view then pushed the whole
+     frame up (M25.10b). `clip`, not `hidden`: a box hidden so can still be scrolled by a script. */
+  position: relative;
+  overflow: clip;
   /* The two cards' columns, each with its margin towards the window's edge. */
   --frame-edge: 8px;
   --frame-tree: 272px;
@@ -162,6 +168,19 @@
   border-radius: var(--ui-radius-pill);
   background: var(--ui-field);
   color: var(--ui-text-2);
+}
+
+/* On a window under 1440 px an example's "read-only" chip would run under the workspace switcher:
+   there the way home keeps its house and its name, and drops the word drawn beside them (M25.10b). */
+@media (max-width: 1439px) {
+  :is(.shell, .screen) > .app-header .app-document:has(.app-read-only) .app-home-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* The workspace switcher: one pill on a card, the workspace shown filled. */

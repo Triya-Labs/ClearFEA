@@ -45,7 +45,7 @@ import {
 import type { ReactNode } from "react";
 import type { Deformation, ResultPanel } from "../layout/Viewer";
 import { type ExportKind, exportsOf } from "../setup/RunExport";
-import { ComponentsField, DEFORMATIONS, MODE_DEFORMATIONS, offersComponents, QUANTITY_GROUPS, ResultSetField } from "../setup/RunPanel";
+import { ComponentsField, DEFORMATIONS, DEFORMATIONS_SHORT, MODE_DEFORMATIONS, offersComponents, QUANTITY_GROUPS, ResultSetField } from "../setup/RunPanel";
 import {
   COLOUR_MAPS,
   componentName,
@@ -259,10 +259,14 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
         "wide",
         <label className="ribbon-field">
           <span>{isModalRun(run) ? "Shape" : "Deformed shape"}</span>
-          <select value={choice.deformation} onChange={(event) => onChange({ deformation: event.target.value as Deformation })}>
+          <select
+            value={choice.deformation}
+            title={DEFORMATIONS[choice.deformation]}
+            onChange={(event) => onChange({ deformation: event.target.value as Deformation })}
+          >
             {(isModalRun(run) ? MODE_DEFORMATIONS : (Object.keys(DEFORMATIONS) as Deformation[])).map((d) => (
-              <option key={d} value={d}>
-                {DEFORMATIONS[d]}
+              <option key={d} value={d} title={DEFORMATIONS[d]}>
+                {DEFORMATIONS_SHORT[d]}
               </option>
             ))}
           </select>

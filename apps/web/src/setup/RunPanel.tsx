@@ -737,6 +737,13 @@ export const DEFORMATIONS: Record<Deformation, string> = {
   undeformed: "Undeformed",
 };
 
+/** The same choices in the few words the ribbon's list has room for; its tooltip gives the whole words. */
+export const DEFORMATIONS_SHORT: Record<Deformation, string> = {
+  auto: "Exaggerated",
+  true: "True scale",
+  undeformed: "Undeformed",
+};
+
 function figure(value: number, unit: string, kind: string): string {
   return `${Number(fromSi(value, unit, kind).toPrecision(4))} ${unit}`;
 }

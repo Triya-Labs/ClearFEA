@@ -1374,8 +1374,8 @@ workspace Results
     group "Display" (named "Display commands")
       list "Quantity"
         [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
-      list "Deformed shape"
-        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+      list "Deformed shape" | tooltip "Deformed, exaggerated to be seen"
+        "Exaggerated" (chosen), "True scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
       list "Bands" | tiny | beside the list before it
@@ -1447,8 +1447,8 @@ workspace Results
         [Displacement: "Displacement magnitude", "Displacement ur", "Displacement uθ", "Displacement uz"], [Stress: "Von Mises stress", "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σrr" (chosen), "Normal stress σθθ", "Normal stress σzz", "Shear stress τrθ", "Shear stress τθz", "Shear stress τzr"], [Strain: "Normal strain εrr", "Normal strain εθθ", "Normal strain εzz", "Shear strain εrθ (γrθ / 2)", "Shear strain εθz (γθz / 2)", "Shear strain εzr (γzr / 2)"], [Safety factor: "Safety factor against yield"]
       list "Component"
         "Global axes", "Along Tube axis", "Cylindrical about Tube axis's z axis" (chosen)
-      list "Deformed shape"
-        "Deformed, exaggerated to be seen", "Deformed, true scale", "Undeformed" (chosen)
+      list "Deformed shape" | tooltip "Undeformed"
+        "Exaggerated", "True scale", "Undeformed" (chosen)
       list "Colours" | narrow
         "Rainbow", "Cool to warm", "Viridis" (chosen), "Greyscale"
       list "Bands" | tiny | beside the list before it
@@ -1518,8 +1518,8 @@ workspace Results
     group "Display" (named "Display commands")
       list "Quantity"
         [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
-      list "Deformed shape"
-        "Deformed, exaggerated to be seen", "Deformed, true scale" (chosen), "Undeformed"
+      list "Deformed shape" | tooltip "Deformed, true scale"
+        "Exaggerated", "True scale" (chosen), "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
       list "Bands" | tiny | beside the list before it
@@ -1589,8 +1589,8 @@ workspace Results
     group "Display" (named "Display commands")
       list "Quantity"
         [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
-      list "Deformed shape"
-        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+      list "Deformed shape" | tooltip "Deformed, exaggerated to be seen"
+        "Exaggerated" (chosen), "True scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
       list "Bands" | tiny | beside the list before it
@@ -1660,8 +1660,8 @@ workspace Results
     group "Display" (named "Display commands")
       list "Quantity"
         [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
-      list "Deformed shape"
-        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+      list "Deformed shape" | tooltip "Deformed, exaggerated to be seen"
+        "Exaggerated" (chosen), "True scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
       list "Bands" | tiny | beside the list before it
@@ -1731,8 +1731,8 @@ workspace Results
     group "Display" (named "Display commands")
       list "Quantity"
         [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
-      list "Deformed shape"
-        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+      list "Deformed shape" | tooltip "Deformed, exaggerated to be seen"
+        "Exaggerated" (chosen), "True scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
       list "Bands" | tiny | beside the list before it
@@ -1802,8 +1802,8 @@ workspace Results
     group "Display" (named "Display commands")
       list "Quantity"
         [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
-      list "Deformed shape"
-        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+      list "Deformed shape" | tooltip "Deformed, exaggerated to be seen"
+        "Exaggerated" (chosen), "True scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
       list "Bands" | tiny | beside the list before it
@@ -1994,8 +1994,8 @@ workspace Results
     group "Display" (named "Display commands")
       list "Quantity"
         [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"], [Temperature: "Temperature"], [Heat flux: "Heat flux magnitude", "Heat flux qx", "Heat flux qy", "Heat flux qz"]
-      list "Deformed shape"
-        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+      list "Deformed shape" | tooltip "Deformed, exaggerated to be seen"
+        "Exaggerated" (chosen), "True scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
       list "Bands" | tiny | beside the list before it
@@ -2066,8 +2066,8 @@ workspace Results
     group "Display" (named "Display commands")
       list "Mode"
         "Mode 1", "Mode 2", "Mode 3" (chosen), "Mode 4"
-      list "Shape"
-        "Deformed, exaggerated to be seen" (chosen), "Undeformed"
+      list "Shape" | tooltip "Deformed, exaggerated to be seen"
+        "Exaggerated" (chosen), "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
       list "Bands" | tiny | beside the list before it

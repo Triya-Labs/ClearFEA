@@ -34,9 +34,17 @@ async function picture(page: Page, name: GuidePicture): Promise<void> {
   if (WRITE) copyFileSync(path, join(GUIDE_IMAGES, `${name}.${GUIDE_PICTURE_TYPE}`));
 }
 
-/** Scrolls the settings panel until a part of it is at its top. */
+/**
+ * Scrolls the settings panel until a part of it is at its top, or as far as the panel goes. Only
+ * the panel moves: `scrollIntoView` would also move the page itself when the part is near the
+ * panel's end, and the picture would show the frame pushed up.
+ */
 async function toTop(part: Locator): Promise<void> {
-  await part.evaluate((element) => element.scrollIntoView({ block: "start" }));
+  await part.evaluate((element) => {
+    let box = element.parentElement;
+    while (box !== null && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (box !== null) box.scrollTop += element.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  });
 }
 
 function treeRow(page: Page, label: string): Locator {

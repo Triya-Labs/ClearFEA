@@ -199,7 +199,7 @@ export function AppHeader({
       <div className="app-document">
         <button type="button" className="app-home-link" title="Go to your projects" onClick={onHome}>
           <House size={15} aria-hidden="true" />
-          Projects
+          <span className="app-home-words">Projects</span>
         </button>
         {project !== null && (
           <>
