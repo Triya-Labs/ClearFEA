@@ -945,27 +945,36 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
           Run again to see reaction moments and the balance of loads and reactions.
         </ReadRow>
       ) : (
-        <ReadRow
-          name="Out of balance"
-          figures
-          hint={
-            <span className="run-hint-lines">
-              <span>Load balance, about the origin</span>
-              <span>
-                applied {components(balance.appliedForce, units.force, "force")}, reactions{" "}
-                {components(balance.reactionForce, units.force, "force")}
+        // The value has the row's whole width under its name, and no figure is cut from its unit
+        // (a figure such as 2.7e-7 would otherwise break at its minus sign).
+        <div className="run-wide-value">
+          <ReadRow
+            name="Out of balance"
+            figures
+            hint={
+              <span className="run-hint-lines">
+                <span>Load balance, about the origin</span>
+                <span>
+                  applied {components(balance.appliedForce, units.force, "force")}, reactions{" "}
+                  {components(balance.reactionForce, units.force, "force")}
+                </span>
+                <span>
+                  applied moment {components(balance.appliedMoment, units.moment, "moment")}, reactions{" "}
+                  {components(balance.reactionMoment, units.moment, "moment")}
+                </span>
               </span>
-              <span>
-                applied moment {components(balance.appliedMoment, units.moment, "moment")}, reactions{" "}
-                {components(balance.reactionMoment, units.moment, "moment")}
-              </span>
+            }
+          >
+            force <span className="run-figure">{percent(balance.forceRatio)}</span> of{" "}
+            <span className="run-figure">
+              {Number(fromSi(balance.forceScale, units.force, "force").toPrecision(4))} {units.force}
             </span>
-          }
-        >
-          force {percent(balance.forceRatio)} of {Number(fromSi(balance.forceScale, units.force, "force").toPrecision(4))}{" "}
-          {units.force}, moment {percent(balance.momentRatio)} of{" "}
-          {Number(fromSi(balance.momentScale, units.moment, "moment").toPrecision(4))} {units.moment}
-        </ReadRow>
+            , moment <span className="run-figure">{percent(balance.momentRatio)}</span> of{" "}
+            <span className="run-figure">
+              {Number(fromSi(balance.momentScale, units.moment, "moment").toPrecision(4))} {units.moment}
+            </span>
+          </ReadRow>
+        </div>
       )}
     </>
   );

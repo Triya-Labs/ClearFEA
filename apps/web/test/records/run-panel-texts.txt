@@ -100,7 +100,7 @@
 = applied (-12.5, 0, 400.3) N, reactions (12.5, 0, -400.3) N
 = applied moment (-2000, 1500, 0) N·mm, reactions (2000, -1500, 0) N·mm
 = Out of balance
-= force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm
+~ force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm | the same words, drawn in pieces since each figure keeps its unit on its line (no figure broken across lines); Setup.test holds the whole row word for word
 = The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %, and the elements round the peak disagree there by up to 31.0 %, more than 5 %: each element's own stress at those nodes, extrapolated from its points, is that far from the averaged one. Where the elements follow the stress, as in bending through a few elements, they agree and the difference is only how deep inside them the points lie. Here they do not, so the mesh is too coarse for the stress where it peaks, the stress there is singular, or two materials meet there and the stress jumps between them. Refine the mesh where the stress peaks and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.
 = Warning.
 = Result summary table
@@ -462,7 +462,7 @@
 = applied (-12.5, 0, 400.3) N, reactions (12.5, 0, -400.3) N
 = applied moment (-2000, 1500, 0) N·mm, reactions (2000, -1500, 0) N·mm
 = Out of balance
-= force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm
+~ force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm | the same words, drawn in pieces since each figure keeps its unit on its line (no figure broken across lines); Setup.test holds the whole row word for word
 = The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %, and the elements round the peak disagree there by up to 31.0 %, more than 5 %: each element's own stress at those nodes, extrapolated from its points, is that far from the averaged one. Where the elements follow the stress, as in bending through a few elements, they agree and the difference is only how deep inside them the points lie. Here they do not, so the mesh is too coarse for the stress where it peaks, the stress there is singular, or two materials meet there and the stress jumps between them. Refine the mesh where the stress peaks and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.
 = Warning.
 ~ Highest temperature | the tile's name Temperature, max, in the drawing's form
@@ -777,7 +777,7 @@
 = applied (-12.5, 0, 400.3) N, reactions (12.5, 0, -400.3) N
 = applied moment (-2000, 1500, 0) N·mm, reactions (2000, -1500, 0) N·mm
 = Out of balance
-= force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm
+~ force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm | the same words, drawn in pieces since each figure keeps its unit on its line (no figure broken across lines); Setup.test holds the whole row word for word
 = The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %, and the elements round the peak disagree there by up to 31.0 %, more than 5 %: each element's own stress at those nodes, extrapolated from its points, is that far from the averaged one. Where the elements follow the stress, as in bending through a few elements, they agree and the difference is only how deep inside them the points lie. Here they do not, so the mesh is too coarse for the stress where it peaks, the stress there is singular, or two materials meet there and the stress jumps between them. Refine the mesh where the stress peaks and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.
 = Warning.
 = Result summary table
@@ -978,7 +978,7 @@
 = applied (-12.5, 0, 400.3) N, reactions (12.5, 0, -400.3) N
 = applied moment (-2000, 1500, 0) N·mm, reactions (2000, -1500, 0) N·mm
 = Out of balance
-= force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm
+~ force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm | the same words, drawn in pieces since each figure keeps its unit on its line (no figure broken across lines); Setup.test holds the whole row word for word
 = Result summary table
 = Smallest
 = Largest

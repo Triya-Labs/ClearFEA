@@ -181,3 +181,24 @@
 :is(.run-card, .shared-results) .ui-tile-help {
   top: calc(var(--ui-space-3) + var(--ui-text-sm) * 1.5 + var(--ui-space-1) + 2px);
 }
+
+/* A row whose value is a sentence of figures (Out of balance): the value has the row's whole
+   width under its name, and a figure keeps its unit on its line. */
+.run-wide-value {
+  display: contents;
+}
+
+:is(.run-card, .shared-results) .run-wide-value .ui-row {
+  grid-template-columns: minmax(0, 1fr) 20px;
+  row-gap: var(--ui-space-1);
+  padding-top: var(--ui-space-1);
+  padding-bottom: var(--ui-space-1);
+}
+
+:is(.run-card, .shared-results) .run-wide-value .ui-row-value {
+  grid-column: 1 / -1;
+}
+
+.run-figure {
+  white-space: nowrap;
+}
