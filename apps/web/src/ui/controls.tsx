@@ -550,6 +550,8 @@ export type ValueColumn = {
   unit?: string;
   /** Text, left-aligned; numbers are right-aligned with figures of equal width. */
   text?: boolean;
+  /** Long text that wraps in its column instead of widening the table past its card. */
+  wrap?: boolean;
 };
 
 /**
@@ -594,7 +596,7 @@ export function ValueTable({
           <tr key={row.name} data-state={row.state}>
             <th scope="row">{row.head ?? row.name}</th>
             {columns.map((column, index) => (
-              <td key={column.name} className={column.text ? undefined : "ui-table-number"}>
+              <td key={column.name} className={column.text ? undefined : "ui-table-number"} data-wrap={column.wrap ? "" : undefined}>
                 {row.values[index]}
               </td>
             ))}

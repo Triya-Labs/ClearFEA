@@ -6,6 +6,7 @@
 export const REPOSITORY_URL = "https://github.com/shubhs650/ClearFEA";
 export const VERIFICATION_RESULTS_URL = `${REPOSITORY_URL}/blob/main/docs/VERIFICATION_RESULTS.md`;
 export const USER_GUIDE_URL = `${REPOSITORY_URL}/blob/main/docs/USER_GUIDE.md`;
+export const LIMITATIONS_URL = `${REPOSITORY_URL}/blob/main/docs/LIMITATIONS.md`;
 export const SELF_HOSTING_URL = `${REPOSITORY_URL}/blob/main/docs/SELF_HOSTING.md`;
 
 /** The verification summary: the cases of the last phase-end run and the acceptance cases. */
