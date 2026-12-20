@@ -78,6 +78,7 @@ from .config import (
     ManagerSettings,
     Slot,
     SlotClassRow,
+    classes_not_taken,
     fitted_caps,
     table_misfit,
 )
@@ -371,6 +372,9 @@ class Manager:
             "; ".join(_row_text(row) for row in self.settings.table),
             SLOT_TABLE if self.settings.table_given else "table 1, from the lanes' settings",
         )
+        # A host need not have every class (M23.1c): what it takes none of is said once.
+        for line in classes_not_taken(self.settings.table):
+            log.info("%s", line)
         self._open_scratch()
         by_name = {s.slot.name: s for s in self._slots}
         for summary in self.docker.containers(f"{HOST_LABEL}={self.settings.host}"):

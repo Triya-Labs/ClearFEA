@@ -456,9 +456,11 @@ def _table_row(entry: str) -> SlotClassRow:
 
 def parse_slot_table(raw: str) -> tuple[SlotClassRow, ...]:
     """CLEARFEA_SLOT_TABLE: entries separated by semicolons, each a class and its slots' limits,
-    such as SPEC 10.4's table 2 ``SLOT_TABLE_EXAMPLE``. Every class once at most, and a Standard
-    and a Light slot always: solves run in Standard slots, imports, preparations, meshes and
-    reports in Light slots only."""
+    such as SPEC 10.4's table 2 ``SLOT_TABLE_EXAMPLE``. Every class once at most, and one slot at
+    least. A host need not have every class (SPEC 10.4, M23.1c, ADR-372): solves run in Standard
+    slots (and in Quick ones the quick lane's), imports, preparations, meshes and reports in Light
+    slots only, so a host without a class takes none of its jobs, which `classes_not_taken` says
+    at the manager's start, and another host of the server takes them."""
     rows: dict[SlotClass, SlotClassRow] = {}
     for entry in raw.split(";"):
         if not entry.strip():
@@ -470,18 +472,39 @@ def parse_slot_table(raw: str) -> tuple[SlotClassRow, ...]:
                 "its count."
             )
         rows[row.slot_class] = row
-    if "standard" not in rows:
+    if not rows:
         raise ConfigError(
-            f"{SLOT_TABLE} has no standard slot, and solves run only in Standard slots. Add an "
-            f"entry such as standard cpus=6 memory=17g, as in: {SLOT_TABLE_EXAMPLE}"
-        )
-    if "light" not in rows:
-        raise ConfigError(
-            f"{SLOT_TABLE} has no light slot, and imports, preparations, meshes and reports run "
-            f"only in Light slots. Add an entry such as light cpus=1 memory=4g, as in: "
-            f"{SLOT_TABLE_EXAMPLE}"
+            f"{SLOT_TABLE} names no slot, so this host would take no job. Add at least one entry, "
+            f"a class and its slots' CPUs and memory, such as light cpus=1 memory=4g, as in: "
+            f"{SLOT_TABLE_EXAMPLE}; or leave {SLOT_TABLE} out for table 1."
         )
     return tuple(rows[c] for c in SLOT_CLASSES if c in rows)
+
+
+def classes_not_taken(table: tuple[SlotClassRow, ...]) -> tuple[str, ...]:
+    """What the jobs of a table without a Standard or a Light slot are that this host takes none
+    of, one line each, for the manager's log at its start (M23.1c); none for a table with both."""
+    classes = {row.slot_class for row in table}
+    lines: list[str] = []
+    if "standard" not in classes:
+        if "quick" in classes:
+            lines.append(
+                "No Standard slot: this host takes no solve outside the quick lane, and its "
+                "Quick slots take a job only from a server that offers them the quick lane's "
+                "solves (the lanes of M23.2a); until then they take none. Other solves wait for "
+                "a host with a Standard slot."
+            )
+        else:
+            lines.append(
+                "No Standard slot: this host takes no solve. Solves wait for a host with a "
+                "Standard slot."
+            )
+    if "light" not in classes:
+        lines.append(
+            "No Light slot: this host takes no import, preparation, mesh or report. They wait "
+            "for a host with a Light slot."
+        )
+    return tuple(lines)
 
 
 def _gib(memory_bytes: int) -> str:

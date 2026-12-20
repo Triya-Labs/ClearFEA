@@ -23,6 +23,7 @@ from clearfea_worker.manager.config import (
     LIGHT_TYPES,
     SLOT_TABLE,
     ManagerSettings,
+    classes_not_taken,
     load_manager_settings,
     parse_memory,
     parse_slot_table,
@@ -881,11 +882,86 @@ def test_table_2_of_spec_10_4_is_read_slot_by_slot() -> None:
     assert parse_slot_table("standard cpuset=0-3,6 memory=1g; light cpus=1 memory=1g")[0].cpus == 5
 
 
+# A host without every class (SPEC 10.4; M23.1c, ADR-372) ------------------------------------------
+
+NO_STANDARD = "No Standard slot: this host takes no solve outside the quick lane"
+NO_STANDARD_NOR_QUICK = "No Standard slot: this host takes no solve. Solves wait"
+NO_LIGHT = "No Light slot: this host takes no import, preparation, mesh or report"
+QUICK_UNTIL_LANES = "until then they take none"
+
+
+@pytest.mark.parametrize(
+    ("table", "classes", "lines"),
+    [
+        (
+            "quick count=2 cpus=1 memory=8g; light count=2 cpus=1 memory=4g",
+            ["quick", "light"],
+            [NO_STANDARD],
+        ),
+        ("light count=2 cpus=1 memory=4g", ["light"], [NO_STANDARD_NOR_QUICK]),
+        ("standard cpus=2 memory=18g; light cpus=1 memory=4g", ["standard", "light"], []),
+        ("standard cpus=6 memory=17g", ["standard"], [NO_LIGHT]),
+        ("quick count=2 cpus=1 memory=8g", ["quick"], [NO_STANDARD, NO_LIGHT]),
+        (TABLE_2, ["standard", "quick", "light"], []),
+    ],
+)
+def test_a_table_without_a_class_is_taken_and_says_what_this_host_takes_none_of(
+    table: str, classes: list[str], lines: list[str]
+) -> None:
+    settings = load_manager_settings(table_env(table))
+    assert [row.slot_class for row in settings.table] == classes
+    said = classes_not_taken(settings.table)
+    assert len(said) == len(lines)
+    for line, words in zip(said, lines, strict=True):
+        assert line.startswith(words)
+    # A table of Quick slots alone takes no job until the server offers them the quick lane.
+    quick_alone_for_solves = "quick" in classes and "standard" not in classes
+    assert any(QUICK_UNTIL_LANES in line for line in said) == quick_alone_for_solves
+
+
+def test_a_host_of_quick_and_light_slots_says_so_at_its_start_and_takes_light_jobs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    docker = FakeDocker()
+    docker.cpus, docker.memory = 4, 24 * 1024**3
+    table = parse_slot_table("quick count=2 cpus=1 memory=8g; light count=2 cpus=1 memory=4g")
+    with FakeApi() as api, caplog.at_level("INFO"):
+        api.enqueue("i1", "import")
+        api.enqueue("s1", "solve")
+        manager, _ = started(api, docker, table=table, table_given=True)
+        manager.tick()
+        asked = [(c["workerId"], c["slotClass"]) for c in claims(api)]
+        [check_in] = [body for path, body in api.calls if path.endswith("/hosts/check-in")]
+    said = [r.getMessage() for r in caplog.records]
+    assert sum(m.startswith(NO_STANDARD) for m in said) == 1
+    assert not any(m.startswith(NO_LIGHT) for m in said)
+    # The check-in names the table as it is: no Standard entry.
+    assert [entry["slotClass"] for entry in check_in["slots"]] == ["quick", "light"]
+    assert asked == [
+        ("vps1-quick-1", "quick"),
+        ("vps1-quick-2", "quick"),
+        ("vps1-light-1", "light"),
+        ("vps1-light-2", "light"),
+    ]
+    # The import runs in a Light slot; the solve waits for a host with a Standard slot.
+    jobs = docker.jobs()
+    assert set(jobs) == {"i1"}
+    assert jobs["i1"]["Labels"][SLOT_LABEL] == "light-1"
+    assert [j["id"] for j in api.queue] == ["s1"]
+
+
+def test_a_host_with_both_classes_says_nothing_of_them(caplog: pytest.LogCaptureFixture) -> None:
+    with FakeApi() as api, caplog.at_level("INFO"):
+        started(api, FakeDocker())
+    assert not any(r.getMessage().startswith("No ") for r in caplog.records)
+
+
 @pytest.mark.parametrize(
     ("table", "words"),
     [
-        ("quick cpus=1 memory=8g; light cpus=1 memory=4g", "has no standard slot"),
-        ("standard cpus=6 memory=17g", "has no light slot"),
+        # A table that names no slot at all (M23.1c): a host of no class takes no job.
+        (";", "names no slot"),
+        (" ; ; ", "leave CLEARFEA_SLOT_TABLE out for table 1"),
         ("standard cpus=6 memory=17g; light cpus=1 memory=4g; light cpus=1 memory=4g", "twice"),
         ("standrd cpus=6 memory=17g; light cpus=1 memory=4g", "'standrd' is not a slot class"),
         ("standard cores=6 memory=17g; light cpus=1 memory=4g", "'cores=6' is not one of"),
