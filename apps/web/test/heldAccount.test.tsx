@@ -669,6 +669,8 @@ describe("the workbench of a held account", () => {
     const results = await waitFor(() => settings().getByLabelText("Run results"));
     // The run's own panel is not greyed whole: its results are read.
     expect(heldFields(results)).toBeNull();
+    // The panel's foot opens its Share fold (M25.7a), where making a link is greyed.
+    fireEvent.click(settings().getByRole("button", { name: "Share this run" }));
     const share = await settings().findByRole("button", { name: "Make a read-only link" });
     expect(greyed(share)).toBe(true);
     expect(share.getAttribute("title")).toBe(SUSPENDED_WORDS);

@@ -511,6 +511,24 @@ describe("the tick, the table, the card and the pane's foot", () => {
     expect(cells.map((td) => td.className)).toEqual(["ui-table-number", "ui-table-number", "", "ui-table-number", "ui-table-number", ""]);
   });
 
+  it("draws a result tile as a group named by its name, the value before its unit and place, the ? mark last (M25.7a)", () => {
+    render(
+      <ui.Tiles>
+        <ui.Tile name="Von Mises stress, max" value="183.3" unit="MPa" place="at (149.7, 55, 2.3) mm" hint="Nodal-averaged." shown />
+        <ui.Tile name="Safety factor, min" value="1.35" unit="1" place="against yield" />
+      </ui.Tiles>,
+    );
+    const stress = screen.getByRole("group", { name: "Von Mises stress, max" });
+    expect(stress.getAttribute("data-shown")).toBe("true");
+    // A reader hears the name, the value with its unit and where it is, then the ? mark's text.
+    expect(stress.textContent).toBe("Von Mises stress, max183.3 MPaat (149.7, 55, 2.3) mmHelp on Von Mises stress, maxNodal-averaged.");
+    expect(within(stress).getByRole("button", { name: "Help on Von Mises stress, max" })).toBeTruthy();
+    // A number without a unit ("1") is drawn alone; a tile with no text has no ? mark.
+    const factor = screen.getByRole("group", { name: "Safety factor, min" });
+    expect(factor.textContent).toBe("Safety factor, min1.35against yield");
+    expect(factor.getAttribute("data-shown")).toBeNull();
+  });
+
   it("makes a card with a title a region of that name, with its foot after what scrolls", () => {
     render(
       <ui.FloatingCard

@@ -85,8 +85,8 @@ import {
   temperaturesByFormula,
   type ViewLegend,
 } from "@clearfea/spec";
-import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
-import { Play, Settings } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { FileText, Play, Settings, Share2 } from "lucide-react";
 import type { Refusal } from "../api/request";
 import { runFileUrl } from "../api/runs";
 import { duration, memory } from "../billing/estimate";
@@ -128,13 +128,30 @@ import { Notes } from "./ItemPanels";
 import { saveBlob } from "../saveBlob";
 import { frequenciesCsv } from "../viewer/resultTables";
 import type { SafetySettings } from "../viewer/safety";
-import { RawOutput } from "./RawOutput";
+import { RawOutput, rawOutputShown } from "./RawOutput";
 import { BodiesTable, SummaryTable } from "./ResultTables";
 import { hasWarnings, noteLines, type RunWarning, warningLines } from "./RunChecks";
-import { Button, FloatingCard, Group, Notice, PaneFoot, PropertyRow, ReadRow, RowText, SelectField } from "../ui";
+import {
+  Button,
+  Dialog,
+  FloatingCard,
+  Group,
+  HelpMark,
+  Notice,
+  PaneFoot,
+  PropertyRow,
+  ReadRow,
+  RowText,
+  SelectField,
+  TickField,
+  Tile,
+  Tiles,
+  ValueTable,
+} from "../ui";
 import { Lines } from "../geometry/parts";
 import "./solve.css";
-import { RunExport, setSuffix } from "./RunExport";
+import "./results.css";
+import { exportNote, RunExport, setSuffix } from "./RunExport";
 import { Publish } from "./Publish";
 import { ShareLink } from "./ShareLink";
 import { type ItemStatus, sameSpec } from "./spec";
@@ -158,7 +175,8 @@ const KIND_LABELS: Record<DisplayKind, string> = {
 /**
  * The result view's display units (M3.7, ADR-056): one list per kind, first "as the unit system"
  * (naming its unit), then every unit units.json has for the kind. A change redraws the figures,
- * legend, markers and probes from the stored SI values, without running again.
+ * legend, markers and probes from the stored SI values, without running again. A folded group
+ * of the run's panel since M25.7a.
  */
 function DisplayUnits({
   kinds,
@@ -175,30 +193,31 @@ function DisplayUnits({
   const system = useUnitSystem();
   const picked = kinds.some((kind) => choice[kind] !== undefined);
   return (
-    <fieldset className="result-choice result-units">
-      <legend>Units shown</legend>
-      {kinds.map((kind) => {
-        return (
-          <label key={kind}>
-            {KIND_LABELS[kind]}
-            <select value={choice[kind] ?? ""} onChange={(event) => onChange(kind, event.target.value || null)}>
-              <option value="">As the unit system ({systemUnit(system, kind)})</option>
-              {unitsOf(kind).map((unit) => (
-                <option key={unit} value={unit}>
-                  {unit}
-                </option>
-              ))}
-            </select>
-          </label>
-        );
-      })}
-      <p className="field-hint">Changes only how results are shown; nothing is run again.</p>
-      {picked && (
-        <button type="button" className="link-button" onClick={onReset}>
-          Show all in the unit system
-        </button>
-      )}
-    </fieldset>
+    <Group
+      title="Units shown"
+      defaultOpen={false}
+      hint="Changes only how results are shown; nothing is run again."
+      action={
+        picked ? (
+          <Button kind="quiet" onClick={onReset}>
+            Show all in the unit system
+          </Button>
+        ) : undefined
+      }
+    >
+      {kinds.map((kind) => (
+        <SelectField
+          key={kind}
+          label={KIND_LABELS[kind]}
+          value={choice[kind] ?? ""}
+          onChange={(value) => onChange(kind, value || null)}
+          options={[
+            { value: "", label: `As the unit system (${systemUnit(system, kind)})` },
+            ...unitsOf(kind).map((unit) => ({ value: unit, label: unit })),
+          ]}
+        />
+      ))}
+    </Group>
   );
 }
 
@@ -587,6 +606,27 @@ export function ComponentsField({
 }) {
   const systems = run.spec.coordinateSystems ?? [];
   const value = choice === null ? "global" : `${choice.kind}:${choice.system}`;
+  const pick = (next: string) => {
+    const [kind, ...id] = next.split(":");
+    onChange(kind === "cartesian" || kind === "cylindrical" ? { kind, system: id.join(":") } : null);
+  };
+  if (!ribbon) {
+    // In a panel, a row of the shared controls (M25.7a).
+    return (
+      <SelectField
+        label="Components"
+        value={value}
+        onChange={pick}
+        options={[
+          { value: "global", label: "Global axes" },
+          ...systems.flatMap((c) => [
+            { value: `cartesian:${c.id}`, label: `Along ${c.name}` },
+            { value: `cylindrical:${c.id}`, label: `Cylindrical about ${c.name}'s z axis` },
+          ]),
+        ]}
+      />
+    );
+  }
   return (
     <label className={ribbon ? "ribbon-field" : undefined}>
       {ribbon ? <span>Component</span> : "Components"}
@@ -640,6 +680,17 @@ export function ResultSetField({
 }) {
   const sets = result.resultSets ?? [];
   if (sets.length === 0) return null;
+  if (!ribbon) {
+    // In a panel, a row of the shared controls (M25.7a).
+    return (
+      <SelectField
+        label="Result set"
+        value={String(set ?? 1)}
+        onChange={(next) => onChange(Number(next))}
+        options={sets.map((entry) => ({ value: String(entry.set), label: resultSetLabel(entry) }))}
+      />
+    );
+  }
   return (
     <label className={ribbon ? "ribbon-field" : undefined}>
       {ribbon ? <span>Result set</span> : "Result set"}
@@ -686,6 +737,11 @@ function figure(value: number, unit: string, kind: string): string {
   return `${Number(fromSi(value, unit, kind).toPrecision(4))} ${unit}`;
 }
 
+/** A value to four figures, as `figure` writes it, without its unit: the number of a tile. */
+function amount(value: number, unit: string, kind: string): string {
+  return `${Number(fromSi(value, unit, kind).toPrecision(4))}`;
+}
+
 /** A safety factor to three figures; the worker keeps none above SAFETY_FACTOR_CAP (ADR-054). */
 function safetyFactorText(value: number): string {
   return value >= SAFETY_FACTOR_CAP ? `${SAFETY_FACTOR_CAP} or more` : `${Number(value.toPrecision(3))}`;
@@ -700,123 +756,212 @@ function components(values: readonly number[], unit: string, kind: string): stri
   return `(${values.map((v) => Number(fromSi(v, unit, kind).toPrecision(4))).join(", ")}) ${unit}`;
 }
 
+/** A vector's components to four figures, one to a column of a table (M25.7a). */
+function columns(values: readonly number[], unit: string, kind: string): string[] {
+  return values.map((v) => `${Number(fromSi(v, unit, kind).toPrecision(4))}`);
+}
+
 /** A fraction as a percentage to two figures. */
 function percent(ratio: number): string {
   return `${Number((100 * ratio).toPrecision(2))} %`;
 }
 
 /**
- * What a structural run solved since M21.7 adds to its figures (SPEC 11.1, 2.2.1; ADR-303): the
- * largest Tresca stress and equivalent strain, and CalculiX's error estimate at the largest von
- * Mises stress, with its largest beside it (second reading: the largest is wherever the stress is
- * small or changes sign, whatever the mesh). The largest von Mises stress at the integration points, where
- * CalculiX computes it, and how far the nodal largest is from it, is a second line of the largest
- * von Mises stress's row, so that no long name widens the list's first column in a narrow panel.
- * Nothing for a run solved before.
+ * The start of the warning on the largest nodal von Mises stress (ADR-303, ADR-315), which the
+ * panel keeps in view: how far the nodal largest is from the largest at the integration points,
+ * up to the limit it passes ("…, more than 10 %"). The whole warning is behind its ? mark.
  */
-function PointFigures({ result, units }: { result: SolveResult; units: ResultUnits }) {
+export function pointWarningLead(warning: string): string {
+  const limit = warning.indexOf(" %", warning.indexOf("more than"));
+  return limit < 0 ? warning : `${warning.slice(0, limit + 2)}.`;
+}
+
+/**
+ * The answers of a structural run first (ADR-348 item 11; SPEC 11.1): the largest von Mises
+ * stress and displacement with where they are, the smallest safety factor against yield, and the
+ * error estimate at the peak with the largest von Mises stress at the integration points beside
+ * it, as tiles; the tile of the quantity the model shows is marked. Then the smallest von Mises
+ * stress, and since M21.7 (ADR-303) the largest Tresca stress and equivalent strain, as rows,
+ * each with where it is behind its ? mark. What qualifies a value (the stress at the integration
+ * points and how far the nodal largest is from it, the error estimate's largest and where it is)
+ * is behind the tile's ? mark, word for word as the panel printed it before M25.7a. Nothing for a
+ * quantity the run did not solve.
+ */
+function StructuralAnswers({ result, units, shown }: { result: SolveResult; units: ResultUnits; shown: Quantity }) {
+  const points = result.integrationPoints;
+  const agreement = pointAgreement(result);
+  const atPoints =
+    points === undefined
+      ? null
+      : `${figure(points.vonMises.value, units.pressure, "pressure")} at the integration points, ${at(points.vonMises.position, units.length)}; the nodal largest is ${signedPercent(points.difference)} from it${points.spread === undefined ? "" : `, and the elements round it ${spreadWords(points.spread)}`}`;
+  const stressHint =
+    atPoints === null && agreement === null ? undefined : (
+      <span className="run-hint-lines">
+        {atPoints !== null && <span>{atPoints}</span>}
+        {agreement !== null && (
+          <span role="note" aria-label="Integration-point note">
+            {agreement}
+          </span>
+        )}
+      </span>
+    );
+  const error = result.stressError;
   return (
     <>
+      <Tiles>
+        {result.vonMises && (
+          <Tile
+            name="Von Mises stress, max"
+            value={amount(result.vonMises.max.value, units.pressure, "pressure")}
+            unit={units.pressure}
+            place={at(result.vonMises.max.position, units.length)}
+            hint={stressHint}
+            shown={shown === "vonMises"}
+          />
+        )}
+        {result.displacement && (
+          <Tile
+            name="Displacement, max"
+            value={amount(result.displacement.max.value, units.length, "length")}
+            unit={units.length}
+            place={at(result.displacement.max.position, units.length)}
+            shown={shown === "displacement"}
+          />
+        )}
+        {result.safetyFactor ? (
+          <Tile
+            name="Safety factor, min"
+            value={safetyFactorText(result.safetyFactor.min.value)}
+            place={`against yield, ${at(result.safetyFactor.min.position, units.length)}`}
+            shown={shown === "safetyFactor"}
+          />
+        ) : (
+          <Tile
+            name="Safety factor, min"
+            value="None"
+            place="against yield"
+            hint="None: it needs a yield strength for every material. Enter them under Materials and run again."
+          />
+        )}
+        {error && (
+          <Tile
+            name="Error estimate at peak"
+            value={amount(error.atPeak, units.fraction, "fraction")}
+            unit={units.fraction}
+            place={points === undefined ? "at the largest von Mises stress" : `${figure(points.vonMises.value, units.pressure, "pressure")} at the integration points`}
+            hint={
+              <span className="run-hint-lines">
+                <span>{figure(error.atPeak, units.fraction, "fraction")} at the largest von Mises stress</span>
+                <span>
+                  CalculiX's estimate, from how much the stress changes across the elements there; the largest,{" "}
+                  {figure(error.max.value, units.fraction, "fraction")} {at(error.max.position, units.length)}, is where the stress is small or
+                  changes sign
+                </span>
+              </span>
+            }
+            shown={shown === "stressError"}
+          />
+        )}
+      </Tiles>
+      {result.vonMises && (
+        <ReadRow name="Von Mises stress, min" figures hint={at(result.vonMises.min.position, units.length)}>
+          {figure(result.vonMises.min.value, units.pressure, "pressure")}
+        </ReadRow>
+      )}
       {result.tresca && (
-        <>
-          <dt>Largest Tresca stress</dt>
-          <dd>
-            {figure(result.tresca.max.value, units.pressure, "pressure")}{" "}
-            <span className="field-hint">{at(result.tresca.max.position, units.length)}</span>
-          </dd>
-        </>
+        <ReadRow name="Tresca, max" figures hint={at(result.tresca.max.position, units.length)}>
+          {figure(result.tresca.max.value, units.pressure, "pressure")}
+        </ReadRow>
       )}
       {result.equivalentStrain && (
-        <>
-          <dt>Largest equivalent strain</dt>
-          <dd>
-            {figure(result.equivalentStrain.max.value, units.strain, "strain")}{" "}
-            <span className="field-hint">{at(result.equivalentStrain.max.position, units.length)}</span>
-          </dd>
-        </>
-      )}
-      {result.stressError && (
-        <>
-          <dt>Error estimate</dt>
-          <dd>
-            {figure(result.stressError.atPeak, units.fraction, "fraction")} at the largest von Mises stress
-            <br />
-            <span className="field-hint">
-              CalculiX's estimate, from how much the stress changes across the elements there; the largest,{" "}
-              {figure(result.stressError.max.value, units.fraction, "fraction")} {at(result.stressError.max.position, units.length)},
-              is where the stress is small or changes sign
-            </span>
-          </dd>
-        </>
+        <ReadRow name="Equivalent strain, max" figures hint={at(result.equivalentStrain.max.position, units.length)}>
+          {figure(result.equivalentStrain.max.value, units.strain, "strain")}
+        </ReadRow>
       )}
     </>
   );
 }
 
-/** Reactions per support, totals per load and their balance (ADR-051). Numbers only. */
+/**
+ * Reactions per support and totals per load as a table of their three force components, and
+ * the balance of loads against reactions (ADR-051; ADR-348 item 11). A support's moment about its
+ * faces' or edges' centre is behind its row's ? mark, and the applied and reaction totals about
+ * the origin behind the Out of balance row's, word for word as the panel printed them before
+ * M25.7a. Numbers only.
+ */
 function Reactions({ result, spec, units }: { result: SolveResult; spec: SimulationSpec; units: ResultUnits }) {
   const supportName = new Map(spec.supports.map((s) => [s.id, s.name]));
   // A support on edges only takes its moment about its edges' centre (ADR-105).
   const onEdges = new Set(spec.supports.filter((s) => s.faces.length === 0 && supportEdges(s).length > 0).map((s) => s.id));
   const loadName = new Map(spec.loads.map((l) => [l.id, l.name]));
   const balance = result.balance;
+  const rows = [
+    ...(result.reactions ?? []).map((reaction) => {
+      const name = supportName.get(reaction.supportId) ?? reaction.supportId;
+      const moment =
+        reaction.moment && reaction.point
+          ? `moment ${components(reaction.moment, units.moment, "moment")} about the ${onEdges.has(reaction.supportId) ? "edges'" : "faces'"} centre ${at(reaction.point, units.length)}`
+          : undefined;
+      return {
+        name,
+        head: (
+          <span className="run-row-head">
+            {name}
+            <HelpMark label={`Reaction, ${name}`} text={moment} />
+          </span>
+        ),
+        values: columns(reaction.force, units.force, "force"),
+      };
+    }),
+    ...(result.loads ?? []).map((load) => ({
+      name: `Applied, ${loadName.get(load.loadId) ?? load.loadId}`,
+      values: columns(load.force, units.force, "force"),
+    })),
+  ];
   return (
     <>
-      {(result.reactions ?? []).map((reaction) => (
-        <Fragment key={reaction.supportId}>
-          <dt>Reaction, {supportName.get(reaction.supportId) ?? reaction.supportId}</dt>
-          <dd>
-            {components(reaction.force, units.force, "force")}
-            {reaction.moment && reaction.point && (
-              <>
-                <br />
-                <span className="field-hint">
-                  moment {components(reaction.moment, units.moment, "moment")} about the{" "}
-                  {onEdges.has(reaction.supportId) ? "edges'" : "faces'"} centre{" "}
-                  {at(reaction.point, units.length)}
-                </span>
-              </>
-            )}
-          </dd>
-        </Fragment>
-      ))}
-      {result.loads?.map((load) => (
-        <Fragment key={load.loadId}>
-          <dt>Applied, {loadName.get(load.loadId) ?? load.loadId}</dt>
-          <dd>{components(load.force, units.force, "force")}</dd>
-        </Fragment>
-      ))}
+      {rows.length > 0 && (
+        <ValueTable
+          caption="Reactions and loads"
+          captionHidden
+          columns={[
+            { name: "Fx", unit: `(${units.force})` },
+            { name: "Fy", unit: `(${units.force})` },
+            { name: "Fz", unit: `(${units.force})` },
+          ]}
+          rows={rows}
+        />
+      )}
       {!outputsOf(spec).reactions ? (
-        <>
-          <dt>Load balance</dt>
-          <dd className="field-hint">
-            The setup's output requests left the reactions out, so this run has no reactions or balance check.
-          </dd>
-        </>
+        <ReadRow name="Load balance" muted>
+          The setup's output requests left the reactions out, so this run has no reactions or balance check.
+        </ReadRow>
       ) : balance === undefined ? (
-        <>
-          <dt>Load balance</dt>
-          <dd className="field-hint">Run again to see reaction moments and the balance of loads and reactions.</dd>
-        </>
+        <ReadRow name="Load balance" muted>
+          Run again to see reaction moments and the balance of loads and reactions.
+        </ReadRow>
       ) : (
-        <>
-          <dt>Load balance, about the origin</dt>
-          <dd>
-            applied {components(balance.appliedForce, units.force, "force")}, reactions{" "}
-            {components(balance.reactionForce, units.force, "force")}
-            <br />
-            <span className="field-hint">
-              applied moment {components(balance.appliedMoment, units.moment, "moment")}, reactions{" "}
-              {components(balance.reactionMoment, units.moment, "moment")}
+        <ReadRow
+          name="Out of balance"
+          figures
+          hint={
+            <span className="run-hint-lines">
+              <span>Load balance, about the origin</span>
+              <span>
+                applied {components(balance.appliedForce, units.force, "force")}, reactions{" "}
+                {components(balance.reactionForce, units.force, "force")}
+              </span>
+              <span>
+                applied moment {components(balance.appliedMoment, units.moment, "moment")}, reactions{" "}
+                {components(balance.reactionMoment, units.moment, "moment")}
+              </span>
             </span>
-          </dd>
-          <dt>Out of balance</dt>
-          <dd>
-            force {percent(balance.forceRatio)} of {Number(fromSi(balance.forceScale, units.force, "force").toPrecision(4))}{" "}
-            {units.force}, moment {percent(balance.momentRatio)} of{" "}
-            {Number(fromSi(balance.momentScale, units.moment, "moment").toPrecision(4))} {units.moment}
-          </dd>
-        </>
+          }
+        >
+          force {percent(balance.forceRatio)} of {Number(fromSi(balance.forceScale, units.force, "force").toPrecision(4))}{" "}
+          {units.force}, moment {percent(balance.momentRatio)} of{" "}
+          {Number(fromSi(balance.momentScale, units.moment, "moment").toPrecision(4))} {units.moment}
+        </ReadRow>
       )}
     </>
   );
@@ -828,16 +973,97 @@ function heatFlowText(heat: number, unit: string): string {
   return heat > 0 ? `${size} in` : heat < 0 ? `${size} out` : size;
 }
 
-/** The figures of a steady-state thermal run (M5.1): its highest and lowest temperature, where
- * they are, and since M5.3 its largest heat flux, the heat each thermal load brings in or takes
- * out, and the heat balance. Absolute temperatures, converted with their offset. Numbers only. */
+/**
+ * The answers of a steady-state thermal run (M5.1), or of a thermal stress run's thermal step
+ * (M5.4): its highest and lowest temperature and, since M5.3, its largest heat flux as tiles, each
+ * with where it is, then the heat each thermal load brings in or takes out and the heat balance.
+ * Absolute temperatures, converted with their offset. Numbers only.
+ */
+function ThermalAnswers({ result, spec, units, shown }: { result: SolveResult; spec: SimulationSpec; units: ResultUnits; shown: Quantity }) {
+  const { temperature, heatFlux, heatFlows, heatBalance } = result;
+  const loadName = new Map(spec.loads.map((l) => [l.id, l.name]));
+  const formula = temperaturesByFormula(spec) ? (spec.temperatureField ?? null) : null;
+  const flows = formula === null && heatFlux !== undefined && heatFlows !== undefined && heatBalance !== undefined;
+  return (
+    <>
+      {temperature === undefined ? (
+        <ReadRow name="Temperature" muted>
+          The run reported no temperatures. Run it again.
+        </ReadRow>
+      ) : null}
+      <Tiles>
+        {temperature !== undefined && (
+          <>
+            <Tile
+              name="Temperature, max"
+              value={amount(temperature.max.value, units.temperature, "temperature")}
+              unit={units.temperature}
+              place={at(temperature.max.position, units.length)}
+              shown={shown === "temperature"}
+            />
+            <Tile
+              name="Temperature, min"
+              value={amount(temperature.min.value, units.temperature, "temperature")}
+              unit={units.temperature}
+              place={at(temperature.min.position, units.length)}
+            />
+          </>
+        )}
+        {flows && heatFlux !== undefined && (
+          <Tile
+            name="Heat flux, max"
+            value={amount(heatFlux.max.value, units.heatFlux, "heatFlux")}
+            unit={units.heatFlux}
+            place={at(heatFlux.max.position, units.length)}
+            shown={shown === "heatFlux"}
+          />
+        )}
+      </Tiles>
+      {formula !== null ? (
+        // No heat is solved where a formula gives the temperatures (M21.14, ADR-293).
+        <ReadRow
+          name="Temperatures"
+          hint={`(${formula.formula.unit}; x, y and z in ${formula.formula.lengthUnit}, global axes); no heat is solved, so there are no heat flows.`}
+        >
+          Given by the formula <code>T(x, y, z) = {formula.formula.expression}</code>
+        </ReadRow>
+      ) : !flows || heatFlows === undefined || heatBalance === undefined ? (
+        <ReadRow name="Heat flows" muted>
+          Run again to see the heat flux, each load's heat flow and the heat balance.
+        </ReadRow>
+      ) : (
+        <>
+          {heatFlows.length > 0 && (
+            <ValueTable
+              caption="Heat flows"
+              captionHidden
+              columns={[{ name: "Heat flow" }]}
+              rows={heatFlows.map((flow) => ({
+                name: `Heat flow, ${loadName.get(flow.loadId) ?? flow.loadId}`,
+                values: [heatFlowText(flow.heat, units.heatFlow)],
+              }))}
+            />
+          )}
+          <ReadRow name="Heat balance" figures>
+            in {figure(heatBalance.heatIn, units.heatFlow, "heatFlow")}, out {figure(heatBalance.heatOut, units.heatFlow, "heatFlow")}
+          </ReadRow>
+          <ReadRow name="Out of balance" figures>
+            {percent(heatBalance.ratio)} of {figure(heatBalance.scale, units.heatFlow, "heatFlow")}
+          </ReadRow>
+        </>
+      )}
+    </>
+  );
+}
+
 /**
  * A modal run's natural frequencies, mode 1 first (M6.1, ADR-070), as a table whose rows pick
- * the mode shape the viewer draws (M6.2, ADR-071), with the shape and whether it swings. A
+ * the mode shape the viewer draws (M6.2, ADR-071), and the Warnings of its modes: a frequency
+ * range the modes found do not cover, and rigid-body modes the supports did not leave (M21.8). A
  * mode near zero is a rigid-body mode of a body no support holds; rounding can put it a little
- * below zero.
+ * below zero. How the shape is drawn is in the panel's Show on the model.
  */
-function ModalFigures({
+function ModalAnswers({
   result,
   units,
   choice,
@@ -854,20 +1080,23 @@ function ModalFigures({
   const frequencies = result.frequencies ?? [];
   const largest = Math.max(0, ...frequencies.map((f) => Math.abs(f)));
   const rigid = frequencies.some((f) => Math.abs(f) <= RIGID_BODY_FRACTION * largest);
+  const rigidModes = result.rigidModes === undefined ? null : rigidModesWords(result.rigidModes);
   return (
     <>
       {frequencies.length === 0 ? (
-        <dl className="geometry-facts" aria-label="Natural frequencies">
-          <dt>Natural frequencies</dt>
-          <dd className="field-hint">The run reported no frequencies. Run it again.</dd>
-        </dl>
+        <ReadRow name="Natural frequencies" muted>
+          The run reported no frequencies. Run it again.
+        </ReadRow>
       ) : (
         <>
-          <table className="frequency-table" aria-label="Natural frequencies">
+          <table className="ui-table run-frequencies">
+            <caption className="ui-vh">Natural frequencies</caption>
             <thead>
               <tr>
                 <th scope="col">Mode</th>
-                <th scope="col">Frequency ({units.frequency})</th>
+                <th scope="col" className="ui-table-number">
+                  Frequency <span className="ui-table-unit">({units.frequency})</span>
+                </th>
                 <th scope="col">Shown</th>
               </tr>
             </thead>
@@ -877,9 +1106,9 @@ function ModalFigures({
                 const shown = choice.mode === mode;
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: the mode number is the position
-                  <tr key={k} className={shown ? "frequency-shown" : undefined} onClick={() => onChoiceChange({ ...choice, mode })}>
+                  <tr key={k} data-shown={shown ? "true" : undefined} onClick={() => onChoiceChange({ ...choice, mode })}>
                     <th scope="row">{mode}</th>
-                    <td>{Number(fromSi(f, units.frequency, "frequency").toPrecision(4))}</td>
+                    <td className="ui-table-number">{Number(fromSi(f, units.frequency, "frequency").toPrecision(4))}</td>
                     <td>
                       <input
                         type="radio"
@@ -894,158 +1123,70 @@ function ModalFigures({
               })}
             </tbody>
           </table>
-          <button
-            type="button"
-            onClick={() =>
-              saveBlob(
-                new Blob([frequenciesCsv(frequencies, units.frequency)], { type: "text/csv;charset=utf-8" }),
-                `${fileName}-frequencies.csv`,
-              )
-            }
-          >
-            Natural frequencies (CSV)
-          </button>
-          <fieldset className="result-choice">
-            <legend>Mode shape on the model</legend>
-            <label>
-              Shape
-              <select
-                value={choice.deformation}
-                onChange={(event) => onChoiceChange({ ...choice, deformation: event.target.value as Deformation })}
-              >
-                {MODE_DEFORMATIONS.map((d) => (
-                  <option key={d} value={d}>
-                    {DEFORMATIONS[d]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={choice.animate && choice.deformation !== "undeformed"}
-                disabled={choice.deformation === "undeformed"}
-                onChange={(event) => onChoiceChange({ ...choice, animate: event.target.checked })}
-              />
-              Animate
-            </label>
-            <p className="field-hint">
-              A mode shape shows how the model moves in that mode, not how far: the colours give each point's displacement
-              relative to the largest, which is 1.
-            </p>
-          </fieldset>
+          <div className="run-buttons">
+            <Button
+              onClick={() =>
+                saveBlob(
+                  new Blob([frequenciesCsv(frequencies, units.frequency)], { type: "text/csv;charset=utf-8" }),
+                  `${fileName}-frequencies.csv`,
+                )
+              }
+            >
+              Natural frequencies (CSV)
+            </Button>
+          </div>
         </>
       )}
       {result.frequencyRangeCovered === false && (
-        <p className="rigid-modes-warning" role="note" data-testid="frequency-range-not-covered">
-          {FREQUENCY_RANGE_NOT_COVERED}
-        </p>
+        <Notice kind="warn" role="note">
+          <span data-testid="frequency-range-not-covered">{FREQUENCY_RANGE_NOT_COVERED}</span>
+        </Notice>
       )}
-      {result.rigidModes !== undefined ? (
-        <RigidModes rigid={result.rigidModes} />
+      {rigidModes !== null ? (
+        rigidModes.differs ? (
+          <Notice kind="warn" role="note">
+            <span data-testid="rigid-modes">{rigidModes.text}</span>
+          </Notice>
+        ) : (
+          <ReadRow name="Rigid-body modes" muted>
+            {/* The row's name says what the sentence's start did. */}
+            <span data-testid="rigid-modes">{rigidModes.text.replace(/^Rigid-body modes: /, "")}</span>
+          </ReadRow>
+        )
       ) : (
         rigid && (
-          <p className="field-hint" role="note">
+          <ReadRow name="Rigid-body modes" muted>
             Frequencies at or near zero are rigid-body modes: a body no support holds moves in them without deforming.
-          </p>
+          </ReadRow>
         )
       )}
     </>
   );
 }
 
-/**
- * The rigid-body modes the supports leave against those the solve found (SPEC 2.2.2, 11.1;
- * M21.8, ADR-310), a Warning where they differ; a run solved before M21.8 keeps the note above.
- */
-function RigidModes({ rigid }: { rigid: NonNullable<SolveResult["rigidModes"]> }) {
-  const { text, differs } = rigidModesWords(rigid);
-  return (
-    <p className={differs ? "rigid-modes-warning" : "field-hint"} role="note" data-testid="rigid-modes">
-      {text}
-    </p>
-  );
-}
-
 /** A mode below this fraction of the largest frequency reads as a rigid-body mode (M6.1). */
 const RIGID_BODY_FRACTION = 1e-4;
 
-function ThermalFigures({
-  result,
-  spec,
-  units,
-  label = "Run results",
-}: {
-  result: SolveResult;
-  spec: SimulationSpec;
-  units: ResultUnits;
-  /** "Thermal results" beside a thermal stress run's structural ones (M5.4). */
-  label?: string;
-}) {
-  const { temperature, heatFlux, heatFlows, heatBalance } = result;
-  const loadName = new Map(spec.loads.map((l) => [l.id, l.name]));
+/**
+ * A modal run's mode shape on the model (M6.2): the shape, and whether it swings. The ribbon
+ * holds the same choices; on a shared run's page, which has no ribbon, these are the only ones.
+ */
+function ModeShapeFields({ choice, onChoiceChange }: { choice: ResultChoice; onChoiceChange: (next: ResultChoice) => void }) {
   return (
-    <dl className="geometry-facts" aria-label={label}>
-      {temperature === undefined ? (
-        <>
-          <dt>Temperature</dt>
-          <dd className="field-hint">The run reported no temperatures. Run it again.</dd>
-        </>
-      ) : (
-        <>
-          <dt>Highest temperature</dt>
-          <dd>
-            {figure(temperature.max.value, units.temperature, "temperature")}{" "}
-            <span className="field-hint">{at(temperature.max.position, units.length)}</span>
-          </dd>
-          <dt>Lowest temperature</dt>
-          <dd>
-            {figure(temperature.min.value, units.temperature, "temperature")}{" "}
-            <span className="field-hint">{at(temperature.min.position, units.length)}</span>
-          </dd>
-        </>
-      )}
-      {temperaturesByFormula(spec) && spec.temperatureField ? (
-        // No heat is solved where a formula gives the temperatures (M21.14, ADR-293).
-        <>
-          <dt>Temperatures</dt>
-          <dd>
-            Given by the formula <code>T(x, y, z) = {spec.temperatureField.formula.expression}</code>{" "}
-            <span className="field-hint">
-              ({spec.temperatureField.formula.unit}; x, y and z in {spec.temperatureField.formula.lengthUnit}, global axes); no heat is solved, so there are no heat flows.
-            </span>
-          </dd>
-        </>
-      ) : heatFlux === undefined || heatFlows === undefined || heatBalance === undefined ? (
-        <>
-          <dt>Heat flows</dt>
-          <dd className="field-hint">Run again to see the heat flux, each load's heat flow and the heat balance.</dd>
-        </>
-      ) : (
-        <>
-          <dt>Largest heat flux</dt>
-          <dd>
-            {figure(heatFlux.max.value, units.heatFlux, "heatFlux")}{" "}
-            <span className="field-hint">{at(heatFlux.max.position, units.length)}</span>
-          </dd>
-          {heatFlows.map((flow) => (
-            <Fragment key={flow.loadId}>
-              <dt>Heat flow, {loadName.get(flow.loadId) ?? flow.loadId}</dt>
-              <dd>{heatFlowText(flow.heat, units.heatFlow)}</dd>
-            </Fragment>
-          ))}
-          <dt>Heat balance</dt>
-          <dd>
-            in {figure(heatBalance.heatIn, units.heatFlow, "heatFlow")}, out{" "}
-            {figure(heatBalance.heatOut, units.heatFlow, "heatFlow")}
-          </dd>
-          <dt>Out of balance</dt>
-          <dd>
-            {percent(heatBalance.ratio)} of {figure(heatBalance.scale, units.heatFlow, "heatFlow")}
-          </dd>
-        </>
-      )}
-    </dl>
+    <>
+      <SelectField
+        label="Shape"
+        value={choice.deformation}
+        onChange={(value) => onChoiceChange({ ...choice, deformation: value as Deformation })}
+        options={MODE_DEFORMATIONS.map((d) => ({ value: d, label: DEFORMATIONS[d] }))}
+      />
+      <TickField
+        label="Animate"
+        checked={choice.animate && choice.deformation !== "undeformed"}
+        disabled={choice.deformation === "undeformed"}
+        onChange={(animate) => onChoiceChange({ ...choice, animate })}
+      />
+    </>
   );
 }
 
@@ -1191,171 +1332,196 @@ function RunningJob({
       ? "Waiting for the solver…"
       : `Solver: ${run.stage}…`;
   return (
-    <section aria-label="Running job">
-      <p role="status" aria-label="Run stage">
-        {stage}
-      </p>
-      <MachineStartNote wait={cancelling ? null : wait} />
-      {!waiting && (
-        <dl className="geometry-facts">
-          <dt>Elapsed</dt>
-          <dd data-testid="run-elapsed">
-            {clock((progress.elapsedMs ?? 0) + ticked)}
-            {estimate !== null && <span className="field-hint"> of about {duration(estimate.seconds)} estimated</span>}
-          </dd>
-          {run.stopLimit !== null && (
-            <>
-              <dt>Stop limit</dt>
-              <dd data-testid="run-stop-limit">
-                {limitTime(run.stopLimit.seconds)}
-                <span className="field-hint">
-                  {" "}
-                  ({atStopCeiling(run.stopLimit.seconds) ? "the 12-hour ceiling" : `${run.stopLimit.multiplier} × the estimate`})
-                </span>
-              </dd>
-            </>
-          )}
-        </dl>
-      )}
-      <button type="button" onClick={onCancel} {...heldProps(held, requesting || cancelling)}>
-        Cancel the run
-      </button>
-      <p className="field-hint">
-        {waiting
+    <section className="run-contents" aria-label="Running job">
+    <Group
+      title="Running"
+      hint={`${
+        waiting
           ? "Cancelled before the solver starts, the run counts no solver time."
-          : "Cancelled, the time the run has used counts as solver time used."}{" "}
-        It carries on if you close the browser.
-      </p>
+          : "Cancelled, the time the run has used counts as solver time used."
+      } It carries on if you close the browser.`}
+      action={
+        <Button kind="plain" onClick={onCancel} {...heldProps(held, requesting || cancelling)}>
+          Cancel the run
+        </Button>
+      }
+    >
+        <Notice kind="info" role="status" label="Run stage">
+          {stage}
+        </Notice>
+        <MachineStartNote wait={cancelling ? null : wait} />
+        {!waiting && (
+          <>
+            <ReadRow name="Elapsed" figures>
+              <span data-testid="run-elapsed">
+                {clock((progress.elapsedMs ?? 0) + ticked)}
+                {estimate !== null && <span className="ui-row-muted"> of about {duration(estimate.seconds)} estimated</span>}
+              </span>
+            </ReadRow>
+            {run.stopLimit !== null && (
+              <ReadRow name="Stop limit" figures>
+                <span data-testid="run-stop-limit">
+                  {limitTime(run.stopLimit.seconds)}
+                  <span className="ui-row-muted">
+                    {" "}
+                    ({atStopCeiling(run.stopLimit.seconds) ? "the 12-hour ceiling" : `${run.stopLimit.multiplier} × the estimate`})
+                  </span>
+                </span>
+              </ReadRow>
+            )}
+          </>
+        )}
+    </Group>
     </section>
   );
 }
 
 const FILE_LABELS: Partial<Record<RunFileName, string>> = { "deck.inp": "Solver input", "solver.log": "Solver log" };
 
-/** The record frozen with a run: when, on what mesh, by which versions, and its deck and log. */
-function RunRecord({ run, currentSpec }: { run: RunView; currentSpec: SimulationSpec }) {
+/**
+ * The record frozen with a run: when, on what mesh, by which versions, and its deck and log. A
+ * folded group of the run's panel since M25.7a (ADR-348 item 11), open for a run that has no
+ * results to show; where the run was solved and the estimate against what it used are in its
+ * details (`RunDetails`), opened from the group's head.
+ */
+function RunRecord({ run, open }: { run: RunView; open: boolean }) {
   const { mesh, software } = run;
   const finished = run.status !== "solving";
   const count = (n: number | null) => (n === null ? "?" : n.toLocaleString("en-US"));
+  const solver = runSolver(run);
+  const crashed = run.spec.solver !== undefined && solver !== run.spec.solver;
+  const solverNotes = [
+    isIterative(solver) ? `(${ITERATIVE_ACCURACY_NOTE})` : null,
+    crashed && run.spec.solver !== undefined
+      ? `(${SOLVER_LABELS[run.spec.solver]} crashed, so the run was solved again with ${SOLVER_LABELS[solver]}, which gives the same results; the crashed solve was not counted)`
+      : null,
+  ].filter((n) => n !== null);
+  const [details, setDetails] = useState(false);
   return (
-    <section aria-label="Run record">
-      <h3 className="pane-subtitle">Run record</h3>
-      {!sameSpec(run.spec, currentSpec) && (
-        <p className="field-hint">
-          The setup has changed since this run. Its record and results are for the setup as it was when it started; run
-          again for the current setup.
-        </p>
+    <Group
+      title="Run record"
+      defaultOpen={open}
+      action={
+        <Button kind="quiet" onClick={() => setDetails(true)}>
+          Details
+        </Button>
+      }
+    >
+      <ReadRow name="Started" figures>
+        {utc(run.createdAt)}
+      </ReadRow>
+      {run.finishedAt !== null && (
+        <ReadRow name="Finished" figures>
+          {utc(run.finishedAt)}
+        </ReadRow>
       )}
-      <dl className="geometry-facts">
-        <dt>Started</dt>
-        <dd>{utc(run.createdAt)}</dd>
-        {run.finishedAt !== null && (
-          <>
-            <dt>Finished</dt>
-            <dd>{utc(run.finishedAt)}</dd>
-          </>
-        )}
-        <dt>Mesh</dt>
-        <dd>
-          {meshSizeText(mesh)}, {ORDERS[mesh.order]}; {count(mesh.elementCount)} elements,{" "}
-          {count(mesh.nodeCount)} nodes
-        </dd>
-        <dt>Solver</dt>
-        <dd>
-          {SOLVER_LABELS[runSolver(run)]}
-          {isIterative(runSolver(run)) && <span className="field-hint"> ({ITERATIVE_ACCURACY_NOTE})</span>}
-          {run.spec.solver !== undefined && runSolver(run) !== run.spec.solver && (
-            <span className="field-hint">
-              {" "}
-              ({SOLVER_LABELS[run.spec.solver]} crashed, so the run was solved again with {SOLVER_LABELS[runSolver(run)]},
-              which gives the same results; the crashed solve was not counted)
-            </span>
+      <ReadRow name="Mesh" figures>
+        {meshSizeText(mesh)}, {ORDERS[mesh.order]}; {count(mesh.elementCount)} elements, {count(mesh.nodeCount)} nodes
+      </ReadRow>
+      <ReadRow
+        name="Solver"
+        hint={solverNotes.length === 0 ? undefined : <span className="run-hint-lines">{solverNotes.map((n) => <span key={n}>{n}</span>)}</span>}
+      >
+        {SOLVER_LABELS[solver]}
+      </ReadRow>
+      <ReadRow name="ClearFEA" figures>
+        {version(software.clearfea)}
+      </ReadRow>
+      <ReadRow name="CalculiX" figures>
+        {version(software.calculix)}
+      </ReadRow>
+      <ReadRow name="Gmsh" figures hint={software.occt === null ? undefined : `with OpenCASCADE ${software.occt}`}>
+        {version(software.gmsh)}
+      </ReadRow>
+      <ReadRow name="Deck format" figures>
+        {version(software.deckFormat)}
+      </ReadRow>
+      {run.stopLimit !== null && (
+        <ReadRow
+          name="Stop limit"
+          figures
+          hint={`(${atStopCeiling(run.stopLimit.seconds) ? "the 12-hour ceiling" : `${run.stopLimit.multiplier} × the estimated time`})`}
+        >
+          {limitTime(run.stopLimit.seconds)}
+        </ReadRow>
+      )}
+      {run.failure != null && (
+        <ReadRow name="Failure">
+          <span data-testid="run-failure">{failureText(run.failure)}</span>
+        </ReadRow>
+      )}
+      <ReadRow name="Solve time" figures>
+        <span data-testid="run-solve-time">{solveTimeText(run)}</span>
+      </ReadRow>
+      {(["deck.inp", "solver.log"] as const).map((name) => (
+        <ReadRow key={name} name={FILE_LABELS[name] ?? name} muted={!run.files.includes(name)}>
+          {run.files.includes(name) ? (
+            <>
+              <a href={runFileUrl(run.id, name)} target="_blank" rel="noopener noreferrer">
+                View {name}
+              </a>{" "}
+              ·{" "}
+              <a href={runFileUrl(run.id, name, true)} download>
+                Download
+              </a>
+            </>
+          ) : finished && run.failure?.cause === "worker_lost" ? (
+            "None: the machine stopped responding before it stored the file."
+          ) : finished ? (
+            "None: the run stopped before the solver started."
+          ) : (
+            "Stored when the run has finished."
           )}
-        </dd>
-        <dt>ClearFEA</dt>
-        <dd>{version(software.clearfea)}</dd>
-        <dt>CalculiX</dt>
-        <dd>{version(software.calculix)}</dd>
-        <dt>Gmsh</dt>
-        <dd>
-          {version(software.gmsh)}
-          {software.occt !== null && <span className="field-hint"> with OpenCASCADE {software.occt}</span>}
-        </dd>
-        <dt>Deck format</dt>
-        <dd>{version(software.deckFormat)}</dd>
-        <dt>Slot</dt>
-        <dd data-testid="run-slot">{slotText(run)}</dd>
-        {estimateText(run) !== null && (
-          <>
-            <dt>Estimate</dt>
-            <dd>{estimateText(run)}</dd>
-          </>
+        </ReadRow>
+      ))}
+      {/* The deck's unit system (SPEC 9.3, M21.8): every deck is written in SI, as its header says. */}
+      <ReadRow name="Deck units">
+        <span data-testid="run-deck-units">{deckUnits(run.spec)}</span>
+      </ReadRow>
+      {run.acknowledgedWarnings !== undefined && (
+        <ReadRow name="Warnings acknowledged">
+          <ul className="run-hint-lines" data-testid="run-acknowledged">
+            {run.acknowledgedWarnings.map((words) => (
+              <li key={words}>{words}</li>
+            ))}
+          </ul>
+        </ReadRow>
+      )}
+      {details && <RunDetails run={run} onClose={() => setDetails(false)} />}
+    </Group>
+  );
+}
+
+/**
+ * Where a run was solved and the estimate it started with against what it used (ADR-348 item
+ * 11; M25.7a): the run record's details, in a dialog. The slot's host and the estimator's version
+ * are said for developers only (ADR-357 item 8, M25.6).
+ */
+function RunDetails({ run, onClose }: { run: RunView; onClose: () => void }) {
+  const estimate = estimateText(run);
+  return (
+    <Dialog
+      title={`${run.number === undefined ? "Run" : `Run ${run.number}`} details`}
+      size="wide"
+      onClose={onClose}
+      foot={
+        <Button kind="main" onClick={onClose} data-autofocus>
+          Close
+        </Button>
+      }
+    >
+      <section className="run-details" aria-label="Run details">
+        <ReadRow name="Slot">
+          <span data-testid="run-slot">{slotText(run)}</span>
+        </ReadRow>
+        {estimate !== null && (
+          <ReadRow name="Estimate" figures>
+            {estimate}
+          </ReadRow>
         )}
-        {run.stopLimit !== null && (
-          <>
-            <dt>Stop limit</dt>
-            <dd>
-              {limitTime(run.stopLimit.seconds)}
-              <span className="field-hint">
-                {" "}
-                (
-                {atStopCeiling(run.stopLimit.seconds)
-                  ? "the 12-hour ceiling"
-                  : `${run.stopLimit.multiplier} × the estimated time`}
-                )
-              </span>
-            </dd>
-          </>
-        )}
-        {run.failure != null && (
-          <>
-            <dt>Failure</dt>
-            <dd data-testid="run-failure">{failureText(run.failure)}</dd>
-          </>
-        )}
-        <dt>Solve time</dt>
-        <dd data-testid="run-solve-time">{solveTimeText(run)}</dd>
-        {(["deck.inp", "solver.log"] as const).map((name) => (
-          <Fragment key={name}>
-            <dt>{FILE_LABELS[name]}</dt>
-            <dd>
-              {run.files.includes(name) ? (
-                <>
-                  <a href={runFileUrl(run.id, name)} target="_blank" rel="noopener noreferrer">
-                    View {name}
-                  </a>{" "}
-                  ·{" "}
-                  <a href={runFileUrl(run.id, name, true)} download>
-                    Download
-                  </a>
-                </>
-              ) : finished && run.failure?.cause === "worker_lost" ? (
-                <span className="field-hint">None: the machine stopped responding before it stored the file.</span>
-              ) : finished ? (
-                <span className="field-hint">None: the run stopped before the solver started.</span>
-              ) : (
-                <span className="field-hint">Stored when the run has finished.</span>
-              )}
-            </dd>
-          </Fragment>
-        ))}
-        {/* The deck's unit system (SPEC 9.3, M21.8): every deck is written in SI, as its header says. */}
-        <dt>Deck units</dt>
-        <dd data-testid="run-deck-units">{deckUnits(run.spec)}</dd>
-        {run.acknowledgedWarnings !== undefined && (
-          <>
-            <dt>Warnings acknowledged</dt>
-            <dd data-testid="run-acknowledged">
-              <ul className="setup-notes">
-                {run.acknowledgedWarnings.map((words) => (
-                  <li key={words}>{words}</li>
-                ))}
-              </ul>
-            </dd>
-          </>
-        )}
-      </dl>
-    </section>
+        {run.status !== "solving" && run.copiedFrom == null && <ActualAgainstEstimate run={run} />}
+      </section>
+    </Dialog>
   );
 }
 
@@ -1368,8 +1534,11 @@ export function deckUnits(spec: SimulationSpec): string {
 const ignoreSignedOut = () => {};
 
 /**
- * A succeeded run's results: what to show on the model, the display units and the figures, with
- * the notes the report prints. The Run panel and a shared run's page (M8.7) both show them.
+ * A succeeded run's results (M25.7a, ADR-348 item 11): the answers first, as tiles, with the
+ * reactions and balance as a table, then in folds the result summary table, the bodies' mass
+ * properties, what the model shows and the display units, with the notes the report prints behind
+ * the result summary's ? mark. The Run panel and a shared run's page (M8.7) both show them; in
+ * the workbench (`ribbon`) the ribbon holds what the model shows, so its fold starts folded.
  */
 export function RunResults({
   run,
@@ -1381,6 +1550,8 @@ export function RunResults({
   choice,
   onChoiceChange,
   bodyLabels,
+  ribbon = false,
+  comparison,
 }: {
   run: Pick<RunView, "id" | "spec" | "result">;
   result: SolveResult;
@@ -1392,6 +1563,11 @@ export function RunResults({
   onChoiceChange: (next: ResultChoice) => void;
   /** The bodies' names (bodyLabels) for the bodies' table; "Body n" where none is given. */
   bodyLabels?: ReadonlyMap<number, string>;
+  /** True where a ribbon beside the panel holds what the model shows (the workbench). */
+  ribbon?: boolean;
+  /** A run of a simulation copied from a verification case: the case's checks compared with the
+   * run (SPEC 19.6; M21.6, ADR-320), in a fold after the answers. */
+  comparison?: ReactNode;
 }) {
   const fileName = `clearfea-run-${run.id.slice(0, 8)}${setSuffix(result, choice.set)}`;
   const nameOf = (body: number) => bodyLabels?.get(body) ?? `Body ${body}`;
@@ -1401,60 +1577,114 @@ export function RunResults({
   // The quantities of the result set shown (M21.4): a combination has no error estimate.
   const quantities = runQuantities({ spec: run.spec, result });
   const setNote = resultSetNote(run, result, choice.set);
+  const set = (result.resultSets ?? [])[(choice.set ?? 1) - 1];
+  const warning = !thermal && !modal ? pointWarning(result) : null;
+  const notes = runReportNotes(run.spec, result);
+  const iterative = isIterative(runSolver(run));
+  // What qualifies every figure of the run, behind the result summary's ? mark: the iterative
+  // solvers' accuracy (ADR-063) and the notes the report prints (ADR-062).
+  const summaryHint =
+    !iterative && notes.length === 0 ? undefined : (
+      <span className="run-hint-lines">
+        {iterative && (
+          <span role="note">
+            Solved with {SOLVER_LABELS[runSolver(run)]}. {ITERATIVE_ACCURACY_NOTE}
+          </span>
+        )}
+        {notes.map((note) => (
+          <span key={note.id} role="note" aria-label={note.title}>
+            <strong>{note.title}.</strong> {note.text}
+          </span>
+        ))}
+      </span>
+    );
   return (
     <>
+      {modal ? (
+        <Group title="Natural frequencies" hint={summaryHint}>
+          <ModalAnswers result={result} units={units} choice={choice} onChoiceChange={onChoiceChange} fileName={fileName} />
+        </Group>
+      ) : thermal ? (
+        <Group title="Result summary" hint={summaryHint}>
+          <section className="run-contents" aria-label="Run results">
+            <ThermalAnswers result={result} spec={run.spec} units={units} shown={choice.quantity} />
+          </section>
+        </Group>
+      ) : (
+        <section className="run-contents" aria-label="Run results">
+          <Group title="Result summary" hint={summaryHint}>
+            {set !== undefined && (
+              <ReadRow name="Result set" hint={setNote ?? undefined}>
+                {resultSetLabel(set)}
+              </ReadRow>
+            )}
+            <StructuralAnswers result={result} units={units} shown={choice.quantity} />
+            {warning !== null && (
+              <Notice kind="warn" role="note" label="Integration-point warning">
+                <strong>Warning.</strong> {pointWarningLead(warning)}{" "}
+                <HelpMark label="Integration-point warning" text={warning} />
+              </Notice>
+            )}
+          </Group>
+          <Group title="Reactions and balance">
+            <Reactions result={result} spec={run.spec} units={units} />
+          </Group>
+        </section>
+      )}
+      {thermalStress && (
+        <Group title="Thermal results">
+          <ThermalAnswers result={result} spec={run.spec} units={units} shown={choice.quantity} />
+        </Group>
+      )}
+      {comparison !== undefined && comparison !== null && (
+        <Group title="Compared with the case" defaultOpen={false}>
+          {comparison}
+        </Group>
+      )}
       {!modal && (
-        <fieldset className="result-choice">
-          <legend>Show on the model</legend>
-          <ResultSetField result={result} set={choice.set} onChange={(set) => onChoiceChange({ ...choice, set })} />
-          {setNote !== null && (
-            <p className="field-hint" role="note" aria-label="Result set">
-              {setNote}
-            </p>
-          )}
-          <label>
-            Quantity
-            <select
-              value={choice.quantity}
-              onChange={(event) => onChoiceChange({ ...choice, quantity: event.target.value as Quantity })}
-            >
-              {QUANTITY_GROUPS.filter((group) => quantities.some((q) => QUANTITIES[q].group === group)).map((group) => (
-                <optgroup key={group} label={group}>
-                  {quantities
-                    .filter((q) => QUANTITIES[q].group === group)
-                    .map((q) => (
-                      <option key={q} value={q}>
-                        {componentName(q, choice.components?.kind ?? null)}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
+        <Group title="Result summary table" defaultOpen={false}>
+          <SummaryTable result={result} units={units} fileName={fileName} />
+        </Group>
+      )}
+      <Group title="Mass properties" defaultOpen={false}>
+        <BodiesTable result={result} length={units.length} nameOf={nameOf} fileName={fileName} />
+      </Group>
+      {modal ? (
+        <Group
+          title="Show on the model"
+          defaultOpen={!ribbon}
+          hint="A mode shape shows how the model moves in that mode, not how far: the colours give each point's displacement relative to the largest, which is 1."
+        >
+          <ModeShapeFields choice={choice} onChoiceChange={onChoiceChange} />
+        </Group>
+      ) : (
+        <Group title="Show on the model" defaultOpen={!ribbon}>
+          <ResultSetField result={result} set={choice.set} onChange={(next) => onChoiceChange({ ...choice, set: next })} />
+          <SelectField
+            label="Quantity"
+            value={choice.quantity}
+            onChange={(value) => onChoiceChange({ ...choice, quantity: value as Quantity })}
+            options={[]}
+            groups={QUANTITY_GROUPS.filter((group) => quantities.some((q) => QUANTITIES[q].group === group)).map((group) => ({
+              label: group,
+              options: quantities
+                .filter((q) => QUANTITIES[q].group === group)
+                .map((q) => ({ value: q, label: componentName(q, choice.components?.kind ?? null) })),
+            }))}
+          />
           {offersComponents(run, choice.quantity) && (
-            <ComponentsField
-              run={run}
-              choice={choice.components ?? null}
-              onChange={(components) => onChoiceChange({ ...choice, components })}
-            />
+            <ComponentsField run={run} choice={choice.components ?? null} onChange={(components) => onChoiceChange({ ...choice, components })} />
           )}
           {/* A thermal run has no displacement, so it is drawn undeformed. */}
           {!thermal && (
-            <label>
-              Shape
-              <select
-                value={choice.deformation}
-                onChange={(event) => onChoiceChange({ ...choice, deformation: event.target.value as Deformation })}
-              >
-                {(Object.keys(DEFORMATIONS) as Deformation[]).map((d) => (
-                  <option key={d} value={d}>
-                    {DEFORMATIONS[d]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              label="Shape"
+              value={choice.deformation}
+              onChange={(value) => onChoiceChange({ ...choice, deformation: value as Deformation })}
+              options={(Object.keys(DEFORMATIONS) as Deformation[]).map((d) => ({ value: d, label: DEFORMATIONS[d] }))}
+            />
           )}
-        </fieldset>
+        </Group>
       )}
       <DisplayUnits
         kinds={modal ? MODAL_KINDS : thermal ? THERMAL_KINDS : thermalStress ? THERMAL_STRESS_KINDS : STATIC_KINDS}
@@ -1462,84 +1692,6 @@ export function RunResults({
         onChange={onUnitChange}
         onReset={onUnitReset}
       />
-      {isIterative(runSolver(run)) && (
-        <p className="field-hint" role="note">
-          Solved with {SOLVER_LABELS[runSolver(run)]}. {ITERATIVE_ACCURACY_NOTE}
-        </p>
-      )}
-      {thermal && <ThermalFigures result={result} spec={run.spec} units={units} />}
-      {modal && (
-        <ModalFigures result={result} units={units} choice={choice} onChoiceChange={onChoiceChange} fileName={fileName} />
-      )}
-      {!thermal && !modal && (
-        <dl className="geometry-facts" aria-label="Run results">
-          {result.displacement && (
-            <>
-              <dt>Largest displacement</dt>
-              <dd>
-                {figure(result.displacement.max.value, units.length, "length")}{" "}
-                <span className="field-hint">{at(result.displacement.max.position, units.length)}</span>
-              </dd>
-            </>
-          )}
-          {result.vonMises && (
-            <>
-              <dt>Largest von Mises stress</dt>
-              <dd>
-                {figure(result.vonMises.max.value, units.pressure, "pressure")}{" "}
-                <span className="field-hint">{at(result.vonMises.max.position, units.length)}</span>
-                {result.integrationPoints && (
-                  <>
-                    <br />
-                    <span className="field-hint">
-                      {figure(result.integrationPoints.vonMises.value, units.pressure, "pressure")} at the integration
-                      points, {at(result.integrationPoints.vonMises.position, units.length)}; the nodal largest is{" "}
-                      {signedPercent(result.integrationPoints.difference)} from it
-                      {result.integrationPoints.spread !== undefined &&
-                        `, and the elements round it ${spreadWords(result.integrationPoints.spread)}`}
-                    </span>
-                  </>
-                )}
-              </dd>
-              <dt>Smallest von Mises stress</dt>
-              <dd>{figure(result.vonMises.min.value, units.pressure, "pressure")}</dd>
-            </>
-          )}
-          <PointFigures result={result} units={units} />
-          <dt>Smallest safety factor against yield</dt>
-          <dd>
-            {result.safetyFactor ? (
-              <>
-                {safetyFactorText(result.safetyFactor.min.value)}{" "}
-                <span className="field-hint">{at(result.safetyFactor.min.position, units.length)}</span>
-              </>
-            ) : (
-              "None: it needs a yield strength for every material. Enter them under Materials and run again."
-            )}
-          </dd>
-          <Reactions result={result} spec={run.spec} units={units} />
-        </dl>
-      )}
-      {!thermal && !modal && pointWarning(result) !== null && (
-        <p className="points-warning" role="note" aria-label="Integration-point warning">
-          <strong>Warning.</strong> {pointWarning(result)}
-        </p>
-      )}
-      {!thermal && !modal && pointAgreement(result) !== null && (
-        <p className="field-hint" role="note" aria-label="Integration-point note">
-          {pointAgreement(result)}
-        </p>
-      )}
-      {thermalStress && (
-        <ThermalFigures result={result} spec={run.spec} units={units} label="Thermal results" />
-      )}
-      {!modal && <SummaryTable result={result} units={units} fileName={fileName} />}
-      <BodiesTable result={result} length={units.length} nameOf={nameOf} fileName={fileName} />
-      {runReportNotes(run.spec, result).map((note) => (
-          <p key={note.id} className="field-hint" role="note" aria-label={note.title}>
-            <strong>{note.title}.</strong> {note.text}
-          </p>
-        ))}
     </>
   );
 }
@@ -1733,7 +1885,22 @@ export function SimulationControlPanel({
   );
 }
 
-/** One run of the simulation (M1.8; one of many since M15.3): its progress, results and record. */
+/** The answer of the run panel's head: the analysis and the solver time the run used (M25.7a). */
+function headTag(run: RunView): string {
+  const kind = analysisKinds[run.spec.analysis];
+  return run.copiedFrom == null && run.usage !== null && run.status !== "solving"
+    ? `${kind} · ${run.usage.seconds.toLocaleString("en-US")} s`
+    : kind;
+}
+
+/**
+ * One run of the simulation (M1.8; one of many since M15.3): its progress, results and record.
+ * Since M25.7a (ADR-348 item 11) a card that opens on the answers: the result summary and the
+ * reactions and balance, then in folds the comparison with a verification case's reference
+ * values, the tables, what the model shows, the units, the run record (with its details in a
+ * dialog), the export, the raw solver output and the solver log; Make the report and Share at its
+ * foot.
+ */
 export function RunPanel({
   status,
   run,
@@ -1755,6 +1922,7 @@ export function RunPanel({
   publish = false,
   bodyLabels,
   comparison,
+  onReport,
 }: {
   status: ItemStatus | undefined;
   run: RunView;
@@ -1787,8 +1955,10 @@ export function RunPanel({
   /** The bodies' names, for the bodies' table (M21.11). */
   bodyLabels?: ReadonlyMap<number, string>;
   /** A run of a simulation copied from a verification case: the case's checks compared with the
-   * run (SPEC 19.6; M21.6, ADR-320), shown first among its results. */
+   * run (SPEC 19.6; M21.6, ADR-320), in a fold after its answers. */
   comparison?: ReactNode;
+  /** Opens the simulation's report, where it is made for this run (M25.7a): the foot's Make the report. */
+  onReport?: () => void;
 }) {
   const solving = run.status === "solving";
   // A run of load cases shows the result set chosen (M21.4, ADR-317).
@@ -1798,18 +1968,61 @@ export function RunPanel({
   // temperatures a formula gave (M21.14).
   const thermal = isThermalRun(run);
   const thermalStress = isThermalStressRun(run);
+  const [sharing, setSharing] = useState(false);
+  const shareFold = useRef<HTMLDivElement>(null);
+  const copied = copiedText(run);
+  const name = run.number === undefined ? "Run" : `Run ${run.number}`;
+  const raw = rawOutputShown(run);
   return (
-    <section className="setup-panel" aria-label="Run">
-      <h2 className="pane-title">{run.number === undefined ? "Run" : `Run ${run.number}`}</h2>
-      <Notes status={status} />
-      {copiedText(run) !== null && (
-        <p className="field-hint run-copied" data-testid="run-copied">
-          {copiedText(run)}
-        </p>
-      )}
-      <RefusalNote refusal={requestProblem} />
+    <FloatingCard
+      className="run-card"
+      title={name}
+      label="Run"
+      icon={<Play size={16} />}
+      tag={headTag(run)}
+      hint={
+        copied === null ? undefined : (
+          <span className="run-copied" data-testid="run-copied">
+            {copied}
+          </span>
+        )
+      }
+      foot={
+        result !== null ? (
+          <PaneFoot>
+            <Button
+              icon={<Share2 size={14} aria-hidden="true" />}
+              // Its name differs from the Share group's toggle, which it opens.
+              aria-label="Share this run"
+              aria-expanded={sharing}
+              onClick={() => {
+                setSharing(true);
+                // The fold opens, then comes into view above the foot.
+                requestAnimationFrame(() => shareFold.current?.scrollIntoView?.({ block: "nearest" }));
+              }}
+            >
+              Share
+            </Button>
+            {onReport !== undefined && (
+              <Button kind="main" icon={<FileText size={14} aria-hidden="true" />} onClick={onReport}>
+                Make the report
+              </Button>
+            )}
+          </PaneFoot>
+        ) : undefined
+      }
+    >
+      <Lines>
+        <Notes status={status} />
+        <RefusalNote refusal={requestProblem} />
+        {!sameSpec(run.spec, currentSpec) && (
+          <Notice kind="info" role="note" label="Setup changed">
+            The setup has changed since this run. Its record and results are for the setup as it was when it started; run again for the
+            current setup.
+          </Notice>
+        )}
+      </Lines>
       {solving && <RunningJob run={run} wait={wait} requesting={requesting} onCancel={onCancel} />}
-      {result && comparison}
       {result && (
         <RunResults
           run={run}
@@ -1821,29 +2034,43 @@ export function RunPanel({
           choice={choice}
           onChoiceChange={onChoiceChange}
           bodyLabels={bodyLabels}
+          ribbon
+          comparison={comparison}
         />
       )}
+      <RunRecord run={run} open={result === null && !solving} />
       {result && (
-        <RunExport run={run} result={result} units={units} thermal={thermal} thermalStress={thermalStress} set={choice.set} />
+        <Group title="Export" defaultOpen={false} hint={exportNote(run, thermal, thermalStress)}>
+          <RunExport run={run} result={result} units={units} thermal={thermal} thermalStress={thermalStress} set={choice.set} />
+        </Group>
       )}
-      {/* Sibling keys must differ: two children with the run's id as key left stale copies behind. */}
-      {result && <ShareLink key={`share-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
-      {/* Publish (M22.5b): on a succeeded run only, and only where this site's capabilities say so. */}
-      {result && publish && <Publish key={`publish-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
-      <RawOutput
-        key={`raw-${run.id}`}
-        run={run}
-        requesting={requesting}
-        onRunChanged={onRunChanged}
-        onRerun={onRerun}
-        onSignedOut={onSignedOut}
-      />
-      <RunRecord run={run} currentSpec={currentSpec} />
-      {run.status !== "solving" && run.copiedFrom == null && <ActualAgainstEstimate run={run} />}
-      <details className="run-log" open={solving}>
-        <summary>Solver log</summary>
-        <pre>{log === "" ? "No output yet." : log}</pre>
-      </details>
-    </section>
+      {result && (
+        <div ref={shareFold}>
+          <Group title="Share" defaultOpen={false} open={sharing} onOpenChange={setSharing}>
+            {/* Sibling keys must differ: two children with the run's id as key left stale copies behind. */}
+            <ShareLink key={`share-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />
+            {/* Publish (M22.5b): on a succeeded run only, and only where this site's capabilities say so. */}
+            {publish && <Publish key={`publish-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
+          </Group>
+        </div>
+      )}
+      {raw && (
+        <Group title="Raw solver output" defaultOpen={false}>
+          <RawOutput
+            key={`raw-${run.id}`}
+            run={run}
+            requesting={requesting}
+            onRunChanged={onRunChanged}
+            onRerun={onRerun}
+            onSignedOut={onSignedOut}
+          />
+        </Group>
+      )}
+      <Group title="Solver log" defaultOpen={solving}>
+        <div className="run-log">
+          <pre>{log === "" ? "No output yet." : log}</pre>
+        </div>
+      </Group>
+    </FloatingCard>
   );
 }

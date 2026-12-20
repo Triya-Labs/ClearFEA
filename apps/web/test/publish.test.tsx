@@ -106,7 +106,9 @@ function panel(run: RunView, publish: boolean | undefined) {
   );
 }
 
-const publishSection = () => screen.queryByRole("region", { name: "Publish" });
+// Share and Publish are in the run panel's Share fold, folded until opened (M25.7a): found whether
+// the fold is open or not.
+const publishSection = () => screen.queryByRole("region", { name: "Publish", hidden: true });
 const exportGroup = (ribbon: HTMLElement) => within(ribbon).getByRole("group", { name: "Export commands" });
 const names = (group: HTMLElement) => within(group).getAllByRole("button").map((button) => button.textContent);
 
@@ -147,9 +149,9 @@ describe("with publish off, the open default", () => {
   it("a succeeded run's panel has no Publish section and asks the site nothing of it", async () => {
     const sent = serve(false);
     render(panel(SUCCEEDED, false));
-    expect(await screen.findByRole("region", { name: "Share" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Share", hidden: true })).toBeTruthy();
     expect(publishSection()).toBeNull();
-    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Publish", hidden: true })).toBeNull();
     // Left out, the panel is the same: the open default needs no word from whoever draws it.
     cleanup();
     render(panel(SUCCEEDED, undefined));
@@ -220,11 +222,13 @@ describe("with publish on, the run's panel", () => {
   it("has Publish on a succeeded run only", async () => {
     serve(true);
     render(panel(SUCCEEDED, true));
+    // The panel's foot opens the Share fold, which holds Publish after the share link (M25.7a).
+    fireEvent.click(await screen.findByRole("button", { name: "Share this run" }));
     const section = await screen.findByRole("region", { name: "Publish" });
     expect(within(section).getByRole("button", { name: "Publish" })).toBeTruthy();
     expect(section.textContent).toContain("Only the run's identifier is sent");
     // After the share link, before the raw output.
-    const order = screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+    const order = screen.getAllByRole("heading", { level: 3, hidden: true }).map((heading) => heading.textContent);
     expect(order.indexOf("Publish")).toBe(order.indexOf("Share") + 1);
     for (const status of ["solving", "failed", "cancelled"] as const) {
       cleanup();

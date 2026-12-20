@@ -15,6 +15,7 @@ import { parseResultFields } from "../viewer/resultFields";
 import { parseVolumeMesh } from "../viewer/section";
 import { vtuBundle } from "../viewer/vtu";
 import { saveBlob } from "../saveBlob";
+import { Button, Notice } from "../ui";
 
 export type ExportKind = "nodes" | "reactions" | "heatFlows" | "vtk" | "bundle";
 type Kind = ExportKind;
@@ -109,6 +110,31 @@ export async function exportRun(kind: ExportKind, run: RunView, result: SolveRes
   return `${base}-nodes.csv`;
 }
 
+/**
+ * What the export's files hold and in which units (M3.8, M21.11): the text behind the Export
+ * fold's ? mark in the run's panel since M25.7a, word for word as it stood under the buttons.
+ */
+export function exportNote(run: Pick<RunView, "files" | "spec">, thermal: boolean, thermalStress: boolean): string {
+  const hasNodes = run.files.includes("nodes.bin");
+  const text =
+    run.spec.analysis === "modal"
+      ? hasNodes
+        ? "The ZIP holds a ParaView collection (case.pvd) with the mesh and each mode's shape in a VTK file of its own, the mode's number as its time, the outer surface (surface.vtp) and the frequencies, in SI units."
+        : "This run was solved before node values were kept, so its mode shapes cannot be exported. Run again to export them."
+      : thermal
+        ? "CSV files are in the units shown above, the results one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the mesh and the temperature and heat flux at its nodes in SI units (m, K, W/m²)."
+        : thermalStress && hasNodes && temperaturesByFormula(run.spec)
+          ? "CSV files are in the units shown above, one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the undeformed mesh and every result at its nodes, the temperatures the formula gave too, in SI units (m, Pa, m/m, K); warp by displacement to see the deformed shape."
+          : thermalStress && hasNodes
+            ? "CSV files are in the units shown above, one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the undeformed mesh and every result at its nodes, temperatures and heat fluxes too, in SI units (m, Pa, m/m, K, W/m²); warp by displacement to see the deformed shape."
+            : hasNodes
+              ? "CSV files are in the units shown above, one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the undeformed mesh and every result at its nodes in SI units (m, Pa, m/m); warp by displacement to see the deformed shape."
+              : "This run was solved before node values were kept, so only the reactions can be exported. Run again to export the results at every node.";
+  return run.spec.analysis !== "modal" && hasNodes
+    ? `${text} The ZIP for ParaView holds the same as a collection (case.pvd) and the outer surface (surface.vtp).`
+    : text;
+}
+
 export function RunExport({
   run,
   result,
@@ -132,7 +158,6 @@ export function RunExport({
 }) {
   const [busy, setBusy] = useState<Kind | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const hasNodes = run.files.includes("nodes.bin");
 
   const start = (kind: Kind) => {
     setBusy(kind);
@@ -144,34 +169,17 @@ export function RunExport({
 
   return (
     <section aria-label="Export">
-      <h3 className="pane-subtitle">Export</h3>
-      <div className="export-buttons">
+      <div className="run-buttons run-buttons-column">
         {exportsOf(run, result, thermal, thermalStress).map(({ kind, label, disabled }) => (
-          <button key={kind} type="button" onClick={() => start(kind)} disabled={busy !== null || disabled}>
+          <Button key={kind} onClick={() => start(kind)} disabled={busy !== null || disabled}>
             {busy === kind ? "Preparing…" : label}
-          </button>
+          </Button>
         ))}
       </div>
-      <p className="field-hint">
-        {run.spec.analysis === "modal"
-          ? hasNodes
-            ? "The ZIP holds a ParaView collection (case.pvd) with the mesh and each mode's shape in a VTK file of its own, the mode's number as its time, the outer surface (surface.vtp) and the frequencies, in SI units."
-            : "This run was solved before node values were kept, so its mode shapes cannot be exported. Run again to export them."
-          : thermal
-          ? "CSV files are in the units shown above, the results one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the mesh and the temperature and heat flux at its nodes in SI units (m, K, W/m²)."
-          : thermalStress && hasNodes && temperaturesByFormula(run.spec)
-            ? "CSV files are in the units shown above, one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the undeformed mesh and every result at its nodes, the temperatures the formula gave too, in SI units (m, Pa, m/m, K); warp by displacement to see the deformed shape."
-            : thermalStress && hasNodes
-            ? "CSV files are in the units shown above, one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the undeformed mesh and every result at its nodes, temperatures and heat fluxes too, in SI units (m, Pa, m/m, K, W/m²); warp by displacement to see the deformed shape."
-            : hasNodes
-            ? "CSV files are in the units shown above, one row per mesh node numbered as in the solver input. The VTK file (.vtu) holds the undeformed mesh and every result at its nodes in SI units (m, Pa, m/m); warp by displacement to see the deformed shape."
-            : "This run was solved before node values were kept, so only the reactions can be exported. Run again to export the results at every node."}
-        {run.spec.analysis !== "modal" && hasNodes && " The ZIP for ParaView holds the same as a collection (case.pvd) and the outer surface (surface.vtp)."}
-      </p>
       {problem !== null && (
-        <p className="form-problem" role="alert">
+        <Notice kind="error" role="alert">
           {problem}
-        </p>
+        </Notice>
       )}
     </section>
   );

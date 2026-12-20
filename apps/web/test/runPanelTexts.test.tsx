@@ -8,7 +8,7 @@
 // element to a line, as rendered: its words and its numbers.
 //
 // A line written `= text` is in the panel now, word for word: in view, in a fold, behind a ? mark,
-// or in the dialogs the panel opens (the run record's details and Share). A line written
+// or in the dialog the run record opens (its details). A line written
 // `~ text | why` is a text whose shape changed on purpose (a vector drawn as three columns of a
 // table, a label that became a tile's name), and every number it holds is still drawn. A text
 // that is taken out or reworded on purpose is changed here in the same pull request, which says
@@ -51,8 +51,8 @@ async function drawn(state: RunPanelState): Promise<string[]> {
   const view = drawRunPanel(state);
   await act(async () => {});
   const texts = elementTexts(view.container);
-  // The run record's details and the Share dialog, where the panel has them (M25.7a).
-  for (const name of ["Details", "Share"]) {
+  // The run record's details, in a dialog since M25.7a.
+  for (const name of ["Details"]) {
     const button = within(view.container).queryByRole("button", { name, hidden: true });
     if (button === null) continue;
     fireEvent.click(button);

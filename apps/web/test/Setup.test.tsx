@@ -27,7 +27,7 @@ import {
   withFingerprints,
   wordsFingerprint,
 } from "@clearfea/spec";
-import { rowValue } from "./rows";
+import { helpText, rowValue, tableColumns, tableRow, tile } from "./rows";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
@@ -296,6 +296,7 @@ const tree = () => within(screen.getByRole("navigation", { name: "Simulation tre
 // The save state and the unit system sit in the header since the UI redesign (ADR-094).
 const header = () => within(screen.getByRole("banner"));
 const settings = () => within(screen.getByRole("complementary", { name: "Settings" }));
+const pane = () => screen.getByRole("complementary", { name: "Settings" });
 
 // The Simple/Advanced switch is in the title bar's user menu since M25.8 (ADR-348 item 8): the
 // person's own mode and, while a simulation is open, that simulation's. These open the menu,
@@ -3086,8 +3087,8 @@ describe("run", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     const record = within(settings().getByLabelText("Run record"));
     expect(record.getByText("SPOOLES")).toBeTruthy();
-    // A new run would use PaStiX, so the setup counts as changed.
-    expect(record.getByText(/The setup has changed/)).toBeTruthy();
+    // A new run would use PaStiX, so the setup counts as changed: a notice above the record (M25.7a).
+    expect(settings().getByRole("note", { name: "Setup changed" }).textContent).toMatch(/The setup has changed/);
   });
 
   it("shows a finished run's figures in display units, with numbers only", async () => {
@@ -3124,25 +3125,24 @@ describe("run", () => {
     fireEvent.change(settings().getByLabelText("Shape"), { target: { value: "undeformed" } });
     expect(legend.textContent).toContain("Displacement magnitude (mm)");
     expect(legend.textContent).toContain("Undeformed shape");
-    const figures = within(settings().getByLabelText("Run results"));
-    expect(figures.getByText("0.12 mm")).toBeTruthy();
-    expect(figures.getByText("at (100, 50, 20) mm")).toBeTruthy();
-    expect(figures.getByText("240 MPa")).toBeTruthy();
-    expect(figures.getByText("0.0015 MPa")).toBeTruthy();
+    const results = settings().getByLabelText("Run results");
+    const figures = within(results);
+    // The answers as tiles, the value with its unit and where it is under it (M25.7a).
+    expect(tile("Displacement, max", results)).toMatchObject({ value: "0.12 mm", place: "at (100, 50, 20) mm" });
+    expect(tile("Von Mises stress, max", results).value).toBe("240 MPa");
+    expect(rowValue("Von Mises stress, min", results)).toBe("0.0015 MPa");
     // The smallest safety factor against yield, a number without a unit (M3.5), and its contour.
-    expect(figures.getByText("1.04")).toBeTruthy();
+    expect(tile("Safety factor, min", results).value).toBe("1.04");
     fireEvent.change(quantity, { target: { value: "safetyFactor" } });
     await waitFor(() => expect(legend.textContent).toContain("Safety factor against yield"));
     expect(legend.textContent).not.toContain("Safety factor against yield (");
-    expect(figures.getByText("Reaction, Base")).toBeTruthy();
-    expect(figures.getByText("(0, 0, -400) N")).toBeTruthy();
-    // Moments in N·mm about the support's faces' centre; the load's total; the balance (M3.2).
-    expect(figures.getByText(/moment \(2000, -1500, 0\) N·mm about the faces' centre at \(0, 50, 10\) mm/)).toBeTruthy();
-    expect(figures.getByText("Applied, Top")).toBeTruthy();
-    expect(figures.getByText("(0, 0, 400) N")).toBeTruthy();
-    expect(figures.getByText("Out of balance").nextElementSibling?.textContent).toBe(
-      "force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm",
-    );
+    // The reactions and the loads' totals as a table of Fx, Fy and Fz (M25.7a).
+    expect(tableColumns(figures.getByRole("table", { name: "Reactions and loads" }))).toEqual(["Fx(N)", "Fy(N)", "Fz(N)"]);
+    expect(tableRow("Base", results)).toEqual(["0", "0", "-400"]);
+    // Moments in N·mm about the support's faces' centre, behind the row's ? mark; the load's total; the balance (M3.2).
+    expect(helpText("Reaction, Base", results)).toMatch(/moment \(2000, -1500, 0\) N·mm about the faces' centre at \(0, 50, 10\) mm/);
+    expect(tableRow("Applied, Top", results)).toEqual(["0", "0", "400"]);
+    expect(rowValue("Out of balance", results)).toBe("force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm");
     expect(within(settings().getByLabelText("Run record")).getByTestId("run-solve-time").textContent).toBe("13 s");
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
@@ -3184,19 +3184,27 @@ describe("run", () => {
     expect(legend.textContent).toContain("Nodal-averaged: extrapolated from the integration points");
     expect(legend.textContent).toContain("Largest in the model: 200 MPa at the integration points, 240 MPa at the nodes (+20.0 %)");
     expect(legend.textContent).toContain("Warning: more than 10 % apart; refine the mesh where the stress peaks");
-    const figures = within(settings().getByLabelText("Run results"));
-    // The largest at the integration points is the second line of the largest von Mises stress.
-    expect(figures.getByText("Largest von Mises stress").nextElementSibling?.textContent).toMatch(
-      / mm200 MPa at the integration points, at \(0, 0, 1\) mm; the nodal largest is \+20\.0 % from it$/,
+    const results = settings().getByLabelText("Run results");
+    // The largest at the integration points is behind the von Mises tile's ? mark, and under the
+    // error estimate's tile (M25.7a).
+    expect(tile("Von Mises stress, max", results).hint).toMatch(
+      /^200 MPa at the integration points, at \(0, 0, 1\) mm; the nodal largest is \+20\.0 % from it$/,
     );
-    expect(figures.getByText("Largest Tresca stress").nextElementSibling?.textContent).toBe("260 MPa at (0, 0, 0) mm");
-    expect(figures.getByText("Largest equivalent strain").nextElementSibling?.textContent).toMatch(/^0\.0012 /);
-    expect(figures.getByText("Error estimate").nextElementSibling?.textContent).toBe(
-      "12 % at the largest von Mises stressCalculiX's estimate, from how much the stress changes across the elements there; the largest, 18 % at (10, 0, 0) mm, is where the stress is small or changes sign",
-    );
+    expect(rowValue("Tresca, max", results)).toBe("260 MPa");
+    expect(helpText("Tresca, max", results)).toBe("at (0, 0, 0) mm");
+    expect(rowValue("Equivalent strain, max", results)).toMatch(/^0\.0012 /);
+    expect(tile("Error estimate at peak", results)).toEqual({
+      value: "12 %",
+      place: "200 MPa at the integration points",
+      hint: "12 % at the largest von Mises stressCalculiX's estimate, from how much the stress changes across the elements there; the largest, 18 % at (10, 0, 0) mm, is where the stress is small or changes sign",
+    });
+    // The warning's first sentence stays in view; the whole is behind its ? mark (M25.7a).
     const warning = settings().getByRole("note", { name: "Integration-point warning" });
-    expect(warning.textContent).toBe(
-      "Warning. The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %. The nodal value is extrapolated from points inside the elements, so the two differ where the stress changes steeply: at a concentration, but also where it changes evenly through a few elements, as in bending through a thin wall, where the nodal value is the better one. Refine the mesh where the stress peaks (for a swept body, more elements through the thickness) and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.",
+    expect(warning.textContent?.startsWith(
+      "Warning. The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %. Help on Integration-point warning",
+    )).toBe(true);
+    expect(helpText("Integration-point warning")).toBe(
+      "The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %. The nodal value is extrapolated from points inside the elements, so the two differ where the stress changes steeply: at a concentration, but also where it changes evenly through a few elements, as in bending through a thin wall, where the nodal value is the better one. Refine the mesh where the stress peaks (for a swept body, more elements through the thickness) and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.",
     );
     // The quantities it adds: Tresca and maximum shear with the stresses, the equivalent strain
     // with the strains, the error estimate on its own; no mechanical or thermal strain, since its
@@ -3248,9 +3256,8 @@ describe("run", () => {
     const legend = await screen.findByLabelText("Legend");
     expect(legend.textContent).toContain("More than 10 % apart, but the elements round the peak agree within 0.0 %");
     expect(legend.textContent).not.toContain("Warning");
-    const figures = within(settings().getByLabelText("Run results"));
-    expect(figures.getByText("Largest von Mises stress").nextElementSibling?.textContent).toMatch(
-      /; the nodal largest is \+26\.8 % from it, and the elements round it agree there to within 0\.0 %$/,
+    expect(tile("Von Mises stress, max", settings().getByLabelText("Run results")).hint).toMatch(
+      /; the nodal largest is \+26\.8 % from it, and the elements round it agree there to within 0\.0 %The largest nodal von Mises stress/,
     );
     expect(settings().queryByRole("note", { name: "Integration-point warning" })).toBeNull();
     expect(settings().getByRole("note", { name: "Integration-point note" }).textContent).toMatch(
@@ -3262,12 +3269,16 @@ describe("run", () => {
     serve(routes([simulation(supported)], finishedRun(true)));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
-    const figures = within(await settings().findByLabelText("Run results"));
-    expect(figures.getByText("(0, 0, -400) N")).toBeTruthy();
+    const results = await settings().findByLabelText("Run results");
+    const figures = within(results);
+    expect(tableRow("Base", results)).toEqual(["0", "0", "-400"]);
     expect(figures.queryByText(/about the faces/)).toBeNull();
     expect(figures.getByText("Run again to see reaction moments and the balance of loads and reactions.")).toBeTruthy();
     // Nor has it a safety factor (M3.5).
-    expect(figures.getByText("None: it needs a yield strength for every material. Enter them under Materials and run again.")).toBeTruthy();
+    expect(tile("Safety factor, min", results)).toMatchObject({
+      value: "None",
+      hint: "None: it needs a yield strength for every material. Enter them under Materials and run again.",
+    });
   });
 
   it("notes that stresses near bonded faces are less accurate on a run that tied bonds (M4.5)", async () => {
@@ -3347,15 +3358,17 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     const record = within(settings().getByLabelText("Run record"));
-    expect(record.getByText(/The setup has changed since this run/)).toBeTruthy();
+    expect(settings().getByRole("note", { name: "Setup changed" }).textContent).toMatch(/The setup has changed since this run/);
     expect(record.getByText("2026-10-15 12:00:00 UTC")).toBeTruthy();
     expect(record.getByText("2026-10-15 12:01:00 UTC")).toBeTruthy();
     expect(record.getByText("5 mm, quadratic tetrahedra (10 nodes); 4,000 elements, 7,108 nodes")).toBeTruthy();
     expect(record.getByText("0.0.0+d9d394b")).toBeTruthy();
     expect(record.getByText("2.21")).toBeTruthy();
     expect(record.getByText("with OpenCASCADE 7.9.0")).toBeTruthy();
-    // The host is a developer's figure (ADR-357 item 8, M25.6).
-    expect(record.getByTestId("run-slot").textContent).toBe("solve lane");
+    // The slot is in the record's details (M25.7a); the host is a developer's figure (ADR-357 item 8, M25.6).
+    fireEvent.click(settings().getByRole("button", { name: "Details" }));
+    expect(within(screen.getByRole("dialog", { name: "Run 1 details" })).getByTestId("run-slot").textContent).toBe("solve lane");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(record.getByTestId("run-solve-time").textContent).toBe(
       "3 s, not counted: the run stopped because of a fault in ClearFEA.",
     );
@@ -3397,11 +3410,15 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     const record = within(settings().getByLabelText("Run record"));
-    expect(record.queryByText(/The setup has changed/)).toBeNull();
+    expect(settings().queryByText(/The setup has changed/)).toBeNull();
     expect(record.getAllByText("None: the run stopped before the solver started.")).toHaveLength(2);
     expect(record.getAllByText("not recorded")).toHaveLength(4);
     expect(record.getByText("Not measured: the run was made before metering.")).toBeTruthy();
-    expect(record.getByTestId("run-slot").textContent).toBe("solve lane");
+    fireEvent.click(settings().getByRole("button", { name: "Details" }));
+    const details = within(screen.getByRole("dialog", { name: "Run 1 details" }));
+    expect(details.getByTestId("run-slot").textContent).toBe("solve lane");
+    expect(details.queryByText(/credit|per hour/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(record.queryByText(/credit|per hour/)).toBeNull();
     expect(record.queryByRole("link")).toBeNull();
   });
@@ -3561,17 +3578,17 @@ describe("unit system", () => {
 
     fireEvent.change(unitSystem(), { target: { value: "us-in" } });
     expect(legend.textContent).toContain("Von Mises stress (psi)");
-    const figures = within(settings().getByLabelText("Run results"));
+    const results = settings().getByLabelText("Run results");
     // 1.2e-4 m = 0.004724 in; 2.4e8 Pa = 34810 psi; 400 N = 89.92 lbf (to four figures).
-    expect(figures.getByText("0.004724 in")).toBeTruthy();
-    expect(figures.getByText("at (3.937, 1.969, 0.7874) in")).toBeTruthy();
-    expect(figures.getByText("34810 psi")).toBeTruthy();
-    expect(figures.getByText("(0, 0, -89.92) lbf")).toBeTruthy();
+    expect(tile("Displacement, max", results)).toMatchObject({ value: "0.004724 in", place: "at (3.937, 1.969, 0.7874) in" });
+    expect(tile("Von Mises stress, max", results).value).toBe("34810 psi");
+    expect(tableRow("Base", results)).toEqual(["0", "0", "-89.92"]);
+    expect(tableColumns(within(results).getByRole("table", { name: "Reactions and loads" }))[2]).toBe("Fz(lbf)");
 
     fireEvent.change(unitSystem(), { target: { value: "si" } });
     expect(legend.textContent).toContain("Von Mises stress (Pa)");
-    expect(figures.getByText("240000000 Pa")).toBeTruthy();
-    expect(figures.getByText("0.00012 m")).toBeTruthy();
+    expect(tile("Von Mises stress, max", results).value).toBe("240000000 Pa");
+    expect(tile("Displacement, max", results).value).toBe("0.00012 m");
     // Opening the project records it for Recent; nothing else is sent.
     expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && !String(url).endsWith("/opened"))).toBe(false);
   });
@@ -3582,6 +3599,8 @@ describe("unit system", () => {
     const { unmount } = render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const legend = await screen.findByLabelText("Legend");
+    // The units are a folded group under the results (M25.7a).
+    unfold("Units shown");
     const stress = settings().getByLabelText("Stress") as HTMLSelectElement;
     expect(stress.value).toBe("");
     expect(within(stress).getByRole("option", { name: "As the unit system (MPa)" })).toBeTruthy();
@@ -3591,10 +3610,11 @@ describe("unit system", () => {
     fireEvent.change(settings().getByLabelText("Length"), { target: { value: "cm" } });
     fireEvent.change(settings().getByLabelText("Force"), { target: { value: "kN" } });
     expect(legend.textContent).toContain("Von Mises stress (ksi)");
-    const figures = within(settings().getByLabelText("Run results"));
-    expect(figures.getByText("34.81 ksi")).toBeTruthy();
-    expect(figures.getByText("0.012 cm")).toBeTruthy();
-    expect(figures.getByText("(0, 0, -0.4) kN")).toBeTruthy();
+    const results = settings().getByLabelText("Run results");
+    expect(tile("Von Mises stress, max", results).value).toBe("34.81 ksi");
+    expect(tile("Displacement, max", results).value).toBe("0.012 cm");
+    expect(tableRow("Base", results)).toEqual(["0", "0", "-0.4"]);
+    expect(tableColumns(within(results).getByRole("table", { name: "Reactions and loads" }))[2]).toBe("Fz(kN)");
     // The unit system still sets the units offered first for input; it stays as it was.
     expect(unitSystem().value).toBe("metric-mm");
     expect(
@@ -3608,11 +3628,12 @@ describe("unit system", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     expect((await screen.findByLabelText("Legend")).textContent).toContain("Von Mises stress (ksi)");
+    unfold("Units shown");
     expect((settings().getByLabelText("Stress") as HTMLSelectElement).value).toBe("ksi");
 
     fireEvent.click(settings().getByRole("button", { name: "Show all in the unit system" }));
     expect(screen.getByLabelText("Legend").textContent).toContain("Von Mises stress (MPa)");
-    expect(within(settings().getByLabelText("Run results")).getByText("0.12 mm")).toBeTruthy();
+    expect(tile("Displacement, max", settings().getByLabelText("Run results")).value).toBe("0.12 mm");
     expect(settings().queryByRole("button", { name: "Show all in the unit system" })).toBeNull();
     window.localStorage.clear();
   });
@@ -3621,12 +3642,15 @@ describe("unit system", () => {
     serve(routes([simulation(supported)], finishedRun()));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    // Export is a folded group whose note is behind its ? mark (M25.7a).
+    await settings().findByLabelText("Run results");
+    unfold("Export");
     const exports = within(await settings().findByRole("region", { name: "Export" }));
     // This run has no nodes.bin (solved before M3.4): only the reactions can be exported.
     expect(exports.getByRole("button", { name: "Results at every node (CSV)" })).toHaveProperty("disabled", true);
     expect(exports.getByRole("button", { name: "Mesh and results (VTK)" })).toHaveProperty("disabled", true);
     expect(exports.getByRole("button", { name: "Reactions and loads (CSV)" })).toHaveProperty("disabled", false);
-    expect(exports.getByText(/Run again to export the results at every node/)).toBeTruthy();
+    expect(helpText("Export", pane())).toMatch(/Run again to export the results at every node/);
   });
 
   it("shows strain in microstrain when picked", async () => {
@@ -3733,6 +3757,8 @@ describe("share link (M8.7)", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    // The panel's foot opens the Share group (M25.7a).
+    fireEvent.click(await settings().findByRole("button", { name: "Share this run" }));
     const share = within(await settings().findByRole("region", { name: "Share" }));
     fireEvent.click(await share.findByRole("button", { name: "Make a read-only link" }));
     const link = (await share.findByLabelText("Read-only link")) as HTMLInputElement;
@@ -3757,6 +3783,8 @@ describe("share link (M8.7)", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    // The panel's foot opens the Share group (M25.7a).
+    fireEvent.click(await settings().findByRole("button", { name: "Share this run" }));
     const share = within(await settings().findByRole("region", { name: "Share" }));
     expect(await share.findByText(/A read-only link made 2026-10-17 06:30:00 UTC is active/)).toBeTruthy();
     expect(share.queryByLabelText("Read-only link")).toBeNull();
@@ -3810,6 +3838,8 @@ describe("raw solver output (M8.6)", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    await settings().findByLabelText("Run results");
+    unfold("Raw solver output");
     const raw = within(await settings().findByRole("region", { name: "Raw solver output" }));
     expect(raw.getByTestId("raw-output-state").textContent).toContain("Kept until 2026-11-14 UTC");
     expect(raw.getByRole("link", { name: "Download results.frd" }).getAttribute("href")).toBe(
@@ -3839,6 +3869,8 @@ describe("raw solver output (M8.6)", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    await settings().findByLabelText("Run results");
+    unfold("Raw solver output");
     const raw = within(await settings().findByRole("region", { name: "Raw solver output" }));
     expect(raw.getByTestId("raw-output-state").textContent).toContain("Removed on 2026-11-15 UTC");
     expect(raw.queryByRole("link", { name: /Download results/ })).toBeNull();
@@ -4359,11 +4391,11 @@ describe("steady-state thermal analysis (M5.1)", () => {
     fireEvent.change(quantity, { target: { value: "temperature" } });
     expect(legend.textContent).toContain("Temperature (°C)");
     expect(settings().getByLabelText("Shape")).toBeTruthy();
-    const structural = within(settings().getByLabelText("Run results"));
-    expect(structural.getByText("Largest von Mises stress").nextElementSibling?.textContent).toBe("150 MPa at (0, 0, 0) mm");
-    const thermal = within(settings().getByLabelText("Thermal results"));
-    expect(thermal.getByText("Highest temperature").nextElementSibling?.textContent).toBe("100 °C at (0, 0, 0) mm");
-    expect(thermal.getByText("Heat flow, Hot").nextElementSibling?.textContent).toBe("25 W in");
+    expect(tile("Von Mises stress, max", settings().getByLabelText("Run results"))).toMatchObject({ value: "150 MPa", place: "at (0, 0, 0) mm" });
+    const thermal = settings().getByLabelText("Thermal results");
+    expect(tile("Temperature, max", thermal)).toMatchObject({ value: "100 °C", place: "at (0, 0, 0) mm" });
+    expect(tableRow("Heat flow, Hot", thermal)).toEqual(["25 W in"]);
+    unfold("Export");
     const exports = within(settings().getByRole("region", { name: "Export" }));
     expect(exports.getByRole("button", { name: "Reactions and loads (CSV)" })).toBeTruthy();
     expect(exports.getByRole("button", { name: "Heat flows (CSV)" })).toBeTruthy();
@@ -4412,11 +4444,13 @@ describe("steady-state thermal analysis (M5.1)", () => {
     const values = [...quantity.options].map((o) => o.value);
     expect(values).toContain("temperature");
     expect(values.filter((v) => v.startsWith("heatFlux"))).toEqual([]);
-    const thermal = within(settings().getByLabelText("Thermal results"));
-    expect(thermal.getByText("Highest temperature").nextElementSibling?.textContent).toBe("60 °C at (100, 0, 0) mm");
-    expect(thermal.getByText("Temperatures").nextElementSibling?.textContent).toBe(
+    const thermal = settings().getByLabelText("Thermal results");
+    expect(tile("Temperature, max", thermal)).toMatchObject({ value: "60 °C", place: "at (100, 0, 0) mm" });
+    // The formula in the row, the rest of the sentence behind its ? mark (M25.7a).
+    expect(`${rowValue("Temperatures", thermal)} ${helpText("Temperatures", thermal)}`).toBe(
       "Given by the formula T(x, y, z) = 20 + 0.4 * x (°C; x, y and z in mm, global axes); no heat is solved, so there are no heat flows.",
     );
+    unfold("Export");
     const exports = within(settings().getByRole("region", { name: "Export" }));
     expect(exports.getByRole("button", { name: "Reactions and loads (CSV)" })).toBeTruthy();
     expect(exports.queryByRole("button", { name: "Heat flows (CSV)" })).toBeNull();
@@ -4448,15 +4482,17 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect([...quantity.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Temperature", "Heat flux"]);
     expect(settings().queryByLabelText("Shape")).toBeNull();
 
-    const figures = within(settings().getByLabelText("Run results"));
-    expect(figures.getByText("Highest temperature").nextElementSibling?.textContent).toBe("100 °C at (0, 0, 0) mm");
-    expect(figures.getByText("Lowest temperature").nextElementSibling?.textContent).toBe("20 °C at (100, 50, 0) mm");
+    const results = settings().getByLabelText("Run results");
+    const figures = within(results);
+    expect(tile("Temperature, max", results)).toMatchObject({ value: "100 °C", place: "at (0, 0, 0) mm" });
+    expect(tile("Temperature, min", results)).toMatchObject({ value: "20 °C", place: "at (100, 50, 0) mm" });
     expect(figures.queryByText(/displacement|von Mises|Reaction|Applied|safety factor/i)).toBeNull();
 
     // The units shown are the length, the temperature, the heat flux and the heat flow (M5.3);
     // kelvin and fahrenheit convert with their offsets.
+    unfold("Units shown");
     const units = within(settings().getByRole("group", { name: "Units shown" }));
-    expect(units.getAllByRole("combobox").map((c) => c.closest("label")?.firstChild?.textContent)).toEqual([
+    expect(units.getAllByRole("combobox").map((c) => c.closest(".ui-row")?.querySelector(".ui-row-name")?.textContent)).toEqual([
       "Length",
       "Temperature",
       "Heat flux",
@@ -4464,11 +4500,12 @@ describe("steady-state thermal analysis (M5.1)", () => {
     ]);
     fireEvent.change(settings().getByLabelText("Temperature"), { target: { value: "K" } });
     expect(legend.textContent).toContain("Temperature (K)");
-    expect(figures.getByText("Highest temperature").nextElementSibling?.textContent).toBe("373.1 K at (0, 0, 0) mm");
+    expect(tile("Temperature, max", results).value).toBe("373.1 K");
     fireEvent.change(settings().getByLabelText("Temperature"), { target: { value: "°F" } });
-    expect(figures.getByText("Lowest temperature").nextElementSibling?.textContent).toBe("68 °F at (100, 50, 0) mm");
+    expect(tile("Temperature, min", results).value).toBe("68 °F");
 
     // The node values and the VTK file can be exported; there are no reactions to export.
+    unfold("Export");
     const exports = within(settings().getByRole("region", { name: "Export" }));
     expect(exports.getByRole("button", { name: "Results at every node (CSV)" })).toHaveProperty("disabled", false);
     expect(exports.getByRole("button", { name: "Mesh and results (VTK)" })).toHaveProperty("disabled", false);
@@ -4484,21 +4521,22 @@ describe("steady-state thermal analysis (M5.1)", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const legend = await screen.findByLabelText("Legend");
-    const figures = within(settings().getByLabelText("Run results"));
-    expect(figures.getByText("Largest heat flux").nextElementSibling?.textContent).toBe("4000 W/m² at (50, 0, 0) mm");
-    expect(figures.getByText("Heat flow, Hot").nextElementSibling?.textContent).toBe("25 W in");
-    expect(figures.getByText("Heat flow, Cold").nextElementSibling?.textContent).toBe("25 W out");
-    expect(figures.getByText("Heat balance").nextElementSibling?.textContent).toBe("in 25 W, out 25 W");
-    expect(figures.getByText("Out of balance").nextElementSibling?.textContent).toBe("0.0004 % of 25 W");
+    const results = settings().getByLabelText("Run results");
+    expect(tile("Heat flux, max", results)).toMatchObject({ value: "4000 W/m²", place: "at (50, 0, 0) mm" });
+    expect(tableRow("Heat flow, Hot", results)).toEqual(["25 W in"]);
+    expect(tableRow("Heat flow, Cold", results)).toEqual(["25 W out"]);
+    expect(rowValue("Heat balance", results)).toBe("in 25 W, out 25 W");
+    expect(rowValue("Out of balance", results)).toBe("0.0004 % of 25 W");
 
     // Heat flux along x, drawn in kW/m², and heat flows in BTU/h, without a rerun.
     fireEvent.change(settings().getByLabelText("Quantity"), { target: { value: "heatFluxX" } });
     expect(legend.textContent).toContain("Heat flux qx (W/m²)");
+    unfold("Units shown");
     fireEvent.change(settings().getByLabelText("Heat flux"), { target: { value: "kW/m²" } });
     expect(legend.textContent).toContain("Heat flux qx (kW/m²)");
-    expect(figures.getByText("Largest heat flux").nextElementSibling?.textContent).toBe("4 kW/m² at (50, 0, 0) mm");
+    expect(tile("Heat flux, max", results)).toMatchObject({ value: "4 kW/m²", place: "at (50, 0, 0) mm" });
     fireEvent.change(settings().getByLabelText("Heat flow"), { target: { value: "BTU/h" } });
-    expect(figures.getByText("Heat flow, Hot").nextElementSibling?.textContent).toBe("85.3 BTU/h in");
+    expect(tableRow("Heat flow, Hot", results)).toEqual(["85.3 BTU/h in"]);
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     window.localStorage.clear();
   });
@@ -4509,12 +4547,12 @@ describe("steady-state thermal analysis (M5.1)", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     await screen.findByLabelText("Legend");
-    const figures = within(settings().getByLabelText("Run results"));
-    expect(figures.getByText("Heat flows").nextElementSibling?.textContent).toBe(
+    expect(rowValue("Heat flows", settings().getByLabelText("Run results"))).toBe(
       "Run again to see the heat flux, each load's heat flow and the heat balance.",
     );
     fireEvent.change(settings().getByLabelText("Quantity"), { target: { value: "heatFlux" } });
     expect(await screen.findByText(/solved before ClearFEA kept heat fluxes/)).toBeTruthy();
+    unfold("Export");
     const exports = within(settings().getByRole("region", { name: "Export" }));
     expect(exports.getByRole("button", { name: "Heat flows (CSV)" })).toHaveProperty("disabled", true);
     window.localStorage.clear();
@@ -4615,7 +4653,7 @@ describe("modal analysis (M6.1)", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
       await screen.findByRole("table", { name: "Natural frequencies" });
       const note = screen.queryByTestId("frequency-range-not-covered");
-      const out = note === null ? null : { text: note.textContent, warning: note.className === "rigid-modes-warning" };
+      const out = note === null ? null : { text: note.textContent, warning: note.closest('[data-kind="warn"]') !== null };
       view.unmount();
       return out;
     };
@@ -4654,7 +4692,9 @@ describe("modal analysis (M6.1)", () => {
       const view = render(<App />);
       fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
       const note = await screen.findByTestId("rigid-modes");
-      const out = { text: note.textContent, warning: note.className === "rigid-modes-warning" };
+      // A Warning where they differ; else a row, whose name says the sentence's start (M25.7a).
+      const warning = note.closest('[data-kind="warn"]') !== null;
+      const out = { text: warning ? note.textContent : `Rigid-body modes: ${note.textContent}`, warning };
       view.unmount();
       return out;
     };
@@ -4702,13 +4742,15 @@ describe("modal analysis (M6.1)", () => {
     expect(frequencies.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Mode", "Frequency (Hz)", "Shown"]);
     expect(frequencyOf(3)).toBe("64.83");
     expect(frequencyOf(4)).toBe("129.5");
-    expect(settings().getByRole("note").textContent).toContain("rigid-body modes");
+    expect(rowValue("Rigid-body modes", pane())).toContain("rigid-body modes");
     // The first mode is shown; a row picks another.
     expect((frequencies.getByRole("radio", { name: "Show mode 1" }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(frequencies.getByRole("radio", { name: "Show mode 3" }));
     expect((frequencies.getByRole("radio", { name: "Show mode 3" }) as HTMLInputElement).checked).toBe(true);
     // Its shape is drawn exaggerated or undeformed, never at a true scale, and can swing.
-    const shapes = within(settings().getByRole("group", { name: "Mode shape on the model" }));
+    // The ribbon holds the same choices, so the panel's are folded (M25.7a).
+    unfold("Show on the model");
+    const shapes = within(settings().getByRole("group", { name: "Show on the model" }));
     const shape = shapes.getByLabelText("Shape") as HTMLSelectElement;
     expect([...shape.options].map((o) => o.value)).toEqual(["auto", "undeformed"]);
     const animate = shapes.getByLabelText("Animate") as HTMLInputElement;
@@ -4720,11 +4762,13 @@ describe("modal analysis (M6.1)", () => {
     // No other quantity to draw, no static figures, and of the exports the ParaView bundle alone,
     // a step per mode (M21.11).
     expect(settings().queryByLabelText("Quantity")).toBeNull();
+    unfold("Export");
     const exports = within(settings().getByRole("region", { name: "Export" }));
     expect(exports.getAllByRole("button").map((b) => b.textContent)).toEqual(["Steps and surface for ParaView (ZIP)"]);
     expect(settings().queryByText(/von Mises|Reaction/)).toBeNull();
+    unfold("Units shown");
     const units = within(settings().getByRole("group", { name: "Units shown" }));
-    expect(units.getAllByRole("combobox").map((c) => c.closest("label")?.firstChild?.textContent)).toEqual(["Frequency"]);
+    expect(units.getAllByRole("combobox").map((c) => c.closest(".ui-row")?.querySelector(".ui-row-name")?.textContent)).toEqual(["Frequency"]);
     fireEvent.change(settings().getByLabelText("Frequency"), { target: { value: "cpm" } });
     expect(frequencyOf(3)).toBe("3890");
     expect(frequencies.getByRole("columnheader", { name: "Frequency (cpm)" })).toBeTruthy();

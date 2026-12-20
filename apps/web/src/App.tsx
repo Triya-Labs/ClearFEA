@@ -2494,6 +2494,7 @@ function Workbench({
           onSignedOut={signedOut}
           publish={offered?.publish === true && !readOnly}
           bodyLabels={bodyLabels}
+          onReport={() => select("report")}
           comparison={
             copiedCase !== null && geometry !== null && runPreparationId !== undefined ? (
               <CaseComparison

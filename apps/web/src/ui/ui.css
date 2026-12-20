@@ -1250,3 +1250,66 @@
   outline: none;
   box-shadow: var(--ui-focus);
 }
+
+/* ---- The result tile: one answer of a run, drawn large (M25.7a) ---- */
+
+.ui-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-3);
+}
+
+.ui-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  min-width: 0;
+  padding: var(--ui-space-3) var(--ui-space-4) var(--ui-space-3);
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
+}
+
+/* The tile of the quantity the model shows. */
+.ui-tile[data-shown="true"] {
+  background: var(--ui-accent-soft);
+}
+
+.ui-tile[data-state="warn"] {
+  background: var(--ui-warn-soft);
+}
+
+.ui-tile-name {
+  padding-right: var(--ui-space-5);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.ui-tile-value {
+  color: var(--ui-text);
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-strong);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.ui-tile-unit {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight);
+}
+
+.ui-tile-place {
+  color: var(--ui-text-3);
+  font-size: var(--ui-text-xs);
+  overflow-wrap: anywhere;
+}
+
+/* The ? mark sits in the tile's corner, after its value for a screen reader. */
+.ui-tile-help {
+  position: absolute;
+  top: var(--ui-space-2);
+  right: var(--ui-space-2);
+}

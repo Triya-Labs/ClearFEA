@@ -71,29 +71,29 @@
 = µε
 = %
 = Changes only how results are shown; nothing is run again.
-= Largest displacement
+~ Largest displacement | the tile's name, the drawing's Displacement, max
 = 0.12 mm
 = at (100, 50, 20) mm
-= Largest von Mises stress
+~ Largest von Mises stress | the tile's name, the drawing's Von Mises stress, max
 = 240 MPa
 = at (149.7, 55, 2.3) mm
 = 200 MPa at the integration points, at (0, 0, 1) mm; the nodal largest is +20.0 % from it, and the elements round it disagree there by up to 31.0 %
-= Smallest von Mises stress
+~ Smallest von Mises stress | the row's name Von Mises stress, min, in the drawing's form of Tresca, max
 = 0.0015 MPa
-= Largest Tresca stress
+~ Largest Tresca stress | the row's name, the drawing's Tresca, max
 = 260 MPa
 = at (0, 0, 0) mm
-= Largest equivalent strain
+~ Largest equivalent strain | the row's name Equivalent strain, max, in the drawing's form of Tresca, max
 = 0.0012 mm/mm
 = 12 % at the largest von Mises stress
 = CalculiX's estimate, from how much the stress changes across the elements there; the largest, 18 % at (10, 0, 0) mm, is where the stress is small or changes sign
-= Smallest safety factor against yield
+~ Smallest safety factor against yield | the tile's name, the drawing's Safety factor, min, with against yield under its value
 = 1.04
 = Reaction, Base
-= (0, 0, -400) N
+~ (0, 0, -400) N | a vector drawn as the three columns Fx, Fy and Fz of the Reactions and balance table
 = moment (2000, -1500, 0) N·mm about the faces' centre at (0, 50, 10) mm
-= Reaction, Rim
-= (12.5, 0, -0.25) N
+~ Reaction, Rim | a support's reaction is a row of the Reactions and balance table, named by its support as the drawing names Fixed end
+~ (12.5, 0, -0.25) N | a vector drawn as the three columns Fx, Fy and Fz of the Reactions and balance table
 = Applied, Top
 = (-12.5, 0, 400.3) N
 = Load balance, about the origin
@@ -230,14 +230,14 @@
 = kW
 = BTU/h
 = Changes only how results are shown; nothing is run again.
-= Highest temperature
-= 100 °C
+~ Highest temperature | the tile's name Temperature, max, in the drawing's form
+~ 100 °C | a tile's value, its unit drawn apart and smaller
 = at (0, 0, 0) mm
-= Lowest temperature
-= 20 °C
+~ Lowest temperature | the tile's name Temperature, min, in the drawing's form
+~ 20 °C | a tile's value, its unit drawn apart and smaller
 = at (100, 50, 0) mm
-= Largest heat flux
-= 4000 W/m²
+~ Largest heat flux | the tile's name Heat flux, max, in the drawing's form
+~ 4000 W/m² | a tile's value, its unit drawn apart and smaller
 = at (50, 0, 0) mm
 = Heat flow, Heater
 = 25 W in
@@ -433,29 +433,29 @@
 = kW
 = BTU/h
 = Changes only how results are shown; nothing is run again.
-= Largest displacement
+~ Largest displacement | the tile's name, the drawing's Displacement, max
 = 0.12 mm
 = at (100, 50, 20) mm
-= Largest von Mises stress
+~ Largest von Mises stress | the tile's name, the drawing's Von Mises stress, max
 = 240 MPa
 = at (149.7, 55, 2.3) mm
 = 200 MPa at the integration points, at (0, 0, 1) mm; the nodal largest is +20.0 % from it, and the elements round it disagree there by up to 31.0 %
-= Smallest von Mises stress
+~ Smallest von Mises stress | the row's name Von Mises stress, min, in the drawing's form of Tresca, max
 = 0.0015 MPa
-= Largest Tresca stress
+~ Largest Tresca stress | the row's name, the drawing's Tresca, max
 = 260 MPa
 = at (0, 0, 0) mm
-= Largest equivalent strain
+~ Largest equivalent strain | the row's name Equivalent strain, max, in the drawing's form of Tresca, max
 = 0.0012 mm/mm
 = 12 % at the largest von Mises stress
 = CalculiX's estimate, from how much the stress changes across the elements there; the largest, 18 % at (10, 0, 0) mm, is where the stress is small or changes sign
-= Smallest safety factor against yield
+~ Smallest safety factor against yield | the tile's name, the drawing's Safety factor, min, with against yield under its value
 = 1.04
 = Reaction, Base
-= (0, 0, -400) N
+~ (0, 0, -400) N | a vector drawn as the three columns Fx, Fy and Fz of the Reactions and balance table
 = moment (2000, -1500, 0) N·mm about the faces' centre at (0, 50, 10) mm
-= Reaction, Rim
-= (12.5, 0, -0.25) N
+~ Reaction, Rim | a support's reaction is a row of the Reactions and balance table, named by its support as the drawing names Fixed end
+~ (12.5, 0, -0.25) N | a vector drawn as the three columns Fx, Fy and Fz of the Reactions and balance table
 = Applied, Top
 = (-12.5, 0, 400.3) N
 = Load balance, about the origin
@@ -465,13 +465,13 @@
 = force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm
 = The largest nodal von Mises stress is 20.0 % above the largest at the integration points, more than 10 %, and the elements round the peak disagree there by up to 31.0 %, more than 5 %: each element's own stress at those nodes, extrapolated from its points, is that far from the averaged one. Where the elements follow the stress, as in bending through a few elements, they agree and the difference is only how deep inside them the points lie. Here they do not, so the mesh is too coarse for the stress where it peaks, the stress there is singular, or two materials meet there and the stress jumps between them. Refine the mesh where the stress peaks and run again: a peak that holds is converged, one that keeps rising is a singularity (a sharp corner, or a load or support on an edge or a point), not a stress to rely on.
 = Warning.
-= Highest temperature
-= 100 °C
-= Lowest temperature
-= 20 °C
+~ Highest temperature | the tile's name Temperature, max, in the drawing's form
+~ 100 °C | a tile's value, its unit drawn apart and smaller
+~ Lowest temperature | the tile's name Temperature, min, in the drawing's form
+~ 20 °C | a tile's value, its unit drawn apart and smaller
 = at (100, 50, 0) mm
-= Largest heat flux
-= 4000 W/m²
+~ Largest heat flux | the tile's name Heat flux, max, in the drawing's form
+~ 4000 W/m² | a tile's value, its unit drawn apart and smaller
 = at (50, 0, 0) mm
 = Heat flow, Heater
 = 25 W in
@@ -578,7 +578,7 @@
 = cpm
 = Changes only how results are shown; nothing is run again.
 = Mode
-= Frequency (Hz)
+~ Frequency (Hz) | the column's heading, its unit drawn apart and lighter as in every table of the shared controls
 = Shown
 = 1
 = -0.0021
@@ -589,7 +589,7 @@
 = 4
 = 129.5
 = Natural frequencies (CSV)
-= Mode shape on the model
+~ Mode shape on the model | the fold Show on the model holds the mode shape's list, as it holds the other runs' lists
 = Shape
 = Deformed, exaggerated to be seen
 = Undeformed
@@ -750,27 +750,27 @@
 = %
 = Changes only how results are shown; nothing is run again.
 = Solved with Iterative Cholesky. Iterative solvers stop at a fixed relative residual of 1e-4 in CalculiX 2.21. On the verification cases their results were up to about 0.5 percent off, while PaStiX and SPOOLES are verified to 0.1 percent.
-= Largest displacement
+~ Largest displacement | the tile's name, the drawing's Displacement, max
 = 0.12 mm
 = at (100, 50, 20) mm
-= Largest von Mises stress
+~ Largest von Mises stress | the tile's name, the drawing's Von Mises stress, max
 = 240 MPa
 = at (149.7, 55, 2.3) mm
 = 200 MPa at the integration points, at (0, 0, 1) mm; the nodal largest is +20.0 % from it, and the elements round it disagree there by up to 31.0 %
-= Smallest von Mises stress
+~ Smallest von Mises stress | the row's name Von Mises stress, min, in the drawing's form of Tresca, max
 = 0.0015 MPa
-= Largest Tresca stress
+~ Largest Tresca stress | the row's name, the drawing's Tresca, max
 = 260 MPa
 = at (0, 0, 0) mm
-= Largest equivalent strain
+~ Largest equivalent strain | the row's name Equivalent strain, max, in the drawing's form of Tresca, max
 = 0.0012 mm/mm
-= Smallest safety factor against yield
+~ Smallest safety factor against yield | the tile's name, the drawing's Safety factor, min, with against yield under its value
 = 1.04
 = Reaction, Base
-= (0, 0, -400) N
+~ (0, 0, -400) N | a vector drawn as the three columns Fx, Fy and Fz of the Reactions and balance table
 = moment (2000, -1500, 0) N·mm about the faces' centre at (0, 50, 10) mm
-= Reaction, Rim
-= (12.5, 0, -0.25) N
+~ Reaction, Rim | a support's reaction is a row of the Reactions and balance table, named by its support as the drawing names Fixed end
+~ (12.5, 0, -0.25) N | a vector drawn as the three columns Fx, Fy and Fz of the Reactions and balance table
 = Applied, Top
 = (-12.5, 0, 400.3) N
 = Load balance, about the origin
@@ -949,29 +949,29 @@
 = µε
 = %
 = Changes only how results are shown; nothing is run again.
-= Largest displacement
+~ Largest displacement | the tile's name, the drawing's Displacement, max
 = 0.12 mm
 = at (100, 50, 20) mm
-= Largest von Mises stress
+~ Largest von Mises stress | the tile's name, the drawing's Von Mises stress, max
 = 240 MPa
 = at (149.7, 55, 2.3) mm
 = 200 MPa at the integration points, at (0, 0, 1) mm; the nodal largest is +2.5 % from it, and the elements round it disagree there by up to 31.0 %
-= Smallest von Mises stress
+~ Smallest von Mises stress | the row's name Von Mises stress, min, in the drawing's form of Tresca, max
 = 0.0015 MPa
-= Largest Tresca stress
+~ Largest Tresca stress | the row's name, the drawing's Tresca, max
 = 260 MPa
 = at (0, 0, 0) mm
-= Largest equivalent strain
+~ Largest equivalent strain | the row's name Equivalent strain, max, in the drawing's form of Tresca, max
 = 0.0012 mm/mm
 = 12 % at the largest von Mises stress
 = CalculiX's estimate, from how much the stress changes across the elements there; the largest, 18 % at (10, 0, 0) mm, is where the stress is small or changes sign
-= Smallest safety factor against yield
+~ Smallest safety factor against yield | the tile's name, the drawing's Safety factor, min, with against yield under its value
 = 1.04
 = Reaction, Base
-= (0, 0, -400) N
+~ (0, 0, -400) N | a vector drawn as the three columns Fx, Fy and Fz of the Reactions and balance table
 = moment (2000, -1500, 0) N·mm about the faces' centre at (0, 50, 10) mm
-= Reaction, Rim
-= (12.5, 0, -0.25) N
+~ Reaction, Rim | a support's reaction is a row of the Reactions and balance table, named by its support as the drawing names Fixed end
+~ (12.5, 0, -0.25) N | a vector drawn as the three columns Fx, Fy and Fz of the Reactions and balance table
 = Applied, Top
 = (-12.5, 0, 400.3) N
 = Load balance, about the origin

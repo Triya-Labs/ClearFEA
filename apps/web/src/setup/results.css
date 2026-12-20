@@ -1,0 +1,141 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* A run's panel (M25.7a, ADR-348 item 11): where the shared controls of ../ui sit in it, the
+   tables of its folds and the dialogs it opens. No control is styled here; the spacing, type
+   sizes and colours are the tokens of ../ui/ui.css. */
+
+/* The card takes the pane's height at most: its folds scroll between its head and its foot. */
+.pane-settings .run-card {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* A wrapper a test or a screen reader finds, which takes no place of its own. */
+.run-contents {
+  display: contents;
+}
+
+/* Behind a ? mark, a text of several parts: each on a line of its own. */
+.run-hint-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row's name with its ? mark, in a table's first column (a support's moment). */
+.run-row-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+
+/* The tables of the folds: numbers right, a place under its value, lines that may wrap. */
+.run-table th,
+.run-table td,
+.run-frequencies th,
+.run-frequencies td {
+  height: auto;
+  padding-top: var(--ui-space-2);
+  padding-bottom: var(--ui-space-2);
+  white-space: normal;
+  vertical-align: top;
+}
+
+.run-place {
+  color: var(--ui-text-3);
+  font-size: var(--ui-text-xs);
+}
+
+.run-table-total > * {
+  font-weight: var(--ui-weight-medium);
+}
+
+/* The mode shown on the model. */
+.run-frequencies tr[data-shown="true"] > * {
+  background: var(--ui-accent-soft);
+}
+
+.run-frequencies tbody tr {
+  cursor: pointer;
+}
+
+/* A paragraph of a fold or of a dialog. */
+.run-text {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-line-height);
+}
+
+.run-text-strong {
+  color: var(--ui-text);
+}
+
+.run-links {
+  color: var(--ui-text);
+}
+
+/* A row of buttons under a table or a text. */
+.run-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-3);
+}
+
+.run-buttons-column {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* The solver's log, in its fold. */
+.run-log pre {
+  max-height: 240px;
+  margin: 0 var(--ui-space-3) var(--ui-space-3);
+  padding: var(--ui-space-3);
+  overflow: auto;
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
+  color: var(--ui-text);
+  font-size: var(--ui-text-xs);
+  white-space: pre-wrap;
+}
+
+/* The dialogs the panel opens: the run record's details, and Share. */
+.run-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+}
+
+.run-share-part + .run-share-part {
+  margin-top: var(--ui-space-4);
+  padding-top: var(--ui-space-4);
+  border-top: 1px solid var(--ui-line);
+}
+
+.run-share-heading {
+  margin: 0 0 var(--ui-space-2);
+  padding: 0 var(--ui-space-3);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-strong);
+}
+
+.run-share-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.run-publish-answer {
+  color: var(--ui-text);
+  white-space: pre-line;
+}

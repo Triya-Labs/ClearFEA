@@ -9,6 +9,7 @@ import { shareTokenOf } from "../src/api/shareLinks";
 import { SharedRunPage } from "../src/share/SharedRunPage";
 import { readFixture } from "./fixtures";
 import { twoFacesFields } from "./resultFiles";
+import { tile } from "./rows";
 
 vi.mock("../src/viewer/ModelView", () => ({
   ModelView: class {
@@ -149,7 +150,7 @@ describe("a shared run's page", () => {
     expect(record.getByText(/Read-only/)).toBeTruthy();
     expect(record.getByText("Linear static")).toBeTruthy();
     const results = within(screen.getByRole("complementary", { name: "Results" }));
-    expect(within(results.getByLabelText("Run results")).getByText("240 MPa")).toBeTruthy();
+    expect(tile("Von Mises stress, max", results.getByLabelText("Run results")).value).toBe("240 MPa");
     expect((await screen.findByLabelText("Legend")).textContent).toContain("Von Mises stress (MPa)");
     // The quantity and units can be changed for this page only.
     fireEvent.change(results.getByLabelText("Quantity"), { target: { value: "displacement" } });

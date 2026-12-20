@@ -2,10 +2,12 @@
 // The Run panel's tables (SPEC 11.3, 11.7; M21.11, ADR-307): the result summary, every quantity
 // the run keeps with its smallest and largest value and where each is, and the bodies' volumes,
 // masses and centres of gravity, each with its CSV. The rows are the run's stored summary
-// (src/viewer/resultTables.ts), shown in the result's display units.
+// (src/viewer/resultTables.ts), shown in the result's display units. Since M25.7a each is drawn
+// in a fold of the run's panel, in the shared controls' table (../ui).
 
 import type { SolveResult } from "@clearfea/spec";
 import { saveBlob } from "../saveBlob";
+import { Button } from "../ui";
 import { fromSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import {
@@ -34,7 +36,7 @@ function saveCsv(text: string, name: string): void {
 
 function Place({ end, length }: { end: TableEnd; length: string }) {
   return (
-    <span className="field-hint">
+    <span className="run-place">
       node {end.node} at ({end.position.map((p) => four(fromSi(p, length, "length"))).join(", ")}) {length}
     </span>
   );
@@ -43,65 +45,67 @@ function Place({ end, length }: { end: TableEnd; length: string }) {
 /**
  * The result summary table (SPEC 11.7): one row per quantity, in the menu's order, with its
  * smallest and largest value over the mesh's nodes and where each is. Tensor components are in
- * the global axes, as the run keeps them. A run solved before M21.11 has none.
+ * the global axes, as the run keeps them. A run solved before M21.11 has none. Drawn in a fold of
+ * the run's panel since M25.7a, which names it.
  */
 export function SummaryTable({ result, units, fileName }: { result: SolveResult; units: TableUnits; fileName: string }) {
   const rows = summaryRows(result);
+  if (rows === null) {
+    return <p className="run-text">This run was solved before the summary table was kept. Run it again to see it.</p>;
+  }
   return (
-    <details className="result-table" aria-label="Result summary">
-      <summary>Result summary table</summary>
-      {rows === null ? (
-        <p className="field-hint">This run was solved before the summary table was kept. Run it again to see it.</p>
-      ) : (
-        <>
-          <table className="frequency-table summary-table" aria-label="Result summary table">
-            <thead>
-              <tr>
-                <th scope="col">Quantity</th>
-                <th scope="col">Smallest</th>
-                <th scope="col">Largest</th>
+    <>
+      <table className="ui-table run-table">
+        <caption className="ui-vh">Result summary table</caption>
+        <thead>
+          <tr>
+            <th scope="col">Quantity</th>
+            <th scope="col" className="ui-table-number">
+              Smallest
+            </th>
+            <th scope="col" className="ui-table-number">
+              Largest
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row: SummaryRow) => {
+            const unit = unitOf(row.kind, units);
+            const shown = (v: number) => `${four(fromSi(v, unit, row.kind))}${unit === "1" ? "" : ` ${unit}`}`;
+            return (
+              <tr key={row.quantity}>
+                <th scope="row">{row.label}</th>
+                <td className="ui-table-number">
+                  {shown(row.min.value)}
+                  <br />
+                  <Place end={row.min} length={units.length} />
+                </td>
+                <td className="ui-table-number">
+                  {shown(row.max.value)}
+                  <br />
+                  <Place end={row.max} length={units.length} />
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((row: SummaryRow) => {
-                const unit = unitOf(row.kind, units);
-                const shown = (v: number) => `${four(fromSi(v, unit, row.kind))}${unit === "1" ? "" : ` ${unit}`}`;
-                return (
-                  <tr key={row.quantity}>
-                    <th scope="row">{row.label}</th>
-                    <td>
-                      {shown(row.min.value)}
-                      <br />
-                      <Place end={row.min} length={units.length} />
-                    </td>
-                    <td>
-                      {shown(row.max.value)}
-                      <br />
-                      <Place end={row.max} length={units.length} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <p className="field-hint">
-            Values at the mesh's nodes, each at the first node that holds it, the node numbered as in the solver input;
-            tensor components in the global axes. Stresses and strains are nodal-averaged, extrapolated from the
-            integration points: the largest von Mises stress at the points is given with the largest above.
-          </p>
-          <button type="button" onClick={() => saveCsv(summaryCsv(rows, units), `${fileName}-summary.csv`)}>
-            Result summary (CSV)
-          </button>
-        </>
-      )}
-    </details>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="run-text">
+        Values at the mesh's nodes, each at the first node that holds it, the node numbered as in the solver input;
+        tensor components in the global axes. Stresses and strains are nodal-averaged, extrapolated from the
+        integration points: the largest von Mises stress at the points is given with the largest above.
+      </p>
+      <div className="run-buttons">
+        <Button onClick={() => saveCsv(summaryCsv(rows, units), `${fileName}-summary.csv`)}>Result summary (CSV)</Button>
+      </div>
+    </>
   );
 }
 
 /**
  * Each body's volume, and its mass and centre of gravity where its material has a density, as
  * CalculiX integrated them over the body's elements (SPEC 11.3), then the whole model's. A run
- * solved before M21.11 has none.
+ * solved before M21.11 has none. Drawn in the run panel's fold Mass properties since M25.7a.
  */
 export function BodiesTable({
   result,
@@ -118,20 +122,19 @@ export function BodiesTable({
   const rows = bodyRows(result, nameOf);
   if (rows === null) {
     return (
-      <details className="result-table" aria-label="Mass and centre of gravity">
-        <summary>Mass and centre of gravity</summary>
-        <p className="field-hint">This run was solved before the bodies' masses were kept. Run it again to see them.</p>
-      </details>
+      <section aria-label="Mass and centre of gravity">
+        <p className="run-text">This run was solved before the bodies' masses were kept. Run it again to see them.</p>
+      </section>
     );
   }
   const total = modelTotal(rows);
   const cells = (r: Omit<BodyRow, "body" | "name">) => (
     <>
-      <td>
+      <td className="ui-table-number">
         {four(volumeIn(r.volume, length))} {length}³
       </td>
-      <td>{r.mass === null ? "no density" : `${four(fromSi(r.mass, massUnit, "mass"))} ${massUnit}`}</td>
-      <td>
+      <td className="ui-table-number">{r.mass === null ? "no density" : `${four(fromSi(r.mass, massUnit, "mass"))} ${massUnit}`}</td>
+      <td className="ui-table-number">
         {r.centre === null
           ? ""
           : `(${centreShown(r.centre, r.volume)
@@ -141,15 +144,20 @@ export function BodiesTable({
     </>
   );
   return (
-    <details className="result-table" aria-label="Mass and centre of gravity" open>
-      <summary>Mass and centre of gravity</summary>
-      <table className="frequency-table bodies-table" aria-label="Bodies' mass and centre of gravity">
+    <section aria-label="Mass and centre of gravity">
+      <table className="ui-table run-table" aria-label="Bodies' mass and centre of gravity">
         <thead>
           <tr>
             <th scope="col">Body</th>
-            <th scope="col">Volume</th>
-            <th scope="col">Mass</th>
-            <th scope="col">Centre of gravity</th>
+            <th scope="col" className="ui-table-number">
+              Volume
+            </th>
+            <th scope="col" className="ui-table-number">
+              Mass
+            </th>
+            <th scope="col" className="ui-table-number">
+              Centre of gravity
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -160,20 +168,22 @@ export function BodiesTable({
             </tr>
           ))}
           {total !== null && (
-            <tr className="table-total">
+            <tr className="run-table-total">
               <th scope="row">Whole model</th>
               {cells(total)}
             </tr>
           )}
         </tbody>
       </table>
-      <p className="field-hint">
+      <p className="run-text">
         As the solver integrated them over each body's elements on the undeformed mesh: the mesh's volume, not the
         geometry's. A body whose material has no density has no mass; enter one under Materials and run again.
       </p>
-      <button type="button" onClick={() => saveCsv(bodiesCsv(rows, { length, mass: massUnit }), `${fileName}-bodies.csv`)}>
-        Mass and centre of gravity (CSV)
-      </button>
-    </details>
+      <div className="run-buttons">
+        <Button onClick={() => saveCsv(bodiesCsv(rows, { length, mass: massUnit }), `${fileName}-bodies.csv`)}>
+          Mass and centre of gravity (CSV)
+        </Button>
+      </div>
+    </section>
   );
 }

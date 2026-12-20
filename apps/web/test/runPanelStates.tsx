@@ -184,7 +184,7 @@ export const RUN_PANEL_STATES: readonly RunPanelState[] = [
   },
   {
     name: "copied example",
-    run: run("linear_static", { ...STRUCTURAL, integrationPoints: { ...(STRUCTURAL.integrationPoints as never), difference: 0.025, warned: false } }, {
+    run: run("linear_static", { ...STRUCTURAL, integrationPoints: { ...(STRUCTURAL.integrationPoints as NonNullable<SolveResult["integrationPoints"]>), difference: 0.025, warned: false } }, {
       copiedFrom: { exampleId: "plate-with-hole", title: "Plate with a hole" },
       usage: null,
       estimate: null,
