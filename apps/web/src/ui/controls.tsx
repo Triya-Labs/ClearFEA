@@ -550,6 +550,8 @@ export type ValueColumn = {
   unit?: string;
   /** Text, left-aligned; numbers are right-aligned with figures of equal width. */
   text?: boolean;
+  /** Long text that wraps in its column instead of widening the table past its card. */
+  wrap?: boolean;
 };
 
 /**
@@ -594,7 +596,7 @@ export function ValueTable({
           <tr key={row.name} data-state={row.state}>
             <th scope="row">{row.head ?? row.name}</th>
             {columns.map((column, index) => (
-              <td key={column.name} className={column.text ? undefined : "ui-table-number"}>
+              <td key={column.name} className={column.text ? undefined : "ui-table-number"} data-wrap={column.wrap ? "" : undefined}>
                 {row.values[index]}
               </td>
             ))}
@@ -655,4 +657,36 @@ export function Tile({
 /** Result tiles, two to a row. */
 export function Tiles({ children }: { children?: ReactNode }) {
   return <div className="ui-tiles">{children}</div>;
+}
+
+/* ---- Lines of a file, read only ---- */
+
+/** One line of `CodeLines`: a line as written, a gap where lines between are left out, or how
+ * many more lines there are that are not drawn. */
+export type CodeLine = { kind: "line"; text: string } | { kind: "gap" } | { kind: "more"; count: number };
+
+/**
+ * Lines of a text file as they are written, in a fixed-width face, read only (M22.10: the lines
+ * of solver input an item wrote). A long line wraps, its rest indented, so that no value is out
+ * of sight in a narrow pane. A gap is drawn as a vertical ellipsis, lines not drawn as their count.
+ */
+export function CodeLines({ label, lines }: { label: string; lines: readonly CodeLine[] }) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a figure would add a caption's frame; the block is named for a reader, and a test, to find it.
+    <pre className="ui-code" role="group" aria-label={label}>
+      {lines.map((line, k) =>
+        line.kind === "line" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the lines are drawn once, in order, and never move.
+          <span key={k} className="ui-code-line" data-comment={line.text.startsWith("**") ? "" : undefined}>
+            {line.text}
+          </span>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: as above.
+          <span key={k} className="ui-code-line ui-code-skip">
+            {line.kind === "gap" ? "⋮" : `… ${line.count.toLocaleString("en-US")} more ${line.count === 1 ? "line" : "lines"}`}
+          </span>
+        ),
+      )}
+    </pre>
+  );
 }

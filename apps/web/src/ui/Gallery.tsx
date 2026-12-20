@@ -18,6 +18,7 @@ import {
   FileButton,
   FloatingCard,
   Notice,
+  CodeLines,
   FormulaField,
   Group,
   NumberField,
@@ -225,6 +226,20 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
             { name: "Fixed end", values: ["-30.000", "0.000", "0.000"] },
             { name: "Applied", values: ["30.000", "0.000", "0.000"] },
             { name: "Out of balance", values: ["0.000", "0.000", "0.000"] },
+          ]}
+        />
+      </Group>
+      <Group title="Solver input">
+        <CodeLines
+          label="Solver input of Fixed end"
+          lines={[
+            { kind: "line", text: '** Fixed support fixed-1 "Fixed end", faces 1' },
+            { kind: "line", text: "*NSET, NSET=S1" },
+            { kind: "line", text: "1, 3, 4, 8, 9, 10, 12, 15, 16, 21, 22, 30, 31, 35, 36, 40" },
+            { kind: "more", count: 42 },
+            { kind: "gap" },
+            { kind: "line", text: "*BOUNDARY" },
+            { kind: "line", text: "S1, 1, 3" },
           ]}
         />
       </Group>

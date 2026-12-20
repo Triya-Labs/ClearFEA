@@ -295,6 +295,30 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(run.getByLabel("Run results")).toBeVisible();
   });
 
+  await test.step("read the lines of solver input the support wrote (M22.10)", async () => {
+    await treeRow(page, "Fixed support 1").click();
+    const strip = page.getByRole("region", { name: "Solver input of the item", exact: true });
+    if (SIMPLE) {
+      // Simple mode draws no keyword strip (SPEC 2.3: the keyword preview is L3).
+      await expect(strip).toHaveCount(0);
+    } else {
+      const fold = strip.getByRole("button", { name: "Solver input", exact: true });
+      await fold.click();
+      const lines = strip.getByRole("group", { name: "Solver input of Fixed support 1", exact: true });
+      await expect(lines).toContainText('** Fixed support fixed-1 "Fixed support 1"');
+      await expect(lines).toContainText("*NSET, NSET=S1");
+      await expect(lines).toContainText("*BOUNDARY");
+      await expect(lines).toContainText("S1, 1, 3");
+      await expect(strip).toContainText("Run 1");
+      await expect(strip.getByRole("note", { name: "Setup changed" })).toHaveCount(0);
+      await page.screenshot({ path: `${OUT}/e01-keywords.png` });
+      // Folded again, as the later steps' panels expect it.
+      await fold.click();
+    }
+    await treeRow(page, "Run 1").click();
+    await expect(settings.getByRole("region", { name: "Run", exact: true }).getByLabel("Run results")).toBeVisible();
+  });
+
   await test.step("switch to a principal stress and a strain component (M3.1)", async () => {
     // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
     await unfoldGroup(settings, "Show on the model");

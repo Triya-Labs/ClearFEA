@@ -32,6 +32,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { App } from "../src/App";
+import { forgetKeywordReads } from "../src/setup/KeywordStrip";
 import { failureText } from "../src/setup/RunPanel";
 import { MODAL_NO_STRESS } from "../src/viewer/classificationLines";
 import type { ModelViewEvents } from "../src/viewer/ModelView";
@@ -5948,7 +5949,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     await screen.findByRole("button", { name: "Run 1, complete" });
     fireEvent.click(header().getByRole("button", { name: "Help" }));
     const menu = within(screen.getByRole("menu", { name: "Help" }));
-    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback"]);
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "About ClearFEA"]);
     // Feedback is built since M22.6a: the same entry as the Tools tab's, with its tooltip.
     const feedback = menu.getByRole("menuitem", { name: "Feedback" });
     expect(feedback.getAttribute("aria-disabled")).toBeNull();
@@ -5960,6 +5961,14 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     fireEvent.click(menu.getByRole("menuitem", { name: "User guide" }));
     expect(open).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu", { name: "Help" })).toBeNull();
+    // The About box (M24.5): opened from the same menu, it names the licence and the software it runs on.
+    fireEvent.click(header().getByRole("button", { name: "Help" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Help" })).getByRole("menuitem", { name: "About ClearFEA" }));
+    const about = within(await screen.findByRole("dialog", { name: "About ClearFEA" }));
+    expect(about.getAllByText("AGPL-3.0-or-later", { exact: false }).length).toBeGreaterThan(0);
+    expect(about.getAllByText("CalculiX CrunchiX").length).toBeGreaterThan(0);
+    fireEvent.click(about.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "About ClearFEA" })).toBeNull();
   });
 
   it("opens Feedback from the help menu with the ids of the project and the run shown, and nothing of the model (M22.6a)", async () => {
@@ -6072,7 +6081,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     // Every help command is built since M22.6a, so Simple mode's menu has all three.
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     const help = within(screen.getByRole("menu", { name: "Help" }));
-    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback"]);
+    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "About ClearFEA"]);
   });
 
   it("switches one simulation to Advanced and back to the user's mode, saving the mode and never the setup", async () => {
@@ -6988,5 +6997,137 @@ describe("sizes under the model's tolerance (SPEC 3.2; M22.12, ADR-329)", () => 
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
     expect(await settings().findByRole("status", { name: "Latest mesh" })).toBeTruthy();
     expect(meshNote()).toBeNull();
+  });
+});
+
+describe("the keyword preview (M22.10)", () => {
+  const DECK = [
+    "** ClearFEA solver input, deck format 7. Generated from the simulation's",
+    "** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).",
+    "*HEADING",
+    "ClearFEA linear static analysis",
+    '** Fixed support fixed-1 "Base", faces 3',
+    "*NSET, NSET=S1",
+    "1, 3, 4",
+    "*NSET, NSET=RALL",
+    "1, 3, 4",
+    '** Material material-1 "Steel"',
+    "*MATERIAL, NAME=M1",
+    "*ELASTIC",
+    "200000000000.0, 0.3",
+    "*SOLID SECTION, ELSET=B1, MATERIAL=M1",
+    '** Pressure pressure-1 "Top", faces 7: 1.0 MPa = 1000000.0 Pa',
+    "*STEP",
+    "*STATIC, SOLVER=PASTIX",
+    "*BOUNDARY",
+    "S1, 1, 3",
+    "*END STEP",
+    "",
+  ].join("\n");
+  // A setup that names its solver, so that a run of it is the setup as it stands (sameSpec).
+  const solved: SimulationSpec = { ...supported, solver: "pastix" };
+  const strip = () => within(screen.getByRole("region", { name: "Solver input of the item" }));
+  /** Routes of a finished run with its solver input, on the setup `ran`. */
+  const ranOn = (ran: SimulationSpec, deck = DECK): Record<string, Route> => {
+    const finished = finishedRun(false, ran);
+    const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+    return {
+      ...finished,
+      "GET /api/simulations/s1/runs": {
+        status: 200,
+        json: { runs: listed.runs.map((r) => ({ ...r, files: ["deck.inp", "solver.log"] })) },
+      },
+      "GET /api/runs/r1/files/deck.inp": { status: 200, bytes: new TextEncoder().encode(deck).buffer as ArrayBuffer },
+    };
+  };
+  const unfold = () => fireEvent.click(strip().getByRole("button", { name: "Solver input" }));
+
+  beforeEach(() => {
+    forgetKeywordReads();
+    window.localStorage.removeItem("clearfea.keywords.open");
+  });
+
+  it("shows the lines the selected item wrote, read from the latest run's solver input, and keeps the strip open across items", async () => {
+    serve(routes([simulation(solved)], ranOn(solved)));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Base,/ }));
+    // Folded until opened; nothing is read while it is.
+    expect(strip().getByRole("button", { name: "Solver input" }).getAttribute("aria-expanded")).toBe("false");
+    unfold();
+    const code = await strip().findByRole("group", { name: "Solver input of Base" });
+    expect([...code.querySelectorAll(".ui-code-line")].map((l) => l.textContent)).toEqual([
+      '** Fixed support fixed-1 "Base", faces 3',
+      "*NSET, NSET=S1",
+      "1, 3, 4",
+      "⋮",
+      "*BOUNDARY",
+      "S1, 1, 3",
+    ]);
+    expect(rowValue("From", screen.getByRole("region", { name: "Solver input of the item" }))).toContain("Run 1");
+    expect(strip().getByRole("link", { name: "Open the whole solver input" }).getAttribute("href")).toBe("/api/runs/r1/files/deck.inp");
+    expect(strip().queryByRole("note", { name: "Setup changed" })).toBeNull();
+    // Another item: the strip stays open, and the file is not read again.
+    fireEvent.click(tree().getByRole("button", { name: /^Top,/ }));
+    const top = await strip().findByRole("group", { name: "Solver input of Top" });
+    expect(top.textContent).toContain('** Pressure pressure-1 "Top", faces 7: 1.0 MPa = 1000000.0 Pa');
+    expect((fetch as unknown as { mock: { calls: [unknown][] } }).mock.calls.filter(([url]) => String(url).endsWith("deck.inp"))).toHaveLength(1);
+  });
+
+  it("says that the setup changed since the run it reads, and that an item added since has no lines", async () => {
+    const before: SimulationSpec = { ...solved, loads: [] };
+    serve(routes([simulation(solved)], ranOn(before, DECK.replace(/\*\* Pressure.*\n/, ""))));
+    window.localStorage.setItem("clearfea.keywords.open", "1");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Top,/ }));
+    expect(await strip().findByText("Top was added after Run 1, so its solver input has no lines for it. Run again to see them.")).toBeTruthy();
+    expect(strip().getByRole("note", { name: "Setup changed" }).textContent).toContain("Setup changed since Run 1");
+  });
+
+  it("says before any run that the keywords show after the first, and that an unmarked item cannot be picked out", async () => {
+    serve(routes([simulation(supported)]));
+    window.localStorage.setItem("clearfea.keywords.open", "1");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Base,/ }));
+    expect(strip().getByText("The keywords show here after the first run.")).toBeTruthy();
+    cleanup();
+    serve(routes([simulation(solved)], ranOn(solved)));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Analysis settings,/ }));
+    expect(
+      await strip().findByText("The solver input does not mark the lines of Analysis settings, so they cannot be picked out here."),
+    ).toBeTruthy();
+    expect(strip().getByRole("link", { name: "Open the whole solver input" })).toBeTruthy();
+  });
+
+  it("shows no strip in Simple mode", async () => {
+    serve(
+      routes([simulation(solved)], {
+        ...ranOn(solved),
+        "GET /api/profile": {
+          status: 200,
+          json: {
+            profile: {
+              id: "a",
+              login: "alice",
+              name: "Alice",
+              email: null,
+              picture: null,
+              defaultUnitSystem: "metric-mm",
+              titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
+              firstRunSeenAt: "2026-10-14T12:00:00.000Z",
+              signIn: "password",
+              createdAt: "2026-10-14T12:00:00.000Z",
+              interfaceMode: "simple",
+            },
+          },
+        },
+      }),
+    );
+    window.localStorage.setItem("clearfea.keywords.open", "1");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Base,/ }));
+    await waitFor(() => expect(modeShown()).toBe("Simple"));
+    expect(screen.queryByRole("region", { name: "Solver input of the item" })).toBeNull();
+    expect(screen.queryByText(/Solver input of/)).toBeNull();
   });
 });

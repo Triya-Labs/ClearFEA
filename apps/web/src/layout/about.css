@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The About box (M24.5, ADR-370): the shared dialog, rows and tables of src/ui; only the name
+   column's note under a name is laid out here, in the tokens of ui.css. */
+
+.about-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.about-name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-1) 0;
+  font-weight: var(--ui-weight-medium);
+  white-space: normal;
+}
+
+.about-note {
+  max-width: 34ch;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight);
+  white-space: normal;
+}
