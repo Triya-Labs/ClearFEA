@@ -71,7 +71,16 @@ from .archive import (
     outputs,
     plain_name,
 )
-from .config import SLOT_TABLE, ManagerSettings, Slot, SlotClassRow, fitted_caps, table_misfit
+from .config import (
+    GVISOR,
+    LIGHT_RUNTIME,
+    SLOT_TABLE,
+    ManagerSettings,
+    Slot,
+    SlotClassRow,
+    fitted_caps,
+    table_misfit,
+)
 from .containers import (
     HOST_LABEL,
     JOB_LABEL,
@@ -291,6 +300,9 @@ class Manager:
     _disk_short: bool = field(default=False, init=False)
     #: Each slot's scratch cap as fitted to the disk at the manager's start (`_caps_fit`).
     _caps: dict[str, int] = field(default_factory=dict, init=False)
+    #: The runtime each slot's job containers run under, by the slot's name, chosen at the
+    #: manager's start from what Docker lists (M24.18, ADR-367; `_choose_runtimes`).
+    _runtimes: dict[str, str] = field(default_factory=dict, init=False)
 
     def __post_init__(self) -> None:
         factory = self.client_factory or _default_client
@@ -324,6 +336,7 @@ class Manager:
         settings is only warned of, as those settings never were checked."""
         info = self.docker.info()
         self._host_cpus = int(info.get("NCPU") or 1)
+        self._choose_runtimes(info)
         memory = int(info.get("MemTotal") or 0)
         misfit = table_misfit(self.settings.table, self._host_cpus, memory)
         if misfit is not None and self.settings.table_given:
@@ -389,6 +402,51 @@ class Manager:
         self._sweep_volumes()
         # Once what earlier jobs left is removed: it is not this manager's jobs' to give way to.
         self._caps_fit()
+
+    def _choose_runtimes(self, info: dict[str, Any]) -> None:
+        """Checks Docker's security options and runtimes, and chooses each slot's runtime (M24.18,
+        ADR-367): gVisor (``runsc``) for a slot that asks for it, and for one that asks for
+        ``auto`` where Docker lists it; Docker's default for the rest. Stops the manager with a
+        ConfigError that says what to fix when Docker applies no seccomp filter to containers, or
+        a slot asks for ``runsc`` and Docker does not list it; ``auto`` without it is said once."""
+        options = [str(option) for option in info.get("SecurityOptions") or []]
+        seccomp = next((o for o in options if "name=seccomp" in o.split(",")), None)
+        if seccomp is None or "profile=unconfined" in seccomp.split(","):
+            raise ConfigError(
+                "Docker applies no seccomp filter to containers (its security options are "
+                f"{', '.join(options) or 'none'}), so a job would reach every system call of the "
+                "host's kernel. Run a Docker built with seccomp, and take any "
+                '"seccomp-profile": "unconfined" out of /etc/docker/daemon.json; then restart '
+                "Docker and the manager."
+            )
+        listed = GVISOR in (info.get("Runtimes") or {})
+        asked = sorted({slot.slot_class for slot in self.settings.slots if slot.runtime == GVISOR})
+        if asked and not listed:
+            raise ConfigError(
+                f"The {' and '.join(asked)} slots are to run under gVisor (runsc), and Docker "
+                "lists no runtime runsc. Install it as infra/vps/bootstrap.sh does and restart "
+                f"Docker, or set {LIGHT_RUNTIME}=auto (or runtime=auto in the slot table) to run "
+                "those slots under Docker's default where it is not installed; then restart the "
+                "manager."
+            )
+        self._runtimes = {
+            slot.name: GVISOR
+            if slot.runtime == GVISOR or (slot.runtime == "auto" and listed)
+            else "runc"
+            for slot in self.settings.slots
+        }
+        if not listed and any(slot.runtime == "auto" for slot in self.settings.slots):
+            log.info(
+                "Docker lists no runtime runsc (gVisor), so the Light slots run under Docker's "
+                "default; infra/vps/bootstrap.sh installs it (docs/SECURITY.md section 4)."
+            )
+        gvisor = [name for name, chosen in self._runtimes.items() if chosen == GVISOR]
+        if gvisor:
+            log.info(
+                "The slots %s run their jobs under gVisor (runsc), with a process limit of %d",
+                ", ".join(gvisor),
+                self.settings.gvisor_pids_limit,
+            )
 
     def _open_scratch(self) -> None:
         """Finds out, once, whether this host can hold a job's scratch in a file system of its
@@ -1571,7 +1629,14 @@ class Manager:
         # been answered, so the API's count of it began no later.
         claimed = self.clocks.wall()
         try:
-            spec = container_spec(self.settings, state.slot, job, image_id, self._host_cpus)
+            spec = container_spec(
+                self.settings,
+                state.slot,
+                job,
+                image_id,
+                self._host_cpus,
+                self._runtimes.get(state.slot.name, "runc"),
+            )
             # A volume without a container, and one an earlier try of this very job left, which
             # Docker would hand to this try as it is.
             self._sweep_volumes()

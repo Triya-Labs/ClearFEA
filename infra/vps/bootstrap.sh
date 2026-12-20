@@ -7,7 +7,8 @@
 #   bash bootstrap.sh
 #
 # It updates the system and turns on automatic security updates, closes every port but SSH and
-# allows SSH by key only, installs Docker from Docker's own packages, writes the manager's
+# allows SSH by key only, installs gVisor's runsc at a pinned release and Docker from their own
+# packages, writes the manager's
 # environment file (asking for your site's address and the secrets), installs the image updater and the systemd
 # units, loads the worker image the API names and starts the compute manager. Running it again
 # is safe: it keeps the environment file and redoes the rest, which is also how an updated copy
@@ -21,6 +22,12 @@ ENV_DIR=/etc/clearfea
 ENV_FILE=$ENV_DIR/manager.env
 LIB_DIR=/usr/local/lib/clearfea
 UNITS=(clearfea-manager.service clearfea-image-update.service clearfea-image-update.timer)
+# gVisor, the runtime the Light slots' jobs run under (M24.18, ADR-367): the release installed,
+# from gVisor's own package repository for that release alone, and the fingerprint of the key
+# its packages are signed with. A new release is a change to these two lines and a run of the
+# sandbox check (docs/SECURITY.md section 7).
+GVISOR_RELEASE=20261214
+GVISOR_KEY_FINGERPRINT=6F1DF85E3A71C24918E727D56FC6D554E32BD943
 
 step() { printf '\n== %s\n' "$*"; }
 die() {
@@ -82,6 +89,26 @@ ufw default allow outgoing
 ufw allow OpenSSH
 ufw --force enable
 
+step "gVisor (runsc), the Light slots' runtime"
+# The key is checked against its fingerprint before apt trusts it; apt then checks every package
+# against the key. The repository's suite is the release itself, so an update never moves it.
+install -m 0755 -d /etc/apt/keyrings
+key=$(mktemp)
+curl -fsSL https://gvisor.dev/archive.key -o "$key"
+keys=$(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "pub"' | wc -l)
+fingerprint=$(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" { print $10; exit }')
+if [ "$keys" != 1 ] || [ "$fingerprint" != "$GVISOR_KEY_FINGERPRINT" ]; then
+  die "gVisor's key at https://gvisor.dev/archive.key has the fingerprint ${fingerprint:-none} ($keys keys), not $GVISOR_KEY_FINGERPRINT; nothing of gVisor was installed. Check gVisor's install page before changing the fingerprint in this script."
+fi
+gpg --dearmor --yes -o /etc/apt/keyrings/gvisor.gpg "$key"
+rm -f "$key"
+chmod a+r /etc/apt/keyrings/gvisor.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/gvisor.gpg] https://storage.googleapis.com/gvisor/releases $GVISOR_RELEASE main" \
+  >/etc/apt/sources.list.d/gvisor.list
+apt-get update -q
+apt-get install -y -q --allow-downgrades "runsc=$GVISOR_RELEASE.0"
+runsc --version | head -n 1
+
 step "Docker"
 if ! dpkg -s docker-ce >/dev/null 2>&1; then
   install -m 0755 -d /etc/apt/keyrings
@@ -93,12 +120,15 @@ if ! dpkg -s docker-ce >/dev/null 2>&1; then
 fi
 apt-get install -y -q docker-ce docker-ce-cli containerd.io
 # Job containers keep running while Docker itself restarts (an update), and logs stay small.
+# gVisor is registered as the runtime runsc, which the manager runs the Light slots under; Docker's
+# default stays runc, for the Standard and Quick slots (M24.18).
 mkdir -p /etc/docker
 cat >/etc/docker/daemon.json <<'EOF'
 {
   "live-restore": true,
   "log-driver": "json-file",
-  "log-opts": { "max-size": "20m", "max-file": "3" }
+  "log-opts": { "max-size": "20m", "max-file": "3" },
+  "runtimes": { "runsc": { "path": "/usr/bin/runsc" } }
 }
 EOF
 systemctl enable docker

@@ -78,6 +78,9 @@ class FakeDocker:
         #: The machine, as Docker's /info gives it.
         self.cpus = 8
         self.memory = 24 * 1024**3
+        #: Docker's security options and runtimes, as /info lists them (M24.18).
+        self.security_options = ["name=seccomp,profile=builtin"]
+        self.runtimes = ["io.containerd.runc.v2", "runc"]
         self.containers_by_id: dict[str, dict[str, Any]] = {}
         self.volumes: set[str] = set()
         #: Each job volume's labels and, for one that is a file system of its own, its options.
@@ -117,6 +120,8 @@ class FakeDocker:
             "ServerVersion": "29.0.0",
             "ContainersRunning": running,
             "DockerRootDir": "/nonexistent/docker",
+            "SecurityOptions": self.security_options,
+            "Runtimes": {name: {"path": name} for name in self.runtimes},
         }
 
     def image_id(self, name: str) -> str | None:

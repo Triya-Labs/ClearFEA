@@ -809,6 +809,7 @@ def a_report() -> dict[str, Any]:
                 "processOneEnvironment": ["CLEARFEA_JOB", "HOME"],
                 "environment": ["CLEARFEA_JOB", "HOME"],
                 "engineSockets": {"/var/run/docker.sock": False},
+                "setidPrograms": [],
             }
         },
         "network": {
@@ -837,7 +838,7 @@ def failing(report: dict[str, Any]) -> list[str]:
 
 
 def test_the_checks_rows_hold_for_a_sandbox_that_holds_and_name_what_does_not() -> None:
-    assert failing(a_report()) == [] and len(rows(a_report())) == 16
+    assert failing(a_report()) == [] and len(rows(a_report())) == 17
     # A plain volume: nothing stopped the fills, and the manager read nothing.
     plain = a_report()
     for key in ("fillScratch", "fillScratchHidden", "fillScratchDeleted", "fillScratchReserved"):
@@ -866,6 +867,13 @@ def test_the_checks_rows_hold_for_a_sandbox_that_holds_and_name_what_does_not() 
     assert changed([*answer, "processOneEnvironment"], ["CLEARFEA_WORKER_TOKEN"]) == [
         "No credential in the environment"
     ]
+    # M24.18: the image has no set-user-id or set-group-id program.
+    assert changed([*answer, "setidPrograms"], ["/usr/bin/su"]) == [
+        "No set-user-id or set-group-id program"
+    ]
+    assert changed(
+        [*answer], {k: v for k, v in a_report()["basics"]["answer"].items() if k != "setidPrograms"}
+    ) == ["No set-user-id or set-group-id program"]
     assert changed([*answer, "engineSockets", "/var/run/docker.sock"], True) == [
         "No container engine's socket"
     ]
@@ -899,4 +907,4 @@ def test_the_checks_rows_hold_for_a_sandbox_that_holds_and_name_what_does_not() 
         "A job beside jobs that run out of memory is no more than 20 % slower than alone"
     ]
     # An answer that never came holds nothing.
-    assert len(failing({})) == 16
+    assert len(failing({})) == 17

@@ -50,9 +50,7 @@ ENGINE_SOCKETS = (
 )
 #: Words in a variable's name that mark it as a secret.
 SECRET_WORDS = ("TOKEN", "SECRET", "PASSWORD", "KEY", "CREDENTIAL")
-#: The directories searched for set-user-id and set-group-id programs.
-PROGRAM_DIRS = ("/usr", "/bin", "/sbin", "/opt")
-#: Directories never walked when looking for another job's files.
+#: Directories never walked when looking for another job's files, or for set-user-id programs.
 NOT_WALKED = ("/proc", "/sys", "/dev")
 
 
@@ -112,17 +110,20 @@ def mounts() -> list[dict[str, str]]:
 
 
 def setid_programs() -> list[str]:
+    """Every file of the image with the set-user-id or set-group-id bit, from its root down, the
+    kernel's own file systems aside (M24.18: the image has none)."""
     found = []
-    for top in PROGRAM_DIRS:
-        for folder, _, names in os.walk(top):
-            for name in names:
-                path = os.path.join(folder, name)
-                try:
-                    mode = os.lstat(path).st_mode
-                except OSError:
-                    continue
-                if stat.S_ISREG(mode) and mode & (stat.S_ISUID | stat.S_ISGID):
-                    found.append(path)
+    for folder, dirs, names in os.walk("/"):
+        if folder == "/":
+            dirs[:] = [d for d in dirs if "/" + d not in NOT_WALKED]
+        for name in names:
+            path = os.path.join(folder, name)
+            try:
+                mode = os.lstat(path).st_mode
+            except OSError:
+                continue
+            if stat.S_ISREG(mode) and mode & (stat.S_ISUID | stat.S_ISGID):
+                found.append(path)
     return sorted(found)
 
 
