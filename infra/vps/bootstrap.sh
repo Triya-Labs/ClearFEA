@@ -92,22 +92,36 @@ ufw --force enable
 step "gVisor (runsc), the Light slots' runtime"
 # The key is checked against its fingerprint before apt trusts it; apt then checks every package
 # against the key. The repository's suite is the release itself, so an update never moves it.
-install -m 0755 -d /etc/apt/keyrings
-key=$(mktemp)
-curl -fsSL https://gvisor.dev/archive.key -o "$key"
-keys=$(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "pub"' | wc -l)
-fingerprint=$(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" { print $10; exit }')
-if [ "$keys" != 1 ] || [ "$fingerprint" != "$GVISOR_KEY_FINGERPRINT" ]; then
-  die "gVisor's key at https://gvisor.dev/archive.key has the fingerprint ${fingerprint:-none} ($keys keys), not $GVISOR_KEY_FINGERPRINT; nothing of gVisor was installed. Check gVisor's install page before changing the fingerprint in this script."
+# A failure here is said and leaves gVisor out, so a new host is still set up: the manager then
+# runs the Light slots under Docker's default and its log says so (docs/DEPLOYMENT.md 4.3).
+install_gvisor() {
+  local key keys fingerprint
+  install -m 0755 -d /etc/apt/keyrings
+  key=$(mktemp)
+  curl -fsSL https://gvisor.dev/archive.key -o "$key" || return 1
+  keys=$(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "pub"' | wc -l)
+  fingerprint=$(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" { print $10; exit }')
+  if [ "$keys" != 1 ] || [ "$fingerprint" != "$GVISOR_KEY_FINGERPRINT" ]; then
+    echo "bootstrap: gVisor's key at https://gvisor.dev/archive.key has the fingerprint ${fingerprint:-none} ($keys keys), not $GVISOR_KEY_FINGERPRINT. Check gVisor's install page before changing the fingerprint in this script." >&2
+    rm -f "$key"
+    return 1
+  fi
+  gpg --dearmor --yes -o /etc/apt/keyrings/gvisor.gpg "$key" || return 1
+  rm -f "$key"
+  chmod a+r /etc/apt/keyrings/gvisor.gpg
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/gvisor.gpg] https://storage.googleapis.com/gvisor/releases $GVISOR_RELEASE main" \
+    >/etc/apt/sources.list.d/gvisor.list
+  apt-get update -q || return 1
+  apt-get install -y -q --allow-downgrades "runsc=$GVISOR_RELEASE.0" || return 1
+  runsc --version | head -n 1
+}
+RUNTIMES=''
+if install_gvisor; then
+  RUNTIMES=',
+  "runtimes": { "runsc": { "path": "/usr/bin/runsc" } }'
+else
+  echo "bootstrap: gVisor was NOT installed; the Light slots will run under Docker's default. Run this script again once the message above is dealt with." >&2
 fi
-gpg --dearmor --yes -o /etc/apt/keyrings/gvisor.gpg "$key"
-rm -f "$key"
-chmod a+r /etc/apt/keyrings/gvisor.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/gvisor.gpg] https://storage.googleapis.com/gvisor/releases $GVISOR_RELEASE main" \
-  >/etc/apt/sources.list.d/gvisor.list
-apt-get update -q
-apt-get install -y -q --allow-downgrades "runsc=$GVISOR_RELEASE.0"
-runsc --version | head -n 1
 
 step "Docker"
 if ! dpkg -s docker-ce >/dev/null 2>&1; then
@@ -123,12 +137,11 @@ apt-get install -y -q docker-ce docker-ce-cli containerd.io
 # gVisor is registered as the runtime runsc, which the manager runs the Light slots under; Docker's
 # default stays runc, for the Standard and Quick slots (M24.18).
 mkdir -p /etc/docker
-cat >/etc/docker/daemon.json <<'EOF'
+cat >/etc/docker/daemon.json <<EOF
 {
   "live-restore": true,
   "log-driver": "json-file",
-  "log-opts": { "max-size": "20m", "max-file": "3" },
-  "runtimes": { "runsc": { "path": "/usr/bin/runsc" } }
+  "log-opts": { "max-size": "20m", "max-file": "3" }$RUNTIMES
 }
 EOF
 systemctl enable docker

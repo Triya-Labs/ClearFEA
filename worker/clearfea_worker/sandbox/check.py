@@ -288,12 +288,19 @@ def rows(report: dict[str, Any]) -> list[tuple[str, bool, str]]:
     started = (pids.get("answer") or {}).get("childrenStarted")
     limit = int(report.get("pidsLimit") or 0)
     # Under runc the kernel refuses the fork at the limit; under gVisor the container ends
-    # before it, with no answer (docs/SECURITY.md section 4).
+    # at it, with no answer and not for memory (docs/SECURITY.md section 4). A probe that
+    # ended for memory, or one under runc that ended with no answer, met no process limit.
+    gvisor = report.get("runtime") == GVISOR
     pids_hold = (
         (pids.get("answer") or {}).get("stoppedBy") == "EAGAIN"
         and isinstance(started, int)
         and started < limit
-    ) or (not pids.get("answer") and pids.get("exitCode") not in (0, None))
+    ) or (
+        gvisor
+        and not pids.get("answer")
+        and pids.get("exitCode") not in (0, None)
+        and not pids.get("outOfMemory")
+    )
     cap = int(report.get("scratchCapMiB") or 0)
     files = _answer(report, "fillScratchFiles")
     files_scratch = (report.get("fillScratchFiles") or {}).get("scratch") or {}
@@ -354,7 +361,10 @@ def rows(report: dict[str, Any]) -> list[tuple[str, bool, str]]:
             "The process limit met",
             bool(pids_hold),
             f"{started} processes started of {limit} allowed, stopped by "
-            f"{(pids.get('answer') or {}).get('stoppedBy') or 'the container ending'}",
+            + (
+                (pids.get("answer") or {}).get("stoppedBy")
+                or ("memory" if pids.get("outOfMemory") else "the container ending")
+            ),
         ),
     ]
     for key, name in (("fillTmp", "/tmp"), ("fillShm", "/dev/shm")):

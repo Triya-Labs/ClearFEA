@@ -280,8 +280,13 @@ def pids(limit: int) -> dict:
             error = errname(failure)
             break
         if pid == 0:
-            time.sleep(60)
-            os._exit(0)
+            # A small program in place of a copy of Python: under gVisor each process holds
+            # memory of its own, and copies of Python ran the probe out of memory before the
+            # count reached the limit (M24.18), so the limit went unmet and unmeasured.
+            try:
+                os.execv("/usr/bin/sleep", ["sleep", "60"])
+            finally:
+                os._exit(0)
         children.append(pid)
     started = len(children)
     for pid in children:

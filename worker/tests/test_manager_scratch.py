@@ -886,8 +886,17 @@ def test_the_checks_rows_hold_for_a_sandbox_that_holds_and_name_what_does_not() 
     assert changed(["pids", "answer"], {"childrenStarted": 4000, "stoppedBy": None}) == [
         "The process limit met"
     ]
-    # Under gVisor the container ends before the limit, with no answer.
-    assert changed(["pids"], {"answer": {}, "exitCode": 137}) == []
+    # Under gVisor the container ends at the limit, with no answer; ended for memory, or under
+    # runc with no answer, it met no process limit.
+    assert changed(["pids"], {"answer": {}, "exitCode": 2}) == ["The process limit met"]
+    assert changed(["runtime"], "runsc") == []
+    gvisor_ended = {"answer": {}, "exitCode": 2, "outOfMemory": False}
+    report = a_report()
+    report["runtime"] = "runsc"
+    report["pids"] = gvisor_ended
+    assert [r for r, holds, _ in rows(report) if not holds] == []
+    report["pids"] = {**gvisor_ended, "exitCode": 137, "outOfMemory": True}
+    assert [r for r, holds, _ in rows(report) if not holds] == ["The process limit met"]
     assert changed(["fillTmp", "answer", "stoppedBy"], None) == [
         "A fill of /tmp stopped at its size"
     ]
