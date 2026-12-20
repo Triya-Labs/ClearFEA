@@ -146,7 +146,7 @@ test("E-07: a second user cannot open the first user's project, and a revoked sh
     await treeRow(page, "Solver").click();
     await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
-    await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    await expect(run.getByLabel("Run results")).toContainText("Von Mises stress, max", { timeout: 180_000 });
   });
 
   // Alice's records, by id, for bob to ask for.
@@ -167,6 +167,8 @@ test("E-07: a second user cannot open the first user's project, and a revoked sh
 
   const share = run.getByRole("region", { name: "Share", exact: true });
   const link = await test.step("make a read-only link", async () => {
+    // The panel's foot opens its Share fold (M25.7a).
+    await run.getByRole("button", { name: "Share this run", exact: true }).click();
     await share.getByRole("button", { name: "Make a read-only link" }).click();
     const field = share.getByLabel("Read-only link");
     await expect(field).toHaveValue(/\/share\/[A-Za-z0-9_-]{43}$/);
@@ -181,7 +183,7 @@ test("E-07: a second user cannot open the first user's project, and a revoked sh
     const record = visitor.getByRole("navigation", { name: "Shared run" });
     await expect(record).toContainText("Read-only");
     const results = visitor.getByRole("complementary", { name: "Results" });
-    await expect(results.getByLabel("Run results")).toContainText("Largest von Mises stress");
+    await expect(results.getByLabel("Run results")).toContainText("Von Mises stress, max");
     await expect(visitor.getByRole("region", { name: "Legend", exact: true })).toContainText("Von Mises stress (MPa)", {
       timeout: 60_000,
     });

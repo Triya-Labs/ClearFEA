@@ -672,11 +672,14 @@ export function ResultSetField({
   set,
   onChange,
   ribbon = false,
+  hint,
 }: {
   result: SolveResult;
   set: number | undefined;
   onChange: (set: number) => void;
   ribbon?: boolean;
+  /** In a panel, what the set chosen is, behind the row's ? mark. */
+  hint?: ReactNode;
 }) {
   const sets = result.resultSets ?? [];
   if (sets.length === 0) return null;
@@ -685,6 +688,7 @@ export function ResultSetField({
     return (
       <SelectField
         label="Result set"
+        hint={hint}
         value={String(set ?? 1)}
         onChange={(next) => onChange(Number(next))}
         options={sets.map((entry) => ({ value: String(entry.set), label: resultSetLabel(entry) }))}
@@ -1437,12 +1441,11 @@ function RunRecord({ run, open }: { run: RunView; open: boolean }) {
         {version(software.deckFormat)}
       </ReadRow>
       {run.stopLimit !== null && (
-        <ReadRow
-          name="Stop limit"
-          figures
-          hint={`(${atStopCeiling(run.stopLimit.seconds) ? "the 12-hour ceiling" : `${run.stopLimit.multiplier} × the estimated time`})`}
-        >
-          {limitTime(run.stopLimit.seconds)}
+        <ReadRow name="Stop limit" figures>
+          <span>{limitTime(run.stopLimit.seconds)}</span>{" "}
+          <span className="ui-row-muted">
+            ({atStopCeiling(run.stopLimit.seconds) ? "the 12-hour ceiling" : `${run.stopLimit.multiplier} × the estimated time`})
+          </span>
         </ReadRow>
       )}
       {run.failure != null && (
@@ -1577,7 +1580,6 @@ export function RunResults({
   // The quantities of the result set shown (M21.4): a combination has no error estimate.
   const quantities = runQuantities({ spec: run.spec, result });
   const setNote = resultSetNote(run, result, choice.set);
-  const set = (result.resultSets ?? [])[(choice.set ?? 1) - 1];
   const warning = !thermal && !modal ? pointWarning(result) : null;
   const notes = runReportNotes(run.spec, result);
   const iterative = isIterative(runSolver(run));
@@ -1613,11 +1615,19 @@ export function RunResults({
       ) : (
         <section className="run-contents" aria-label="Run results">
           <Group title="Result summary" hint={summaryHint}>
-            {set !== undefined && (
-              <ReadRow name="Result set" hint={setNote ?? undefined}>
-                {resultSetLabel(set)}
-              </ReadRow>
-            )}
+            {/* The choice of result set stands above the numbers it changes (M21.4, M25.7a). */}
+            <ResultSetField
+              result={result}
+              set={choice.set}
+              onChange={(next) => onChoiceChange({ ...choice, set: next })}
+              hint={
+                setNote === null ? undefined : (
+                  <span role="note" aria-label="Result set">
+                    {setNote}
+                  </span>
+                )
+              }
+            />
             <StructuralAnswers result={result} units={units} shown={choice.quantity} />
             {warning !== null && (
               <Notice kind="warn" role="note" label="Integration-point warning">
@@ -1659,7 +1669,6 @@ export function RunResults({
         </Group>
       ) : (
         <Group title="Show on the model" defaultOpen={!ribbon}>
-          <ResultSetField result={result} set={choice.set} onChange={(next) => onChoiceChange({ ...choice, set: next })} />
           <SelectField
             label="Quantity"
             value={choice.quantity}

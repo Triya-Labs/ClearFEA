@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { expectModeMarked, newProject, ribbonCommand, saveWithEnter, simulationMode, unfold as unfoldGroup, userMenu } from "./home";
+import { expectModeMarked, forceLines, newProject, ribbonCommand, saveWithEnter, simulationMode, unfold as unfoldGroup, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -271,8 +271,12 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(control.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await control.getByRole("button", { name: "Run", exact: true }).click();
     await expect(run.getByRole("heading", { name: "Run 1" })).toBeVisible();
-    await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 180_000 });
-    await expect(run.getByLabel("Run record")).toContainText(/Estimate.*about \d+ s/);
+    await expect(run.getByLabel("Run results")).toContainText("Von Mises stress, max", { timeout: 180_000 });
+    // The estimate is in the record's details (M25.7a).
+    await unfoldGroup(run, "Run record");
+    await run.getByRole("button", { name: "Details", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Run 1 details" })).toContainText(/Estimate.*about \d+ s/);
+    await page.getByRole("dialog", { name: "Run 1 details" }).getByRole("button", { name: "Close", exact: true }).click();
     await expect(run.getByLabel("Run record")).toContainText(/Solver\s*PaStiX/);
 
     // A finished run offers Results and moves nowhere by itself (SPEC 13.2 rule 4): take the offer.
@@ -292,6 +296,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   });
 
   await test.step("switch to a principal stress and a strain component (M3.1)", async () => {
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfoldGroup(settings, "Show on the model");
     const quantity = settings.getByLabel("Quantity");
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await quantity.selectOption("principal3");
@@ -304,15 +310,17 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
 
   await test.step("read the reactions, the load totals and the balance (M3.2)", async () => {
     const results = settings.getByLabel("Run results");
-    await expect(results).toContainText(/Reaction, .*\(.*\) N/);
+    await expect.poll(() => forceLines(results)).toMatch(/Reaction, .*\(.*\) N/);
     await expect(results).toContainText(/moment \(.*\) N·mm about the faces' centre at \(.*\) mm/);
-    await expect(results).toContainText(/Applied, /);
+    await expect.poll(() => forceLines(results)).toMatch(/Applied, /);
     await expect(results).toContainText(/Out of balance.*force [\d.e-]+ % of [\d.]+ N, moment [\d.e-]+ % of [\d.]+ N·mm/);
     await results.getByText("Out of balance").scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/e01-reactions.png` });
   });
 
   await test.step("read the min/max markers and probe a node on the top face (M3.3)", async () => {
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfoldGroup(settings, "Show on the model");
     await settings.getByLabel("Quantity").selectOption("vonMises");
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend).toContainText("Von Mises stress (MPa)");
@@ -366,6 +374,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
 
   await test.step("show the safety factor against yield (M3.5)", async () => {
     await page.getByRole("checkbox", { name: "Cut plane", exact: true }).uncheck();
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfoldGroup(settings, "Show on the model");
     const quantity = settings.getByLabel("Quantity");
     const max = page.locator(".viewer-marker-max");
     const min = page.locator(".viewer-marker-min");
@@ -381,7 +391,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const smallest = Number(/Min ([\d.e+-]+)/.exec((await min.textContent()) ?? "")?.[1]);
     expect(Math.abs(smallest - 250 / largestStress) / smallest).toBeLessThan(2e-3);
     const results = settings.getByLabel("Run results");
-    await expect(results).toContainText(/Smallest safety factor against yield[\d.]+ at \(.*\) mm/);
+    await expect(results).toContainText(/Safety factor, min[\d.]+against yield, at \(.*\) mm/);
     await expect(page.locator("body")).not.toContainText(/\b(PASS|FAIL)\b|compliant/i);
     await page.screenshot({ path: `${OUT}/e01-safety.png` });
   });
@@ -391,6 +401,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     // M4.1, is not it).
     const viewer = page.getByRole("main", { name: "3D viewer" });
     await expect(viewer.getByRole("button", { name: /^Bodies/ })).toHaveCount(0);
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfoldGroup(settings, "Show on the model");
     const quantity = settings.getByLabel("Quantity");
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await quantity.selectOption("principal1");
@@ -619,12 +631,16 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
       kinds: Record<string, { units: Record<string, { factor: number }> }>;
     };
     const factor = (kind: string, unit: string) => table.kinds[kind]?.units[unit]?.factor ?? Number.NaN;
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfoldGroup(settings, "Show on the model");
     const quantity = settings.getByLabel("Quantity");
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     const max = page.locator(".viewer-marker-max");
     await quantity.selectOption("vonMises");
     await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/);
     const inMpa = Number(/Max ([\d.e+-]+) MPa/.exec((await max.textContent()) ?? "")?.[1]);
+    // The units shown are a fold of the run's panel (M25.7a).
+    await unfoldGroup(settings, "Units shown");
     await settings.getByRole("combobox", { name: "Stress", exact: true }).selectOption("ksi");
     await expect(legend).toContainText("Von Mises stress (ksi)");
     await expect(max).toHaveText(/^Max [\d.e+-]+ ksi$/);
@@ -632,10 +648,10 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const same = (inKsi * factor("pressure", "ksi")) / (inMpa * factor("pressure", "MPa"));
     expect(Math.abs(same - 1)).toBeLessThan(2e-3);
     const results = settings.getByLabel("Run results");
-    await expect(results).toContainText(/Largest von Mises stress[\d.e+-]+ ksi/);
+    await expect(results).toContainText(/Von Mises stress, max[\d.e+-]+ ksi/);
     // The cut plane's position follows a picked length unit: x = 20 mm is 0.7874 in.
     await settings.getByRole("combobox", { name: "Length", exact: true }).selectOption("in");
-    await expect(results).toContainText(/Largest displacement[\d.e+-]+ in at \(.*\) in/);
+    await expect(results).toContainText(/Displacement, max[\d.e+-]+ inat \(.*\) in/);
     await page.getByRole("checkbox", { name: "Cut plane", exact: true }).check();
     const cut = page.getByRole("region", { name: "Cut plane", exact: true });
     await expect(cut).toContainText("x = 0.7874 in");
@@ -653,12 +669,14 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await treeRow(page, "Run 1").click();
     await expect(legend).toContainText("Von Mises stress (ksi)", { timeout: 60_000 });
     await expect(page.getByRole("combobox", { name: "Unit system", exact: true })).toHaveValue("metric-mm");
+    await unfoldGroup(settings, "Units shown");
     await settings.getByRole("button", { name: "Show all in the unit system" }).click();
     await expect(legend).toContainText("Von Mises stress (MPa)");
     await expect(page.locator("body")).not.toContainText(/\b(PASS|FAIL)\b|compliant/i);
   });
 
   await test.step("export the results as CSV and VTK files (M3.8)", async () => {
+    await unfoldGroup(settings, "Export");
     const exports = settings.getByRole("region", { name: "Export", exact: true });
     const download = async (name: string) => {
       const [file] = await Promise.all([
@@ -673,7 +691,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const nodeCount = Number(/elements, ([\d,]+) nodes/.exec((await record.textContent()) ?? "")?.[1]?.replaceAll(",", ""));
     expect(nodeCount).toBeGreaterThan(0);
     const results = settings.getByLabel("Run results");
-    const largest = Number(/Largest von Mises stress([\d.e+-]+) MPa/.exec((await results.textContent()) ?? "")?.[1]);
+    const largest = Number(/Von Mises stress, max([\d.e+-]+) MPa/.exec((await results.textContent()) ?? "")?.[1]);
 
     // A row per node in the units shown; its largest von Mises stress is the run's.
     const nodes = await download("Results at every node (CSV)");

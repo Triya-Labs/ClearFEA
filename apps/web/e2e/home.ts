@@ -107,6 +107,26 @@ export async function unfold(panel: Locator, group: string): Promise<void> {
   if ((await heading.count()) > 0) await heading.first().click();
 }
 
+/**
+ * The run panel's reactions and the loads' totals (M25.7a), one line each as the panel wrote them
+ * before it drew them as a table of Fx, Fy and Fz: "Reaction, <support> (Fx, Fy, Fz) <unit>" and
+ * "Applied, <load> (Fx, Fy, Fz) <unit>". A test reads them with `expect.poll`.
+ */
+export async function forceLines(results: Locator): Promise<string> {
+  return results.getByRole("table", { name: "Reactions and loads" }).evaluate((table) => {
+    const unit = /\(([^)]*)\)/.exec(table.querySelector("thead th:nth-child(2)")?.textContent ?? "")?.[1] ?? "";
+    return [...table.querySelectorAll("tbody tr")]
+      .map((row) => {
+        const head = row.querySelector("th");
+        // A support's head holds its name and then its ? mark.
+        const name = (head?.firstChild?.firstChild ?? head?.firstChild)?.textContent ?? "";
+        const values = [...row.querySelectorAll("td")].map((cell) => cell.textContent).join(", ");
+        return `${name.startsWith("Applied, ") ? name : `Reaction, ${name}`} (${values}) ${unit}`;
+      })
+      .join("\n");
+  });
+}
+
 /** Saves the panel's changes with Enter and waits until the header says they are stored. */
 export async function saveWithEnter(page: Page): Promise<void> {
   await pressEnter(page);

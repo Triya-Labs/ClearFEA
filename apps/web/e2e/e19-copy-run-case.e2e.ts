@@ -11,7 +11,7 @@
 // the same references, and its values must be the stored run's, solved again on the same mesh.
 // Nothing on either screen is a verdict.
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { readyToRun } from "./home";
+import { readyToRun, unfold } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 
@@ -102,7 +102,10 @@ test("E-19: a verification case copied from its page, run, and its runs compared
     await page.getByRole("region", { name: "About the case" }).getByRole("button", { name: "Copy to my projects" }).click();
     await expect(page).toHaveURL(/\/app\/p\/[^/]+$/, { timeout: 30_000 });
     await expect(settings.getByTestId("run-copied")).toContainText(TITLE, { timeout: 60_000 });
-    await expect(settings.getByRole("heading", { name: `Compared with the reference of ${CASE}` })).toBeVisible({ timeout: 60_000 });
+    // The comparison is a fold of the run's panel (M25.7a).
+    await expect(settings.getByRole("button", { name: "Compared with the case", exact: true })).toBeVisible({ timeout: 60_000 });
+    await unfold(settings, "Compared with the case");
+    await expect(settings.getByRole("heading", { name: `Compared with the reference of ${CASE}` })).toBeVisible();
     await expect(comparison.getByRole("columnheader")).toHaveText(["Reference value", "Stored run", "Difference"]);
     copied = await comparedRows(comparison);
     // Every check of the case (V-24 has twelve), each as the case's page gives it for the server's
@@ -138,7 +141,10 @@ test("E-19: a verification case copied from its page, run, and its runs compared
   });
 
   await test.step("the user's own run, compared with the same references: the stored run's values, solved again", async () => {
-    await expect(settings.getByRole("heading", { name: `Compared with the reference of ${CASE}` })).toBeVisible({ timeout: 60_000 });
+    // The comparison is a fold of the run's panel (M25.7a).
+    await expect(settings.getByRole("button", { name: "Compared with the case", exact: true })).toBeVisible({ timeout: 60_000 });
+    await unfold(settings, "Compared with the case");
+    await expect(settings.getByRole("heading", { name: `Compared with the reference of ${CASE}` })).toBeVisible();
     await expect(comparison.getByRole("columnheader")).toHaveText(["Reference value", "This run", "Difference"]);
     const own = await comparedRows(comparison);
     await expect(settings.getByRole("button", { name: "Run it yourself" })).toHaveCount(0);

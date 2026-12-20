@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, readyToRun, saveWithEnter } from "./home";
+import { forceLines, newProject, readyToRun, saveWithEnter } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -194,7 +194,7 @@ test("E-18: load cases and combinations, solved in one run and chosen in the res
     await treeRow(page, "Solver").click();
     const solver = page.getByRole("region", { name: "Solver", exact: true });
     await (await readyToRun(solver)).click();
-    await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    await expect(run.getByLabel("Run results")).toContainText("Von Mises stress, max", { timeout: 180_000 });
   });
 
   await test.step("each result set in the Run panel: the combination's reactions are the factored sums", async () => {
@@ -204,12 +204,12 @@ test("E-18: load cases and combinations, solved in one run and chosen in the res
     await expect(choice.locator("option")).toHaveText(["Load case: Weight", "Load case: Wind", "Combination: Ultimate"]);
     // The first load case's results are the run's own: 800 N of pressure, pushed back up.
     // The other components are round-off, written as they come (-0.00001152 N).
-    await expect(results).toContainText(/Reaction, Fixed support 1\s*\([^,]+, [^,]+, 800\) N/);
+    await expect.poll(() => forceLines(results)).toMatch(/Reaction, Fixed support 1\s*\([^,]+, [^,]+, 800\) N/);
     await choice.selectOption({ label: "Load case: Wind" });
-    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(2,?000, [^,]+, [^)]+\) N/);
+    await expect.poll(() => forceLines(results)).toMatch(/Reaction, Fixed support 1\s*\(2,?000, [^,]+, [^)]+\) N/);
     await choice.selectOption({ label: "Combination: Ultimate" });
     await expect(run.getByRole("note", { name: "Result set" })).toContainText('Combination "Ultimate" = 1.35 × Weight + 1.5 × Wind');
-    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(3,?000, [^,]+, 1,?080\) N/);
+    await expect.poll(() => forceLines(results)).toMatch(/Reaction, Fixed support 1\s*\(3,?000, [^,]+, 1,?080\) N/);
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `${OUT}/e18-result-set-combination.png` });
   });

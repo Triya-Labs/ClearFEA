@@ -15,7 +15,7 @@ import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { GUIDE_PICTURE_TYPE, type GuidePicture } from "./guidePictures";
-import { newProject, readyToRun, userMenu } from "./home";
+import { newProject, readyToRun, unfold, userMenu } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 const WRITE = process.env.CLEARFEA_WRITE_GUIDE === "1";
@@ -155,15 +155,20 @@ test("E-15: the user guide's walk, from a visitor's start page through the tutor
   await test.step("the run record", async () => {
     await treeRow(page, "Run 2").click();
     const run = settings.getByRole("region", { name: "Run", exact: true });
-    await expect(run.getByRole("link", { name: "View deck.inp" })).toBeVisible({ timeout: 60_000 });
-    await toTop(run.getByRole("region", { name: "Run record" }));
+    // The record is a fold of a finished run's panel (M25.7a).
+    await expect(run.getByRole("button", { name: "Run record", exact: true })).toBeVisible({ timeout: 60_000 });
+    await unfold(run, "Run record");
+    await expect(run.getByRole("link", { name: "View deck.inp" })).toBeVisible();
+    await toTop(run.getByRole("group", { name: "Run record" }));
     await picture(page, "13-run-record");
   });
 
   await test.step("results: reactions, the safety factor, a cut and a read-only link", async () => {
     await expect(switcherTab(page, "Results")).toHaveAttribute("aria-selected", "true");
-    await toTop(settings.getByText("Reaction, Fixed end", { exact: true }));
+    await toTop(settings.getByRole("table", { name: "Reactions and loads" }));
     await picture(page, "14-reactions");
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfold(settings, "Show on the model");
     const quantity = settings.getByLabel("Quantity");
     await quantity.selectOption("safetyFactor");
     await expect(page.getByRole("region", { name: "Legend", exact: true })).toContainText("Safety factor against yield");
@@ -175,6 +180,7 @@ test("E-15: the user guide's walk, from a visitor's start page through the tutor
     await expect(cut).toContainText(/Cuts [\d,]+ elements\./, { timeout: 60_000 });
     await picture(page, "16-cut-plane");
     await page.getByRole("checkbox", { name: "Cut plane", exact: true }).uncheck();
+    await settings.getByRole("button", { name: "Share this run", exact: true }).click();
     const share = settings.getByRole("region", { name: "Share", exact: true });
     await share.getByRole("button", { name: "Make a read-only link" }).click();
     await expect(share.getByLabel("Read-only link")).toHaveValue(/\/share\/[A-Za-z0-9_-]{43}$/);
