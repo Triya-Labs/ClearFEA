@@ -88,6 +88,9 @@ class Outcome:
     #: The solve's estimated and measured seconds (M8.9). Shown, not checked: the estimator is
     #: fitted on the benchmark machine and checked there (benchmarks/solver/check.py).
     estimated_seconds: int | None = None
+    #: The lane the server sorted the run into (SPEC 10.4, M23.2a): quick or standard; None from a
+    #: server before the lanes, which said "solve".
+    lane: str | None = None
     billed_seconds: int | None = None
     #: The run the case made and the usage its record shows, for the ledger check (M18.4).
     run_id: str | None = None
@@ -759,6 +762,8 @@ def run_case(
     )
     usage = run["usage"]
     outcome.estimated_seconds = run["estimate"] and run["estimate"]["seconds"]
+    slot_class = (run.get("slot") or {}).get("slotClass")
+    outcome.lane = slot_class if slot_class in ("quick", "standard") else None
     outcome.billed_seconds = usage and usage["seconds"]
     outcome.run_id, outcome.usage = rid, usage
     listed = [j["seconds"] for j in jobs_for_run(api.json("GET", "/api/usage/jobs")["usage"], rid)]

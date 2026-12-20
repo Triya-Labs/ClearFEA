@@ -432,7 +432,7 @@ def test_a_load_reports_every_check_and_saves_the_view(
     assert report["runId"] == "run-1" and report["fingerprint"] == plate.fingerprint
     assert [c["name"] for c in report["checks"]] == [
         "Stress",
-        "Estimated solve time fits the quick lane",
+        "The run is in the quick lane",
         "The saved view is kept",
         "The report of the run is made",
     ]
@@ -477,9 +477,43 @@ def test_a_load_over_the_quick_lane_or_failing_a_check_is_reported_as_failing(
     # The server keeps its stored run, and its pin: the loader pins and unpins nothing.
     assert not any(p.endswith("/pin") for _, p, _ in api.sent)
     [report] = [b for m, p, b in api.sent if p.endswith("/loads")]
-    lane = next(c for c in report["checks"] if c["name"].startswith("Estimated solve time"))
-    assert lane["ok"] is False and lane["found"] == "61 s"
+    lane = next(c for c in report["checks"] if c["name"] == "The run is in the quick lane")
+    assert lane["ok"] is False and lane["found"] == "estimated 61 s"
     assert lane["expected"] == f"at most {QUICK_LANE_SECONDS} s"
+
+
+def test_the_quick_lane_is_the_lane_the_server_sorted_the_run_into(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """M23.2a, ADR-321 reading 7: the server's lane, whatever the estimate; every example and
+    verification case is held to the quick lane, the acceptance cases are not."""
+    plate = read_manifest()[0]
+    standard = outcome_of(plate, [Row("Stress", "60 MPa", "60 MPa", "", "1 %", True)], estimate=20)
+    standard.lane = "standard"
+    monkeypatch.setattr(examples, "run_case", lambda *args: standard)
+    api = FakeApi(stored=False)
+    result = load(api, plate, {"projectId": "p", "fingerprint": "x"}, tmp_path, 60)  # type: ignore[arg-type]
+    assert result.status == "kept"
+    [report] = [b for m, p, b in api.sent if p.endswith("/loads")]
+    lane = next(c for c in report["checks"] if c["name"] == "The run is in the quick lane")
+    assert (lane["ok"], lane["found"], lane["expected"]) == (
+        False,
+        "standard lane, estimated 20 s",
+        "quick lane",
+    )
+
+    quick = examples.quick_lane_row(outcome_of(plate, [], estimate=70))
+    assert quick.ok is False
+    sorted_quick = outcome_of(plate, [], estimate=70)
+    sorted_quick.lane = "quick"
+    assert examples.quick_lane_row(sorted_quick).ok is True
+
+    folders = all_case_folders()
+    held = {case_definition(f).id: examples.held_to_quick_lane(case_definition(f)) for f in folders}
+    assert held["V-01"] is True
+    assert [k for k, v in held.items() if not v] == [k for k in held if not k.startswith("V-")]
+    assert len([k for k, v in held.items() if not v]) == 2
+    assert all(examples.held_to_quick_lane(d) for d in read_manifest())
 
 
 def test_a_load_whose_run_fails_reports_nothing(

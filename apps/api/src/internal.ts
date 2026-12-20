@@ -45,7 +45,7 @@ import {
   typesForSlot,
 } from "./db/jobs";
 import { recordJobFailed } from "./db/events";
-import { HOST_CHECK_IN_SECONDS, hostOfWorker, recordCheckIn, slotTableProblem } from "./db/hosts";
+import { HOST_CHECK_IN_SECONDS, hasQuickSlots, hostOfWorker, recordCheckIn, slotTableProblem } from "./db/hosts";
 import { machineSizeExists } from "./db/machines";
 import { getRun } from "./db/runs";
 import { endTry, modelSize, recordContainerStats, recordHostLoad, recordStage, startTry } from "./db/stats";
@@ -132,19 +132,27 @@ async function hostMay(ext: Extensions, env: Env, name: string, authorization: s
 function slotsFor(
   asked: readonly JobType[],
   slotClass: SlotClass | undefined,
+  quickSlots: boolean,
 ): { types: JobType[]; lanes: Lane[]; freeSlots: Record<SlotClass, number> } {
   const freeSlots: Record<SlotClass, number> = { standard: 0, quick: 0, light: 0 };
+  let found: { types: JobType[]; lanes: Lane[] };
   if (slotClass !== undefined) {
     freeSlots[slotClass] = 1;
-    return { types: typesForSlot(slotClass, asked), lanes: lanesForSlot(slotClass), freeSlots };
+    found = { types: typesForSlot(slotClass, asked), lanes: lanesForSlot(slotClass) };
+  } else {
+    const lanes = new Set<Lane>();
+    for (const type of asked) {
+      const slot: SlotClass = type === "solve" ? "standard" : "light";
+      freeSlots[slot] = 1;
+      for (const lane of lanesForSlot(slot)) lanes.add(lane);
+    }
+    found = { types: [...asked], lanes: [...lanes] };
   }
-  const lanes = new Set<Lane>();
-  for (const type of asked) {
-    const slot: SlotClass = type === "solve" ? "standard" : "light";
-    freeSlots[slot] = 1;
-    for (const lane of lanesForSlot(slot)) lanes.add(lane);
-  }
-  return { types: [...asked], lanes: [...lanes], freeSlots };
+  // A host without Quick slots runs the quick lane in its Standard slots (SPEC 10.4, table 1), so
+  // its free Standard slot is offered to the scheduler as a Quick slot too, and a quick run is
+  // taken there before a standard one (17.5) rather than only when no standard run waits.
+  if (!quickSlots) freeSlots.quick = freeSlots.standard;
+  return { ...found, freeSlots };
 }
 
 function payload(job: Job) {
@@ -177,7 +185,7 @@ internal.post("/jobs/claim", async (c) => {
   // is one statement here, so two hosts never take one job (SPEC 17.5). A claim for a slot of a
   // class is given only the jobs that class takes (M23.1a).
   const { slotClass } = body.value;
-  const { types, lanes, freeSlots } = slotsFor(body.value.jobTypes, slotClass);
+  const { types, lanes, freeSlots } = slotsFor(body.value.jobTypes, slotClass, await hasQuickSlots(c.env.DB, host));
   const job = await claimJob(
     c.env.DB,
     workerId,

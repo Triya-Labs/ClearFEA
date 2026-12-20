@@ -2059,7 +2059,8 @@ describe("the claim through the seam (SPEC 17.5, 17.14 Scheduler.pick)", () => {
     expect(await claimed(built, "host-7-solve", ["solve"])).toBe(solve);
     expect(seen.of("scheduler.hostMayClaim")).toEqual([[{ name: "host-7", token: TOKEN }], [{ name: "host-7", token: TOKEN }]]);
     const [host, waiting] = seen.of("scheduler.pick")[0] as [unknown, WaitingJob[]];
-    expect(host).toEqual({ name: "host-7", freeSlots: { standard: 1, quick: 0, light: 0 } });
+    // A host without Quick slots runs the quick lane in its Standard slot, offered as both (M23.2a).
+    expect(host).toEqual({ name: "host-7", freeSlots: { standard: 1, quick: 1, light: 0 } });
     expect(waiting).toEqual([
       // A solve queued by createJob, with no run: the standard lane, no estimate (M23.2a).
       {
