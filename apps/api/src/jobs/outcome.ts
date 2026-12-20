@@ -30,7 +30,7 @@ import { recordMeshOutcome } from "../db/meshes";
 import { recordPrepareOutcome } from "../db/preparations";
 import { getRun, recordRunOutcome } from "../db/runs";
 import { endTry, modelSize } from "../db/stats";
-import { heartbeatTimeoutSeconds } from "../db/settings";
+import { heartbeatTimeoutSeconds, laneSettings } from "../db/settings";
 import type { Env } from "../env";
 import { notify, type Seam } from "../seam";
 import { jobFiles } from "./files";
@@ -181,7 +181,12 @@ export async function atLaneLimit(db: D1Database, job: Job, completion: Completi
   if (job.type !== "solve" || completion.status !== "stopped_at_limit" || job.lane === "light") return completion;
   if (job.stopAfterSeconds === null || job.stopMultiplier === null || job.targetId === null) return completion;
   const estimate = (await getRun(db, job.ownerId, job.targetId))?.estimate ?? null;
-  if (estimate === null || !atLaneStop(job.stopAfterSeconds, estimate.seconds, job.stopMultiplier)) return completion;
+  if (estimate === null) return completion;
+  // Where the run's own multiple and its lane's stop time are the same, the lane's stop time is
+  // what stopped it: its owner lowered nothing (SPEC 10.7).
+  const settings = await laneSettings(db);
+  const laneStop = job.lane === "quick" ? settings.quickStop : settings.standardStop;
+  if (!atLaneStop(job.stopAfterSeconds, estimate.seconds, job.stopMultiplier) && job.stopAfterSeconds !== laneStop) return completion;
   return {
     status: "failed",
     failureCategory: "platform_fault",

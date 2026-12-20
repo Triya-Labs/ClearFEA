@@ -89,6 +89,11 @@ export interface WaitingJob {
 
 export interface Scheduler {
   admit(env: Env, job: { userId: string; type: JobType; lane: Lane; estimateSeconds: number; memoryBytes: number }): Promise<Verdict & { waitSeconds?: number }>;
+  /**
+   * `freeSlots` counts the slots the claim is for. On a host that reports no Quick slot, its free
+   * Standard slot is also counted as a free Quick slot (M23.2a): the two counts are one slot, and
+   * one job is claimed.
+   */
   pick(env: Env, host: { name: string; freeSlots: Record<SlotClass, number> }, waiting: WaitingJob[]): Promise<string | null>;
   hostMayClaim(env: Env, host: { name: string; token: string }): Promise<boolean>;
   load(env: Env): Promise<{ state: "idle" | "busy" | "full" | "offline"; waitSeconds: Partial<Record<Lane, number>> }>;

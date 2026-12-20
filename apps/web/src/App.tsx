@@ -98,6 +98,7 @@ import { HeldFields } from "./session/HeldFields";
 import { HeldContext, heldOf as accountHold, heldProps, holdWrites, useHeld } from "./session/held";
 import { developerView } from "./layout/developer";
 import { ModeMenu, type SimulationMode, SimulationModeContext } from "./layout/ModeSwitch";
+import { About } from "./layout/About";
 import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
 import { Notifications, useRunTelling } from "./layout/Notifications";
 import { countsOf, type MeshNote, type Message, messagesOf, warnedRows } from "./layout/messages";
@@ -107,7 +108,7 @@ import { type Reveal, Ribbon } from "./layout/Ribbon";
 import { useToast } from "./ui/Toasts";
 import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryStatusOf, SimulationTree } from "./layout/SimulationTree";
-import { selectionText, StatusBar } from "./layout/StatusBar";
+import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerLines, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
@@ -954,6 +955,7 @@ function Workbench({
   // settings panel's name field and the tree's find field for the keys, counted so that every
   // press asks again.
   const [keyboardMapOpen, setKeyboardMapOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [modelInfoOpen, setModelInfoOpen] = useState(false);
   // Export the mesh (M20.10h): its dialog over the workbench.
@@ -3707,7 +3709,7 @@ function Workbench({
         meter={user === null ? undefined : <UsageMeter onOpen={onUsage} refresh={runs.latest?.status} />}
         switcher={<WorkspaceSwitcher workspace={workspace} marks={marks} onChange={setWorkspace} />}
         search={<CommandSearchButton onOpen={() => setSearchOpen(true)} />}
-        help={<HelpMenu context={commandContext} />}
+        help={<HelpMenu context={commandContext} onAbout={() => setAboutOpen(true)} />}
         bell={bell}
         userMenu={user === null ? <><ModeMenu />{userMenu}</> : userMenu}
         theme={theme}
@@ -3920,6 +3922,8 @@ function Workbench({
         />
       )}
       {keyboardMapOpen && <KeyboardMap onClose={() => setKeyboardMapOpen(false)} />}
+      {/* The engines' versions as the project's runs recorded them: the run open, else the newest that did (M24.5). */}
+      {aboutOpen && <About engines={engineText(run, runs.runs)} onClose={() => setAboutOpen(false)} />}
       {/* Feedback is given the ids of the project and the run shown, and nothing else of them (M22.6a). */}
       {feedbackOpen && <Feedback projectId={projectId} runId={shownRun?.id ?? null} onClose={() => setFeedbackOpen(false)} />}
       {searchOpen && (
