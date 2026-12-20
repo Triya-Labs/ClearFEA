@@ -50,7 +50,7 @@ Where a step below is marked *not checked*, it has not been run by the project. 
 ### Install and start
 
 ```
-git clone https://github.com/shubhs650/ClearFEA.git
+git clone https://github.com/Triya-Labs/ClearFEA.git
 cd ClearFEA
 make install
 make dev

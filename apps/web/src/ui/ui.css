@@ -998,6 +998,13 @@
   white-space: nowrap;
 }
 
+.ui-table td[data-wrap] {
+  padding-top: var(--ui-space-1);
+  padding-bottom: var(--ui-space-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .ui-table thead th {
   color: var(--ui-text-3);
   font-size: var(--ui-text-sm);
@@ -1059,6 +1066,8 @@
   inset: 0;
   z-index: 1100;
   display: grid;
+  /* One cell of the window's height, so that a long dialog keeps inside it and its body scrolls. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: var(--ui-space-6);
   background: var(--ui-backdrop);
