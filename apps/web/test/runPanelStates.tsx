@@ -220,6 +220,7 @@ export function drawRunPanel(state: RunPanelState, more: Record<string, unknown>
       status={runStatus(state.run)}
       run={state.run}
       currentSpec={state.run.spec}
+      frozen={{ topology: undefined, preparationId: null }}
       log="CalculiX 2.21 finished."
       units={resultUnits("metric-mm", {})}
       unitChoice={{}}

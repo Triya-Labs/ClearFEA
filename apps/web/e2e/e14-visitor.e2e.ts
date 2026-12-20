@@ -83,6 +83,9 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
     await expect(settings.getByLabel("Run results")).toContainText("Von Mises stress, max");
+    // The example's setup is the one its stored run froze: the run's bonds and their detection,
+    // which the setup does not list, are no change of it.
+    await expect(settings.getByRole("note", { name: "Setup changed" })).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/e14-results.png` });
   });
 

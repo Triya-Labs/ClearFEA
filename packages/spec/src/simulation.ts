@@ -47,6 +47,8 @@ export interface TopologyTags {
   namedSelections?: Topology["namedSelections"];
   /** The diagonal of the model's box in metres (topology.json), which bounds the bonds' detection tolerance. */
   size?: number;
+  /** The tolerance (m) the preparation's bonds were detected within (topology.json); absent before M4.2. */
+  bondTolerance?: number;
 }
 
 /** A candidate bond as topology.json lists it (M4.2): two faces, smaller tag first, and their bodies. */
@@ -71,6 +73,26 @@ export function bondKey(faces: readonly number[]): string {
 export function specBonds(spec: SimulationSpec, topology?: TopologyTags): Bond[] {
   if (spec.bonds !== undefined) return spec.bonds;
   return (topology?.bonds ?? []).map((b) => ({ faces: [b.faces[0], b.faces[1]], status: "detected" }));
+}
+
+/**
+ * The bonds a run of the spec freezes and how they were found (M4.3, M20.13a): every candidate
+ * with its review (specBonds), and the setup's Re-detect or else the preparation's own detection at
+ * its topology's tolerance. The detection is left out for a setup on no preparation or a topology
+ * without a tolerance (imported before M4.2), whose deck ties within the element's edge only. The
+ * run route writes these into a run's spec, and the Run panel fills a setup with them before it
+ * compares the setup with a run's (sameSpec), so a setup that was never given them is not taken
+ * for a changed one.
+ */
+export function frozenBonds(
+  spec: SimulationSpec,
+  topology: TopologyTags | undefined,
+  preparationId: string | null,
+): Pick<SimulationSpec, "bonds" | "bondDetection"> {
+  const bonds = specBonds(spec, topology);
+  if (spec.bondDetection !== undefined) return { bonds, bondDetection: spec.bondDetection };
+  if (preparationId === null || topology?.bondTolerance === undefined) return { bonds };
+  return { bonds, bondDetection: { tolerance: lengthQuantity(topology.bondTolerance), preparationId, redetected: false } };
 }
 
 /**

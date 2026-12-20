@@ -58,6 +58,7 @@ import {
   simulationSpecProblems,
   systemAxes,
   solvesTemperature,
+  frozenBonds,
   specBonds,
   temperatureFormulaProblems,
   temperaturesByFormula,
@@ -1310,10 +1311,24 @@ export function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
- * Whether the setup is still the one a run froze (M1.10). A run's spec without a solver was
- * solved with SPOOLES, a setup without one would be solved with PaStiX (ADR-063).
+ * What a setup's comparison with a run needs besides the two setups: the topology of the
+ * preparation the setup is on and that preparation's id, which a run's frozen bonds and their
+ * detection are made from (frozenBonds).
  */
-export function sameSpec(run: SimulationSpec, current: SimulationSpec): boolean {
+export interface FrozenContext {
+  topology: TopologyTags | undefined;
+  preparationId: string | null;
+}
+
+/**
+ * Whether the setup is still the one a run froze (M1.10). A run's spec without a solver was
+ * solved with SPOOLES, a setup without one would be solved with PaStiX (ADR-063). A run's spec
+ * always lists its bonds and how they were found, which a setup whose bonds were never reviewed
+ * or re-detected holds none of: both sides are given them as a run would freeze them now
+ * (frozenBonds), so only a real difference counts. A run from before M20.13a, which names no
+ * detection, is given the setup's own.
+ */
+export function sameSpec(run: SimulationSpec, current: SimulationSpec, context: FrozenContext): boolean {
   // A body's colour in the viewer (ADR-222) is no part of what was solved: painting a body does
   // not make the run's setup a different one.
   // Nor are the fingerprints of the entities it names (ADR-228): a saved setup carries them and a
@@ -1342,8 +1357,9 @@ export function sameSpec(run: SimulationSpec, current: SimulationSpec): boolean 
     mesh: unmeshed(spec.mesh),
     ...(spec.meshes !== undefined && { meshes: spec.meshes.map(unmeshed) as SimulationSpec["meshes"] }),
   });
+  const bonded = (spec: SimulationSpec): SimulationSpec => ({ ...spec, ...frozenBonds(spec, context.topology, context.preparationId) });
   return (
-    canonical({ ...uncoloured(run), solver: run.solver ?? "spooles" }) ===
-    canonical({ ...uncoloured(current), solver: specSolver(current) })
+    canonical({ ...uncoloured(bonded(run)), solver: run.solver ?? "spooles" }) ===
+    canonical({ ...uncoloured(bonded(current)), solver: specSolver(current) })
   );
 }
