@@ -1212,7 +1212,7 @@ For every task of this milestone:
 
 Interface lane, after the touchpoints; the two viewer tasks may run beside a touchpoint task (reading 11):
 
-- [ ] M22.7 **Examples and Duplicate on the Tools tab.**
+- [x] M22.7 **Examples and Duplicate on the Tools tab.** Built on 2026-12-20 (ADR-364): Examples goes to the start page's Examples tab and is never greyed; Duplicate stores the panel's unsaved changes first, as Generate and Run do, then copies the project and opens the copy.
   - Changes: `apps/web/src/commands/tools.tsx`, `apps/web/src/App.tsx`, the ribbon's record, tests.
   - Implements: SPEC 13.3 (Tools / File). Examples opens the start page on its Examples tab; Duplicate copies the open project as the start page's Duplicate does (M14) and opens the copy. Both greyed with their reason where they cannot act: Duplicate in the read-only workbench and for an account held to reading (M22.2).
   - Exit: unit tests for each command and each greyed state; the ribbon's record changes in these two entries only, with the reason in the pull request.

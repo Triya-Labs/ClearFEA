@@ -66,7 +66,9 @@ workspace Prepare
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -106,7 +108,9 @@ workspace Model
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -142,7 +146,9 @@ workspace Solve
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -173,7 +179,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -248,7 +256,9 @@ workspace Prepare
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -307,7 +317,9 @@ workspace Model
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -343,7 +355,9 @@ workspace Solve
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -375,7 +389,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -450,7 +466,9 @@ workspace Prepare
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -509,7 +527,9 @@ workspace Model
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -545,7 +565,9 @@ workspace Solve
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -577,7 +599,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -652,7 +676,9 @@ workspace Prepare
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -696,7 +722,9 @@ workspace Model
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -732,7 +760,9 @@ workspace Solve
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -764,7 +794,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -839,7 +871,9 @@ workspace Prepare
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -902,7 +936,9 @@ workspace Model
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -938,7 +974,9 @@ workspace Solve
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -970,7 +1008,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1045,7 +1085,9 @@ workspace Prepare
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1101,7 +1143,9 @@ workspace Model
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1137,7 +1181,9 @@ workspace Solve
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1169,7 +1215,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1244,7 +1292,9 @@ workspace Prepare
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1288,7 +1338,9 @@ workspace Model
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1324,7 +1376,9 @@ workspace Solve
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1356,7 +1410,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1427,7 +1483,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1500,7 +1558,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1571,7 +1631,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1642,7 +1704,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1713,7 +1777,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1784,7 +1850,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1852,7 +1920,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1914,7 +1984,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -1976,7 +2048,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -2048,7 +2122,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
@@ -2115,7 +2191,9 @@ workspace Results
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
       command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Go to the start page's examples, which open read-only and can be copied into your projects" | icon lucide-library-big
       command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy" | icon lucide-copy
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
       command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors

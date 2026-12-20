@@ -177,9 +177,9 @@ const CATALOGUE: readonly (readonly [
   ["tools.units", "every", "Tools", "Model", "Units", 1, null, null, "built"],
   ["tools.start", "every", "Tools", "File", "Start page", 1, null, null, "built"],
   ["tools.new", "every", "Tools", "File", "New project", 1, null, null, "built"],
-  ["tools.examples", "every", "Tools", "File", "Examples", 1, null, null, "greyed"],
+  ["tools.examples", "every", "Tools", "File", "Examples", 1, null, null, "built"],
   ["tools.open", "every", "Tools", "File", "Open", 1, null, null, "built"],
-  ["tools.duplicate", "every", "Tools", "File", "Duplicate", 1, null, null, "greyed"],
+  ["tools.duplicate", "every", "Tools", "File", "Duplicate", 1, null, null, "built"],
   ["tools.showall", "every", "Tools", "View", "Show all", 1, null, null, "built"],
   ["tools.section", "every", "Tools", "View", "Section view", 1, null, null, "built"],
   ["tools.render", "every", "Tools", "View", "Render mode", 1, null, null, "built"],
@@ -698,6 +698,67 @@ describe("Solve / Check's Check model (SPEC 13.3, 10.5; M21.9)", () => {
     fireEvent.click(element);
     expect(calls.onCheckModel).toHaveBeenCalledTimes(1);
     closed.unmount();
+  });
+});
+
+describe("the Tools tab's Examples and Duplicate (SPEC 13.3; M22.7)", () => {
+  function toolsTab(shown: Shown) {
+    const view = render(<Shell workspace="prepare" shown={shown} result={null} />);
+    const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
+    fireEvent.click(within(ribbon).getByRole("tab", { name: "Tools" }));
+    const examples = drawnOf(ribbon, "tools.examples") as HTMLButtonElement;
+    const duplicate = drawnOf(ribbon, "tools.duplicate") as HTMLButtonElement;
+    return { view, examples, duplicate };
+  }
+
+  it("draws both in the File group, after New project and Open as 13.3 lists them", () => {
+    const { view } = toolsTab(spied().shown);
+    const file = view.container.querySelector('.ribbon-panel [data-group="File"]') as HTMLElement;
+    const ids = Array.from(file.querySelectorAll("[data-entry]"), (element) => element.getAttribute("data-entry"));
+    expect([...new Set(ids)]).toEqual(["tools.start", "tools.new", "tools.examples", "tools.open", "tools.duplicate"]);
+  });
+
+  it("goes to the start page's Examples from Examples, in every state of the workbench", () => {
+    for (const over of [{}, { open: false }, { held: "Held." }, { duplicate: { run: vi.fn(), unavailable: "Not now." } }]) {
+      const onExamples = vi.fn();
+      const { view, examples } = toolsTab({ ...spied().shown, onExamples, ...over });
+      expect(examples.disabled).toBe(false);
+      expect(examples.title).toBe("Go to the start page's examples, which open read-only and can be copied into your projects");
+      fireEvent.click(examples);
+      expect(onExamples).toHaveBeenCalledTimes(1);
+      view.unmount();
+    }
+  });
+
+  it("copies the open project from Duplicate where it can", () => {
+    const run = vi.fn();
+    const { duplicate } = toolsTab({ ...spied().shown, duplicate: { run, unavailable: null } });
+    expect(duplicate.disabled).toBe(false);
+    expect(duplicate.title).toBe("Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy");
+    fireEvent.click(duplicate);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("greys Duplicate with the workbench's reason, and starts nothing", () => {
+    const run = vi.fn();
+    const reason = "An example is not duplicated: Copy to my projects makes a copy of your own.";
+    const { duplicate } = toolsTab({ ...spied().shown, duplicate: { run, unavailable: reason } });
+    expect(duplicate.disabled).toBe(true);
+    expect(duplicate.title).toBe(reason);
+    fireEvent.click(duplicate);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("greys Duplicate for an account held to reading with the line's words, over any other reason", () => {
+    for (const unavailable of [null, "Not now."]) {
+      const run = vi.fn();
+      const { view, duplicate } = toolsTab({ ...spied().shown, held: "Held to reading.", duplicate: { run, unavailable } });
+      expect(duplicate.disabled).toBe(true);
+      expect(duplicate.title).toBe("Held to reading.");
+      fireEvent.click(duplicate);
+      expect(run).not.toHaveBeenCalled();
+      view.unmount();
+    }
   });
 });
 

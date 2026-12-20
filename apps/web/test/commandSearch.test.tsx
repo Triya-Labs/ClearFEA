@@ -37,6 +37,8 @@ function workbench(over: Partial<WorkbenchContext> = {}): WorkbenchContext {
     cancel: null,
     onHome: vi.fn(),
     onNewProject: vi.fn(),
+    onExamples: vi.fn(),
+    duplicate: { run: vi.fn(), unavailable: null },
     units: { value: "metric-mm", systems: [{ id: "metric-mm", name: "Metric (mm)" }], onChange: vi.fn(), disabled: false },
     tools: { current: null },
     onKeyboardMap: vi.fn(),
