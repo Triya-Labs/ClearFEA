@@ -1133,8 +1133,8 @@ const SOLVE: readonly WorkbenchCommand[] = [
   notYet(at("solve", "Solve", "Solver"), { id: "solve.threads", name: "Threads", icon: MemoryStick, level: 3 }),
   door({
     id: "solve.deck",
-    name: "Deck",
-    tooltip: "View and download the run's solver input, in its panel",
+    name: "Solver input",
+    tooltip: "View and download the run's solver input file (the deck), in its panel",
     icon: FileCode,
     level: 3,
     ...SOLVE_TAB,
@@ -1144,7 +1144,7 @@ const SOLVE: readonly WorkbenchCommand[] = [
   }),
   door({
     id: "solve.log",
-    name: "Log",
+    name: "Solver log",
     tooltip: "The run's solver log, in its panel",
     icon: ScrollText,
     level: 1,

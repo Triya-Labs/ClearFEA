@@ -1157,7 +1157,7 @@ Commands are L1 unless marked. "cut N" refers to the cut line of 20.2. The Plann
 | Solve / Check | Check model (the pre-run checklist of 10.5) | – |
 | Solve / Run | Estimate; Run; Stop limit; Cancel | – |
 | Solve / Solver | Solver settings (L2); Threads (L3, read-only) | – |
-| Solve / Files | Deck (view and download, L3); Log; Raw output (L3) | – |
+| Solve / Files | Solver input (view and download, L3); Solver log; Raw output (L3) | – |
 | Solve / Runs | Runs (list, rerun, pin) | Compare runs (Phase 1) |
 
 **Results**

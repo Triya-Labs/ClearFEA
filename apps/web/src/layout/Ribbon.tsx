@@ -52,6 +52,7 @@ import {
   type SizedItem,
 } from "../commands/sizing";
 import type { CommandEntry, RegistryEntry, ResultContext, WorkbenchContext, Workspace } from "../commands/types";
+import { toneOf } from "../commands/tones";
 import { type Place, tabsOf, type WorkspaceTab, workspaceEntry } from "../commands/workspaces";
 import { Popover } from "../ui/Popover";
 import "./ribbon.css";
@@ -89,7 +90,8 @@ function itemsOf<Context>(entry: CommandEntry<Context>, context: Context): Item[
   if (entry.kind === "control") {
     return entry.parts(context).map((part): Item => {
       const id = `${entry.id}:${part.key}`;
-      if (part.kind === "field") return { id, entry: entry.id, kind: "field", label: part.label, select: part.select, node: part.node };
+      if (part.kind === "field")
+        return { id, entry: entry.id, kind: "field", label: part.label, select: part.select, beside: part.beside, node: part.node };
       return {
         id,
         entry: entry.id,
@@ -171,6 +173,7 @@ function Drawn({ item, size, width, after }: { item: Item; size: "large" | "smal
       pressed={item.pressed}
       primary={item.primary}
       shortcut={item.shortcut}
+      tone={toneOf(item.id)}
       onClick={() => {
         item.onClick();
         after?.();
@@ -206,9 +209,17 @@ function OpenGroup({ group, size }: { group: DrawnGroup; size: "large" | "medium
         if (column.large) return <Drawn key={first.id} item={first} size="large" width={column.width} />;
         return (
           <div key={first.id} className="ribbon-column" style={{ width: column.width }}>
-            {column.items.map((k) => {
-              const item = group.items[k] as Item;
-              return <Drawn key={item.id} item={item} size="small" />;
+            {column.rows.map((row) => {
+              const items = row.map((k) => group.items[k] as Item);
+              const [one] = items;
+              if (items.length === 1 && one !== undefined) return <Drawn key={one.id} item={one} size="small" />;
+              return (
+                <div key={items.map((item) => item.id).join(" ")} className="ribbon-beside">
+                  {items.map((item, k) => (
+                    <Drawn key={item.id} item={item} size="small" width={k === items.length - 1 ? rowWidth(item) : undefined} />
+                  ))}
+                </div>
+              );
             })}
           </div>
         );
@@ -225,14 +236,15 @@ function OpenGroup({ group, size }: { group: DrawnGroup; size: "large" | "medium
 function FoldedGroup({ group, open, onOpenChange }: { group: DrawnGroup; open: boolean; onOpenChange: (open: boolean) => void }) {
   const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
-  const Icon = group.items.find((item) => item.kind === "button")?.icon ?? ChevronDown;
+  const first = group.items.find((item) => item.kind === "button");
+  const Icon = first?.icon ?? ChevronDown;
   const width = Math.max(...group.items.map((item) => rowWidth(item)));
   return (
     <Frame group={group} size="folded">
       <button
         ref={button}
         type="button"
-        className="ribbon-command ribbon-large ribbon-more"
+        className={`ribbon-command ribbon-large ribbon-more${first !== undefined && toneOf(first.id) === "second" ? " ribbon-second" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         title={`${group.name}: show its commands`}

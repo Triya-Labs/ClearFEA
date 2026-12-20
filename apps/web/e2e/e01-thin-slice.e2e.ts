@@ -517,12 +517,12 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   await test.step("look inside with an iso-surface and a threshold from the ribbon (M17.3)", async () => {
     const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
     await ribbon.getByLabel("Quantity").selectOption("vonMises");
-    await ribbon.getByRole("button", { name: "Iso-surface" }).click();
+    await (await ribbonCommand(page, "Iso-surface")).click();
     const iso = page.getByRole("region", { name: "Iso-surface", exact: true });
     await expect(iso).toContainText(/Passes through [\d,]+ elements\./, { timeout: 60_000 });
     await iso.getByLabel("Value slider").fill("150");
     await expect(iso).toContainText(/Passes through [\d,]+ elements\./);
-    await ribbon.getByRole("button", { name: "Threshold" }).click();
+    await (await ribbonCommand(page, "Threshold")).click();
     const threshold = page.getByRole("region", { name: "Threshold", exact: true });
     await expect(threshold).toContainText(/Keeps [\d,]+ of [\d,]+ elements\./, { timeout: 60_000 });
     const kept = (text: string | null) => Number(/Keeps ([\d,]+) of/.exec(text ?? "")?.[1]?.replaceAll(",", ""));
@@ -543,7 +543,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await ribbon.getByLabel("Quantity").selectOption("vonMises");
     // Room for the panel: the saved views close (the next step opens and closes them).
     const views = page.getByRole("region", { name: "Saved views", exact: true });
-    if ((await views.count()) > 0) await ribbon.getByRole("button", { name: "Saved views" }).click();
+    if ((await views.count()) > 0) await (await ribbonCommand(page, "Saved views")).click();
     await expect(views).toHaveCount(0);
     // Two probes on the top face, far apart.
     const probes = page.getByRole("region", { name: "Probes", exact: true });
@@ -602,21 +602,20 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   });
 
   await test.step("work the cut plane, saved views and downloads from the ribbon (close of M17)", async () => {
-    const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
     // Each command turns its tool over: on if it was off, off if it was on.
     const cut = page.getByRole("region", { name: "Cut plane", exact: true });
     const cutWas = await cut.count();
-    await ribbon.getByRole("button", { name: "Cut plane" }).click();
+    await (await ribbonCommand(page, "Cut plane")).click();
     await expect(cut).toHaveCount(1 - cutWas);
     if (cutWas === 0) await expect(cut).toContainText(/Cuts [\d,]+ elements\./, { timeout: 60_000 });
-    await ribbon.getByRole("button", { name: "Cut plane" }).click();
+    await (await ribbonCommand(page, "Cut plane")).click();
     await expect(cut).toHaveCount(cutWas);
     const views = page.getByRole("region", { name: "Saved views", exact: true });
     const viewsWere = await views.count();
-    await ribbon.getByRole("button", { name: "Saved views" }).click();
+    await (await ribbonCommand(page, "Saved views")).click();
     await expect(views).toHaveCount(1 - viewsWere);
     if (viewsWere === 0) await expect(views.getByRole("button", { name: "σ1 cut at mid-length", exact: true })).toBeVisible();
-    await ribbon.getByRole("button", { name: "Saved views" }).click();
+    await (await ribbonCommand(page, "Saved views")).click();
     await expect(views).toHaveCount(viewsWere);
     const reactions = await ribbonCommand(page, "Reactions CSV");
     const [file] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), reactions.click()]);
