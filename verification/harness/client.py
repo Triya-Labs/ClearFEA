@@ -27,7 +27,7 @@ SIGN_IN_PAUSES = (5.0, 15.0, 30.0)
 
 
 #: Cloudflare refuses urllib's default "Python-urllib" agent on the live site (error 1010).
-USER_AGENT = "ClearFEA-harness/1.0 (+https://github.com/shubhs650/ClearFEA)"
+USER_AGENT = "ClearFEA-harness/1.0 (+https://github.com/Triya-Labs/ClearFEA)"
 
 
 def access_headers(env: dict[str, str] | None = None) -> dict[str, str]:

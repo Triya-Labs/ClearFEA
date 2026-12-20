@@ -3,7 +3,7 @@
 // docs/VERIFICATION_RESULTS.md, and test/landing.test.tsx checks every one of them against that
 // file, so a rebuilt results page that changes a number fails the fast tier until this is updated.
 
-export const REPOSITORY_URL = "https://github.com/shubhs650/ClearFEA";
+export const REPOSITORY_URL = "https://github.com/Triya-Labs/ClearFEA";
 export const VERIFICATION_RESULTS_URL = `${REPOSITORY_URL}/blob/main/docs/VERIFICATION_RESULTS.md`;
 export const USER_GUIDE_URL = `${REPOSITORY_URL}/blob/main/docs/USER_GUIDE.md`;
 export const LIMITATIONS_URL = `${REPOSITORY_URL}/blob/main/docs/LIMITATIONS.md`;
