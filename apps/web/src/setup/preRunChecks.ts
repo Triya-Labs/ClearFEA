@@ -117,7 +117,7 @@ export function checkModelWords({ stops, unlisted, warnings, acknowledged }: { s
       ? warnings === 0
         ? "Checked before a run: nothing stops it, and nothing needs reading first."
         : acknowledged
-          ? `Checked before a run: nothing stops it, and ${warned} listed ${warnings === 1 ? "is" : "are"} ticked as read.`
+          ? `Checked before a run: nothing stops it, and ${warned} listed ${warnings === 1 ? "has" : "have"} been read and accepted.`
           : `Checked before a run: nothing stops it once ${warned} listed ${warnings === 1 ? "is" : "are"} read and accepted at Run.`
       : `Checked before a run: ${all === 1 ? "one thing stops" : `${all} things stop`} it${stops > 0 ? `, listed below${unlisted.length > 0 ? " and here" : ""}` : ""}.${warnings > 0 && !acknowledged ? ` Read ${warned} too.` : ""}`;
   return [head, ...unlisted].join(" ");

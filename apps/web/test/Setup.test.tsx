@@ -2299,7 +2299,7 @@ describe("run", () => {
       await waitFor(() => expect(meshQualityLines()).toEqual([
         `The mesh's quality gate warns about ${warned} of its 4,000 elements (${share}):`,
         `Skewness above 0.9 (tetrahedra): ${warned} ${elements}`,
-        "That is not more than 0.2 % of the mesh, so the run does not wait for a tick. The run's report counts these elements, and the Quality tab shows where they are.",
+        "That is not more than 0.2 % of the mesh, so Run does not ask you to accept them. The run's report counts these elements, and the Quality tab shows where they are.",
       ]));
       // Nothing to accept, nothing before running, no message, and the mesh's row is not framed: its badge says it.
       expect(settings().getByTestId("run-warnings").textContent).toBe("0");
@@ -2381,7 +2381,7 @@ describe("run", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     await waitFor(() =>
       expect(meshQualityLines()).toContain(
-        "That is not more than 0.2 % of the mesh, and no body has more than 5 % of its elements warned (the most, body 2: 5 of its 100, 5 %), so the run does not wait for a tick. The run's report counts these elements, and the Quality tab shows where they are.",
+        "That is not more than 0.2 % of the mesh, and no body has more than 5 % of its elements warned (the most, body 2: 5 of its 100, 5 %), so Run does not ask you to accept them. The run's report counts these elements, and the Quality tab shows where they are.",
       ),
     );
     expect(settings().getByTestId("run-warnings").textContent).toBe("0");
@@ -2683,8 +2683,15 @@ describe("run", () => {
     await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
     fireEvent.click(settings().getByRole("button", { name: "Run" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Run with 1 warning" }));
-    // Keyboard: the box has the keys first.
-    expect(document.activeElement).toBe(dialog.getByRole("checkbox"));
+    // Keyboard: the Warnings have the keys first, and a screen reader hears them with the note,
+    // before the box (the second read of M25.6). Tab reaches the list's buttons, then the box.
+    const list = dialog.getByRole("list", { name: "Read this Warning before the run:" });
+    expect(document.activeElement).toBe(list);
+    const described = (screen.getByRole("dialog", { name: "Run with 1 warning" }).getAttribute("aria-describedby") ?? "").split(" ");
+    expect(described).toContain(list.id);
+    expect(described.map((id) => document.getElementById(id)?.textContent ?? "").join(" ")).toContain("The setup can be solved.");
+    fireEvent.keyDown(list, { key: "Tab", shiftKey: true });
+    expect(document.activeElement, "Shift+Tab from the list goes round to the dialog's last control").toBe(dialog.getByRole("button", { name: "Cancel" }));
     fireEvent.click(dialog.getByRole("button", { name: "Keep as typed" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Run with/ })).toBeNull());
     expect(posts(fetchMock)).toEqual([]);

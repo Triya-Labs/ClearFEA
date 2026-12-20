@@ -301,7 +301,7 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
     ["mesh", true],
     ["body", true],
     ["none", false],
-  ] as const) it(`finds no verdict word in the warnings beside the Run button${held === "body" ? ", held by one body" : needed ? "" : ", where the run does not wait for a tick"}`, () => {
+  ] as const) it(`finds no verdict word in the warnings beside the Run button${held === "body" ? ", held by one body" : needed ? "" : ", where Run does not ask to accept them"}`, () => {
     const { container } = render(
       createElement(SimulationControlPanel, {
         currentSpec: {
@@ -349,7 +349,7 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
     );
     expect(container.textContent).toContain("Smallest face angle below 5 degrees: 1 element");
     // Behind the Warnings row's ? mark since M25.6; the dialog at Run asks for them where the run waits.
-    expect(container.textContent).toContain(needed ? "so Run asks you to accept them" : "so the run does not wait for a tick");
+    expect(container.textContent).toContain(needed ? "so Run asks you to accept them" : "so Run does not ask you to accept them");
     expect(container.textContent?.match(VERDICTS) ?? []).toEqual([]);
   });
 });

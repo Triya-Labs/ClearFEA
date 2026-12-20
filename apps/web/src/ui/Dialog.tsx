@@ -17,6 +17,7 @@ export function Dialog({
   icon,
   tone = "plain",
   note,
+  details,
   size = "normal",
   onClose,
   foot,
@@ -29,6 +30,11 @@ export function Dialog({
   tone?: "plain" | "warn" | "error";
   /** One or two sentences under the title. */
   note?: ReactNode;
+  /**
+   * The id of an element in the dialog whose words a screen reader says with the note when the
+   * dialog opens, such as a list to read before it is answered.
+   */
+  details?: string;
   size?: "normal" | "wide";
   /** Esc, a press beside the dialog, and its own Cancel. */
   onClose: () => void;
@@ -63,7 +69,7 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={note === undefined ? undefined : noteId}
+        aria-describedby={[note === undefined ? undefined : noteId, details].filter((id) => id !== undefined).join(" ") || undefined}
         data-tone={tone}
         data-size={size}
         tabIndex={-1}
@@ -84,7 +90,9 @@ export function Dialog({
             return;
           }
           const at = document.activeElement;
-          if (event.shiftKey && (at === first || at === event.currentTarget)) {
+          // Where the keys are on something Tab does not reach (the dialog itself, or a list
+          // that opens with them), Shift+Tab goes to its last control.
+          if (event.shiftKey && (at === first || !all.includes(at as HTMLElement))) {
             event.preventDefault();
             last.focus();
           } else if (!event.shiftKey && at === last) {

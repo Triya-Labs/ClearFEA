@@ -139,7 +139,7 @@ export function SharedRunPage({ token }: { token: string }) {
           source={source}
         />
         <aside className="pane pane-settings" aria-label="Results">
-          <section className="setup-panel" aria-label="Run">
+          <section className="setup-panel shared-results" aria-label="Run">
             <h2 className="pane-title">Results</h2>
             <RunResults
               run={run}
