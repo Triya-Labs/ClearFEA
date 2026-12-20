@@ -38,13 +38,15 @@ export function useOwnSettings(own: OwnSettings | null): void {
  * which advanced settings of the item are changed stays here (`note`). It keeps the panel's contract (13.1,
  * 13.7; M19.12b, ADR-204): what is changed stays a draft, shown with Save and Discard, until Enter
  * in a field saves it or Esc anywhere in the panel discards it; the caller stores it when another
- * node opens. Enter while a field shows a problem saves nothing and says so.
+ * node opens. Enter while a field shows a problem saves nothing and says so. In Advanced mode it
+ * ends with the keyword strip (`strip`, M22.10): the lines of solver input the item wrote.
  */
 export function SettingsPanel({
   note,
   unsaved = false,
   onSave,
   onDiscard,
+  strip,
   children,
 }: {
   /** Drawn above the item's settings: the line on advanced settings that are changed. */
@@ -55,6 +57,8 @@ export function SettingsPanel({
   onSave?: () => void;
   /** Puts the stored setup back and draws the panel again from it. */
   onDiscard?: () => void;
+  /** The panel's foot in Advanced mode: the solver input's lines of the selected item (M22.10). */
+  strip?: ReactNode;
   children?: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
@@ -107,6 +111,7 @@ export function SettingsPanel({
         {note}
         {children}
       </OwnSettingsContext.Provider>
+      {strip}
       {(pending || refused) && (
         <section className="panel-draft" aria-label="Unsaved changes">
           <p className={refused ? "field-problem" : "field-hint"} role={refused ? "alert" : "status"}>

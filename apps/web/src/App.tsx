@@ -141,6 +141,7 @@ import {
   RunPanel,
   SimulationControlPanel,
 } from "./setup/RunPanel";
+import { KeywordStrip, keywordTarget, useKeywordStripOpen } from "./setup/KeywordStrip";
 import { runName, RunsPanel } from "./setup/RunsPanel";
 import { type BeforeGenerate, beforeGenerate, useEstimate } from "./setup/useEstimate";
 import {
@@ -1234,6 +1235,24 @@ function Workbench({
     signedOut,
   );
   const { run } = runs;
+  // The keyword strip at the settings panel's foot (M22.10): Advanced mode, an item of the setup.
+  const [keywordsOpen, setKeywordsOpen] = useKeywordStripOpen();
+  const keywordStrip = () => {
+    if (setup.kind !== "open" || showGeometry || mode !== "advanced") return undefined;
+    const target = keywordTarget(setup.spec, selected);
+    if (target === null) return undefined;
+    return (
+      <KeywordStrip
+        key={target.marked ? target.ids.join(" ") : target.name}
+        target={target}
+        runs={runs.runs}
+        spec={setup.spec}
+        frozen={{ topology: setup.topology, preparationId: setup.preparationId ?? null }}
+        open={keywordsOpen}
+        onOpenChange={setKeywordsOpen}
+      />
+    );
+  };
   // What the last finished run on the open simulation's preparation tied of each bond (M20.13b).
   const bondRun = setup.kind === "open" ? lastRunBonds(runs.runs, setup.preparationId ?? null) : null;
   const redetect = useRedetect({
@@ -3808,6 +3827,7 @@ function Workbench({
         unsaved={simulation.save.kind === "unsaved" || simulation.save.kind === "invalid" || simulation.save.kind === "failed"}
         onSave={() => void commitSetup()}
         onDiscard={simulation.discard}
+        strip={keywordStrip()}
         note={
           setup.kind === "open" && !showGeometry && mode === "simple" && advancedNow.has(selected) ? (
             <AdvancedNote changes={advancedNow.get(selected) ?? []} />

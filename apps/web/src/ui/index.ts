@@ -33,6 +33,8 @@ export {
   Button,
   type ButtonKind,
   Choices,
+  type CodeLine,
+  CodeLines,
   FileButton,
   FloatingCard,
   Group,

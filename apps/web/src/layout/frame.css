@@ -659,3 +659,18 @@
   padding-top: var(--ui-space-4);
   border-top: 1px solid var(--ui-line);
 }
+
+/* ---- The keyword strip at the settings panel's foot (M22.10) ---- */
+
+.shell > .pane-settings .keyword-strip {
+  flex: none;
+  padding: var(--ui-space-2) var(--ui-space-5) var(--ui-space-4);
+  border-top: 1px solid var(--ui-line);
+}
+
+.shell > .pane-settings .keyword-strip .ui-notice + .ui-notice,
+.shell > .pane-settings .keyword-strip .ui-row + .ui-notice,
+.shell > .pane-settings .keyword-strip .ui-row + .ui-code,
+.shell > .pane-settings .keyword-strip .ui-notice + .ui-code {
+  margin-top: var(--ui-space-3);
+}

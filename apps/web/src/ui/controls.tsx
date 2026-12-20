@@ -656,3 +656,35 @@ export function Tile({
 export function Tiles({ children }: { children?: ReactNode }) {
   return <div className="ui-tiles">{children}</div>;
 }
+
+/* ---- Lines of a file, read only ---- */
+
+/** One line of `CodeLines`: a line as written, a gap where lines between are left out, or how
+ * many more lines there are that are not drawn. */
+export type CodeLine = { kind: "line"; text: string } | { kind: "gap" } | { kind: "more"; count: number };
+
+/**
+ * Lines of a text file as they are written, in a fixed-width face, read only (M22.10: the lines
+ * of solver input an item wrote). Long lines scroll sideways inside the block, never the pane. A
+ * gap is drawn as a vertical ellipsis, lines not drawn as their count.
+ */
+export function CodeLines({ label, lines }: { label: string; lines: readonly CodeLine[] }) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a figure would add a caption's frame; the block is named for a reader, and a test, to find it.
+    <pre className="ui-code" role="group" aria-label={label}>
+      {lines.map((line, k) =>
+        line.kind === "line" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the lines are drawn once, in order, and never move.
+          <span key={k} className="ui-code-line" data-comment={line.text.startsWith("**") ? "" : undefined}>
+            {line.text}
+          </span>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: as above.
+          <span key={k} className="ui-code-line ui-code-skip">
+            {line.kind === "gap" ? "⋮" : `… ${line.count.toLocaleString("en-US")} more ${line.count === 1 ? "line" : "lines"}`}
+          </span>
+        ),
+      )}
+    </pre>
+  );
+}
