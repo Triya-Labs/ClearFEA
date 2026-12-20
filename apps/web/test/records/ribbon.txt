@@ -129,8 +129,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "Start the setup first." | icon lucide-settings | disabled
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code | disabled
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text | disabled
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code | disabled
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text | disabled
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive | disabled
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "Start the setup first." | icon lucide-list | disabled
@@ -330,8 +330,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -532,8 +532,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -719,8 +719,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -925,8 +925,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -1124,8 +1124,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -1311,8 +1311,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings | current
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -1378,7 +1378,7 @@ workspace Results
         "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -1451,7 +1451,7 @@ workspace Results
         "Deformed, exaggerated to be seen", "Deformed, true scale", "Undeformed" (chosen)
       list "Colours" | narrow
         "Rainbow", "Cool to warm", "Viridis" (chosen), "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" (chosen), "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -1522,7 +1522,7 @@ workspace Results
         "Deformed, exaggerated to be seen", "Deformed, true scale" (chosen), "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -1593,7 +1593,7 @@ workspace Results
         "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -1664,7 +1664,7 @@ workspace Results
         "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -1735,7 +1735,7 @@ workspace Results
         "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -1806,7 +1806,7 @@ workspace Results
         "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -1872,7 +1872,7 @@ workspace Results
         [Temperature: "Temperature" (chosen)], [Heat flux: "Heat flux magnitude", "Heat flux qx", "Heat flux qy", "Heat flux qz"]
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -1934,7 +1934,7 @@ workspace Results
         [Temperature: "Temperature" (chosen)], [Heat flux: "Heat flux magnitude", "Heat flux qx", "Heat flux qy", "Heat flux qz"]
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -1998,7 +1998,7 @@ workspace Results
         "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -2070,7 +2070,7 @@ workspace Results
         "Deformed, exaggerated to be seen" (chosen), "Undeformed"
       list "Colours" | narrow
         "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
-      list "Bands" | narrow
+      list "Bands" | tiny | beside the list before it
         "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
       command "Log scale" | tooltip "Place the colours by the logarithm of the value, for values that span several powers of ten" | icon lucide-superscript | pressed false
       command "Smooth" | tooltip "Colours that change smoothly with the value, in place of bands of one colour each" | icon lucide-blend | pressed false
@@ -2134,7 +2134,7 @@ workspace Results
   materials: Model: Materials (shown), Connections, Supports, Loads, Analysis, Tools; marked: Materials / Library
   mesh: Prepare: Geometry, Mesh (shown), Tools; marked: Mesh / Settings
   control: Solve: Solve (shown), Tools; marked: Solve / Estimate, Solve / Stop limit, Solve / Solver settings
-  run: Solve: Solve (shown), Tools; marked: Solve / Deck, Solve / Log, Solve / Raw output
+  run: Solve: Solve (shown), Tools; marked: Solve / Solver input, Solve / Solver log, Solve / Raw output
   report: Results: Results, Report (shown), Tools; marked: Report / Sections, Report / Title block, Report / Figures, Report / Generate
 
 ## The size of each group in a window of 1280, 1440, 1920 and 2560 px
@@ -2145,7 +2145,7 @@ state Thermal stress
     1920: Import large, Inspect large, Heal large, Prepare large, Selections large, Reference large
     2560: Import large, Inspect large, Heal large, Prepare large, Selections large, Reference large
   Prepare / Mesh
-    1280: Mesh large, Size medium, Method large, Quality medium, Export large
+    1280: Mesh large, Size medium, Method medium, Quality medium, Export large
     1440: Mesh large, Size medium, Method large, Quality large, Export large
     1920: Mesh large, Size large, Method large, Quality large, Export large
     2560: Mesh large, Size large, Method large, Quality large, Export large
@@ -2187,7 +2187,7 @@ state Thermal stress
 state Results of a static run
   Results / Results
     1280: Display medium, Query medium, Plots large, View folded, Export folded
-    1440: Display medium, Query medium, Plots large, View medium, Export folded
+    1440: Display medium, Query medium, Plots large, View folded, Export folded
     1920: Display large, Query large, Plots large, View medium, Export medium
     2560: Display large, Query large, Plots large, View large, Export large
   Results / Report
@@ -2197,8 +2197,8 @@ state Results of a static run
     2560: Report large
 state Results of a modal run
   Results / Results
-    1280: Display medium, Query medium, Plots large, View folded, Export large
-    1440: Display medium, Query medium, Plots large, View medium, Export large
+    1280: Display medium, Query medium, Plots large, View folded, Export folded
+    1440: Display medium, Query medium, Plots large, View folded, Export folded
     1920: Display large, Query large, Plots large, View large, Export large
     2560: Display large, Query large, Plots large, View large, Export large
   Results / Report

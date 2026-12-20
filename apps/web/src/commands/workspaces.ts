@@ -120,7 +120,7 @@ export const WORKSPACES: readonly WorkspaceEntry[] = [
       {
         name: "Results",
         groups: ["Display", "Query", "Plots", "View", "Export"],
-        leads: { Display: ["results.legend:range", "results.animate:play"], Query: ["results.probe:probe"], View: ["results.view.cut"], Export: ["results.share"] },
+        leads: { Display: ["results.animate:play"], Query: ["results.probe:probe"], View: ["results.view.cut", "results.iso"], Export: ["results.share"] },
         // What is read first stays open longest: the files and the view's tools fold before the
         // queries, and the lists that choose what is drawn fold last.
         order: ["Export", "View", "Plots", "Query", "Display"],

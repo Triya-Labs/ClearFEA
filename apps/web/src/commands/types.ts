@@ -112,8 +112,10 @@ export type CommandPart =
       key: string;
       /** The label the list is drawn with, for the room it is given. */
       label: string;
-      /** The room of its menu: wide for names, narrow for a number or a short word. */
-      select: "wide" | "narrow";
+      /** The room of its menu: wide for names, narrow for a short word, tiny for a small number. */
+      select: "wide" | "narrow" | "tiny";
+      /** Drawn in the row of the list before it, as the approved drawing sets the legend's bands beside its colours. */
+      beside?: boolean;
       /** The list itself: a `label.ribbon-field` holding its label and its menu. */
       node: ReactNode;
     };

@@ -209,20 +209,41 @@
 
 .ribbon-command svg {
   flex: none;
-  color: var(--ui-accent);
+  color: var(--ribbon-tone);
 }
 
-/* The two tones of a large icon: its first stroke in the accent, the strokes after it in the
-   second accent, and its closed shapes filled lightly. */
-.ribbon-large > svg > :nth-child(n + 2) {
-  stroke: var(--ui-accent-2);
+/* The two tones of the icons (commands/tones.ts): a large icon is drawn whole in its command's
+   tone, the blue or the violet, its closed shapes filled lightly in the same tone; a small icon
+   in a row is drawn in the blue. Brighter than the accent of a field or a button, as drawn. */
+.ribbon,
+.ribbon-flyout {
+  --ribbon-blue: #2f6bff;
+  --ribbon-violet: #6d4dff;
+  --ribbon-tone: var(--ribbon-blue);
+  --ribbon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2376819a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="dark"] .ribbon,
+:root[data-theme="dark"] .ribbon-flyout {
+  --ribbon-blue: #4c8dff;
+  --ribbon-violet: #8467ff;
+  --ribbon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239ca7ba' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+.ribbon-large.ribbon-second {
+  --ribbon-tone: var(--ribbon-violet);
 }
 
 .ribbon-large > svg > rect,
 .ribbon-large > svg > circle,
 .ribbon-large > svg > ellipse,
 .ribbon-large > svg > polygon {
-  fill: color-mix(in srgb, var(--ui-accent-2) 14%, transparent);
+  fill: color-mix(in srgb, var(--ribbon-tone) 15%, transparent);
+}
+
+/* A point is a dot, drawn solid. */
+.ribbon-command > svg.lucide-dot > circle {
+  fill: currentcolor;
 }
 
 .ribbon-command:disabled svg,
@@ -275,19 +296,16 @@
   min-width: 0;
   min-height: 0;
   height: 20px;
-  /* Its own small arrow, drawn in the text's colour, leaves the menu's room to its words. */
+  /* Its own small chevron, as drawn, leaves the menu's room to its words. */
   padding: 0 16px 0 6px;
   border: 1px solid transparent;
   border-radius: var(--ui-radius-sm);
   appearance: none;
   background-color: var(--ui-field);
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(135deg, currentcolor 50%, transparent 50%);
-  background-position:
-    calc(100% - 9px) 8px,
-    calc(100% - 5px) 8px;
+  background-image: var(--ribbon-chevron);
+  background-position: calc(100% - 5px) 50%;
   background-repeat: no-repeat;
-  background-size: 4px 4px;
+  background-size: 9px 9px;
   color: var(--ui-text);
   font-size: var(--ui-text-sm);
   text-overflow: ellipsis;
@@ -295,6 +313,21 @@
 
 .ribbon-row .ribbon-field-narrow select {
   width: 84px;
+}
+
+.ribbon-row .ribbon-field-tiny select {
+  width: 48px;
+}
+
+/* Two lists in one row (`beside`): the first takes what the second leaves. */
+.ribbon-beside {
+  display: flex;
+  gap: 8px;
+  height: 22px;
+}
+
+.ribbon-beside > .ribbon-row:first-child {
+  flex: 1;
 }
 
 .ribbon-row .ribbon-field select:hover:not(:disabled) {

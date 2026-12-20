@@ -332,6 +332,8 @@ function field(el: HTMLLabelElement): string[] {
     [
       `list ${text(el.querySelector("span")?.textContent)}`,
       ...(el.classList.contains("ribbon-field-narrow") ? ["narrow"] : []),
+      ...(el.classList.contains("ribbon-field-tiny") ? ["tiny"] : []),
+      ...(el.closest(".ribbon-beside")?.firstElementChild?.contains(el) === false ? ["beside the list before it"] : []),
       ...(select.title === "" ? [] : [`tooltip ${text(select.title)}`]),
       ...(select.disabled ? ["disabled"] : []),
     ].join(" | "),
