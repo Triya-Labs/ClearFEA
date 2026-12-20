@@ -1,0 +1,321 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The other screens a user reaches (M25.10a; ADR-348 items 1, 5 and 13; SPEC 13.4, 13.8, 13.9,
+   14, 15): the start page, the project page, a verification case's page, a shared run's frame,
+   the Profile and Usage pages, the sign-in screen and the page for an address that is not found.
+   They stand on the workbench's canvas, with its title bar and status bar (the rules of
+   ../layout/frame.css that name `.screen`), and what they hold is drawn on rounded cards with the
+   shared controls' tokens (../ui/ui.css), in both themes. No control is styled here: buttons,
+   fields, lists and tables are the shared ones; these rules lay them out.
+
+   Every rule names `.screen`, a page's root, or a class of one of these pages, so the admin
+   dashboard, which shares some of the sheet classes of styles.css, keeps its look. */
+
+.screen {
+  --frame-edge: 8px;
+  background: linear-gradient(180deg, var(--ui-canvas-top) 0%, var(--ui-canvas-bottom) 100%);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+}
+
+/* The title bar's page name ("Projects of Alice", "Verification case V-01"). */
+.screen > .app-header .app-file {
+  display: flex;
+  color: var(--ui-text-2);
+  font-weight: var(--ui-weight-medium);
+}
+
+.screen > .app-header .app-home-link:hover:not(:disabled) {
+  background: var(--ui-field-hover);
+  color: var(--ui-text);
+}
+
+/* ---- A card on the canvas ---- */
+
+.screen-card {
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+}
+
+/* A card's heading: its icon, its name and the ? mark of its own words. */
+.screen-card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-strong);
+}
+
+.screen-card-title > svg {
+  flex: none;
+  color: var(--ui-accent);
+}
+
+/* A page's own heading on the canvas, with its buttons at the right. */
+.screen-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+}
+
+.screen-head > h1,
+.screen-head > h2 {
+  margin: 0 auto 0 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-strong);
+  letter-spacing: -0.01em;
+}
+
+/* Figures that sum a page up (the solver time used, a project's runs): a name over a value, in
+   sentence case, the first figure larger. */
+.screen-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-4) var(--ui-space-6);
+  margin: 0;
+}
+
+.screen-figures > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  min-width: 0;
+}
+
+.screen-figures.screen-figures dt,
+.screen .screen-figures dt {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.screen-figures dd {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.screen-figures .sheet-figure {
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-strong);
+}
+
+/* A table on a card: names left, numbers right with figures of equal width, no ruled grid; a
+   faint line under the heading row only. */
+.screen-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ui-text-md);
+}
+
+.screen-table th,
+.screen-table td {
+  padding: 6px var(--ui-space-3);
+  border-bottom: none;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.screen-table thead th {
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
+}
+
+.screen-table tbody tr:hover td,
+.screen-table tbody tr:hover th {
+  background: var(--ui-field);
+}
+
+.screen-table tbody td:first-child,
+.screen-table tbody th:first-child {
+  border-top-left-radius: var(--ui-radius-sm);
+  border-bottom-left-radius: var(--ui-radius-sm);
+}
+
+.screen-table tbody td:last-child {
+  border-top-right-radius: var(--ui-radius-sm);
+  border-bottom-right-radius: var(--ui-radius-sm);
+}
+
+.screen-table td:nth-child(2) {
+  white-space: normal;
+}
+
+.screen-table .sheet-number,
+.screen-table .home-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Read values: a name on the left, its value on the right, as a row of the settings panel. */
+.screen .geometry-facts {
+  display: grid;
+  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+  gap: var(--ui-space-2) var(--ui-space-4);
+  margin: 0;
+  font-size: var(--ui-text-md);
+}
+
+.screen .geometry-facts dt {
+  color: var(--ui-text-2);
+}
+
+.screen .geometry-facts dd {
+  margin: 0;
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}
+
+/* A short note under a card's content, in the card's quiet colour. */
+.screen .sheet-note,
+.screen .home-note {
+  margin: 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-line-height);
+}
+
+/* A field with its name above it, in the forms and dialogs of these screens: the shared field at
+   its own height under its name. */
+.screen-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-md);
+}
+
+.screen-field > :is(.ui-input, .ui-select) {
+  flex: none;
+}
+
+.screen .form-problem,
+.ui-dialog .form-problem {
+  margin: 0;
+  color: var(--ui-error);
+  font-size: var(--ui-text-md);
+}
+
+.screen .link-button {
+  color: var(--ui-accent-text);
+}
+
+/* The empty state of a list (EmptyState of ../ui/EmptyState.tsx keeps its words and its picture). */
+.screen .empty-state {
+  color: var(--ui-text-2);
+}
+
+.ui-dialog .field-hint {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+/* ---- A page drawn over the workbench or the start page: Usage, Profile ---- */
+
+.sheet-page.screen-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-5);
+  padding: var(--ui-space-3) var(--ui-space-6) var(--ui-space-6);
+  overflow-y: auto;
+  border: none;
+  background: linear-gradient(180deg, var(--ui-canvas-top) 0%, var(--ui-canvas-bottom) 100%);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+}
+
+.sheet-page.screen-sheet > * {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 1180px;
+  box-sizing: border-box;
+}
+
+.screen-sheet .sheet-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin: 0;
+}
+
+.screen-sheet .sheet-title {
+  margin: 0 auto 0 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-strong);
+  letter-spacing: -0.01em;
+}
+
+.screen-sheet h3.sheet-title {
+  font-size: var(--ui-text-lg);
+}
+
+.screen-sheet .sheet-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  margin: 0;
+  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-5);
+}
+
+.screen-sheet .sheet-totals.screen-figures {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.screen-sheet .sheet-subtitle {
+  margin: var(--ui-space-3) 0 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-strong);
+}
+
+.screen-sheet .sheet-actions {
+  display: flex;
+  gap: var(--ui-space-3);
+}
+
+/* Over the storage limit, and raw solver output going soon (M23.5, SPEC 15.6): one line in the
+   Warning's colour. */
+.screen-sheet .sheet-warning {
+  max-width: none;
+  margin: 0;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border: none;
+  border-radius: var(--ui-radius);
+  background: var(--ui-warn-soft);
+  color: var(--ui-text);
+}
+
+.screen-sheet .sheet-soon {
+  color: var(--ui-warn);
+  font-weight: var(--ui-weight-strong);
+}
+
+.screen-sheet .pane-empty {
+  margin: 0;
+  color: var(--ui-text-2);
+}
+
+.screen-sheet .form-problem {
+  margin: 0;
+  color: var(--ui-error);
+}
+
+.screen-sheet .empty-state {
+  color: var(--ui-text-2);
+}

@@ -13,6 +13,7 @@ import type { Theme } from "../layout/theme";
 import { useAccess, wayIn } from "../session/access";
 import { ExamplesTab, LibraryChoice, type LibraryTab, useLibrary, VerificationTab } from "./Library";
 import "./home.css";
+import "./screens.css";
 
 const TABS: readonly { id: LibraryTab; name: string }[] = [
   { id: "examples", name: "Examples" },
@@ -49,7 +50,7 @@ export function VisitorHome({
   const access = useAccess();
 
   return (
-    <div className="home-shell home-shell-visitor">
+    <div className="home-shell home-shell-visitor screen">
       <header className="app-header">
         <div className="app-brand">
           <Logo />

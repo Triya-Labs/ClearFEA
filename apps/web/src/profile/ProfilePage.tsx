@@ -25,7 +25,10 @@ import type { ApiResult } from "../api/request";
 import { UsageBody } from "../billing/UsagePage";
 import { saveBlob } from "../saveBlob";
 import { UNIT_SYSTEMS } from "../units/system";
+import { Button, FileButton, HelpMark, PropertyRow } from "../ui";
 import { Loading } from "../ui/Loading";
+import "../home/screens.css";
+import "./profile.css";
 
 type Loaded =
   | { kind: "loading" }
@@ -81,10 +84,9 @@ function OutcomeLine({ outcome }: { outcome: Outcome }) {
 function TextField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   const id = useId();
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input id={id} value={value} maxLength={200} onChange={(event) => onChange(event.target.value)} />
-    </div>
+    <PropertyRow name={label} htmlFor={id}>
+      <input className="ui-input" id={id} value={value} maxLength={200} onChange={(event) => onChange(event.target.value)} />
+    </PropertyRow>
   );
 }
 
@@ -123,6 +125,7 @@ export function ProfilePage({
   const [logoOutcome, setLogoOutcome] = useState<Outcome>(null);
   const [refreshed, setRefreshed] = useState(0);
   const unitsId = useId();
+  const cardId = useId();
   // A ref, so that a new callback from each render of the parent does not read the profile again.
   const deletionRead = useRef(onDeletionRead);
   deletionRead.current = onDeletionRead;
@@ -154,15 +157,13 @@ export function ProfilePage({
   const header = (
     <header className="sheet-header">
       <h2 className="sheet-title">Profile</h2>
-      <button type="button" onClick={onClose}>
-        Close
-      </button>
+      <Button onClick={onClose}>Close</Button>
     </header>
   );
 
   if (loaded.kind !== "ok" || draft === null) {
     return (
-      <section className="pane sheet-page profile-page" aria-label="Profile">
+      <section className="pane sheet-page screen-sheet profile-page" aria-label="Profile">
         {header}
         {loaded.kind === "failed" ? (
           <p className="form-problem" role="alert">
@@ -247,7 +248,7 @@ export function ProfilePage({
   }
 
   return (
-    <section className="pane sheet-page profile-page" aria-label="Profile">
+    <section className="pane sheet-page screen-sheet profile-page" aria-label="Profile">
       {header}
       {profile.deletion !== undefined && (
         <p className="admin-alert admin-alert-warning profile-deletion-notice" role="status">
@@ -259,8 +260,8 @@ export function ProfilePage({
         </p>
       )}
       <div className="profile-grid">
-        <fieldset className="setup-bodies profile-account">
-          <legend>Account</legend>
+        <fieldset className="screen-card profile-card profile-account">
+          <legend className="profile-card-title">Account</legend>
           <div className="profile-identity">
             {profile.picture === null ? (
               <span className="profile-picture profile-initials" aria-hidden="true">
@@ -269,32 +270,32 @@ export function ProfilePage({
             ) : (
               <img className="profile-picture" src={picturePath(profile.picture)} alt={profile.name} />
             )}
-            <div className="field-actions">
-              <label className="file-button">
-                <span>{profile.picture === null ? "Upload a picture" : "Replace the picture"}</span>
-                <input
-                  type="file"
+            <div className="profile-identity-actions">
+              <div className="field-actions">
+                <FileButton
                   accept="image/png,image/jpeg"
                   disabled={imageBusy}
-                  onChange={(event) => {
+                  onFiles={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
                     if (file) void picture(() => uploadPicture(file), "The picture was not uploaded", "Picture uploaded.");
                   }}
-                />
-              </label>
-              {profile.picture !== null && (
-                <button
-                  type="button"
-                  disabled={imageBusy}
-                  onClick={() => void picture(deletePicture, "The picture was not removed", "Picture removed.")}
                 >
-                  Remove the picture
-                </button>
-              )}
+                  {profile.picture === null ? "Upload a picture" : "Replace the picture"}
+                </FileButton>
+                {profile.picture !== null && (
+                  <Button
+                    kind="quiet"
+                    disabled={imageBusy}
+                    onClick={() => void picture(deletePicture, "The picture was not removed", "Picture removed.")}
+                  >
+                    Remove the picture
+                  </Button>
+                )}
+              </div>
+              <span className="field-hint">A PNG or JPEG of at most 1 MB.</span>
+              <OutcomeLine outcome={pictureOutcome} />
             </div>
-            <span className="field-hint">A PNG or JPEG of at most 1 MB.</span>
-            <OutcomeLine outcome={pictureOutcome} />
           </div>
           <TextField label="Name" value={draft.name} onChange={(name) => edit({ name })} />
           <dl className="profile-facts">
@@ -309,46 +310,67 @@ export function ProfilePage({
           </dl>
         </fieldset>
 
-        <fieldset className="setup-bodies">
-          <legend>New projects</legend>
-          <div className="field">
-            <label htmlFor={unitsId}>Default unit system</label>
-            <select id={unitsId} value={draft.defaultUnitSystem} onChange={(event) => edit({ defaultUnitSystem: event.target.value })}>
+        <fieldset className="screen-card profile-card">
+          <legend className="profile-card-title">New projects</legend>
+          <PropertyRow
+            name="Default unit system"
+            htmlFor={unitsId}
+            hint="New projects start in this unit system. A project keeps its own once made."
+          >
+            <select
+              className="ui-select"
+              id={unitsId}
+              value={draft.defaultUnitSystem}
+              onChange={(event) => edit({ defaultUnitSystem: event.target.value })}
+            >
               {UNIT_SYSTEMS.map((system) => (
                 <option key={system.id} value={system.id}>
                   {system.name}
                 </option>
               ))}
             </select>
-          </div>
-          <span className="field-hint">New projects start in this unit system. A project keeps its own once made.</span>
+          </PropertyRow>
         </fieldset>
 
-        <fieldset className="setup-bodies">
-          <legend>Interface mode</legend>
+        <fieldset className="screen-card profile-card ui-choices" aria-labelledby={`${cardId}-mode`}>
+          <legend className="profile-card-title">
+            <span id={`${cardId}-mode`}>Interface mode</span>
+            <HelpMark
+              label="Interface mode"
+              text="Your simulations open in this mode. The switch at the top of a simulation's settings changes it for that simulation alone. Neither changes a setup."
+            />
+          </legend>
           {MODES.map(({ mode, label, hint }) => (
-            <div key={mode}>
-              <label className="checkbox">
-                <input
-                  type="radio"
-                  name="interface-mode"
-                  value={mode}
-                  checked={draft.interfaceMode === mode}
-                  onChange={() => edit({ interfaceMode: mode })}
-                />
-                {label}
-              </label>
-              <p className="field-hint">{hint}</p>
-            </div>
+            <label key={mode} className="ui-choice">
+              <input
+                type="radio"
+                name="interface-mode"
+                value={mode}
+                checked={draft.interfaceMode === mode}
+                onChange={() => edit({ interfaceMode: mode })}
+                aria-labelledby={`${cardId}-${mode}`}
+                aria-describedby={`${cardId}-${mode}-hint`}
+              />
+              <span>
+                <span className="ui-choice-name" id={`${cardId}-${mode}`}>
+                  {label}
+                </span>
+                <span className="ui-choice-detail" id={`${cardId}-${mode}-hint`}>
+                  {hint}
+                </span>
+              </span>
+            </label>
           ))}
-          <span className="field-hint">
-            Your simulations open in this mode. The switch at the top of a simulation's settings changes it for that
-            simulation alone. Neither changes a setup.
-          </span>
         </fieldset>
 
-        <fieldset className="setup-bodies">
-          <legend>Report title block</legend>
+        <fieldset className="screen-card profile-card" aria-labelledby={`${cardId}-titleBlock`}>
+          <legend className="profile-card-title">
+            <span id={`${cardId}-titleBlock`}>Report title block</span>
+            <HelpMark
+              label="Report title block"
+              text="A simulation's report starts with these names until its report options are saved."
+            />
+          </legend>
           {NAME_FIELDS.map(({ field, label }) => (
             <TextField
               key={field}
@@ -357,62 +379,51 @@ export function ProfilePage({
               onChange={(value) => edit({ titleBlock: { ...draft.titleBlock, [field]: value } })}
             />
           ))}
-          <span className="field-hint">
-            A simulation's report starts with these names until its report options are saved.
-          </span>
           <TextField label="Company name" value={draft.companyName} onChange={(companyName) => edit({ companyName })} />
-          <div className="field">
-            <span>Logo</span>
-            {branding.logo === null ? (
-              <span className="field-hint">No logo. A PNG or JPEG of at most 1 MB.</span>
-            ) : (
-              <img className="report-logo" src={logoPath(branding.logo.updatedAt)} alt="Your logo" />
-            )}
-            <div className="field-actions">
-              <label className="file-button">
-                <span>{branding.logo === null ? "Upload a logo" : "Replace the logo"}</span>
-                <input
-                  type="file"
+          <PropertyRow name="Logo" hint="The company name and logo print on every report you make.">
+            <div className="profile-logo">
+              {branding.logo === null ? (
+                <span className="field-hint">No logo. A PNG or JPEG of at most 1 MB.</span>
+              ) : (
+                <img className="report-logo" src={logoPath(branding.logo.updatedAt)} alt="Your logo" />
+              )}
+              <div className="field-actions">
+                <FileButton
                   accept="image/png,image/jpeg"
                   disabled={imageBusy}
-                  onChange={(event) => {
+                  onFiles={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
                     if (file) void logo(() => uploadLogo(file), "The logo was not uploaded", "Logo uploaded.");
                   }}
-                />
-              </label>
-              {branding.logo !== null && (
-                <button
-                  type="button"
-                  disabled={imageBusy}
-                  onClick={() => void logo(deleteLogo, "The logo was not removed", "Logo removed.")}
                 >
-                  Remove the logo
-                </button>
-              )}
+                  {branding.logo === null ? "Upload a logo" : "Replace the logo"}
+                </FileButton>
+                {branding.logo !== null && (
+                  <Button kind="quiet" disabled={imageBusy} onClick={() => void logo(deleteLogo, "The logo was not removed", "Logo removed.")}>
+                    Remove the logo
+                  </Button>
+                )}
+              </div>
+              <OutcomeLine outcome={logoOutcome} />
             </div>
-            <span className="field-hint">The company name and logo print on every report you make.</span>
-            <OutcomeLine outcome={logoOutcome} />
-          </div>
+          </PropertyRow>
         </fieldset>
       </div>
-      <div className="field-actions">
-        <button type="button" onClick={() => void save()} disabled={saving || !changed}>
+      <div className="field-actions profile-save">
+        <Button kind="main" onClick={() => void save()} disabled={saving || !changed}>
           Save profile
-        </button>
+        </Button>
         <OutcomeLine outcome={outcome} />
       </div>
 
       <Sessions onSignedOut={onSignedOut} />
       <DataDownload onSignedOut={onSignedOut} />
 
-      <section className="profile-section" aria-label="Usage and storage">
+      <section className="profile-section profile-usage" aria-label="Usage and storage">
         <header className="sheet-header">
           <h3 className="sheet-title">Usage and storage</h3>
-          <button type="button" onClick={() => setRefreshed((n) => n + 1)}>
-            Refresh
-          </button>
+          <Button onClick={() => setRefreshed((n) => n + 1)}>Refresh</Button>
         </header>
         <UsageBody refresh={refreshed} onSignedOut={onSignedOut} />
       </section>
@@ -451,8 +462,8 @@ function Sessions({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
   }
 
   return (
-    <section className="profile-section" aria-label="Sessions">
-      <h3 className="sheet-title">Signed-in browsers</h3>
+    <section className="profile-section screen-card" aria-label="Sessions">
+      <h3 className="screen-card-title">Signed-in browsers</h3>
       {state.kind === "loading" && <Loading label="Loading your sessions…" />}
       {state.kind === "failed" && (
         <p className="form-problem" role="alert">
@@ -464,7 +475,7 @@ function Sessions({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
       )}
       {state.kind === "ok" && state.value.listed && (
         <>
-          <table className="sheet-table" aria-label="Signed-in browsers">
+          <table className="screen-table" aria-label="Signed-in browsers">
             <thead>
               <tr>
                 <th>Browser</th>
@@ -488,13 +499,9 @@ function Sessions({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
             </tbody>
           </table>
           <div className="field-actions">
-            <button
-              type="button"
-              disabled={busy || state.value.sessions.every((session) => session.current)}
-              onClick={() => void others()}
-            >
+            <Button disabled={busy || state.value.sessions.every((session) => session.current)} onClick={() => void others()}>
               Sign out the other browsers
-            </button>
+            </Button>
             <OutcomeLine outcome={outcome} />
           </div>
         </>
@@ -522,21 +529,21 @@ function DataDownload({ onSignedOut }: { onSignedOut: (notice?: string) => void 
   }
 
   return (
-    <section className="profile-section" aria-label="Your data">
-      <h3 className="sheet-title">Your data</h3>
-      <p className="field-hint">
-        One ZIP file with everything ClearFEA keeps about you: every record (records.json, in SI units as stored, the solver time
-        you used included) and every file your records name, in a folder for each project: the STEP files you uploaded, the
-        preparations, meshes and setups, the solver's input decks and logs, the results and the reports. A README in it says
-        what is where. A large project makes a large file; your browser saves it as it arrives.
-      </p>
+    <section className="profile-section screen-card" aria-label="Your data">
+      <h3 className="screen-card-title">
+        Your data
+        <HelpMark
+          label="Your data"
+          text="One ZIP file with everything ClearFEA keeps about you: every record (records.json, in SI units as stored, the solver time you used included) and every file your records name, in a folder for each project: the STEP files you uploaded, the preparations, meshes and setups, the solver's input decks and logs, the results and the reports. A README in it says what is where. A large project makes a large file; your browser saves it as it arrives."
+        />
+      </h3>
       <div className="field-actions">
-        <a className="button-link" href={DATA_ARCHIVE_PATH} download>
+        <a className="ui-button ui-button-plain" href={DATA_ARCHIVE_PATH} download>
           Download everything (ZIP)
         </a>
-        <button type="button" disabled={busy} onClick={() => void download()}>
+        <Button disabled={busy} onClick={() => void download()}>
           Download the records only (JSON)
-        </button>
+        </Button>
         <OutcomeLine outcome={outcome} />
       </div>
     </section>
@@ -584,8 +591,8 @@ function AccountDeletionSection({
 
   const deletion = profile.deletion;
   return (
-    <section className="profile-section" aria-label="Delete your account">
-      <h3 className="sheet-title">Delete your account</h3>
+    <section className="profile-section screen-card" aria-label="Delete your account">
+      <h3 className="screen-card-title">Delete your account</h3>
       {deletion !== undefined ? (
         <div className="profile-deletion">
           <p>
@@ -595,9 +602,9 @@ function AccountDeletionSection({
             or start anything, and your share links do not open. Cancel the deletion and everything is as it was.
           </p>
           <div className="field-actions">
-            <button type="button" disabled={busy} onClick={() => void act(cancelDeletion, "The deletion was not cancelled", "Deletion cancelled. Your account stays.")}>
+            <Button kind="main" disabled={busy} onClick={() => void act(cancelDeletion, "The deletion was not cancelled", "Deletion cancelled. Your account stays.")}>
               Cancel the deletion
-            </button>
+            </Button>
             <OutcomeLine outcome={outcome} />
           </div>
         </div>
@@ -610,9 +617,9 @@ function AccountDeletionSection({
           </p>
           {!asking ? (
             <div className="field-actions">
-              <button type="button" className="danger-button" onClick={() => setAsking(true)}>
+              <Button danger onClick={() => setAsking(true)}>
                 Delete your account…
-              </button>
+              </Button>
               <OutcomeLine outcome={outcome} />
             </div>
           ) : (
@@ -629,18 +636,17 @@ function AccountDeletionSection({
                 Download your data first (above): once the 30 days are over, nothing of it can be brought back. Your share links stop
                 opening now.
               </p>
-              <label className="field" htmlFor={confirmId}>
+              <label className="screen-field" htmlFor={confirmId}>
                 <span>
                   To confirm, type <strong>{name}</strong>, the {profile.email === null ? "login" : "address"} you sign in with
                 </span>
-                <input id={confirmId} type="text" autoComplete="off" spellCheck={false} value={typed} onChange={(event) => setTyped(event.target.value)} />
+                <input className="ui-input" id={confirmId} type="text" autoComplete="off" spellCheck={false} value={typed} onChange={(event) => setTyped(event.target.value)} />
               </label>
               <div className="field-actions">
-                <button type="submit" className="danger-button" disabled={!matches || busy}>
+                <Button type="submit" danger disabled={!matches || busy}>
                   Delete my account in 30 days
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
                   disabled={busy}
                   onClick={() => {
                     setAsking(false);
@@ -649,7 +655,7 @@ function AccountDeletionSection({
                   }}
                 >
                   Keep my account
-                </button>
+                </Button>
                 <OutcomeLine outcome={outcome} />
               </div>
             </form>

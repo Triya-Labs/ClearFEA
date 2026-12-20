@@ -5,10 +5,11 @@
    cards, the two beside the model view only as tall as what they hold. The spacing, type sizes
    and colours are the shared controls' (`--ui-` tokens of ../ui/ui.css), in both themes.
 
-   Every rule is under `.shell`, the workbench's grid, so the pages that share a class with it
-   (the start page's title bar, a sheet's status bar) keep their look until M25.10a. styles.css
-   still holds the rules of before for the same elements; these come after it and name the shell,
-   which is why they win. The model view keeps the room between the two cards: its canvas is
+   Every rule is under `.shell`, the workbench's grid. The title bar, the notices under it, the
+   menus and the status bar are also drawn so on the other screens a user reaches (`.screen`: the
+   start page, the project page, a verification case's page, a shared run; M25.10a, whose own
+   rules are ../home/screens.css). styles.css still holds the rules of before for the same
+   elements; these come after it and name the shell or the screen, which is why they win. The model view keeps the room between the two cards: its canvas is
    transparent, so the gradient behind all three reads as one surface (ADR-357). */
 
 .shell {
@@ -57,7 +58,7 @@
 
 /* ---- The title bar: on the canvas, in the theme's colours ---- */
 
-.shell > .app-header {
+:is(.shell, .screen) > .app-header {
   --header-bg: transparent;
   --header-text: var(--ui-text);
   --header-muted: var(--ui-text-2);
@@ -66,52 +67,52 @@
   padding: 0 var(--ui-space-4);
 }
 
-.shell > .app-header .logo-mark-band {
+:is(.shell, .screen) > .app-header .logo-mark-band {
   fill: var(--ui-accent-soft);
   stroke: var(--ui-accent);
 }
 
-.shell > .app-header .logo-mark-web {
+:is(.shell, .screen) > .app-header .logo-mark-web {
   stroke: var(--ui-accent);
 }
 
-.shell > .app-header .logo-mark-node {
+:is(.shell, .screen) > .app-header .logo-mark-node {
   fill: var(--ui-text);
 }
 
-.shell > .app-header .app-name {
+:is(.shell, .screen) > .app-header .app-name {
   font-size: var(--ui-text-lg);
   font-weight: var(--ui-weight-strong);
 }
 
-.shell > .app-header .app-name strong {
+:is(.shell, .screen) > .app-header .app-name strong {
   background: none;
   color: var(--ui-accent);
 }
 
 /* The switcher stands in the middle of a window wide enough for it: the two sides share what
    room is left, and the right side never gets narrower than its buttons. */
-.shell > .app-header .app-header-tools {
+:is(.shell, .screen) > .app-header .app-header-tools {
   flex: 1 1 0;
   justify-content: flex-end;
   min-width: max-content;
 }
 
-.shell > .app-header .app-brand {
+:is(.shell, .screen) > .app-header .app-brand {
   padding-right: 0;
 }
 
-.shell > .app-header .app-document {
+:is(.shell, .screen) > .app-header .app-document {
   gap: var(--ui-space-3);
   padding-left: 0;
   border-left: none;
 }
 
-.shell > .app-header .app-home-link {
+:is(.shell, .screen) > .app-header .app-home-link {
   color: var(--ui-text-2);
 }
 
-.shell > .app-header .app-project {
+:is(.shell, .screen) > .app-header .app-project {
   min-width: 0;
   color: var(--ui-text);
   overflow: hidden;
@@ -121,7 +122,7 @@
 }
 
 /* The save state: an icon; its words are its name and its tooltip. */
-.shell > .app-header .app-save {
+:is(.shell, .screen) > .app-header .app-save {
   flex: none;
   padding: 0;
   background: none;
@@ -139,16 +140,16 @@
   color: var(--ui-accent);
 }
 
-.shell > .app-header .app-save-saved svg {
+:is(.shell, .screen) > .app-header .app-save-saved svg {
   color: var(--ui-ok);
 }
 
-.shell > .app-header .app-save-unsaved svg {
+:is(.shell, .screen) > .app-header .app-save-unsaved svg {
   color: var(--ui-warn-mark);
 }
 
-.shell > .app-header .app-save-invalid,
-.shell > .app-header .app-save-failed {
+:is(.shell, .screen) > .app-header .app-save-invalid,
+:is(.shell, .screen) > .app-header .app-save-failed {
   padding: var(--ui-space-1) var(--ui-space-3);
   border-radius: var(--ui-radius-pill);
   background: var(--ui-error-soft);
@@ -156,7 +157,7 @@
   font-weight: var(--ui-weight-medium);
 }
 
-.shell > .app-header .app-read-only {
+:is(.shell, .screen) > .app-header .app-read-only {
   padding: var(--ui-space-1) var(--ui-space-3);
   border-radius: var(--ui-radius-pill);
   background: var(--ui-field);
@@ -164,7 +165,7 @@
 }
 
 /* The workspace switcher: one pill on a card, the workspace shown filled. */
-.shell > .app-header .workspace-switcher {
+:is(.shell, .screen) > .app-header .workspace-switcher {
   gap: var(--ui-space-1);
   padding: 3px;
   border: 1px solid var(--ui-card-border);
@@ -173,59 +174,59 @@
   box-shadow: var(--ui-shadow);
 }
 
-.shell > .app-header .workspace-tab {
+:is(.shell, .screen) > .app-header .workspace-tab {
   padding: 4px 14px;
   border-radius: var(--ui-radius-pill);
   font-weight: var(--ui-weight-medium);
 }
 
-.shell > .app-header .workspace-tab[aria-selected="true"],
-.shell > .app-header .workspace-tab[aria-selected="true"]:hover {
+:is(.shell, .screen) > .app-header .workspace-tab[aria-selected="true"],
+:is(.shell, .screen) > .app-header .workspace-tab[aria-selected="true"]:hover {
   background: var(--ui-accent);
   color: var(--ui-on-accent);
 }
 
-.shell > .app-header .header-search {
+:is(.shell, .screen) > .app-header .header-search {
   border: 1px solid var(--ui-card-border);
   border-radius: var(--ui-radius-pill);
   background: var(--ui-card);
   color: var(--ui-text-2);
 }
 
-.shell > .app-header .header-search-key {
+:is(.shell, .screen) > .app-header .header-search-key {
   border-color: var(--ui-line);
   background: var(--ui-field);
   color: var(--ui-text-2);
 }
 
-.shell > .app-header .header-icon,
-.shell > .app-header .header-menu .menu-button {
+:is(.shell, .screen) > .app-header .header-icon,
+:is(.shell, .screen) > .app-header .header-menu .menu-button {
   border-radius: var(--ui-radius);
 }
 
-.shell > .app-header .usage-meter {
+:is(.shell, .screen) > .app-header .usage-meter {
   border-color: transparent;
   background: none;
   color: var(--ui-text-2);
 }
 
-.shell > .app-header .usage-meter:hover {
+:is(.shell, .screen) > .app-header .usage-meter:hover {
   background: var(--ui-field-hover);
   color: var(--ui-text);
 }
 
-.shell > .app-header .user-badge {
+:is(.shell, .screen) > .app-header .user-badge {
   background: var(--ui-accent);
   color: var(--ui-on-accent);
 }
 
-.shell > .app-header .header-sign-in,
-.shell > .app-header .header-copy {
+:is(.shell, .screen) > .app-header .header-sign-in,
+:is(.shell, .screen) > .app-header .header-copy {
   border-radius: var(--ui-radius);
 }
 
 /* A menu's list is a card of its own, whatever bar its button stands in. */
-.shell .menu-list {
+:is(.shell, .screen) .menu-list {
   padding: var(--ui-space-2);
   border: 1px solid var(--ui-card-border);
   border-radius: var(--ui-radius);
@@ -234,11 +235,11 @@
   color: var(--ui-text);
 }
 
-.shell .menu-item {
+:is(.shell, .screen) .menu-item {
   border-radius: var(--ui-radius-sm);
 }
 
-.shell .menu-heading {
+:is(.shell, .screen) .menu-heading {
   color: var(--ui-text-3);
   font-size: var(--ui-text-xs);
   font-weight: var(--ui-weight-medium);
@@ -248,8 +249,8 @@
 
 /* ---- The notices under the title bar keep their words and their place ---- */
 
-.shell > .account-notice,
-.shell > .account-notices {
+:is(.shell, .screen) > .account-notice,
+:is(.shell, .screen) > .account-notices {
   margin: 0 var(--frame-edge) var(--ui-space-3);
   border: 1px solid color-mix(in srgb, var(--ui-warn-mark) 45%, transparent);
   border-radius: var(--ui-radius);
@@ -557,7 +558,7 @@
 /* ---- The status bar: on the canvas; units, selection and the running job at the left, the
         dock's one button, the API's dot and the footer at the right ---- */
 
-.shell > .pane-status {
+:is(.shell, .screen) > .pane-status {
   gap: var(--ui-space-4);
   padding: 0 var(--ui-space-4);
   border-top: none;
@@ -566,38 +567,38 @@
   font-size: var(--ui-text-sm);
 }
 
-.shell > .pane-status .status-gap {
+:is(.shell, .screen) > .pane-status .status-gap {
   flex: 1;
   min-width: 0;
 }
 
-.shell > .pane-status .status-health {
+:is(.shell, .screen) > .pane-status .status-health {
   margin-left: 0;
 }
 
-.shell > .pane-status .status-selection,
-.shell > .pane-status .status-site {
+:is(.shell, .screen) > .pane-status .status-selection,
+:is(.shell, .screen) > .pane-status .status-site {
   padding-left: var(--ui-space-4);
   border-left: 1px solid var(--ui-line);
 }
 
-.shell > .pane-status .status-units .unit-system > label {
+:is(.shell, .screen) > .pane-status .status-units .unit-system > label {
   color: var(--ui-text-3);
   font-weight: var(--ui-weight);
 }
 
-.shell > .pane-status .status-units .unit-system select {
+:is(.shell, .screen) > .pane-status .status-units .unit-system select {
   border-color: transparent;
   background-color: transparent;
   color: var(--ui-text-2);
 }
 
-.shell > .pane-status .status-units .unit-system select:hover {
+:is(.shell, .screen) > .pane-status .status-units .unit-system select:hover {
   background-color: var(--ui-field-hover);
   color: var(--ui-text);
 }
 
-.shell > .pane-status .status-messages {
+:is(.shell, .screen) > .pane-status .status-messages {
   gap: var(--ui-space-3);
   height: 22px;
   padding: 0 var(--ui-space-3) 0 var(--ui-space-4);
@@ -608,23 +609,23 @@
   font-size: var(--ui-text-sm);
 }
 
-.shell > .pane-status .status-messages:hover:not(:disabled),
-.shell > .pane-status .status-messages[aria-expanded="true"] {
+:is(.shell, .screen) > .pane-status .status-messages:hover:not(:disabled),
+:is(.shell, .screen) > .pane-status .status-messages[aria-expanded="true"] {
   background: var(--ui-field-hover);
   color: var(--ui-text);
 }
 
-.shell > .pane-status .status-count {
+:is(.shell, .screen) > .pane-status .status-count {
   color: var(--ui-text);
   font-weight: var(--ui-weight-medium);
 }
 
-.shell > .pane-status .job-strip {
+:is(.shell, .screen) > .pane-status .job-strip {
   padding-left: var(--ui-space-4);
   border-left: 1px solid var(--ui-line);
 }
 
-.shell > .pane-status .job-strip-title {
+:is(.shell, .screen) > .pane-status .job-strip-title {
   color: var(--ui-text-3);
   font-size: var(--ui-text-sm);
   font-weight: var(--ui-weight-medium);

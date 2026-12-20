@@ -16,6 +16,7 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { fetchExamples } from "../api/examples";
 import { duration } from "../billing/estimate";
 import { useHeld } from "../session/held";
+import { Button } from "../ui";
 import { Loading } from "../ui/Loading";
 import { manifestPlace, pictureUrl } from "./pictures";
 
@@ -221,14 +222,20 @@ export function ExamplesTab({
                 <section className="home-start-here" aria-label="Start here">
                   <p id="home-start-here-text">{START_HERE_TEXT}</p>
                   <div className="home-start-here-actions">
-                    <button type="button" className="home-start-here-go" onClick={marked.onStart} disabled={marked.busy || held !== null} title={held ?? undefined}>
-                      <GraduationCap size={16} aria-hidden="true" />
+                    <Button
+                      kind="main"
+                      className="home-start-here-go"
+                      onClick={marked.onStart}
+                      disabled={marked.busy || held !== null}
+                      title={held ?? undefined}
+                      icon={<GraduationCap size={16} aria-hidden="true" />}
+                    >
                       {marked.busy ? "Copying…" : "Start here"}
-                    </button>
+                    </Button>
                     {marked.onSkip !== undefined && (
-                      <button type="button" className="link-button" onClick={marked.onSkip} disabled={marked.busy}>
+                      <Button kind="quiet" onClick={marked.onSkip} disabled={marked.busy}>
                         No, thanks
-                      </button>
+                      </Button>
                     )}
                   </div>
                   {marked.problem !== undefined && (
@@ -367,15 +374,17 @@ export function LibraryDetails({ example, onOpen, onOpenCase }: { example: Examp
       </p>
       <div className="home-actions">
         {verification && onOpenCase !== undefined && (
-          <button type="button" onClick={onOpenCase}>
-            <FileText size={16} aria-hidden="true" />
+          <Button kind="main" onClick={onOpenCase} icon={<FileText size={16} aria-hidden="true" />}>
             Case page
-          </button>
+          </Button>
         )}
-        <button type="button" onClick={onOpen}>
-          <ExternalLink size={16} aria-hidden="true" />
+        <Button
+          kind={verification && onOpenCase !== undefined ? "plain" : "main"}
+          onClick={onOpen}
+          icon={<ExternalLink size={16} aria-hidden="true" />}
+        >
           {verification && onOpenCase !== undefined ? "Open in the workbench" : "Open"}
-        </button>
+        </Button>
       </div>
     </section>
   );

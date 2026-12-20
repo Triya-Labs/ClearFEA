@@ -88,8 +88,9 @@ test("E-10: the projects home, folders and the trash", async ({ page }) => {
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(FOLDER);
     await expect(main.getByText("This folder is empty.")).toBeVisible();
     await main.getByRole("button", { name: "New project" }).click();
-    await expect(main.getByText(`In ${FOLDER}`)).toBeVisible();
-    await main.getByRole("button", { name: "Cancel" }).click();
+    const dialog = page.getByRole("dialog", { name: "New project" });
+    await expect(dialog.getByText(`In ${FOLDER}`)).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
     await newProject(page, PROJECT);
     projectId = decodeURIComponent(new URL(page.url()).pathname.split("/").pop() ?? "");
 

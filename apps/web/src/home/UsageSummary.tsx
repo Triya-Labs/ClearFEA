@@ -13,6 +13,7 @@ import { fetchUsage, fetchUsageMeter } from "../api/usage";
 import { bytes } from "../billing/bytes";
 import { meterClock } from "../layout/UsageMeter";
 import { localMonthStart, usedSince } from "./usage";
+import { Button } from "../ui";
 
 type Read =
   | { kind: "loading" }
@@ -75,9 +76,9 @@ export function UsageSummary({ onOpen }: { onOpen?: () => void }) {
         </>
       )}
       {onOpen && (
-        <button type="button" className="link-button home-usage-open" onClick={onOpen}>
+        <Button kind="quiet" className="home-usage-open" onClick={onOpen}>
           Open the Usage page
-        </button>
+        </Button>
       )}
     </div>
   );

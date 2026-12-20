@@ -12,6 +12,8 @@ import { saveBlob } from "../saveBlob";
 import { StorageSection } from "./StorageSection";
 import { Loading } from "../ui/Loading";
 import { EmptyState } from "../ui/EmptyState";
+import { Button, HelpMark } from "../ui";
+import "../home/screens.css";
 import { Timer } from "lucide-react";
 
 type UsageState = { kind: "loading" } | { kind: "loaded"; usage: UsageView } | { kind: "problem"; problem: string };
@@ -19,15 +21,11 @@ type UsageState = { kind: "loading" } | { kind: "loaded"; usage: UsageView } | {
 export function UsagePage({ onClose, onSignedOut }: { onClose: () => void; onSignedOut: (notice?: string) => void }) {
   const [refreshed, setRefreshed] = useState(0);
   return (
-    <section className="pane sheet-page" aria-label="Usage">
+    <section className="pane sheet-page screen-sheet usage-page" aria-label="Usage">
       <header className="sheet-header">
         <h2 className="sheet-title">Usage</h2>
-        <button type="button" onClick={() => setRefreshed((n) => n + 1)}>
-          Refresh
-        </button>
-        <button type="button" onClick={onClose}>
-          Close
-        </button>
+        <Button onClick={() => setRefreshed((n) => n + 1)}>Refresh</Button>
+        <Button onClick={onClose}>Close</Button>
       </header>
       <UsageBody refresh={refreshed} onSignedOut={onSignedOut} />
     </section>
@@ -69,8 +67,22 @@ function UsageContent({ usage }: { usage: UsageView }) {
   const runs = usage.jobs.filter((job) => job.type === "solve").length;
   const meshes = usage.jobs.length - runs;
   return (
-    <>
-      <dl className="sheet-totals">
+    <section className="screen-card sheet-card" aria-labelledby="usage-solver-time">
+      <h3 className="screen-card-title" id="usage-solver-time">
+        <Timer size={16} aria-hidden="true" />
+        Solver time
+        <HelpMark
+          label="Solver time"
+          text={
+            <span data-testid="usage-note">
+              Solver time is counted in whole seconds, per started second, while a mesh or solve job holds its slot on the
+              solver. Importing a STEP file and reusing a mesh count nothing, and a job that stops because of a fault in
+              ClearFEA is not counted. ClearFEA itself never refuses work for the time it has used.
+            </span>
+          }
+        />
+      </h3>
+      <dl className="sheet-totals screen-figures">
         <div>
           <dt>Solver time used</dt>
           <dd className="sheet-figure" data-testid="usage-used">
@@ -86,23 +98,16 @@ function UsageContent({ usage }: { usage: UsageView }) {
           <dd>{meshes.toLocaleString("en-US")}</dd>
         </div>
       </dl>
-      <p className="sheet-note" data-testid="usage-note">
-        Solver time is counted in whole seconds, per started second, while a mesh or solve job holds its slot on the
-        solver. Importing a STEP file and reusing a mesh count nothing, and a job that stops because of a fault in
-        ClearFEA is not counted. ClearFEA itself never refuses work for the time it has used.
-      </p>
       {usage.jobs.length === 0 ? (
         <EmptyState icon={Timer} title="No runs or meshes yet." compact>
           Each mesh you generate and each run you solve is listed here with the solver time it used.
         </EmptyState>
       ) : (
         <>
-          <p>
-            <button type="button" onClick={() => saveBlob(usageCsv(usage), "clearfea-usage.csv")}>
-              Download CSV
-            </button>
-          </p>
-          <table className="sheet-table" aria-label="Runs and meshes">
+          <div className="sheet-actions">
+            <Button onClick={() => saveBlob(usageCsv(usage), "clearfea-usage.csv")}>Download CSV</Button>
+          </div>
+          <table className="screen-table" aria-label="Runs and meshes">
             <thead>
               <tr>
                 <th>Queued (UTC)</th>
@@ -126,7 +131,7 @@ function UsageContent({ usage }: { usage: UsageView }) {
           </table>
         </>
       )}
-    </>
+    </section>
   );
 }
 

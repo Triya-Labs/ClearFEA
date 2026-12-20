@@ -235,7 +235,7 @@ Full wording of each task, the files it owns, its exit test and what it waits fo
 - [x] M25.7b The model view: tools as icons, a calm legend, hints once (P9; the model view, one task at a time; 2026-12-19, ADR-359)
 - [x] M25.8 The frame: floating cards, the tree, the title bar, the status bar and the dock (P10; after M25.2 and M22.6b; M22.10 follows it)
 - [x] M25.9 The report: Summary by default, Full record one choice away (P11; after M25.2; the shared schemas; 2026-12-19, ADR-356)
-- [ ] M25.10a The other screens a user reaches (P12; after M25.8)
+- [x] M25.10a The other screens a user reaches (P12; after M25.8; 2026-12-20, ADR-362)
 - [ ] M25.10b The closing pass: the guide's and the examples' pictures, the sweep for the maintainer (P12; last)
 
 ### M23 Gate step 6, lanes and estimator (planned in detail 2026-12-18, ADR-321)
@@ -674,6 +674,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 - [ ] Read M18.4's physics-critical changes line by line (ADR-168, ADR-169): `apps/api/migrations/0041_usage_seconds.sql` and `apps/api/src/billing/`; and decide whether the cloud launcher's failure message ("nothing is charged", `apps/api/src/launcher/index.ts`) should say "no solver time is counted", left as it was because the launcher's code is yours to review (ADR-106)
 
 ## Handoff notes
+
+> M25.10a, the other screens (2026-12-20, ADR-362; web app only, no route, schema, migration or physics-critical module). **What is where.** Every page outside the workbench carries the class `screen`, which draws the canvas and lets `layout/frame.css` draw its title bar, menus, notices and status bar (`:is(.shell, .screen)`); the pages' own rules are `home/screens.css` (cards `screen-card`, figures `screen-figures`, tables `screen-table`, fields `screen-field`, and `.screen-sheet` for Profile and Usage, which still use the `sheet-*` classes the admin dashboard shares), `session/signin.css` (sign-in and the not-found page), `profile/profile.css`, `share/share.css`. **Know:** (1) `styles.css` still styles a bare `label.field`, `select` and `input`; a field on these pages is `label.screen-field` with `ui-input` or `ui-select`, so the old rules do not reach it. (2) Explanations moved behind ? marks stay in the DOM (`HelpMark`'s hidden text), so tests that find them by their words still do; Profile's Interface mode and Report title block are fieldsets named by `aria-labelledby`, and each mode's radio is named by its label alone. (3) The new-project dialog is the shared `Dialog`, drawn into the body. (4) The start page's Details card stays while nothing is chosen (ADR-362 item 4). (5) The Profile page's sentence "The switch at the top of a simulation's settings changes it for that simulation alone" is kept word for word although M25.8 moved the switch to the user menu: a rewording is the maintainer's. **Not done here:** the shared run's results panel and the model view (M25.7a, M25.7b), the admin dashboard, the guide's pictures (M25.10b).
 
 > M25.3 follow-up, the ribbon's look (2026-12-19, ADR-360; web app only). **What is where.** Which command's large icon is violet is `SECOND_TONE` in `apps/web/src/commands/tones.ts` (a new command is blue unless added there; `test/ribbonLook.test.tsx` fails on an id the registry does not have); the two tones are `--ribbon-blue` and `--ribbon-violet` in `layout/ribbon.css`. A label up to `METRICS.oneLine` (72 px) is drawn on one line. A list part may set `beside: true` to share the row of the list before it (only Bands does), and `select: "tiny"` is a 48 px menu. **Renamed by the maintainer's decision (2026-12-20):** the Files commands are Solver input and Solver log (13.3 changed with them). **Left as 13.3 says, against the drawing:** Mesh's order Settings, Estimate, Generate; Check before Run in Solve; Deformed shape; Statistics before Reactions; Share link after CSV and VTK; Animate in Display. A change of any of those is the maintainer's change of 13.3. **Next:** M22.7 and the guide's pictures (M25.10b) show this ribbon.
 >
@@ -1507,6 +1509,10 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 - An account held to reading (M22.2, ADR-339): read the standing again while the page is open (on focus, or when a write is answered 403 with a standing), so an account let in need not reload. The other texts a signed-in person reads that named "this server" were worded as ADR-340 does with M22.5a; the sign-in route's failure text (`routes/session.ts`: "the server failed while signing in") is left, for a task that changes that file.
 
 ## Log
+
+### 2026-12-20
+
+- M25.10a, the other screens a user reaches (ADR-348 items 1, 5 and 13, ADR-362; web app only): the start page, the new-project dialog, the project page, the sign-in screen and the not-found page, Profile, Usage, a verification case's page and a shared run's page on the workbench's canvas with its title bar and status bar, drawn from the shared controls in both themes; explanations behind ? marks word for word; the planned Triya Solid card no longer drawn; the verification table fits 1280 px. `make test`; E-07, E-10, E-12, E-14 and E-19.
 
 ### 2026-12-19
 

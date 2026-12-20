@@ -25,6 +25,8 @@ import type { Theme } from "../layout/theme";
 import { clock } from "../setup/RunPanel";
 import { EmptyState } from "../ui/EmptyState";
 import { Loading } from "../ui/Loading";
+import { Button } from "../ui";
+import "../home/screens.css";
 import "./project.css";
 
 type Loaded = { kind: "loading" } | { kind: "ok"; page: ProjectPageResponse } | { kind: "error"; problem: string };
@@ -158,7 +160,7 @@ export function ProjectPage({
   const page = loaded.kind === "ok" ? loaded.page : null;
   const name = page?.project.name ?? "";
   return (
-    <div className="project-shell">
+    <div className="project-shell screen">
       <header className="app-header">
         <div className="app-brand">
           <Logo />
@@ -193,9 +195,9 @@ export function ProjectPage({
             <p className="form-problem" role="alert">
               {loaded.problem}
             </p>
-            <button type="button" onClick={onHome}>
+            <Button kind="main" onClick={onHome}>
               Go to the start page
-            </button>
+            </Button>
           </div>
         )}
         {page !== null && (
@@ -232,14 +234,12 @@ function ProjectContent({
       <section className="project-head" aria-label="About the project">
         <div className="project-title-row">
           <h1 className="project-title">{project.name}</h1>
-          <button type="button" onClick={onOpenWorkbench} disabled={inTrash}>
-            <FolderOpen size={15} aria-hidden="true" />
-            Open in the workbench
-          </button>
-          <button type="button" className="secondary" onClick={onRefresh}>
-            <RefreshCw size={15} aria-hidden="true" />
+          <Button onClick={onRefresh} icon={<RefreshCw size={15} aria-hidden="true" />}>
             Refresh
-          </button>
+          </Button>
+          <Button kind="main" onClick={onOpenWorkbench} disabled={inTrash} icon={<FolderOpen size={15} aria-hidden="true" />}>
+            Open in the workbench
+          </Button>
         </div>
         {project.description !== null && <p className="project-description">{project.description}</p>}
         {inTrash && (
@@ -247,7 +247,7 @@ function ProjectContent({
             This project is in the trash. Restore it from the Trash on the start page to open it in the workbench.
           </p>
         )}
-        <dl className="project-facts">
+        <dl className="project-facts screen-figures">
           <div>
             <dt>Unit system</dt>
             <dd>{unitsTable.systems[project.unitSystem]?.name ?? project.unitSystem}</dd>
@@ -278,7 +278,7 @@ function ProjectContent({
               Open the project in the workbench and import a STEP file under Prepare.
             </EmptyState>
           ) : (
-            <table className="sheet-table project-table" aria-label="Geometries">
+            <table className="screen-table project-table" aria-label="Geometries">
               <thead>
                 <tr>
                   <th>File</th>
@@ -308,7 +308,7 @@ function ProjectContent({
               A simulation is made in the workbench once a geometry is ready.
             </EmptyState>
           ) : (
-            <table className="sheet-table project-table" aria-label="Simulations">
+            <table className="screen-table project-table" aria-label="Simulations">
               <thead>
                 <tr>
                   <th>Name</th>
@@ -386,8 +386,8 @@ function ProjectContent({
 function Section({ title, icon: Icon, children }: { title: string; icon: typeof Box; children: ReactNode }) {
   const id = `project-section-${title.toLowerCase().replace(/\s+/g, "-")}`;
   return (
-    <section className="project-section" aria-labelledby={id}>
-      <h2 className="project-section-title" id={id}>
+    <section className="project-section screen-card" aria-labelledby={id}>
+      <h2 className="project-section-title screen-card-title" id={id}>
         <Icon size={16} aria-hidden="true" />
         {title}
       </h2>
@@ -406,7 +406,7 @@ function RunsTable({
   onOpenRun: (simulationId: string, runId: string) => void;
 }) {
   return (
-    <table className="sheet-table project-table" aria-label="Runs">
+    <table className="screen-table project-table" aria-label="Runs">
       <thead>
         <tr>
           <th>Name</th>
@@ -434,14 +434,13 @@ function RunsTable({
             <td className="sheet-number">{solverTimeText(run)}</td>
             <td>
               {run.status === "succeeded" && !inTrash && (
-                <button
-                  type="button"
-                  className="link-button"
+                <Button
+                  kind="quiet"
                   aria-label={`Open the results of ${runName(run.simulationName, run.number)}`}
                   onClick={() => onOpenRun(run.simulationId, run.id)}
                 >
                   Open results
-                </button>
+                </Button>
               )}
             </td>
           </tr>
@@ -453,7 +452,7 @@ function RunsTable({
 
 function ReportsTable({ reports }: { reports: ProjectPageReport[] }) {
   return (
-    <table className="sheet-table project-table" aria-label="Reports">
+    <table className="screen-table project-table" aria-label="Reports">
       <thead>
         <tr>
           <th>Run</th>
@@ -491,7 +490,7 @@ function ReportsTable({ reports }: { reports: ProjectPageReport[] }) {
 
 function ShareLinksTable({ links }: { links: ProjectPageShareLink[] }) {
   return (
-    <table className="sheet-table project-table" aria-label="Share links">
+    <table className="screen-table project-table" aria-label="Share links">
       <thead>
         <tr>
           <th>Run</th>

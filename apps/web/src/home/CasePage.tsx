@@ -24,11 +24,13 @@ import type { Theme } from "../layout/theme";
 import { useAccess, wayIn } from "../session/access";
 import { useHeld } from "../session/held";
 import { Loading } from "../ui/Loading";
+import { Button } from "../ui";
 import { caseText, pageText } from "./caseTexts";
 import { analysisName, comparedChecks, useLibrary } from "./Library";
 import { Markdown } from "./markdown";
 import "../project/project.css";
 import "./home.css";
+import "./screens.css";
 
 /** The stored run of a case, as its read-only route serves it. */
 export async function fetchStoredRun(id: string) {
@@ -154,7 +156,7 @@ export function CasePage({
   }, [caseId, runId, onSignedOut]);
 
   return (
-    <div className="project-shell">
+    <div className="project-shell screen">
       <header className="app-header">
         <div className="app-brand">
           <Logo />
@@ -184,10 +186,9 @@ export function CasePage({
       {notice}
       <main className="project-main case-main" aria-label="Verification case">
         <nav className="case-back" aria-label="Back">
-          <button type="button" className="link-button" onClick={onBack}>
-            <ArrowLeft size={15} aria-hidden="true" />
+          <Button kind="quiet" onClick={onBack} icon={<ArrowLeft size={15} aria-hidden="true" />}>
             All verification cases
-          </button>
+          </Button>
         </nav>
         {library.kind === "loading" && <Loading label="Loading the verification case…" />}
         {library.kind === "error" && (
@@ -200,9 +201,9 @@ export function CasePage({
             <p className="form-problem" role="alert">
               This site holds no verification case {caseId}. The start page's Verification tab lists the cases it holds.
             </p>
-            <button type="button" onClick={onBack}>
+            <Button kind="main" onClick={onBack}>
               Go to the verification cases
-            </button>
+            </Button>
           </div>
         )}
         {held !== undefined && (
@@ -257,18 +258,23 @@ function CaseContent({
             {example.id} {example.title}
           </h1>
           <div className="case-actions">
-            <button type="button" onClick={onOpen}>
-              <ExternalLink size={15} aria-hidden="true" />
+            <Button onClick={onOpen} icon={<ExternalLink size={15} aria-hidden="true" />}>
               Open in the workbench
-            </button>
-            <button type="button" className="case-copy" onClick={onCopy} disabled={copying || held !== null} title={held ?? undefined}>
-              {signedIn ? <Copy size={15} aria-hidden="true" /> : <LogIn size={15} aria-hidden="true" />}
+            </Button>
+            <Button
+              kind="main"
+              className="case-copy"
+              onClick={onCopy}
+              disabled={copying || held !== null}
+              title={held ?? undefined}
+              icon={signedIn ? <Copy size={15} aria-hidden="true" /> : <LogIn size={15} aria-hidden="true" />}
+            >
               {signedIn ? (copying ? "Copying…" : "Copy to my projects") : `${wayIn(access)} to copy and run it`}
-            </button>
+            </Button>
           </div>
         </div>
         <p className="project-description">{example.summary}</p>
-        <dl className="project-facts" aria-label="The stored run">
+        <dl className="project-facts screen-figures" aria-label="The stored run">
           <div>
             <dt>Analysis</dt>
             <dd>{analysisName(example.analysis)}</dd>
@@ -315,8 +321,8 @@ function CaseContent({
         </p>
       </section>
 
-      <section className="project-section" aria-labelledby="case-result">
-        <h2 className="project-section-title" id="case-result">
+      <section className="project-section screen-card" aria-labelledby="case-result">
+        <h2 className="project-section-title screen-card-title" id="case-result">
           <ClipboardList size={16} aria-hidden="true" />
           ClearFEA's result
         </h2>
@@ -325,7 +331,7 @@ function CaseContent({
           the case's coarse mesh; the convergence table under Convergence gives the case as its mesh is refined.
         </p>
         <div className="home-table-scroll">
-          <table className="home-list case-checks" aria-label="ClearFEA's result">
+          <table className="screen-table case-checks" aria-label="ClearFEA's result">
             <thead>
               <tr>
                 <th scope="col">Check</th>
@@ -355,7 +361,7 @@ function CaseContent({
         </div>
       </section>
 
-      <section className="project-section case-write-up" aria-label="What the case checks and where its reference values come from">
+      <section className="project-section screen-card case-write-up" aria-label="What the case checks and where its reference values come from">
         {text.kind === "loading" && <Loading label="Loading the case's write-up…" />}
         {text.kind === "none" && (
           <p className="pane-empty">

@@ -5,7 +5,6 @@ import type { HomeResponse, ProjectView, UsageJob } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-import { command } from "../src/commands/registry";
 import { NO_EXAMPLES_YET } from "../src/home/NewProjectDialog";
 import { localMonthStart, usedSince } from "../src/home/usage";
 
@@ -152,7 +151,7 @@ describe("the Usage area's month", () => {
 });
 
 describe("the start page", () => {
-  it("shows the New area with its three cards, Create in Triya Solid greyed as the registry has it", async () => {
+  it("shows the New area with its two working cards and no planned one (M25.10a, ADR-348 item 5)", async () => {
     serve({});
     render(<App />);
     await loaded();
@@ -161,12 +160,9 @@ describe("the start page", () => {
     expect(cards.map((card) => card.querySelector(".home-start-name")?.childNodes[0]?.textContent)).toEqual([
       "Import a STEP file",
       "Start from an example",
-      "Create in Triya Solid",
     ]);
-    const cad = cards[2] as HTMLButtonElement;
-    expect(cad.disabled).toBe(true);
-    expect(cad.title).toBe(command("geometry.cad").tooltip);
-    expect(within(cad).getByText("planned")).toBeTruthy();
+    expect(area.queryByText("Create in Triya Solid")).toBeNull();
+    expect(area.queryByText("planned")).toBeNull();
     expect((cards[0] as HTMLButtonElement).disabled).toBe(false);
     expect((cards[1] as HTMLButtonElement).disabled).toBe(false);
   });

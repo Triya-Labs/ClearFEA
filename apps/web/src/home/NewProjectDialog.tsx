@@ -8,6 +8,7 @@
 
 import { type Example, unitsTable } from "@clearfea/spec";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { Button, Dialog } from "../ui";
 
 export type StartingPoint = "step" | "example";
 
@@ -60,9 +61,8 @@ export function NewProjectDialog({
   const canCopy = examples !== null && examples.length > 0;
   const fromExample = startingPoint === "example" && canCopy;
   const example = fromExample ? (examples.find((e) => e.id === exampleId) ?? examples[0]) : undefined;
-  const titleId = useId();
+  const formId = useId();
   const nameField = useRef<HTMLInputElement>(null);
-  const box = useRef<HTMLDivElement>(null);
 
   // The profile is read once the user is signed in: until the user picks a unit system, the
   // dialog follows it.
@@ -89,57 +89,37 @@ export function NewProjectDialog({
   }
 
   return (
-    <div className="home-dialog-backdrop">
-      <div
-        className="pane home-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        ref={box}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            onCancel();
-            return;
-          }
-          // The dialog is modal: Tab and Shift+Tab go round its own controls.
-          if (event.key !== "Tab" || box.current === null) return;
-          const controls = [...box.current.querySelectorAll<HTMLElement>("input, textarea, select, button")].filter(
-            (control) => !(control as HTMLInputElement).disabled,
-          );
-          const first = controls[0];
-          const last = controls[controls.length - 1];
-          if (first === undefined || last === undefined) return;
-          if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-          }
-        }}
-      >
-        <h2 id={titleId} className="home-dialog-title">
-          New project
-        </h2>
-        <form className="home-dialog-form" onSubmit={submit}>
-          <label className="field">
+    <Dialog
+      title="New project"
+      onClose={onCancel}
+      foot={
+        <>
+          <Button onClick={onCancel}>Cancel</Button>
+          <Button kind="main" type="submit" form={formId} disabled={busy || name.trim() === ""}>
+            Create and open
+          </Button>
+        </>
+      }
+    >
+        <form id={formId} className="home-dialog-form" onSubmit={submit}>
+          <label className="screen-field">
             <span>Title</span>
             <input
+              className="ui-input"
+              data-autofocus
               ref={nameField}
               value={name}
               maxLength={120}
-              // biome-ignore lint/a11y/noAutofocus: the dialog opens because the user asked for a new project
-              autoFocus
               onChange={(event) => {
                 setName(event.target.value);
                 setNamed(true);
               }}
             />
           </label>
-          <label className="field">
+          <label className="screen-field">
             <span>Description</span>
             <textarea
+              className="ui-input ui-textarea"
               value={fromExample ? "" : description}
               disabled={fromExample}
               maxLength={1000}
@@ -148,9 +128,10 @@ export function NewProjectDialog({
               onChange={(event) => setDescription(event.target.value)}
             />
           </label>
-          <label className="field">
+          <label className="screen-field">
             <span>Default unit system</span>
             <select
+              className="ui-select"
               value={unit}
               disabled={fromExample}
               onChange={(event) => {
@@ -166,9 +147,9 @@ export function NewProjectDialog({
             </select>
           </label>
           {fromExample && <small className="field-hint home-dialog-hint">A copy of an example keeps the example's own units.</small>}
-          <fieldset className="home-dialog-start">
-            <legend>Starting point</legend>
-            <label className="home-dialog-choice">
+          <fieldset className="ui-choices home-dialog-start">
+            <legend className="ui-choices-name">Starting point</legend>
+            <label className="ui-choice home-dialog-choice">
               <input
                 type="radio"
                 name="starting-point"
@@ -177,11 +158,11 @@ export function NewProjectDialog({
                 onChange={() => setStartingPoint("step")}
               />
               <span>
-                <strong>Import a STEP file</strong>
-                <small>The project opens on its geometry, ready for the file.</small>
+                <span className="ui-choice-name">Import a STEP file</span>
+                <span className="ui-choice-detail">The project opens on its geometry, ready for the file.</span>
               </span>
             </label>
-            <label className="home-dialog-choice" aria-disabled={canCopy ? undefined : "true"}>
+            <label className="ui-choice home-dialog-choice" aria-disabled={canCopy ? undefined : "true"}>
               <input
                 type="radio"
                 name="starting-point"
@@ -194,15 +175,15 @@ export function NewProjectDialog({
                 }}
               />
               <span>
-                <strong>Start from an example</strong>
-                <small>{examples === null ? EXAMPLES_UNREAD : canCopy ? FROM_AN_EXAMPLE : NO_EXAMPLES_YET}</small>
+                <span className="ui-choice-name">Start from an example</span>
+                <span className="ui-choice-detail">{examples === null ? EXAMPLES_UNREAD : canCopy ? FROM_AN_EXAMPLE : NO_EXAMPLES_YET}</span>
               </span>
             </label>
             {example !== undefined && (
               <div className="home-dialog-example">
-                <label className="field">
+                <label className="screen-field">
                   <span>Example</span>
-                  <select value={example.id} onChange={(event) => choose(examples?.find((e) => e.id === event.target.value))}>
+                  <select className="ui-select" value={example.id} onChange={(event) => choose(examples?.find((e) => e.id === event.target.value))}>
                     {examples?.map((e) => (
                       <option key={e.id} value={e.id}>
                         {e.title}
@@ -220,16 +201,7 @@ export function NewProjectDialog({
               {problem}
             </p>
           )}
-          <div className="home-dialog-actions">
-            <button type="button" className="secondary" onClick={onCancel}>
-              Cancel
-            </button>
-            <button type="submit" disabled={busy || name.trim() === ""}>
-              Create and open
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+    </Dialog>
   );
 }
