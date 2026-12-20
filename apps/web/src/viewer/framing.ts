@@ -35,3 +35,55 @@ export function keepsFraming(before: Float32Array | null, after: Float32Array): 
   if (was <= 0 || now <= 0) return false;
   return now <= was * REFRAME_FACTOR && was <= now * REFRAME_FACTOR;
 }
+
+/** The most of the canvas's width the cards at its sides may take from a fit together. */
+export const MOST_COVERED = 0.6;
+
+/** How many pixels cards cover at the canvas's left and right (the results legend, the tool strip). */
+export type Covered = { left: number; right: number };
+
+/**
+ * How a fit frames the model's bounding sphere when cards cover `covered` pixels at the sides of
+ * a canvas `width` pixels wide (M25.7b's legend at the left and the tool strip at the right): the
+ * half angle the sphere must fit within, the smaller of the camera's vertical `half` angle and the
+ * half angle across the free width at the camera's `aspect`, and `aside`, the share of the width
+ * the model's middle moves right so that it sits in the middle of the free width. With nothing
+ * covered, the fit is the one of before.
+ */
+export function clearOfCover(half: number, aspect: number, covered: Covered, width: number): { half: number; aside: number } {
+  const left = Math.max(covered.left, 0);
+  const right = Math.max(covered.right, 0);
+  if (!(left + right > 0) || !(width > 0)) return { half, aside: 0 };
+  // Cards wider together than their share give back width in proportion.
+  const scale = Math.min(1, (MOST_COVERED * width) / (left + right));
+  const share = ((left + right) * scale) / width;
+  return {
+    half: Math.min(half, Math.atan(Math.tan(half) * aspect * (1 - share))),
+    aside: ((left - right) * scale) / (2 * width),
+  };
+}
+
+/**
+ * Whether the camera still stands where the viewer last framed the model by itself, which lets
+ * the viewer frame it again when the results legend first appears (M25.7b follow-up): a model
+ * framed on opening, before the legend took its place, is framed again clear of it. Any camera
+ * the person chose (a drag, a zoom, a view, a fit, a saved view) is never changed so.
+ */
+export class AutoFraming {
+  private untouched = false;
+
+  /** The viewer framed the model by itself. */
+  framed(): void {
+    this.untouched = true;
+  }
+
+  /** The person moved the camera, or chose where it stands. */
+  moved(): void {
+    this.untouched = false;
+  }
+
+  /** Whether a frame now would change no view the person chose. */
+  get mayFrameAgain(): boolean {
+    return this.untouched;
+  }
+}
