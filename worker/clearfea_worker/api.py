@@ -77,7 +77,7 @@ TRANSFER_RETRY_PAUSES = (1.0, 4.0)
 
 #: Sent with every request. Cloudflare, in front of the live site, refuses urllib's default
 #: "Python-urllib/3.x" agent with "error code: 1010" (M10.9), so a machine with it never gets a job.
-USER_AGENT = "ClearFEA-worker/1.0 (+https://github.com/shubhs650/ClearFEA)"
+USER_AGENT = "ClearFEA-worker/1.0 (+https://github.com/Triya-Labs/ClearFEA)"
 
 
 def _is_json(content_type: str | None) -> bool:
