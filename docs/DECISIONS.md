@@ -7313,7 +7313,6 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **What it changes.** `apps/web/src/setup/fields.tsx` (deleted), `apps/web/src/ui/fields.tsx` and `ui/index.ts` (comments), `apps/web/src/styles.css`, `apps/web/src/layout/AppHeader.tsx`, `layout/frame.css`, `profile/ProfilePage.tsx`, `setup/RunPanel.tsx`, `setup/ItemPanels.tsx`, `commands/results.tsx`, `apps/web/e2e/e15-user-guide.e2e.ts`, `apps/web/test/ui.test.tsx`, `test/records/field-twins.json` (new), `test/records/ribbon.txt` (the Deformed shape list's words), `apps/web/playwright.config.ts`, `docs/USER_GUIDE.md` and `docs/images/guide/`, the examples' `picture.png`, `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/SPEC-STATUS.md`, `docs/PROGRESS.md`.
 
-<<<<<<< HEAD
 ### ADR-364: Examples and Duplicate on the Tools tab: Examples goes to the start page's Examples tab, Duplicate stores the setup first, copies the project as the start page does and opens the copy
 
 2026-12-20 · Made by the session of M22.7 under the maintainer's word of 2026-12-09 to drive the plan, ADR-323 reading 12 and ADR-348. Web app only. No physics-critical module, ledger, seam, data-access layer, route, schema, migration or request changes.
@@ -7330,7 +7329,6 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **Not chosen.** *Duplicate in an example opening the read-only prompt, as Generate and Run do*: the plan greys it there, and Copy to my projects already stands in the title bar. *Duplicate leaving the unsaved changes out of the copy*: the copy would differ from the screen without a word.
 
 **What it changes.** `apps/web/src/commands/tools.tsx`, `commands/types.ts`, `commands/held.ts`, `commands/tones.ts`, `apps/web/src/App.tsx`, `home/HomePage.tsx`, `home/VisitorHome.tsx`; tests `apps/web/test/commandRegistry.test.tsx`, `heldAccount.test.tsx`, `visitor.test.tsx` and the contexts of `commandSearch.test.tsx`, `modes.test.tsx`, `ribbonSizes.test.tsx`, `ribbonStates.tsx`; the ribbon's record, in these two entries only (39 states each, every Tools tab).
->>>>>>> origin/main
 
 ### ADR-366: `make kill-check` runs a slot table of every class and kills a Light slot's mesh and a Standard slot's solve beside a held neighbour
 
@@ -7350,4 +7348,3 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **Verification.** In this session's Docker (29.9, cgroup v1, 4 CPUs, 15 GiB): `make kill-check` passed twice: the neighbour's mesh held in `light-1`; the case's mesh killed in `light-2` while the engine meshed and retried in `light-2`, its solve killed in `standard-1` while CalculiX solved and retried in `standard-1`, both tries 1 `container_exited` signal 9 and tries 2 succeeded; the held mesh succeeded on its one try; tries by class standard 2, quick 0, light 3; no container, volume or loop device left. The judgement was also run against altered records: a neighbour that failed, a solve's try in a Light slot and a host of another name are each named and fail it. `make test` green.
 
 **What it changes.** `infra/kill-check.sh`, `infra/docker-compose.yml` (the manager's `CLEARFEA_SLOT_TABLE`), the `Makefile` (its help and comment), `CLAUDE.md`, `docs/VERIFICATION.md`, `docs/SPEC-STATUS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`.
-=======
