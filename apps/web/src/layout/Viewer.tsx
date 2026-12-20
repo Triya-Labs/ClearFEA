@@ -102,6 +102,7 @@ import "./viewer.css";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MutableRefObject,
+  type RefObject,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -927,11 +928,11 @@ function bandWords(text: string) {
 
 /** The legend over the model: its title and unit, the bands, and the notes that stay in view;
  * the rest behind its ? mark, which a screen reader reads as the legend's description. */
-function Legend({ contour }: { contour: Contour }) {
+function Legend({ contour, card }: { contour: Contour; card: RefObject<HTMLElement | null> }) {
   const { rows } = legendOf(contour);
   const { inView, behind, nodal, shape } = legendNotesOf(contour);
   return (
-    <section className="viewer-legend" aria-label="Legend">
+    <section ref={card} className="viewer-legend" aria-label="Legend">
       <div className="viewer-legend-head">
         <div className="viewer-legend-title">
           {contour.label}
@@ -2426,6 +2427,8 @@ export function Viewer({
   lines?: ViewerLines | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
+  const legendCard = useRef<HTMLElement>(null);
+  const toolStrip = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
   const [webgl, setWebgl] = useState(true);
   const [load, setLoad] = useState<Load>({ kind: "none" });
@@ -2535,6 +2538,21 @@ export function Viewer({
           setProbes((was) => (was.includes(vertex) ? was.filter((v) => v !== vertex) : [...was, vertex]));
         },
         onPoint: (point) => pointPicked.current(point),
+      }, {
+        // While the legend is shown, fit and reset view frame the model between it and the tool
+        // strip: each card's far edge from the canvas's side, and the gap at its near side again.
+        covered: () => {
+          const card = legendCard.current;
+          const strip = toolStrip.current;
+          if (card === null) return { left: 0, right: 0 };
+          const canvas = host.getBoundingClientRect();
+          const legendBox = card.getBoundingClientRect();
+          const stripBox = strip?.getBoundingClientRect();
+          return {
+            left: legendBox.right + (legendBox.left - canvas.left) - canvas.left,
+            right: stripBox === undefined ? 0 : canvas.right - stripBox.left + (canvas.right - stripBox.right),
+          };
+        },
       });
     } catch {
       setWebgl(false);
@@ -4054,7 +4072,7 @@ export function Viewer({
                 )}
               </div>
             )}
-            {legend && <Legend contour={legend} />}
+            {legend && <Legend contour={legend} card={legendCard} />}
           </div>
           <ViewCube
             subscribe={subscribe}
@@ -4062,7 +4080,7 @@ export function Viewer({
             onIsometric={() => view.current?.resetView()}
           />
           <AxisTriad subscribe={subscribe} />
-          <div className="viewer-toolbar" role="toolbar" aria-label="View tools" aria-orientation="vertical">
+          <div ref={toolStrip} className="viewer-toolbar" role="toolbar" aria-label="View tools" aria-orientation="vertical">
             <button
               type="button"
               className="tool"

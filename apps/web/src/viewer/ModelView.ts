@@ -89,7 +89,7 @@ import {
 } from "./boxSelect";
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
-import { keepsFraming } from "./framing";
+import { type Covered, clearOfCover, keepsFraming } from "./framing";
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
@@ -118,7 +118,14 @@ export type Snapshot = {
 
 /** Options for a ModelView that draws report figures rather than the interactive viewer. */
 /** `background`: a figure's colour, or "transparent" for a figure painted on a ground of its own. */
-export type ModelViewOptions = { pixelRatio?: number; background?: string };
+export type ModelViewOptions = {
+  pixelRatio?: number;
+  background?: string;
+  /** How many pixels cards cover now at the canvas's left and right (while the results legend
+   * is shown, M25.7b: the legend and the tool strip): fit and reset view frame the model in the
+   * width between them. Read at each fit. */
+  covered?: () => Covered;
+};
 
 /** Where the camera is and what it looks at, in metres (a saved view's camera, M3.6). */
 export type CameraView = { position: [number, number, number]; target: [number, number, number] };
@@ -441,6 +448,7 @@ export class ModelView {
   /** A sphere or box of influence (M20.10f), drawn over the model. */
   private region: Group | null = null;
   private readonly cameraListeners = new Set<(basis: CameraBasis) => void>();
+  private readonly covered: (() => Covered) | undefined;
 
   /** Throws if the browser cannot create a WebGL context. */
   constructor(
@@ -449,6 +457,7 @@ export class ModelView {
     options: ModelViewOptions = {},
   ) {
     this.interactive = options.background === undefined;
+    this.covered = options.covered;
     // The interactive viewer draws over the gradient behind its canvas; a figure on its colour,
     // or clear ("transparent") for a report figure painted on its own ground (M25.9 follow-up).
     const clear = this.interactive || options.background === "transparent";
@@ -564,12 +573,20 @@ export class ModelView {
   /** Points the camera at the whole model, or the faces left shown, from an isometric direction
    * or, for a report figure (M7.2), from the direction given and with the margin given (the
    * distance as a multiple of the one at which the model's bounding sphere just fits), the model
-   * drawn `aside` of the picture's width to the right of its middle (M25.9). */
+   * drawn `aside` of the picture's width to the right of its middle (M25.9). Without an aside,
+   * the cards over the canvas's sides while results show (the legend, the tool strip) are taken
+   * space: the model is framed in the width between them, so none of it lies under a card. */
   resetView(from: readonly [number, number, number] = ISOMETRIC, margin = 1.15, aside = 0): void {
     const sphere = this.shownSphere();
     if (!sphere) return;
     const radius = Math.max(sphere.radius, 1e-6);
-    const distance = (radius / Math.sin((this.camera.fov * Math.PI) / 360)) * margin;
+    let half = (this.camera.fov * Math.PI) / 360;
+    if (aside === 0) {
+      // The sphere fits the free width as well as the height, and sits in its middle.
+      const covered = this.covered?.() ?? { left: 0, right: 0 };
+      ({ half, aside } = clearOfCover(half, this.camera.aspect, covered, this.container.clientWidth));
+    }
+    const distance = (radius / Math.sin(half)) * margin;
     this.place(sphere.center, lookingFrom(from), distance, radius, aside);
   }
 
