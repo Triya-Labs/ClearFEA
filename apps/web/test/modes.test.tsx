@@ -96,6 +96,8 @@ describe("the help menu in Simple and Advanced modes", () => {
     cancel: null,
     onHome: nothing,
     onNewProject: nothing,
+    onExamples: nothing,
+    duplicate: { run: nothing, unavailable: null },
     onKeyboardMap: nothing,
     onFeedback: nothing,
     onModelInfo: nothing,

@@ -49,7 +49,7 @@ import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useS
 import { AdminPage } from "./admin/AdminPage";
 import { fetchProfile, saveProfile } from "./api/profile";
 import { capabilities, useCapabilities } from "./api/capabilities";
-import { copyExample } from "./api/projects";
+import { copyExample, projectAction } from "./api/projects";
 import { fetchSession, signOut } from "./api/session";
 import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
@@ -268,6 +268,8 @@ function currentPage(): Page {
 const GROUPS: readonly string[] = ["materials", "supports", "loads"] satisfies Group[];
 
 /** Why a mesh or a run cannot start while the panel's changes have a problem (M19.12b). */
+/** Why Duplicate is greyed in an example's read-only workbench (M22.7). */
+const EXAMPLE_NOT_DUPLICATED = "An example is not duplicated: Copy to my projects makes a copy of your own.";
 const NOT_STORABLE = "Changes are not saved: put right what the header says, or press Esc in the panel to discard them.";
 
 /** The saved view an example opens with, as its loader names it (ADR-181). */
@@ -371,7 +373,7 @@ export function App() {
   // A copy of an example just made (M19.7c): its project opens on the copied run's results, once.
   const [opening, setOpening] = useState<Opening | null>(null);
   // The start page opens on its Verification tab when a case's page goes back to it (M21.6), once.
-  const [homeTab, setHomeTab] = useState<"verification" | null>(null);
+  const [homeTab, setHomeTab] = useState<"examples" | "verification" | null>(null);
   // Whether the server serves its examples to visitors (capability `visitorExamples`, M19.6b),
   // read once nobody is signed in; null until then.
   const [visitors, setVisitors] = useState<boolean | null>(null);
@@ -615,6 +617,11 @@ export function App() {
     navigate(WORKBENCH_PATH);
     setHomeTab("verification");
   };
+  // The Tools tab's Examples goes to the start page's Examples tab (M22.7).
+  const openExamples = () => {
+    navigate(WORKBENCH_PATH);
+    setHomeTab("examples");
+  };
   // The page, under the account's hold (M22.2): null for an active account and for a visitor.
   const pageDrawn = (): ReactNode => {
     if (visitingHome) {
@@ -708,6 +715,7 @@ export function App() {
             navigate(WORKBENCH_PATH);
             setStartNew(true);
           }}
+          onExamples={openExamples}
           userMenu={userMenu}
           bell={bell}
           notice={notice}
@@ -736,6 +744,7 @@ export function App() {
             navigate(WORKBENCH_PATH);
             setStartNew(true);
           }}
+          onExamples={openExamples}
           userMenu={userMenu}
           bell={bell}
           notice={notice}
@@ -865,6 +874,7 @@ function Workbench({
   onOpenProject,
   onProjectPage,
   onNewProject,
+  onExamples,
   onOpenCase,
   userMenu,
   bell,
@@ -892,6 +902,8 @@ function Workbench({
   onProjectPage?: () => void;
   /** Goes to the projects with a new project's name asked for. */
   onNewProject: () => void;
+  /** Goes to the start page on its Examples tab (M22.7). */
+  onExamples: () => void;
   /** Opens a verification case's page, from the comparison of a run copied from it (M21.6). */
   onOpenCase?: (id: string) => void;
   /** The title bar's user menu. */
@@ -1000,6 +1012,8 @@ function Workbench({
   // Copy to my projects (M19.7c): while the copy is being made, and why the last one was not.
   const [copying, setCopying] = useState(false);
   const [copyProblem, setCopyProblem] = useState<string>();
+  // The Tools tab's Duplicate (M22.7): while the copy of the open project is being made.
+  const [duplicating, setDuplicating] = useState(false);
   // The first-run overlay (SPEC 13.9, M19.14a): the step shown, and the runs there were when the
   // tour began, so that the run the user starts is told apart from the copied one. Null while no
   // tour is shown.
@@ -2797,6 +2811,32 @@ function Workbench({
     setPrompt("copy");
   }
 
+  /**
+   * The Tools tab's Duplicate (SPEC 13.3, M22.7): stores the panel's unsaved changes as Generate
+   * and Run do, copies the project as the start page's Duplicate does (geometries and setups, not
+   * meshes, runs or reports) and opens the copy. Nothing is copied when the changes cannot be stored.
+   */
+  async function duplicateProject() {
+    if (readOnly || heldWhy !== null || duplicating) return;
+    setDuplicating(true);
+    const stored = await commitSetup();
+    const result = stored ? await projectAction(projectId, "duplicate") : null;
+    setDuplicating(false);
+    if (result === null) return;
+    if (result.kind === "ok") return onOpenProject(result.value.id);
+    if (result.kind === "signedOut") return signedOut(result.problem);
+    toast.show(`The project was not duplicated: ${result.problem}`, "problem");
+  }
+
+  /** Why Duplicate cannot copy the open project now, or null when it can (M22.7). */
+  function duplicateBlocker(): string | null {
+    if (readOnly) return EXAMPLE_NOT_DUPLICATED;
+    if (project.state.kind !== "open") return "The project is still loading.";
+    if (duplicating) return "Duplicating the project…";
+    if (simulation.save.kind === "invalid") return NOT_STORABLE;
+    return null;
+  }
+
   /** Shows one of the simulation's runs in its panel (M15.3): in Results when it has results. */
   function showRun(id: string) {
     runs.show(id);
@@ -3580,6 +3620,8 @@ function Workbench({
     cancel: solvingRun !== null ? () => void runs.cancel(solvingRun.id) : null,
     onHome,
     onNewProject,
+    onExamples,
+    duplicate: { run: () => void duplicateProject(), unavailable: duplicateBlocker() },
     units: {
       value: unitSystem,
       systems: UNIT_SYSTEMS,

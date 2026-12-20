@@ -8,9 +8,10 @@
 // bar's app menu does with the same entries (M19.2c, ADR-180). Show all brings back every hidden
 // body and face, and Named views opens the simulation's saved views (M19.11d, ADR-202). Model info
 // counts the open model's bodies, faces, nodes and elements (M19.12d, ADR-208). Feedback opens the
-// dialog a note is written in (M22.6a, ADR-346). The others of 13.3's Tools table (examples,
-// duplicate, undo and redo) are entries that start nothing until the tasks that build them switch
-// them on (M19.2b, ADR-178); the ribbon does not draw them until then (M25.3, ADR-348 item 5).
+// dialog a note is written in (M22.6a, ADR-346). Examples opens the start page on its Examples tab,
+// and Duplicate copies the open project as the start page's Duplicate does and opens the copy
+// (M22.7, ADR-364). Undo and redo is an entry that starts nothing until the task that builds it
+// switches it on (M19.2b, ADR-178); the ribbon does not draw it until then (M25.3, ADR-348 item 5).
 
 import { Bookmark, BookOpen, Copy, Eye, FilePlus, FolderOpen, House, Info, Keyboard, LibraryBig, MessageSquare, Paintbrush, Scissors, Undo2 } from "lucide-react";
 import { USER_GUIDE_URL } from "../landing/content";
@@ -91,7 +92,14 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     group: "File",
     run: ({ onNewProject }) => onNewProject(),
   }),
-  notYet(inTools("File"), { id: "tools.examples", name: "Examples", icon: LibraryBig }),
+  command({
+    id: "tools.examples",
+    name: "Examples",
+    tooltip: "Go to the start page's examples, which open read-only and can be copied into your projects",
+    icon: LibraryBig,
+    group: "File",
+    run: ({ onExamples }) => onExamples(),
+  }),
   command({
     id: "tools.open",
     name: "Open",
@@ -100,7 +108,17 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     group: "File",
     run: ({ onHome }) => onHome(),
   }),
-  notYet(inTools("File"), { id: "tools.duplicate", name: "Duplicate", icon: Copy }),
+  command({
+    id: "tools.duplicate",
+    name: "Duplicate",
+    tooltip: "Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy",
+    icon: Copy,
+    group: "File",
+    run: ({ duplicate }) => {
+      if (duplicate.unavailable === null) duplicate.run();
+    },
+    state: ({ duplicate }) => (duplicate.unavailable === null ? {} : { disabled: true, tooltip: duplicate.unavailable }),
+  }),
   command({
     id: "tools.showall",
     name: "Show all",

@@ -33,7 +33,7 @@ export function VisitorHome({
   theme: Theme;
   onTheme: (next: Theme) => void;
   /** The tab the page opens on: a case's page goes back to Verification (M21.6). */
-  openOn?: "verification";
+  openOn?: "examples" | "verification";
   onOpenExample: (id: string) => void;
   /** Opens a verification case's page (M21.6). */
   onOpenCase: (id: string) => void;

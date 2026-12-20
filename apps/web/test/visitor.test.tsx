@@ -589,6 +589,34 @@ describe("the read-only workbench", () => {
     expect(sent(fetchMock).filter((request) => !request.startsWith("GET "))).toEqual([]);
   });
 
+  it("greys Duplicate on the Tools tab with its reason, for a visitor and a signed-in user alike (M22.7)", async () => {
+    for (const signedIn of [false, true]) {
+      const fetchMock = serve(visitorRoutes(signedIn));
+      await openExample();
+      const ribbon = within(screen.getByRole("toolbar", { name: "Ribbon" }));
+      fireEvent.click(ribbon.getByRole("tab", { name: "Tools" }));
+      const duplicate = ribbon.getByRole("button", { name: "Duplicate" });
+      expect(duplicate).toHaveProperty("disabled", true);
+      expect(duplicate.getAttribute("title")).toBe("An example is not duplicated: Copy to my projects makes a copy of your own.");
+      fireEvent.click(duplicate);
+      expect(prompt()).toBeNull();
+      expect(sent(fetchMock).filter((request) => !request.startsWith("GET "))).toEqual([]);
+      cleanup();
+      window.history.replaceState(null, "", examplePath(EXAMPLE));
+    }
+  });
+
+  it("goes to the start page's Examples from the Tools tab's Examples (M22.7)", async () => {
+    serve(visitorRoutes());
+    await openExample();
+    const ribbon = within(screen.getByRole("toolbar", { name: "Ribbon" }));
+    fireEvent.click(ribbon.getByRole("tab", { name: "Tools" }));
+    const examples = ribbon.getByRole("button", { name: "Examples" });
+    expect(examples).toHaveProperty("disabled", false);
+    fireEvent.click(examples);
+    await waitFor(() => expect(window.location.pathname).toBe("/app"));
+  });
+
   it("opens the prompt on Run, from the ribbon and the solver's panel", async () => {
     const fetchMock = serve(visitorRoutes());
     await openExample();

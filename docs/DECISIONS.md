@@ -7312,3 +7312,20 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **Not chosen.** *Hiding the read-only chip's words at 1280*: the chip is the only thing that says the example cannot be changed. *Shortening "Example, read-only"*: the browser tests and the pictures' script find the chip by those words.
 
 **What it changes.** `apps/web/src/setup/fields.tsx` (deleted), `apps/web/src/ui/fields.tsx` and `ui/index.ts` (comments), `apps/web/src/styles.css`, `apps/web/src/layout/AppHeader.tsx`, `layout/frame.css`, `profile/ProfilePage.tsx`, `setup/RunPanel.tsx`, `setup/ItemPanels.tsx`, `commands/results.tsx`, `apps/web/e2e/e15-user-guide.e2e.ts`, `apps/web/test/ui.test.tsx`, `test/records/field-twins.json` (new), `test/records/ribbon.txt` (the Deformed shape list's words), `apps/web/playwright.config.ts`, `docs/USER_GUIDE.md` and `docs/images/guide/`, the examples' `picture.png`, `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/SPEC-STATUS.md`, `docs/PROGRESS.md`.
+
+### ADR-364: Examples and Duplicate on the Tools tab: Examples goes to the start page's Examples tab, Duplicate stores the setup first, copies the project as the start page does and opens the copy
+
+2026-12-20 · Made by the session of M22.7 under the maintainer's word of 2026-12-09 to drive the plan, ADR-323 reading 12 and ADR-348. Web app only. No physics-critical module, ledger, seam, data-access layer, route, schema, migration or request changes.
+
+**Context.** SPEC 13.3's Tools / File lists Examples and Duplicate. Since M19.2b (ADR-178) both were registry entries that started nothing, and since M25.3 (ADR-353) the ribbon did not draw them. The start page already has the Examples tab (M19.6b) and a project's Duplicate (M14), which copies a project's geometries and setups, not its meshes, runs or reports (`POST /api/projects/:id/duplicate`).
+
+**Decision.**
+
+1. *Examples goes to the start page on its Examples tab* (`App.tsx`'s `openExamples`, the start page's `openOn` taking `"examples"` beside `"verification"`). It is never greyed: a visitor reading an example, an account held to reading and anyone else may read the examples. A visitor lands on the visitor's start page, whose first tab is Examples.
+2. *Duplicate calls the start page's route and opens the copy.* It first stores the open panel's unsaved changes as Generate and Run do (M19.12b), so the copy holds what the person sees; where they cannot be stored nothing is copied, and Duplicate is greyed with the words Generate and Run use for it. A refusal of the API is said in a toast in its own words, and the workbench stays on the project.
+3. *Greyed, with the reason in its tooltip*: in an example's read-only workbench ("An example is not duplicated: Copy to my projects makes a copy of your own.", for a visitor and a signed-in user alike, since the title bar's Copy to my projects is the way to an example of one's own); for an account held to reading, with the line under the title bar's words (`tools.duplicate` joins `WRITING_COMMANDS`, `commands/held.ts`); while the project loads, and while a copy is being made.
+4. *The two commands stand where 13.3 lists them* (Start page, New project, Examples, Open, Duplicate). The app menu keeps SPEC 13.1's three entries. Duplicate's large icon takes the second tone (`commands/tones.ts`), one in three of the group and never beside New project's.
+
+**Not chosen.** *Duplicate in an example opening the read-only prompt, as Generate and Run do*: the plan greys it there, and Copy to my projects already stands in the title bar. *Duplicate leaving the unsaved changes out of the copy*: the copy would differ from the screen without a word.
+
+**What it changes.** `apps/web/src/commands/tools.tsx`, `commands/types.ts`, `commands/held.ts`, `commands/tones.ts`, `apps/web/src/App.tsx`, `home/HomePage.tsx`, `home/VisitorHome.tsx`; tests `apps/web/test/commandRegistry.test.tsx`, `heldAccount.test.tsx`, `visitor.test.tsx` and the contexts of `commandSearch.test.tsx`, `modes.test.tsx`, `ribbonSizes.test.tsx`, `ribbonStates.tsx`; the ribbon's record, in these two entries only (39 states each, every Tools tab).

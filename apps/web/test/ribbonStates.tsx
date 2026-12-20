@@ -70,6 +70,8 @@ export function Shell({ workspace, shown, result }: { workspace: Workspace; show
     cancel: null,
     onHome: nothing,
     onNewProject: nothing,
+    onExamples: nothing,
+    duplicate: { run: nothing, unavailable: null },
     onKeyboardMap: nothing,
     onFeedback: nothing,
     onModelInfo: nothing,

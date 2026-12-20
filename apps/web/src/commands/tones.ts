@@ -50,6 +50,7 @@ export const SECOND_TONE: ReadonlySet<string> = new Set([
   "report.title",
   // Tools (no drawing; one in three).
   "tools.new",
+  "tools.duplicate",
   "tools.section",
   "tools.keys",
 ]);
