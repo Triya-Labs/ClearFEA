@@ -26,6 +26,7 @@ import { stateOf, WRITING_COMMANDS } from "../src/commands/held";
 import { COMMANDS } from "../src/commands/registry";
 import { ServerWords, wordParts } from "../src/session/ServerWords";
 import { HeldContext, heldOf, heldRefusal, holdWrites, STANDING_WORDS } from "../src/session/held";
+import { ToastProvider } from "../src/ui/Toasts";
 import { SignInPrompt } from "../src/workbench/SignInPrompt";
 import { readFixture } from "./fixtures";
 import { twoFacesFields } from "./resultFiles";
@@ -593,10 +594,10 @@ describe("the start page of a held account", () => {
 });
 
 describe("the workbench of a held account", () => {
-  async function openWorkbench(listed: Record<string, Route>) {
+  async function openWorkbench(listed: Record<string, Route>, toasts = false) {
     window.history.replaceState(null, "", "/app/p/u-p1");
     const fetchMock = serve(listed);
-    render(<App />);
+    render(toasts ? <ToastProvider><App /></ToastProvider> : <App />);
     await screen.findByRole("navigation", { name: "Simulation tree" });
     await waitFor(() => expect(treeRow("Solver")).toBeTruthy());
     return fetchMock;
@@ -677,6 +678,38 @@ describe("the workbench of a held account", () => {
     expect(share.getAttribute("title")).toBe(SUSPENDED_WORDS);
   });
 
+  it("greys Duplicate on the Tools tab with the line's words, and leaves Examples to go to the start page (M22.7)", async () => {
+    const fetchMock = await openWorkbench(suspended(seen));
+    const duplicate = await ribbonCommand("Model", "Tools", "Duplicate");
+    expect(greyed(duplicate)).toBe(true);
+    expect(duplicate.getAttribute("title")).toBe(SUSPENDED_WORDS);
+    fireEvent.click(duplicate);
+    const examples = await ribbonCommand("Model", "Tools", "Examples");
+    expect(greyed(examples)).toBe(false);
+    fireEvent.click(examples);
+    await waitFor(() => expect(startTabs().getByRole("tab", { name: "Examples" }).getAttribute("aria-selected")).toBe("true"));
+    expect(window.location.pathname).toBe("/app");
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it("duplicates the open project for an active account and opens the copy (M22.7)", async () => {
+    const copy = project("u-p2", "Plate with a hole (copy)");
+    const fetchMock = await openWorkbench(routes({ ...seen, "POST /api/projects/u-p1/duplicate": { status: 201, json: { project: copy } } }));
+    const duplicate = await ribbonCommand("Solve", "Tools", "Duplicate");
+    expect(greyed(duplicate)).toBe(false);
+    expect(duplicate.getAttribute("title")).toBe("Copy this project, its geometries and setups but not its meshes, runs or reports, and open the copy");
+    fireEvent.click(duplicate);
+    await waitFor(() => expect(window.location.pathname).toBe("/app/p/u-p2"));
+    expect(writes(fetchMock).filter((request) => request.includes("duplicate"))).toEqual(["POST /api/projects/u-p1/duplicate"]);
+  });
+
+  it("says why the project was not duplicated, and stays on it (M22.7)", async () => {
+    await openWorkbench(routes({ ...seen, "POST /api/projects/u-p1/duplicate": { status: 403, json: { error: "Your storage is full." } } }), true);
+    fireEvent.click(await ribbonCommand("Model", "Tools", "Duplicate"));
+    expect(await screen.findByText(/The project was not duplicated: Your storage is full\./)).toBeTruthy();
+    expect(window.location.pathname).toBe("/app/p/u-p1");
+  });
+
   it("is unchanged for an active account: nothing carries a reason, and opening the project is recorded", async () => {
     const fetchMock = await openWorkbench(routes(seen));
     expect(screen.queryByRole("status", { name: /^Account/ })).toBeNull();
@@ -694,8 +727,8 @@ describe("the commands of a held account", () => {
   it("grey every command that adds to the setup or starts something, with the reason, and no other", () => {
     for (const entry of COMMANDS) {
       if (entry.needs !== "workbench") continue;
-      const own = { ...(entry.state?.({ held: null, selected: "", open: true, analysis: "linear_static", generate: { disabled: null }, solve: { disabled: null }, quality: { unavailable: null }, meshExport: { unavailable: null }, units: {} } as never) ?? {}) };
-      const now = stateOf(entry, { held: SUSPENDED_WORDS, selected: "", open: true, analysis: "linear_static", generate: { disabled: null }, solve: { disabled: null }, quality: { unavailable: null }, meshExport: { unavailable: null }, units: {} } as never);
+      const own = { ...(entry.state?.({ held: null, selected: "", open: true, analysis: "linear_static", generate: { disabled: null }, solve: { disabled: null }, quality: { unavailable: null }, meshExport: { unavailable: null }, duplicate: { unavailable: null }, units: {} } as never) ?? {}) };
+      const now = stateOf(entry, { held: SUSPENDED_WORDS, selected: "", open: true, analysis: "linear_static", generate: { disabled: null }, solve: { disabled: null }, quality: { unavailable: null }, meshExport: { unavailable: null }, duplicate: { unavailable: null }, units: {} } as never);
       if (WRITING_COMMANDS.has(entry.id) && !(own.hidden ?? false)) {
         expect(entry.kind, entry.id).toBe("action");
         expect(now, entry.id).toMatchObject({ disabled: true, tooltip: SUSPENDED_WORDS });

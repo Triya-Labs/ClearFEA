@@ -54,6 +54,7 @@ export const WRITING_COMMANDS: ReadonlySet<string> = new Set([
   "solve.run",
   "solve.cancel",
   "tools.new",
+  "tools.duplicate",
 ]);
 
 /** The reason a context greys its writing commands with, or null where the account is not held. */

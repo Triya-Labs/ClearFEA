@@ -183,6 +183,14 @@ export type WorkbenchContext = {
   onHome: () => void;
   /** Goes to the list of projects with a new project's name asked for (M19.2c). */
   onNewProject: () => void;
+  /** Goes to the start page on its Examples tab (M22.7). */
+  onExamples: () => void;
+  /**
+   * Duplicate (M22.7): copies the open project as the start page's Duplicate does and opens the
+   * copy; `unavailable` is why it cannot now (null when it can). For an account held to reading the
+   * line under the title bar greys it instead (`held.ts`).
+   */
+  duplicate: { run: () => void; unavailable: string | null };
   /** The project's unit system: the systems offered, the one chosen and how to choose another. */
   units: { value: string; systems: readonly { id: string; name: string }[]; onChange: (system: string) => void; disabled: boolean };
   /** The viewer's own tools, which the Tools tab works. */

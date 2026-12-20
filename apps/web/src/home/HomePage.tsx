@@ -163,7 +163,7 @@ export function HomePage({
   /** Opens the Usage page from the Usage area. */
   onUsage?: () => void;
   /** The tab the page opens on, in place of the one it would choose: a case's page goes back to Verification (M21.6). */
-  openOn?: "verification";
+  openOn?: "examples" | "verification";
   /** Opens an example or verification case read-only at /app/s/<id> (M19.7b). */
   onOpenExample: (id: string) => void;
   /** Opens a verification case's page at /app/verification/<id> (M21.6). */
