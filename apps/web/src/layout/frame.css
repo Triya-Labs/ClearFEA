@@ -659,3 +659,11 @@
   padding-top: var(--ui-space-4);
   border-top: 1px solid var(--ui-line);
 }
+
+/* ---- The keyword strip at the settings panel's foot (M22.10): a group of its own under the card ---- */
+
+.shell > .pane-settings .keyword-strip {
+  flex: none;
+  padding-bottom: var(--ui-space-2);
+  border-top: 1px solid var(--ui-line);
+}

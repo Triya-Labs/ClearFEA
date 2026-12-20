@@ -22,6 +22,7 @@
 
   /* Type: Inter throughout, in five sizes and three weights. Figures in a column are of equal
      width (`.ui-figures`). */
+  --ui-font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
   --ui-font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --ui-text-xs: 11px;
   --ui-text-sm: 12px;
@@ -1312,4 +1313,37 @@
   position: absolute;
   top: var(--ui-space-2);
   right: var(--ui-space-2);
+}
+
+/* ---- Lines of a file, read only (M22.10) ---- */
+
+.ui-code {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  overflow-x: auto;
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
+  color: var(--ui-text);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-sm);
+  line-height: 1.5;
+}
+
+/* A long line wraps in the narrow pane, its rest indented, so that no value is out of sight. */
+.ui-code-line {
+  padding-left: 2ch;
+  text-indent: -2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ui-code-line[data-comment] {
+  color: var(--ui-text-2);
+}
+
+.ui-code-skip {
+  color: var(--ui-text-3);
+  font-family: var(--ui-font);
 }

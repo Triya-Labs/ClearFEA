@@ -245,14 +245,19 @@ describe("ui.css (ADR-348 item 1)", () => {
     for (const n of [1, 2, 3, 4, 5, 6]) expect(names.has(`--ui-space-${n}`)).toBe(true);
     for (const size of ["xs", "sm", "md", "lg", "xl"]) expect(names.has(`--ui-text-${size}`)).toBe(true);
     expect(block(":root")).toMatch(/--ui-font: Inter,/);
-    // Outside the tokens, no font size is a number of its own and no family is named.
+    // Outside the tokens, no font size is a number of its own and no family is named; the lines
+    // of solver input (`CodeLines`) are the one block drawn in the fixed-width face.
     const rules = css.slice(css.indexOf(".ui-vh"));
     expect(rules.match(/font-size: (?!var\(--ui-text-)[^;]+;/g)).toBeNull();
-    expect(rules.match(/font-family: (?!var\(--ui-font\))[^;]+;/g)).toBeNull();
+    expect(rules.replace(block(".ui-code"), "").match(/font-family: (?!var\(--ui-font\))[^;]+;/g)).toBeNull();
   });
 
-  it("has no monospaced typeface, no capital-letter labels and no table rules", () => {
-    expect(css).not.toMatch(/monospace|text-transform/);
+  it("has no monospaced typeface outside solver input, no capital-letter labels and no table rules", () => {
+    // ADR-348 item 1: no monospaced typeface outside solver input and logs, which `CodeLines`
+    // draws (M22.10, ADR-365) in the one token that names one.
+    expect(css.replace(/--ui-font-mono: [^;]+;/, "")).not.toMatch(/monospace|text-transform/);
+    expect(css.match(/var\(--ui-font-mono\)/g)).toHaveLength(1);
+    expect(block(".ui-code")).toMatch(/font-family: var\(--ui-font-mono\);/);
     expect(block(".ui-table th,\n.ui-table td")).toMatch(/border: 0;/);
   });
 
@@ -1424,7 +1429,7 @@ describe("the gallery", () => {
         <Gallery dialog />
       </UnitSystemProvider>,
     );
-    for (const name of ["ui-card", "ui-group", "ui-row", "ui-help", "ui-input", "ui-select", "ui-quantity", "ui-tick", "ui-table", "ui-pane-foot", "ui-dialog"]) {
+    for (const name of ["ui-card", "ui-group", "ui-row", "ui-help", "ui-input", "ui-select", "ui-quantity", "ui-tick", "ui-table", "ui-code", "ui-pane-foot", "ui-dialog"]) {
       expect(document.querySelector(`.${name}`), name).not.toBeNull();
     }
     for (const kind of ["main", "plain", "quiet"]) expect(document.querySelector(`.ui-button-${kind}`), kind).not.toBeNull();
