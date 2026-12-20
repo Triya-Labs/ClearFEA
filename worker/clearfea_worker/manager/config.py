@@ -67,6 +67,21 @@ MIN_SCRATCH_FILES = 1_000
 MIN_FITTED_SCRATCH_BYTES = 1024**3
 MAX_SCRATCH_FILES = 100_000_000
 
+#: The runtimes a slot's job containers may run under (M24.18, ADR-367): ``runc``, Docker's
+#: default; ``runsc``, gVisor, a kernel of its own between the job and the host's (SPEC 17.9 item
+#: 4); ``auto``, gVisor where Docker lists it and Docker's default where it does not.
+RUNTIMES = ("auto", "runsc", "runc")
+GVISOR = "runsc"
+#: The setting that chooses the Light slots' runtime on a host, and its default.
+LIGHT_RUNTIME = "CLEARFEA_LIGHT_RUNTIME"
+#: The process limit of a job container under gVisor (M24.18, ADR-367). The control group then
+#: counts gVisor's own threads (some 25) and about two for each of the job's processes and threads,
+#: and Docker ends the container, with no error inside it, when the count reaches the limit. 2,048
+#: leaves a job about the thousand processes the limit of 1,024 leaves it under Docker's default,
+#: and is over forty times the most any Light job reached under gVisor (47, a report with
+#: LibreOffice; docs/SECURITY.md section 4).
+GVISOR_PIDS_LIMIT = 2048
+
 
 @dataclass(frozen=True)
 class SlotClassRow:
@@ -87,6 +102,10 @@ class SlotClassRow:
     #: is the class's default.
     scratch_bytes: int | None = None
     scratch_files: int | None = None
+    #: The runtime of each slot's job containers, one of RUNTIMES (M24.18); None is the class's
+    #: default: ``auto`` for Light slots (the host's CLEARFEA_LIGHT_RUNTIME when its settings are
+    #: read), Docker's default for the rest.
+    runtime: str | None = None
 
     def slots(self) -> tuple["Slot", ...]:
         return tuple(
@@ -99,6 +118,7 @@ class SlotClassRow:
                 threads=self.threads,
                 scratch_bytes=self.scratch_bytes or DEFAULT_SCRATCH_BYTES[self.slot_class],
                 scratch_files=self.scratch_files or DEFAULT_SCRATCH_FILES,
+                runtime=self.runtime or ("auto" if self.slot_class == "light" else "runc"),
             )
             for number in range(1, self.count + 1)
         )
@@ -118,6 +138,9 @@ class Slot:
     #: The most the slot's job may hold in its scratch volume, in bytes and in files (M24.16).
     scratch_bytes: int = DEFAULT_SCRATCH_BYTES["light"]
     scratch_files: int = DEFAULT_SCRATCH_FILES
+    #: The runtime asked for its job containers, one of RUNTIMES; the manager reads ``auto`` as
+    #: runsc or runc at its start, by what Docker lists (M24.18).
+    runtime: str = "runc"
 
     @property
     def name(self) -> str:
@@ -143,8 +166,10 @@ class ManagerSettings:
     #: read from the lanes' settings is not, as those settings never were.
     table_given: bool = False
     docker_socket: str = "/var/run/docker.sock"
-    #: Most processes and threads in one job container.
+    #: Most processes and threads in one job container under Docker's default runtime, and under
+    #: gVisor, whose own threads the control group counts as well (M24.18).
     pids_limit: int = 1024
+    gvisor_pids_limit: int = GVISOR_PIDS_LIMIT
     #: Size of the in-memory /tmp of a job container; the job's files go to its scratch volume.
     tmp_size: str = "256m"
     #: First pause between claims of an idle slot; it doubles while nothing is queued, up to
@@ -191,7 +216,7 @@ SLOT_TABLE_EXAMPLE = (
     "standard cpus=2 memory=18g; quick count=2 cpus=1 memory=8g; light count=2 cpus=1 memory=4g"
 )
 
-_TABLE_WORDS = ("count", "cpus", "cpuset", "memory", "threads", "scratch", "files")
+_TABLE_WORDS = ("count", "cpus", "cpuset", "memory", "threads", "scratch", "files", "runtime")
 _HOST_NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 #: Docker's form of a CPU set, as the API's check-in takes it.
 _CPUSET = re.compile(r"^\d{1,4}(-\d{1,4})?(,\d{1,4}(-\d{1,4})?)*$")
@@ -289,6 +314,16 @@ def scratch_files(name: str, raw: str) -> int:
     return int(raw)
 
 
+def runtime(name: str, raw: str) -> str:
+    """A runtime of RUNTIMES, as a setting or a slot table word names it."""
+    value = raw.strip().lower()
+    if value not in RUNTIMES:
+        raise ConfigError(
+            f"{name} must be auto, runsc (gVisor) or runc (Docker's default), got {raw!r}."
+        )
+    return value
+
+
 def _host_scratch(env: Mapping[str, str]) -> tuple[int | None, int | None]:
     """CLEARFEA_SCRATCH_MAX and CLEARFEA_SCRATCH_FILES_MAX: the caps of every slot whose entry
     of the slot table names none of its own; None leaves a class its default."""
@@ -344,7 +379,7 @@ def _table_row(entry: str) -> SlotClassRow:
         if not equals or key not in _TABLE_WORDS or not value:
             raise ConfigError(
                 f"{where}: {word!r} is not one of count=, cpus=, cpuset=, memory=, threads=, "
-                "scratch= or files= with a value, such as memory=8g."
+                "scratch=, files= or runtime= with a value, such as memory=8g."
             )
         if key == "cpuset":
             cpusets.append(value)
@@ -415,6 +450,7 @@ def _table_row(entry: str) -> SlotClassRow:
         scratch_files=scratch_files(f"{where}: files", values["files"])
         if "files" in values
         else None,
+        runtime=runtime(f"{where}: runtime", values["runtime"]) if "runtime" in values else None,
     )
 
 
@@ -514,6 +550,9 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
             f"got {host!r}."
         )
     pids = _positive(env, "CLEARFEA_JOB_PIDS_LIMIT", 1024)
+    gvisor_pids = _positive(env, "CLEARFEA_GVISOR_PIDS_LIMIT", GVISOR_PIDS_LIMIT)
+    light = env.get(LIGHT_RUNTIME, "").strip()
+    light_runtime = runtime(LIGHT_RUNTIME, light) if light else "auto"
     if env.get("CLEARFEA_JOB_NETWORK", "").strip():
         # A host's settings file from before M24.15 may name it; nothing needs it now.
         logging.getLogger(__name__).info(
@@ -528,12 +567,15 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
         else (_lane_row(env, DEFAULT_STANDARD), _lane_row(env, DEFAULT_LIGHT))
     )
     # The host's own caps take the place of the defaults; an entry's scratch= and files= stand.
+    # So does its runtime=; a Light slot without one runs as CLEARFEA_LIGHT_RUNTIME says, every
+    # other under Docker's default (M24.18).
     most, files = _host_scratch(env)
     table = tuple(
         replace(
             row,
             scratch_bytes=row.scratch_bytes or most,
             scratch_files=row.scratch_files or files,
+            runtime=row.runtime or (light_runtime if row.slot_class == "light" else "runc"),
         )
         for row in table
     )
@@ -557,6 +599,7 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
         table_given=bool(raw_table),
         docker_socket=env.get("CLEARFEA_DOCKER_SOCKET", "").strip() or "/var/run/docker.sock",
         pids_limit=int(pids),
+        gvisor_pids_limit=int(gvisor_pids),
         poll_seconds=worker.poll_seconds,
         idle_poll_max_seconds=_positive(env, "CLEARFEA_IDLE_POLL_MAX_SECONDS", 15.0),
         job_max_seconds=_positive(env, "CLEARFEA_JOB_MAX_SECONDS", 13 * 3600.0),

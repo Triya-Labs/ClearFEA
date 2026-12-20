@@ -29,7 +29,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..manager.config import Slot, load_manager_settings
+from ..manager.config import GVISOR, Slot, load_manager_settings
 from ..manager.containers import HOST_LABEL, JOB_TYPE_LABEL, container_spec, resource_name
 from ..manager.docker import DockerClient, DockerError
 from ..manager.scratch import ScratchError, ScratchFs, Usage
@@ -113,11 +113,11 @@ class Probes:
             params=None,
             transfers=[],
         )
-        spec = container_spec(self.settings, slot, job, self.image, self.cpus)
+        spec = container_spec(
+            self.settings, slot, job, self.image, self.cpus, self.runtime or "runc"
+        )
         spec["Entrypoint"] = ["python", "-I", "-c", PROBE]
         spec["Cmd"] = [mode, *args]
-        if self.runtime:
-            spec["HostConfig"]["Runtime"] = self.runtime
         name = resource_name(job.id)
         if self.fs is not None:
             options = self.fs.make(name, slot.scratch_bytes, slot.scratch_files)
@@ -190,7 +190,10 @@ def check(args: argparse.Namespace, runtime: str | None) -> dict[str, Any]:
         else f"a plain volume: {probes.scratch_problem}",
         "scratchCapMiB": args.scratch_cap_mib,
         "scratchCapFiles": args.scratch_cap_files,
-        "pidsLimit": probes.settings.pids_limit,
+        # The limit of the runtime the probes run under (M24.18).
+        "pidsLimit": probes.settings.gvisor_pids_limit
+        if runtime == GVISOR
+        else probes.settings.pids_limit,
     }
     left: list[str] = []
     try:
@@ -213,7 +216,8 @@ def check(args: argparse.Namespace, runtime: str | None) -> dict[str, Any]:
         report["otherJobsFiles"] = probes.run(probes.light, "find", f"{HOST}-marker-")
         probes.stop(peer)
 
-        report["pids"] = probes.run(probes.light, "pids", "4000")
+        # Twice the limit: a probe that starts them all passed it.
+        report["pids"] = probes.run(probes.light, "pids", str(2 * report["pidsLimit"]))
         report["fillTmp"] = probes.run(probes.light, "fill", "/tmp", "2048")
         report["fillShm"] = probes.run(probes.light, "fill", "/dev/shm", "2048")
         # Each fill asks for twice the cap, so one that ends unstopped passed it.
@@ -284,12 +288,19 @@ def rows(report: dict[str, Any]) -> list[tuple[str, bool, str]]:
     started = (pids.get("answer") or {}).get("childrenStarted")
     limit = int(report.get("pidsLimit") or 0)
     # Under runc the kernel refuses the fork at the limit; under gVisor the container ends
-    # before it, with no answer (docs/SECURITY.md section 4).
+    # at it, with no answer and not for memory (docs/SECURITY.md section 4). A probe that
+    # ended for memory, or one under runc that ended with no answer, met no process limit.
+    gvisor = report.get("runtime") == GVISOR
     pids_hold = (
         (pids.get("answer") or {}).get("stoppedBy") == "EAGAIN"
         and isinstance(started, int)
         and started < limit
-    ) or (not pids.get("answer") and pids.get("exitCode") not in (0, None))
+    ) or (
+        gvisor
+        and not pids.get("answer")
+        and pids.get("exitCode") not in (0, None)
+        and not pids.get("outOfMemory")
+    )
     cap = int(report.get("scratchCapMiB") or 0)
     files = _answer(report, "fillScratchFiles")
     files_scratch = (report.get("fillScratchFiles") or {}).get("scratch") or {}
@@ -325,6 +336,13 @@ def rows(report: dict[str, Any]) -> list[tuple[str, bool, str]]:
             f"variables: {', '.join(basics.get('environment') or []) or 'unread'}",
         ),
         (
+            "No set-user-id or set-group-id program",
+            basics.get("setidPrograms") == [],
+            f"found: {', '.join(basics.get('setidPrograms') or []) or 'none'}"
+            if "setidPrograms" in basics
+            else "unread",
+        ),
+        (
             "No container engine's socket",
             bool(basics.get("engineSockets")) and not any(basics["engineSockets"].values()),
             "none" if not any((basics.get("engineSockets") or {"?": 1}).values()) else "found",
@@ -343,7 +361,10 @@ def rows(report: dict[str, Any]) -> list[tuple[str, bool, str]]:
             "The process limit met",
             bool(pids_hold),
             f"{started} processes started of {limit} allowed, stopped by "
-            f"{(pids.get('answer') or {}).get('stoppedBy') or 'the container ending'}",
+            + (
+                (pids.get("answer") or {}).get("stoppedBy")
+                or ("memory" if pids.get("outOfMemory") else "the container ending")
+            ),
         ),
     ]
     for key, name in (("fillTmp", "/tmp"), ("fillShm", "/dev/shm")):

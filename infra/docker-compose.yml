@@ -61,6 +61,9 @@ services:
       # The host's slot table (M23.1b; `make kill-check` names all three classes, M24.3): unset,
       # table 1 from the lanes' settings.
       CLEARFEA_SLOT_TABLE: ${CLEARFEA_SLOT_TABLE:-}
+      # The Light slots' runtime (M24.18): unset, gVisor where Docker lists runsc, else Docker's
+      # default; runc to compare.
+      CLEARFEA_LIGHT_RUNTIME: ${CLEARFEA_LIGHT_RUNTIME:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     extra_hosts:
