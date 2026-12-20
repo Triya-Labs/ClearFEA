@@ -109,9 +109,12 @@ make verify      verification cases (verification/cases) through a fresh API on 
                  container; prints the result table (VERIFY_TIER=full, CASES="V-01 V-02")
 make e2e         browser end-to-end tests (apps/web/e2e, Playwright) through a fresh API on :8789,
                  a worker container and the web app on :5174
-make kill-check  M12's exit check: one verification case through a fresh API on :8790 and the compute
-                 manager; its solve container is killed with docker kill and the job must be
-                 re-queued and finish (KILL_CHECK_CASE, default V-01)
+make kill-check  M12's exit check on a slot table of every class (M24.3, ADR-366): a fresh API on :8790
+                 and the compute manager with KILL_CHECK_SLOTS (a Standard, a Quick and two Light
+                 slots; 4 CPUs and 13 GiB); a neighbour case's mesh is held in a Light slot while the
+                 case's mesh and solve containers are killed with docker kill, and each killed job
+                 must be re-queued and finish in a slot of its class, the neighbour on one try
+                 (KILL_CHECK_CASE, default V-01; KILL_CHECK_NEIGHBOUR, default V-02)
 make corpus      the engine corpus tier (M20.1a, ADR-213; M20.1b, ADR-241): the engine's unit tests
                  (worker/tests/mesh0), all 70 cases and examples imported through the adapter and
                  compared with Gmsh's own import (ADR-215), the corpus's own tests, then every STEP file

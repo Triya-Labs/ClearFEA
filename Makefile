@@ -10,7 +10,7 @@ help:
 	@echo "make test      fast tier: generated-code check, unit tests, type checks and lint"
 	@echo "make verify    verification cases through a fresh API and worker (VERIFY_TIER=full, CASES=\"V-01\")"
 	@echo "make e2e       browser end-to-end tests (Playwright) through a fresh API, worker and web app"
-	@echo "make kill-check  kill a solve container from outside and check its job is re-queued and finishes"
+	@echo "make kill-check  on a slot table of every class, kill a mesh and a solve container beside a held neighbour; each is re-queued and finishes"
 	@echo "make sandbox-check  what a job container can see and do, and whether its scratch stops at its cap (SANDBOX_OUT=dir)"
 	@echo "make corpus    the corpus tier: the engine's tests and the corpus through the adapter, held to its baseline (CORPUS_OUT=dir)"
 	@echo "make pilot     the corpus tier's pilot models, fetched, through the adapter and the engine alone (hours)"
@@ -88,7 +88,8 @@ verify:
 e2e:
 	CLEARFEA_BUILD_CA=$(BUILD_CA) infra/e2e.sh
 
-# M12's exit check: a solve container killed from outside is re-queued and finishes. BUILD_CA as above.
+# M12's exit check on a slot table of every class (M24.3, ADR-366): a mesh and a solve container killed
+# from outside beside a held neighbour are re-queued and finish. BUILD_CA as above.
 kill-check:
 	CLEARFEA_BUILD_CA=$(BUILD_CA) infra/kill-check.sh
 
