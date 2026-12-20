@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A succeeded run's read-only share link (M8.7, ADR-083), in the Run panel. The owner makes a
-// link, copies it while it is shown, and revokes it; only a hash of the link is stored, so an
-// earlier link cannot be shown again, and making a new one stops it.
+// A succeeded run's read-only share link (M8.7, ADR-083), in the run panel's Share fold, which the
+// panel's foot opens (M25.7a). The owner makes a link, copies it while it is shown, and revokes it; only a hash
+// of the link is stored, so an earlier link cannot be shown again, and making a new one stops it.
 
 import type { ShareLinkView } from "@clearfea/spec";
 import { useEffect, useState } from "react";
 import { getShareLink, makeShareLink, revokeShareLink, shareUrl } from "../api/shareLinks";
+import { Button, Notice } from "../ui";
 import { useToast } from "../ui/Toasts";
 import { heldProps, useHeld } from "../session/held";
 
@@ -74,64 +75,65 @@ export function ShareLink({ runId, onSignedOut }: { runId: string; onSignedOut: 
   }
 
   return (
-    <section aria-label="Share">
-      <h3 className="pane-subtitle">Share</h3>
-      {state.kind === "loading" && <p className="field-hint">Checking for a share link…</p>}
+    <section className="run-share-part" aria-label="Share">
+      {state.kind === "loading" && <p className="run-text">Checking for a share link…</p>}
       {state.kind === "failed" && (
-        <p className="form-problem" role="alert">
+        <Notice kind="error" role="alert">
           {state.problem}
-        </p>
+        </Notice>
       )}
       {state.kind === "none" && (
         <>
-          <p className="field-hint">
+          <p className="run-text">
             A read-only link shows this run's results to anyone who has it, without signing in. They cannot change
             anything or see the rest of your account.
           </p>
-          <button type="button" onClick={() => void make()} {...heldProps(held, busy)}>
-            Make a read-only link
-          </button>
+          <div className="run-buttons">
+            <Button onClick={() => void make()} {...heldProps(held, busy)}>
+              Make a read-only link
+            </Button>
+          </div>
         </>
       )}
       {state.kind === "active" && (
         <>
           {state.url !== null ? (
             <>
-              <label className="share-link">
-                Read-only link
-                <input type="text" readOnly value={state.url} onFocus={(event) => event.target.select()} />
+              <label className="run-share-link">
+                <span>Read-only link</span>
+                <input className="ui-input" type="text" readOnly value={state.url} onFocus={(event) => event.target.select()} />
               </label>
-              <p className="field-hint">
+              <p className="run-text">
                 Copy it now: it is shown only once. Anyone with it can see this run's results until you revoke it.
               </p>
             </>
           ) : (
-            <p className="field-hint">
+            <p className="run-text">
               A read-only link made {utc(state.share.createdAt)} is active. It is shown only when it is made; make a
               new link to copy one again, which stops this one.
             </p>
           )}
-          <div className="export-buttons">
+          <div className="run-buttons">
             {state.url !== null && (
-              <button type="button" onClick={() => void copy(state.url as string)} disabled={busy}>
+              <Button kind="main" onClick={() => void copy(state.url as string)} disabled={busy}>
                 {copied ? "Copied" : "Copy the link"}
-              </button>
+              </Button>
             )}
             {state.url === null && (
-              <button type="button" onClick={() => void make()} {...heldProps(held, busy)}>
+              <Button onClick={() => void make()} {...heldProps(held, busy)}>
                 Make a new link
-              </button>
+              </Button>
             )}
-            <button type="button" onClick={() => void revoke()} {...heldProps(held, busy)}>
+            <Button onClick={() => void revoke()} {...heldProps(held, busy)}>
               Revoke the link
-            </button>
+            </Button>
           </div>
         </>
       )}
       {problem !== null && (
-        <p className="form-problem" role="alert">
+        <Notice kind="error" role="alert">
           {problem}
-        </p>
+        </Notice>
       )}
     </section>
   );

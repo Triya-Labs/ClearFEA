@@ -223,7 +223,7 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
     await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");
-    await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    await expect(results).toContainText("Von Mises stress, max", { timeout: 180_000 });
     // A finished run offers Results and moves nowhere by itself (SPEC 13.2 rule 4): take the offer.
     await page.getByRole("button", { name: "Go to Results", exact: true }).click();
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
@@ -240,8 +240,8 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
   await test.step("the same run's temperatures, heat flows and heat balance", async () => {
     const thermal = run.getByLabel("Thermal results");
     // The fixed temperature is the highest; the result keeps five significant digits.
-    await expect(thermal).toContainText(/Highest temperature\s*120 °C/);
-    await expect(thermal).toContainText("Lowest temperature");
+    await expect(thermal).toContainText(/Temperature, max\s*120 °C/);
+    await expect(thermal).toContainText("Temperature, min");
     // What the top takes in, the cooled end gives off.
     const flows = /Heat flow, Cooled end\s*([\d.]+) W out.*Heat flow, Hot top\s*([\d.]+) W in/;
     await expect(thermal).toContainText(flows);
@@ -256,10 +256,14 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
   });
 
   await test.step("draw the temperature of the same result", async () => {
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfold(settings, "Show on the model");
     await settings.getByLabel("Quantity").selectOption("temperature");
     await expect(legend).toContainText("Temperature (°C)");
     await expect(legend).toContainText("Deformed shape, scale ×");
     await page.screenshot({ path: `${OUT}/e04-temperature.png` });
+    // The export is a fold of the run's panel (M25.7a).
+    await unfold(settings, "Export");
     const exports = settings.getByRole("region", { name: "Export", exact: true });
     await expect(exports.getByRole("button", { name: "Reactions and loads (CSV)" })).toBeVisible();
     await expect(exports.getByRole("button", { name: "Heat flows (CSV)" })).toBeVisible();
@@ -308,17 +312,20 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     // The thermal step's run above is Run 1, so the button reads "Run again" and makes Run 2.
     await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run again", exact: true }).click();
     const results = run.getByLabel("Run results");
-    await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    await expect(results).toContainText("Von Mises stress, max", { timeout: 180_000 });
     const thermal = run.getByLabel("Thermal results");
     // The formula's ends: 20 °C at x = 0 and 120 °C at x = 40 mm, to the result's five digits.
-    await expect(thermal).toContainText(/Highest temperature\s*120 °C at \(40, /);
-    await expect(thermal).toContainText(/Lowest temperature\s*20 °C at \(0, /);
+    await expect(thermal).toContainText(/Temperature, max\s*120 °C\s*at \(40, /);
+    await expect(thermal).toContainText(/Temperature, min\s*20 °C\s*at \(0, /);
     await expect(thermal).toContainText("Given by the formula T(x, y, z) = 20 + 2.5 * x");
     await expect(thermal).toContainText("no heat is solved, so there are no heat flows");
     await page.getByRole("button", { name: "Go to Results", exact: true }).click();
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfold(settings, "Show on the model");
     await settings.getByLabel("Quantity").selectOption("temperature");
     await expect(legend).toContainText("Temperature (°C)");
     await expect(settings.getByLabel("Quantity").locator("option", { hasText: "Heat flux" })).toHaveCount(0);
+    await unfold(settings, "Export");
     const exports = settings.getByRole("region", { name: "Export", exact: true });
     await expect(exports.getByRole("button", { name: "Heat flows (CSV)" })).toHaveCount(0);
     await thermal.scrollIntoViewIfNeeded();

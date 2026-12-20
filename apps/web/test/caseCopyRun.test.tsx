@@ -17,6 +17,7 @@ import { casePath, projectPath } from "../src/pages";
 import { exampleCopyPath } from "../src/visit/address";
 import { readFixture } from "./fixtures";
 import { encodeFields, twoFacesFields } from "./resultFiles";
+import { unfold } from "./rows";
 
 // jsdom has no WebGL: a stand-in scene, as in the other tests of the whole app.
 vi.mock("../src/viewer/ModelView", () => ({
@@ -341,6 +342,8 @@ const settings = () => within(screen.getByRole("complementary", { name: "Setting
  * its cells, the reference value, the run's value and the difference.
  */
 async function comparisonRows(name = `Compared with the reference of ${CASE}`): Promise<(string | null)[][]> {
+  // The comparison is a fold of the run's panel (M25.7a): opened as a user opens it.
+  await waitFor(() => unfold("Compared with the case", screen.getByRole("complementary", { name: "Settings" })), { timeout: 5000 });
   const table = await settings().findByRole("table", { name }, { timeout: 5000 });
   const heads = within(table)
     .getAllByRole("columnheader")

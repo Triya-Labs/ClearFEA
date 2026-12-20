@@ -33,6 +33,8 @@ import {
   SliderField,
   TickField,
   UnitField,
+  Tile,
+  Tiles,
   ValueTable,
 } from "./index";
 import "./ui.css";
@@ -203,6 +205,12 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
         </PaneFoot>
       }
     >
+      <Group title="Result summary">
+        <Tiles>
+          <Tile name="Von Mises stress, max" value="183.3" unit="MPa" place="at (149.7, 55, 2.3) mm" shown hint="What qualifies the value is behind the tile's ? mark." />
+          <Tile name="Displacement, max" value="0.0904" unit="mm" place="at (300, 0, 0) mm" />
+        </Tiles>
+      </Group>
       <Group title="Reactions">
         <ValueTable
           caption="Reactions at the supports"

@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter, unfold } from "./home";
+import { forceLines, newProject, saveWithEnter, unfold } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -178,15 +178,17 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
     await control.getByRole("button", { name: "Run", exact: true }).click();
     const settings = page.getByRole("complementary", { name: "Settings" });
     const results = settings.getByRole("region", { name: "Run", exact: true }).getByLabel("Run results");
-    await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    await expect(results).toContainText("Von Mises stress, max", { timeout: 180_000 });
     // 100 N along (1, 1, 0) / √2 is 70.71 N along global x and y; the end pulls back.
-    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(-70\.71, -70\.71, [^,)]+\) N/);
+    await expect.poll(() => forceLines(results)).toMatch(/Reaction, Fixed support 1\s*\(-70\.71, -70\.71, [^,)]+\) N/);
     await page.screenshot({ path: `${OUT}/e11-results.png` });
   });
 
   await test.step("results in the system's components (M16.2)", async () => {
     const settings = page.getByRole("complementary", { name: "Settings" });
     const legend = page.getByRole("region", { name: "Legend", exact: true });
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfold(settings, "Show on the model");
     await settings.getByLabel("Quantity").selectOption("displacementX");
     await expect(legend).toContainText("Displacement ux (mm)");
     await settings.getByLabel("Components").selectOption({ label: "Along Turned" });

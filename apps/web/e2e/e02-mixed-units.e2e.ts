@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter, unfold } from "./home";
+import { forceLines, newProject, saveWithEnter, unfold } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -242,7 +242,7 @@ test("E-02: values entered in mixed units", async ({ page }) => {
     await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
-    await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    await expect(results).toContainText("Von Mises stress, max", { timeout: 180_000 });
   });
 
   await test.step("the solver got SI values", async () => {
@@ -259,7 +259,8 @@ test("E-02: values entered in mixed units", async ({ page }) => {
   });
 
   await test.step("load totals and reactions in the system's units", async () => {
-    const text = (await results.textContent()) ?? "";
+    // The reactions and totals as lines (M25.7a), then the rest of the panel's text.
+    const text = `${await forceLines(results)}\n${(await results.textContent()) ?? ""}`;
     const lbf = (newtons: number) => newtons / si(1, "force", "lbf");
     // Four figures are shown.
     expect(relative(vector(text, "Applied, Top pressure", "lbf")[2] ?? 0, lbf(pressureN))).toBeLessThan(1e-3);
@@ -270,17 +271,17 @@ test("E-02: values entered in mixed units", async ({ page }) => {
     expect(text).toMatch(balance);
     expect(Number(balance.exec(text)?.[1])).toBeLessThan(0.1);
     await expect(page.locator("body")).not.toContainText(/\b(PASS|FAIL)\b|compliant/i);
-    await results.getByText("Applied, Top pressure").scrollIntoViewIfNeeded();
+    await results.getByRole("table", { name: "Reactions and loads" }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/e02-totals-us.png` });
   });
 
   await test.step("back to the metric system: typed values keep their units", async () => {
     await system.selectOption("metric-mm");
     await expect(system).toHaveValue("metric-mm");
-    await expect(results).toContainText(/Applied, Top force\s*\(0, 0, -444\.8\) N/);
-    const text = (await results.textContent()) ?? "";
+    await expect.poll(() => forceLines(results)).toMatch(/Applied, Top force\s*\(0, 0, -444\.8\) N/);
+    const text = await forceLines(results);
     expect(relative(vector(text, "Applied, Top pressure", "N")[2] ?? 0, pressureN)).toBeLessThan(1e-3);
-    await results.getByText("Applied, Top pressure").scrollIntoViewIfNeeded();
+    await results.getByRole("table", { name: "Reactions and loads" }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/e02-totals-metric.png` });
     await treeRow(page, "Top force").click();
     const components = page.getByRole("region", { name: "Force", exact: true }).getByRole("group", { name: "Force (global axes)" });

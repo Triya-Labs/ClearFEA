@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The parts every panel is drawn from (M25.2, ADR-348 items 1 and 2; SPEC 13.7): the floating
 // card, the folding group, the property row with its ? mark, the three buttons, the tick, the
-// pane's foot and the table of values that are only read. Their styles are ui.css; a panel adds
-// none of its own.
+// pane's foot, the table of values that are only read and, since M25.7a, the result tile. Their
+// styles are ui.css; a panel adds none of its own.
 
 import { ChevronDown, CircleAlert, CircleHelp, ExternalLink, Info, TriangleAlert, X } from "lucide-react";
 import {
@@ -185,6 +185,8 @@ export function Group({
   title,
   count,
   defaultOpen = true,
+  open: asked,
+  onOpenChange,
   action,
   hint,
   help,
@@ -194,6 +196,12 @@ export function Group({
   /** How many things it holds, at the end of its heading. */
   count?: number;
   defaultOpen?: boolean;
+  /**
+   * Whether it is open, where the panel opens it from elsewhere too (M25.7a: the run panel's
+   * Share at its foot opens the Share group); `onOpenChange` hears its heading pressed.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** A small action at the end of its heading (a quiet `Button`: "Add"), beside the fold (M25.4). */
   action?: ReactNode;
   /** The group's own text, behind a ? mark at the end of its heading (M25.4). */
@@ -202,7 +210,12 @@ export function Group({
   help?: HelpTopic;
   children?: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [own, setOwn] = useState(defaultOpen);
+  const open = asked ?? own;
+  const setOpen = (next: boolean) => {
+    setOwn(next);
+    onOpenChange?.(next);
+  };
   const body = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   // Runs after every drawing of the group: a problem inside a folded group unfolds it.
@@ -590,4 +603,56 @@ export function ValueTable({
       </tbody>
     </table>
   );
+}
+
+/* ---- The result tile ---- */
+
+/**
+ * One answer of a run, drawn large (M25.7a, ADR-348 item 11): its name, its value with its unit
+ * and, under them, where it is. Its ? mark holds what qualifies the value, word for word.
+ * `shown` marks the tile of the quantity the model shows. A tile is a group named by its name, so
+ * a screen reader says the name before the value. Tiles stand two to a row in `Tiles`.
+ */
+export function Tile({
+  name,
+  value,
+  unit,
+  place,
+  hint,
+  help,
+  shown = false,
+  state,
+}: {
+  name: string;
+  /** The number as written ("183.3"), or a word where there is none ("None"). */
+  value: ReactNode;
+  /** The unit after it, smaller; none for a number without one. */
+  unit?: string;
+  /** Where the value is, or what it is against ("at (300, 0, 0) mm"). */
+  place?: ReactNode;
+  hint?: ReactNode;
+  help?: HelpTopic;
+  shown?: boolean;
+  /** A tile whose value fails a check, as a row's (`RowState`). */
+  state?: RowState;
+}) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame; the tile is named so that a reader, and a test, finds it by its name.
+    <div className="ui-tile" role="group" aria-label={name} data-shown={shown ? "true" : undefined} data-state={state}>
+      <span className="ui-tile-name">{name}</span>
+      <span className="ui-tile-value ui-figures">
+        {value}
+        {unit !== undefined && unit !== "" && unit !== "1" && <span className="ui-tile-unit">{` ${unit}`}</span>}
+      </span>
+      {place !== undefined && place !== null && <span className="ui-tile-place ui-figures">{place}</span>}
+      <span className="ui-tile-help">
+        <HelpMark label={name} text={hint} topic={help} />
+      </span>
+    </div>
+  );
+}
+
+/** Result tiles, two to a row. */
+export function Tiles({ children }: { children?: ReactNode }) {
+  return <div className="ui-tiles">{children}</div>;
 }

@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter, unfold } from "./home";
+import { forceLines, newProject, saveWithEnter, unfold } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_ASSEMBLY ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -231,7 +231,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await expect(blockers).toHaveCount(0);
     await control.getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");
-    await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    await expect(results).toContainText("Von Mises stress, max", { timeout: 180_000 });
 
     // A finished run offers Results and moves nowhere by itself (SPEC 13.2 rule 4): take the offer.
     await page.getByRole("button", { name: "Go to Results", exact: true }).click();
@@ -244,7 +244,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   await test.step("the load reaches the support through the bond (M4.3)", async () => {
     const results = run.getByLabel("Run results");
     // 1 MPa on Lug's 30 × 20 mm top is 600 N down; Base's support carries all of it.
-    await expect(results).toContainText(/Reaction, [^\n]*\([^)]*, 600\) N/);
+    await expect.poll(() => forceLines(results)).toMatch(/Reaction, [^\n]*\([^)]*, 600\) N/);
     const balance = /Out of balance.*force ([\d.e+-]+) % of [\d.]+ N, moment ([\d.e+-]+) % of [\d.]+ N·mm/;
     await expect(results).toContainText(balance);
     const [, force, moment] = balance.exec((await results.textContent()) ?? "") ?? [];
@@ -319,7 +319,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     // The structural run above is Run 1, so the button reads "Run again" and makes Run 2 (M15.3).
     await control.getByRole("button", { name: "Run again", exact: true }).click();
     const thermal = run.getByLabel("Thermal results");
-    await expect(thermal).toContainText(/Highest temperature\s*120 °C/, { timeout: 180_000 });
+    await expect(thermal).toContainText(/Temperature, max\s*120 °C/, { timeout: 180_000 });
     const flows = /Heat flow, Hot top\s*([\d.]+) W in.*Heat flow, Cooled end\s*([\d.]+) W out/;
     await expect(thermal).toContainText(flows);
     const [, into, out] = flows.exec((await thermal.textContent()) ?? "") ?? [];
@@ -331,6 +331,8 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await thermal.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/e03-heat-flows.png` });
 
+    // What the model shows is a fold of the run's panel; the ribbon holds the same (M25.7a).
+    await unfold(settings, "Show on the model");
     await settings.getByLabel("Quantity").selectOption("temperature");
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend).toContainText("Temperature (°C)");
@@ -352,7 +354,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     // Each finished job of the project is in the strip; the first run's opens that run again.
     await page.getByRole("region", { name: "Jobs" }).getByRole("button", { name: /^Run, .*run 1: done$/ }).click();
     await expect(run.getByRole("heading", { name: "Run 1" })).toBeVisible();
-    await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress");
+    await expect(run.getByLabel("Run results")).toContainText("Von Mises stress, max");
     await expect(run.getByLabel("Thermal results")).toHaveCount(0);
   });
 

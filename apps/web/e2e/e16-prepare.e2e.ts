@@ -17,7 +17,7 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, readyToRun, saveWithEnter, unfold } from "./home";
+import { forceLines, newProject, readyToRun, saveWithEnter, unfold } from "./home";
 
 // A step that cannot be done fails at once, not at the end of the test's ten minutes.
 test.use({ actionTimeout: 30_000 });
@@ -351,16 +351,17 @@ test("E-16: split a plate, suppress a half, defeature its hole, sweep it with he
     const run = await readyToRun(solver);
     await run.click();
     const results = page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Run", exact: true }).getByLabel("Run results");
-    await expect(results).toContainText("Largest von Mises stress", { timeout: 300_000 });
+    await expect(results).toContainText("Von Mises stress, max", { timeout: 300_000 });
     // 1 MPa on the kept half's whole 20 × 20 mm top, the hole defeatured, is 400 N down; the end
     // pushes back up. The top around the hole would give 387 N, the whole plate's top 800 N.
-    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(.*, .*, 400(\.0+)?\) N/);
+    await expect.poll(() => forceLines(results)).toMatch(/Reaction, Fixed support 1\s*\(.*, .*, 400(\.0+)?\) N/);
     await expect(results).toContainText(/Out of balance.*force [\d.e-]+ % of/);
     await page.getByRole("button", { name: "Go to Results", exact: true }).click();
     await expect(page.getByRole("region", { name: "Legend", exact: true })).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
     await page.screenshot({ path: `${OUT}/e16-results.png` });
 
     // The solver input the run stored: 20-node hexahedra, and no tetrahedra.
+    await unfold(page.getByRole("complementary", { name: "Settings" }), "Run record");
     const record = page.getByLabel("Run record");
     const href = await record.getByRole("link", { name: "View deck.inp" }).getAttribute("href");
     expect(href).not.toBeNull();

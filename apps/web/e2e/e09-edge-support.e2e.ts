@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter, unfold } from "./home";
+import { forceLines, newProject, saveWithEnter, unfold } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -148,9 +148,9 @@ test("E-09: a fixed support on edges picked in the viewer", async ({ page }) => 
     await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");
-    await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    await expect(results).toContainText("Von Mises stress, max", { timeout: 180_000 });
     // 1 MPa on 40 × 20 mm is 800 N down; the edges push back up.
-    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(.*, .*, 800(\.0+)?\) N/);
+    await expect.poll(() => forceLines(results)).toMatch(/Reaction, Fixed support 1\s*\(.*, .*, 800(\.0+)?\) N/);
     await expect(results).toContainText("about the edges' centre");
     await expect(results).toContainText(/Out of balance.*force [\d.e-]+ % of/);
     await page.screenshot({ path: `${OUT}/e09-results.png` });
