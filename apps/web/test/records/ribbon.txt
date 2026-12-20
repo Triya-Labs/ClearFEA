@@ -129,8 +129,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "Start the setup first." | icon lucide-settings | disabled
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code | disabled
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text | disabled
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code | disabled
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text | disabled
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive | disabled
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "Start the setup first." | icon lucide-list | disabled
@@ -330,8 +330,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -532,8 +532,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -719,8 +719,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -925,8 +925,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -1124,8 +1124,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -1311,8 +1311,8 @@ workspace Solve
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings | current
     group "Files" (named "Files commands")
-      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
-      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
       command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
     group "Runs" (named "Runs commands")
       command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
@@ -2134,7 +2134,7 @@ workspace Results
   materials: Model: Materials (shown), Connections, Supports, Loads, Analysis, Tools; marked: Materials / Library
   mesh: Prepare: Geometry, Mesh (shown), Tools; marked: Mesh / Settings
   control: Solve: Solve (shown), Tools; marked: Solve / Estimate, Solve / Stop limit, Solve / Solver settings
-  run: Solve: Solve (shown), Tools; marked: Solve / Deck, Solve / Log, Solve / Raw output
+  run: Solve: Solve (shown), Tools; marked: Solve / Solver input, Solve / Solver log, Solve / Raw output
   report: Results: Results, Report (shown), Tools; marked: Report / Sections, Report / Title block, Report / Figures, Report / Generate
 
 ## The size of each group in a window of 1280, 1440, 1920 and 2560 px
