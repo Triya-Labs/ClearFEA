@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The lanes on screen (M23.2b, ADR-375): the lane a run would go in and when it would start, as
+// rows of the Solver panel's Estimate group (SPEC 4.6, 13.8); the lane, the place in the queue
+// and the expected start while a run waits, and the steps finished while it solves (SPEC 10.6,
+// ADR-321 reading 10). The words of a refusal over the standard lane are the API's own, shown as
+// an Error before the run (SPEC 10.5 row 12) by the workbench's blockers.
+
+import type { JobWait, LaneLimit, RunLanes, RunView } from "@clearfea/spec";
+import { waitWords } from "../layout/LoadIndicator";
+import { ReadRow } from "../ui";
+
+/** A run's lane as a value on screen. */
+export const LANE_NAMES: Record<"quick" | "standard", string> = { quick: "Quick", standard: "Standard" };
+
+const count = (n: number) => n.toLocaleString("en-US");
+
+/** A lane's time in words: "1 min", "7 min 30 s", "45 s", "2 h". */
+export function laneTime(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.round(seconds % 60);
+  return [h > 0 ? `${h} h` : null, m > 0 ? `${m} min` : null, s > 0 || seconds < 60 ? `${s} s` : null]
+    .filter((part) => part !== null)
+    .join(" ");
+}
+
+/**
+ * When a run would start or is expected to: "now" when nothing is ahead, else "in about 4
+ * minutes" or "in less than a minute", never sooner than the server's figure (`waitWords`, M22.3).
+ */
+export function startWords(seconds: number): string {
+  return seconds <= 0 ? "now" : `in ${waitWords(seconds)}`;
+}
+
+/** One lane's limits in a sentence, with about how many elements fit it (SPEC 4.6, 10.4). */
+function limitSentence(limit: LaneLimit): string {
+  const fit =
+    limit.elements > 0
+      ? `about ${count(limit.elements)} elements of this mesh's kind fit it for this analysis and solver`
+      : "no mesh of this kind fits it for this analysis and solver";
+  return `The ${limit.lane} lane takes runs estimated at up to ${laneTime(limit.admitSeconds)} and stops them at ${laneTime(limit.stopSeconds)}; ${fit}.`;
+}
+
+/** What the Lane row's ? mark says: each lane's limits and the elements that fit it. */
+export function laneHint(lanes: RunLanes): string {
+  const limits = [...lanes.limits].sort((a, b) => a.admitSeconds - b.admitSeconds).map(limitSentence);
+  return `${limits.join(" ")} A run goes in the first lane its estimated time and memory fit.`;
+}
+
+/**
+ * The lane rows of the Solver panel's Estimate group (SPEC 4.6, 13.8): the lane a run of this
+ * mesh would go in and, for a lane, when it would start if Run were pressed now. Over the standard
+ * lane the row says None; the API's words are the Error the Checks group lists (SPEC 10.5 row 12).
+ */
+export function LaneRows({ lanes }: { lanes: RunLanes | null }) {
+  if (lanes === null) return null;
+  return (
+    <>
+      <ReadRow name="Lane" hint={laneHint(lanes)} state={lanes.lane === null ? "error" : undefined}>
+        <span data-testid="estimate-lane">{lanes.lane === null ? "None: over the standard lane" : LANE_NAMES[lanes.lane]}</span>
+      </ReadRow>
+      {lanes.lane !== null && lanes.expectedStartSeconds !== null && (
+        <ReadRow name="Starts" figures hint="If Run is pressed now: the estimated solve time of the runs ahead in this lane, shared among its solver slots. A guide, not a promise.">
+          <span data-testid="estimate-start">{startWords(lanes.expectedStartSeconds)}</span>
+        </ReadRow>
+      )}
+    </>
+  );
+}
+
+/** "1st", "2nd", "3rd", "11th". */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  return `${n}${tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+}
+
+/** The lane a run's solve job is in, from its wait while queued, else from its record. */
+export function runLane(run: Pick<RunView, "slot">, wait: JobWait | null): "quick" | "standard" | null {
+  const lane = wait?.lane ?? run.slot.slotClass;
+  return lane === "quick" || lane === "standard" ? lane : null;
+}
+
+/** The lane a run's solve job is in, as a row of the run's view; nothing for a run from before the lanes. */
+export function LaneRow({ run, wait = null }: { run: Pick<RunView, "slot">; wait?: JobWait | null }) {
+  const lane = runLane(run, wait);
+  if (lane === null) return null;
+  return (
+    <ReadRow name="Lane">
+      <span data-testid="run-lane">{LANE_NAMES[lane]}</span>
+    </ReadRow>
+  );
+}
+
+/**
+ * A run while its solve job waits (SPEC 10.6): its lane, its place in the queue and the
+ * expected start, each where the server gives it.
+ */
+export function WaitingRows({ run, wait }: { run: Pick<RunView, "slot">; wait: JobWait | null }) {
+  return (
+    <>
+      <LaneRow run={run} wait={wait} />
+      {wait?.queuePosition != null && (
+        <ReadRow name="Place in the queue" figures>
+          <span data-testid="run-queue-place">{ordinal(wait.queuePosition)}</span>
+        </ReadRow>
+      )}
+      {wait?.expectedStartSeconds !== undefined && (
+        <ReadRow
+          name="Expected start"
+          figures
+          hint="The estimated solve time of the runs ahead in this lane, shared among its solver slots. A guide, not a promise."
+        >
+          <span data-testid="run-expected-start">{startWords(wait.expectedStartSeconds)}</span>
+        </ReadRow>
+      )}
+    </>
+  );
+}
+
+/** Steps finished of a run of several (ADR-321 reading 10): "1 of 3 steps"; null for one step. */
+export function stepsWords(progress: RunView["progress"]): string | null {
+  const done = progress?.stepsDone;
+  const steps = progress?.steps;
+  if (done == null || steps == null) return null;
+  return `${Math.min(done, steps)} of ${steps} steps`;
+}

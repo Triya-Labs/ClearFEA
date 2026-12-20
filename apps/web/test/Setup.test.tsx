@@ -2892,6 +2892,69 @@ describe("run", () => {
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 1.5 });
   });
 
+  it("shows the lane a run would go in, when it would start and the lane's stop (M23.2b)", async () => {
+    const slow: RunEstimate = { ...ESTIMATE, seconds: 50 };
+    const limits = [
+      { lane: "quick", admitSeconds: 60, stopSeconds: 120, memoryBytes: 6 * GiB, elements: 45_000 },
+      { lane: "standard", admitSeconds: 300, stopSeconds: 450, memoryBytes: 14 * GiB, elements: 140_000 },
+    ];
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": {
+          status: 200,
+          json: { estimate: slow, lanes: { lane: "quick", refusal: null, expectedStartSeconds: 170, limits } },
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const estimate = within(await settings().findByRole("region", { name: "Estimate" }));
+    expect(estimate.getByTestId("estimate-lane").textContent).toBe("Quick");
+    expect(estimate.getByTestId("estimate-start").textContent).toBe("in about 3 minutes");
+    // 3 × 50 s is over the quick lane's 2 min: the lane's stop is the run's.
+    expect(estimate.getByTestId("stops-after").textContent).toBe("2 min · the quick lane's stop");
+    expect(settings().getByTestId("stop-limit-hint").textContent).toBe(
+      "The run is stopped if it is still solving after 2:00, the stop time of its lane; the time it used then does not count.",
+    );
+    const limit = settings().getByRole("spinbutton", { name: "Stop limit" });
+    fireEvent.change(limit, { target: { value: "2" } });
+    expect(estimate.getByTestId("stops-after").textContent).toBe("1 min 40 s");
+    await waitFor(() => expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", false));
+  });
+
+  it("refuses a run over the standard lane before it is queued, in the API's words (M23.2b, SPEC 10.5 row 12)", async () => {
+    const refusal =
+      "The run is estimated at about 9 min of solving, over the standard lane's 5 min by about 4 min. About 140,000 10-node elements fit the standard lane for this analysis with PaStiX; this mesh has 250,000. Make the mesh coarser, or choose another equation solver.";
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": {
+          status: 200,
+          json: {
+            estimate: { ...ESTIMATE, seconds: 540 },
+            lanes: {
+              lane: null,
+              refusal,
+              expectedStartSeconds: null,
+              limits: [{ lane: "standard", admitSeconds: 300, stopSeconds: 450, memoryBytes: 14 * GiB, elements: 140_000 }],
+            },
+          },
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const estimate = within(await settings().findByRole("region", { name: "Estimate" }));
+    expect(estimate.getByTestId("estimate-lane").textContent).toBe("None: over the standard lane");
+    expect(estimate.queryByTestId("estimate-start")).toBeNull();
+    await waitFor(() =>
+      expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([refusal]),
+    );
+    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+    expect(fetchMock.mock.calls.some(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST")).toBe(false);
+  });
+
   it("shows a run stopped at its limit, and its limit in the record (M8.3)", async () => {
     const problem =
       "The run reached its stop limit of 30 s (0.5 × the estimated time) and was stopped after 35 s. The time it used counts as solver time used. If it needs longer, raise the stop limit and run it again; a coarser mesh or a faster solver also shortens it.";

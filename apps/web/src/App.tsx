@@ -1548,6 +1548,11 @@ function Workbench({
           const counts = meshCounts({ ...mesh, elementCount: mesh.elementCount, nodeCount: mesh.nodeCount });
           const tooLarge = elementLimitProblem(solver, counts, specRunKind(setup.spec));
           if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
+          // Over the standard lane by time or memory (SPEC 10.4, 10.5 row 12; M23.2b): the API's own
+          // words from the estimate, which refuses the same run before it is queued.
+          else if (estimate.kind === "loaded" && estimate.lanes?.lane === null && estimate.lanes.refusal !== null) {
+            blockers.push({ message: estimate.lanes.refusal, item: "mesh" });
+          }
         }
         // SPEC 10.5 row 11 (M20.9a): the API refuses the same run. A warned mesh the run waits for
         // is not an Error: Run asks for it in its dialog (runWaits, M25.6).

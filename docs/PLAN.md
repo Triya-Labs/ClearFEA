@@ -1368,7 +1368,7 @@ For every task of this milestone:
   - Implements: SPEC 10.6's progress percent and 17.5's "heartbeats carry stage, progress and log text", as reading 10 reads them.
   - Exit: tests: the status file of a run of three load cases read as one, two and three of three; a one-step run reports no progress; an older worker's heartbeat without it taken; the migration tried on seeded data.
   - Waits for: M23.2a (the same files). Built on M23.2a's branch (ADR-369 reading 1) and merged after it (ADR-374, migration 0070); it also adds `RunProgress.stepsDone` and `steps` to `simulation.schema.json`, since M23.2b changes no file of the API.
-- [ ] M23.2b **The lanes on screen.** Interface lane. Reading 10.
+- [ ] M23.2b **The lanes on screen.** Interface lane. Reading 10. Built ahead on 2026-12-20 (ADR-375), on M23.2c's branch, merged after M23.2a and M23.2c: the Solver panel's Lane and Starts rows, the refusal over the standard lane an Error in the API's words, a run's lane, place, expected start and steps, the job strip's lane and start.
   - Changes: `apps/web/src/setup/EstimateCard.tsx`, `apps/web/src/setup/RunPanel.tsx`, `apps/web/src/workbench/JobStrip.tsx`, their tests, `docs/USER_GUIDE.md`.
   - Implements: SPEC 4.6 (the card's lane line, "about N elements for this analysis"), 13.8 and 15.4 (the run dialog: the lane, "this run: about 0:45", a stop limit no higher than the lane's), 10.6 (the job status panel: while waiting, the place in the queue and the estimated start time; while solving, progress as reading 10 reads it, and elapsed time against the estimate), and the refusal over the standard lane in the API's words.
   - Exit: unit tests of each state; `make e2e` green; screenshots of each changed state.

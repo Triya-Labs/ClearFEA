@@ -20,6 +20,7 @@ import {
   type MeshSizeEstimate,
   maxElements,
   type RunEstimate,
+  type RunLanes,
   type RunKind,
   roughCount,
   runSolverProblem,
@@ -42,8 +43,10 @@ export type EstimateState =
   | { kind: "none" }
   | { kind: "loading" }
   | { kind: "failed"; problem: string }
-  /** `laneStop`: the stop time of the lane a run would go in (M23.2a); absent or null for none. */
-  | { kind: "loaded"; estimate: RunEstimate; laneStop?: number | null };
+  /** `laneStop`: the stop time of the lane a run would go in (M23.2a); absent or null for none.
+   * `lanes`: where a run would go and each lane's limits (M23.2b); absent or null from a server
+   * from before the lanes. */
+  | { kind: "loaded"; estimate: RunEstimate; laneStop?: number | null; lanes?: RunLanes | null };
 
 /**
  * `meshId` is the id of the simulation's mesh while it is ready and current, and null
@@ -67,7 +70,7 @@ export function useEstimate(
     setState({ kind: "loading" });
     void getEstimate(simulationId, solver, { analysis, modes }).then((result) => {
       if (!current) return;
-      if (result.kind === "ok") setState({ kind: "loaded", estimate: result.value.estimate, laneStop: result.value.laneStop });
+      if (result.kind === "ok") setState({ kind: "loaded", estimate: result.value.estimate, laneStop: result.value.laneStop, lanes: result.value.lanes });
       else {
         if (result.kind === "signedOut") onSignedOut(result.problem);
         setState({ kind: "failed", problem: result.problem });
