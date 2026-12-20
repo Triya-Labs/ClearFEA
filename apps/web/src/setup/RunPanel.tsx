@@ -1999,6 +1999,11 @@ export function RunPanel({
       foot={
         result !== null ? (
           <PaneFoot>
+            {onReport !== undefined && (
+              <Button kind="main" icon={<FileText size={14} aria-hidden="true" />} onClick={onReport}>
+                Make the report
+              </Button>
+            )}
             <Button
               icon={<Share2 size={14} aria-hidden="true" />}
               // Its name differs from the Share group's toggle, which it opens.
@@ -2012,11 +2017,6 @@ export function RunPanel({
             >
               Share
             </Button>
-            {onReport !== undefined && (
-              <Button kind="main" icon={<FileText size={14} aria-hidden="true" />} onClick={onReport}>
-                Make the report
-              </Button>
-            )}
           </PaneFoot>
         ) : undefined
       }
@@ -2047,7 +2047,8 @@ export function RunPanel({
           comparison={comparison}
         />
       )}
-      <RunRecord run={run} open={result === null && !solving} />
+      {/* Drawn again when the run ends, so a run that ended without results opens on its record. */}
+      <RunRecord key={solving ? "solving" : "ended"} run={run} open={result === null && !solving} />
       {result && (
         <Group title="Export" defaultOpen={false} hint={exportNote(run, thermal, thermalStress)}>
           <RunExport run={run} result={result} units={units} thermal={thermal} thermalStress={thermalStress} set={choice.set} />

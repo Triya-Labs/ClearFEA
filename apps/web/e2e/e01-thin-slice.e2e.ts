@@ -314,7 +314,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(results).toContainText(/moment \(.*\) N·mm about the faces' centre at \(.*\) mm/);
     await expect.poll(() => forceLines(results)).toMatch(/Applied, /);
     await expect(results).toContainText(/Out of balance.*force [\d.e-]+ % of [\d.]+ N, moment [\d.e-]+ % of [\d.]+ N·mm/);
-    await results.getByText("Out of balance").scrollIntoViewIfNeeded();
+    await results.getByText("Out of balance", { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/e01-reactions.png` });
   });
 

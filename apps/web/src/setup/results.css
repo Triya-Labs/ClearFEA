@@ -139,3 +139,17 @@
   color: var(--ui-text);
   white-space: pre-line;
 }
+
+/* The drawing's foot: Make the report, then Share, from the left. */
+.run-card .ui-pane-foot {
+  justify-content: flex-start;
+}
+
+.run-card .ui-pane-foot-note {
+  display: none;
+}
+
+/* The foot sticks to the settings panel's foot: what is scrolled into view stops above it. */
+.shell > .pane-settings:has(.run-card) {
+  scroll-padding-bottom: 72px;
+}

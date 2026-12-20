@@ -3020,6 +3020,8 @@ describe("run", () => {
     expect(
       within(settings().getByLabelText("Run record")).getByText("None: the run was cancelled before the solver started."),
     ).toBeTruthy();
+    // A run that ended without results opens on its record (M25.7a).
+    expect(settings().getByRole("button", { name: "Run record" }).getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
   });
