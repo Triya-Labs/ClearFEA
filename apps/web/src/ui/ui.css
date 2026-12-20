@@ -1129,43 +1129,6 @@
   color: var(--ui-text-2);
 }
 
-/* The dialogs drawn before the shared Dialog (the keyboard map, model information, feedback, the
-   command search and the visitor's sign-in prompt) keep their frame here: the backdrop that holds
-   them near the top of the window, and the card (M25.10b; home.css held it until M25.10a). */
-.home-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 12vh;
-  background: var(--ui-backdrop);
-}
-
-.home-dialog {
-  width: min(480px, calc(100vw - 32px));
-  padding: var(--ui-space-5) var(--ui-space-5);
-  border: 1px solid var(--ui-card-border);
-  border-radius: var(--ui-radius-lg);
-  background: var(--ui-card);
-  box-shadow: var(--ui-shadow-raised);
-  color: var(--ui-text);
-  font-family: var(--ui-font);
-}
-
-.home-dialog-title {
-  margin: 0 0 var(--ui-space-4);
-  font-size: var(--ui-text-xl);
-  font-weight: var(--ui-weight-strong);
-}
-
-.home-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--ui-space-3);
-}
-
 .ui-dialog-body {
   display: flex;
   flex-direction: column;

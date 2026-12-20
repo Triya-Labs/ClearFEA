@@ -13,6 +13,12 @@
    transparent, so the gradient behind all three reads as one surface (ADR-357). */
 
 .shell {
+  /* The frame holds the window and nothing outside it moves the page: a text hidden for a screen
+     reader deep in a scrolled panel (positioned against the page, not the panel) made the page
+     itself taller than the window, and scrolling a panel's part into view then pushed the whole
+     frame up (M25.10b). `clip`, not `hidden`: a box hidden so can still be scrolled by a script. */
+  position: relative;
+  overflow: clip;
   /* The two cards' columns, each with its margin towards the window's edge. */
   --frame-edge: 8px;
   --frame-tree: 272px;
