@@ -20,9 +20,9 @@ Which way a ledger entry counts (ADR-168): use is a mesh or solve job's solver t
 """
 
 
-type UsageLane = Literal["solve", "light"]
+type UsageLane = Literal["quick", "standard", "light"]
 """
-The lane a job ran in (ADR-112): solve jobs in the solve lane, mesh jobs in the light lane.
+The lane a job ran in (SPEC 10.4; M23.2a, ADR-368): a solve job in the quick or the standard lane by its estimate (one queued before M23.2a in the standard lane), a mesh job in the light lane.
 """
 
 

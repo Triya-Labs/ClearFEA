@@ -1981,7 +1981,7 @@ solving while the solve job is queued or running; succeeded, failed, cancelled (
 
 class StopLimit(BaseModel):
     """
-    When a run is stopped (M8.3, ADR-087): once its solve job has had the machine for seconds, which is the estimated time times multiplier, rounded up, never less than 30 s and never more than 12 hours (M11.3, ADR-112).
+    When a run is stopped (M8.3, ADR-087): once its solve job has had the machine for seconds, which is the estimated time times multiplier, rounded up, never less than 30 s and never more than 12 hours (M11.3, ADR-112), nor than its lane's stop time (M23.2a, ADR-368).
     """
 
     model_config = ConfigDict(
@@ -2054,7 +2054,10 @@ class RunSlot(BaseModel):
         extra="forbid",
         populate_by_name=True,
     )
-    slot_class: Annotated[Literal["solve", "light"], Field(alias="slotClass")]
+    slot_class: Annotated[Literal["quick", "standard", "solve"], Field(alias="slotClass")]
+    """
+    The lane its solve job is queued in (M23.2a, ADR-368): quick or standard. solve in a run view frozen into a report before M23.2a, for the one solve lane there was.
+    """
     host: str | None
 
 
@@ -2161,16 +2164,20 @@ class RunEstimate(BaseModel):
     """
 
 
-class EstimateResponse(BaseModel):
+class LaneLimit(BaseModel):
     """
-    Answer to GET /api/simulations/{id}/estimate: the estimate for the simulation's current ready mesh.
+    One lane's limits as they are set now (SPEC 10.4; M23.2a, ADR-368): the longest estimated solve time it takes, the time it stops a run at, the memory of the slot an estimate must fit (by the estimator's margin within its usable share), and about how many elements of the mesh's order fit both for this analysis and solver, rounded down to two significant figures; 0 when none does.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    estimate: RunEstimate
+    lane: Literal["quick", "standard"]
+    admit_seconds: Annotated[int, Field(alias="admitSeconds", ge=1)]
+    stop_seconds: Annotated[int, Field(alias="stopSeconds", ge=1)]
+    memory_bytes: Annotated[int, Field(alias="memoryBytes", ge=0)]
+    elements: Annotated[int, Field(ge=0)]
 
 
 type AcknowledgeWarning = Annotated[str, Field(max_length=300, min_length=1)]
@@ -3121,6 +3128,27 @@ class RunFailure(BaseModel):
     reclassified: RunReclassified | None = None
 
 
+class RunLanes(BaseModel):
+    """
+    Where a run of an estimate would go (SPEC 4.6, 10.4, 10.6; M23.2a, ADR-368): its lane, or null with the words it would be refused in when it is over the standard lane by time or by memory; the lanes' limits, each with about how many elements of the mesh's order fit it for this analysis and solver; and, for a lane it goes in, the seconds until it would start if it were queued now.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    lane: Literal["quick", "standard"] | None
+    refusal: str | None
+    """
+    Why a run would be refused before it is queued, as the run's route words it; null when it has a lane.
+    """
+    expected_start_seconds: Annotated[int | None, Field(alias="expectedStartSeconds", ge=0)]
+    """
+    As JobWait.expectedStartSeconds of jobs.schema.json, for a run queued now in its lane; null without a lane.
+    """
+    limits: list[LaneLimit]
+
+
 class AcceptMappingResponse(BaseModel):
     """
     Answer to accepting a mapping report: the report as accepted and the simulation, now set up on the new preparation with its tags.
@@ -3209,6 +3237,22 @@ class MeshBody(BaseModel):
     proximity: Proximity | None = None
     """
     What proximity capture left out on this body so that it stays under the per-body limit of elements (M20.25, ADR-248): narrow_gaps_left_out, the gaps narrower than the minimum size; proximity_off, proximity capture off on the body (thin walls). In words, with a code for programs; absent when proximity capture sized the body as set, and for meshes made before M20.25.
+    """
+
+
+class EstimateResponse(BaseModel):
+    """
+    Answer to GET /api/simulations/{id}/estimate: the estimate for the simulation's current ready mesh, and the lane a run of it would go in (M23.2a, ADR-368).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    estimate: RunEstimate
+    lanes: RunLanes | None = None
+    """
+    The lanes of SPEC 10.4 for this estimate (M23.2a, ADR-368). Absent from a server from before it.
     """
 
 

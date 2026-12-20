@@ -890,9 +890,9 @@ class AdminJob(BaseModel):
     )
     id: str
     type: Literal["noop", "import", "prepare", "mesh", "solve", "report"]
-    lane: Literal["solve", "light"]
+    lane: Literal["quick", "standard", "light"]
     """
-    Solve jobs run in the solve lane, the rest in the light lane (ADR-107).
+    The lane it is queued in (SPEC 10.4; M23.2a, ADR-368): a run in the quick or the standard lane by its estimate, every other job in the light lane; a run queued before M23.2a in the standard lane.
     """
     status: Literal[
         "queued", "claimed", "running", "succeeded", "failed", "cancelled", "stopped_at_limit"
@@ -975,14 +975,14 @@ class AdminJobResponse(BaseModel):
 
 class AdminLane(BaseModel):
     """
-    One lane of the solver host (ADR-107): the jobs running in it and the jobs waiting for it, oldest first.
+    One lane (SPEC 10.4; M23.2a, ADR-368): the jobs running in it and the jobs waiting for it, oldest first.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    lane: Literal["solve", "light"]
+    lane: Literal["quick", "standard", "light"]
     running: list[AdminJob]
     """
     Claimed or running.
@@ -1022,7 +1022,7 @@ class OverviewResponse(BaseModel):
     """
     lanes: list[AdminLane]
     """
-    The solve lane, then the light lane.
+    The quick lane, the standard lane, then the light lane.
     """
     alerts: list[AdminAlert]
     active_users_today: Annotated[int, Field(alias="activeUsersToday", ge=0)]

@@ -182,7 +182,7 @@ export interface ClaimRequest {
    */
   machineSize?: string;
   /**
-   * The class of the free slot the claim is for (SPEC 17.5; M23.1a, ADR-325; M23.2a, ADR-368): it is given only a job its class takes, among jobTypes: quick, a run of the quick lane; standard, a run of the standard lane, or of the quick lane when no standard run that may start now waits; light, an import, a preparation, a mesh or a report. Left out by a worker or a compute manager from before M23.1b, whose claim has one free slot of each class its job types run in: standard for solves (either lane), light for the rest.
+   * The class of the free slot the claim is for (SPEC 17.5; M23.1a, ADR-325; M23.2a, ADR-368): it is given only a job its class takes, among jobTypes: quick, a run of the quick lane; standard, a run of the standard lane, or of the quick lane when no standard run that may start now waits (on a host that reports no Quick slot, a quick run before a standard one); light, an import, a preparation, a mesh or a report. Left out by a worker or a compute manager from before M23.1b, whose claim has one free slot of each class its job types run in: standard for solves (either lane), light for the rest.
    */
   slotClass?: "standard" | "quick" | "light";
   /**

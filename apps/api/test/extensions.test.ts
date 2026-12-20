@@ -2077,7 +2077,7 @@ describe("the claim through the seam (SPEC 17.5, 17.14 Scheduler.pick)", () => {
     ]);
     // A worker that is not a compute manager's lane is its own host, with room in both lanes.
     expect(await claimed(built, "w1", ["noop", "solve"])).toBe(noop);
-    expect(seen.of("scheduler.pick")[1]?.[0]).toEqual({ name: "w1", freeSlots: { standard: 1, quick: 0, light: 1 } });
+    expect(seen.of("scheduler.pick")[1]?.[0]).toEqual({ name: "w1", freeSlots: { standard: 1, quick: 1, light: 1 } });
   });
 });
 
