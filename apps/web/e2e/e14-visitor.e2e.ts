@@ -82,7 +82,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     // The stored run's result: the contour and its legend, as the example's view shows them.
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
-    await expect(settings.getByLabel("Run results")).toContainText("Largest von Mises stress");
+    await expect(settings.getByLabel("Run results")).toContainText("Von Mises stress, max");
     await page.screenshot({ path: `${OUT}/e14-results.png` });
   });
 
@@ -174,7 +174,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await expect(switcherTab(page, "Results")).toHaveAttribute("aria-selected", "true", { timeout: 60_000 });
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
-    await expect(settings.getByLabel("Run results")).toContainText("Largest von Mises stress");
+    await expect(settings.getByLabel("Run results")).toContainText("Von Mises stress, max");
     await expect(settings.getByTestId("run-copied")).toHaveText(
       "Copied from the example “Plate with a hole”. No solver ran for this copy, so it used no solver time.",
     );
@@ -247,7 +247,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await expect(switcherTab(page, "Results")).toHaveAttribute("aria-selected", "true", { timeout: 180_000 });
     await expect(next).toBeEnabled();
     await expect(treeRow(page, "Run 2")).toHaveAttribute("aria-current", "true");
-    await expect(settings.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 60_000 });
+    await expect(settings.getByLabel("Run results")).toContainText("Von Mises stress, max", { timeout: 60_000 });
     await expect(settings.getByTestId("run-copied")).toHaveCount(0);
     const max = page.locator(".viewer-marker-max");
     await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/, { timeout: 60_000 });

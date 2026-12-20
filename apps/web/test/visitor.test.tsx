@@ -496,7 +496,7 @@ describe("the read-only workbench", () => {
         "Displacement magnitude (mm)",
       ),
     );
-    expect(settings().getByLabelText("Run results").textContent).toContain("Largest von Mises stress");
+    expect(settings().getByLabelText("Run results").textContent).toContain("Von Mises stress, max");
     expect(prompt()).toBeNull();
     expect(sent(fetchMock).filter((request) => !VISITOR_PATHS.some((path) => path.test(request)))).toEqual([]);
   });
@@ -670,7 +670,7 @@ describe("the read-only workbench", () => {
         "Displacement magnitude (mm)",
       ),
     );
-    expect(settings().getByLabelText("Run results").textContent).toContain("Largest von Mises stress");
+    expect(settings().getByLabelText("Run results").textContent).toContain("Von Mises stress, max");
     expect(settings().getByTestId("run-copied").textContent).toBe(
       "Copied from the example “Plate with a hole”. No solver ran for this copy, so it used no solver time.",
     );

@@ -462,20 +462,6 @@ input[type="range"] {
   box-shadow: var(--focus);
 }
 
-.run-log pre {
-  margin: 6px 0 0;
-  max-height: 320px;
-  overflow: auto;
-  padding: 8px;
-  font-family: ui-monospace, "Cascadia Code", SFMono-Regular, Menlo, monospace;
-  font-size: var(--text-xs);
-  line-height: 1.4;
-  white-space: pre;
-  background: var(--pane-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
 .field {
   display: flex;
   flex-direction: column;
@@ -745,26 +731,6 @@ input[type="range"] {
   width: 100%;
 }
 
-/* A run whose largest nodal von Mises stress is more than 10 % from the largest at the
-   integration points (SPEC 11.1, M21.7): the orange of SPEC 13.6. */
-.points-warning {
-  margin: 6px 0;
-  padding: 4px 6px;
-  border-left: 3px solid var(--warn);
-  background: color-mix(in srgb, var(--warn) 8%, transparent);
-  font-size: var(--text-sm);
-}
-
-/* A modal run whose rigid-body modes found differ from those its supports leave (SPEC 2.2.2,
-   M21.8): the orange of SPEC 13.6. */
-.rigid-modes-warning {
-  margin: 6px 0;
-  padding: 4px 6px;
-  border-left: 3px solid var(--warn);
-  background: color-mix(in srgb, var(--warn) 8%, transparent);
-  font-size: var(--text-sm);
-}
-
 /* A size the mesh asks for that is smaller than the model's tolerance (SPEC 3.2; M22.12,
    ADR-329): the orange of SPEC 13.6, said above Generate. */
 .tolerance-warning {
@@ -854,29 +820,6 @@ input[type="range"] {
 
 .setup-remove {
   color: var(--error);
-}
-
-.result-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 12px 0;
-  border: none;
-  padding: 0;
-}
-
-.result-choice label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* Export of a run's results (M3.8): one button per file, stacked. */
-.export-buttons {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
 }
 
 /* The mesh's quality summary (M2.8): figures, then one bar per tenth of the shape measure. */
@@ -1149,30 +1092,6 @@ fieldset.field {
 .sheet-subtitle {
   font-size: var(--text-md);
   margin: 16px 0 8px;
-}
-
-/* A run's read-only share link (M8.7). */
-.share-link {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 6px;
-}
-
-.share-link input {
-  width: 100%;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: var(--text-xs);
-}
-
-/* Publish on a run (M22.5b): the site's answer, as plain text that keeps its line breaks. */
-.publish-answer {
-  margin: 8px 0 4px;
-  padding: 8px 10px;
-  border-left: 3px solid var(--accent);
-  background: var(--surface-2, transparent);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .publish-refusal {

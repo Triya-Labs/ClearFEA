@@ -1,0 +1,181 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* A run's panel (M25.7a, ADR-348 item 11): where the shared controls of ../ui sit in it, the
+   tables of its folds and the dialogs it opens. No control is styled here; the spacing, type
+   sizes and colours are the tokens of ../ui/ui.css. */
+
+/* The card is as tall as what it holds: the settings pane scrolls, and the card's foot, sticky to
+   the pane's foot, can stay there only while the card reaches past it. */
+.pane-settings .run-card {
+  flex: none;
+}
+
+/* A wrapper a test or a screen reader finds, which takes no place of its own. */
+.run-contents {
+  display: contents;
+}
+
+/* Behind a ? mark, a text of several parts: each on a line of its own. */
+.run-hint-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row's name with its ? mark, in a table's first column (a support's moment). */
+.run-row-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+
+/* The tables of the folds: numbers right, a place under its value, lines that may wrap. */
+.run-table th,
+.run-table td,
+.run-frequencies th,
+.run-frequencies td {
+  height: auto;
+  padding-top: var(--ui-space-2);
+  padding-bottom: var(--ui-space-2);
+  white-space: normal;
+  vertical-align: top;
+}
+
+.run-place {
+  color: var(--ui-text-3);
+  font-size: var(--ui-text-xs);
+}
+
+.run-table-total > * {
+  font-weight: var(--ui-weight-medium);
+}
+
+/* The mode shown on the model. */
+.run-frequencies tr[data-shown="true"] > * {
+  background: var(--ui-accent-soft);
+}
+
+.run-frequencies tbody tr {
+  cursor: pointer;
+}
+
+/* A paragraph of a fold or of a dialog. */
+.run-text {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-line-height);
+}
+
+.run-text-strong {
+  color: var(--ui-text);
+}
+
+.run-links {
+  color: var(--ui-text);
+}
+
+/* A row of buttons under a table or a text. */
+.run-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-3);
+}
+
+.run-buttons-column {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* The solver's log, in its fold. */
+.run-log pre {
+  max-height: 240px;
+  margin: 0 var(--ui-space-3) var(--ui-space-3);
+  padding: var(--ui-space-3);
+  overflow: auto;
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
+  color: var(--ui-text);
+  font-size: var(--ui-text-xs);
+  white-space: pre-wrap;
+}
+
+/* The dialogs the panel opens: the run record's details, and Share. */
+.run-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+}
+
+.run-share-part + .run-share-part {
+  margin-top: var(--ui-space-4);
+  padding-top: var(--ui-space-4);
+  border-top: 1px solid var(--ui-line);
+}
+
+.run-share-heading {
+  margin: 0 0 var(--ui-space-2);
+  padding: 0 var(--ui-space-3);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-strong);
+}
+
+.run-share-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.run-publish-answer {
+  color: var(--ui-text);
+  white-space: pre-line;
+}
+
+/* The drawing's foot: Make the report, then Share, from the left. */
+.run-card .ui-pane-foot {
+  justify-content: flex-start;
+}
+
+.run-card .ui-pane-foot-note {
+  display: none;
+}
+
+/* The tables of the summary fit the card: a row's name wraps, the figures keep their line. */
+.run-card .ui-table th,
+.run-card .ui-table td {
+  height: auto;
+  padding: var(--ui-space-1) var(--ui-space-2);
+}
+
+.run-card .ui-table tbody th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A row's name has the room the drawing gives it: the card's values are short. */
+.run-card .ui-row {
+  grid-template-columns: minmax(0, 52%) 20px minmax(0, 1fr);
+}
+
+/* A tile's name keeps one line: its ? mark sits beside the value, not the name. */
+.run-card .ui-tile {
+  padding-left: var(--ui-space-4);
+  padding-right: var(--ui-space-3);
+}
+
+.run-card .ui-tile-name {
+  padding-right: 0;
+}
+
+.run-card .ui-tile-help {
+  top: calc(var(--ui-space-3) + var(--ui-text-sm) * 1.5 + var(--ui-space-1) + 2px);
+}

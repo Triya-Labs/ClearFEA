@@ -258,7 +258,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await expect(control.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await control.getByRole("button", { name: "Run", exact: true }).click();
     const run = page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Run", exact: true });
-    await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    await expect(run.getByLabel("Run results")).toContainText("Von Mises stress, max", { timeout: 180_000 });
     // Finished: Results is offered, and the workbench stays in Solve.
     const offer = page.getByRole("button", { name: "Go to Results", exact: true });
     await expect(offer).toBeVisible();

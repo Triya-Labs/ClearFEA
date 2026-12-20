@@ -51,6 +51,8 @@ const ALLOWED = [
   /\b(reaction|force|moment) balance\b/gi,
   /\bbalance of (loads|forces|moments|heat)\b/gi,
   /\bbalance against the applied loads\b/gi,
+  // The run panel's group of the reactions and the load balance (M25.7a).
+  /\breactions and balance\b/gi,
   /\b(strain|heating|cooling|flow|frame|sample|refresh) rates?\b/gi,
   /\brate of (heat|change)\b/gi,
 ];
