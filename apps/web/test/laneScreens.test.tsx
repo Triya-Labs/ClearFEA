@@ -7,6 +7,7 @@ import { cleanup, render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LaneRows, laneHint, laneTime, startWords, stepsWords, WaitingRows } from "../src/setup/lanes";
 import { cappedByLane } from "../src/setup/RunPanel";
+import { runStatus } from "../src/setup/spec";
 import { jobState } from "../src/workbench/JobStrip";
 import { drawRunPanel, RUN_PANEL_STATES, serveRunPanel } from "./runPanelStates";
 
@@ -146,6 +147,13 @@ describe("a run's view while it waits and solves (M23.2b)", () => {
       run: solving({ stage: "solving", progress: { startedAt: "2026-12-20T10:00:00.000Z", elapsedMs: 5_000, cancelling: false, stepsDone: null, steps: null } }),
     });
     expect(within(one.getByRole("region", { name: "Running job" })).queryByTestId("run-steps")).toBeNull();
+  });
+
+  it("says a run no solver has taken is waiting, and one the solver has is being solved", () => {
+    expect(runStatus(solving({})).notes).toEqual(["The run is waiting for the solver."]);
+    expect(runStatus(solving({ progress: { startedAt: "2026-12-20T10:00:00.000Z", elapsedMs: 3_000, cancelling: false } })).notes).toEqual([
+      "The simulation is being solved.",
+    ]);
   });
 
   it("draws the waiting rows from the wait alone", () => {

@@ -2164,7 +2164,7 @@ describe("run", () => {
     // The new run opened in its own panel (M15.3); the control waits for it to finish.
     expect(settings().getByRole("heading", { name: "Run 1" })).toBeTruthy();
     expect(tree().getByRole("button", { name: "Run 1, incomplete" }).getAttribute("title")).toBe(
-      "The simulation is being solved.",
+      "The run is waiting for the solver.",
     );
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", true);

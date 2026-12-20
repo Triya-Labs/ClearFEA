@@ -1282,7 +1282,11 @@ export function deleteNamedMesh(spec: SimulationSpec, id: string): SimulationSpe
 /** The Run item's mark from the simulation's latest run, or null before the first run. */
 export function runStatus(run: RunView | null): ItemStatus {
   if (run === null) return { mark: "incomplete", notes: ["Run the simulation to get results."] };
-  if (run.status === "solving") return { mark: "incomplete", notes: ["The simulation is being solved."] };
+  // A run whose solve job no worker has taken yet waits in its lane (M23.2b): it is not solved yet.
+  if (run.status === "solving") {
+    const started = run.progress !== null && run.progress.elapsedMs !== null;
+    return { mark: "incomplete", notes: [started ? "The simulation is being solved." : "The run is waiting for the solver."] };
+  }
   if (run.status === "failed") return { mark: "error", notes: [run.problem ?? "The run failed."] };
   if (run.status === "cancelled") return { mark: "incomplete", notes: [run.problem ?? "The run was cancelled."] };
   if (run.status === "stopped") return { mark: "incomplete", notes: [run.problem ?? "The run reached its stop limit."] };
