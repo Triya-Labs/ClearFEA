@@ -138,7 +138,7 @@ The first two were reproduced on 2026-12-18 with files made for the purpose.
 
 ## 4. Model size and run time
 
-The largest model that can be solved, the time a job may run and the storage available to a user are limits of the installation. The figures below are those a new installation starts with. The time limits of imports, preparations, meshes and reports, the storage per user and how long raw solver output is kept are settings that whoever operates the installation changes on the Settings tab of the admin dashboard, and a job's disk space is a setting of the compute manager, so a server can differ; the element limits and the stop limit of a solve are ClearFEA's own. The Usage page shows each user the solver time and the storage used.
+The largest model that can be solved, the time a job may run and the storage available to a user are limits of the installation. The figures below are those a new installation starts with. The time limits of imports, preparations, meshes and reports, the longest estimate and the stop time of each run lane, the storage per user and how long raw solver output is kept are settings that whoever operates the installation changes on the Settings tab of the admin dashboard, and a job's disk space is a setting of the compute manager, so a server can differ; the element limits and the stop limit's multiple of the estimate are ClearFEA's own. The Usage page shows each user the solver time and the storage used.
 
 **Elements.** Meshing is refused, with the reason and what to change, when the mesh would exceed 2,000,000 elements. Before anything is queued, the workbench refuses a run whose mesh exceeds the element limit of the selected solver, and states the limit and the solvers that take the mesh. The element limits for 10-node tetrahedra:
 
@@ -158,7 +158,7 @@ A steady-state thermal run may use 4-node tetrahedra, up to 1,103,000 with PaSti
 | Preparation step | 780 s (13 min) |
 | Mesh | 1,080 s (18 min) |
 | Report | 600 s (10 min) |
-| Solve | 3 times the estimated solve time, at least 30 s and at most 12 hours; the multiplier is chosen in the Solver panel, from 0.25 to 20 |
+| Solve | 3 times the estimated solve time, at least 30 s, and no later than the stop time of the run's lane: 120 s in the quick lane (a run estimated at up to 60 s) and 450 s in the standard lane (up to 300 s); a run estimated at more than 300 s, or needing more memory than the largest Standard slot holds, is refused before it is queued, with the limit and what to change; a run stopped at its lane's stop time with its estimate inside the lane counts no solver time; the multiplier is chosen in the Solver panel, from 0.25 to 20 |
 
 **Storage.** While what a user stores outside the trash is at or over 2 GiB, new STEP uploads, report figures, runs and restores from the trash are refused until space is freed. Raw solver output is removed 14 days after its run ends unless the run is pinned. A job that writes more to its working disk than the slot it runs in holds fails, with words that say so and what to change (a coarser mesh, fewer output requests, fewer load cases or modes).
 
@@ -175,4 +175,4 @@ The decision records in `docs/DECISIONS.md` behind the rows:
 - Section 2.3: ADR-232 (the quality gate), ADR-271 and ADR-283 (mid-side nodes), ADR-269 (the volume check), ADR-265 and ADR-266 (the shares that require an acknowledgement), ADR-329 (sizes under the model's tolerance).
 - Section 2.4: ADR-312 (the frequency range), ADR-072 (SPOOLES for modal analyses).
 - Section 2.5: ADR-048 (SPOOLES on one thread), ADR-282 (CalculiX's own test decks).
-- Section 4: ADR-063 and ADR-292 (the element limits), ADR-345 (the time limits), ADR-322 (the storage limit), ADR-347 (a job's disk space), ADR-087 (the stop limit).
+- Section 4: ADR-063 and ADR-292 (the element limits), ADR-345 (the time limits), ADR-322 (the storage limit), ADR-347 (a job's disk space), ADR-087 (the stop limit), ADR-368 (the run lanes).

@@ -36,6 +36,7 @@
 
 import {
   analysisKinds,
+  atLaneStop,
   atStopCeiling,
   BODIES_NOT_COUNTED_WORDS,
   combinationWords,
@@ -433,29 +434,44 @@ export function stopMultiplier(text: string): number | null {
 }
 
 /**
+ * What the stop limit's row says before a run (M8.3): the time it stops at where the estimate is in,
+ * and whether the time used then counts. Where the lane a run would go in brings its own multiple
+ * of the estimate down to the lane's stop time, a stop there counts nothing (SPEC 10.6, 10.7;
+ * M23.2a, ADR-368).
+ */
+export function stopLimitHint(seconds: number | null, factor: number | null, laneStop: number | null): string {
+  if (factor === null || seconds === null) {
+    return "The run is stopped if it is still solving after this many times the estimated time, and the time it used counts as solver time used.";
+  }
+  const own = stopLimitSeconds(seconds, factor);
+  const limit = laneStop === null ? own : stopLimitSeconds(seconds, factor, laneStop);
+  if (laneStop !== null && limit === laneStop && limit <= own) {
+    return `The run is stopped if it is still solving after ${limitTime(limit)}, the stop time of its lane; the time it used then does not count.`;
+  }
+  return `The run is stopped if it is still solving after ${limitTime(limit)}, and the time it used counts as solver time used.`;
+}
+
+/**
  * The stop limit (M8.3) as a row: a multiplier of the estimated time, in a field that ends in
  * "× estimate"; what it means, with the time where the estimate gives it, is behind its ? mark.
  */
 function StopLimit({
   multiplier,
   seconds,
+  laneStop,
   onChange,
 }: {
   multiplier: string;
   /** The estimated solving time, when the estimate is in. */
   seconds: number | null;
+  /** The stop time of the lane the run would go in, when the estimate gives one (M23.2a). */
+  laneStop: number | null;
   onChange: (multiplier: string) => void;
 }) {
   const id = useId();
   const factor = stopMultiplier(multiplier);
   const problem = factor === null ? `Enter a multiplier from ${MIN_STOP_MULTIPLIER} to ${MAX_STOP_MULTIPLIER}.` : undefined;
-  const hint = (
-    <span data-testid="stop-limit-hint">
-      {factor === null || seconds === null
-        ? `The run is stopped if it is still solving after this many times the estimated time, and the time it used counts as solver time used.`
-        : `The run is stopped if it is still solving after ${limitTime(stopLimitSeconds(seconds, factor))}, and the time it used counts as solver time used.`}
-    </span>
-  );
+  const hint = <span data-testid="stop-limit-hint">{stopLimitHint(seconds, factor, laneStop)}</span>;
   return (
     <PropertyRow
       name="Stop limit"
@@ -531,7 +547,7 @@ function Estimate({
       >
         <RunEstimateFacts estimate={estimate} />
         <ReadRow name="Stops after" figures>
-          <span data-testid="stops-after">{factor === null ? "–" : limitWords(stopLimitSeconds(estimate.seconds, factor))}</span>
+          <span data-testid="stops-after">{factor === null ? "–" : limitWords(stopLimitSeconds(estimate.seconds, factor, state.laneStop ?? undefined))}</span>
         </ReadRow>
         {estimate.recommended === null && (
           <Notice kind="warn" role="note">
@@ -545,6 +561,21 @@ function Estimate({
 }
 
 /** A stop limit as minutes and seconds, or hours, minutes and seconds (M8.3). */
+/**
+ * What gave a run its stop limit, as said beside it: the 12-hour ceiling, its lane's stop time
+ * where the lane brought its own multiple of the estimate down (SPEC 10.6; M23.2a, ADR-368), or
+ * that multiple.
+ */
+export function stopLimitReason(run: Pick<RunView, "stopLimit" | "estimate" | "slot">, estimated: string): string {
+  if (run.stopLimit === null) return "";
+  if (atStopCeiling(run.stopLimit.seconds)) return "the 12-hour ceiling";
+  const lane = run.slot.slotClass;
+  if (lane !== "solve" && run.estimate !== null && atLaneStop(run.stopLimit.seconds, run.estimate.seconds, run.stopLimit.multiplier)) {
+    return `the ${lane} lane's stop time`;
+  }
+  return `${run.stopLimit.multiplier} × ${estimated}`;
+}
+
 function limitTime(seconds: number): string {
   return seconds < 60 ? `${seconds} s` : clock(seconds * 1000);
 }
@@ -1385,7 +1416,7 @@ function RunningJob({
                   {limitTime(run.stopLimit.seconds)}
                   <span className="ui-row-muted">
                     {" "}
-                    ({atStopCeiling(run.stopLimit.seconds) ? "the 12-hour ceiling" : `${run.stopLimit.multiplier} × the estimate`})
+                    ({stopLimitReason(run, "the estimate")})
                   </span>
                 </span>
               </ReadRow>
@@ -1461,7 +1492,7 @@ function RunRecord({ run, open }: { run: RunView; open: boolean }) {
         <ReadRow name="Stop limit" figures>
           <span>{limitTime(run.stopLimit.seconds)}</span>{" "}
           <span className="ui-row-muted">
-            ({atStopCeiling(run.stopLimit.seconds) ? "the 12-hour ceiling" : `${run.stopLimit.multiplier} × the estimated time`})
+            ({stopLimitReason(run, "the estimated time")})
           </span>
         </ReadRow>
       )}
@@ -1819,6 +1850,7 @@ export function SimulationControlPanel({
     </Button>
   );
   const seconds = estimate.kind === "loaded" ? estimate.estimate.seconds : null;
+  const laneStop = estimate.kind === "loaded" ? (estimate.laneStop ?? null) : null;
   return (
     <FloatingCard
       className="solve-card"
@@ -1863,7 +1895,7 @@ export function SimulationControlPanel({
         </PropertyRow>
         {/* The equation solver is an L2 setting (SPEC 10.1). */}
         {solverShown && <SolverChoice solver={solver} order={meshOrder} kind={kind} onChange={onSolverChange} />}
-        <StopLimit multiplier={multiplier} seconds={seconds} onChange={setMultiplier} />
+        <StopLimit multiplier={multiplier} seconds={seconds} laneStop={laneStop} onChange={setMultiplier} />
       </Group>
       <Estimate state={estimate} beforeGenerate={beforeGenerate} multiplier={multiplier} />
       {/* The way to Messages, where each Error, Warning and note is listed, at the end of the heading:

@@ -341,6 +341,36 @@ describe("a run stopped at its lane's stop time (SPEC 10.7)", () => {
   });
 });
 
+describe("the lanes' settings and a stop at the lane's own multiple (second read)", () => {
+  it("counts nothing for a run whose own multiple is its lane's stop time, since its owner lowered nothing", async () => {
+    const id = await meshed();
+    await setting("lane_quick_stop_seconds", 30);
+    const run = await runOf(await startRun(id));
+    expect(run.stopLimit).toEqual({ multiplier: 3, seconds: 30 });
+    const job = await claim("solve");
+    if (job === null) throw new Error("No run to claim.");
+    await env.DB.prepare(`UPDATE jobs SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-31 seconds') WHERE id = ?`).bind(job.id).run();
+    await call("POST", `/internal/jobs/${job.id}/heartbeat`, { json: { workerId: "w1", stage: "solving" }, token: TOKEN });
+    await complete(job.id, { status: "stopped", metering: { billableMs: 31_000 } });
+    expect(await env.DB.prepare("SELECT status, failure_cause FROM jobs WHERE id = ?").bind(job.id).first<Row>()).toEqual({
+      status: "failed",
+      failure_cause: "lane_limit",
+    });
+    expect((await listLedger(env.DB, aliceId)).filter((e) => e.kind === "use" && e.reason === "solve")).toEqual([]);
+  });
+
+  it("refuses a lane's stop time below its longest estimate, and a quick lane longer than the standard one", async () => {
+    await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(aliceId).run();
+    const put = (name: string, value: number) => call("PUT", `/api/admin/settings/${name}`, { cookie: alice, json: { value, reason: "second read" } });
+    const below = await put("lane_quick_stop_seconds", 59);
+    expect(below.status).toBe(400);
+    expect(((await below.json()) as { error: string }).error).toBe("The quick lane's stop time must be at least its longest estimate. Nothing was changed.");
+    expect((await put("lane_quick_admit_seconds", 301)).status).toBe(400);
+    expect((await put("lane_standard_stop_seconds", 300)).status).toBe(200);
+    await env.DB.prepare("UPDATE users SET role = 'user' WHERE id = ?").bind(aliceId).run();
+  });
+});
+
 describe("the queue limits by lane (SPEC 17.5)", () => {
   it("count a user's quick and standard runs apart", async () => {
     await setting("queue_waiting_per_user", 1);
