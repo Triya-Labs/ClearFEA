@@ -17,7 +17,11 @@
 # lost), so it may lag behind while jobs run back to back.
 #
 # Settings come from the manager's environment file (CLEARFEA_ENV_FILE, default
-# /etc/clearfea/manager.env). Needs curl, jq, sha256sum and docker. Exits 0 when the right image
+# /etc/clearfea/manager.env). The worker token and the Access pair never go on a command line,
+# where every user of the host and anything that records processes' command lines could read
+# them (M24.20, ADR-371): curl reads them from a header file (`-H @file`) in a folder of mode
+# 0700 that this script removes when it ends, on an error or a signal too, and no other program
+# it starts is given them. Needs curl 7.55 or later, jq, sha256sum and docker. Exits 0 when the right image
 # is loaded or nothing is published yet, 1 on any error, which the timer's next run retries.
 set -euo pipefail
 
@@ -67,16 +71,28 @@ if ! flock -n 9; then
   flock 9
 fi
 
-API_HEADERS=(-A "$USER_AGENT" -H "Authorization: Bearer $TOKEN")
-if [ -n "$ACCESS_ID" ] && [ -n "$ACCESS_SECRET" ]; then
-  API_HEADERS+=(-H "CF-Access-Client-Id: $ACCESS_ID" -H "CF-Access-Client-Secret: $ACCESS_SECRET")
-fi
+# The API's headers, in a file only root can read -------------------------------------------------
+# A folder of a run that was killed outright (SIGKILL) is removed by the next run, under the lock.
+rm -rf "$WORK_DIR"/.run.*
+umask 077
+RUN_DIR=$(mktemp -d "$WORK_DIR/.run.XXXXXXXX")
+trap 'rm -rf "$RUN_DIR"' EXIT
+trap 'exit 1' HUP INT TERM
+HEADERS=$RUN_DIR/headers
+# printf is the shell's own: the values never reach another program's arguments.
+{
+  printf 'Authorization: Bearer %s\n' "$TOKEN"
+  if [ -n "$ACCESS_ID" ] && [ -n "$ACCESS_SECRET" ]; then
+    printf 'CF-Access-Client-Id: %s\nCF-Access-Client-Secret: %s\n' "$ACCESS_ID" "$ACCESS_SECRET"
+  fi
+} >"$HEADERS"
+unset TOKEN ACCESS_ID ACCESS_SECRET
+API_HEADERS=(-A "$USER_AGENT" -H "@$HEADERS")
 
 # Which image to run --------------------------------------------------------------------------
 query=""
 [ -z "$PIN" ] || query="?tag=$PIN"
-answer=$(mktemp)
-trap 'rm -f "$answer"' EXIT
+answer=$RUN_DIR/answer
 status=$(curl -sS --max-time 60 "${API_HEADERS[@]}" -o "$answer" -w '%{http_code} %{content_type}' \
   "$API_URL/internal/worker-image$query") || die "Cannot reach $API_URL. Check the VPS's network."
 case "$status" in

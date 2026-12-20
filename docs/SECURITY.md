@@ -147,6 +147,19 @@ It prints section 3's table and ends with "Every row holds." or the rows that do
 - Docker's AppArmor profile (`docker-default`) on each job container, a layer this machine did not have;
 - what a container on the host's bridge reaches before M24.15 (the host's SSH port, the provider's metadata address, if any) and nothing after it;
 - `runsc` on the host's kernel and its control groups version 2 (M24.18; gVisor's own list of what it supports names version 1 only, while its documentation says it runs on version 2): after the host step, the check under both runtimes (it runs under `runsc` by itself where Docker lists it), the manager's log line "The slots light-1 run their jobs under gVisor (runsc)", and an import from the site; the platform gVisor picks there (with KVM it may pick another than this machine's systrap) and what the fork probe reaches under the limit of 2,048.
+- that the image updater gives no program the host's secrets on its command line (M24.20, ADR-371). As root, start a run by hand and read every process's command line while it runs; neither read may print anything. The secrets are handed to `grep` as a file of patterns, never typed or put on its own command line:
+
+  ```
+  secrets() { grep -E '^CLEARFEA_(WORKER_TOKEN|ACCESS_CLIENT_ID|ACCESS_CLIENT_SECRET)=.' /etc/clearfea/manager.env | cut -d= -f2-; }
+  /usr/local/lib/clearfea/update-image.sh &
+  while kill -0 $! 2>/dev/null; do
+    ps -eo pid,args | grep -F -f <(secrets)
+    grep -F -l -f <(secrets) /proc/[0-9]*/cmdline 2>/dev/null
+  done
+  ls -a /var/lib/clearfea/images
+  ```
+
+  A run that loads nothing lasts about a second, so run it a few times, or while the updater downloads a new image. The last line must list no `.run.*` folder: the updater's header file (mode 0600, in a folder of mode 0700) is gone once the run ends.
 
 ## 7. Running the check again
 
