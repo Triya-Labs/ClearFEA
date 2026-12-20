@@ -78,15 +78,20 @@ put() {
   # A caller's `|| true` turns set -e off in here, so every failure is caught by hand.
   mkdir -p "${dest%/*}" || die "cannot make the folder of $(shown "$dest")."
   tmp=$(mktemp "${dest%/*}/.clearfea.XXXXXX") || die "cannot write beside $(shown "$dest")."
-  cat >"$tmp" || die "cannot write beside $(shown "$dest")."
+  cat >"$tmp" || {
+    rm -f "$tmp"
+    die "cannot write beside $(shown "$dest")."
+  }
   if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then
     rm -f "$tmp"
     chmod "$mode" "$dest" || die "cannot set the mode of $(shown "$dest")."
     say "$(shown "$dest"): unchanged"
     return 1
   fi
-  chmod "$mode" "$tmp" || die "cannot set the mode of $(shown "$tmp")."
-  mv "$tmp" "$dest" || die "cannot write $(shown "$dest")."
+  if ! chmod "$mode" "$tmp" || ! mv "$tmp" "$dest"; then
+    rm -f "$tmp"
+    die "cannot write $(shown "$dest")."
+  fi
   say "$(shown "$dest"): written"
   return 0
 }
@@ -113,6 +118,9 @@ ignored=()
 for name in $(compgen -v CLEARFEA_ || true); do
   [[ " ${OPTIONS[*]} " == *" $name "* ]] || ignored+=("$name")
 done
+# A name the template does not hold may still carry a secret (a misspelt CLEARFEA_WORKER_TOKN):
+# it is named below as left out, and no program the script starts inherits it either.
+for name in "${ignored[@]}"; do unset "$name"; done
 
 [ "$(id -u)" = 0 ] || die "run it as root (ssh root@<the VPS's IP>, or sudo -E bash bootstrap.sh to keep the values you give in the environment)."
 # shellcheck source=/dev/null # the host's own file
@@ -239,9 +247,13 @@ if [ "$access_needed" = 0 ]; then
 fi
 
 step "System updates"
+# With no one at a terminal: finish what an earlier run stopped in, and keep a settings file a
+# package update would otherwise ask about (dpkg asks on the terminal, and fails without one).
+APT_KEEP=(-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+dpkg --configure -a
 apt-get update -q
-apt-get upgrade -y -q
-apt-get install -y -q ca-certificates curl jq gnupg ufw unattended-upgrades
+apt-get upgrade -y -q "${APT_KEEP[@]}"
+apt-get install -y -q "${APT_KEEP[@]}" ca-certificates curl jq gnupg ufw unattended-upgrades
 # Security updates install themselves every day. The VPS never reboots by itself, since that
 # would stop a running solve; reboot by hand when the login message asks for it.
 put "$ROOT/etc/apt/apt.conf.d/20auto-upgrades" 0644 <<'EOF' || true
@@ -265,12 +277,18 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 EOF
+    # sshd -t wants its privilege separation folder, which a socket-activated sshd (Ubuntu 24.04)
+    # makes only at its first login.
+    install -d -m 0755 "$ROOT/run/sshd"
     sshd -t || {
       rm -f "$SSHD_CONF"
       die "sshd refused its settings with this file, so it was taken out again; the message above says why."
     }
-    systemctl reload ssh
-    say "Password logins are now off; log in with your SSH key. sshd reloaded."
+    # On Ubuntu 24.04 sshd is started by ssh.socket at the first login, so before anyone has
+    # logged in (a set-up from user data) ssh.service is not running and a reload fails; it reads
+    # the file when it starts.
+    systemctl try-reload-or-restart ssh
+    say "Password logins are now off; log in with your SSH key. sshd reloaded, or reads it when it starts."
   else
     say "Password logins were already off (the file is as this script writes it); sshd not reloaded."
   fi
@@ -287,9 +305,10 @@ if [[ $firewall == *"Status: active"* && $firewall == *"deny (incoming)"* &&
   $firewall == *"allow (outgoing)"* && $firewall =~ OpenSSH[[:space:]]+ALLOW\ IN ]]; then
   say "ufw is already on, denying what comes in but SSH and allowing what goes out; nothing changed. Any other rule it has is kept."
 else
+  # SSH allowed first: on a ufw already on, the deny takes effect at once.
+  ufw allow OpenSSH
   ufw default deny incoming
   ufw default allow outgoing
-  ufw allow OpenSSH
   ufw --force enable
   say "ufw now denies what comes in but SSH and allows what goes out. Any other rule it had is kept."
 fi
@@ -300,8 +319,12 @@ step "gVisor (runsc), the Light slots' runtime"
 # A failure here is said and leaves gVisor out, so a new host is still set up: the manager then
 # runs the Light slots under Docker's default and its log says so (docs/DEPLOYMENT.md 4.3).
 runsc_version() {
+  local status
   # shellcheck disable=SC2016 # dpkg-query's own format, not the shell's
-  dpkg-query -W -f='${Version}' runsc 2>/dev/null || true
+  status=$(dpkg-query -W -f='${db:Status-Abbrev}${Version}' runsc 2>/dev/null) || true
+  # Installed and configured ("ii"): a package removed with its settings kept ("rc") or left
+  # half-installed by a run that stopped still has a version, and no working runsc.
+  [[ $status != "ii "* ]] || printf '%s' "${status#"ii "}"
 }
 install_gvisor() {
   local key keys fingerprint
@@ -330,6 +353,10 @@ if [ "$(runsc_version)" = "$GVISOR_RELEASE.0" ]; then
 elif install_gvisor; then
   say "runsc $GVISOR_RELEASE.0 installed."
 else
+  # Its repository is taken out again: apt-get update fails (exit 100) while a source answers
+  # 404 or is not signed by its key, which would stop the Docker step below and every later run
+  # at its first apt-get update.
+  rm -f "$ROOT/etc/apt/sources.list.d/gvisor.list" "$ROOT/etc/apt/keyrings/gvisor.gpg"
   echo "bootstrap: gVisor was NOT installed; the Light slots will run under Docker's default. Run this script again once the message above is dealt with." >&2
 fi
 RUNTIMES=''
@@ -339,7 +366,8 @@ if [ -n "$(runsc_version)" ]; then
 fi
 
 step "Docker"
-if dpkg -s docker-ce >/dev/null 2>&1; then
+# shellcheck disable=SC2016 # dpkg-query's own format, not the shell's
+if [[ $(dpkg-query -W -f='${db:Status-Abbrev}' docker-ce 2>/dev/null || true) == "ii "* ]]; then
   say "Docker is installed from Docker's own packages; kept as it is (the system updates above upgrade it as any package)."
 else
   install -m 0755 -d "$ROOT/etc/apt/keyrings"
@@ -406,7 +434,9 @@ for name in "${NAMES[@]}"; do
   if [ -n "${SET[$name]+set}" ] && [ "${SET[$name]}" != "${IN_FILE[$name]-}" ]; then changed+=("$name"); fi
 done
 settings_written=0
-if settings_text | put "$ENV_FILE" 0600; then
+# Not `settings_text | put`: put would run in a subshell of the pipeline, where its die ends only
+# that subshell and a failed write would read as "unchanged".
+if put "$ENV_FILE" 0600 < <(settings_text); then
   settings_written=1
   if [ "$SOURCE" = "$ENV_FILE" ]; then
     say "Changed: ${changed[*]:-no value, only its layout}. The manager moves onto them once no job runs."

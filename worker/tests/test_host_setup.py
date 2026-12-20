@@ -38,7 +38,8 @@ PLAYED = ("apt-get", "dpkg", "dpkg-query", "systemctl", "docker", "ufw", "sshd",
           "id", "runsc", "journalctl", "sleep")  # fmt: skip
 SYSTEM = "/usr/bin:/bin"
 #: What a second run may still do: the system updates, and reading what is there.
-RESTARTS = ("restart", "reload", "daemon-reload", "start", "try-restart", "enable")
+RESTARTS = ("restart", "reload", "daemon-reload", "start", "try-restart", "enable",
+            "try-reload-or-restart")  # fmt: skip
 
 RECORDER = r"""
 import datetime, json, os, sys
@@ -63,13 +64,19 @@ if name == "id":
 elif name == "dpkg":
     if args[:1] == ["--print-architecture"]:
         print("amd64")
+    elif args[:1] == ["--configure"]:
+        pass
     else:
         sys.exit(0 if flag("pkg-" + args[-1]).exists() else 1)
 elif name == "dpkg-query":
     package = flag("pkg-" + args[-1])
     if not package.exists():
         sys.exit(1)
-    print(package.read_text(), end="")
+    # A flag file "rc <version>" is a package removed with its settings kept.
+    status, _, version = package.read_text().rpartition(" ")
+    form = next(a for a in args if a.startswith("-f"))
+    shown = (status or "ii") + " " if "Status-Abbrev" in form else ""
+    print(shown + (version if "Version" in form else ""), end="")
 elif name == "apt-get":
     if "install" in args:
         for word in args[args.index("install") + 1:]:
@@ -496,3 +503,58 @@ def test_a_unit_changed_by_hand_is_put_back_and_moves_the_manager(host: Host) ->
     assert unit.read_bytes() == (VPS / "clearfea-manager.service").read_bytes()
     assert ["daemon-reload"] in host.named("systemctl")
     assert ["try-restart", "clearfea-manager"] in host.named("systemctl")
+
+
+def test_a_secret_under_a_name_not_in_the_template_reaches_no_program(host: Host) -> None:
+    misspelt = host.token + "x"
+    done = host.run(**host.given(CLEARFEA_WORKER_TOKN=misspelt))
+    assert done.returncode == 0, done.stderr
+    assert "left out: CLEARFEA_WORKER_TOKN" in done.stdout
+    for call in host.calls():
+        assert misspelt not in call["env"].values(), call["name"]  # type: ignore[union-attr]
+
+
+def test_a_failed_write_of_the_settings_ends_the_run(host: Host) -> None:
+    assert host.run(**host.given()).returncode == 0
+    # The disk refuses the next write of manager.env (full, or remounted read-only).
+    real_mv = host.base_env["SETUP_TEST_REAL_MV"]
+    refusing = host.state / "mv"
+    refusing.write_text(
+        f'#!/bin/bash\ncase "${{@: -1}}" in *manager.env) exit 1;; esac\nexec {real_mv} "$@"\n'
+    )
+    refusing.chmod(0o755)
+    host.base_env["SETUP_TEST_REAL_MV"] = str(refusing)
+    done = host.run(**host.given(CLEARFEA_WORKER_TOKEN="b" * 48))
+    assert done.returncode == 1
+    assert "cannot write /etc/clearfea/manager.env" in done.stderr
+    assert not list(host.env_file.parent.glob(".clearfea.*"))
+
+
+def test_a_gvisor_repository_that_fails_leaves_apt_working(host: Host) -> None:
+    gvisor_list = host.root / "etc/apt/sources.list.d/gvisor.list"
+    bin_dir = Path(host.base_env["PATH"])
+    played = host.state / "played"
+    played.mkdir()
+    (played / "apt-get").symlink_to(bin_dir / "recorder.py")
+    (bin_dir / "apt-get").unlink()
+    # gVisor's suite answers 404 (apt-get update exits 100) while its list is there.
+    (bin_dir / "apt-get").write_text(
+        f'#!/bin/bash\n[[ " $* " == *" update "* && -f {gvisor_list} ]] && exit 100\n'
+        f'exec {played / "apt-get"} "$@"\n'
+    )
+    (bin_dir / "apt-get").chmod(0o755)
+    done = host.run(**host.given())
+    assert done.returncode == 0, done.stderr
+    assert "gVisor was NOT installed" in done.stderr
+    assert not gvisor_list.exists()
+    assert host.flag("pkg-docker-ce").exists()
+    assert "runsc" not in (host.root / "etc/docker/daemon.json").read_text()
+
+
+def test_a_runsc_removed_with_its_settings_kept_is_installed_again(host: Host) -> None:
+    host.flag("pkg-runsc").parent.mkdir(exist_ok=True)
+    host.flag("pkg-runsc").write_text("rc 20261214.0")
+    done = host.run(**host.given())
+    assert done.returncode == 0, done.stderr
+    assert "runsc 20261214.0 installed." in done.stdout
+    assert any("runsc=20261214.0" in args for args in host.named("apt-get"))

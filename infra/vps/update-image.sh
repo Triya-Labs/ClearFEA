@@ -51,9 +51,11 @@ setting() {
 settings_newer() {
   local started since file
   started=$(docker inspect --format '{{.State.StartedAt}}' "$MANAGER" 2>/dev/null) || return 1
-  since=$(date -d "$started" +%s 2>/dev/null) || return 1
+  # In nanoseconds: to the second, a file saved in the second the manager started would never
+  # move it.
+  since=$(date -d "$started" +%s%N 2>/dev/null) || return 1
   for file in "$ENV_FILE" "$MANAGER_UNIT"; do
-    if [ -f "$file" ] && [ "$(stat -c %Y "$file")" -gt "$since" ]; then return 0; fi
+    if [ -f "$file" ] && [ "$(date -r "$file" +%s%N)" -gt "$since" ]; then return 0; fi
   done
   return 1
 }
