@@ -681,13 +681,14 @@ export async function recordHeartbeat(
   // A heartbeat without progress (a run of one step, a solver that has said nothing yet, a worker
   // from before M23.2c) leaves what an earlier one recorded (M23.2c, ADR-374). A count past its
   // steps is read as all of them, so a heartbeat is never refused for it.
+  // A job that is not a solve keeps none, whatever its worker or job container says.
   const steps = progress?.steps ?? null;
   const done = progress === null ? null : Math.min(progress.stepsDone, progress.steps);
   const updated = await db
     .prepare(
       `UPDATE jobs SET status = 'running', stage = ?, heartbeat_at = ${NOW},
-                       progress_steps = COALESCE(?, progress_steps),
-                       progress_steps_done = COALESCE(?, progress_steps_done),
+                       progress_steps = CASE WHEN type = 'solve' THEN COALESCE(?, progress_steps) END,
+                       progress_steps_done = CASE WHEN type = 'solve' THEN COALESCE(?, progress_steps_done) END,
                        stop_requested = CASE WHEN ${AT_LIMIT} THEN 'stopped_at_limit' ELSE stop_requested END,
                        stop_requested_at = CASE WHEN ${AT_LIMIT} THEN ${NOW} ELSE stop_requested_at END
         WHERE id = ? AND claimed_by = ? AND status IN ${ACTIVE}

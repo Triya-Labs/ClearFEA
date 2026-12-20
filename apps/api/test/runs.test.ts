@@ -581,11 +581,19 @@ describe("a run's steps from the solver's status file (M23.2c, ADR-374)", () => 
     const id = await meshed();
     const run = await runOf(await startRun(id));
     const job = await claim("solve");
-    for (const progress of [{ stepsDone: 0, steps: 1 }, { stepsDone: -1, steps: 3 }, { stepsDone: 1 }, { stepsDone: 1, steps: 3, more: 1 }]) {
+    for (const progress of [{ stepsDone: 0, steps: 1 }, { stepsDone: -1, steps: 3 }, { stepsDone: 1 }, { stepsDone: 1, steps: 3, more: 1 }, { stepsDone: 1.5, steps: 3 }, { stepsDone: "1", steps: 3 }, { stepsDone: 1, steps: 10001 }, [1, 3]]) {
       expect((await beatWith(job.id, progress)).status, JSON.stringify(progress)).toBe(400);
     }
     expect((await beatWith(job.id, { stepsDone: 5, steps: 3 })).status).toBe(200);
     expect((await readRun(run.id)).progress).toMatchObject({ stepsDone: 3, steps: 3 });
+  });
+
+  it("keeps no steps for a job that is not a solve, whatever its worker says", async () => {
+    const id = await simulation();
+    await requestMesh(id);
+    const job = await claim("mesh");
+    expect((await beatWith(job.id, { stepsDone: 1, steps: 3 })).status).toBe(200);
+    expect((await jobView(job.id)).progress).toBeNull();
   });
 
   it("clears the steps when the job is queued again, so the next try starts from none", async () => {
