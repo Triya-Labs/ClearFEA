@@ -14,9 +14,8 @@
 //     <Group title="Advanced" defaultOpen={false}>…</Group>
 //   </FloatingCard>
 //
-// - A property is one row: `PropertyRow`, or one of the fields, which draw their own row. The
-//   fields of ../setup/fields.tsx each have a twin here with the same name and properties, so a
-//   panel moves by importing from "../ui" instead; the sentence it gave as `hint` is then behind
+// - A property is one row: `PropertyRow`, or one of the fields, which draw their own row. A
+//   field's sentence given as `hint` is behind
 //   the row's ? mark, word for word, with the manual link of its `help` topic. A text that belongs
 //   to a group or to the whole panel is the `hint` of the `Group` or of the `FloatingCard`.
 // - A value that is only read is `<ReadRow name="Type">Force</ReadRow>`, and several of them

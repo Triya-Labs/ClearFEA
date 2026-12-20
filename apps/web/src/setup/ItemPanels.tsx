@@ -39,7 +39,7 @@ import {
   type Support,
   supportKinds,
 } from "@clearfea/spec";
-import { Anchor, Check, CircleDot, Layers, Plus, Trash2, Zap } from "lucide-react";
+import { Anchor, Check, CircleDot, Layers, Plus, Settings2, Trash2, Zap } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
 import { fromSi, toSi } from "../units/convert";
@@ -168,7 +168,7 @@ export function AnalysisPanel({
 }) {
   const kinds = Object.keys(analysisKinds) as AnalysisType[];
   return (
-    <FloatingCard title="Analysis settings" className="model-panel">
+    <FloatingCard title="Analysis settings" icon={<Settings2 size={16} />} className="model-panel">
       <Notes status={status} />
       <Fold title="Definition">
         <SelectField

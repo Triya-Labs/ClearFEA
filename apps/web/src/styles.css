@@ -298,27 +298,6 @@ button:disabled {
   opacity: 0.65;
 }
 
-/* A download offered as a link, so the browser saves it as it arrives (M24.4), drawn as a button. */
-.button-link {
-  display: inline-block;
-  padding: 5px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--pane);
-  color: var(--text);
-  text-decoration: none;
-}
-
-.button-link:hover {
-  background: var(--row-hover);
-  border-color: var(--muted);
-}
-
-.button-link:focus-visible {
-  outline: none;
-  box-shadow: var(--focus);
-}
-
 /* A button that starts what cannot be taken back once its time is over: the account's deletion (M24.4). */
 button.danger-button {
   color: var(--error);
@@ -430,38 +409,6 @@ input[type="range"] {
   accent-color: var(--accent);
 }
 
-/* A file input dressed as a button; the input itself stays focusable for keyboards. */
-.file-button {
-  position: relative;
-  padding: 6px 14px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-md);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.file-button input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.file-button:has(input:disabled) {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.file-button:has(input:disabled) input {
-  cursor: not-allowed;
-}
-
-.file-button:focus-within {
-  box-shadow: var(--focus);
-}
-
 .field {
   display: flex;
   flex-direction: column;
@@ -563,21 +510,6 @@ input[type="range"] {
 }
 
 /* The estimate card (SPEC 4.6, M20.11). */
-.estimate-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 8px 10px;
-  margin: 8px 0;
-}
-
-.estimate-card .pane-subtitle {
-  margin-top: 0;
-}
-
-.estimate-card .estimate-problem {
-  color: var(--warn);
-}
-
 .estimate-actual {
   border-collapse: collapse;
   width: 100%;
@@ -595,34 +527,6 @@ input[type="range"] {
   font-size: 0.85em;
 }
 
-.geometry-status {
-  font-weight: 600;
-}
-
-.geometry-ready {
-  color: var(--ok);
-}
-
-.geometry-failed {
-  color: var(--error);
-}
-
-.geometry-unit-note {
-  margin: 0;
-}
-
-/* What the browser read of a file before its import (M16.3). */
-.geometry-preview h3 {
-  font-size: var(--text-md);
-  margin: 0 0 4px;
-}
-
-.geometry-unit {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-
 /* Settings panels for setup items. */
 .setup-panel {
   display: flex;
@@ -631,40 +535,15 @@ input[type="range"] {
   gap: 12px;
 }
 
-.setup-notes {
-  margin: 0;
-  padding-left: 18px;
-}
-
-.setup-notes-incomplete {
-  color: var(--warn);
-}
-
-.setup-notes-error {
-  color: var(--error);
-}
-
-.run-blockers,
 .run-warnings {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.run-blockers .link-button {
-  color: inherit;
-  text-align: left;
-  /* A wrapped line keeps its bullet on its first line. */
-  vertical-align: top;
-}
-
 .field-hint {
   color: var(--muted);
   margin: 0;
-}
-
-.geometry-preview .field-hint {
-  margin: 6px 0 0;
 }
 
 .field-problem {
@@ -674,11 +553,6 @@ input[type="range"] {
 .quantity {
   display: flex;
   gap: 6px;
-}
-
-/* A formula in x, y and z (M21.14): read as code, its characters counted in its messages. */
-.formula-input {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .quantity input {
@@ -692,134 +566,10 @@ input[type="range"] {
   gap: 6px;
 }
 
-/* A button of the saved selections panels with its icon (M20.10d). */
-.field-actions .with-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.setup-bodies {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  margin: 0;
-  padding: 6px 10px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-/* The Bodies panel (M4.1): a row per body with its material. */
-.setup-bodies-table {
-  border-collapse: collapse;
-  width: 100%;
-}
-
-.setup-bodies-table th,
-.setup-bodies-table td {
-  text-align: left;
-  padding: 3px 6px 3px 0;
-  font-weight: normal;
-}
-
-.setup-bodies-table thead th {
-  color: var(--muted);
-  font-size: 0.85em;
-}
-
-.setup-bodies-table select {
-  width: 100%;
-}
-
-/* A size the mesh asks for that is smaller than the model's tolerance (SPEC 3.2; M22.12,
-   ADR-329): the orange of SPEC 13.6, said above Generate. */
-.tolerance-warning {
-  margin: 6px 0;
-  padding: 4px 6px;
-  border-left: 3px solid var(--warn);
-  background: color-mix(in srgb, var(--warn) 8%, transparent);
-  font-size: var(--text-sm);
-}
-
-/* A feature of a step's list keeps its name on one line beside the columns M20.53 added. */
-.check-table .feature-name {
-  white-space: nowrap;
-}
-
-/* A defeature that changes a body's volume by more than about 5 % (M20.53, ADR-298): marked, never refused.
-   Scale's warning that scaling can invalidate the setup (SPEC 3.3, M20.14) looks the same. */
-.volume-warning,
-.scale-warning {
-  margin: 6px 0;
-  padding: 4px 6px;
-  border-left: 3px solid var(--warn);
-  background: color-mix(in srgb, var(--warn) 8%, transparent);
-  font-size: var(--text-sm);
-}
-
-.scale-warning p {
-  margin: 0;
-}
-
-.scale-warning ul {
-  margin: 2px 0 0;
-  padding-left: 18px;
-}
-
-/* The mapping report's note on a scale (M20.55): its lists set apart from each other. */
-.scale-warning > section,
-.scale-warning > section + p {
-  margin-top: 6px;
-}
-
-.field-actions-column {
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.setup-components {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  margin: 0;
-  /* A fieldset is at least as wide as its content by default, which pushed wide unit lists
-     past the panel's edge. */
-  min-width: 0;
-  padding: 6px 10px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* A coordinate system's axes in global components (M16.1). */
-.setup-axes {
-  margin: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.setup-axes div {
-  display: flex;
-  gap: 8px;
-}
-
-.setup-axes dt {
-  min-width: 48px;
-  color: var(--muted);
-}
-
-.setup-axes dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
 .checkbox {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.setup-remove {
-  color: var(--error);
 }
 
 /* The mesh's quality summary (M2.8): figures, then one bar per tenth of the shape measure. */
@@ -915,23 +665,17 @@ fieldset.field {
   background: #f1f3f5;
 }
 
-.frequency-table tr.frequency-shown {
-  background: #e7f5ff;
-}
-
 .frequency-table td:nth-child(2) {
   font-variant-numeric: tabular-nums;
 }
 
 /* The result summary and the bodies' mass (M21.11) share the frequency table's look, but their
    rows are read, not clicked. */
-.summary-table tbody tr,
-.bodies-table tbody tr {
+.summary-table tbody tr {
   cursor: auto;
 }
 
-.summary-table tbody tr:hover,
-.bodies-table tbody tr:hover {
+.summary-table tbody tr:hover {
   background: none;
 }
 
@@ -1221,37 +965,6 @@ fieldset.field {
   margin-left: auto;
 }
 
-/* The unit system sits in the header on one line: its label, the list and no hint. */
-.app-units .unit-system {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  color: var(--header-muted);
-  font-size: var(--text-sm);
-}
-
-.app-units .unit-system > label {
-  font-weight: 500;
-}
-
-.app-units .unit-system select {
-  min-height: 28px;
-  padding: 3px 8px;
-  background: rgb(255 255 255 / 8%);
-  border-color: rgb(255 255 255 / 14%);
-  color: var(--header-text);
-  color-scheme: dark;
-}
-
-.app-units .unit-system .field-hint {
-  display: none;
-}
-
-.app-units .unit-system .field-problem {
-  max-width: 220px;
-  color: #fecaca;
-}
-
 .header-icon {
   display: grid;
   place-items: center;
@@ -1441,7 +1154,6 @@ fieldset.field {
   align-items: center;
   gap: 3px;
 }
-
 
 .severity-error {
   color: var(--error);
@@ -2594,26 +2306,10 @@ fieldset.field {
   gap: 14px;
 }
 
-.pane-settings fieldset.field,
-.setup-components,
-.setup-bodies {
+.pane-settings fieldset.field {
   border-color: var(--border);
   border-radius: var(--radius);
   background: var(--pane-2);
-}
-
-.setup-notes-incomplete,
-.setup-notes-error {
-  padding: 8px 10px 8px 26px;
-  border-radius: var(--radius);
-}
-
-.setup-notes-incomplete {
-  background: rgb(234 88 12 / 8%);
-}
-
-.setup-notes-error {
-  background: rgb(220 38 38 / 8%);
 }
 
 details > summary {
@@ -3024,16 +2720,6 @@ details > summary {
 
 .job-chip-state {
   color: var(--muted);
-}
-
-.plain-list {
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.plain-list li {
-  padding: 3px 0;
 }
 
 /* The legend's range and the statistics of the quantity drawn (M17.1). */
@@ -3922,12 +3608,6 @@ details > summary {
   color: var(--warn);
 }
 
-/* A setting shown without its choice, such as the element order in Simple mode (M19.2d). */
-.field-value {
-  color: var(--text);
-  font-size: var(--text-md);
-}
-
 /* The read-only workbench of an example (SPEC 13.4, visitor mode, M19.7b): the title bar says
    so in place of the save state, offers Copy to my projects and, to a visitor, Sign in; anything
    that would change the model opens the prompt. */
@@ -4020,8 +3700,8 @@ details > summary {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--pane);
-  color: var(--text);
+  background: var(--ui-card);
+  color: var(--ui-text);
 }
 
 .keymap-head {
@@ -4337,23 +4017,6 @@ details > summary {
   color: var(--accent);
 }
 
-/* Advanced settings (L2, L3) after the rest of a panel, before what removes it (SPEC 13.7). */
-.panel-advanced {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 6px 10px 10px;
-}
-
-.panel-advanced > summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding: 2px 0;
-}
-
-.panel-advanced[open] > summary {
-  margin-bottom: 8px;
-}
-
 /* Command search (SPEC 13.5, 13.1; M19.10, ADR-209): the search in the title bar, beside the
    workspace switcher, and the dialog Ctrl+K opens over the workbench. */
 .header-search {
@@ -4559,22 +4222,6 @@ details > summary {
 }
 
 /* Measure and Mass properties (M20.10e): label and value in two columns. */
-.viewer-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 10px;
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.viewer-facts dt {
-  color: var(--muted);
-}
-
-.viewer-facts dd {
-  margin: 0;
-}
-
 .viewer-mass,
 .viewer-measure {
   max-width: 340px;
@@ -4619,166 +4266,7 @@ details > summary {
   color: var(--on-accent);
 }
 
-/* A body's colour (M20.10e): the picker and the way back to the viewer's grey. */
-.body-colour {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.body-colour input[type="color"] {
-  width: 44px;
-  height: 26px;
-  padding: 0 2px;
-}
-
-.setup-bodies-number {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* The geometry check, small features and healing panels (SPEC 3.1, 3.2, 4.5; M20.10a). */
-.check-table {
-  border-collapse: collapse;
-  width: 100%;
-}
-
-.check-table th,
-.check-table td {
-  text-align: left;
-  padding: 4px 6px 4px 0;
-  font-weight: normal;
-  vertical-align: top;
-}
-
-.check-table thead th {
-  color: var(--muted);
-  font-size: 0.85em;
-}
-
-.check-table td:first-child,
-.check-table thead th:first-child:empty,
-.check-table thead th:first-child:has(.visually-hidden) {
-  width: 20px;
-}
-
-.check-row {
-  border-top: 1px solid var(--border);
-}
-
-.check-row-error > th {
-  color: var(--error);
-  font-weight: 600;
-}
-
-.check-row-warning > th {
-  font-weight: 600;
-}
-
-.check-blocks {
-  font-size: var(--text-sm);
-  font-weight: normal;
-  color: var(--error);
-}
-
-.check-threshold {
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.check-detail > td {
-  padding-top: 0;
-}
-
-.check-items {
-  margin: 0 0 6px;
-  padding-left: 16px;
-}
-
-.check-items li {
-  margin: 2px 0;
-}
-
-.check-items .link-button {
-  margin-left: 6px;
-}
-
-.check-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 4px 0 6px;
-}
-
-.healing-options {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 6px);
-}
-
-.healing-options legend {
-  padding: 0 4px;
-  color: var(--muted);
-  font-size: 0.85em;
-}
-
-.reimport-outcome {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-}
-
-.geometry-healing {
-  margin: 0;
-}
-
 /* Preparations, one preparation and the mapping report (SPEC 3.8, 3.4; M20.10b). */
-.preparation-list,
-.mapping-items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.preparation-row,
-.mapping-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 0;
-  border-top: 1px solid var(--border);
-}
-
-.preparation-head,
-.mapping-item-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.preparation-name {
-  font-weight: 600;
-  text-align: left;
-}
-
-.preparation-current .preparation-name {
-  color: var(--accent);
-}
-
-.preparation-numbered {
-  margin: 0;
-}
-
 .preparation-review {
   display: flex;
   flex-direction: column;
@@ -4786,39 +4274,6 @@ details > summary {
   gap: 6px;
   padding: 8px 10px;
   border: 1px solid var(--warn);
-  border-radius: var(--radius-sm, 6px);
-}
-
-.mapping-counts {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.mapping-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.mapping-group > summary {
-  cursor: pointer;
-}
-
-.mapping-item-shown {
-  background: var(--accent-soft, rgb(37 99 235 / 8%));
-}
-
-.mapping-note {
-  color: var(--text);
-}
-
-.mapping-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 2px 0 0;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
   border-radius: var(--radius-sm, 6px);
 }
 
@@ -4831,24 +4286,6 @@ details > summary {
 /* The outdated Geometry node's notice, above its panel. */
 .preparation-review-top {
   margin-bottom: 12px;
-}
-
-/* The fineness slider of the Mesh panel (M20.10f): Coarse, the slider, Fine and its value in a row. */
-.field-slider {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.field-slider input[type="range"] {
-  flex: 1;
-  min-width: 0;
-}
-
-.field-slider output {
-  min-width: 1.5rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 
 /* The Mesh tab's Quality group (M20.9c, ADR-245): the grade's badge, the dock's Quality and
@@ -4971,13 +4408,6 @@ details > summary {
 
 .dock-statistics-note {
   margin: 0 0 4px;
-}
-
-.viewer-quality-colour {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 
 .viewer-quality-keys li {

@@ -1,0 +1,2000 @@
+{
+ "cases": {
+  "QuantityField: a bare number, a number with its unit, a refused text, another unit": {
+   "reports": [
+    {
+     "value": 4,
+     "unit": "mm"
+    },
+    {
+     "value": 5.08,
+     "unit": "mm"
+    },
+    {
+     "value": 25000,
+     "unit": "mm"
+    },
+    {
+     "value": 5.08,
+     "unit": "mm"
+    },
+    null,
+    {
+     "value": 3,
+     "unit": "mm"
+    },
+    {
+     "value": 3,
+     "unit": "m"
+    },
+    {
+     "value": 5.08,
+     "unit": "mm"
+    }
+   ],
+   "seen": [
+    [
+     {
+      "value": "5",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "5",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "4",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "0.2 in",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "5.08",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "25 m",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "25 mx",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "-1",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "m",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "1 ksi",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "1 ksi",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ]
+   ],
+   "buttons": []
+  },
+  "QuantityField: empty, with the system's unit offered and another picked": {
+   "reports": [
+    null,
+    {
+     "value": 2.5,
+     "unit": "kN"
+    },
+    {
+     "value": 0.0044482216152605,
+     "unit": "kN"
+    },
+    null
+   ],
+   "seen": [
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "N",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "N=N",
+       "kN=kN",
+       "MN=MN",
+       "lbf=lbf",
+       "kip=kip"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "kN",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "N=N",
+       "kN=kN",
+       "MN=MN",
+       "lbf=lbf",
+       "kip=kip"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "2.5",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "kN",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "N=N",
+       "kN=kN",
+       "MN=MN",
+       "lbf=lbf",
+       "kip=kip"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "1 lbf",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "kN",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "N=N",
+       "kN=kN",
+       "MN=MN",
+       "lbf=lbf",
+       "kip=kip"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "0.0044482216152605",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "kN",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "N=N",
+       "kN=kN",
+       "MN=MN",
+       "lbf=lbf",
+       "kip=kip"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "x",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "kN",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "N=N",
+       "kN=kN",
+       "MN=MN",
+       "lbf=lbf",
+       "kip=kip"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ]
+   ],
+   "buttons": []
+  },
+  "NumberField: bounds, whole numbers and what is not a number": {
+   "reports": [
+    12,
+    null,
+    200
+   ],
+   "seen": [
+    [
+     {
+      "value": "10",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "numeric",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "12",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "numeric",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "2.5",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "numeric",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "0",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "numeric",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "201",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "numeric",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "1e",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "numeric",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "numeric",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "200",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "numeric",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ]
+   ],
+   "buttons": []
+  },
+  "NumberField: inclusive bounds with their own words, and an upper bound that is allowed": {
+   "reports": [
+    1,
+    3,
+    0.5,
+    7
+   ],
+   "seen": [
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       "1.6",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "0.3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "1",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "1",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       "1.6",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "0.3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "1",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "3.5",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       "1.6",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "0.3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "1",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       "1.6",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "0.3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "1",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       "1.6",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "0.5",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "1",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       "1.6",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "0.6",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "1",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       "1.6",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "-1",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "1",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       "1.6",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "-1",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "0",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       "1.6",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "-1",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": "7",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       "decimal",
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ]
+   ],
+   "buttons": []
+  },
+  "TextField: a name, trimmed, never empty": {
+   "reports": [
+    "Clamp",
+    "Left clamp"
+   ],
+   "seen": [
+    [
+     {
+      "value": "Base",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       "100",
+       null,
+       null,
+       "",
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "Clamp",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       "100",
+       null,
+       null,
+       "",
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       "100",
+       null,
+       null,
+       "",
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "   ",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       "100",
+       null,
+       null,
+       "",
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "  Left clamp ",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       "100",
+       null,
+       null,
+       "",
+       null,
+       null
+      ]
+     }
+    ]
+   ],
+   "buttons": []
+  },
+  "FormulaField: every change reported, readable or not": {
+   "reports": [
+    "20 +",
+    "",
+    "sin(x) * 3",
+    "y ** 2"
+   ],
+   "seen": [
+    [
+     {
+      "value": "20 + 0.5 * z",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       "500",
+       null,
+       null,
+       null,
+       "false",
+       "off"
+      ]
+     }
+    ],
+    [
+     {
+      "value": "20 +",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       "500",
+       null,
+       null,
+       null,
+       "false",
+       "off"
+      ]
+     }
+    ],
+    [
+     {
+      "value": "",
+      "invalid": true,
+      "disabled": false,
+      "attributes": [
+       "500",
+       null,
+       null,
+       null,
+       "false",
+       "off"
+      ]
+     }
+    ],
+    [
+     {
+      "value": "sin(x) * 3",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       "500",
+       null,
+       null,
+       null,
+       "false",
+       "off"
+      ]
+     }
+    ],
+    [
+     {
+      "value": "y ** 2",
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       "500",
+       null,
+       null,
+       null,
+       "false",
+       "off"
+      ]
+     }
+    ]
+   ],
+   "buttons": []
+  },
+  "UnitField: the units of its kind, and a stored unit the table does not list": {
+   "reports": [
+    "mm",
+    "in"
+   ],
+   "seen": [
+    [
+     {
+      "value": "furlong",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "furlong=furlong",
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "mm",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "in",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "m=m",
+       "cm=cm",
+       "mm=mm",
+       "in=in",
+       "ft=ft"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ]
+   ],
+   "buttons": []
+  },
+  "FacesField: the viewer's selection taken and removed": {
+   "reports": [
+    [
+     3,
+     9
+    ],
+    []
+   ],
+   "seen": [
+    [],
+    [],
+    []
+   ],
+   "buttons": [
+    "Pick the 2 selected faces",
+    "Remove all faces (off)"
+   ]
+  },
+  "TagsField: edges, one selected, with the setup's saved selections offered": {
+   "reports": [
+    [
+     5
+    ],
+    {
+     "selection": "sel-2"
+    },
+    {
+     "selection": null
+    }
+   ],
+   "seen": [
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "=Picked in the viewer",
+       "sel-2=Rim"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "=Picked in the viewer",
+       "sel-2=Rim"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "=Picked in the viewer",
+       "sel-2=Rim"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "=Picked in the viewer",
+       "sel-2=Rim"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ]
+   ],
+   "buttons": [
+    "Pick the selected edge (off)",
+    "Remove all edges"
+   ]
+  },
+  "BodiesField: ticked and unticked, kept in order": {
+   "reports": [
+    [
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   "seen": [
+    [
+     {
+      "value": false,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": true,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": false,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": false,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": true,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": true,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": true,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": true,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": true,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": true,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": false,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "value": true,
+      "invalid": false,
+      "disabled": false,
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ]
+   ],
+   "buttons": []
+  },
+  "AxesField: global, or one of the setup's coordinate systems": {
+   "reports": [
+    "cs-1",
+    null
+   ],
+   "seen": [
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "=Global",
+       "cs-1=Tube axis"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "cs-1",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "=Global",
+       "cs-1=Tube axis"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ],
+    [
+     {
+      "value": "",
+      "invalid": false,
+      "disabled": false,
+      "options": [
+       "=Global",
+       "cs-1=Tube axis"
+      ],
+      "attributes": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    ]
+   ],
+   "buttons": []
+  }
+ },
+ "scoping": [
+  {
+   "selections": [
+    {
+     "id": "sel-1",
+     "name": "Flange",
+     "entity": "faces",
+     "tags": [
+      3,
+      7
+     ]
+    }
+   ]
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-1",
+     "name": "Flange",
+     "entity": "faces",
+     "tags": [
+      3,
+      7
+     ]
+    }
+   ],
+   "value": "sel-1"
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-1",
+     "name": "Flange",
+     "entity": "faces",
+     "tags": [
+      3,
+      7
+     ]
+    }
+   ]
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-1",
+     "name": "Flange",
+     "entity": "faces",
+     "tags": [
+      3,
+      7
+     ]
+    }
+   ],
+   "value": "gone"
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-2",
+     "name": "Rim",
+     "entity": "edges",
+     "tags": [
+      5
+     ]
+    }
+   ]
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-2",
+     "name": "Rim",
+     "entity": "edges",
+     "tags": [
+      5
+     ]
+    }
+   ]
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-2",
+     "name": "Rim",
+     "entity": "edges",
+     "tags": [
+      5
+     ]
+    }
+   ],
+   "value": "sel-2"
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-2",
+     "name": "Rim",
+     "entity": "edges",
+     "tags": [
+      5
+     ]
+    }
+   ],
+   "value": "gone"
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-3",
+     "name": "Shell",
+     "entity": "bodies",
+     "tags": [
+      1,
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-3",
+     "name": "Shell",
+     "entity": "bodies",
+     "tags": [
+      1,
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-3",
+     "name": "Shell",
+     "entity": "bodies",
+     "tags": [
+      1,
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "selections": [
+    {
+     "id": "sel-3",
+     "name": "Shell",
+     "entity": "bodies",
+     "tags": [
+      1,
+      2
+     ]
+    }
+   ],
+   "value": "gone"
+  }
+ ]
+}

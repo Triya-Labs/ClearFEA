@@ -2,8 +2,8 @@
 // The pieces of src/ui: the loading skeleton, the empty state and the toasts (M17.4), and, since
 // M25.2, the shared controls and the theme that follows the device (M25.2, ADR-348 items 1, 2 and 9;
 // SPEC 13.7, 13.11): each control's keys and the names a screen reader gets, the ? mark's text
-// reached without a pointer, the fields of src/ui held to their twins of src/setup/fields.tsx
-// report for report, the settings panel's Enter and Esc through the new fields as
+// reached without a pointer, the fields of src/ui held report for report to what their twins of
+// src/setup/fields.tsx did (recorded before M25.10b deleted that file), the settings panel's Enter and Esc through the new fields as
 // panelContract.test.tsx holds them through the old, and the theme followed, changed with the
 // device, and a stored choice kept.
 /// <reference types="node" />
@@ -17,7 +17,6 @@ import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsPanel } from "../src/layout/SettingsPanel";
 import { chosenTheme, DEFAULT_THEME, deviceTheme, storedTheme, THEME_KEY, useTheme } from "../src/layout/theme";
-import * as old from "../src/setup/fields";
 import { helpUrl } from "../src/setup/help";
 import { FIX_FIRST_TEXT, UNSAVED_TEXT } from "../src/setup/panelContract";
 import { EmptyState } from "../src/ui/EmptyState";
@@ -847,7 +846,7 @@ function run(step: Step) {
   else fireEvent.click(screen.getByRole("checkbox", { name: step.tick }));
 }
 
-type Fields = typeof old | typeof ui;
+type Fields = typeof ui;
 
 /** One field, drawn the same way from either folder, and what is done to it. */
 type Case = {
@@ -1037,18 +1036,27 @@ function play(fields: Fields, c: Case) {
   return { reports, seen, buttons };
 }
 
-describe("a field of src/ui does what its twin of src/setup/fields.tsx does", () => {
-  it("has a twin for every field and helper the panels import", () => {
-    const twins = Object.keys(old).sort();
-    expect(twins).toEqual(
-      ["AxesField", "BodiesField", "FacesField", "FormulaField", "NumberField", "QuantityField", "TagsField", "TextField", "UnitField", "scopingOf"].sort(),
-    );
-    for (const name of twins) expect(typeof (ui as Record<string, unknown>)[name], name).toBe("function");
+// What each script drew and reported through the old fields of src/setup/fields.tsx, recorded
+// from them before M25.10b deleted that file (ADR-350 item 1, ADR-363): the twins are held to it.
+const TWINS_RECORD = join(__dirname, "records", "field-twins.json");
+
+describe("a field of src/ui does what its twin of src/setup/fields.tsx did", () => {
+  const record = JSON.parse(readFileSync(TWINS_RECORD, "utf8")) as {
+    cases: Record<string, { reports: unknown[]; seen: unknown[]; buttons: string[] }>;
+    scoping: unknown[];
+  };
+
+  it("has a field for every field and helper the panels imported, and a record for every script", () => {
+    for (const name of ["AxesField", "BodiesField", "FacesField", "FormulaField", "NumberField", "QuantityField", "TagsField", "TextField", "UnitField", "scopingOf"]) {
+      expect(typeof (ui as Record<string, unknown>)[name], name).toBe("function");
+    }
+    expect(Object.keys(record.cases).sort()).toEqual(CASES.map((c) => c.name).sort());
   });
 
   it.each(CASES)("$name", (c) => {
-    const before = play(old, c);
-    const after = play(ui, c);
+    const before = record.cases[c.name];
+    if (before === undefined) throw new Error(`No record of ${c.name}`);
+    const after = JSON.parse(JSON.stringify(play(ui, c)));
     // The same reports in the same order: what reaches the panel's draft is unchanged.
     expect(after.reports).toEqual(before.reports);
     expect(before.reports.length).toBeGreaterThan(0);
@@ -1057,16 +1065,22 @@ describe("a field of src/ui does what its twin of src/setup/fields.tsx does", ()
     expect(after.buttons).toEqual(before.buttons);
   });
 
-  it("scopes a field by the setup's saved selections as its twin does", () => {
-    for (const entity of ["faces", "edges", "bodies"] as const) {
-      for (const item of [{}, { selection: "sel-1" }, { selection: "sel-2" }, { selection: "gone" }]) {
-        const a = old.scopingOf(SELECTIONS, entity, item, () => {});
-        const b = ui.scopingOf(SELECTIONS, entity, item, () => {});
-        expect({ selections: b.selections, value: b.value }).toEqual({ selections: a.selections, value: a.value });
-      }
-    }
+  it("scopes a field by the setup's saved selections as its twin did", () => {
+    expect(JSON.parse(JSON.stringify(scopings(ui)))).toEqual(record.scoping);
   });
 });
+
+/** What scopingOf answers for every kind of entity and item. */
+function scopings(fields: Fields) {
+  const out: unknown[] = [];
+  for (const entity of ["faces", "edges", "bodies"] as const) {
+    for (const item of [{}, { selection: "sel-1" }, { selection: "sel-2" }, { selection: "gone" }]) {
+      const b = fields.scopingOf(SELECTIONS, entity, item, () => {});
+      out.push({ selections: b.selections, value: b.value });
+    }
+  }
+  return out;
+}
 
 describe("where a field of src/ui draws what its twin printed under it", () => {
   it("puts a field's hint behind the ? mark, word for word, with its manual link, and keeps it the field's description", () => {
@@ -1424,3 +1438,4 @@ describe("the gallery", () => {
     for (const el of document.querySelectorAll("[aria-describedby]")) expect(description(el), el.outerHTML).not.toContain("(no element");
   });
 });
+
