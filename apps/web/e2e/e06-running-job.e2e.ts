@@ -240,11 +240,12 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
   let stopSeconds = 0;
   await test.step("run again with the stop limit at a quarter of the estimate", async () => {
     await treeRow(page, "Solver").click();
-    const estimate = page.getByRole("region", { name: "Solver", exact: true }).getByRole("region", { name: "Estimate", exact: true });
-    const limit = estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" });
+    // The stop limit is a row of the Solver panel since M25.6; its words are behind its ? mark.
+    const control = page.getByRole("region", { name: "Solver", exact: true });
+    const limit = control.getByRole("spinbutton", { name: "Stop limit" });
     await expect(limit).toHaveValue("3");
     await limit.fill("0.25");
-    const hint = estimate.getByTestId("stop-limit-hint");
+    const hint = control.getByTestId("stop-limit-hint");
     await expect(hint).toHaveText(
       /^The run is stopped if it is still solving after \d+ s, and the time it used counts as solver time used\.$/,
     );

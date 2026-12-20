@@ -35,6 +35,7 @@
 // Numbers only: no verdict is ever drawn from them (CLAUDE.md).
 
 import {
+  analysisKinds,
   atStopCeiling,
   BODIES_NOT_COUNTED_WORDS,
   combinationWords,
@@ -84,13 +85,15 @@ import {
   temperaturesByFormula,
   type ViewLegend,
 } from "@clearfea/spec";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
+import { Play, Settings } from "lucide-react";
 import type { Refusal } from "../api/request";
 import { runFileUrl } from "../api/runs";
 import { duration, memory } from "../billing/estimate";
 import { levelShown, SOLVER_LEVEL, useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { RefusalNote } from "../jobs/RefusalNote";
+import { developerView } from "../layout/developer";
 import { LoadLine } from "../layout/LoadIndicator";
 import type { Deformation } from "../layout/Viewer";
 import { fromSi } from "../units/convert";
@@ -122,13 +125,15 @@ import {
   signedPercent,
 } from "../viewer/resultFields";
 import { Notes } from "./ItemPanels";
-import { WithHelp } from "./help";
 import { saveBlob } from "../saveBlob";
 import { frequenciesCsv } from "../viewer/resultTables";
 import type { SafetySettings } from "../viewer/safety";
 import { RawOutput } from "./RawOutput";
 import { BodiesTable, SummaryTable } from "./ResultTables";
-import { hasWarnings, RunChecks, type RunWarning } from "./RunChecks";
+import { hasWarnings, noteLines, type RunWarning, warningLines } from "./RunChecks";
+import { Button, FloatingCard, Group, Notice, PaneFoot, PropertyRow, ReadRow, RowText, SelectField } from "../ui";
+import { Lines } from "../geometry/parts";
+import "./solve.css";
 import { RunExport, setSuffix } from "./RunExport";
 import { Publish } from "./Publish";
 import { ShareLink } from "./ShareLink";
@@ -222,7 +227,7 @@ export interface RunBlocker {
 /**
  * The warned rows of a mesh's quality gate before a run (M20.9a), how many of the mesh's elements
  * they count, and, where the run asks for it, why and whether the user has acknowledged them
- * (M20.35, M20.36).
+ * (M20.35, M20.36). Since M25.6 the acknowledgement is given in the dialog at Run.
  */
 export interface MeshWarnings {
   rows: readonly MeshGateRule[];
@@ -239,12 +244,12 @@ export interface MeshWarnings {
   /** The bodies' names (bodyLabels). */
   labels: ReadonlyMap<number, string>;
   acknowledged: boolean;
-  onAcknowledge: (acknowledged: boolean) => void;
 }
 
 /**
  * Why the run waits, in words ending in what it waits for: "That is more than 0.2 % of the mesh, so
- * the run waits for you to tick this box.", with the bodies that hold it named (M20.36).
+ * Run asks you to accept them.", with the bodies that hold it named (M20.36). Until M25.6 it ended
+ * "so the run waits for you to tick this box.".
  */
 function heldWords(held: MeshWarningsHeld, labels: ReadonlyMap<number, string>): string {
   const reasons = [
@@ -252,18 +257,18 @@ function heldWords(held: MeshWarningsHeld, labels: ReadonlyMap<number, string>):
     held.bodies.length > 0 ? heldBodiesSentence(held.bodies, labels) : null,
     held.bodiesUnknown && !held.mesh ? BODIES_NOT_COUNTED_WORDS : null,
   ].filter((r) => r !== null);
-  return `${reasons.join(" ").replace(/\.$/, "")}, so the run waits for you to tick this box.`;
+  return `${reasons.join(" ").replace(/\.$/, "")}, so Run asks you to accept them.`;
 }
 
 /**
- * The warnings of the mesh's quality gate above the Run button (SPEC 4.3, 4.11; M20.9a): how many of
- * the mesh's elements are outside a warning limit and each warned row with its count. When they are
- * more than the share a run takes without asking, of the mesh (M20.35, ADR-265) or of one body
- * (M20.36, ADR-266), why, and the box that acknowledges them, which the run records; else a line that
- * says the run does not wait, naming the body with the largest share where the mesh has several.
- * They describe the mesh, never the design.
+ * The warnings of the mesh's quality gate before a run (SPEC 4.3, 4.11; M20.9a), behind the ? mark
+ * of the Solver panel's Warnings row since M25.6 (they were a box above Run): how many of the
+ * mesh's elements are outside a warning limit, each warned row with its count, and why the run
+ * waits for them (M20.35, ADR-265; M20.36, ADR-266), or that it does not, naming the body with the
+ * largest share where the mesh has several. Where the run waits, the dialog at Run asks for them
+ * among the Warnings. They describe the mesh, never the design.
  */
-function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
+function MeshWarningsText({ warnings }: { warnings: MeshWarnings }) {
   const count = warnings.warned.toLocaleString("en");
   const about =
     warnings.elements === null
@@ -276,25 +281,17 @@ function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
     ? [...(warnings.bodies ?? [])].filter((b) => b.warned > 0).sort((a, b) => b.warned / b.elements - a.warned / a.elements)[0]
     : undefined;
   return (
-    <section className="run-mesh-warnings" aria-label="Mesh quality warnings">
-      <p className="field-hint">The mesh&apos;s quality gate warns about {about}:</p>
-      <ul className="setup-notes">
-        {warnings.rows.map((row) => (
-          <li key={row.id}>
-            {row.label}: {row.count.toLocaleString("en")} {row.count === 1 ? row.unit.replace(/s$/, "") : row.unit}
-          </li>
-        ))}
-      </ul>
+    <span className="solve-hint-lines" data-testid="mesh-quality-hint">
+      <span>The mesh&apos;s quality gate warns about {about}:</span>
+      {warnings.rows.map((row) => (
+        <span key={row.id} data-gate-row="">
+          {row.label}: {row.count.toLocaleString("en")} {row.count === 1 ? row.unit.replace(/s$/, "") : row.unit}
+        </span>
+      ))}
       {held !== null ? (
-        <>
-          <p className="field-hint">{heldWords(held, warnings.labels)}</p>
-          <label className="checkbox">
-            <input type="checkbox" checked={warnings.acknowledged} onChange={(e) => warnings.onAcknowledge(e.target.checked)} />
-            I have read these warnings and run on this mesh anyway. The run records it.
-          </label>
-        </>
+        <span>{heldWords(held, warnings.labels)}</span>
       ) : (
-        <p className="field-hint">
+        <span>
           That is not more than {WARNED_SHARE_WORDS} of the mesh
           {many
             ? `, and no body has more than ${WARNED_BODY_SHARE_WORDS} of its elements warned${
@@ -302,33 +299,37 @@ function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
               }`
             : ""}
           , so the run does not wait for a tick. The run&apos;s report counts these elements, and the Quality tab shows where they are.
-        </p>
+        </span>
       )}
-    </section>
-  );
+    </span>
+    );
 }
 
-// The Warnings and notes above the Run button, and their tick (M21.8, ADR-310): RunChecks.tsx.
+// The Warnings before the run and the dialog at Run that asks for them (M21.8, ADR-310; M25.6): RunChecks.tsx.
 export type { RunWarning } from "./RunChecks";
 
-/** The list beside the Run button of what still stops the setup from being run. */
+/**
+ * What still stops the setup from being run, under the Errors row: each line opens the tree item
+ * it is about. The list was beside the Run button until M25.6.
+ */
 function Blockers({ blockers, onOpen }: { blockers: readonly RunBlocker[]; onOpen: (item: string) => void }) {
   return (
-    <section className="run-blockers" aria-label="Before running">
-      <p className="field-hint">Before the simulation can run:</p>
-      <ul className="setup-notes setup-notes-incomplete">
-        {blockers.map((blocker) => (
-          <li key={blocker.message}>
+    <section className="solve-contents" aria-label="Before running">
+    <ul className="solve-blockers">
+      {blockers.map((blocker) => (
+        <li key={blocker.message}>
+          <Notice kind="error" role="note">
             {blocker.item === null ? (
               blocker.message
             ) : (
-              <button type="button" className="link-button" onClick={() => onOpen(blocker.item ?? "")}>
+              <button type="button" className="link-button solve-open" onClick={() => onOpen(blocker.item ?? "")}>
                 {blocker.message}
               </button>
             )}
-          </li>
-        ))}
-      </ul>
+          </Notice>
+        </li>
+      ))}
+    </ul>
     </section>
   );
 }
@@ -344,7 +345,8 @@ const SOLVER_KINDS: Record<Solver, string> = {
 /**
  * The equation solver (ADR-063): PaStiX by default, SPOOLES, or one of the iterative solvers,
  * each with the most elements it may solve on the 17 GB solve lane for the mesh's element order;
- * a mesh with hexahedra is counted by its nodes (M20.50, ADR-292).
+ * a mesh with hexahedra is counted by its nodes (M20.50, ADR-292). Since M25.6 a row of the panel:
+ * the list names each solver and what it is, and the limits are behind the row's ? mark.
  */
 function SolverChoice({
   solver,
@@ -364,36 +366,37 @@ function SolverChoice({
   const limit = (s: Solver) =>
     runSolverProblem(s, kind) === null ? `up to ${count(maxElements(s, order, kind))} elements` : "not for modal analysis";
   return (
-    <section aria-label="Equation solver">
-      <WithHelp topic="solver" label="Equation solver">
-        <label className="field">
-          Equation solver
-          <select value={solver} onChange={(event) => onChange(event.target.value as Solver)}>
-            {SOLVERS.map((s) => (
-              <option key={s} value={s}>
-                {SOLVER_LABELS[s]} ({SOLVER_KINDS[s]}), {limit(s)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </WithHelp>
-      <p className="field-hint">
-        Element limits are for {words} elements on a {limitMemoryText()} machine
-        {modal && ` in a modal analysis of up to ${MAX_MODES} modes`}, from the solver benchmark of a stocky block; a
-        larger mesh is refused so the run cannot run out of memory.
-        {order === 2 && runSolverProblem(solver, kind) === null && (
-          <>
-            {" "}
-            A node of a 20-node hexahedron needs about {hexahedralNodeWeightText(solver, kind)} times the{" "}
-            {SOLVER_LABELS[solver]} memory of a node of a tetrahedron, so a mesh with hexahedra is counted by its nodes.
-          </>
-        )}
-      </p>
-      {isIterative(solver) && (
-        <p className="field-hint" role="note">
-          {ITERATIVE_ACCURACY_NOTE}
-        </p>
-      )}
+    <section className="solve-contents" aria-label="Equation solver">
+    <SelectField
+      label="Equation solver"
+      help="solver"
+      value={solver}
+      onChange={(next) => onChange(next as Solver)}
+      options={SOLVERS.map((s) => ({ value: s, label: `${SOLVER_LABELS[s]} (${isIterative(s) ? "iterative" : "direct"})` }))}
+      state={isIterative(solver) ? "warn" : undefined}
+      reason={ITERATIVE_ACCURACY_NOTE}
+      hint={
+        <span className="solve-hint-lines" data-testid="solver-limits">
+          {SOLVERS.map((s) => (
+            <span key={s} data-solver-limit={s}>
+              {SOLVER_LABELS[s]} ({SOLVER_KINDS[s]}), {limit(s)}
+            </span>
+          ))}
+          <span>
+            Element limits are for {words} elements on a {limitMemoryText()} machine
+            {modal && ` in a modal analysis of up to ${MAX_MODES} modes`}, from the solver benchmark of a stocky block; a
+            larger mesh is refused so the run cannot run out of memory.
+            {order === 2 && runSolverProblem(solver, kind) === null && (
+              <>
+                {" "}
+                A node of a 20-node hexahedron needs about {hexahedralNodeWeightText(solver, kind)} times the{" "}
+                {SOLVER_LABELS[solver]} memory of a node of a tetrahedron, so a mesh with hexahedra is counted by its nodes.
+              </>
+            )}
+          </span>
+        </span>
+      }
+    />
     </section>
   );
 }
@@ -411,68 +414,113 @@ export function stopMultiplier(text: string): number | null {
 }
 
 /**
- * The estimate for the current mesh (ADR-049) and the stop limit (M8.3). Shown before a run; the
- * limit goes with the Run button, and the run goes on the recommended size (M18.4).
+ * The stop limit (M8.3) as a row: a multiplier of the estimated time, in a field that ends in
+ * "× estimate"; what it means, with the time where the estimate gives it, is behind its ? mark.
+ */
+function StopLimit({
+  multiplier,
+  seconds,
+  onChange,
+}: {
+  multiplier: string;
+  /** The estimated solving time, when the estimate is in. */
+  seconds: number | null;
+  onChange: (multiplier: string) => void;
+}) {
+  const id = useId();
+  const factor = stopMultiplier(multiplier);
+  const problem = factor === null ? `Enter a multiplier from ${MIN_STOP_MULTIPLIER} to ${MAX_STOP_MULTIPLIER}.` : undefined;
+  const hint = (
+    <span data-testid="stop-limit-hint">
+      {factor === null || seconds === null
+        ? `The run is stopped if it is still solving after this many times the estimated time, and the time it used counts as solver time used.`
+        : `The run is stopped if it is still solving after ${limitTime(stopLimitSeconds(seconds, factor))}, and the time it used counts as solver time used.`}
+    </span>
+  );
+  return (
+    <PropertyRow
+      name="Stop limit"
+      htmlFor={id}
+      help="solver"
+      hint={hint}
+      hintId={`${id}-hint`}
+      state={problem === undefined ? undefined : "error"}
+      reason={problem}
+      reasonId={`${id}-reason`}
+    >
+      <div className="ui-quantity" data-invalid={problem !== undefined}>
+        <input
+          id={id}
+          className="ui-quantity-value ui-figures"
+          type="number"
+          min={MIN_STOP_MULTIPLIER}
+          max={MAX_STOP_MULTIPLIER}
+          step={0.25}
+          value={multiplier}
+          aria-invalid={problem !== undefined}
+          aria-describedby={problem === undefined ? `${id}-hint` : `${id}-reason ${id}-hint`}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <span className="solve-suffix" aria-hidden="true">
+          × estimate
+        </span>
+      </div>
+    </PropertyRow>
+  );
+}
+
+/**
+ * The estimate for the current mesh (ADR-049) as rows: degrees of freedom, solver memory, solving
+ * time and when the stop limit stops it; where it comes from is behind the group's ? mark.
  */
 function Estimate({
   state,
   beforeGenerate,
-  elements,
   multiplier,
-  onMultiplierChange,
 }: {
   state: EstimateState;
   /** The estimate card before Generate, shown while the mesh runs use is not made yet (M20.11). */
   beforeGenerate: BeforeGenerate | null;
-  /** The elements of the mesh runs use, when it is ready. */
-  elements: number | null;
   /** The stop limit's multiplier as typed. */
   multiplier: string;
-  onMultiplierChange: (multiplier: string) => void;
 }) {
   if (state.kind === "none") return beforeGenerate === null ? null : <GenerateEstimate estimate={beforeGenerate} />;
-  if (state.kind === "loading") return <p className="field-hint">Estimating memory and time…</p>;
-  if (state.kind === "failed") {
-    return <p className="field-hint">No estimate: {state.problem}</p>;
+  if (state.kind !== "loaded") {
+    return (
+      <Group title="Estimate" help="estimate">
+        <ReadRow name="Estimate" muted>
+          {state.kind === "loading" ? "Estimating memory and time…" : `No estimate: ${state.problem}`}
+        </ReadRow>
+      </Group>
+    );
   }
   const { estimate } = state;
   const factor = stopMultiplier(multiplier);
   return (
-    <section className="estimate-card" aria-label="Estimate">
-      <WithHelp topic="estimate" label="Estimate">
-        <h3 className="pane-subtitle">Estimate</h3>
-      </WithHelp>
-      <RunEstimateFacts estimate={estimate} elements={elements} />
-      <WithHelp topic="solver" label="Stop limit">
-        <label className="field">
-          Stop limit (× the estimated time)
-          <input
-            type="number"
-            min={MIN_STOP_MULTIPLIER}
-            max={MAX_STOP_MULTIPLIER}
-            step={0.25}
-            value={multiplier}
-            onChange={(event) => onMultiplierChange(event.target.value)}
-          />
-        </label>
-      </WithHelp>
-      <p className="field-hint" data-testid="stop-limit-hint">
-        {factor === null
-          ? `Enter a multiplier from ${MIN_STOP_MULTIPLIER} to ${MAX_STOP_MULTIPLIER}.`
-          : `The run is stopped if it is still solving after ${limitTime(stopLimitSeconds(estimate.seconds, factor))}, and the time it used counts as solver time used.`}
-      </p>
-      <p className="field-hint">
-        Estimated for this mesh's {estimate.nodes.toLocaleString("en-US")} nodes
-        {estimate.analysis === "modal" && estimate.modes !== undefined && ` and ${estimate.modes} modes`} from the
-        solver benchmark of a stocky block; slender parts usually need less memory.
-        {estimate.extrapolated && " The mesh is larger than any the estimate was measured on, so it is less certain."}
-      </p>
-      {estimate.recommended === null && (
-        <p className="field-hint">
-          By the estimate no solver slot has enough memory for this mesh, so the run may stop for lack of memory, and the
-          time it used then counts. A coarser mesh, or linear elements, needs less.
-        </p>
-      )}
+    <section className="solve-contents" aria-label="Estimate">
+      <Group
+        title="Estimate"
+        help="estimate"
+        hint={
+          <>
+            Estimated for this mesh&apos;s {estimate.nodes.toLocaleString("en-US")} nodes
+            {estimate.analysis === "modal" && estimate.modes !== undefined && ` and ${estimate.modes} modes`} from the
+            solver benchmark of a stocky block; slender parts usually need less memory.
+            {estimate.extrapolated && " The mesh is larger than any the estimate was measured on, so it is less certain."}
+          </>
+        }
+      >
+        <RunEstimateFacts estimate={estimate} />
+        <ReadRow name="Stops after" figures>
+          <span data-testid="stops-after">{factor === null ? "–" : limitWords(stopLimitSeconds(estimate.seconds, factor))}</span>
+        </ReadRow>
+        {estimate.recommended === null && (
+          <Notice kind="warn" role="note">
+            By the estimate no solver slot has enough memory for this mesh, so the run may stop for lack of memory, and the
+            time it used then counts. A coarser mesh, or linear elements, needs less.
+          </Notice>
+        )}
+      </Group>
     </section>
   );
 }
@@ -480,6 +528,14 @@ function Estimate({
 /** A stop limit as minutes and seconds, or hours, minutes and seconds (M8.3). */
 function limitTime(seconds: number): string {
   return seconds < 60 ? `${seconds} s` : clock(seconds * 1000);
+}
+
+/** A stop limit in words, as the Solver panel's Stops after row gives it: "1 min 33 s" (M25.6). */
+export function limitWords(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.round(seconds % 60);
+  return [h > 0 ? `${h} h` : null, m > 0 ? `${m} min` : null, s > 0 || seconds < 60 ? `${s} s` : null].filter((part) => part !== null).join(" ");
 }
 
 /** The estimate a run started with. */
@@ -1032,11 +1088,16 @@ export function solveTimeText(
   return time;
 }
 
-/** Where a run was solved: its slot class and the host whose worker took it (M18.4, ADR-169). */
-export function slotText(run: Pick<RunView, "slot"> & { copiedFrom?: RunView["copiedFrom"] }): string {
+/**
+ * Where a run was solved: its slot class and the host whose worker took it (M18.4, ADR-169). The
+ * host's name is for developers only (ADR-348 item 12, ADR-357 item 8; M25.6): it is said where the
+ * page's address asked for the developer's view (`?developer`, layout/developer.ts), and the run's
+ * record keeps it either way.
+ */
+export function slotText(run: Pick<RunView, "slot"> & { copiedFrom?: RunView["copiedFrom"] }, developer = developerView()): string {
   if (run.copiedFrom != null) return "None: the run was copied from an example, not solved.";
   const lane = run.slot.slotClass === "solve" ? "solve lane" : `${run.slot.slotClass} lane`;
-  return run.slot.host === null ? lane : `${lane} on ${run.slot.host}`;
+  return run.slot.host === null || !developer ? lane : `${lane} on ${run.slot.host}`;
 }
 
 /** The failure causes the worker and the API give, in plain words (M8.4); others show their code. */
@@ -1498,8 +1559,7 @@ export function SimulationControlPanel({
   meshWarnings = null,
   warnings = [],
   warningsAcknowledged = false,
-  onAcknowledgeWarnings = () => {},
-  onKeepWarning,
+  onMessages,
   onOpen,
   estimate,
   beforeGenerate = null,
@@ -1510,6 +1570,7 @@ export function SimulationControlPanel({
   requesting,
   requestProblem,
   onRun,
+  lastRun = null,
   showLoad = true,
 }: {
   /** The simulation's setup as saved now. */
@@ -1520,21 +1581,20 @@ export function SimulationControlPanel({
   hasRun: boolean;
   /** True while a run of the simulation solves. */
   solving: boolean;
-  /** What stops the simulation from being run now; empty when it can be run. */
+  /** What stops the simulation from being run now (its Errors); empty when it can be run. */
   blockers: readonly RunBlocker[];
-  /** The warned rows of the mesh's quality gate and, where a run asks for it, their acknowledgement; null when it does not warn (M20.9a, M20.35). */
+  /** The warned rows of the mesh's quality gate and whether a run waits for them; null when it does not warn (M20.9a, M20.35). */
   meshWarnings?: MeshWarnings | null;
   /**
-   * The Warnings before the run, which wait for one tick, and its notes, which stop nothing
+   * The Warnings before the run, which Run asks to be accepted, and its notes, which stop nothing
    * (SPEC 1.4, 10.5; M21.8, ADR-310): the supports', the sanity ranges' and the mesh's.
    */
   warnings?: readonly RunWarning[];
-  /** True once the user ticked the box for the Warnings as they are now. */
+  /** True once the Warnings as they are now were accepted at Run. */
   warningsAcknowledged?: boolean;
-  onAcknowledgeWarnings?: (yes: boolean) => void;
-  /** Keeps a value a scale of the model kept as typed (ADR-311 item 6), by its record's key, which ends its Warning; absent where the setup cannot be changed. */
-  onKeepWarning?: ((key: string) => void) | undefined;
-  /** Opens a tree item, from a line of the blocker list. */
+  /** Opens the Messages list, where each Warning and note is listed (ADR-348 item 6). */
+  onMessages?: () => void;
+  /** Opens a tree item, from a line of the Errors. */
   onOpen: (item: string) => void;
   /** The estimate for the mesh runs use. */
   estimate: EstimateState;
@@ -1550,8 +1610,13 @@ export function SimulationControlPanel({
   requesting: boolean;
   /** Why the last Run was refused, in the API's words, with the time to try again where it gives one (M22.4). */
   requestProblem?: Refusal;
-  /** Starts a run with the stop limit's multiplier (M8.3), on the recommended size (M18.4). */
+  /**
+   * Run with the stop limit's multiplier (M8.3), on the recommended size (M18.4). With Warnings to
+   * accept it opens the dialog that lists them (ADR-348 item 6), which the workbench draws.
+   */
   onRun: (stopMultiplier: number) => void;
+  /** The solver time the latest run used, for the foot ("Last run 12 s"). */
+  lastRun?: string | null;
   /**
    * Whether the load indicator's line is drawn under Run where the server offers it (M22.3): not
    * for a visitor, who cannot run and has no meter beside which the title bar's mark would go.
@@ -1565,49 +1630,106 @@ export function SimulationControlPanel({
   // Simple mode shows the choice only when the solver chosen cannot solve this analysis.
   const kind = specRunKind(currentSpec);
   const solverShown = levelShown(useMode(), SOLVER_LEVEL) || runSolverProblem(solver, kind) !== null;
+  // The Warnings to accept at Run: the checks' and the mesh gate's own where the run waits for it.
+  const warned = warningLines(warnings).length + (meshWarnings?.held != null ? 1 : 0);
+  const accepted = warningsAcknowledged || !hasWarnings(warnings);
+  const allAccepted = accepted && (meshWarnings?.held == null || meshWarnings.acknowledged);
+  const notes = noteLines(warnings).length;
+  const messages = onMessages === undefined ? undefined : (
+    <Button kind="quiet" onClick={onMessages}>
+      Messages
+    </Button>
+  );
+  const seconds = estimate.kind === "loaded" ? estimate.estimate.seconds : null;
   return (
-    <section className="setup-panel" aria-label="Solver">
-      <h2 className="pane-title">Solver</h2>
-      <p className="field-hint">
-        A run solves the setup as it is saved now, on {meshName}, and keeps a frozen copy of it. Change anything and run
-        again to make another run; earlier runs and their results stay under Runs.
-      </p>
-      <Estimate
-        state={estimate}
-        beforeGenerate={beforeGenerate}
-        elements={meshElements}
-        multiplier={multiplier}
-        onMultiplierChange={setMultiplier}
-      />
-      {/* The equation solver is an L2 setting (SPEC 10.1): after the rest, in Advanced (13.7). */}
-      {solverShown && (
-        <details className="panel-advanced" open>
-          <summary>Advanced</summary>
-          <SolverChoice solver={solver} order={meshOrder} kind={kind} onChange={onSolverChange} />
-        </details>
-      )}
-      {meshWarnings !== null && <MeshWarningsBox warnings={meshWarnings} />}
-      <RunChecks
-        lines={warnings}
-        acknowledged={warningsAcknowledged}
-        onAcknowledge={onAcknowledgeWarnings}
-        onOpen={onOpen}
-        onKeep={onKeepWarning}
-      />
-      <button
-        type="button"
-        onClick={() => factor !== null && onRun(factor)}
-        disabled={
-          blockers.length > 0 || requesting || solving || factor === null || (hasWarnings(warnings) && !warningsAcknowledged)
-        }
+    <FloatingCard
+      className="solve-card"
+      title="Solver"
+      icon={<Settings size={16} />}
+      tag={analysisKinds[currentSpec.analysis]}
+      help="solver"
+      hint={`A run solves the setup as it is saved now, on ${meshName}, and keeps a frozen copy of it. Change anything and run again to make another run; earlier runs and their results stay under Runs.`}
+      foot={
+        <>
+          <Lines>
+            {solving && (
+              <Notice kind="info" role="note">
+                A run of this simulation is solving. Run again once it has finished.
+              </Notice>
+            )}
+            <RefusalNote refusal={requestProblem} />
+            {showLoad && <LoadLine />}
+          </Lines>
+          <PaneFoot note={lastRun === null ? undefined : `Last run ${lastRun}`}>
+            <Button
+              kind="main"
+              icon={<Play size={14} aria-hidden="true" />}
+              onClick={() => factor !== null && onRun(factor)}
+              disabled={blockers.length > 0 || requesting || solving || factor === null}
+            >
+              {hasRun ? "Run again" : "Run"}
+            </Button>
+          </PaneFoot>
+        </>
+      }
+    >
+      {/* Not "Run", the drawing's word: the group's heading would share its name with the Run button. */}
+      <Group title="Run settings">
+        <PropertyRow name="Mesh">
+          <RowText figures wrap>
+            <span data-testid="run-mesh">
+              {meshName}
+              {meshElements !== null && ` · ${meshElements.toLocaleString("en-US")} elements`}
+            </span>
+          </RowText>
+        </PropertyRow>
+        {/* The equation solver is an L2 setting (SPEC 10.1). */}
+        {solverShown && <SolverChoice solver={solver} order={meshOrder} kind={kind} onChange={onSolverChange} />}
+        <StopLimit multiplier={multiplier} seconds={seconds} onChange={setMultiplier} />
+      </Group>
+      <Estimate state={estimate} beforeGenerate={beforeGenerate} multiplier={multiplier} />
+      {/* The way to Messages, where each Error, Warning and note is listed, at the end of the heading:
+          the drawing has it at the Warnings row's end, which at 1280 by 720 has no room beside its count. */}
+      <Group
+        title="Checks before the run"
+        action={warned === 0 && notes + blockers.length > 0 ? messages : undefined}
+        hint={meshWarnings === null ? undefined : <MeshWarningsText warnings={meshWarnings} />}
       >
-        {hasRun ? "Run again" : "Run"}
-      </button>
-      {showLoad && <LoadLine />}
-      {solving && <p className="field-hint">A run of this simulation is solving. Run again once it has finished.</p>}
-      {blockers.length > 0 && <Blockers blockers={blockers} onOpen={onOpen} />}
-      <RefusalNote refusal={requestProblem} />
-    </section>
+        <ReadRow
+          name="Errors"
+          figures
+          hint={blockers.length > 0 ? "Before the simulation can run:" : undefined}
+          state={blockers.length > 0 ? "error" : undefined}
+        >
+          <span data-testid="run-errors">{blockers.length}</span>
+        </ReadRow>
+        {blockers.length > 0 && <Blockers blockers={blockers} onOpen={onOpen} />}
+        <ReadRow
+          name="Warnings"
+          figures
+          state={warned > 0 && !allAccepted ? "warn" : undefined}
+          actions={warned > 0 ? messages : undefined}
+        >
+          <span data-testid="run-warnings">{warned === 0 ? "0" : allAccepted ? `${warned} accepted` : `${warned} to accept at Run`}</span>
+        </ReadRow>
+        {notes > 0 && (
+          <ReadRow
+            name="Notes"
+            figures
+            hint={
+              <span className="solve-hint-lines">
+                <span>{notes === 1 ? "A note before the run, which stops nothing:" : "Notes before the run, which stop nothing:"}</span>
+                {noteLines(warnings).map((line) => (
+                  <span key={line.id}>{line.text}</span>
+                ))}
+              </span>
+            }
+          >
+            <span data-testid="run-notes">{notes}</span>
+          </ReadRow>
+        )}
+      </Group>
+    </FloatingCard>
   );
 }
 

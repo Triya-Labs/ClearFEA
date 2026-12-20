@@ -115,6 +115,7 @@ import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
 import { bondRows, coarserWarning, followingTwice, lastRunBonds, pinkFace, unmatchedWarning } from "./setup/bonds";
 import { acknowledgementKey, checkModelWords, heldOf, untickedWords, useCheckDisplay, warningsOf } from "./setup/preRunChecks";
+import { MESH_GATE, RunDialog } from "./setup/RunChecks";
 import type { RunWarning } from "./setup/RunChecks";
 import { useRedetect } from "./setup/useRedetect";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
@@ -1370,6 +1371,9 @@ function Workbench({
   );
   const held = useMemo(() => (setup.kind === "open" ? heldOf(setup.spec, setup.topology, checkDisplay) : null), [setup, checkDisplay]);
   const [acknowledgedChecks, setAcknowledgedChecks] = useState<string | null>(null);
+  // The dialog at Run (M25.6, ADR-348 item 6), open with the stop limit Run was pressed with. It is
+  // drawn with what it asks for as its key, so a Warning added or reworded meanwhile asks again.
+  const [runAsk, setRunAsk] = useState<{ stopMultiplier: number } | null>(null);
   // The model as imported of the geometry shown, which the geometry check reads (M20.10a), and
   // what its bodies are called before a setup names them.
   const geometryTopology = setup.kind === "open" || setup.kind === "absent" ? setup.topology : null;
@@ -1510,18 +1514,74 @@ function Workbench({
           const tooLarge = elementLimitProblem(solver, counts, specRunKind(setup.spec));
           if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
         }
-        // SPEC 10.5 row 11 (M20.9a): the API refuses the same run.
-        const gate = meshGateProblem(mesh.quality, mesh.elementCount, warningsAcknowledged, bodyLabels);
+        // SPEC 10.5 row 11 (M20.9a): the API refuses the same run. A warned mesh the run waits for
+        // is not an Error: Run asks for it in its dialog (runWaits, M25.6).
+        const gate = meshGateProblem(mesh.quality, mesh.elementCount, true, bodyLabels);
         // Elements that fail the gate say where they are and what to try (SPEC 4.5, M20.9d).
         const failed = qualityFailure(mesh.quality);
         if (gate !== null) blockers.push({ message: gate, item: "mesh", ...(failed === null ? {} : { evidence: failed.evidence }) });
       }
     }
-    // The Warnings before the run wait for their tick (SPEC 1.4; M21.8): the API holds the same run.
-    const warned = warningsOf(preRunChecks());
-    // Said beside the Run button and on the Solver row; Messages lists the Warnings themselves.
-    if (warned.length > 0 && !checksAcknowledged()) blockers.push({ message: untickedWords(warned.length), item: null });
     return blockers;
+  }
+
+  /**
+   * The mesh gate's words while a run on the mesh waits for its acknowledgement (M20.35, M20.36),
+   * whether or not it is acknowledged; null when the run does not wait for it.
+   */
+  function meshWaitWords(): string | null {
+    if (setup.kind !== "open" || mesh === null || mesh.status !== "ready" || !meshIsCurrent(setup.spec, mesh)) return null;
+    // An unknown element count is held as meshWarningsHeld holds it, and its words say so.
+    if (!warningsNeeded || mesh.quality?.gate?.verdict !== "warn") return null;
+    return meshGateProblem(mesh.quality, mesh.elementCount, false, bodyLabels);
+  }
+
+  /**
+   * What a run waits for beside its Errors (SPEC 1.4; M20.35, M21.8): the mesh gate's
+   * acknowledgement and the Warnings' tick, each while it is not given. The API holds the same run.
+   * Since M25.6 (ADR-348 item 6) they stop no Run button: Run opens the dialog that asks for them.
+   * Messages lists the mesh's line as before; the Warnings' line is the Solver item's note.
+   */
+  function runWaits(): RunBlocker[] {
+    const waits: RunBlocker[] = [];
+    const gate = meshWaitWords();
+    if (gate !== null && !warningsAcknowledged) waits.push({ message: gate, item: "mesh" });
+    const warned = warningsOf(preRunChecks());
+    if (warned.length > 0 && !checksAcknowledged()) waits.push({ message: untickedWords(warned.length), item: null });
+    return waits;
+  }
+
+  /** True while Run must ask, in its dialog, for the Warnings before the run (ADR-348 item 6). */
+  function runAsks(): boolean {
+    return runWaits().length > 0;
+  }
+
+  /**
+   * Run, from the Solver panel, the ribbon or the tree (ADR-348 item 6): with Warnings to accept it
+   * opens the dialog that lists them, else it starts the run at once.
+   */
+  function requestRun(stopMultiplier: number) {
+    if (readOnly) return setPrompt("run");
+    if (runAsks()) setRunAsk({ stopMultiplier });
+    else void startRun(stopMultiplier);
+  }
+
+  /** What the dialog at Run is asked for: the Warnings' ids and words and the mesh gate's words. */
+  function acceptKey(): string {
+    return JSON.stringify([acknowledgementKey(preRunChecks()), meshWaitWords()]);
+  }
+
+  /**
+   * "Accept and run": the same acknowledgements the box under Solver gave before M25.6, kept for the
+   * Warnings as they are now (a new Warning or changed words ask again), and the run started with them.
+   */
+  function acceptAndRun(stopMultiplier: number) {
+    setRunAsk(null);
+    // Only a gate the dialog listed is acknowledged.
+    if (meshWaitWords() !== null && mesh !== null) setAcknowledgedMesh(mesh.id);
+    const checks = preRunChecks();
+    if (warningsOf(checks).length > 0) setAcknowledgedChecks(acknowledgementKey(checks));
+    void startRun(stopMultiplier, true);
   }
 
   /** The faces of the bodies a local size on bodies applies to, to show them in the viewer. */
@@ -2373,15 +2433,17 @@ function Workbench({
                   bodies: warnedBodies(mesh.quality),
                   labels: bodyLabels,
                   acknowledged: warningsAcknowledged,
-                  onAcknowledge: (yes) => setAcknowledgedMesh(yes ? mesh.id : null),
                 }
               : null
           }
           warnings={runLines()}
           warningsAcknowledged={checksAcknowledged()}
-          onAcknowledgeWarnings={(yes) => setAcknowledgedChecks(yes ? acknowledgementKey(preRunChecks()) : null)}
-          onKeepWarning={readOnly ? undefined : (key) => change(keepAsTyped(spec, key))}
+          onMessages={() => {
+            setDockTab("messages");
+            setDockOpen(true);
+          }}
           onOpen={select}
+          lastRun={runs.latest?.usage == null ? null : `${runs.latest.usage.seconds.toLocaleString("en-US")} s`}
           estimate={estimate}
           beforeGenerate={settingsEstimate(namedMeshOf(spec, chosenMeshId(spec)))}
           meshElements={mesh?.status === "ready" && meshIsCurrent(spec, mesh) ? mesh.elementCount : null}
@@ -2390,10 +2452,7 @@ function Workbench({
           onSolverChange={(next) => change({ ...spec, solver: next })}
           requesting={runs.requesting}
           requestProblem={runs.requestProblem}
-          onRun={(stopMultiplier) => {
-            if (readOnly) return setPrompt("run");
-            void startRun(stopMultiplier);
-          }}
+          onRun={requestRun}
           showLoad={user !== null}
         />
       );
@@ -2673,11 +2732,13 @@ function Workbench({
    * has finished. A run the API refuses opens the Solver panel instead, where its words and the
    * time to try again show under Run (M22.4): there is no run of it to open.
    */
-  async function startRun(stopMultiplier: number) {
-    // The ids of the Warnings ticked for, which the API holds the run for (M21.8).
-    const acknowledged = checksAcknowledged() ? warningsOf(preRunChecks()).map((c) => c.id) : [];
+  async function startRun(stopMultiplier: number, accepted = false) {
+    // The ids of the Warnings ticked for, which the API holds the run for (M21.8); `accepted` is
+    // the dialog at Run's tick, given in the same press (M25.6), before the state holds it.
+    const acknowledged = accepted || checksAcknowledged() ? warningsOf(preRunChecks()).map((c) => c.id) : [];
+    const meshAcknowledged = accepted ? meshWaitWords() !== null : warningsAcknowledged;
     if (!(await commitSetup())) return;
-    const made = await runs.start(undefined, stopMultiplier, warningsAcknowledged, acknowledged);
+    const made = await runs.start(undefined, stopMultiplier, meshAcknowledged, acknowledged);
     openItem(made ? "run" : "control", spec, false);
   }
 
@@ -3071,7 +3132,7 @@ function Workbench({
   // The Messages pane (SPEC 13.1): what the pre-run checks, the project's jobs and the geometry
   // check report.
   const messages = messagesOf({
-    blockers: setup.kind === "open" ? runBlockers() : [],
+    blockers: setup.kind === "open" ? [...runBlockers(), ...runWaits()] : [],
     statuses,
     jobs: projectJobs.jobs ?? [],
     objectOf: objectName,
@@ -3092,7 +3153,8 @@ function Workbench({
     const warned = warningsOf(preRunChecks()).length;
     const ticked = checksAcknowledged();
     // The line asking for the tick is said here as the Warnings to read.
-    const stops = runBlockers().filter((b) => !(warned > 0 && !ticked && b.item === null && b.message === untickedWords(warned)));
+    // The mesh gate's line is a stop until it is accepted, as it was a stop until ticked before M25.6.
+    const stops = [...runBlockers(), ...runWaits()].filter((b) => !(warned > 0 && !ticked && b.item === null && b.message === untickedWords(warned)));
     return checkModelWords({
       stops: stops.filter((b) => b.item !== null).length,
       unlisted: stops.filter((b) => b.item === null).map((b) => b.message),
@@ -3422,7 +3484,7 @@ function Workbench({
   }
 
   // The simulation control's mark: what stops a run now (M15.3).
-  const blockersNow = setup.kind === "open" ? runBlockers() : [];
+  const blockersNow = setup.kind === "open" ? [...runBlockers(), ...runWaits()] : [];
   const controlStatus: ItemStatus =
     blockersNow.length === 0 ? { mark: "complete", notes: [] } : { mark: "incomplete", notes: blockersNow.map((b) => b.message) };
   const treeStatuses = new Map(statuses).set("control", controlStatus);
@@ -3503,10 +3565,7 @@ function Workbench({
       disabled: readOnly && spec !== null ? null : generateBlocker(),
     },
     solve: {
-      run: () => {
-        if (readOnly) return setPrompt("run");
-        void startRun(DEFAULT_STOP_MULTIPLIER);
-      },
+      run: () => requestRun(DEFAULT_STOP_MULTIPLIER),
       disabled:
         readOnly && spec !== null
           ? null
@@ -3562,6 +3621,12 @@ function Workbench({
     if (choice.reason !== null) toast.show(choice.reason, "problem");
     choice.start?.();
   }
+
+  // The dialog at Run is open only while what Run was pressed for still asks (M25.6): an ask whose
+  // Warnings all went (kept as typed, a setup or a simulation changed) is dropped, never left to
+  // open the dialog by itself when a later Warning comes.
+  const asking = runAsk !== null && setup.kind === "open" && runAsks();
+  if (runAsk !== null && !asking) setRunAsk(null);
 
   return (
     <ModeContext.Provider value={mode}>
@@ -3823,6 +3888,25 @@ function Workbench({
           unit={systemUnit(unitSystem, "length")}
           onSignedOut={signedOut}
           onClose={() => setMeshExportOpen(false)}
+        />
+      )}
+      {asking && runAsk !== null && setup.kind === "open" && (
+        <RunDialog
+          key={acceptKey()}
+          warnings={[
+            ...runLines().filter((line) => (line.severity ?? "warning") === "warning"),
+            ...(() => {
+              const gate = meshWaitWords();
+              return gate === null ? [] : [{ id: `${mesh?.id ?? "mesh"}${MESH_GATE}`, text: gate, item: "mesh", object: objectName("mesh") }];
+            })(),
+          ]}
+          onOpen={(item) => {
+            setRunAsk(null);
+            select(item);
+          }}
+          onKeep={readOnly ? undefined : (key) => change(keepAsTyped(setup.spec, key))}
+          onCancel={() => setRunAsk(null)}
+          onAccept={() => acceptAndRun(runAsk.stopMultiplier)}
         />
       )}
       {prompt !== null && visitor !== undefined && (
