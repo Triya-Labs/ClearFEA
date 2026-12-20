@@ -115,7 +115,7 @@
           "description": "The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, prepare, report). Left out by a local worker, which takes every size's jobs."
         },
         "slotClass": {
-          "description": "The class of the free slot the claim is for (SPEC 17.5; M23.1a, ADR-325): it is given only a job its class takes (standard: solves; light: imports, preparations, meshes and reports; quick: nothing until the lanes of M23.2a), among jobTypes. Left out by a worker or a compute manager from before M23.1b, whose claim has one free slot of each class its job types run in, as before: standard for solves, light for the rest.",
+          "description": "The class of the free slot the claim is for (SPEC 17.5; M23.1a, ADR-325; M23.2a, ADR-368): it is given only a job its class takes, among jobTypes: quick, a run of the quick lane; standard, a run of the standard lane, or of the quick lane when no standard run that may start now waits; light, an import, a preparation, a mesh or a report. Left out by a worker or a compute manager from before M23.1b, whose claim has one free slot of each class its job types run in: standard for solves (either lane), light for the rest.",
           "$ref": "#/$defs/SlotClass"
         },
         "limits": {
@@ -127,6 +127,10 @@
     "SlotClass": {
       "description": "A container size a host runs jobs in (SPEC 10.4; M23.1a, ADR-325): standard, quick or light. Table 1 of SPEC 10.4, a host's two lanes as built, is one standard slot (solves) and one light slot (imports, preparations, meshes and reports).",
       "enum": ["standard", "quick", "light"]
+    },
+    "Lane": {
+      "description": "The lane a job is queued in (SPEC 10.4; M23.2a, ADR-368): a run's solve job in the quick or the standard lane by its estimated solve time and memory, every other job in the light lane. Each lane runs in the slot class of its name; a free Standard slot also takes a quick run when no standard one waits.",
+      "enum": ["quick", "standard", "light"]
     },
     "HostSlots": {
       "description": "One class of a host's slot table (SPEC 10.4, 17.5; M23.1a, ADR-325): how many slots of the class the host runs, one job at a time in each, and each slot's container.",
@@ -527,11 +531,12 @@
           "enum": ["idle", "busy", "full", "offline"]
         },
         "waitSeconds": {
-          "description": "The expected wait before a new job of a lane starts, for each lane where the server knows one.",
+          "description": "The expected wait before a new job of a lane starts, for each lane where the server knows one (the lanes of M23.2a, ADR-368).",
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "solve": { "type": "number", "minimum": 0 },
+            "quick": { "type": "number", "minimum": 0 },
+            "standard": { "type": "number", "minimum": 0 },
             "light": { "type": "number", "minimum": 0 }
           }
         }
@@ -558,6 +563,15 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 30
+        },
+        "lane": {
+          "description": "The lane the job is queued in (M23.2a, ADR-368). Absent from a server from before it.",
+          "$ref": "#/$defs/Lane"
+        },
+        "expectedStartSeconds": {
+          "description": "While a run is queued, the seconds until it is expected to start (SPEC 10.6; M23.2a, ADR-368): the estimated solve time still ahead of it in the slots its lane runs in (the runs started there and the runs queued before it), shared among those slots, whole seconds rounded up; 0 when nothing is ahead. Absent once it has been taken, and for a job that is not a run.",
+          "type": "integer",
+          "minimum": 0
         }
       }
     },

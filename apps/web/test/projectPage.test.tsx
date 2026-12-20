@@ -39,7 +39,7 @@ function run(number: number, over: Partial<ProjectPageRun>): ProjectPageRun {
     simulationName: "Bolt load",
     number,
     status: "succeeded",
-    lane: "solve",
+    lane: "standard",
     queuedAt: at(10 * number),
     startedAt: at(10 * number + 1),
     finishedAt: at(10 * number + 2),
@@ -241,13 +241,13 @@ describe("the project page", () => {
     expect(rows("Simulations")).toEqual([["Bolt load", "Linear static", "housing.step", "7", expect.any(String)]]);
     const runs = rows("Runs").map(([name, state, lane, , duration, used]) => [name, state, lane, duration, used]);
     expect(runs).toEqual([
-      ["Bolt load, run 7", "Solving", "Solve", "", "Not counted yet"],
-      ["Bolt load, run 6", "Stopped at its limit", "Solve", "10:00", "600 s"],
-      ["Bolt load, run 5", "Cancelled", "Solve", "", "0 s"],
-      ["Bolt load, run 4", "Failed", "Solve", "1:02:05", "0 s"],
-      ["Bolt load, run 3", "Failed", "Solve", "0:40", "40 s"],
-      ["Bolt load, run 2", "Finished · copied from Plate with a hole", "Solve", "", "None, copied"],
-      ["Bolt load, run 1", "Finished", "Solve", "1:15", "75 s"],
+      ["Bolt load, run 7", "Solving", "Standard", "", "Not counted yet"],
+      ["Bolt load, run 6", "Stopped at its limit", "Standard", "10:00", "600 s"],
+      ["Bolt load, run 5", "Cancelled", "Standard", "", "0 s"],
+      ["Bolt load, run 4", "Failed", "Standard", "1:02:05", "0 s"],
+      ["Bolt load, run 3", "Failed", "Standard", "0:40", "40 s"],
+      ["Bolt load, run 2", "Finished · copied from Plate with a hole", "Standard", "", "None, copied"],
+      ["Bolt load, run 1", "Finished", "Standard", "1:15", "75 s"],
     ]);
     // 600 + 40 + 75 seconds counted in all.
     const facts = within(main().getByRole("region", { name: "About the project" }));

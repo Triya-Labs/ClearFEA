@@ -255,10 +255,11 @@ function LoadFacts({ load }: { load: HostLoadSample }) {
   );
 }
 
-const LANE_NAMES: Record<AdminLane["lane"], string> = { solve: "Solve lane", light: "Light lane" };
+const LANE_NAMES: Record<AdminLane["lane"], string> = { quick: "Quick lane", standard: "Standard lane", light: "Light lane" };
 const LANE_NOTES: Record<AdminLane["lane"], string> = {
-  solve: "Solves, one at a time.",
-  light: "Imports, meshes and reports, one at a time.",
+  quick: "Runs estimated to be short, in Quick slots or a free Standard slot.",
+  standard: "Longer runs, in Standard slots.",
+  light: "Imports, meshes and reports, in Light slots.",
 };
 
 function LaneCard({ lane }: { lane: AdminLane }) {

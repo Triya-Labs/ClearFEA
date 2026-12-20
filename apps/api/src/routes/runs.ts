@@ -48,6 +48,7 @@ import {
 import { meshFileKey, runFileKey } from "../db/storedFiles";
 import { jobWait } from "../jobs/wait";
 import { simulationGeometrySha256 } from "../db/geometries";
+import { sortRun } from "../jobs/lanes";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
@@ -490,6 +491,9 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   const estimate = estimateRun(meshNodes(counts), mesh.order, await listMachineSizes(c.env.DB, switchedSizesOnly(c.env)), solver, kind);
   const size = (run.machineSize === null ? undefined : runSize(estimate, run.machineSize)) ?? runSize(estimate);
   if (size === undefined) throw new Error("No machine sizes are configured.");
+  // Sorted into a lane as a new run is, by its estimate now (SPEC 10.4; M23.2a, ADR-368).
+  const sorted = await sortRun(c.env.DB, estimate, { order: mesh.order, elements: mesh.elementCount, solver, kind });
+  if ("error" in sorted) return c.json({ error: sorted.error }, 409);
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
   if (noMachine !== null) return c.json({ error: noMachine }, 409);
@@ -502,6 +506,7 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
       geometrySha256: await simulationGeometrySha256(c.env.DB, c.var.userId, run.simulationId),
       estimateSeconds: estimate.seconds,
       memoryBytes: estimate.memoryBytes,
+      lane: sorted.lane,
     },
     requestMeta(c.req.raw),
   );
@@ -513,7 +518,8 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
     spec: run.spec,
     machine: simulatedMachine(size),
     estimate,
-    stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier) },
+    stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier, sorted.stopSeconds) },
+    lane: sorted.lane,
     rerunOf: run.id,
     fallbackSolver: fallbackSolver(solver, counts, kind),
     // Kept only where the gate asks for it today (ADR-265 item 4).

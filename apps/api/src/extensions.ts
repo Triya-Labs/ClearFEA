@@ -17,15 +17,13 @@ import type { Capabilities, JobType, SlotClass } from "@clearfea/spec";
 import type { Hono } from "hono";
 import { isAllowed } from "./db/allowlist";
 import { solverOffline } from "./db/hosts";
-import { type Lane, queueLoad, slotClassOf } from "./db/jobs";
+import { type Lane, queueLoad } from "./db/jobs";
 import { cloudMachines } from "./db/machines";
 import { queueLimits } from "./db/settings";
 import type { Env } from "./env";
 import { ensureMachines } from "./launcher";
 import { authMode } from "./session";
 import { configuredProviders, isProvider, notInvitedMessage } from "./session/providers";
-
-export type { Lane } from "./db/jobs";
 
 /** Who is asking: read from the request, never trusted for anything that counts. */
 export interface RequestMeta {
@@ -56,11 +54,17 @@ export interface Entitlements {
 /**
  * The container sizes a host runs jobs in (SPEC 10.4; M23.1a, ADR-325): `standard`, `quick` and
  * `light`, each slot one job at a time. Defined once, with the check-in and the claim that carry
- * it, in packages/spec/schemas/jobs.schema.json. Until the lanes of SPEC 10.4 (M23.2a) a solve
- * runs in a Standard slot and every other job in a Light slot (`slotClassOf`), and a Quick slot is
- * offered nothing.
+ * it, in packages/spec/schemas/jobs.schema.json. Each lane runs in the class of its name, and a
+ * Standard slot also takes a quick run when no standard one waits (M23.2a, ADR-368).
  */
 export type { SlotClass } from "@clearfea/spec";
+
+/**
+ * The lane a job is queued in (SPEC 10.4; M23.2a, ADR-368): `quick` or `standard` for a run, by
+ * its estimated solve time and memory against the lanes' settings and the hosts' slots, `light`
+ * for every other job. Defined with the jobs' shapes in packages/spec/schemas/jobs.schema.json.
+ */
+export type { Lane } from "@clearfea/spec";
 
 /**
  * A queued job as the scheduler is shown it: one that this repository's own rules let the
@@ -71,6 +75,10 @@ export interface WaitingJob {
   userId: string;
   type: JobType;
   lane: Lane;
+  /** A run's estimated solve time, whole seconds, as its run records it; null for any other job (M23.2a). */
+  estimateSeconds: number | null;
+  /** A run's estimated peak memory, bytes; null for any other job (M23.2a). */
+  memoryBytes: number | null;
   /** When it was queued, as the database writes times (UTC, ISO 8601). */
   queuedAt: string;
   /** Its owner has a job claimed or running, in either lane. */
@@ -196,6 +204,16 @@ function byTurn(a: WaitingJob, b: WaitingJob): number {
 }
 
 /**
+ * Whether a job may start in one of the free slots (SPEC 10.4; M23.2a, ADR-368): a light job in a
+ * Light slot, a standard run in a Standard slot, a quick run in a Quick slot or, when no standard
+ * run is among those waiting, in a Standard slot.
+ */
+function fitsFreeSlot(job: WaitingJob, freeSlots: Record<SlotClass, number>, standardWaits: boolean): boolean {
+  if (job.lane === "quick") return freeSlots.quick > 0 || (freeSlots.standard > 0 && !standardWaits);
+  return freeSlots[job.lane] > 0;
+}
+
+/**
  * The defaults this repository runs with: what one organisation's server does when nothing is
  * added (SPEC 17.14's table, column "Open default"). Each answers as the code it will stand in
  * for answers today.
@@ -232,13 +250,17 @@ export const openDefaults: Extensions = {
       return ALLOW;
     },
     /**
-     * Among the jobs that fit a free slot of the host, the first in today's order: a solve in a
-     * Standard slot, any other job in a Light slot (M23.1a); a Quick slot takes nothing until the
-     * lanes of M23.2a.
+     * Among the jobs that fit a free slot of the host (`fitsFreeSlot`), the first in today's order
+     * (`byTurn`), except that a quick run goes before a standard one (SPEC 17.5): when the first is
+     * a standard run and a quick run fits, the first quick run is taken. A light job and a run are
+     * taken in today's order, as before (M23.1a).
      */
     async pick(_env, host, waiting) {
-      const fitting = waiting.filter((job) => host.freeSlots[slotClassOf(job.lane)] > 0);
-      return fitting.sort(byTurn)[0]?.id ?? null;
+      const standardWaits = host.freeSlots.standard > 0 && waiting.some((job) => job.lane === "standard");
+      const fitting = waiting.filter((job) => fitsFreeSlot(job, host.freeSlots, standardWaits)).sort(byTurn);
+      const first = fitting[0];
+      if (first?.lane === "standard") return (fitting.find((job) => job.lane === "quick") ?? first).id;
+      return first?.id ?? null;
     },
     /** Any host holding the server's worker token, compared as the internal routes compare it. */
     async hostMayClaim(env, host) {

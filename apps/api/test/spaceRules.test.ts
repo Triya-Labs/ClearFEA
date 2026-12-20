@@ -249,6 +249,18 @@ describe("migration 0043, the rules of spaces (ADR-177)", () => {
     });
 
     it("hands no job without a space to a worker before the repair has given it one", async () => {
+      // The claim reads each job's lane, a column of migration 0069 (M23.2a, ADR-368), which this
+      // database, stopped at 0043, lacks: it is added for the claim and taken out again, so the
+      // undo script below finds the columns 0043 left.
+      await db().prepare("ALTER TABLE jobs ADD COLUMN lane TEXT").run();
+      try {
+        await claimsOnlyRepairedJobs();
+      } finally {
+        await db().prepare("ALTER TABLE jobs DROP COLUMN lane").run();
+      }
+    });
+
+    async function claimsOnlyRepairedJobs(): Promise<void> {
       await done("INSERT INTO jobs (id, owner_id, type) VALUES ('j-old', 'ra', 'noop')");
       await done("INSERT INTO jobs (id, owner_id, space_id, type) VALUES ('j-new', 'ra', 'ra', 'noop')");
       const waiting = async () => (await waitingJobs(db(), ["noop"])).map((job) => job.id).filter((id) => id.startsWith("j-"));
@@ -260,7 +272,7 @@ describe("migration 0043, the rules of spaces (ADR-177)", () => {
       expect((await waiting()).sort()).toEqual(["j-new", "j-old"]);
       const claimed = await claimQueuedJob(db(), "w-1", "j-old");
       expect(claimed?.spaceId).toBe("ra");
-    });
+    }
 
     it("gives a job that earlier code queued and a worker already holds its space before the worker's report is read", async () => {
       // Earlier code ran for a while (a rollback): it queued a solve and its run without a

@@ -247,7 +247,7 @@ describe("a claim by slot class (M23.1a, SPEC 17.5)", () => {
     expect(await claim("vps-1-quick", ["solve"], "quick", built)).toBeNull();
     expect(seen).toHaveLength(1);
     // And the open default picks nothing for a slot of a class with no free slot.
-    const waiting = [{ id: "s", userId: BOB, type: "solve" as const, lane: "solve" as const, queuedAt: "2026-01-01T00:00:00.000Z", ownerBusy: false, ownerServedAt: null }];
+    const waiting = [{ id: "s", userId: BOB, type: "solve" as const, lane: "standard" as const, estimateSeconds: 100, memoryBytes: 2 ** 30, queuedAt: "2026-01-01T00:00:00.000Z", ownerBusy: false, ownerServedAt: null }];
     expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { standard: 0, quick: 1, light: 0 } }, waiting)).toBeNull();
   });
 

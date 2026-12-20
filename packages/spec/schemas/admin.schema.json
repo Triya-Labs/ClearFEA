@@ -398,10 +398,11 @@
         },
         "lane": {
           "enum": [
-            "solve",
+            "quick",
+            "standard",
             "light"
           ],
-          "description": "Solve jobs run in the solve lane, the rest in the light lane (ADR-107)."
+          "description": "The lane it is queued in (SPEC 10.4; M23.2a, ADR-368): a run in the quick or the standard lane by its estimate, every other job in the light lane; a run queued before M23.2a in the standard lane."
         },
         "status": {
           "enum": [
@@ -604,7 +605,7 @@
       }
     },
     "AdminLane": {
-      "description": "One lane of the solver host (ADR-107): the jobs running in it and the jobs waiting for it, oldest first.",
+      "description": "One lane (SPEC 10.4; M23.2a, ADR-368): the jobs running in it and the jobs waiting for it, oldest first.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -615,7 +616,8 @@
       "properties": {
         "lane": {
           "enum": [
-            "solve",
+            "quick",
+            "standard",
             "light"
           ]
         },
@@ -734,7 +736,7 @@
           "items": {
             "$ref": "#/$defs/AdminLane"
           },
-          "description": "The solve lane, then the light lane."
+          "description": "The quick lane, the standard lane, then the light lane."
         },
         "alerts": {
           "type": "array",

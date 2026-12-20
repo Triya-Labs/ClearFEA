@@ -38,9 +38,9 @@ import {
   completeJob,
   getClaimedJob,
   type Job,
-  laneOf,
+  type Lane,
+  lanesForSlot,
   recordHeartbeat,
-  slotClassOf,
   stopAtLimit,
   typesForSlot,
 } from "./db/jobs";
@@ -55,7 +55,16 @@ import type { Extensions } from "./extensions";
 import { seamOf } from "./seam";
 import { jobFiles, transfers } from "./jobs/files";
 import { WORKER_IMAGE_TAG, workerImage, workerImageKey } from "./jobs/workerImage";
-import { atLimit, finalMachineFault, OUT_OF_MEMORY, recordOutcome, retryJob, sweepLostJobs, TIME_LIMIT } from "./jobs/outcome";
+import {
+  atLaneLimit,
+  atLimit,
+  finalMachineFault,
+  OUT_OF_MEMORY,
+  recordOutcome,
+  retryJob,
+  sweepLostJobs,
+  TIME_LIMIT,
+} from "./jobs/outcome";
 
 export const internal = new Hono<{ Bindings: Env }>();
 
@@ -113,23 +122,29 @@ async function hostMay(ext: Extensions, env: Env, name: string, authorization: s
 }
 
 /**
- * What a claim has room for, and the job types it may be given (SPEC 17.5; M23.1a, ADR-325): one
- * free slot of the class it names, for the types that class takes among those it asks for. A claim
- * that names no class (a worker, or a compute manager from before M23.1b) has one free slot of
- * each class its job types run in, as table 1 reads a host's two lanes: Standard for solves,
- * Light for the rest. Each slot claims one job at a time (ADR-121).
+ * What a claim has room for, and the job types and lanes it may be given (SPEC 17.5; M23.1a,
+ * ADR-325; M23.2a, ADR-368): one free slot of the class it names, for the types and lanes that
+ * class takes among those it asks for. A claim that names no class (a worker, or a compute manager
+ * from before M23.1b) has one free slot of each class its job types run in, as table 1 reads a
+ * host's two lanes: Standard for solves, of either lane, Light for the rest. Each slot claims one
+ * job at a time (ADR-121).
  */
 function slotsFor(
   asked: readonly JobType[],
   slotClass: SlotClass | undefined,
-): { types: JobType[]; freeSlots: Record<SlotClass, number> } {
+): { types: JobType[]; lanes: Lane[]; freeSlots: Record<SlotClass, number> } {
   const freeSlots: Record<SlotClass, number> = { standard: 0, quick: 0, light: 0 };
   if (slotClass !== undefined) {
     freeSlots[slotClass] = 1;
-    return { types: typesForSlot(slotClass, asked), freeSlots };
+    return { types: typesForSlot(slotClass, asked), lanes: lanesForSlot(slotClass), freeSlots };
   }
-  for (const type of asked) freeSlots[slotClassOf(laneOf(type))] = 1;
-  return { types: [...asked], freeSlots };
+  const lanes = new Set<Lane>();
+  for (const type of asked) {
+    const slot: SlotClass = type === "solve" ? "standard" : "light";
+    freeSlots[slot] = 1;
+    for (const lane of lanesForSlot(slot)) lanes.add(lane);
+  }
+  return { types: [...asked], lanes: [...lanes], freeSlots };
 }
 
 function payload(job: Job) {
@@ -162,13 +177,20 @@ internal.post("/jobs/claim", async (c) => {
   // is one statement here, so two hosts never take one job (SPEC 17.5). A claim for a slot of a
   // class is given only the jobs that class takes (M23.1a).
   const { slotClass } = body.value;
-  const { types, freeSlots } = slotsFor(body.value.jobTypes, slotClass);
-  const job = await claimJob(c.env.DB, workerId, types, body.value.software ?? null, machineSize ?? null, (waiting) =>
-    ext.scheduler.pick(c.env, { name: host, freeSlots }, waiting),
+  const { types, lanes, freeSlots } = slotsFor(body.value.jobTypes, slotClass);
+  const job = await claimJob(
+    c.env.DB,
+    workerId,
+    types,
+    body.value.software ?? null,
+    machineSize ?? null,
+    (waiting) => ext.scheduler.pick(c.env, { name: host, freeSlots }, waiting),
+    lanes,
   );
   if (job === null) return c.body(null, 204);
-  // The try records the class of the slot that took it: the one named, else table 1's (SPEC 17.8).
-  await startTry(c.env.DB, job, slotClass ?? slotClassOf(laneOf(job.type)));
+  // The try records the class of the slot that took it: the one named, else table 1's, where a
+  // run of either lane is in the Standard slot (SPEC 17.8).
+  await startTry(c.env.DB, job, slotClass ?? (job.lane === "light" ? "light" : "standard"));
   const origin = new URL(c.req.url).origin;
   // The job's time limit, for a compute manager that asked for it and holds the job to it from
   // the claim (M24.17, ADR-345); a worker from before reads no such field.
@@ -416,8 +438,9 @@ internal.post("/jobs/:id/complete", async (c) => {
   if (request.status === "stopped" && held.stopRequested === null) {
     return c.json({ error: "Nobody asked this job to stop. Report how it ended instead." }, 409);
   }
-  // A job at its limit ends as its type does: a solve stopped, any other as its owner's failure.
-  const checked = atLimit(held, await checkedCompletion(c.env, held, request));
+  // A job at its limit ends as its type does: a solve stopped, any other as its owner's failure;
+  // a run stopped at its lane's stop time with its estimate inside the lane as ClearFEA's (M23.2a).
+  const checked = await atLaneLimit(c.env.DB, held, atLimit(held, await checkedCompletion(c.env, held, request)));
   // A machine fault with tries left queues the job again, counting nothing (M12.2, ADR-108).
   const requeued = await retryJob(c.env, held, checked);
   if (requeued !== null) {

@@ -1267,6 +1267,7 @@ const FAILURE_CAUSES: Record<string, string> = {
   singular_matrix: "part of the model is free to move",
   out_of_memory: "the solver ran out of memory",
   worker_lost: "the machine stopped responding",
+  lane_limit: "the run reached its lane's stop time although its estimate was inside the lane",
   container_exited: "the job's container stopped unexpectedly",
   container_start_failed: "the job's container did not start",
   job_timeout: "the job stopped answering and was ended",

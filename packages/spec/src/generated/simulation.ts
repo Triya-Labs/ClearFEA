@@ -2947,7 +2947,7 @@ export interface SolveSoftware {
   calculix: string;
 }
 /**
- * When a run is stopped (M8.3, ADR-087): once its solve job has had the machine for seconds, which is the estimated time times multiplier, rounded up, never less than 30 s and never more than 12 hours (M11.3, ADR-112).
+ * When a run is stopped (M8.3, ADR-087): once its solve job has had the machine for seconds, which is the estimated time times multiplier, rounded up, never less than 30 s and never more than 12 hours (M11.3, ADR-112), nor than its lane's stop time (M23.2a, ADR-368).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "StopLimit".
@@ -3043,7 +3043,10 @@ export interface MeshRepairRecord2 {
  * via the `definition` "RunSlot".
  */
 export interface RunSlot {
-  slotClass: "solve" | "light";
+  /**
+   * The lane its solve job is queued in (M23.2a, ADR-368): quick or standard. solve in a run view frozen into a report before M23.2a, for the one solve lane there was.
+   */
+  slotClass: "quick" | "standard" | "solve";
   host: string | null;
 }
 /**
@@ -3149,13 +3152,60 @@ export interface RunEstimate {
   loadCases?: number;
 }
 /**
- * Answer to GET /api/simulations/{id}/estimate: the estimate for the simulation's current ready mesh.
+ * Answer to GET /api/simulations/{id}/estimate: the estimate for the simulation's current ready mesh, and the lane a run of it would go in (M23.2a, ADR-368).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "EstimateResponse".
  */
 export interface EstimateResponse {
   estimate: RunEstimate;
+  lanes?: RunLanes;
+}
+/**
+ * The lanes of SPEC 10.4 for this estimate (M23.2a, ADR-368). Absent from a server from before it.
+ */
+export interface RunLanes {
+  lane: "quick" | "standard" | null;
+  /**
+   * Why a run would be refused before it is queued, as the run's route words it; null when it has a lane.
+   */
+  refusal: string | null;
+  /**
+   * As JobWait.expectedStartSeconds of jobs.schema.json, for a run queued now in its lane; null without a lane.
+   */
+  expectedStartSeconds: number | null;
+  limits: LaneLimit[];
+}
+/**
+ * One lane's limits as they are set now (SPEC 10.4; M23.2a, ADR-368): the longest estimated solve time it takes, the time it stops a run at, the memory of the slot an estimate must fit (by the estimator's margin within its usable share), and about how many elements of the mesh's order fit both for this analysis and solver, rounded down to two significant figures; 0 when none does.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "LaneLimit".
+ */
+export interface LaneLimit {
+  lane: "quick" | "standard";
+  admitSeconds: number;
+  stopSeconds: number;
+  memoryBytes: number;
+  elements: number;
+}
+/**
+ * Where a run of an estimate would go (SPEC 4.6, 10.4, 10.6; M23.2a, ADR-368): its lane, or null with the words it would be refused in when it is over the standard lane by time or by memory; the lanes' limits, each with about how many elements of the mesh's order fit it for this analysis and solver; and, for a lane it goes in, the seconds until it would start if it were queued now.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "RunLanes".
+ */
+export interface RunLanes1 {
+  lane: "quick" | "standard" | null;
+  /**
+   * Why a run would be refused before it is queued, as the run's route words it; null when it has a lane.
+   */
+  refusal: string | null;
+  /**
+   * As JobWait.expectedStartSeconds of jobs.schema.json, for a run queued now in its lane; null without a lane.
+   */
+  expectedStartSeconds: number | null;
+  limits: LaneLimit[];
 }
 /**
  * Body of POST /api/simulations/{id}/runs, which may also be sent empty. machineSize names the machine size to run on; without it the run takes the recommended size (the largest when none fits). stopMultiplier sets the run's stop limit as a multiple of its estimated time (M8.3); without it the run is stopped at 3 times the estimate.
@@ -3749,6 +3799,8 @@ export const validateRunUsage = validator<RunUsage>(schema, "RunUsage");
 export const validateSizeEstimate = validator<SizeEstimate>(schema, "SizeEstimate");
 export const validateRunEstimate = validator<RunEstimate>(schema, "RunEstimate");
 export const validateEstimateResponse = validator<EstimateResponse>(schema, "EstimateResponse");
+export const validateRunLanes = validator<RunLanes>(schema, "RunLanes");
+export const validateLaneLimit = validator<LaneLimit>(schema, "LaneLimit");
 export const validateCreateRunRequest = validator<CreateRunRequest>(schema, "CreateRunRequest");
 export const validateRunRawOutput = validator<RunRawOutput>(schema, "RunRawOutput");
 export const validatePinRunRequest = validator<PinRunRequest>(schema, "PinRunRequest");

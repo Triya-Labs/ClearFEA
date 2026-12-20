@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The lanes of SPEC 10.4 (M23.2a, ADR-368): a run is sorted into the quick or the standard lane
+// from its estimate when it is queued, or refused before it is queued when it is over the standard
+// lane by time or by memory (10.5 row 12); its stop limit is capped by its lane's stop time
+// (10.6); and the expected start of a run in a lane is worked out from the estimates ahead of it
+// and the slots its lane runs in (10.6). The lanes' times are rows of `settings`; the memory a run
+// must fit is the slots' the hosts report in their check-ins (M23.1a), or, where no host reports a
+// table (a developer's worker container, a manager from before M23.1b), the estimator's
+// `limitMemoryBytes`, the memory the element limits are for.
+
+import {
+  type ElementOrder,
+  type EstimatorTable,
+  estimatorTable,
+  type HostSlots,
+  type LaneLimit,
+  laneElements,
+  memoryFits,
+  type RunEstimate,
+  type RunKind,
+  type RunLanes,
+  runSteps,
+  SOLVER_LABELS,
+  type Solver,
+} from "@clearfea/spec";
+import { onlineSlotTables } from "../db/hosts";
+import { type Lane, workAhead } from "../db/jobs";
+import { type LaneSettings, laneSettings } from "../db/settings";
+
+/** The two lanes a run may be queued in. */
+export type RunLane = Exclude<Lane, "light">;
+
+/** The memory and the count of the slots each lane runs in, as the hosts checking in report them. */
+export interface LaneSlots {
+  /** The smallest Quick slot's memory, or null where no host reports a Quick slot. */
+  quickMemoryBytes: number | null;
+  /** The largest Standard slot's memory: what the standard lane's memory is held to. */
+  standardMemoryBytes: number;
+  /** Quick slots of the hosts checking in. */
+  quickSlots: number;
+  /** Standard slots of the hosts checking in; at least 1, the one a worker without a table is. */
+  standardSlots: number;
+}
+
+/**
+ * The slots of the hosts that have checked in within `host_silent_seconds` (M23.1a). A host whose
+ * manager sends no table is table 1: one Standard slot, whose memory the server is not told, read
+ * as the estimator's `limitMemoryBytes`. Without any host (a developer's worker container, which
+ * never checks in) the same: one Standard slot of that memory, no Quick slot.
+ */
+export function laneSlots(tables: readonly { slots: HostSlots[] | null }[], estimator: EstimatorTable = estimatorTable): LaneSlots {
+  const quick: number[] = [];
+  const standard: number[] = [];
+  let quickSlots = 0;
+  let standardSlots = 0;
+  for (const { slots } of tables) {
+    if (slots === null) {
+      standard.push(estimator.limitMemoryBytes);
+      standardSlots += 1;
+      continue;
+    }
+    for (const entry of slots) {
+      if (entry.slotClass === "quick") {
+        quick.push(entry.memoryBytes);
+        quickSlots += entry.count;
+      }
+      if (entry.slotClass === "standard") {
+        standard.push(entry.memoryBytes);
+        standardSlots += entry.count;
+      }
+    }
+  }
+  return {
+    quickMemoryBytes: quick.length === 0 ? null : Math.min(...quick),
+    standardMemoryBytes: standard.length === 0 ? estimator.limitMemoryBytes : Math.max(...standard),
+    quickSlots,
+    standardSlots: Math.max(standardSlots, 1),
+  };
+}
+
+/** The memory a run of the lane must fit: a quick run the smallest Quick slot, or a Standard slot where there is none. */
+function laneMemory(lane: RunLane, slots: LaneSlots): number {
+  return lane === "quick" ? (slots.quickMemoryBytes ?? slots.standardMemoryBytes) : slots.standardMemoryBytes;
+}
+
+/** Where an estimate goes: its lane, or over the standard lane by time or by memory. */
+export type LaneVerdict = { lane: RunLane } | { over: "time" | "memory" };
+
+/**
+ * The lane of a run estimated at `estimate` (SPEC 10.4): quick when its time is at most the quick
+ * lane's and its memory fits the quick lane's slot, standard when its time is at most the standard
+ * lane's and its memory fits the largest Standard slot, else over the standard lane, by time first.
+ */
+export function sortIntoLane(
+  estimate: Pick<RunEstimate, "seconds" | "memoryBytes">,
+  settings: LaneSettings,
+  slots: LaneSlots,
+  estimator: EstimatorTable = estimatorTable,
+): LaneVerdict {
+  const fits = (lane: RunLane) => memoryFits(estimate.memoryBytes, laneMemory(lane, slots), estimator);
+  if (estimate.seconds <= settings.quickAdmit && fits("quick")) return { lane: "quick" };
+  if (estimate.seconds > settings.standardAdmit) return { over: "time" };
+  if (!fits("standard")) return { over: "memory" };
+  return { lane: "standard" };
+}
+
+/** The stop time of a run's lane, in seconds. */
+export function laneStopSeconds(lane: RunLane, settings: LaneSettings): number {
+  return lane === "quick" ? settings.quickStop : settings.standardStop;
+}
+
+/** What a mesh is estimated on: its element order, the solver and the run's kind. */
+export interface LaneModel {
+  order: ElementOrder;
+  elements: number;
+  solver: Solver;
+  kind: RunKind;
+}
+
+/** Each lane's limits as they are set now, with about how many elements of the model's order fit it. */
+export function laneLimits(model: LaneModel, settings: LaneSettings, slots: LaneSlots, estimator: EstimatorTable = estimatorTable): LaneLimit[] {
+  return (["quick", "standard"] as const).map((lane) => {
+    const admitSeconds = lane === "quick" ? settings.quickAdmit : settings.standardAdmit;
+    const memoryBytes = laneMemory(lane, slots);
+    return {
+      lane,
+      admitSeconds,
+      stopSeconds: laneStopSeconds(lane, settings),
+      memoryBytes,
+      elements: laneElements(admitSeconds, memoryBytes, model.order, model.solver, model.kind, estimator),
+    };
+  });
+}
+
+/** A time as the refusal says it: seconds below two minutes, then minutes and seconds. */
+export function durationWords(seconds: number): string {
+  const whole = Math.ceil(seconds);
+  if (whole < 120) return `${whole} s`;
+  const rest = whole % 60;
+  return rest === 0 ? `${Math.floor(whole / 60)} min` : `${Math.floor(whole / 60)} min ${rest} s`;
+}
+
+function gib(bytes: number): string {
+  return `${(bytes / 2 ** 30).toFixed(1)} GiB`;
+}
+
+const ORDER_WORDS: Record<ElementOrder, string> = { 1: "4-node", 2: "10-node" };
+
+/**
+ * The words a run over the standard lane is refused in (SPEC 4.6, 10.5 row 12): the limit, how far
+ * over it the run is, about how many elements fit the lane for this analysis, and the usual
+ * remedies.
+ */
+export function overLaneWords(
+  over: "time" | "memory",
+  estimate: Pick<RunEstimate, "seconds" | "memoryBytes">,
+  model: LaneModel,
+  settings: LaneSettings,
+  slots: LaneSlots,
+  estimator: EstimatorTable = estimatorTable,
+): string {
+  const count = (n: number) => n.toLocaleString("en-US");
+  const standard = laneLimits(model, settings, slots, estimator)[1];
+  const fit =
+    standard !== undefined && standard.elements > 0
+      ? `About ${count(standard.elements)} ${ORDER_WORDS[model.order]} elements fit the standard lane for this analysis with ${SOLVER_LABELS[model.solver]}; the mesh has ${count(model.elements)}.`
+      : `Not even a small mesh fits the standard lane for this analysis with ${SOLVER_LABELS[model.solver]}.`;
+  const fewer =
+    model.kind.analysis === "modal"
+      ? ", ask for fewer modes"
+      : runSteps(model.kind) > 1
+        ? ", solve fewer load cases in one run"
+        : "";
+  const remedies = `Make the mesh coarser${fewer}, or choose another equation solver.`;
+  if (over === "time") {
+    return (
+      `This run is estimated to take ${durationWords(estimate.seconds)} to solve, more than the ${durationWords(settings.standardAdmit)} ` +
+      `the standard lane of this server takes, by ${durationWords(estimate.seconds - settings.standardAdmit)}. ${fit} ${remedies}`
+    );
+  }
+  const usable = slots.standardMemoryBytes * estimator.usableMemoryFraction;
+  const needed = estimate.memoryBytes * estimator.memoryMargin;
+  return (
+    `This run is estimated to need ${gib(estimate.memoryBytes)} of memory at its peak, ${gib(needed)} with the estimate's margin, ` +
+    `more than the ${gib(usable)} a run may use of the largest solver slot of this server (${gib(slots.standardMemoryBytes)}), ` +
+    `by ${gib(needed - usable)}. ${fit} ${remedies}`
+  );
+}
+
+/**
+ * The lanes that share the slots a run of `lane` runs in: where a host reports Quick slots, each
+ * lane its own; otherwise a quick run runs in a Standard slot, and the two lanes share them.
+ */
+function sharing(lane: RunLane, slots: LaneSlots): { lanes: Lane[]; count: number } {
+  if (slots.quickSlots > 0) return lane === "quick" ? { lanes: ["quick"], count: slots.quickSlots } : { lanes: ["standard"], count: slots.standardSlots };
+  return { lanes: ["quick", "standard"], count: slots.standardSlots };
+}
+
+/**
+ * The seconds until a run of `lane` is expected to start (SPEC 10.6): the estimated solve time
+ * still ahead of it in the slots its lane runs in, shared among those slots, rounded up; the runs
+ * queued before it only, when it is queued (`before`). Not a promise: the claim's order is by
+ * owner first (17.5), and a quick run goes before a standard one.
+ */
+export async function expectedStartSeconds(
+  db: D1Database,
+  lane: RunLane,
+  slots: LaneSlots,
+  before: { id: string; createdAt: string; system: boolean } | null = null,
+): Promise<number> {
+  const shared = sharing(lane, slots);
+  return Math.ceil((await workAhead(db, shared.lanes, before)) / shared.count);
+}
+
+/** The lane settings and the hosts' slots, read together, for a route that sorts a run. */
+export async function laneContext(db: D1Database): Promise<{ settings: LaneSettings; slots: LaneSlots }> {
+  const [settings, tables] = await Promise.all([laneSettings(db), onlineSlotTables(db)]);
+  return { settings, slots: laneSlots(tables) };
+}
+
+/** Where a run of an estimate would go, for the estimate's answer (SPEC 4.6). */
+export async function runLanes(
+  db: D1Database,
+  estimate: Pick<RunEstimate, "seconds" | "memoryBytes">,
+  model: LaneModel,
+): Promise<RunLanes> {
+  const { settings, slots } = await laneContext(db);
+  const verdict = sortIntoLane(estimate, settings, slots);
+  const limits = laneLimits(model, settings, slots);
+  if ("over" in verdict) {
+    return { lane: null, refusal: overLaneWords(verdict.over, estimate, model, settings, slots), expectedStartSeconds: null, limits };
+  }
+  return { lane: verdict.lane, refusal: null, expectedStartSeconds: await expectedStartSeconds(db, verdict.lane, slots), limits };
+}
+
+/**
+ * The lane a run goes in, with its lane's stop time, or the words it is refused in before it is
+ * queued (SPEC 10.4, 10.5 row 12), for the routes that queue a run. Every account's run is sorted
+ * alike, the verification and system accounts' too (M23.2a).
+ */
+export async function sortRun(
+  db: D1Database,
+  estimate: Pick<RunEstimate, "seconds" | "memoryBytes">,
+  model: LaneModel,
+): Promise<{ lane: RunLane; stopSeconds: number } | { error: string }> {
+  const { settings, slots } = await laneContext(db);
+  const verdict = sortIntoLane(estimate, settings, slots);
+  if ("over" in verdict) return { error: overLaneWords(verdict.over, estimate, model, settings, slots) };
+  return { lane: verdict.lane, stopSeconds: laneStopSeconds(verdict.lane, settings) };
+}

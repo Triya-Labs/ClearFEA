@@ -350,6 +350,50 @@ export function fallbackSolver(
   return withinLimit("spooles", mesh, kind, estimator) ? "spooles" : null;
 }
 
+/** A count rounded down to two significant figures: "about N" that never overstates what fits. */
+export function roughCountDown(count: number): number {
+  if (!(count >= 1)) return 0;
+  const step = 10 ** Math.max(Math.floor(Math.log10(count)) - 1, 0);
+  return Math.floor(count / step) * step;
+}
+
+/**
+ * About how many elements of `order` a run of `kind` with `solver` may have to fit a lane (SPEC
+ * 4.6, 10.4: "about N elements for this analysis"; M23.2a, ADR-368): the most tetrahedral nodes
+ * whose estimate takes at most `admitSeconds` and whose memory fits `memoryBytes` (memoryFits),
+ * found by halving, over the nodes per element of the measured mesh the solver's limit was worked
+ * out from, never more than that limit, rounded down to two significant figures; 0 when not even
+ * a small mesh fits. Throws when `solver` cannot solve a run of `kind`.
+ */
+export function laneElements(
+  admitSeconds: number,
+  memoryBytes: number,
+  order: ElementOrder,
+  solver: Solver,
+  kind: RunKind = STATIC_RUN,
+  estimator: EstimatorTable = estimatorTable,
+): number {
+  const { model } = solvedBy(solver, kind, estimator);
+  const key = order === 1 ? "order1" : "order2";
+  const nodesPerElement = model.maxNodes[key] / model.maxElements[key];
+  const fits = (nodes: number) => {
+    const estimate = estimateMesh(nodes, order, solver, kind, estimator);
+    return estimate.seconds <= admitSeconds && memoryFits(estimate.memoryBytes, memoryBytes, estimator);
+  };
+  let low = 0;
+  let high = Math.ceil(model.maxNodes[key] * 4);
+  if (fits(high)) low = high;
+  else {
+    while (high - low > 1) {
+      const middle = Math.floor((low + high) / 2);
+      if (fits(middle)) low = middle;
+      else high = middle;
+    }
+  }
+  const elements = Math.min(Math.floor(low / nodesPerElement), model.maxElements[key]);
+  return roughCountDown(elements);
+}
+
 /** The limits' machine memory as people say it: "17 GB". */
 export function limitMemoryText(estimator: EstimatorTable = estimatorTable): string {
   return `${Math.round(estimator.limitMemoryBytes / 2 ** 30)} GB`;

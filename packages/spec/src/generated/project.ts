@@ -238,9 +238,9 @@ export interface ProjectPageRun {
    */
   status: "solving" | "succeeded" | "failed" | "cancelled" | "stopped";
   /**
-   * The lane its solve job ran in, as UsageLane of usage.schema.json names it: a run is always in the solve lane until the lanes of SPEC 10.4 are built (M23.2).
+   * The lane its solve job is queued in, as UsageLane of usage.schema.json names it (SPEC 10.4; M23.2a, ADR-368): quick or standard; a run queued before M23.2a, or copied from an example, standard.
    */
-  lane: "solve";
+  lane: "quick" | "standard";
   queuedAt: string;
   /**
    * When a worker took its solve job; null while it waits, and for a run copied from an example.
