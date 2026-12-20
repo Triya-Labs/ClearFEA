@@ -5949,7 +5949,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     await screen.findByRole("button", { name: "Run 1, complete" });
     fireEvent.click(header().getByRole("button", { name: "Help" }));
     const menu = within(screen.getByRole("menu", { name: "Help" }));
-    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback"]);
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "About ClearFEA"]);
     // Feedback is built since M22.6a: the same entry as the Tools tab's, with its tooltip.
     const feedback = menu.getByRole("menuitem", { name: "Feedback" });
     expect(feedback.getAttribute("aria-disabled")).toBeNull();
@@ -5961,6 +5961,14 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     fireEvent.click(menu.getByRole("menuitem", { name: "User guide" }));
     expect(open).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu", { name: "Help" })).toBeNull();
+    // The About box (M24.5): opened from the same menu, it names the licence and the software it runs on.
+    fireEvent.click(header().getByRole("button", { name: "Help" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Help" })).getByRole("menuitem", { name: "About ClearFEA" }));
+    const about = within(await screen.findByRole("dialog", { name: "About ClearFEA" }));
+    expect(about.getAllByText("AGPL-3.0-or-later", { exact: false }).length).toBeGreaterThan(0);
+    expect(about.getAllByText("CalculiX CrunchiX").length).toBeGreaterThan(0);
+    fireEvent.click(about.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "About ClearFEA" })).toBeNull();
   });
 
   it("opens Feedback from the help menu with the ids of the project and the run shown, and nothing of the model (M22.6a)", async () => {
@@ -6073,7 +6081,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     // Every help command is built since M22.6a, so Simple mode's menu has all three.
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     const help = within(screen.getByRole("menu", { name: "Help" }));
-    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback"]);
+    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "About ClearFEA"]);
   });
 
   it("switches one simulation to Advanced and back to the user's mode, saving the mode and never the setup", async () => {
