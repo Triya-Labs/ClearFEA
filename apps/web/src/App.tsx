@@ -2474,6 +2474,7 @@ function Workbench({
           status={runStatus(run)}
           run={run}
           currentSpec={spec}
+          frozen={setup.kind === "open" ? { topology: setup.topology, preparationId: setup.preparationId ?? null } : { topology: undefined, preparationId: null }}
           log={runs.log}
           wait={run.status === "solving" ? runs.wait : null}
           units={resultUnits}

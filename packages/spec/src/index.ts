@@ -79,6 +79,7 @@ export {
   temperaturesByFormula,
   loadsTaken,
   knowsTemperatures,
+  frozenBonds,
   specBonds,
   bondCandidates,
   chosenTwice,

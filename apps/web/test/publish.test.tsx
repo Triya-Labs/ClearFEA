@@ -90,6 +90,7 @@ function panel(run: RunView, publish: boolean | undefined) {
       status={runStatus(run)}
       run={run}
       currentSpec={run.spec}
+      frozen={{ topology: undefined, preparationId: null }}
       log=""
       units={resultUnits("metric-mm", {})}
       unitChoice={{}}

@@ -46,6 +46,9 @@ import {
 
 const topology = { bodies: [{ tag: 1 }], faces: [{ tag: 1 }, { tag: 2 }, { tag: 3 }] };
 
+/** A comparison on no preparation's topology: neither side is given bonds a run would freeze. */
+const unbonded = { topology: undefined, preparationId: null };
+
 function empty(): SimulationSpec {
   return emptySimulationSpec("g1", topology);
 }
@@ -426,17 +429,17 @@ describe("sameSpec", () => {
     const { mesh, ...rest } = spec;
     const reordered: SimulationSpec = { mesh, ...rest };
     expect(Object.keys(reordered)[0]).toBe("mesh");
-    expect(sameSpec(spec, reordered)).toBe(true);
-    expect(sameSpec(spec, { ...spec, mesh: { size: { value: 3, unit: "mm" } } })).toBe(false);
-    expect(sameSpec(spec, { ...spec, bodies: [] })).toBe(false);
+    expect(sameSpec(spec, reordered, unbonded)).toBe(true);
+    expect(sameSpec(spec, { ...spec, mesh: { size: { value: 3, unit: "mm" } } }, unbonded)).toBe(false);
+    expect(sameSpec(spec, { ...spec, bodies: [] }, unbonded)).toBe(false);
   });
 
   it("takes a body's colour as no change of the setup, and its name or material as one (ADR-222)", () => {
     const spec: SimulationSpec = { ...empty(), bodies: [{ tag: 1, material: null }] };
-    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: null, colour: "#1c7ed6" }] })).toBe(true);
-    expect(sameSpec({ ...spec, bodies: [{ tag: 1, material: null, colour: "#1c7ed6" }] }, spec)).toBe(true);
-    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: null, name: "Lug" }] })).toBe(false);
-    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: "m1" }] })).toBe(false);
+    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: null, colour: "#1c7ed6" }] }, unbonded)).toBe(true);
+    expect(sameSpec({ ...spec, bodies: [{ tag: 1, material: null, colour: "#1c7ed6" }] }, spec, unbonded)).toBe(true);
+    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: null, name: "Lug" }] }, unbonded)).toBe(false);
+    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: "m1" }] }, unbonded)).toBe(false);
   });
 
   it("takes the fingerprints a saved setup carries as no change: a run's frozen setup has none (ADR-228)", () => {
@@ -445,8 +448,70 @@ describe("sameSpec", () => {
       ...run,
       fingerprints: { bodies: [{ tag: 1, centre: [0, 0, 0], size: 1e-6, type: "solid" }], faces: [], edges: [] },
     };
-    expect(sameSpec(run, saved)).toBe(true);
-    expect(sameSpec(run, { ...saved, bodies: [{ tag: 1, material: "m1" }] })).toBe(false);
+    expect(sameSpec(run, saved, unbonded)).toBe(true);
+    expect(sameSpec(run, { ...saved, bodies: [{ tag: 1, material: "m1" }] }, unbonded)).toBe(false);
+  });
+
+  // The run route freezes every bond with its review and how the bonds were found (frozenBonds),
+  // which a setup whose bonds were never reviewed or re-detected does not hold: the examples' pages
+  // said "Setup changed since this run" of every example for it.
+  const bimetal = {
+    bodies: [{ tag: 1 }, { tag: 2 }],
+    faces: [6, 11, 12].map((tag) => ({ tag })),
+    bonds: [{ faces: [6, 11] as [number, number], bodies: [1, 2] as [number, number] }],
+    bondTolerance: 1e-4,
+  };
+  const onPreparation = { topology: bimetal, preparationId: "p1" };
+  /** A setup as an example's definition writes it (spec.json): no bonds of its own. */
+  const setup = (): SimulationSpec => {
+    const { bonds: _, ...spec } = addPressure(emptySimulationSpec("g1", bimetal), [12]).spec;
+    return spec;
+  };
+  /** The setup as the run route froze it: its solver, its bonds and their detection. */
+  const frozen = (spec: SimulationSpec): SimulationSpec => ({
+    ...spec,
+    solver: "pastix",
+    bonds: [{ faces: [6, 11], status: "detected" }],
+    bondDetection: { tolerance: { value: 0.1, unit: "mm" }, preparationId: "p1", redetected: false },
+  });
+
+  it("takes the bonds and their detection a run freezes as no change of a setup that holds neither", () => {
+    expect(setup().bonds).toBeUndefined();
+    expect(setup().bondDetection).toBeUndefined();
+    expect(sameSpec(frozen(setup()), setup(), onPreparation)).toBe(true);
+    // A setup made in the workbench lists its bonds from the start: the same.
+    expect(sameSpec(frozen(setup()), { ...setup(), bonds: [{ faces: [6, 11], status: "detected" }] }, onPreparation)).toBe(true);
+    // One body, no bonds: the run lists none.
+    const single = { ...topology, bondTolerance: 1e-4 };
+    const { bonds: _none, ...lone } = emptySimulationSpec("g1", single);
+    const run: SimulationSpec = { ...lone, solver: "pastix", bonds: [], bondDetection: { tolerance: { value: 0.1, unit: "mm" }, preparationId: "p1", redetected: false } };
+    expect(sameSpec(run, lone, { topology: single, preparationId: "p1" })).toBe(true);
+    // A run from before M20.13a names no detection, and a setup on no preparation makes none.
+    const { bondDetection: _older, ...older } = frozen(setup());
+    expect(sameSpec(older, setup(), onPreparation)).toBe(true);
+    expect(sameSpec(older, setup(), { topology: bimetal, preparationId: null })).toBe(true);
+  });
+
+  it("still tells a changed setup from the run's: a bond reviewed, a load changed, another preparation, a Re-detect", () => {
+    const run = frozen(setup());
+    expect(sameSpec(run, setBondStatus(setup(), bimetal, ["6-11"], "removed"), onPreparation)).toBe(false);
+    expect(sameSpec(run, setBondStatus(setup(), bimetal, ["6-11"], "accepted"), onPreparation)).toBe(false);
+    const [load] = setup().loads;
+    if (load?.type !== "pressure") throw new Error("no pressure");
+    expect(sameSpec(run, updateLoad(setup(), { ...load, magnitude: { value: 2, unit: "MPa" } }), onPreparation)).toBe(false);
+    // The same bonds found on another preparation: the run's mesh and tags are of the first.
+    expect(sameSpec(run, setup(), { topology: bimetal, preparationId: "p2" })).toBe(false);
+    // Another bond tolerance on the same preparation, or bonds of Re-detect.
+    expect(sameSpec(run, setup(), { topology: { ...bimetal, bondTolerance: 2e-4 }, preparationId: "p1" })).toBe(false);
+    const redetected: SimulationSpec = {
+      ...setup(),
+      bonds: [{ faces: [6, 11], status: "detected" }],
+      bondDetection: { tolerance: { value: 0.5, unit: "mm" }, preparationId: "p1", redetected: true },
+    };
+    expect(sameSpec(run, redetected, onPreparation)).toBe(false);
+    // A preparation whose topology finds a bond the run did not have.
+    const more = { ...bimetal, bonds: [...bimetal.bonds, { faces: [11, 12] as [number, number], bodies: [2, 1] as [number, number] }] };
+    expect(sameSpec(run, setup(), { topology: more, preparationId: "p1" })).toBe(false);
   });
 });
 
