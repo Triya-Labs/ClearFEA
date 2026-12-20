@@ -7370,6 +7370,30 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **What it changes.** `infra/kill-check.sh`, `infra/docker-compose.yml` (the manager's `CLEARFEA_SLOT_TABLE`), the `Makefile` (its help and comment), `CLAUDE.md`, `docs/VERIFICATION.md`, `docs/SPEC-STATUS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`.
 
+### ADR-369: Three tasks for a solver host (M23.1c, M24.19, M24.20), and two readings of the plan: a task may be built ahead of what it waits for, and a pre-release tag may come before M23 closes
+
+2026-12-20 · Written by a planning session under the maintainer's word of 2026-12-09 to drive the plan; documents only, merged under his word of 2026-12-10. Reading 2 accepted by Shubham on 2026-12-20 ("Pre release tag yes"); reading 1 is the coordinator's reading of the plan's "Waits for", made under the same word to drive the plan.
+
+**Context.** Three gaps were found while a solver host of a size other than SPEC 10.4's table 1 was being prepared, read against `main` at 6d84d75:
+
+- `parse_slot_table` (`worker/clearfea_worker/manager/config.py`, M23.1b, ADR-328) refuses a table without a Standard slot and one without a Light slot. SPEC 10.4 makes a host's slot table part of its own manager's settings and nowhere asks every host to hold every class; 17.5 has a host claim with the free slots it has, and the server already stores any table and offers each class its job types (M23.1a, ADR-325). So a host of Quick and Light slots, set beside a host with a Standard slot, is refused by the manager alone.
+- `infra/vps/bootstrap.sh` asks for the site's address and the secrets at a terminal and stops where there is none, and its second run restarts Docker and the manager whatever is running. M24.18's host step asks every operator to run it again.
+- `infra/vps/update-image.sh` gives `curl` the worker token and the Access pair as `-H` arguments, readable by every user of the host and by anything that records command lines while each call lasts.
+
+**Decision.**
+
+1. *M23.1c*, a host whose slot table has no Standard slot, in M23 beside M23.1a and M23.1b (compute manager lane, sensitive). The manager takes any table with at least one slot and says in its log which job types the host takes none of. Nothing changes on the server. A solve waits in the queue while no host with a Standard slot checks in, as it waits while every Standard slot is busy; "the solver is offline" (ADR-321 reading 5) stays a refusal on no host checking in at all. The benchmark stops, with words, where no host checking in has a Standard slot. It waits for M24.18, whose files it shares.
+2. *M24.19*, the host set-up unattended, from the environment, and safe to run again; and *M24.20*, the image updater's secrets off command lines. Both are M24 hardening of the host's own scripts (the step's rule that a gap becomes a task of the milestone it belongs to). M24.19 waits for M24.18 (`bootstrap.sh`); M24.20 shares no file with any running task.
+3. *Reading 1: build ahead, merge after.* A task's "Waits for" governs its merge. A task may be built on its branch before what it waits for is merged when it changes none of the same files (the four running documents aside); it merges only after them, brought up to date with `main` and its exit run again there, and its draft pull request names what it waits for. A task that shares a file with one it waits for starts after that one merges.
+4. *Reading 2: a pre-release tag before M23 closes.* The maintainer may make a pre-release tag (such as `v0.11.0-rc.1`) on a commit of `main` whose full verification and browser tiers are green, as SPEC 17.12 asks of every tag, before M23 and the milestones after it close; its notes name the open milestones. M24.6's release tag still waits for every milestone, M25 included (ADR-348 item 13). **Deploy your own** takes such a tag as it is (a `v` and a digit).
+5. *Side by side.* The three tasks are in the compute manager lane, whose rule is one task at a time; they run side by side only where they share no file: M24.20 now, beside M24.18; M23.1c and M24.19 together once M24.18 is merged.
+
+**Checked against the specification.** M23.1c: SPEC 10.4 ("a host's slot table is part of its compute manager's settings") and 17.5 (claims "with its free slots by class") hold for a table of any classes; nothing there asks every host for a Standard slot. M24.19: 17.5's runbook "Add a host" (run the bootstrap script, give it the worker token, set its slot table) is unchanged in its steps; 18.1's "SSH by key only and a firewall on every host" is kept, since the SSH and firewall steps stay. M24.20: 18.1's posture and 18.3's review of the update path. No disagreement found.
+
+**Not chosen.** *A server-side refusal of a solve while no host with a Standard slot checks in*: SPEC 17.5 words the offline refusal on hosts, not classes, and a queued solve that waits is what a busy Standard slot already gives. *Leaving the firewall or SSH steps to a host's provider in M24.19*: SPEC 18.1 asks for both on every host; a server that needs it is a question for the maintainer.
+
+**What it changes.** `docs/PLAN.md` (M23.1c, M24.19, M24.20, the lane table, both milestones' order lines, the readings, M24.6), `docs/PROGRESS.md`, this record.
+
 ### ADR-370: The known limitations page and the About box open from the Help menu, the About box lists every piece of software ClearFEA runs on with a test against the pinned files, and the page's figures are held to their sources
 
 2026-12-20 · Made by the session of M24.5's last pass under the maintainer's word of 2026-12-09 to drive the plan. Web app, documents and two tests. No physics-critical module, ledger, seam, data-access layer, route, schema, migration or request changes.
