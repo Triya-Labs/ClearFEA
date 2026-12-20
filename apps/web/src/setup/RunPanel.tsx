@@ -2025,9 +2025,18 @@ export function RunPanel({
         <Notes status={status} />
         <RefusalNote refusal={requestProblem} />
         {!sameSpec(run.spec, currentSpec) && (
-          <Notice kind="info" role="note" label="Setup changed">
-            The setup has changed since this run. Its record and results are for the setup as it was when it started; run again for the
-            current setup.
+          <Notice
+            kind="info"
+            role="note"
+            label="Setup changed"
+            action={
+              <HelpMark
+                label="Setup changed"
+                text="The setup has changed since this run. Its record and results are for the setup as it was when it started; run again for the current setup."
+              />
+            }
+          >
+            Setup changed since this run
           </Notice>
         )}
       </Lines>

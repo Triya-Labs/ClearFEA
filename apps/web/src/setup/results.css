@@ -4,10 +4,10 @@
    tables of its folds and the dialogs it opens. No control is styled here; the spacing, type
    sizes and colours are the tokens of ../ui/ui.css. */
 
-/* The card takes the pane's height at most: its folds scroll between its head and its foot. */
+/* The card is as tall as what it holds: the settings pane scrolls, and the card's foot, sticky to
+   the pane's foot, can stay there only while the card reaches past it. */
 .pane-settings .run-card {
-  flex: 0 1 auto;
-  min-height: 0;
+  flex: none;
 }
 
 /* A wrapper a test or a screen reader finds, which takes no place of its own. */
@@ -149,7 +149,33 @@
   display: none;
 }
 
-/* The foot sticks to the settings panel's foot: what is scrolled into view stops above it. */
-.shell > .pane-settings:has(.run-card) {
-  scroll-padding-bottom: 72px;
+/* The tables of the summary fit the card: a row's name wraps, the figures keep their line. */
+.run-card .ui-table th,
+.run-card .ui-table td {
+  height: auto;
+  padding: var(--ui-space-1) var(--ui-space-2);
+}
+
+.run-card .ui-table tbody th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A row's name has the room the drawing gives it: the card's values are short. */
+.run-card .ui-row {
+  grid-template-columns: minmax(0, 52%) 20px minmax(0, 1fr);
+}
+
+/* A tile's name keeps one line: its ? mark sits beside the value, not the name. */
+.run-card .ui-tile {
+  padding-left: var(--ui-space-4);
+  padding-right: var(--ui-space-3);
+}
+
+.run-card .ui-tile-name {
+  padding-right: 0;
+}
+
+.run-card .ui-tile-help {
+  top: calc(var(--ui-space-3) + var(--ui-text-sm) * 1.5 + var(--ui-space-1) + 2px);
 }

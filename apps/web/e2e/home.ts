@@ -104,7 +104,11 @@ export async function pressEnter(page: Page): Promise<void> {
  */
 export async function unfold(panel: Locator, group: string): Promise<void> {
   const heading = panel.getByRole("button", { name: group, exact: true, expanded: false });
-  if ((await heading.count()) > 0) await heading.first().click();
+  if ((await heading.count()) === 0) return;
+  // A card's foot sticks to the settings panel's foot and may lie over a heading that is in view
+  // (M25.7a): bring the heading to the middle first.
+  await heading.first().evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await heading.first().click();
 }
 
 /**
