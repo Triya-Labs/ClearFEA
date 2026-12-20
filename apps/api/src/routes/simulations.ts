@@ -64,7 +64,7 @@ import {
   holdsEdges,
   sameMeshSettings,
   sizingSetMissing,
-  specBonds,
+  frozenBonds,
   type Topology,
   validateCreateMeshRequest,
   validateCreateRunRequest,
@@ -218,19 +218,6 @@ async function displayOf(env: Env, geometry: Geometry, preparation: PreparationF
 /** The topology of the preparation the simulation is set up on, whose tags its setup names. */
 async function simulationTopology(env: Env, userId: string, simulation: Simulation, geometry: Geometry) {
   return topologyOf(env, geometry, await preparationOf(env.DB, userId, simulation));
-}
-
-/**
- * How a run's bonds were found (M20.13a): the setup's Re-detect, or the preparation's own
- * detection at its topology's tolerance. Empty for a simulation on no preparation or a topology
- * without a tolerance (imported before M4.2), whose deck ties within the element's edge only.
- */
-function bondDetectionOf(simulation: Simulation, topology: Topology): Pick<SimulationSpec, "bondDetection"> {
-  if (simulation.spec.bondDetection !== undefined) return { bondDetection: simulation.spec.bondDetection };
-  if (simulation.preparationId === null || topology.bondTolerance === undefined) return {};
-  return {
-    bondDetection: { tolerance: lengthQuantity(topology.bondTolerance), preparationId: simulation.preparationId, redetected: false },
-  };
 }
 
 /**
@@ -871,8 +858,7 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
     spec: {
       ...runSpec(simulation.spec),
       solver,
-      bonds: specBonds(simulation.spec, read.topology),
-      ...bondDetectionOf(simulation, read.topology),
+      ...frozenBonds(simulation.spec, read.topology, simulation.preparationId),
     },
     machine: simulatedMachine(size),
     estimate,

@@ -154,7 +154,7 @@ import "./results.css";
 import { exportNote, RunExport, setSuffix } from "./RunExport";
 import { Publish } from "./Publish";
 import { ShareLink } from "./ShareLink";
-import { type ItemStatus, sameSpec } from "./spec";
+import { type FrozenContext, type ItemStatus, sameSpec } from "./spec";
 import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
 import type { BeforeGenerate, EstimateState } from "./useEstimate";
 import { heldProps, useHeld } from "../session/held";
@@ -1914,6 +1914,7 @@ export function RunPanel({
   status,
   run,
   currentSpec,
+  frozen,
   log,
   wait = null,
   units,
@@ -1937,6 +1938,8 @@ export function RunPanel({
   run: RunView;
   /** The simulation's setup as saved now, to tell whether the run's frozen setup differs. */
   currentSpec: SimulationSpec;
+  /** The setup's topology and preparation, from which a run of it would freeze its bonds (sameSpec). */
+  frozen: FrozenContext;
   log: string;
   /** How the run's solve job is getting on while it solves (M11.2). */
   wait?: JobWait | null;
@@ -2024,7 +2027,7 @@ export function RunPanel({
       <Lines>
         <Notes status={status} />
         <RefusalNote refusal={requestProblem} />
-        {!sameSpec(run.spec, currentSpec) && (
+        {!sameSpec(run.spec, currentSpec, frozen) && (
           <Notice
             kind="info"
             role="note"

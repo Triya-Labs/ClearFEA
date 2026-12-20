@@ -204,10 +204,11 @@ describe("a load scoped by a saved selection (SPEC 3.3: used as scoping everywhe
   });
 
   it("is a change of the setup that a run notices only through the faces", () => {
+    const unbonded = { topology: undefined, preparationId: null };
     const scoped = spec({ loads: [scopeItem(spec(), pressure, "selection-1")] });
     const picked = spec({ loads: [{ ...pressure, faces: [3, 4] }] });
-    expect(sameSpec(scoped, { ...picked, selections: [] })).toBe(true);
-    expect(sameSpec(scoped, spec({ loads: [pressure] }))).toBe(false);
+    expect(sameSpec(scoped, { ...picked, selections: [] }, unbonded)).toBe(true);
+    expect(sameSpec(scoped, spec({ loads: [pressure] }), unbonded)).toBe(false);
   });
 });
 
