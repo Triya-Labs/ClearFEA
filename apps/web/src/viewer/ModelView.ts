@@ -89,7 +89,7 @@ import {
 } from "./boxSelect";
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
-import { type Covered, clearOfCover, keepsFraming } from "./framing";
+import { AutoFraming, type Covered, clearOfCover, keepsFraming } from "./framing";
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
@@ -449,6 +449,7 @@ export class ModelView {
   private region: Group | null = null;
   private readonly cameraListeners = new Set<(basis: CameraBasis) => void>();
   private readonly covered: (() => Covered) | undefined;
+  private readonly autoFraming = new AutoFraming();
 
   /** Throws if the browser cannot create a WebGL context. */
   constructor(
@@ -489,6 +490,8 @@ export class ModelView {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.addEventListener("change", () => this.requestRender());
+    // A drag or a zoom is a view the person chose.
+    this.controls.addEventListener("start", () => this.autoFraming.moved());
 
     const canvas = this.renderer.domElement;
     canvas.addEventListener("pointermove", this.pointerMove);
@@ -567,7 +570,19 @@ export class ModelView {
     this.applyStyle();
     this.paintAll();
     if (keep) this.requestRender();
-    else this.resetView();
+    else {
+      this.resetView();
+      this.autoFraming.framed();
+    }
+  }
+
+  /** Frames the model again as reset view does, only while the camera stands where the viewer
+   * last framed it by itself: the viewer calls it when the results legend first appears, so a
+   * model framed before the legend took its place is framed clear of it (M25.7b follow-up). */
+  refitIfUntouched(): void {
+    if (!this.autoFraming.mayFrameAgain) return;
+    this.resetView();
+    this.autoFraming.framed();
   }
 
   /** Points the camera at the whole model, or the faces left shown, from an isometric direction
@@ -619,6 +634,7 @@ export class ModelView {
   }
 
   private place(centre: Vector3, direction: Vector3, distance: number, radius: number, aside: number): void {
+    this.autoFraming.moved();
     const fov = (this.camera.fov * Math.PI) / 180;
     this.camera.position.copy(centre).addScaledVector(direction, distance);
     this.camera.near = distance / 100;
@@ -649,6 +665,7 @@ export class ModelView {
     const fov = (this.camera.fov * Math.PI) / 180;
     const distance = (Math.max(radius, 1e-6) / Math.sin(fov / 2)) * 4;
     const target = new Vector3(...centre);
+    this.autoFraming.moved();
     this.camera.position.copy(target).addScaledVector(from.normalize(), distance);
     this.camera.near = Math.min(this.camera.near, distance / 100);
     this.camera.updateProjectionMatrix();
@@ -689,6 +706,7 @@ export class ModelView {
 
   /** Moves the camera to a saved place, keeping the zoom limits sensible for the model. */
   setCamera(view: CameraView): void {
+    this.autoFraming.moved();
     this.camera.position.set(...view.position);
     this.controls.target.set(...view.target);
     const distance = Math.max(this.camera.position.distanceTo(this.controls.target), 1e-6);

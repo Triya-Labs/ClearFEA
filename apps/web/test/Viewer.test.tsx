@@ -69,6 +69,7 @@ type Recorded = {
   cameras: CameraView[];
   /** Each fitView call, each resetView call's direction and each setDisplayStyle call (M19.11d). */
   fits: number;
+  refits: number;
   resets: (readonly number[] | undefined)[];
   styles: string[];
   /** Each setSwing call (M6.2), and its options (M17.2). */
@@ -96,7 +97,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], seeThroughFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], classificationLines: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], seeThroughFaces: [], cameras: [], fits: 0, refits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], classificationLines: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -186,6 +187,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     }
     resetView(from?: readonly number[]) {
       this.record.resets.push(from);
+    }
+    refitIfUntouched() {
+      this.record.refits += 1;
     }
     fitView() {
       this.record.fits += 1;
@@ -480,6 +484,18 @@ describe("result view", () => {
     expect(screen.queryByLabelText("Selected faces")).toBeNull();
     expect(screen.queryByRole("group", { name: "Selection filter" })).toBeNull();
     expect(view?.modes.at(-1)).toBe("faces");
+  });
+
+  it("asks the view to frame the model again once, when the legend first appears (M25.7b follow-up)", async () => {
+    serve(results);
+    const { rerender } = render(<ResultHarness quantity="vonMises" deformation="undeformed" />);
+    await screen.findByLabelText("Legend");
+    const view = scene.instances[0];
+    await vi.waitFor(() => expect(view?.refits).toBe(1));
+    // Another quantity keeps the legend shown: no second frame, so a view chosen since stays.
+    rerender(<ResultHarness quantity="displacement" deformation="undeformed" />);
+    await vi.waitFor(() => expect(screen.getByLabelText("Legend").textContent).toContain("Displacement magnitude (mm)"));
+    expect(view?.refits).toBe(1);
   });
 
   it("draws displacement on the shape deformed at true scale or exaggerated", async () => {

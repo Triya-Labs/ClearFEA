@@ -2,7 +2,7 @@
 // The viewer keeps its camera across a switch of model only while the model keeps its size
 // (M20.14, ADR-306): a preparation scaled from inches to millimetres is framed again.
 import { describe, expect, it } from "vitest";
-import { clearOfCover, diagonalOf, keepsFraming, MOST_COVERED, REFRAME_FACTOR } from "../src/viewer/framing";
+import { AutoFraming, clearOfCover, diagonalOf, keepsFraming, MOST_COVERED, REFRAME_FACTOR } from "../src/viewer/framing";
 
 /** The eight corners of a box from the origin to (x, y, z). */
 function box(x: number, y: number, z: number): Float32Array {
@@ -76,5 +76,23 @@ describe("framing clear of the cards at the sides", () => {
     const { half, aside } = clearOfCover(vertical, 1, { left: 900, right: 300 }, 1000);
     expect(aside).toBeCloseTo((MOST_COVERED * 0.75 - MOST_COVERED * 0.25) / 2, 12);
     expect(half).toBeCloseTo(Math.atan(Math.tan(vertical) * (1 - MOST_COVERED)), 12);
+  });
+});
+
+// When the legend first appears, the viewer frames the model again only if the camera stands
+// where the viewer last framed it by itself (M25.7b follow-up).
+describe("framing again when the legend appears", () => {
+  it("frames again a model the viewer framed by itself and nobody moved since", () => {
+    const framing = new AutoFraming();
+    expect(framing.mayFrameAgain).toBe(false);
+    framing.framed();
+    expect(framing.mayFrameAgain).toBe(true);
+  });
+
+  it("never changes a view the person chose after the viewer's own frame", () => {
+    const framing = new AutoFraming();
+    framing.framed();
+    framing.moved();
+    expect(framing.mayFrameAgain).toBe(false);
   });
 });

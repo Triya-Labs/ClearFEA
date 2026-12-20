@@ -62,3 +62,28 @@ export function clearOfCover(half: number, aspect: number, covered: Covered, wid
     aside: ((left - right) * scale) / (2 * width),
   };
 }
+
+/**
+ * Whether the camera still stands where the viewer last framed the model by itself, which lets
+ * the viewer frame it again when the results legend first appears (M25.7b follow-up): a model
+ * framed on opening, before the legend took its place, is framed again clear of it. Any camera
+ * the person chose (a drag, a zoom, a view, a fit, a saved view) is never changed so.
+ */
+export class AutoFraming {
+  private untouched = false;
+
+  /** The viewer framed the model by itself. */
+  framed(): void {
+    this.untouched = true;
+  }
+
+  /** The person moved the camera, or chose where it stands. */
+  moved(): void {
+    this.untouched = false;
+  }
+
+  /** Whether a frame now would change no view the person chose. */
+  get mayFrameAgain(): boolean {
+    return this.untouched;
+  }
+}

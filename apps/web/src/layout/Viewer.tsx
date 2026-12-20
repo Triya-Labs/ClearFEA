@@ -3905,6 +3905,12 @@ export function Viewer({
 
   const shown = webgl && (model !== null || previewing) && message === null;
   const legend = model?.results && contour !== null && typeof contour !== "string" ? contour : null;
+  // When the legend first appears, a model the viewer framed by itself before it is framed again
+  // clear of it; a view the person chose stays (M25.7b follow-up, ADR-306's kept view otherwise).
+  const legendInView = shown && legend !== null;
+  useEffect(() => {
+    if (legendInView) view.current?.refitIfUntouched();
+  }, [legendInView]);
   // Screenshot and video of the results as drawn (M17.2), on the viewer's background colour.
   useEffect(() => {
     if (capture === undefined) return;

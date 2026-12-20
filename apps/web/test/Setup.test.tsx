@@ -123,6 +123,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     setCamera() {}
     resetView() {}
     fitView() {}
+    refitIfUntouched() {}
     setDisplayStyle(style: string) {
       scene.styles.push(style);
     }
