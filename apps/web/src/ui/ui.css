@@ -1331,8 +1331,12 @@
   line-height: 1.5;
 }
 
+/* A long line wraps in the narrow pane, its rest indented, so that no value is out of sight. */
 .ui-code-line {
-  white-space: pre;
+  padding-left: 2ch;
+  text-indent: -2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .ui-code-line[data-comment] {

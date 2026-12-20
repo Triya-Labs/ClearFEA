@@ -665,8 +665,8 @@ export type CodeLine = { kind: "line"; text: string } | { kind: "gap" } | { kind
 
 /**
  * Lines of a text file as they are written, in a fixed-width face, read only (M22.10: the lines
- * of solver input an item wrote). Long lines scroll sideways inside the block, never the pane. A
- * gap is drawn as a vertical ellipsis, lines not drawn as their count.
+ * of solver input an item wrote). A long line wraps, its rest indented, so that no value is out
+ * of sight in a narrow pane. A gap is drawn as a vertical ellipsis, lines not drawn as their count.
  */
 export function CodeLines({ label, lines }: { label: string; lines: readonly CodeLine[] }) {
   return (

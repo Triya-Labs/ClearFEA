@@ -177,15 +177,13 @@ function StripBody({
   }
   const name = runName(run);
   const changed = !sameSpec(run.spec, spec, frozen);
-  const whole = (
-    <a href={runFileUrl(run.id, "deck.inp")} target="_blank" rel="noopener noreferrer">
-      Open the whole solver input
-    </a>
-  );
   const head = (
     <>
-      <ReadRow name="From" actions={whole}>
-        {name}
+      <ReadRow name="From">
+        {name} ·{" "}
+        <a href={runFileUrl(run.id, "deck.inp")} target="_blank" rel="noopener noreferrer" aria-label="Open the whole solver input">
+          the whole file
+        </a>
       </ReadRow>
       {changed && (
         <Notice kind="info" role="note" label="Setup changed">
