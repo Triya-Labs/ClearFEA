@@ -58,6 +58,9 @@ services:
       # The cap on every job's scratch (M24.16), to try it: unset, each slot class's default.
       CLEARFEA_SCRATCH_MAX: ${CLEARFEA_SCRATCH_MAX:-}
       CLEARFEA_SCRATCH_FILES_MAX: ${CLEARFEA_SCRATCH_FILES_MAX:-}
+      # The host's slot table (M23.1b; `make kill-check` names all three classes, M24.3): unset,
+      # table 1 from the lanes' settings.
+      CLEARFEA_SLOT_TABLE: ${CLEARFEA_SLOT_TABLE:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     extra_hosts:
