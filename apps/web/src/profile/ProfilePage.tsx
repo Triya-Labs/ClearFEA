@@ -337,7 +337,7 @@ export function ProfilePage({
             <span id={`${cardId}-mode`}>Interface mode</span>
             <HelpMark
               label="Interface mode"
-              text="Your simulations open in this mode. The switch at the top of a simulation's settings changes it for that simulation alone. Neither changes a setup."
+              text="Your simulations open in this mode. The switch in the user menu changes it for that simulation alone. Neither changes a setup."
             />
           </legend>
           {MODES.map(({ mode, label, hint }) => (
