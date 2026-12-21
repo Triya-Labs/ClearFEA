@@ -157,7 +157,7 @@ import { Publish } from "./Publish";
 import { ShareLink } from "./ShareLink";
 import { type FrozenContext, type ItemStatus, sameSpec } from "./spec";
 import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
-import { LaneRow, LaneRows, stepsWords, WaitingRows } from "./lanes";
+import { LaneRow, LaneRows, noSlotWords, stepsWords, WaitingRows } from "./lanes";
 import type { BeforeGenerate, EstimateState } from "./useEstimate";
 import { heldProps, useHeld } from "../session/held";
 
@@ -1423,6 +1423,8 @@ function RunningJob({
   const cancelling = progress?.cancelling === true;
   const estimate = run.estimate;
   const steps = stepsWords(progress);
+  // No solver slot of the machines taking work holds the queued run (M24.24, ADR-383).
+  const noSlot = waiting && !cancelling && wait?.noSlotHolds === true;
   const stage = cancelling
     ? "Cancelling: the solver stops at its next check-in, within a few seconds…"
     : run.stage === "queued" || run.stage === null
@@ -1443,8 +1445,8 @@ function RunningJob({
         </Button>
       }
     >
-        <Notice kind="info" role="status" label="Run stage">
-          {stage}
+        <Notice kind={noSlot ? "warn" : "info"} role="status" label="Run stage">
+          {noSlot ? noSlotWords(estimate?.memoryBytes ?? null) : stage}
         </Notice>
         <MachineStartNote wait={cancelling ? null : wait} />
         {waiting ? (

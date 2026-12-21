@@ -585,6 +585,98 @@ describe("the system account's jobs on idle capacity, by lane and by memory (M24
   });
 });
 
+describe("a queued run that no slot of the hosts checking in holds (M24.24, ADR-383)", () => {
+  /** Alice's queued standard run, its estimate's peak set to `bytes`: its run id, job id and project id. */
+  async function queued(bytes: number | null): Promise<{ runId: string; jobId: string; projectId: string }> {
+    await setting("lane_quick_admit_seconds", 1);
+    const run = await runOf(await startRun(await meshed()));
+    expect(await laneOf(run.id)).toBe("standard");
+    const row = await env.DB.prepare(
+      "SELECT runs.job_id, simulations.project_id FROM runs JOIN simulations ON simulations.id = runs.simulation_id WHERE runs.id = ?",
+    )
+      .bind(run.id)
+      .first<{ job_id: string; project_id: string }>();
+    if (bytes !== null) {
+      await env.DB.prepare("UPDATE runs SET estimate = json_set(estimate, '$.memoryBytes', ?) WHERE id = ?").bind(bytes, run.id).run();
+    }
+    return { runId: run.id, jobId: row?.job_id ?? "", projectId: row?.project_id ?? "" };
+  }
+
+  /** The wait of the run's job in each answer that carries it: the run's, the job's and the project's jobs'. */
+  async function waits(run: { runId: string; jobId: string; projectId: string }): Promise<Row[]> {
+    const read = async (path: string) => {
+      const response = await call("GET", path, { cookie: alice });
+      expect(response.status, path).toBe(200);
+      return (await response.json()) as Row;
+    };
+    const ofRun = (await read(`/api/runs/${run.runId}`)).wait as Row;
+    const ofJob = (await read(`/api/jobs/${run.jobId}`)).wait as Row;
+    const jobs = (await read(`/api/projects/${run.projectId}/jobs`)).jobs as Row[];
+    const ofProject = jobs.find((job) => job.id === run.jobId)?.wait as Row;
+    return [ofRun, ofJob, ofProject];
+  }
+
+  /** The jobs a Standard slot's claim may take, by the claim's own rule. */
+  const claimable = async () => (await waitingJobs(env.DB, ["solve"], null, 100, ["standard", "quick"])).map((job) => job.id);
+
+  /** The claim's idle-capacity rule, read on a system run queued beside alice's: held back exactly while her run is held by a slot. */
+  async function systemHeldBack(): Promise<boolean> {
+    await env.DB.prepare("INSERT OR IGNORE INTO users (id, login, name) VALUES (?, 'system', 'Examples (system account)')")
+      .bind(SYSTEM_ACCOUNT_ID)
+      .run();
+    const system = await createJob(env.DB, SYSTEM_ACCOUNT_ID, "solve");
+    const held = !(await claimable()).includes(system.id);
+    await env.DB.prepare("DELETE FROM jobs WHERE id = ?").bind(system.id).run();
+    return held;
+  }
+
+  it("says so in every answer that carries the run's wait, and gives no expected start", async () => {
+    await checkIn(WITH_QUICK);
+    // 7 GiB at its peak needs more, with the margin, than the 8 GiB Standard slot gives a solve.
+    const run = await queued(7 * GIB);
+    for (const wait of await waits(run)) {
+      expect(wait).toMatchObject({ status: "queued", lane: "standard", noSlotHolds: true, queuePosition: 1 });
+      expect(wait).not.toHaveProperty("expectedStartSeconds");
+    }
+    expect(await systemHeldBack()).toBe(false);
+  });
+
+  it("shows a run that a slot holds exactly as before, at the memory rule's edge", async () => {
+    await checkIn(WITH_QUICK);
+    const run = await queued((8 * GIB * estimatorTable.usableMemoryFraction) / estimatorTable.memoryMargin);
+    for (const wait of await waits(run)) {
+      expect(wait).not.toHaveProperty("noSlotHolds");
+      expect(wait.expectedStartSeconds).toBe(0);
+    }
+    expect(await systemHeldBack()).toBe(true);
+  });
+
+  it("follows the hosts checking in: the run is held again once a host with a slot large enough checks in", async () => {
+    const run = await queued(7 * GIB);
+    // No host checks in: one Standard slot of the estimator's limit memory holds it.
+    expect((await waits(run))[0]).not.toHaveProperty("noSlotHolds");
+    await checkIn(WITH_QUICK);
+    expect((await waits(run))[0]).toMatchObject({ noSlotHolds: true });
+    const large: HostSlots[] = [{ slotClass: "standard", count: 1, cpus: 4, cpuSets: ["0-3"], memoryBytes: 32 * GIB, threads: 2 }];
+    await call("POST", "/internal/hosts/check-in", { json: { host: "vps-2", slots: large }, token: TOKEN });
+    expect((await waits(run))[0]).toMatchObject({ expectedStartSeconds: 0 });
+    expect((await waits(run))[0]).not.toHaveProperty("noSlotHolds");
+    // That host goes silent: nothing that checks in holds the run again.
+    await env.DB.prepare("UPDATE hosts SET last_seen_at = '2026-01-01T00:00:00.000Z' WHERE name = 'vps-2'").run();
+    expect((await waits(run))[0]).toMatchObject({ noSlotHolds: true });
+  });
+
+  it("says nothing of a run without a memory estimate, nor of a job that is not a run", async () => {
+    await checkIn(WITH_QUICK);
+    const run = await queued(null);
+    await env.DB.prepare("UPDATE runs SET estimate = json_remove(estimate, '$.memoryBytes') WHERE id = ?").bind(run.runId).run();
+    expect((await waits(run))[0]).not.toHaveProperty("noSlotHolds");
+    const mesh = await createJob(env.DB, aliceId, "mesh");
+    const response = await call("GET", `/api/jobs/${mesh.id}`, { cookie: alice });
+    expect(((await response.json()) as Row).wait).not.toHaveProperty("noSlotHolds");
+  });
+});
+
 describe("the lane rules (SPEC 10.4)", () => {
   const settings = { quickAdmit: 60, quickStop: 120, standardAdmit: 300, standardStop: 450 };
 

@@ -5,7 +5,7 @@
 import type { JobWait, ProjectJob, RunLanes, RunView } from "@clearfea/spec";
 import { cleanup, render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LaneRows, laneHint, laneTime, startWords, stepsWords, WaitingRows } from "../src/setup/lanes";
+import { LaneRows, laneHint, laneTime, NO_SLOT_START, noSlotWords, startWords, stepsWords, WaitingRows } from "../src/setup/lanes";
 import { cappedByLane } from "../src/setup/RunPanel";
 import { runStatus } from "../src/setup/spec";
 import { jobState } from "../src/workbench/JobStrip";
@@ -156,6 +156,42 @@ describe("a run's view while it waits and solves (M23.2b)", () => {
     ]);
   });
 
+  it("says a queued run no solver slot holds is waiting for a machine with enough memory, with no start time (M24.24)", () => {
+    const run = solving({ estimate: { ...(base.run.estimate as NonNullable<RunView["estimate"]>), memoryBytes: 7 * GiB } });
+    const view = drawRunPanel({ ...base, run }, { wait: wait({ lane: "standard", expectedStartSeconds: undefined, noSlotHolds: true }) });
+    const job = within(view.getByRole("region", { name: "Running job" }));
+    const stage = job.getByRole("status", { name: "Run stage" });
+    expect(stage.textContent).toBe(
+      "Waiting for a solver slot with enough memory: no machine now taking work has a slot that holds this run's estimated peak memory of 7 GiB. " +
+        "The run starts when a machine with enough memory takes work, or it can be cancelled.",
+    );
+    expect(stage.getAttribute("data-kind")).toBe("warn");
+    expect(job.getByTestId("run-lane").textContent).toBe("Standard");
+    expect(job.getByTestId("run-queue-place").textContent).toBe("2nd");
+    expect(job.getByTestId("run-expected-start").textContent).toBe(NO_SLOT_START);
+    expect(job.getByRole("button", { name: "Cancel the run" })).toBeTruthy();
+  });
+
+  it("keeps no start time it cannot keep even when a server sends one beside the word, and says nothing of it while cancelling", () => {
+    const view = render(<WaitingRows run={{ slot: { slotClass: "solve", host: null } }} wait={wait({ noSlotHolds: true, expectedStartSeconds: 0 })} />);
+    expect(view.getByTestId("run-expected-start").textContent).toBe(NO_SLOT_START);
+    cleanup();
+    const cancelling = drawRunPanel(
+      { ...base, run: solving({ progress: { startedAt: null, elapsedMs: null, cancelling: true } }) },
+      { wait: wait({ noSlotHolds: true, expectedStartSeconds: undefined }) },
+    );
+    const job = within(cancelling.getByRole("region", { name: "Running job" }));
+    expect(job.getByRole("status", { name: "Run stage" }).textContent).toMatch(/^Cancelling/);
+    expect(job.queryByTestId("run-expected-start")).toBeNull();
+  });
+
+  it("words a run without a memory estimate without a figure", () => {
+    expect(noSlotWords(null)).toBe(
+      "Waiting for a solver slot with enough memory: no machine now taking work has a slot that holds the memory this run is estimated to need. " +
+        "The run starts when a machine with enough memory takes work, or it can be cancelled.",
+    );
+  });
+
   it("draws the waiting rows from the wait alone", () => {
     const view = render(<WaitingRows run={{ slot: { slotClass: "solve", host: null } }} wait={wait({ queuePosition: 11 })} />);
     expect(view.getByTestId("run-queue-place").textContent).toBe("11th");
@@ -185,6 +221,12 @@ describe("the job strip's words for a queued run (M23.2b)", () => {
     );
     expect(jobState(job({ wait: { status: "queued", queuePosition: 1, machineStarting: false, retryAfter: 5, lane: "standard", expectedStartSeconds: 0 } }))).toBe(
       "standard lane, 1st in the queue, starts now",
+    );
+  });
+
+  it("says a run no solver slot holds waits for a machine with enough memory, and gives no start (M24.24)", () => {
+    expect(jobState(job({ wait: { status: "queued", queuePosition: 1, machineStarting: false, retryAfter: 5, lane: "standard", noSlotHolds: true } }))).toBe(
+      "standard lane, 1st in the queue, waits for a machine with enough memory",
     );
   });
 

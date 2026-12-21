@@ -3,9 +3,11 @@
 // rows of the Solver panel's Estimate group (SPEC 4.6, 13.8); the lane, the place in the queue
 // and the expected start while a run waits, and the steps finished while it solves (SPEC 10.6,
 // ADR-321 reading 10). The words of a refusal over the standard lane are the API's own, shown as
-// an Error before the run (SPEC 10.5 row 12) by the workbench's blockers.
+// an Error before the run (SPEC 10.5 row 12) by the workbench's blockers. A queued run that no
+// solver slot of the machines taking work holds says so instead of a start time (M24.24, ADR-383).
 
 import type { JobWait, LaneLimit, RunLanes, RunView } from "@clearfea/spec";
+import { memory } from "../billing/estimate";
 import { waitWords } from "../layout/LoadIndicator";
 import { ReadRow } from "../ui";
 
@@ -91,9 +93,28 @@ export function LaneRow({ run, wait = null }: { run: Pick<RunView, "slot">; wait
   );
 }
 
+/** The Expected start row's value while no solver slot holds the run (M24.24, ADR-383). */
+export const NO_SLOT_START = "Not known";
+
+/** Why it is not known, behind the row's ? mark. */
+const NO_SLOT_HINT =
+  "No machine now taking work has a solver slot with the memory this run is estimated to need, so no start time can be given.";
+
+/**
+ * What the run's stage says while no solver slot of the machines taking work holds the run's
+ * estimated memory (M24.24, ADR-383): the server's word (`noSlotHolds`), by the claim's own rule.
+ */
+export function noSlotWords(memoryBytes: number | null): string {
+  const peak = memoryBytes === null ? "the memory this run is estimated to need" : `this run's estimated peak memory of ${memory(memoryBytes)}`;
+  return (
+    `Waiting for a solver slot with enough memory: no machine now taking work has a slot that holds ${peak}. ` +
+    "The run starts when a machine with enough memory takes work, or it can be cancelled."
+  );
+}
+
 /**
  * A run while its solve job waits (SPEC 10.6): its lane, its place in the queue and the
- * expected start, each where the server gives it.
+ * expected start, each where the server gives it; no start time while no slot holds the run.
  */
 export function WaitingRows({ run, wait }: { run: Pick<RunView, "slot">; wait: JobWait | null }) {
   return (
@@ -104,7 +125,12 @@ export function WaitingRows({ run, wait }: { run: Pick<RunView, "slot">; wait: J
           <span data-testid="run-queue-place">{ordinal(wait.queuePosition)}</span>
         </ReadRow>
       )}
-      {wait?.expectedStartSeconds !== undefined && (
+      {wait?.noSlotHolds === true && (
+        <ReadRow name="Expected start" state="warn" hint={NO_SLOT_HINT}>
+          <span data-testid="run-expected-start">{NO_SLOT_START}</span>
+        </ReadRow>
+      )}
+      {wait?.noSlotHolds !== true && wait?.expectedStartSeconds !== undefined && (
         <ReadRow
           name="Expected start"
           figures

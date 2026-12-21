@@ -41,7 +41,13 @@ export function jobState(job: ProjectJob): string {
       // says: "quick lane, 2nd in the queue, starts in about 3 minutes".
       const lane = job.type === "solve" && (wait?.lane === "quick" || wait?.lane === "standard") ? `${wait.lane} lane` : null;
       const place = wait?.queuePosition != null ? `${ordinal(wait.queuePosition)} in the queue` : "queued";
-      const start = wait?.expectedStartSeconds !== undefined ? `starts ${startWords(wait.expectedStartSeconds)}` : null;
+      // A run no solver slot of the machines taking work holds has no start time (M24.24, ADR-383).
+      const start =
+        wait?.noSlotHolds === true
+          ? "waits for a machine with enough memory"
+          : wait?.expectedStartSeconds !== undefined
+            ? `starts ${startWords(wait.expectedStartSeconds)}`
+            : null;
       return [lane, place, start].filter((part) => part !== null).join(", ");
     }
     case "claimed":
@@ -63,7 +69,7 @@ const active = (job: ProjectJob) => job.finishedAt === null;
 
 /** A key that changes whenever a job's status or stage does. */
 function signature(jobs: readonly ProjectJob[]): string {
-  return jobs.map((j) => `${j.id}:${j.status}:${j.stage ?? ""}:${j.wait?.queuePosition ?? ""}:${j.wait?.expectedStartSeconds ?? ""}`).join("|");
+  return jobs.map((j) => `${j.id}:${j.status}:${j.stage ?? ""}:${j.wait?.queuePosition ?? ""}:${j.wait?.expectedStartSeconds ?? ""}:${j.wait?.noSlotHolds ?? ""}`).join("|");
 }
 
 /**

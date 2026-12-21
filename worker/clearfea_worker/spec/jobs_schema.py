@@ -596,6 +596,10 @@ class JobWait(BaseModel):
     """
     While a run is queued, the seconds until it is expected to start (SPEC 10.6; M23.2a, ADR-368): the estimated solve time still ahead of it in the slots its lane runs in (the runs started there and the runs queued before it), shared among those slots, whole seconds rounded up; 0 when nothing is ahead. Absent once it has been taken, and for a job that is not a run.
     """
+    no_slot_holds: Annotated[Literal[True] | None, Field(alias="noSlotHolds")] = None
+    """
+    True while a run is queued and no slot of the hosts checking in holds its estimated memory, by the rule the claim's idle-capacity check uses (M24.24, ADR-383): the run starts once a host with a slot that holds it checks in. expectedStartSeconds is then absent. Absent otherwise, and from a server from before it.
+    """
 
 
 class ProjectJob(BaseModel):
