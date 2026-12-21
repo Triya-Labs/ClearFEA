@@ -7676,6 +7676,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **Not chosen.** *The lane line on the card before Generate*: the lane is the server's, from a mesh's own counts and the hosts' slots; before a mesh there is no estimate to sort. *A notice beside the Error*: one note per place (M22.3, M22.4). *A progress bar*: the shared controls have none, and a count of steps of two or three reads as well in words.
 
 **What it changes.** `apps/web/src/setup/lanes.tsx` (new), `setup/RunPanel.tsx`, `setup/useEstimate.ts`, `api/runs.ts`, `workbench/JobStrip.tsx`, `App.tsx`; the tests `apps/web/test/laneScreens.test.tsx` (new) and two of `Setup.test.tsx`; `docs/USER_GUIDE.md` section 11, `docs/SPEC-STATUS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`.
+
 ### ADR-381: The engine's mesh job is estimated by its elements and order, memory from the job measured in a container and time from the host's Light slot; a mesh is refused at the estimate only where the range's low end needs more than the largest Light slot has, with no margin
 
 2026-12-21 · Written by the session that built M23.3b, under the maintainer's word of 2026-12-09 to drive the plan, following ADR-321 reading 9, which he accepted on 2026-12-18. Physics-adjacent: it decides which meshes may be made. The shared schemas: `estimator.schema.json` only (`meshJob`, required, which `fit.py` writes). No migration, no change to the seam, the usage ledger, the data-access layer's queries (the route reads `onlineSlotTables` as it is) or a physics-critical module.
