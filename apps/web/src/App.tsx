@@ -3680,6 +3680,11 @@ function Workbench({
    */
   function chooseCommand(entry: RegistryEntry) {
     const choice = choiceOf(entry, workspace, commandContext, shownResults);
+    // A planned command is drawn nowhere: the roadmap that lists it opens instead (M24.11).
+    if (choice.opens !== null) {
+      window.open(choice.opens, "_blank", "noopener,noreferrer");
+      return;
+    }
     setWorkspace(choice.workspace);
     setReveal((was) => ({
       workspace: choice.workspace,

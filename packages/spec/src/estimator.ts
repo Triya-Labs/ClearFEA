@@ -75,6 +75,17 @@ export function specRunKind(spec: Pick<SimulationSpec, "analysis" | "modes"> & P
   return cases > 1 ? { analysis: spec.analysis, loadCases: cases } : { analysis: spec.analysis };
 }
 
+/**
+ * The threads of the slot an estimate is for (M23.3a, ADR-379): a Standard slot's, which the
+ * time laws are fitted on, or one, as a Quick or Light slot runs the solver.
+ */
+export type SlotThreads = "standard" | "one";
+
+/** A static job's seconds for `steps` steps: the law's constant once, its growing part `steps` times. */
+function stepsSeconds(law: PowerLaw, nodes: number, steps: number): number {
+  return law.constant + steps * (powerLaw(law, nodes) - law.constant);
+}
+
 /** The static steps a run of `kind` solves: one per load case, at least one. */
 export function runSteps(kind: RunKind): number {
   return kind.analysis === "linear_static" ? Math.max(1, kind.loadCases ?? 1) : 1;
@@ -242,6 +253,7 @@ export function estimateMesh(
   solver: Solver = DEFAULT_SOLVER,
   kind: RunKind = STATIC_RUN,
   estimator: EstimatorTable = estimatorTable,
+  threads: SlotThreads = "standard",
 ): MeshEstimate {
   const counted = checkedNodes(nodes);
   const found = solvedBy(solver, kind, estimator);
@@ -249,13 +261,16 @@ export function estimateMesh(
   const timeNodes = countedNodes(counted, found.model.hexahedralNodes, "time");
   if (found.kind === "static") {
     const { model } = found;
+    // A slot of one thread runs the solver on one (M23.3a, ADR-379): its one-thread laws, where
+    // the solver has them; a solver without them runs on one thread in a Standard slot too.
+    const laws = threads === "one" ? (model.jobSecondsOneThreadByOrder ?? model.jobSecondsByOrder) : model.jobSecondsByOrder;
     return {
       memoryBytes: Math.ceil(powerLaw(model.peakMemoryBytes, memoryNodes)),
       // One solve per load case (M21.4, ADR-317): the fit is a job of one step, so a job of
-      // several is counted as that many, the safe side (the job's own start is counted again).
-      seconds: Math.ceil(
-        runSteps(kind) * powerLaw(order === 1 ? model.jobSecondsByOrder.order1 : model.jobSecondsByOrder.order2, timeNodes),
-      ),
+      // several counts the part that grows with the mesh that many times, the safe side. The
+      // law's constant is the time the job holds its slot however small its mesh (ADR-379),
+      // which a job pays once whatever its steps.
+      seconds: Math.ceil(stepsSeconds(order === 1 ? laws.order1 : laws.order2, timeNodes, runSteps(kind))),
       extrapolated: memoryNodes > model.fittedNodes[1],
     };
   }
@@ -372,12 +387,13 @@ export function laneElements(
   solver: Solver,
   kind: RunKind = STATIC_RUN,
   estimator: EstimatorTable = estimatorTable,
+  threads: SlotThreads = "standard",
 ): number {
   const { model } = solvedBy(solver, kind, estimator);
   const key = order === 1 ? "order1" : "order2";
   const nodesPerElement = model.maxNodes[key] / model.maxElements[key];
   const fits = (nodes: number) => {
-    const estimate = estimateMesh(nodes, order, solver, kind, estimator);
+    const estimate = estimateMesh(nodes, order, solver, kind, estimator, threads);
     return estimate.seconds <= admitSeconds && memoryFits(estimate.memoryBytes, memoryBytes, estimator);
   };
   let low = 0;

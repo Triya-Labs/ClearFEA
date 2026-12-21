@@ -128,6 +128,7 @@ export {
   roughCountDown,
   laneElements,
   type RunKind,
+  type SlotThreads,
   runSolverProblem,
   runSolvers,
   runSteps,

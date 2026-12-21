@@ -2,7 +2,8 @@
 // Command search (SPEC 13.5, 13.1; M19.10, ADR-209): the search in the title bar and the dialog
 // that Ctrl+K and it open. The dialog lists the registry's entries that the words typed find
 // (commands/search.ts), best first, each with its place, its key and its tooltip or why it cannot
-// start now; a greyed one carries its tag as on the ribbon. The arrow keys move through the list,
+// start now; a greyed one carries its tag, and a planned one says that choosing it opens the
+// roadmap (M24.11). The arrow keys move through the list,
 // Enter or a click chooses, Esc or a click outside closes. What a choice does is the workbench's
 // (App.tsx): it moves to the entry's workspace and tab and starts it.
 
@@ -181,8 +182,10 @@ export function CommandSearch({
                       <span className="command-search-place">{placeName(entry)}</span>
                     </span>
                     {entry.kind === "greyed" ? (
-                      // Its tag says it is greyed; a planned one also names its block.
-                      entry.planned !== null && <span className="command-search-note">Planned: {entry.planned}.</span>
+                      // Its tag says it is greyed; a planned one also names its block, and opens the roadmap (M24.11).
+                      entry.planned !== null && (
+                        <span className="command-search-note">Planned: {entry.planned}. Choosing it opens the roadmap in a new tab.</span>
+                      )
                     ) : (
                       <span className={reason === null ? "command-search-note" : "command-search-note command-search-why"}>
                         {reason ?? entry.tooltip ?? "A list on the ribbon: choosing it takes you there."}

@@ -7,11 +7,13 @@
 // the setup or for a run's results) still moves there, and says why.
 //
 // Simple mode searches what the ribbon shows in Simple mode (13.2 rules 5 and 6): the L1 commands
-// the workbench does. A planned command is listed with its tag and its block; the link to the
-// roadmap arrives with the roadmap itself (M24.11), as on the ribbon.
+// the workbench does. A planned command is listed with its tag and its block, and choosing it
+// opens the roadmap's list of planned commands in a new tab (M24.11, ADR-380), since the ribbon
+// does not draw it (M25.3) and moving there would show nothing.
 //
 // Everything here is pure: the dialog is layout/CommandSearch.tsx, and App.tsx moves and starts.
 
+import { ROADMAP_PLANNED_URL } from "../landing/content";
 import { stateOf } from "./held";
 import { entryShown, type InterfaceMode } from "./modes";
 import { commandsNow } from "./registry";
@@ -101,13 +103,19 @@ export type Choice = {
   start: (() => void) | null;
   /** Why it cannot start now, in a sentence; null when it starts, or when it is a list. */
   reason: string | null;
+  /**
+   * A page opened in a new tab in place of moving: the roadmap's planned commands, for a planned
+   * command (M24.11). Null for every other entry.
+   */
+  opens: string | null;
 };
 
 /**
  * What choosing an entry does now: it moves to the entry's workspace (a command of the Tools tab,
  * which every workspace has, stays in the one shown) and its tab, and starts there when its ribbon
  * button could be pressed, with the same context the ribbon gives it. `results` is the context of
- * the run shown, null while no run with results is shown, as the ribbon has it.
+ * the run shown, null while no run with results is shown, as the ribbon has it. A planned command
+ * moves nowhere: it opens the roadmap (`opens`).
  */
 export function choiceOf(
   entry: RegistryEntry,
@@ -115,10 +123,11 @@ export function choiceOf(
   workbench: WorkbenchContext,
   results: ResultContext | null,
 ): Choice {
-  const place = { workspace: entry.workspace === "every" ? shown : entry.workspace, tab: entry.tab };
+  const place = { workspace: entry.workspace === "every" ? shown : entry.workspace, tab: entry.tab, opens: null };
   const refused = (reason: string): Choice => ({ ...place, start: null, reason });
   if (entry.kind === "greyed") {
-    return refused(entry.planned === null ? `${entry.name} is not available yet.` : `${entry.name} is planned: ${entry.planned}.`);
+    if (entry.planned !== null) return { ...place, start: null, reason: null, opens: ROADMAP_PLANNED_URL };
+    return refused(`${entry.name} is not available yet.`);
   }
   if (entry.needs === "run") {
     if (results === null) return refused(`${entry.name} works on a run's results: solve the simulation, then open its run.`);

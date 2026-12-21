@@ -679,7 +679,7 @@ async function meshEstimate(env: Env, mesh: Mesh, solver: Solver, kind: RunKind)
 /** A ready mesh as the lanes count it: its order and elements, with the solver and the run's kind (M23.2a). */
 function laneModel(mesh: Mesh, solver: Solver, kind: RunKind) {
   if (mesh.elementCount === null) throw new Error("A ready mesh has no element count.");
-  return { order: mesh.order, elements: mesh.elementCount, solver, kind };
+  return { nodes: meshNodes(readyCounts(mesh)), order: mesh.order, elements: mesh.elementCount, solver, kind };
 }
 
 /**
@@ -726,9 +726,11 @@ simulations.get("/:id/estimate", async (c) => {
   });
   const cannot = runSolverProblem(solver, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
-  const estimate = await meshEstimate(c.env, found.mesh, solver, kind);
-  // Where a run of it would go: its lane, the lanes' limits and the expected start (M23.2a).
-  const lanes = await runLanes(c.env.DB, estimate, laneModel(found.mesh, solver, kind));
+  const estimated = await meshEstimate(c.env, found.mesh, solver, kind);
+  // Where a run of it would go: its lane, the lanes' limits and the expected start (M23.2a), and
+  // the time a run of it is held to there, which a run stores as its estimate's (M23.3a).
+  const { lanes, seconds } = await runLanes(c.env.DB, estimated, laneModel(found.mesh, solver, kind));
+  const estimate = { ...estimated, seconds };
   return c.json({ estimate, lanes } satisfies EstimateResponse);
 });
 
@@ -821,10 +823,10 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   if (cannot !== null) return c.json({ error: cannot }, 409);
   const tooLarge = elementLimitProblem(solver, readyCounts(mesh), kind);
   if (tooLarge !== null) return c.json({ error: tooLarge }, 409);
-  const estimate = await meshEstimate(c.env, mesh, solver, kind);
-  const size = runSize(estimate, request.machineSize);
+  const estimated = await meshEstimate(c.env, mesh, solver, kind);
+  const size = runSize(estimated, request.machineSize);
   if (size === undefined) {
-    const names = estimate.sizes.map((s) => s.size).join(", ");
+    const names = estimated.sizes.map((s) => s.size).join(", ");
     const off = request.machineSize !== undefined && (await machineSizeExists(c.env.DB, request.machineSize));
     const which = off
       ? `The ${request.machineSize} machine size is switched off on this site.`
@@ -833,8 +835,11 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   }
   // The run's lane from its estimate, or the refusal of a run over the standard lane (SPEC 10.4,
   // 10.5 row 12; M23.2a, ADR-368), before anything is queued.
-  const sorted = await sortRun(c.env.DB, estimate, laneModel(mesh, solver, kind));
+  const sorted = await sortRun(c.env.DB, estimated, laneModel(mesh, solver, kind));
   if ("error" in sorted) return c.json({ error: sorted.error }, 409);
+  // The run's estimate is the time it is held to in its lane: a quick run's on one thread where a
+  // Quick slot may take it (M23.3a, ADR-379), so its stop limit fits either slot.
+  const estimate = { ...estimated, seconds: sorted.seconds };
   if (request.threads !== undefined && request.threads > size.cores) {
     return c.json(
       { error: `The ${size.size} machine size has ${size.cores} cores, so a run on it may have at most ${size.cores} solver threads.` },

@@ -8,15 +8,16 @@
 // - Help: the registry's entries of the Tools tab's Help group (User guide, Keyboard map,
 //   Feedback), those not built yet shown as the ribbon shows them. In Simple mode both menus
 //   leave out what the ribbon leaves out: L2 and L3 commands and greyed ones (M19.2d, ADR-183).
-//   Below them, in both modes, the two pages SPEC 18.6 links from Help that are no command of the
-//   ribbon (M24.5, ADR-370): Known limitations, `docs/LIMITATIONS.md` in a new tab, and About
-//   ClearFEA, the About box.
+//   Below them, in both modes, the pages Help links that are no command of the ribbon: Known
+//   limitations, `docs/LIMITATIONS.md` in a new tab (SPEC 18.6; M24.5, ADR-370), Roadmap,
+//   `docs/ROADMAP.md` in a new tab (SPEC 20.4; M24.11, ADR-380), and About ClearFEA, the About
+//   box.
 // - The user menu: who is signed in, then Profile, Usage, Admin (for the admin), the interface
 //   mode (the person's and, while a simulation is open, that simulation's own; M25.8, ADR-348
 //   item 8) and Sign out.
 
 import type { SessionUser } from "@clearfea/spec";
-import { ChevronDown, CircleHelp, FolderClosed, Gauge, Info, LayoutList, LogOut, Shield, ShieldAlert, UserRound } from "lucide-react";
+import { ChevronDown, CircleHelp, FolderClosed, Gauge, Info, LayoutList, LogOut, Map as MapIcon, Shield, ShieldAlert, UserRound } from "lucide-react";
 import { useCallback, useState } from "react";
 import { fetchHome } from "../api/projects";
 import { entryShown, useMode } from "../commands/modes";
@@ -24,7 +25,7 @@ import { command, entriesOf } from "../commands/registry";
 import { stateOf } from "../commands/held";
 import type { RegistryEntry, WorkbenchContext } from "../commands/types";
 import { recentOf } from "../home/tree";
-import { LIMITATIONS_URL } from "../landing/content";
+import { LIMITATIONS_URL, ROADMAP_URL } from "../landing/content";
 import { Logo } from "./AppHeader";
 import { Menu, type MenuEntry } from "./Menu";
 import { modeEntries, type PersonMode, useSimulationMode } from "./ModeSwitch";
@@ -139,11 +140,12 @@ export function AppMenu({
   );
 }
 
-/** The Help menu's items for the known limitations page and the About box (M24.5, ADR-370). */
+/** The Help menu's items for the known limitations page and the About box (M24.5, ADR-370), and the roadmap (M24.11, ADR-380). */
 export const LIMITATIONS_ITEM = "Known limitations";
+export const ROADMAP_ITEM = "Roadmap";
 export const ABOUT_ITEM = "About ClearFEA";
 
-/** The help menu: the Tools tab's Help group, the same in every workspace, then the known limitations and About. */
+/** The help menu: the Tools tab's Help group, the same in every workspace, then the known limitations, the roadmap and About. */
 export function HelpMenu({ context, onAbout }: { context: WorkbenchContext; onAbout: () => void }) {
   const mode = useMode();
   const entries = entriesOf("prepare", "Tools", "Help").filter((entry) => entryShown(mode, entry));
@@ -162,6 +164,13 @@ export function HelpMenu({ context, onAbout }: { context: WorkbenchContext; onAb
           title: "What ClearFEA does not analyse, and where a result can be wrong although the run completes, in a new tab",
           icon: ShieldAlert,
           onSelect: () => void window.open(LIMITATIONS_URL, "_blank", "noopener,noreferrer"),
+        },
+        {
+          kind: "item",
+          label: ROADMAP_ITEM,
+          title: "What comes after the launch scope, in its order, with the state of each line and the planned commands, in a new tab",
+          icon: MapIcon,
+          onSelect: () => void window.open(ROADMAP_URL, "_blank", "noopener,noreferrer"),
         },
         { kind: "item", label: ABOUT_ITEM, title: "The version running, and the licences of ClearFEA and the software it runs on", icon: Info, onSelect: onAbout },
       ]}

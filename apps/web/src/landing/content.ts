@@ -7,6 +7,10 @@ export const REPOSITORY_URL = "https://github.com/Triya-Labs/ClearFEA";
 export const VERIFICATION_RESULTS_URL = `${REPOSITORY_URL}/blob/main/docs/VERIFICATION_RESULTS.md`;
 export const USER_GUIDE_URL = `${REPOSITORY_URL}/blob/main/docs/USER_GUIDE.md`;
 export const LIMITATIONS_URL = `${REPOSITORY_URL}/blob/main/docs/LIMITATIONS.md`;
+/** The roadmap (SPEC 20.4; M24.11, ADR-380), opened from Help. */
+export const ROADMAP_URL = `${REPOSITORY_URL}/blob/main/docs/ROADMAP.md`;
+/** Its list of planned commands, opened by a planned command chosen in the command search. */
+export const ROADMAP_PLANNED_URL = `${ROADMAP_URL}#planned-commands`;
 export const SELF_HOSTING_URL = `${REPOSITORY_URL}/blob/main/docs/SELF_HOSTING.md`;
 
 /** The verification summary: the cases of the last phase-end run and the acceptance cases. */

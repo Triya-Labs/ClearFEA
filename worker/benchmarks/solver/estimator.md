@@ -31,7 +31,7 @@ Both quantities are fitted as `constant + coefficient × nodes^exponent`: peak m
 cd worker && uv run python benchmarks/solver/check.py [--out FILE]
 ```
 
-`check.py` prices every row of `steps.json` as the platform prices a run: the estimate is the fitted time rounded up to whole seconds, the measured cost the row's job time rounded up to whole seconds (billing is per started second), both at the same rate on every machine size. It prints a table per solver and per row and fails when a row's estimated cost is more than 30 percent from its measured cost (DECISIONS, working tolerances) and more than one billed second from it. `worker/tests/test_estimator.py` runs the same check in `make test`, so a refit that misses the margin fails there. `memoryMargin` (1.25) and `usableMemoryFraction` (0.85) set how much memory a machine size must have before it is recommended.
+`check.py` prices every row the laws are fitted on (since M23.3a the host benchmark's, below) as the platform prices a run: the estimate is the fitted time rounded up to whole seconds, the measured cost the row's job time rounded up to whole seconds (billing is per started second), both at the same rate on every machine size. It prints a table per solver and per row and fails when a row's estimated cost is more than 30 percent from its measured cost (DECISIONS, working tolerances) and more than one billed second from it. `worker/tests/test_estimator.py` runs the same check in `make test`, so a refit that misses the margin fails there. `memoryMargin` (1.25) and `usableMemoryFraction` (0.85) set how much memory a machine size must have before it is recommended.
 
 ## Modal runs (M6.3, ADR-072)
 
@@ -42,3 +42,15 @@ uv run python benchmarks/solver/steps.py ... --modes 100 ...    # the same meshe
 ```
 
 A modal row is the same block held at the same end, with no load, steel's density and `--modes` modes; its rows carry `analysis: "modal"` and `modes` (rows without them are linear static). Each mesh is measured with 1 and with 100 modes. The line through those two rows splits the mesh's memory and time into a part for the mesh and a part per mode; `fit.py` fits each part as a power law over the meshes, and the `largestRatio` of the mesh parts is the worst shortfall of the whole sum over every modal row (also the rows at 10 and 50 modes of the 25,000-element mesh, which lie under the line). Modal element limits are for 100 modes, the most a setup may ask for. Only SPOOLES is measured: modal setups may not use PaStiX (ADR-072) or the iterative solvers (ADR-070). The committed modal set takes about 7 hours, most of it the largest meshes at 100 modes.
+
+## The host's time laws (M23.3a, ADR-379)
+
+Since estimator version 9 the time laws are fitted on a host benchmark's rows (`fit.TIME_BENCHMARK`, `host/<id>/`, M23.4b), not on the container rows above: what a user waits for and is counted for is the whole time a job holds a Standard slot on the host the lanes are for, with every slot busy, which the container rows (the solve job's steps alone, one job at a time, on another machine) do not give.
+
+- The slot's floor: the constant of PaStiX's second-order law fitted on the host's four one-thread sizes (`slot_floor`), the time a job of almost no nodes still holds its slot. Every law takes it as its constant.
+- PaStiX's second order on one thread is fitted whole on those four sizes. Every other law keeps the container's exponent and takes the container's coefficient times the largest, over the host's rows of its solver, of the measured time less the floor over the container law's growing part (`host_time_laws`); a modal model's part per mesh and whole part per mode take one factor fitted on its host rows (`host_modal_laws`).
+- PaStiX runs on `STANDARD_THREADS` threads in a Standard slot (ADR-378): `jobSecondsByOrder` is the one-thread laws with the growing part times one factor fitted on the benchmark's thread pairs (`threaded_laws`, from `host/<id>/threads.json`), `threads` says the count, and `jobSecondsOneThreadByOrder` keeps the one-thread laws for a slot of one thread.
+- `hexahedralNodes` of PaStiX comes from the host's swept block against the host's tetrahedra; the other solvers keep the session's.
+- Memory laws, element limits and the margin stay the container rows'.
+
+`check.py` holds the rows the laws are fitted on (one thread and two) to the cost margin, and `check.py --parts` adds ADR-321 reading 6's table: the block's solves and the real parts of the benchmark (`parts.json`, stored and finer), time within 20 percent (5 s under 10 s) and memory within 20 percent; `docs/VERIFICATION.md` gives each row outside with its cause. A later host run replaces `TIME_BENCHMARK` (and the same name in `check.py`, which a test holds equal) once its rows are committed.

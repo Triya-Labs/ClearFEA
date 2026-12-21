@@ -284,7 +284,7 @@ describe("a host with no Standard slot (M23.1c, SPEC 10.4)", () => {
     const imported = await createJob(env.DB, BOB, "import");
     expect(await claim("vps-small-light-1", ["noop", "import", "prepare", "mesh", "report"], "light")).toBe(imported.id);
     expect(await slotClassOfTry(imported.id)).toBe("light");
-    // A Quick slot is offered nothing until the lanes of M23.2a.
+    // A Quick slot takes only the quick lane (M23.2a): a solve without a lane is read as standard.
     expect(await claim("vps-small-quick-1", ["solve"], "quick")).toBeNull();
     expect((await env.DB.prepare("SELECT status FROM jobs WHERE id = ?").bind(solve.id).first<Row>())?.status).toBe("queued");
     // A host with a Standard slot beside it takes the solve.
