@@ -7784,3 +7784,26 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **Known limits.** Hosts that check in but are kept from taking runs by a server's own rule (`Scheduler.hostMayClaim`) are still counted, as they are for the lanes' memory and times. A page left open across the update reads the new field as an answer it does not know, and shows no estimate until it is loaded again, as with every field added to an answer.
 
 **Verification.** `apps/api/test/lanes.test.ts` ("the solver's threads in the estimate's answer", and the lane rules' "give each lane the fewest threads"); `apps/web/test/solverThreads.test.tsx`.
+
+### ADR-387: The shape term of PaStiX's memory is the largest body's alone; the bodies joined to it and a thermal stress run take terms of their own, held by measured stacks of plates
+
+2026-12-21 · Written by the session that built M23.3d, added to M23 after a review of M23.3c found a stack of bonded plates under ADR-384's floor, under the maintainer's word of 2026-12-09 to drive the plan. Changes ADR-384 item 3. It decides which runs are admitted by memory. The shared schemas: `estimator.schema.json` only (two optional fields). No migration, no change to the seam, the usage ledger, a route or a physics-critical module.
+
+**Context.** ADR-384 lowers a run's memory by its mesh's nodes per element, and holds that no row may be estimated lower against its peak than the lowest block solve, 0.934. Twelve bonded 1 mm plates have a thin plate's nodes per element, and were estimated at 0.78 (static) and 0.72 (thermal stress) of their peak, past the margin of 1.25. ADR-384's own note put such stacks at 0.86 to 0.95. Measured again in a session's container (109 solves, `plates.json`), 61 were under the floor. The same mesh with its bonds removed peaks at less than half (1.02 GiB against 2.33), so it is the joining that costs, not the plates; plates that share their faces cost much the same. A thermal stress run peaks about a tenth above a static one on the same mesh, on the solid block too.
+
+**Decision.**
+
+1. *Several bodies.* A structural run on ten-node tetrahedra alone takes `J - (J - S) (m / n) ^ e` of the law's growing part: `m` of the mesh's `n` nodes are its largest body's, `S` is that body's shape term by its own nodes and elements, `e` is the law's exponent and `J` is `joinedMemoryShare`, 1.1253. The largest body is so estimated as it would be alone, and what the others add at `J`. One body gives `S`: a static run on a slender single part keeps all that ADR-384 gave it.
+2. *Thermal stress.* The share of a thermal stress run, on any mesh PaStiX takes, is multiplied by `thermalStressMemoryShare`, 1.117.
+3. *Both are envelopes*, as ADR-384 item 1: the least that keeps every measured solve at 0.934 or above, rounded up. Neither is a margin; a test fails if either could be a thousandth lower.
+4. *What is not known counts high.* A mesh of several bodies whose record has no nodes per body takes `J` whole; a mesh whose bodies are not known at all takes the law whole, as before.
+5. *Unchanged.* The law, the shape term and its exponent, the steady thermal share (1.01 to 1.03 of the peak on bonded stacks, 0.95 on shared ones), meshes with hexahedra and four-node meshes but for item 2, the other solvers, every time law, the element limits and the lanes' times.
+6. `estimator.json` is version 12. The host's rows do not hold each body's counts, so `bodies.py` makes those meshes again, checks their nodes and elements against the rows, and keeps the largest body in `bodies.json`.
+
+**What it costs.** Reading 6's memory rows within 20 percent go from 4 to 1 of 12 (finer) and from 48 to 46 of 69 (stored); all that left are over, and all have several bodies or are thermal stress runs. Acceptance case A needs a slot of 9.97 GiB where it needed 9.6, so it still fits one of 10 GiB, narrowly.
+
+**Checked.** The terms were fitted on 95 solves and tried on 14 others, stacks of other counts, widths and thicknesses: 0.95 to 1.38 of their peak. Those were then added and changed neither term.
+
+**Not chosen.** *`J` on the whole of a mesh of several bodies*: simpler, and it holds the stacks, but it puts case A, nine tenths of whose nodes are one shell's, at 12.5 GiB and refuses it on a 10 GiB slot, though it peaks at 3.45. *A lower exponent for every slender part*: it would take back what single parts gained, and the exponent is not what the stacks miss. *A larger margin*: it would raise every run's need for the sake of one kind. *A term for loose bodies*: the mesh does not say whether the setup bonds them, so they are estimated as joined (twelve loose plates at 2.38 of their peak, 1.78 before).
+
+**Known limits.** The rows are a container's, on one machine and at most 145,000 nodes; no solver host has measured a bonded stack yet. Several load cases on joined bodies are not measured: the largest body takes the law whole there and the others `J`.

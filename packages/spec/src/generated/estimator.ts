@@ -76,6 +76,14 @@ export interface AnalysisModel {
   hexahedralNodes: HexahedralNodes;
   peakMemoryShape?: PeakMemoryShape;
   /**
+   * The share of peakMemoryBytes's growing part that the bodies joined to a mesh's largest body are estimated at, on a mesh of ten-node tetrahedra (M23.3d, ADR-387): the growing part of all its nodes less that of the largest body's, which takes peakMemoryShape's share. Bodies bonded or sharing faces fill in as one solid part does however slender each is. The most any static solve of the stacks of plates.json needs to stay at the block solves' lowest estimate over peak; never less than 1. A table without it takes 1.
+   */
+  joinedMemoryShare?: number;
+  /**
+   * What a thermal stress run's share of peakMemoryBytes's growing part is multiplied by (M23.3d, ADR-387): the temperatures and the stresses are solved in one process, whose peak is above the static solve's on the same mesh. The most any thermal stress solve measured needs to stay at the block solves' lowest estimate over peak; never less than 1. A table without it estimates a thermal stress run as a static one.
+   */
+  thermalStressMemoryShare?: number;
+  /**
    * The share of peakMemoryBytes's growing part (the law less its constant) a steady thermal run's memory is estimated at (M23.3c, ADR-384): one unknown a node where a structural run solves three, about a ninth of the matrix's entries, but the solver's index arrays and the mesh's own do not shrink with them; never less than a ninth, and at least what every thermal part the host benchmark measured and every steady thermal solve of the block (steps.json) needs to stay at the block solves' lowest estimate over peak. A table without it estimates a thermal run with the static law whole (ADR-064).
    */
   steadyThermalMemoryShare?: number;
@@ -173,7 +181,7 @@ export interface HexahedralNodes {
   time: number;
 }
 /**
- * A term for a part's shape in a static run's memory (M23.3c, ADR-384): a mesh of ten-node tetrahedra alone with more nodes per element than nodesPerElement, in a run of one step, is estimated at peakMemoryBytes's constant plus its growing part times (nodes per element / nodesPerElement) ^ -exponent. A part whose elements lie near its surface fills in less than the block the law was fitted on. nodesPerElement is the block solves' largest, so none of them changes; exponent is the largest that keeps every real part the host benchmark measured at the block solves' lowest estimate over peak or above it, an envelope over every row. A mesh with hexahedra, a four-node mesh, a run of load cases, and an estimate without the mesh's element count take the law whole.
+ * A term for a part's shape in a static run's memory (M23.3c, ADR-384): a mesh of ten-node tetrahedra alone with more nodes per element than nodesPerElement, in a run of one step, is estimated at peakMemoryBytes's constant plus its growing part times (nodes per element / nodesPerElement) ^ -exponent. A part whose elements lie near its surface fills in less than the block the law was fitted on. nodesPerElement is the block solves' largest, so none of them changes; exponent is the largest that keeps every real part the host benchmark measured at the block solves' lowest estimate over peak or above it, an envelope over every row. Since M23.3d (ADR-387) it is the largest body's, by that body's own nodes and elements: what is joined to it takes joinedMemoryShare. A mesh with hexahedra, a four-node mesh, a run of load cases, and an estimate without the mesh's bodies do not take it.
  *
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
  * via the `definition` "PeakMemoryShape".

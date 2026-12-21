@@ -664,6 +664,44 @@ Memory now in: every steady thermal part but the heat sink (V-27 3.79 to 1.16 of
 
 **What it changes for a run.** On a Standard slot of 8 GiB, a ten-node part of 2 nodes an element is admitted up to about 139,000 nodes (was 122,000) and a steady thermal run up to the element limits (was 122,000 nodes). The element limits, the lanes' times and every block solve's estimate are unchanged.
 
+### Joined bodies' and thermal stress runs' memory (M23.3d, ADR-387)
+
+Estimator version 11's shape term was fitted on parts of one body, or of one large body and small ones. A stack of bonded plates looks as slender to it as a single thin plate, but the solver's matrix joins them: the same mesh of twelve 1 mm plates peaks at 2.33 GiB bonded and at 1.02 GiB with its bonds removed. A review found the bonded stack at 0.78 of its measured peak for a static run and 0.72 for a thermal stress run, under the lowest block solve (0.934) and past the margin of 1.25.
+
+**The measurements** are a session's, not a solver host's: 109 solves by `plates.py` (`worker/benchmarks/solver/plates.json`) in the worker image in a cloud container of 4 processors (Intel Xeon, 2.10 GHz) and 15.7 GiB, CalculiX 2.21, PaStiX on two threads, two or three solves side by side, each solver's own peak. No time was kept. They cover 1 to 24 plates of 0.5 to 4 mm and 50 to 200 mm wide, 8,000 to 145,000 nodes; bonded, sharing their faces, and loose; static, thermal stress and steady thermal; and one solid block. A container's peaks were within about 2 percent of the host's where both were measured (M23.3c).
+
+Two terms are added to PaStiX's static model, each the least that keeps every one of these solves at the block's lowest estimate over peak or above:
+
+- `joinedMemoryShare`, 1.1253: on a mesh of second-order tetrahedra alone, the shape term is taken by the mesh's largest body and only for its own part of the law; what the other bodies add takes this share of it. A mesh of one body is estimated as in version 11.
+- `thermalStressMemoryShare`, 1.117: a thermal stress run's share is multiplied by it. CalculiX solves temperatures and then stresses in one process, and peaked about a tenth higher than the static solve on the same mesh, on the solid block too (0.86 to 0.88 of its peak in version 11).
+
+Of the 109 solves 61 were under 0.934 with version 11 and none is with version 12. Some of them (the full list is `check.py --parts`'s output):
+
+  | Analysis | Plates | Joined | Width x thickness, mm | Mesh size, mm | Nodes | Peak GiB | v11 / peak | v12 / peak |
+  | --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+  | linear static | 12 | bonded | 60 x 1 | 3.4 | 59,463 | 2.33 | 0.78 | 1.05 |
+  | thermal stress | 12 | bonded | 60 x 1 | 3.4 | 59,463 | 2.51 | 0.73 | 1.08 |
+  | thermal stress | 12 | bonded | 60 x 1 | 5 | 26,954 | 1.00 | 0.71 | 1.03 |
+  | linear static | 2 | bonded | 60 x 1 | 3.4 | 9,814 | 0.31 | 0.85 | 0.96 |
+  | thermal stress | 2 | bonded | 60 x 1 | 3.4 | 9,814 | 0.35 | 0.77 | 0.94 |
+  | linear static | 6 | bonded | 150 x 1 | 4 | 126,430 | 3.38 | 1.41 | 1.85 |
+  | thermal stress | 6 | bonded | 150 x 1 | 4 | 126,430 | 3.62 | 1.32 | 1.93 |
+  | linear static | 8 | shared | 60 x 1 | 5 | 12,718 | 0.44 | 0.88 | 0.93 |
+  | thermal stress | 12 | shared | 60 x 1 | 5 | 18,800 | 0.71 | 0.80 | 0.95 |
+  | thermal stress | 12 | shared | 60 x 1 | 3 | 50,174 | 2.12 | 0.84 | 1.03 |
+  | thermal stress | 14 | shared | 75 x 1 | 5 | 34,351 | 1.40 | 0.80 | 0.98 |
+  | linear static | 12 | loose | 60 x 1 | 3.4 | 59,463 | 1.02 | 1.78 | 2.38 |
+  | thermal stress | 1 | one body | 100 x 50 | 4 | 54,949 | 2.26 | 0.88 | 0.98 |
+  | linear static | 1 | one body | 60 x 1 | 1.2 | 37,177 | 0.75 | 1.39 | 1.39 |
+
+The terms were fitted on 95 of the solves and then tried on the other 14, stacks of other counts, widths and thicknesses: version 12 was 0.95 to 1.38 of their peak where version 11 was 0.80 to 1.02. They were then added to the rows and changed neither term.
+
+Reading 6's memory rows within 20 percent, version 11 against version 12: the block 14 and 14 of 14; the examples on a finer mesh 4 and 1 of 12; the stored runs 48 and 46 of 69. Every one that left is over, the safe side: the bimetal strip (1.14 to 1.33), the bonded assembly (1.19 to 1.31) and the flanged pipe's thermal stress run (1.10 to 1.22) meshed finer, and V-50 (1.17 to 1.32) and the bonded assembly (1.12 to 1.22) stored. No row went down, every static part of one body is unchanged, and so are all times.
+
+**What it changes for a run.** Fewer runs of several bodies, and fewer thermal stress runs, fit a slot. On a Standard slot of 8 GiB a static run on many small joined bodies is admitted up to about 111,000 nodes, whatever its nodes per element, a thermal stress run on them up to 102,000, and a thermal stress run on a solid block up to 112,000 (was 122,000). Acceptance case A (160,834 nodes, a shell with two smaller bodies) needs a slot of 9.97 GiB by the memory rule where it needed 9.6.
+
+**Known limits.** Bodies that lie loose, with no bond, are estimated as joined (the twelve plates above at 2.38 of their peak): the mesh does not say whether the setup bonds them. A mesh whose record holds no nodes per body is estimated as if every body were small.
+
 ### The engine's mesh jobs estimated (M23.3b, ADR-381)
 
 Estimator version 10 adds the engine's mesh job (`meshJob`): its peak memory and the time it holds its Light slot, each a law in the mesh's elements per element order (`worker/benchmarks/solver/estimator.md`, "The engine's mesh job"). The memory law is fitted on the block meshed through the mesh job's own path in a session's container (`meshjob.py`, rows keyed `engine` in `mesh.json`: 12,118 to 837,337 elements at both orders, and four swept blocks), since the server reports no mesh job's memory; the time law on the host benchmark's block meshes of `bench-20261221T0703Z-4354`, made in its Light slot of 4 GiB under gVisor with every slot busy. A job holds its slot about 7 s however small its mesh, and needs about 0.4 GiB; 837,337 second-order elements took 1.73 GiB. A 20-node hexahedron counts as 2.51 second-order tetrahedra (the largest ratio, from the swept blocks' memory).

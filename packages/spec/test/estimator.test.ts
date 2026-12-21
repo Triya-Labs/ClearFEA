@@ -19,6 +19,7 @@ import {
   type MeshCounts,
   maxElements,
   meshCounts,
+  type MeshNodes,
   meshNodes,
   memoryFits,
   memoryShare,
@@ -234,9 +235,9 @@ describe("a mesh with 20-node hexahedra (M20.50, ADR-292)", () => {
     expect(meshNodes(stored([body(1, "C3D20", 2000, 11_000), body(2, "C3D10", 7000, 19_000)]))).toEqual({
       nodes: 30_000,
       hexahedralNodes: 11_000,
-      elements: 9000,
+      largestBody: { nodes: 19_000, elements: 7000 },
     });
-    expect(meshNodes(tets(2, 100))).toEqual({ nodes: 200, hexahedralNodes: 0, elements: 100 });
+    expect(meshNodes(tets(2, 100))).toEqual({ nodes: 200, hexahedralNodes: 0 });
     expect(meshNodes({ nodes: 200 })).toEqual({ nodes: 200, hexahedralNodes: 0 });
   });
 
@@ -295,6 +296,9 @@ describe("a mesh with 20-node hexahedra (M20.50, ADR-292)", () => {
   });
 });
 
+/** A mesh of ten-node tetrahedra in one body. */
+const oneBody = (nodes: number, elements: number): MeshNodes => ({ nodes, hexahedralNodes: 0, largestBody: { nodes, elements } });
+
 describe("the memory of a real part and of a thermal run (M23.3c, ADR-384)", () => {
   const model = estimatorTable.analyses.linear_static.pastix;
   const shape = model.peakMemoryShape;
@@ -317,30 +321,29 @@ describe("the memory of a real part and of a thermal run (M23.3c, ADR-384)", () 
     const nodes = 77_109;
     const elements = 38_617; // the nozzle on a shell meshed finer (parts.json)
     const share = ((nodes / elements) / (shape?.nodesPerElement ?? 1)) ** -(shape?.exponent ?? 0);
-    expect(memoryShare(model, { nodes, hexahedralNodes: 0, elements }, 2, STATIC)).toBeCloseTo(share, 12);
+    expect(memoryShare(model, oneBody(nodes, elements), 2, STATIC)).toBeCloseTo(share, 12);
     expect(share).toBeLessThan(0.9);
-    const shaped = estimateMesh({ nodes, hexahedralNodes: 0, elements }, 2, "pastix");
+    const shaped = estimateMesh(oneBody(nodes, elements), 2, "pastix");
     const whole = estimateMesh(nodes, 2, "pastix");
     expect(shaped.memoryBytes).toBe(Math.ceil(law.constant + share * growing(nodes)));
     expect(shaped.memoryBytes).toBeLessThan(whole.memoryBytes);
     expect(shaped.seconds).toBe(whole.seconds);
   });
 
-  it("leaves the block, a four-node mesh, hexahedra, load cases and an unknown element count to the whole law", () => {
-    const tetra = { nodes: 54_949, hexahedralNodes: 0, elements: 36_976 }; // the 50k block
+  it("leaves the block, a four-node mesh, hexahedra, load cases and a mesh of unknown bodies to the whole law", () => {
+    const tetra = oneBody(54_949, 36_976); // the 50k block
     expect(memoryShare(model, tetra, 2, STATIC)).toBe(1);
-    const slender = { nodes: 20_000, hexahedralNodes: 0, elements: 10_000 };
+    const slender = oneBody(20_000, 10_000);
     expect(memoryShare(model, slender, 2, STATIC)).toBeLessThan(1);
     expect(memoryShare(model, slender, 1, STATIC)).toBe(1);
     expect(memoryShare(model, { ...slender, hexahedralNodes: 5000 }, 2, STATIC)).toBe(1);
     expect(memoryShare(model, slender, 2, { analysis: "linear_static", loadCases: 3 })).toBe(1);
     expect(memoryShare(model, { nodes: 20_000, hexahedralNodes: 0 }, 2, STATIC)).toBe(1);
-    expect(memoryShare(model, slender, 2, { analysis: "thermal_stress" })).toBeLessThan(1);
     expect(memoryShare(estimatorTable.analyses.linear_static.spooles, slender, 2, STATIC)).toBe(1);
   });
 
   it("estimates a steady thermal run's memory at its share of the static law's growing part, its time as before", () => {
-    const nodes = { nodes: 38_744, hexahedralNodes: 0, elements: 19_991 }; // the heat sink meshed finer
+    const nodes = oneBody(38_744, 19_991); // the heat sink meshed finer
     const thermal = estimateMesh(nodes, 2, "pastix", { analysis: "steady_thermal" });
     const structural = estimateMesh(nodes.nodes, 2, "pastix");
     expect(thermal.memoryBytes).toBe(Math.ceil(law.constant + (model.steadyThermalMemoryShare ?? 1) * growing(nodes.nodes)));
@@ -351,8 +354,69 @@ describe("the memory of a real part and of a thermal run (M23.3c, ADR-384)", () 
     );
   });
 
-  it("refuses an element count that is not a whole number", () => {
-    expect(() => estimateMesh({ nodes: 10, hexahedralNodes: 0, elements: 2.5 }, 2)).toThrow(RangeError);
+  it("refuses a body's count that is not a whole number or is over the mesh's", () => {
+    expect(() => estimateMesh(oneBody(10, 2.5), 2)).toThrow(RangeError);
+    expect(() => estimateMesh({ nodes: 10, hexahedralNodes: 0, largestBody: { nodes: 11, elements: 2 } }, 2)).toThrow(RangeError);
+  });
+});
+
+describe("the memory of joined bodies and of a thermal stress run (M23.3d, ADR-387)", () => {
+  const model = estimatorTable.analyses.linear_static.pastix;
+  const joined = model.joinedMemoryShare ?? 0;
+  const stress = model.thermalStressMemoryShare ?? 0;
+  const STATIC: RunKind = { analysis: "linear_static" };
+  const STRESS: RunKind = { analysis: "thermal_stress" };
+  // Twelve bonded plates of 60 x 60 x 1 mm (plates.json): 59,463 nodes, 2.07 an element.
+  const stack: MeshNodes = { nodes: 59_463, hexahedralNodes: 0, largestBody: { nodes: 5017, elements: 2432 } };
+  const slender = memoryShare(model, oneBody(59_463, 28_772), 2, STATIC);
+
+  it("has both terms fitted for PaStiX alone, neither below the whole law", () => {
+    expect(joined).toBeGreaterThan(1);
+    expect(stress).toBeGreaterThan(1);
+    for (const solver of ["spooles", "iterative_cholesky", "iterative_scaling"] as const) {
+      expect(estimatorTable.analyses.linear_static[solver].joinedMemoryShare).toBeUndefined();
+      expect(estimatorTable.analyses.linear_static[solver].thermalStressMemoryShare).toBeUndefined();
+    }
+  });
+
+  it("estimates the reported stack of twelve bonded plates at its measured peak or above it", () => {
+    expect(slender).toBeLessThan(0.85); // what version 11 gave the stack
+    expect(memoryShare(model, stack, 2, STATIC)).toBeGreaterThan(1);
+    // 2.33 GiB static and 2.51 GiB in thermal stress, measured.
+    expect(estimateMesh(stack, 2, "pastix", STATIC).memoryBytes).toBeGreaterThan(2.33 * 2 ** 30);
+    expect(estimateMesh(stack, 2, "pastix", STRESS).memoryBytes).toBeGreaterThan(2.51 * 2 ** 30);
+  });
+
+  it("gives the largest body the shape term on its part of the law, and what is joined to it the joined share", () => {
+    const whole = { nodes: 100_000, elements: 50_000 };
+    const mesh = (nodes: number): MeshNodes => ({ nodes: 100_000, hexahedralNodes: 0, largestBody: { nodes, elements: nodes / 2 } });
+    const alone = memoryShare(model, oneBody(whole.nodes, whole.elements), 2, STATIC);
+    const part = 0.9 ** model.peakMemoryBytes.exponent;
+    expect(memoryShare(model, mesh(90_000), 2, STATIC)).toBeCloseTo(alone * part + joined * (1 - part), 12);
+    expect(memoryShare(model, mesh(100_000), 2, STATIC)).toBeCloseTo(alone, 12);
+    expect(memoryShare(model, mesh(0), 2, STATIC)).toBe(joined);
+    // A run of load cases takes the whole law on the largest body, never less.
+    const cases = memoryShare(model, mesh(90_000), 2, { analysis: "linear_static", loadCases: 3 });
+    expect(cases).toBeCloseTo(part + joined * (1 - part), 12);
+  });
+
+  it("multiplies any thermal stress run's share, and leaves time and steady thermal runs as they were", () => {
+    for (const mesh of [stack, oneBody(20_000, 10_000), oneBody(54_949, 36_976), { nodes: 54_949, hexahedralNodes: 0 }]) {
+      expect(memoryShare(model, mesh, 2, STRESS)).toBeCloseTo(stress * memoryShare(model, mesh, 2, STATIC), 12);
+      expect(estimateMesh(mesh, 2, "pastix", STRESS).seconds).toBe(estimateMesh(mesh.nodes, 2, "pastix").seconds);
+      expect(memoryShare(model, mesh, 2, { analysis: "steady_thermal" })).toBe(model.steadyThermalMemoryShare);
+    }
+  });
+
+  it("reads the largest body from the mesh's record", () => {
+    const body = (tag: number, elements: number, nodes?: number) => ({ tag, element: "C3D10" as const, elements, ...(nodes === undefined ? {} : { nodes }) });
+    const of = (bodies: ReturnType<typeof body>[] | undefined) =>
+      meshNodes(meshCounts({ order: 2, elementCount: 500, nodeCount: 1000, quality: { bodies } })).largestBody;
+    expect(of([body(1, 200, 400), body(2, 300, 600)])).toEqual({ nodes: 600, elements: 300 });
+    expect(of([body(1, 500)])).toEqual({ nodes: 1000, elements: 500 });
+    // Several bodies whose nodes the record does not give (a mesh from before M20.50): no largest one.
+    expect(of([body(1, 200), body(2, 300)])).toEqual({ nodes: 0, elements: 0 });
+    expect(of(undefined)).toBeUndefined();
   });
 });
 

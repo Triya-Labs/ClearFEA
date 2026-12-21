@@ -16,7 +16,7 @@ import {
   type PowerLaw,
   validateEstimatorTable,
 } from "./generated/estimator";
-import type { AnalysisType, ElementOrder, MeshQuality, SimulationSpec, Solver } from "./generated/simulation";
+import type { AnalysisType, ElementOrder, MeshBody, MeshQuality, SimulationSpec, Solver } from "./generated/simulation";
 
 /** The solver of a spec that names none: specs saved before ADR-063. */
 export const DEFAULT_SOLVER: Solver = "pastix";
@@ -165,11 +165,18 @@ export interface MeshNodes {
   nodes: number;
   hexahedralNodes: number;
   /**
-   * Every element of the mesh, where it is known (M23.3c, ADR-384): a ten-node tetrahedral mesh's
-   * nodes per element is its shape's record, which its memory estimate reads. Absent, the
-   * estimate takes the memory law whole, the safe side.
+   * The body of the mesh with the most nodes, and its elements (M23.3c, ADR-384; M23.3d, ADR-387):
+   * the whole mesh where it has one body; no nodes where it has several and its record does not
+   * say how many each has. Absent where the bodies are not known (a node count alone, a mesh whose
+   * record lists none): the estimate takes the memory law whole.
    */
-  elements?: number;
+  largestBody?: BodyCounts;
+}
+
+/** A body's nodes, the ones it shares with others included, and its elements. */
+export interface BodyCounts {
+  nodes: number;
+  elements: number;
 }
 
 /** A mesh as the element limits count it (M20.50, ADR-292). */
@@ -185,6 +192,8 @@ export interface MeshCounts {
    * nodes are the hexahedra's, so that every node is counted as theirs.
    */
   hexahedra?: { elements: number; nodes: number; recorded?: boolean } | null;
+  /** Its body with the most nodes (MeshNodes.largestBody; M23.3d, ADR-387). */
+  largestBody?: BodyCounts;
 }
 
 /**
@@ -198,8 +207,14 @@ export function meshCounts(mesh: {
   nodeCount: number;
   quality?: Pick<MeshQuality, "bodies"> | null;
 }): MeshCounts {
-  const hexahedral = (mesh.quality?.bodies ?? []).filter((body) => body.element === "C3D20");
-  const counts: MeshCounts = { order: mesh.order, elements: mesh.elementCount, nodes: mesh.nodeCount };
+  const bodies = mesh.quality?.bodies ?? [];
+  const hexahedral = bodies.filter((body) => body.element === "C3D20");
+  const counts: MeshCounts = {
+    order: mesh.order,
+    elements: mesh.elementCount,
+    nodes: mesh.nodeCount,
+    ...(bodies.length > 0 ? { largestBody: largestBody(bodies, mesh) } : {}),
+  };
   if (hexahedral.length === 0) return counts;
   const elements = hexahedral.reduce((sum, body) => sum + body.elements, 0);
   const recorded = hexahedral.every((body) => body.nodes !== undefined);
@@ -209,29 +224,61 @@ export function meshCounts(mesh: {
   return { ...counts, hexahedra: { elements, nodes, ...(recorded ? {} : { recorded: false }) } };
 }
 
+/** The body with the most nodes of a mesh's record (MeshNodes.largestBody). */
+function largestBody(bodies: readonly MeshBody[], mesh: { elementCount: number; nodeCount: number }): BodyCounts {
+  if (bodies.length === 1) return { nodes: mesh.nodeCount, elements: mesh.elementCount };
+  let largest: BodyCounts = { nodes: 0, elements: 0 };
+  for (const { nodes, elements } of bodies) {
+    if (nodes === undefined) return { nodes: 0, elements: 0 };
+    if (nodes > largest.nodes) largest = { nodes, elements };
+  }
+  return largest;
+}
+
 /** A mesh's nodes as the estimate takes them. */
-export function meshNodes(mesh: Pick<MeshCounts, "nodes" | "hexahedra"> & Partial<Pick<MeshCounts, "elements">>): MeshNodes {
+export function meshNodes(mesh: Pick<MeshCounts, "nodes" | "hexahedra" | "largestBody">): MeshNodes {
   return {
     nodes: mesh.nodes,
     hexahedralNodes: mesh.hexahedra?.nodes ?? 0,
-    ...(mesh.elements !== undefined ? { elements: mesh.elements } : {}),
+    ...(mesh.largestBody !== undefined ? { largestBody: mesh.largestBody } : {}),
   };
 }
 
 /**
  * The share of a static memory law's growing part a run of `kind` on `nodes` is estimated at
- * (M23.3c, ADR-384). A steady thermal run solves one unknown a node, so its matrix is about a
- * ninth of a structural run's, its memory somewhat more: the model's `steadyThermalMemoryShare`. A run of one step on a mesh
- * of ten-node tetrahedra alone with more nodes per element than the block the law was fitted on
- * fills in less: `peakMemoryShape`'s (nodes per element / nodesPerElement) ^ -exponent. Every
- * other run, a model without these terms, and a mesh whose elements are not known: 1.
+ * (M23.3c, ADR-384; M23.3d, ADR-387). A steady thermal run solves one unknown a node, so its matrix
+ * is about a ninth of a structural run's, its memory somewhat more: the model's
+ * `steadyThermalMemoryShare`. A structural run takes what its mesh needs (`meshShare`), and a
+ * thermal stress run, which solves its temperatures and its stresses in one process, that times
+ * the model's `thermalStressMemoryShare`.
  */
 export function memoryShare(model: AnalysisModel, nodes: MeshNodes, order: ElementOrder, kind: RunKind): number {
   if (kind.analysis === "steady_thermal") return model.steadyThermalMemoryShare ?? 1;
-  const shape = model.peakMemoryShape;
-  if (shape === undefined || order !== 2 || nodes.hexahedralNodes > 0 || runSteps(kind) > 1) return 1;
-  if (nodes.elements === undefined || nodes.elements === 0) return 1;
-  const perElement = nodes.nodes / nodes.elements;
+  const share = meshShare(model, nodes, order, runSteps(kind));
+  return kind.analysis === "thermal_stress" ? share * (model.thermalStressMemoryShare ?? 1) : share;
+}
+
+/**
+ * The share a mesh of ten-node tetrahedra alone needs in a structural run. Its largest body, with
+ * more nodes per element than the block the law was fitted on, fills in less in a run of one step:
+ * `peakMemoryShape`'s (nodes per element / nodesPerElement) ^ -exponent of its own part of the law.
+ * What the bodies joined to it add, bonded or sharing faces, takes `joinedMemoryShare`: thin plates
+ * on each other fill in as one thick part, however slender each is. So a mesh of one body takes the
+ * shape term alone, and one of many equal bodies the joined share. Every other mesh, and one whose
+ * bodies are not known: 1.
+ */
+function meshShare(model: AnalysisModel, mesh: MeshNodes, order: ElementOrder, steps: number): number {
+  const body = mesh.largestBody;
+  if (order !== 2 || mesh.hexahedralNodes > 0 || body === undefined || mesh.nodes === 0) return 1;
+  const joined = model.joinedMemoryShare ?? 1;
+  const part = (body.nodes / mesh.nodes) ** model.peakMemoryBytes.exponent;
+  return joined - (joined - (steps > 1 ? 1 : shapeShare(model.peakMemoryShape, body))) * part;
+}
+
+/** `peakMemoryShape`'s share for a body alone; 1 without the term or no more slender than the block. */
+function shapeShare(shape: AnalysisModel["peakMemoryShape"], body: BodyCounts): number {
+  if (shape === undefined || body.elements === 0) return 1;
+  const perElement = body.nodes / body.elements;
   return perElement <= shape.nodesPerElement ? 1 : (perElement / shape.nodesPerElement) ** -shape.exponent;
 }
 
@@ -251,10 +298,14 @@ function countedNodes(nodes: MeshNodes, weights: { memory: number; time: number 
 
 function checkedNodes(nodes: number | MeshNodes): MeshNodes {
   const found = typeof nodes === "number" ? { nodes, hexahedralNodes: 0 } : nodes;
-  for (const count of [found.nodes, found.hexahedralNodes, found.elements ?? 0]) {
+  const body = found.largestBody ?? { nodes: 0, elements: 0 };
+  for (const count of [found.nodes, found.hexahedralNodes, body.nodes, body.elements]) {
     if (!Number.isSafeInteger(count) || count < 0) {
       throw new RangeError(`a node count must be a whole number, 0 or more, not ${count}`);
     }
+  }
+  if (body.nodes > found.nodes) {
+    throw new RangeError(`a mesh of ${found.nodes} nodes cannot have ${body.nodes} in one body`);
   }
   if (found.hexahedralNodes > found.nodes) {
     throw new RangeError(`a mesh of ${found.nodes} nodes cannot have ${found.hexahedralNodes} in its hexahedra`);

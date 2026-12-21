@@ -72,7 +72,7 @@ type FittedMode = Annotated[int, Field(ge=1)]
 
 class PeakMemoryShape(BaseModel):
     """
-    A term for a part's shape in a static run's memory (M23.3c, ADR-384): a mesh of ten-node tetrahedra alone with more nodes per element than nodesPerElement, in a run of one step, is estimated at peakMemoryBytes's constant plus its growing part times (nodes per element / nodesPerElement) ^ -exponent. A part whose elements lie near its surface fills in less than the block the law was fitted on. nodesPerElement is the block solves' largest, so none of them changes; exponent is the largest that keeps every real part the host benchmark measured at the block solves' lowest estimate over peak or above it, an envelope over every row. A mesh with hexahedra, a four-node mesh, a run of load cases, and an estimate without the mesh's element count take the law whole.
+    A term for a part's shape in a static run's memory (M23.3c, ADR-384): a mesh of ten-node tetrahedra alone with more nodes per element than nodesPerElement, in a run of one step, is estimated at peakMemoryBytes's constant plus its growing part times (nodes per element / nodesPerElement) ^ -exponent. A part whose elements lie near its surface fills in less than the block the law was fitted on. nodesPerElement is the block solves' largest, so none of them changes; exponent is the largest that keeps every real part the host benchmark measured at the block solves' lowest estimate over peak or above it, an envelope over every row. Since M23.3d (ADR-387) it is the largest body's, by that body's own nodes and elements: what is joined to it takes joinedMemoryShare. A mesh with hexahedra, a four-node mesh, a run of load cases, and an estimate without the mesh's bodies do not take it.
     """
 
     model_config = ConfigDict(
@@ -348,6 +348,16 @@ class AnalysisModel(BaseModel):
     max_nodes: Annotated[MaxNodes, Field(alias="maxNodes")]
     hexahedral_nodes: Annotated[HexahedralNodes, Field(alias="hexahedralNodes")]
     peak_memory_shape: Annotated[PeakMemoryShape | None, Field(alias="peakMemoryShape")] = None
+    joined_memory_share: Annotated[float | None, Field(alias="joinedMemoryShare", ge=1.0)] = None
+    """
+    The share of peakMemoryBytes's growing part that the bodies joined to a mesh's largest body are estimated at, on a mesh of ten-node tetrahedra (M23.3d, ADR-387): the growing part of all its nodes less that of the largest body's, which takes peakMemoryShape's share. Bodies bonded or sharing faces fill in as one solid part does however slender each is. The most any static solve of the stacks of plates.json needs to stay at the block solves' lowest estimate over peak; never less than 1. A table without it takes 1.
+    """
+    thermal_stress_memory_share: Annotated[
+        float | None, Field(alias="thermalStressMemoryShare", ge=1.0)
+    ] = None
+    """
+    What a thermal stress run's share of peakMemoryBytes's growing part is multiplied by (M23.3d, ADR-387): the temperatures and the stresses are solved in one process, whose peak is above the static solve's on the same mesh. The most any thermal stress solve measured needs to stay at the block solves' lowest estimate over peak; never less than 1. A table without it estimates a thermal stress run as a static one.
+    """
     steady_thermal_memory_share: Annotated[
         float | None, Field(alias="steadyThermalMemoryShare", gt=0.0, le=1.0)
     ] = None

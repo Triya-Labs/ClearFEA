@@ -1101,7 +1101,7 @@ describe("a run of load cases (M21.4, ADR-317)", () => {
     // A run of load cases takes the memory law whole, without the shape term (ADR-384: V-55's
     // three cases needed more than one case on the same kind of mesh).
     const one = estimateMesh(7108, 2);
-    const two = estimateMesh({ nodes: 7108, hexahedralNodes: 0, elements: 4000 }, 2, "pastix", { analysis: "linear_static", loadCases: 2 });
+    const two = estimateMesh(7108, 2, "pastix", { analysis: "linear_static", loadCases: 2 });
     expect(body.value.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds, memoryBytes: one.memoryBytes });
     // The slot's floor once, the part that grows with the mesh twice (ADR-379).
     expect(two.seconds).toBeGreaterThan(one.seconds);
@@ -2202,14 +2202,16 @@ describe("estimates (ADR-049)", () => {
   }
 
   it("estimate the current mesh on every machine size and recommend the smallest that fits", async () => {
-    const id = await meshed();
+    const id = await simulation();
+    await requestMesh(id);
+    await runMesh({ ...RESULT, quality: { ...RESULT.quality, bodies: [{ tag: 1, element: "C3D10", elements: 4000, nodes: 7108 }] } });
     const response = await estimate(id);
     expect(response.status).toBe(200);
     const body = validateEstimateResponse(await response.json());
     if (!body.ok) throw new Error(body.errors.join(" "));
-    // The mesh's elements reach the estimate: 4,000 ten-node tetrahedra on 7,108 nodes have more
+    // The mesh's one body reaches the estimate: 4,000 ten-node tetrahedra on 7,108 nodes have more
     // nodes an element than the block, so its memory is the law's with the shape term (ADR-384).
-    const fitted = estimateMesh({ nodes: 7108, hexahedralNodes: 0, elements: 4000 }, 2);
+    const fitted = estimateMesh({ nodes: 7108, hexahedralNodes: 0, largestBody: { nodes: 7108, elements: 4000 } }, 2);
     expect(fitted.memoryBytes).toBeLessThan(estimateMesh(7108, 2).memoryBytes);
     expect(body.value.estimate).toMatchObject({
       estimator: estimatorTable.version,
@@ -2225,6 +2227,23 @@ describe("estimates (ADR-049)", () => {
       ["large", 8, 32, true],
       ["xlarge", 16, 64, true],
     ]);
+  });
+
+  it("count the bodies joined to the mesh's largest one in full (M23.3d, ADR-387)", async () => {
+    const id = await simulation();
+    await requestMesh(id);
+    const bodies = [
+      { tag: 1, element: "C3D10" as const, elements: 1900, nodes: 3400 },
+      { tag: 2, element: "C3D10" as const, elements: 2100, nodes: 3708 },
+    ];
+    await runMesh({ ...RESULT, quality: { ...RESULT.quality, bodies } });
+    const body = validateEstimateResponse(await (await estimate(id)).json());
+    if (!body.ok) throw new Error(body.errors.join(" "));
+    const joined = estimateMesh({ nodes: 7108, hexahedralNodes: 0, largestBody: { nodes: 3708, elements: 2100 } }, 2);
+    const alone = estimateMesh({ nodes: 7108, hexahedralNodes: 0, largestBody: { nodes: 7108, elements: 4000 } }, 2);
+    expect(body.value.estimate.memoryBytes).toBe(joined.memoryBytes);
+    expect(joined.memoryBytes).toBeGreaterThan(alone.memoryBytes);
+    expect(joined.seconds).toBe(alone.seconds);
   });
 
   it("are for the spec's solver, or the one asked for, and refuse an unknown one (ADR-063)", async () => {

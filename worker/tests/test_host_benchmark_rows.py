@@ -233,6 +233,8 @@ def test_the_shape_term_and_the_thermal_share_are_pastix_s_alone() -> None:
         if solver != "pastix":
             assert "peakMemoryShape" not in model
             assert "steadyThermalMemoryShare" not in model
+            assert "joinedMemoryShare" not in model
+            assert "thermalStressMemoryShare" not in model
 
 
 def test_a_part_is_tetrahedral_only_when_its_setup_asks_no_body_for_hexahedra() -> None:
@@ -247,24 +249,103 @@ def test_a_part_is_tetrahedral_only_when_its_setup_asks_no_body_for_hexahedra() 
 
 
 def test_the_shape_exponent_is_the_envelope_of_the_real_parts() -> None:
-    """One step more on the exponent would put some real part below the block's lowest ratio:
-    the term is the most the rows allow, not a fit through them."""
+    """One step more on the exponent would put some real part, read as one body, below the block's
+    lowest ratio: the term is the most the rows allow, not a fit through them. Since M23.3d
+    (ADR-387) the estimate takes the term for a mesh's largest body alone, so a part of several
+    bodies stands above the floor; they still hold the exponent."""
     fit = load("fit")
     check = load("check")
-    estimator = read(ESTIMATOR)
-    model = estimator["analyses"]["linear_static"]["pastix"]
-    steeper = json.loads(json.dumps(estimator))
-    steeper["analyses"]["linear_static"]["pastix"]["peakMemoryShape"]["exponent"] = (
-        model["peakMemoryShape"]["exponent"] + 0.002
-    )
-    host = HOST / check.TIME_BENCHMARK
-    found = check.reading6(
-        read(host / "parts.json"),
-        read(BENCHMARKS / "steps.json"),
-        read(BENCHMARKS / "hexsteps.json"),
-        read(host / "threads.json"),
-        steeper,
-    )
-    floor = min(row.memory_ratio for row in found if row.source == "block")
-    assert any(row.memory_ratio < floor for row in found if row.source != "block")
+    model = read(ESTIMATOR)["analyses"]["linear_static"]["pastix"]
+    memory, shape = model["peakMemoryBytes"], model["peakMemoryShape"]
+    steeper = {**shape, "exponent": shape["exponent"] + 0.002}
+    parts = [
+        row
+        for row in read(HOST / check.TIME_BENCHMARK / "parts.json")["runs"]
+        if row["solver"] == "pastix"
+        and row["analysis"] != "steady_thermal"
+        and row["order"] == fit.SHAPE_ORDER
+        and fit.tetrahedral_only(row)
+        and (row.get("loadCases") or 1) == 1
+    ]
+    floor = min(row.memory_ratio for row in _reading6() if row.source == "block")
+
+    def lowest(term: dict) -> float:
+        return min(
+            (memory["constant"] + fit.shape_share(term, row) * (law - memory["constant"]))
+            / row["peakMemoryBytes"]
+            for row in parts
+            for law in [check.law(memory, row["nodes"])]
+        )
+
+    assert lowest(steeper) < floor <= lowest(shape) + 1e-9
     assert fit.SHAPE_ORDER == 2
+
+
+def test_no_stack_of_plates_is_estimated_below_the_block_s_lowest_memory_ratio() -> None:
+    """M23.3d (ADR-387): bonded plates, plates sharing faces, loose plates and one body, solved
+    static, for thermal stress and for a steady temperature: none under the floor every other row
+    is held to, and every solve of the set finished."""
+    check, fit = load("check"), load("fit")
+    rows = fit.read_plates()
+    assert len(rows) == len(read(BENCHMARKS / "plates.json")["runs"])
+    assert {row["join"] for row in rows} >= {"bonded", "shared", "loose"}
+    assert {row["analysis"] for row in rows} == {
+        "linear_static",
+        "thermal_stress",
+        "steady_thermal",
+    }
+    floor = min(row.memory_ratio for row in _reading6() if row.source == "block")
+    low = [
+        (row["case"], ratio)
+        for row, ratio in check.plate_rows(rows, read(ESTIMATOR))
+        if ratio < floor - 1e-9
+    ]
+    assert not low
+
+
+@pytest.mark.parametrize("term", ["joinedMemoryShare", "thermalStressMemoryShare"])
+def test_the_joined_and_thermal_stress_terms_are_the_least_the_stacks_allow(term: str) -> None:
+    """A thousandth less on either would put some stack of plates below the block's lowest ratio:
+    each is held by a measured solve, and is no margin of its own."""
+    check, fit = load("check"), load("fit")
+    lower = read(ESTIMATOR)
+    model = lower["analyses"]["linear_static"]["pastix"]
+    assert model[term] > 1
+    model[term] -= 0.001
+    floor = min(row.memory_ratio for row in _reading6() if row.source == "block")
+    assert any(ratio < floor for _, ratio in check.plate_rows(fit.read_plates(), lower))
+
+
+def test_a_mesh_of_one_body_keeps_the_shape_term_alone() -> None:
+    """What M23.3c gave a slender part of one body is kept (ADR-387): its largest body is the
+    whole mesh, so nothing of it is estimated as a joined body's."""
+    fit = load("fit")
+    model = read(ESTIMATOR)["analyses"]["linear_static"]["pastix"]
+    shape, joined = model["peakMemoryShape"], model["joinedMemoryShare"]
+    slender = {"nodes": 40_000, "elements": 20_000}
+    one = {**slender, "largestBody": slender}
+    share = fit.mesh_share(model["peakMemoryBytes"], shape, joined, one)
+    assert share == pytest.approx((2 / shape["nodesPerElement"]) ** -shape["exponent"])
+    unknown = {**slender, "largestBody": {"nodes": 0, "elements": 0}}
+    assert fit.mesh_share(model["peakMemoryBytes"], shape, joined, unknown) == joined
+
+
+def test_every_real_part_of_several_bodies_has_its_largest_body_on_record() -> None:
+    """bodies.json (bodies.py) holds the largest body of every such mesh the host solved on
+    PaStiX with ten-node tetrahedra alone, for the mesh the host's row names."""
+    check, fit = load("check"), load("fit")
+    parts = read(HOST / check.TIME_BENCHMARK / "parts.json")["runs"]
+    made = read(BENCHMARKS / "bodies.json")["runs"]
+    several = [
+        row
+        for row in parts
+        if row["solver"] == "pastix"
+        and row["order"] == 2
+        and fit.tetrahedral_only(row)
+        and fit.part_bodies(row) > 1
+    ]
+    assert len(several) >= len(made) > 0
+    for row in several:
+        body = fit.largest_body(row)
+        assert 0 < body["nodes"] < row["nodes"], row["part"]
+        assert 0 < body["elements"] < row["elements"], row["part"]
