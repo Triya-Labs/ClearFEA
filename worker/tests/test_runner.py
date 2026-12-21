@@ -652,6 +652,7 @@ def fake_calculix(
         machine: Any = None,
         solver: str | None = None,
         threads: int | None = None,
+        on_progress: Any = None,
     ) -> SolverRun:
         if machines is not None:
             machines.append(machine)
@@ -998,6 +999,7 @@ def crash_then_solve(
         machine: Any = None,
         solver: str | None = None,
         threads: int | None = None,
+        on_progress: Any = None,
     ) -> SolverRun:
         decks.append(deck.read_text())
         if environments is not None:

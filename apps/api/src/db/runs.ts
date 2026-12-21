@@ -10,6 +10,7 @@
 // output are about storage, not its inputs, and change later (M8.6, ADR-086).
 
 import type {
+  JobProgress,
   ElementOrder,
   RunCopiedFrom,
   FailureCategory,
@@ -34,7 +35,7 @@ import type {
   StopLimit,
 } from "@clearfea/spec";
 import { slotOfHostSql } from "./hosts";
-import { getJob, type Job, newJob } from "./jobs";
+import { getJob, type Job, newJob, progressOf } from "./jobs";
 import { RETENTION_DAYS_SQL } from "./settings";
 import { NO_SPACE, scope } from "./policy";
 
@@ -75,6 +76,8 @@ export interface Run {
   /** When the worker took the solve job, and the time since then when the run was read (M8.2). */
   jobClaimedAt: string | null;
   jobElapsedMs: number | null;
+  /** A solve of several steps: steps finished of steps, as its worker last said (M23.2c, ADR-374). */
+  jobProgress: JobProgress | null;
   /** Whether the run has been asked to stop and its worker has not stopped yet (M8.2). */
   stopRequested: boolean;
   createdAt: string;
@@ -154,6 +157,8 @@ interface RunRow {
   job_claimed_at: string | null;
   job_elapsed_ms: number | null;
   job_stop_requested: string | null;
+  job_progress_steps: number | null;
+  job_progress_steps_done: number | null;
   job_stop_multiplier: number | null;
   job_stop_after_seconds: number | null;
   job_machine_size: string | null;
@@ -247,6 +252,7 @@ function toRun(row: RunRow): Run {
     jobStage: row.job_stage,
     jobClaimedAt: row.job_claimed_at,
     jobElapsedMs: row.job_elapsed_ms,
+    jobProgress: progressOf(row.job_progress_steps_done, row.job_progress_steps),
     stopRequested: row.job_stop_requested !== null && (row.job_status === "claimed" || row.job_status === "running"),
     createdAt: row.created_at,
     finishedAt: row.finished_at,
@@ -304,6 +310,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        END AS job_elapsed_ms,
                        jobs.machine_size AS job_machine_size, jobs.billed_seconds AS job_billed_seconds,
                        jobs.lane AS job_lane,
+                       jobs.progress_steps AS job_progress_steps, jobs.progress_steps_done AS job_progress_steps_done,
                        jobs.peak_memory_bytes AS job_peak_memory_bytes,
                        COALESCE((SELECT h.name FROM hosts h
                                   WHERE ${slotOfHostSql("jobs.claimed_by", "h.name")}

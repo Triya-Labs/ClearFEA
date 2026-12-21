@@ -241,6 +241,24 @@ export interface HeartbeatRequest {
    * Log text the job wrote since the previous heartbeat, appended to the job's log as one chunk (ADR-030).
    */
   log?: string;
+  progress?: JobProgress;
+}
+/**
+ * How far a solve of several steps has got, from the solver's status file (M23.2c, ADR-374); absent while nothing is known, for a run of one step, for every other job and from a worker from before M23.2c. A heartbeat without it leaves the progress recorded before.
+ */
+export interface JobProgress {
+  stepsDone: number;
+  steps: number;
+}
+/**
+ * A solve's progress as steps finished of the steps its deck has (SPEC 10.6 as ADR-321 reading 10 reads it): a run of several steps only, such as a run of load cases or a thermal stress run, since a run of one step says nothing until it ends. stepsDone is never more than steps.
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "JobProgress".
+ */
+export interface JobProgress1 {
+  stepsDone: number;
+  steps: number;
 }
 /**
  * This interface was referenced by `Jobs`'s JSON-Schema
@@ -521,6 +539,10 @@ export interface JobView {
    * The versions of the worker that claimed the job, as its claim named them (ADR-032); null before a claim, or when the claim named none. The examples loader reads a no-op job's to learn what the server's workers run now (M24.9, ADR-338). Absent from a server from before M24.9.
    */
   software?: WorkerSoftware | null;
+  /**
+   * How far a solve of several steps has got while it runs (M23.2c, ADR-374): steps finished of steps, as the worker last reported them; null for a job that is not running, a run of one step, and before the solver has said. Absent from a server from before M23.2c.
+   */
+  progress?: JobProgress1 | null;
 }
 /**
  * What stopped a failed mesh job, by entity (M20.9d, ADR-304); absent for any other job, and for one that failed without it.
@@ -737,6 +759,7 @@ export const validateLane = validator<Lane>(schema, "Lane");
 export const validateHostSlots = validator<HostSlots>(schema, "HostSlots");
 export const validateClaimResponse = validator<ClaimResponse>(schema, "ClaimResponse");
 export const validateHeartbeatRequest = validator<HeartbeatRequest>(schema, "HeartbeatRequest");
+export const validateJobProgress = validator<JobProgress>(schema, "JobProgress");
 export const validateHeartbeatResponse = validator<HeartbeatResponse>(schema, "HeartbeatResponse");
 export const validateHostCheckIn = validator<HostCheckIn>(schema, "HostCheckIn");
 export const validateHostLoad = validator<HostLoad>(schema, "HostLoad");
