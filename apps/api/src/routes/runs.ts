@@ -498,12 +498,14 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   const counts = meshCounts({ ...mesh, elementCount: mesh.elementCount, nodeCount: mesh.nodeCount });
   const cannot = runSolverProblem(solver, kind) ?? elementLimitProblem(solver, counts, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
-  const estimate = estimateRun(meshNodes(counts), mesh.order, await listMachineSizes(c.env.DB, switchedSizesOnly(c.env)), solver, kind);
-  const size = (run.machineSize === null ? undefined : runSize(estimate, run.machineSize)) ?? runSize(estimate);
+  const estimated = estimateRun(meshNodes(counts), mesh.order, await listMachineSizes(c.env.DB, switchedSizesOnly(c.env)), solver, kind);
+  const size = (run.machineSize === null ? undefined : runSize(estimated, run.machineSize)) ?? runSize(estimated);
   if (size === undefined) throw new Error("No machine sizes are configured.");
-  // Sorted into a lane as a new run is, by its estimate now (SPEC 10.4; M23.2a, ADR-368).
-  const sorted = await sortRun(c.env.DB, estimate, { order: mesh.order, elements: mesh.elementCount, solver, kind });
+  // Sorted into a lane as a new run is, by its estimate now (SPEC 10.4; M23.2a, ADR-368), and held
+  // to its lane's time as a new run is (M23.3a, ADR-379).
+  const sorted = await sortRun(c.env.DB, estimated, { nodes: meshNodes(counts), order: mesh.order, elements: mesh.elementCount, solver, kind });
   if ("error" in sorted) return c.json({ error: sorted.error }, 409);
+  const estimate = { ...estimated, seconds: sorted.seconds };
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
   if (noMachine !== null) return c.json({ error: noMachine }, 409);

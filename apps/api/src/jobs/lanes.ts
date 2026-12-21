@@ -6,15 +6,19 @@
 // and the slots its lane runs in (10.6). The lanes' times are rows of `settings`; the memory a run
 // must fit is the slots' the hosts report in their check-ins (M23.1a), or, where no host reports a
 // table (a developer's worker container, a manager from before M23.1b), the estimator's
-// `limitMemoryBytes`, the memory the element limits are for.
+// `limitMemoryBytes`, the memory the element limits are for. The estimate's time is a Standard
+// slot's (estimator version 9, M23.3a, ADR-379); a Quick slot runs the solver on one thread, so
+// where the hosts report Quick slots a quick run is held to its one-thread time.
 
 import {
   type ElementOrder,
   type EstimatorTable,
   estimatorTable,
   type HostSlots,
+  estimateMesh,
   type LaneLimit,
   laneElements,
+  type MeshNodes,
   memoryFits,
   type RunEstimate,
   type RunKind,
@@ -96,9 +100,11 @@ export function sortIntoLane(
   settings: LaneSettings,
   slots: LaneSlots,
   estimator: EstimatorTable = estimatorTable,
+  /** The seconds the run is held to in the quick lane (quickSeconds); the estimate's by default. */
+  quick: number = estimate.seconds,
 ): LaneVerdict {
   const fits = (lane: RunLane) => memoryFits(estimate.memoryBytes, laneMemory(lane, slots), estimator);
-  if (estimate.seconds <= settings.quickAdmit && fits("quick")) return { lane: "quick" };
+  if (quick <= settings.quickAdmit && fits("quick")) return { lane: "quick" };
   if (estimate.seconds > settings.standardAdmit) return { over: "time" };
   if (!fits("standard")) return { over: "memory" };
   return { lane: "standard" };
@@ -109,12 +115,29 @@ export function laneStopSeconds(lane: RunLane, settings: LaneSettings): number {
   return lane === "quick" ? settings.quickStop : settings.standardStop;
 }
 
-/** What a mesh is estimated on: its element order, the solver and the run's kind. */
+/** What a mesh is estimated on: its nodes, its element order, the solver and the run's kind. */
 export interface LaneModel {
+  nodes: number | MeshNodes;
   order: ElementOrder;
   elements: number;
   solver: Solver;
   kind: RunKind;
+}
+
+/**
+ * The seconds a run is held to in the quick lane (M23.3a, ADR-379): the estimate's, a Standard
+ * slot's, where no host reports a Quick slot, since a quick run then runs in a Standard slot; else
+ * its time on one thread, as a Quick slot runs the solver, never less than the Standard slot's. A
+ * quick run may go in either slot there, so this is the slower of the two.
+ */
+export function quickSeconds(
+  estimate: Pick<RunEstimate, "seconds">,
+  model: LaneModel,
+  slots: LaneSlots,
+  estimator: EstimatorTable = estimatorTable,
+): number {
+  if (slots.quickSlots === 0) return estimate.seconds;
+  return Math.max(estimate.seconds, estimateMesh(model.nodes, model.order, model.solver, model.kind, estimator, "one").seconds);
 }
 
 /** Each lane's limits as they are set now, with about how many elements of the model's order fit it. */
@@ -127,7 +150,15 @@ export function laneLimits(model: LaneModel, settings: LaneSettings, slots: Lane
       admitSeconds,
       stopSeconds: laneStopSeconds(lane, settings),
       memoryBytes,
-      elements: laneElements(admitSeconds, memoryBytes, model.order, model.solver, model.kind, estimator),
+      elements: laneElements(
+        admitSeconds,
+        memoryBytes,
+        model.order,
+        model.solver,
+        model.kind,
+        estimator,
+        lane === "quick" && slots.quickSlots > 0 ? "one" : "standard",
+      ),
     };
   });
 }
@@ -218,33 +249,49 @@ export async function laneContext(db: D1Database): Promise<{ settings: LaneSetti
   return { settings, slots: laneSlots(tables) };
 }
 
-/** Where a run of an estimate would go, for the estimate's answer (SPEC 4.6). */
+/**
+ * Where a run of an estimate would go, for the estimate's answer (SPEC 4.6), and the seconds a run
+ * of it would be held to: the quick lane's (quickSeconds) for a quick run, else the estimate's.
+ */
 export async function runLanes(
   db: D1Database,
   estimate: Pick<RunEstimate, "seconds" | "memoryBytes">,
   model: LaneModel,
-): Promise<RunLanes> {
+): Promise<{ lanes: RunLanes; seconds: number }> {
   const { settings, slots } = await laneContext(db);
-  const verdict = sortIntoLane(estimate, settings, slots);
+  const quick = quickSeconds(estimate, model, slots);
+  const verdict = sortIntoLane(estimate, settings, slots, estimatorTable, quick);
   const limits = laneLimits(model, settings, slots);
   if ("over" in verdict) {
-    return { lane: null, refusal: overLaneWords(verdict.over, estimate, model, settings, slots), expectedStartSeconds: null, limits };
+    return {
+      lanes: { lane: null, refusal: overLaneWords(verdict.over, estimate, model, settings, slots), expectedStartSeconds: null, limits },
+      seconds: estimate.seconds,
+    };
   }
-  return { lane: verdict.lane, refusal: null, expectedStartSeconds: await expectedStartSeconds(db, verdict.lane, slots), limits };
+  return {
+    lanes: { lane: verdict.lane, refusal: null, expectedStartSeconds: await expectedStartSeconds(db, verdict.lane, slots), limits },
+    seconds: verdict.lane === "quick" ? quick : estimate.seconds,
+  };
 }
 
 /**
  * The lane a run goes in, with its lane's stop time, or the words it is refused in before it is
  * queued (SPEC 10.4, 10.5 row 12), for the routes that queue a run. Every account's run is sorted
- * alike, the verification and system accounts' too (M23.2a).
+ * alike, the verification and system accounts' too (M23.2a). `seconds` is the time the run is held
+ * to and stores as its estimate's: the quick lane's for a quick run (quickSeconds), else the estimate's.
  */
 export async function sortRun(
   db: D1Database,
   estimate: Pick<RunEstimate, "seconds" | "memoryBytes">,
   model: LaneModel,
-): Promise<{ lane: RunLane; stopSeconds: number } | { error: string }> {
+): Promise<{ lane: RunLane; stopSeconds: number; seconds: number } | { error: string }> {
   const { settings, slots } = await laneContext(db);
-  const verdict = sortIntoLane(estimate, settings, slots);
+  const quick = quickSeconds(estimate, model, slots);
+  const verdict = sortIntoLane(estimate, settings, slots, estimatorTable, quick);
   if ("over" in verdict) return { error: overLaneWords(verdict.over, estimate, model, settings, slots) };
-  return { lane: verdict.lane, stopSeconds: laneStopSeconds(verdict.lane, settings) };
+  return {
+    lane: verdict.lane,
+    stopSeconds: laneStopSeconds(verdict.lane, settings),
+    seconds: verdict.lane === "quick" ? quick : estimate.seconds,
+  };
 }

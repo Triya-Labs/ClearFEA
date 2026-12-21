@@ -17,6 +17,7 @@ import {
   type Topology,
   type WorkerSoftware,
   estimateMesh,
+  stopLimitSeconds,
   validateClaimResponse,
   validateEstimateResponse,
   validateRunResponse,
@@ -30,7 +31,7 @@ import { listLedger } from "../src/billing/ledger";
 import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { userProject } from "../src/db/projects";
 import { repairSpaces } from "../src/db/spaces";
-import { durationWords, laneSlots, sortIntoLane } from "../src/jobs/lanes";
+import { durationWords, laneSlots, quickSeconds, sortIntoLane } from "../src/jobs/lanes";
 import { seedUsers } from "./spacesSeed";
 
 type Row = Record<string, unknown>;
@@ -89,6 +90,14 @@ const RESULT: MeshResult = {
   software: { gmsh: "4.15.2", occt: "7.8.1" },
 };
 const ESTIMATE = estimateMesh(RESULT.nodes, 2);
+/** The same run on one thread, as a Quick slot runs PaStiX (estimator version 9, M23.3a). */
+const ONE_THREAD = estimateMesh(RESULT.nodes, 2, "pastix", { analysis: "linear_static" }, undefined, "one");
+/** A table 2 host: a Standard slot, two Quick slots and a Light slot. */
+const WITH_QUICK: HostSlots[] = [
+  { slotClass: "standard", count: 1, cpus: 2, cpuSets: ["0-1"], memoryBytes: 8 * GIB, threads: 2 },
+  { slotClass: "quick", count: 2, cpus: 1, cpuSets: ["2", "3"], memoryBytes: 4 * GIB, threads: 1 },
+  { slotClass: "light", count: 1, cpus: 1, cpuSets: ["4"], memoryBytes: 2 * GIB, threads: 1 },
+];
 
 const WORKER: WorkerSoftware = { clearfea: "0.0.0+d9d394b", deckFormat: 1, calculix: "2.21", gmsh: "4.15.2" };
 
@@ -224,7 +233,8 @@ describe("sorting a run into its lane (SPEC 10.4)", () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
     expect(await laneOf(run.id)).toBe("quick");
-    expect(run.stopLimit?.seconds).toBe(30);
+    expect(run.stopLimit?.seconds).toBe(stopLimitSeconds(ESTIMATE.seconds, 3));
+    expect(run.stopLimit?.seconds).toBeLessThan(120);
   });
 
   it("puts a run over the quick lane's time in the standard lane, and caps its stop limit at the lane's stop time", async () => {
@@ -292,6 +302,31 @@ describe("sorting a run into its lane (SPEC 10.4)", () => {
     await setting("lane_quick_admit_seconds", 1);
     expect((await estimateOf(id)).lanes).toMatchObject({ lane: null, expectedStartSeconds: null });
     expect((await estimateOf(id)).lanes?.refusal).toContain("the standard lane of this server takes");
+  });
+});
+
+describe("a quick run where a Quick slot may take it (M23.3a, ADR-379)", () => {
+  it("is held to its time on one thread, in the estimate's answer and in the run", async () => {
+    expect(ONE_THREAD.seconds).toBeGreaterThan(ESTIMATE.seconds);
+    const id = await meshed();
+    // Without Quick slots a quick run runs in a Standard slot, on its threads.
+    expect((await estimateOf(id)).estimate.seconds).toBe(ESTIMATE.seconds);
+    await checkIn(WITH_QUICK);
+    const answer = await estimateOf(id);
+    expect(answer.lanes?.lane).toBe("quick");
+    expect(answer.estimate.seconds).toBe(ONE_THREAD.seconds);
+    const run = await runOf(await startRun(id));
+    expect(await laneOf(run.id)).toBe("quick");
+    expect(run.estimate?.seconds).toBe(ONE_THREAD.seconds);
+  });
+
+  it("goes in the standard lane when only its one-thread time is over the quick lane's", async () => {
+    const id = await meshed();
+    await checkIn(WITH_QUICK);
+    await setting("lane_quick_admit_seconds", ESTIMATE.seconds);
+    const run = await runOf(await startRun(id));
+    expect(await laneOf(run.id)).toBe("standard");
+    expect(run.estimate?.seconds).toBe(ESTIMATE.seconds);
   });
 });
 
@@ -461,6 +496,18 @@ describe("the lane rules (SPEC 10.4)", () => {
     expect(sortIntoLane({ seconds: 10, memoryBytes: 6.9 * GIB }, settings, slots)).toEqual({ over: "memory" });
     // Over by both, the time is said.
     expect(sortIntoLane({ seconds: 400, memoryBytes: 7 * GIB }, settings, slots)).toEqual({ over: "time" });
+  });
+
+  it("hold a quick run to its one-thread time only where a host reports Quick slots", () => {
+    const model = { nodes: RESULT.nodes, order: 2 as const, elements: 4000, solver: "pastix" as const, kind: { analysis: "linear_static" as const } };
+    expect(quickSeconds(ESTIMATE, model, laneSlots([]))).toBe(ESTIMATE.seconds);
+    expect(quickSeconds(ESTIMATE, model, laneSlots([{ slots: WITH_QUICK }]))).toBe(ONE_THREAD.seconds);
+    // A solver with no laws of its own on one thread runs on one in a Standard slot too.
+    const spooles = estimateMesh(RESULT.nodes, 2, "spooles");
+    expect(quickSeconds(spooles, { ...model, solver: "spooles" }, laneSlots([{ slots: WITH_QUICK }]))).toBe(spooles.seconds);
+    // Sorted by the quick lane's seconds where they are given.
+    const slots = laneSlots([{ slots: WITH_QUICK }]);
+    expect(sortIntoLane({ seconds: 50, memoryBytes: GIB / 4 }, settings, slots, undefined, 70)).toEqual({ lane: "standard" });
   });
 
   it("read a host without a table, and no host at all, as one Standard slot of the estimator's memory", () => {

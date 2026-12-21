@@ -248,13 +248,23 @@ class AnalysisModel(BaseModel):
     """
     The solver and threads the fit was measured with.
     """
+    threads: Annotated[int | None, Field(ge=1)] = None
+    """
+    The threads the solver runs on in a Standard slot, which jobSecondsByOrder is for (M23.5b, ADR-378; M23.3a, ADR-379): two for PaStiX, one for every other solver. A table without it is for one thread.
+    """
     peak_memory_bytes: Annotated[PowerLaw, Field(alias="peakMemoryBytes")]
     """
     Peak resident memory of the solver process, for both element orders.
     """
     job_seconds_by_order: Annotated[JobSecondsByOrder, Field(alias="jobSecondsByOrder")]
     """
-    Wall time of the solve job's billable phase (writing the deck, the solver, reading results and writing the viewer's files), fitted per element order: per node a ten-node mesh takes longer to solve than a four-node one, most of all with the iterative solvers (M8.9).
+    Wall time of the solve job, fitted per element order: per node a ten-node mesh takes longer to solve than a four-node one, most of all with the iterative solvers (M8.9). Since M23.3a (ADR-379) the whole time the job holds a Standard slot on the host the benchmark ran on, every slot busy, on the slot's threads: the constant is the time a job holds its slot however small its mesh.
+    """
+    job_seconds_one_thread_by_order: Annotated[
+        JobSecondsByOrder | None, Field(alias="jobSecondsOneThreadByOrder")
+    ] = None
+    """
+    For a solver that runs on more than one thread in a Standard slot: its time laws on one thread, as a slot of one thread runs it (M23.3a, ADR-379).
     """
     fitted_nodes: Annotated[
         list[FittedNode], Field(alias="fittedNodes", max_length=2, min_length=2)

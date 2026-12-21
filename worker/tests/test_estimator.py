@@ -352,11 +352,14 @@ def test_the_mesher_limit_in_the_fit_is_the_mesher_s() -> None:
 def test_every_benchmark_row_is_estimated_within_the_cost_margin() -> None:
     """Gate condition 3 (docs/DECISIONS.md): the cost the estimate predicts is within 30 percent
     of the measured cost, or one billed second, on the benchmark set (benchmarks/solver/check.py,
-    ADR-081)."""
+    ADR-081): since M23.3a (ADR-379) the host benchmark's rows the laws are fitted on, one thread
+    and a Standard slot's threads."""
     check = load_fit("check")
     estimator = json.loads(ESTIMATOR.read_text())
-    rows = check.rows(json.loads((BENCHMARKS / "steps.json").read_text()), estimator)
-    assert len(rows) >= 60
+    threads = json.loads((check.HOST / "threads.json").read_text())
+    rows = check.rows(json.loads((BENCHMARKS / "steps.json").read_text()), estimator, threads)
+    assert len(rows) >= 11
+    assert {row.threads for row in rows} == {1, 2}
     outside = [row for row in rows if not row.within]
     assert not outside, check.report(outside, estimator["version"])
 

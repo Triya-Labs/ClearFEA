@@ -2,9 +2,10 @@
 // The greyed entries of the command registry (SPEC 13.2 rule 6, 13.3, 20.2; M19.2b, ADR-178):
 // the commands of 13.3 that the workbench does not do yet, each in its place.
 //
-// - A command of 13.3's Planned column belongs to a later block. It is drawn greyed with a
-//   "planned" tag, and its tooltip names the block (20.3). The link to the roadmap arrives with
-//   the roadmap itself (M24.11).
+// - A command of 13.3's Planned column belongs to a later block, which its tooltip names (20.3).
+//   Since M25.3 the ribbon does not draw it; the command search lists it with a "planned" tag,
+//   and choosing it opens the roadmap, `docs/ROADMAP.md`, whose table of planned commands a test
+//   holds equal to these entries (M24.11, ADR-380).
 // - A launch command not built yet is drawn greyed without the tag, and its tooltip says it is
 //   not available yet (ADR-173 reading 1). A command under the cut line carries its cut number.
 //   The task that builds it makes its entry an action or a control in the same place.
