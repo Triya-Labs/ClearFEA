@@ -1525,7 +1525,7 @@ def test_an_elastic_support_on_one_flat_face_leaves_the_part_free_to_slide() -> 
 def test_temperature_change_starts_every_node_at_zero_and_ends_at_the_change() -> None:
     text = deck(thermal_spec(), two_tets(order=2, bodies=2))
     lines = text.splitlines()
-    start = lines.index("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
+    start = lines.index("*INITIAL CONDITIONS, TYPE=TEMPERATURE ")
     assert lines[start + 1] == "NALL, 0.0"
     assert start < lines.index("*STEP")
     end = lines.index("*TEMPERATURE")
@@ -1883,7 +1883,7 @@ def test_radiation_sets_the_constants_and_starts_from_the_mean_known_temperature
     assert lines[step - 3] == (
         "*PHYSICAL CONSTANTS, ABSOLUTE ZERO=0.0, STEFAN BOLTZMANN=5.670374419e-08"
     )
-    assert lines[step - 2] == "*INITIAL CONDITIONS, TYPE=TEMPERATURE"
+    assert lines[step - 2] == "*INITIAL CONDITIONS, TYPE=TEMPERATURE "
     # The mean of 373.15 K (fixed), 293.15 K (convection) and 300 K (radiation).
     assert float(lines[step - 1].split(", ")[1]) == pytest.approx((373.15 + 293.15 + 300) / 3)
 
@@ -2020,9 +2020,9 @@ def test_thermal_stress_is_a_heat_step_then_a_static_step_from_the_stress_free_t
     assert "Units: SI (m, kg, s, N, Pa, K, W)." in lines[1]
     # Every node starts at the stress-free temperature, 68 °F, also where radiation would
     # otherwise start it at the mean known temperature.
-    start = lines.index("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
+    start = lines.index("*INITIAL CONDITIONS, TYPE=TEMPERATURE ")
     assert lines[start + 1] == "NALL, 293.15000000000003"
-    assert lines.count("*INITIAL CONDITIONS, TYPE=TEMPERATURE") == 1
+    assert lines.count("*INITIAL CONDITIONS, TYPE=TEMPERATURE ") == 1
     steps = [k for k, line in enumerate(lines) if line == "*STEP"]
     assert len(steps) == 2 and start < steps[0]
     assert lines[steps[0] + 1] == "*HEAT TRANSFER, STEADY STATE, SOLVER=PASTIX"
@@ -2192,7 +2192,7 @@ def test_a_varying_conductivity_starts_a_thermal_step_at_the_mean_known_temperat
         "rows": [{"temperature": 0, "value": 50}, {"temperature": 200, "value": 40}],
     }
     lines = deck(spec, two_tets(order=2)).splitlines()
-    start = lines.index("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
+    start = lines.index("*INITIAL CONDITIONS, TYPE=TEMPERATURE ")
     assert lines[start + 1] == "NALL, 373.15"
     assert "*PHYSICAL CONSTANTS" not in " ".join(lines)
     # The step is nonlinear, so it iterates to tighter criteria than CalculiX's defaults.

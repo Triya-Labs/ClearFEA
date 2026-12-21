@@ -405,11 +405,12 @@ def test_each_support_takes_its_own_part_of_a_shared_nodes_reaction() -> None:
 
 def test_the_deck_names_each_faces_axis_and_what_is_held() -> None:
     text = generate_deck(SimulationSpec.model_validate(cylindrical_spec()), tet_ring((1, 2, 2)))
+    said = " ".join(line[3:] for line in text.splitlines() if line.startswith("** "))
     assert (
-        '** Cylindrical support outside "Outside", faces 2: radial fixed, tangential free, '
-        "axial free; axes 2: point (" in text
+        'Cylindrical support outside "Outside", faces 2: radial fixed, tangential free, '
+        "axial free; axes 2: point (" in said
     )
-    assert "direction (0.0, 0.0, 1.0), radius 0.0" in text
+    assert "direction (0.0, 0.0, 1.0), radius 0.0" in said
     assert "frictionless and cylindrical" in text
 
 

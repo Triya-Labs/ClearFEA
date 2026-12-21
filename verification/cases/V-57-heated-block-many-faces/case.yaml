@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-57: a block between rigid smooth walls, heated and pressed on a side that is 24 faces, as a
+# thermal stress analysis: the solver input lists more faces than CalculiX takes entries on a line
+# (M24.26, ADR-385).
+# Reference values and their derivation: reference.md. Layout: verification/README.md.
+id: V-57
+title: Heated and pressed block, 24 loaded faces
+analysis: thermal_stress
+features:
+  [thermal stress analysis, heat flux, pressure, loads on many faces, fixed temperature, frictionless support, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit. hot-jk is the square j along y, k along z.
+faces:
+  cold: { min: [0, 0, 0], max: [0, 60, 40] }
+  y0: { min: [0, 0, 0], max: [20, 0, 40] }
+  y1: { min: [0, 60, 0], max: [20, 60, 40] }
+  z0: { min: [0, 0, 0], max: [20, 60, 0] }
+  z1: { min: [0, 0, 40], max: [20, 60, 40] }
+  hot-11: { min: [20, 0, 0], max: [20, 10, 10] }
+  hot-12: { min: [20, 0, 10], max: [20, 10, 20] }
+  hot-13: { min: [20, 0, 20], max: [20, 10, 30] }
+  hot-14: { min: [20, 0, 30], max: [20, 10, 40] }
+  hot-21: { min: [20, 10, 0], max: [20, 20, 10] }
+  hot-22: { min: [20, 10, 10], max: [20, 20, 20] }
+  hot-23: { min: [20, 10, 20], max: [20, 20, 30] }
+  hot-24: { min: [20, 10, 30], max: [20, 20, 40] }
+  hot-31: { min: [20, 20, 0], max: [20, 30, 10] }
+  hot-32: { min: [20, 20, 10], max: [20, 30, 20] }
+  hot-33: { min: [20, 20, 20], max: [20, 30, 30] }
+  hot-34: { min: [20, 20, 30], max: [20, 30, 40] }
+  hot-41: { min: [20, 30, 0], max: [20, 40, 10] }
+  hot-42: { min: [20, 30, 10], max: [20, 40, 20] }
+  hot-43: { min: [20, 30, 20], max: [20, 40, 30] }
+  hot-44: { min: [20, 30, 30], max: [20, 40, 40] }
+  hot-51: { min: [20, 40, 0], max: [20, 50, 10] }
+  hot-52: { min: [20, 40, 10], max: [20, 50, 20] }
+  hot-53: { min: [20, 40, 20], max: [20, 50, 30] }
+  hot-54: { min: [20, 40, 30], max: [20, 50, 40] }
+  hot-61: { min: [20, 50, 0], max: [20, 60, 10] }
+  hot-62: { min: [20, 50, 10], max: [20, 60, 20] }
+  hot-63: { min: [20, 50, 20], max: [20, 60, 30] }
+  hot-64: { min: [20, 50, 30], max: [20, 60, 40] }
+mesh:
+  coarse: { value: 5, unit: mm }
+  full: { value: 2.5, unit: mm }
+# The solution depends on x alone: the temperature and the stresses are linear and the displacement
+# quadratic, which ten-node tetrahedra hold exactly (reference.md), so every tolerance is 0.1 percent.
+checks:
+  - name: Heat in through the 24 faces, q A
+    quantity: heatFlow
+    load: heat
+    reference: { value: 480, unit: W }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Heat out through the cold face, − q A
+    quantity: heatFlow
+    load: cold
+    reference: { value: -480, unit: W }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Temperature of the first of the 24 faces, T0 + q L / k
+    quantity: temperature
+    face: hot-11
+    reference: { value: 100, unit: °C }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Displacement of the first of the 24 faces, x
+    quantity: displacement.x
+    face: hot-11
+    reference: { value: 0.0208, unit: mm }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Stress along x at the first of the 24 faces, − p
+    quantity: stress.xx
+    face: hot-11
+    reference: { value: -20, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Stress along y at the first of the 24 faces
+    quantity: stress.yy
+    face: hot-11
+    reference: { value: -317.142857, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Temperature of the last of the 24 faces, T0 + q L / k
+    quantity: temperature
+    face: hot-64
+    reference: { value: 100, unit: °C }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Displacement of the last of the 24 faces, x
+    quantity: displacement.x
+    face: hot-64
+    reference: { value: 0.0208, unit: mm }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Stress along x at the last of the 24 faces, − p
+    quantity: stress.xx
+    face: hot-64
+    reference: { value: -20, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Stress along y at the last of the 24 faces
+    quantity: stress.yy
+    face: hot-64
+    reference: { value: -317.142857, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Stress along z at the cold face
+    quantity: stress.zz
+    face: cold
+    reference: { value: -42.857143, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Force on the cold face, p A
+    quantity: reaction.x
+    support: cold-x
+    reference: { value: 48, unit: kN }
+    tolerance: { coarse: 0.001, full: 0.001 }

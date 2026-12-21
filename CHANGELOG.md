@@ -42,6 +42,8 @@ Everything merged since 0.10.0. It is released with the launch tag.
 
 ### Fixed
 
+- A thermal stress run, a steady-state thermal run with radiation or a conductivity that varies with temperature, and a run with a temperature change no longer stop with a solver error when a load is on many faces (from about 16).
+- A support, fixed temperature or load on very many faces (from about 200), or a material table of some 30 rows or more, no longer stops the solver. A fixed support on very many faces (some 200 to 275), listed after another fixed support, could instead finish with nodes held that the setup did not hold: run a simulation of that kind again.
 - A STEP file whose references name an entity of the wrong kind, whose faces leave a gap wider than 0.1 % of the model's size, or whose faces are given only as triangles is refused with the reason, where before it could import a body filled, short or misplaced, or stop as a fault in ClearFEA.
 - A body that is in the file twice in the same place is named and warned of.
 - A mesh size smaller than the model's tolerance is warned of before Generate.

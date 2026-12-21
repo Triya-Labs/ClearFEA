@@ -124,6 +124,7 @@ Stress is checked away from supports and load application points unless the case
 | V-54 | V-02's square cantilever in inches, whole, with 300 lbf down on its end's top edge, 1 kip along it on its end's four corners (entered in three units) and its frame accelerating at 150 g along it; a fourth force suppressed and the strain left out by the output requests (SPEC 9.1's force on an edge and a vertex, Acceleration; 8.2 and 9.2's Suppressed; 2.2.1's output requests; M21.9, ADR-312) | Bending plus tension at mid-length, 9,787.3 psi on top and 8,212.7 psi underneath; the clamp's reactions, +300 lbf along y and −574.6 lbf along x (the corner force less the bar's inertia, nothing of the suppressed force) | M21 |
 | V-55 | A square cantilever 200 mm long and 20 mm square, clamped, with a tip load of 1 kN down and a pull of 4,000 N along it on its free end, solved as three load cases in one run (each load alone and both together) and combined three ways: 1 × 1, 1.35 × 1.5, −1 × 0.5 (SPEC 19.5 "a load-case combination equal to the direct run of the combined loads"; M21.4, ADR-317) | The combination of the two load cases against the load case of both, node by node and in the reactions (the same-results row, 1e-4 of each field's largest value); each set's stress along the bar at mid-length against bending plus tension by superposition (75 and 10 MPa, factored), the von Mises stress of the reversed combination worked out from its summed stresses (80 MPa, where summed von Mises would give −70), and the clamp's reactions; every set's own balance check | M21 |
 | V-56 | Thick sphere, internal pressure: an eighth of a hollow sphere, inner radius 40 mm and outer 80 mm, on frictionless supports on its three symmetry planes, 100 bar on the bore (SPEC 19.1 Tier A; M22.11, ADR-323 reading 12) | Lamé's solution for the sphere: the radial displacement at the bore and the outside (the displacement's size, radial everywhere), the von Mises stress at both and σ3 = −p at the bore, the hoop stress at both where they meet the plane z = 0, the radial and hoop stresses at r = 50, 60 and 70 mm on the three axes, and the hoop stress across the plane z = 0 summed and taken about the ring's centroid (the support's reaction force and moment); Tier A's 0.5 % and 2 % on both tiers | M22 |
+| V-57 | Heated and pressed block, 24 loaded faces: 20 by 60 by 40 mm between frictionless walls, cold on one side, 200 kW/m² and 200 bar on the other side's 24 faces, as a thermal stress analysis (M24.26, ADR-385) | A wall held sideways: T0 + q L / k, σx = −p, σy = σz = −(ν p + E α θ) / (1 − ν), the displacement of the loaded side, the heat in and out and the force on the cold face, which count all 24 faces; exact for quadratic tetrahedra, 0.1 % on both tiers | M24 |
 
 The published benchmarks of SPEC 19.1's Tier B are V-23 (LE10), V-40 (LE1), V-41 (T1), V-42 (T4), V-43 and V-44 (FV52) and V-45 (LE11), each with its convergence table in its `reference.md` (see "Convergence tables" below). LE11's temperature field, T = r + z, is no steady heat solve's, so V-45 gives it by a formula (M21.14, ADR-293). Reference values from publications are cited in `reference.md` and never copied wholesale: each case states its benchmark in the project's own words.
 
@@ -149,7 +150,7 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Cylindrical support | V-48 (radial fixed, on a turned and moved ring); `worker/spikes/support_check` (tangential fixed on a hand-built half tube whose element faces run along the axis, exact; on meshed parts radial fixed on a half rod and tangential fixed on a whole tube, within margins that close on a finer mesh, ADR-291 item 6) |
 | Force | V-02, V-12, V-03, V-26 |
 | Force on edges and on vertices | V-54 (on a cantilever's end edge and its end's four corners, M21.9, ADR-312) |
-| Pressure | V-01, V-09, V-25, V-23, V-40 (pulling outward), V-56; acceptance case A |
+| Pressure | V-01, V-09, V-25, V-23, V-40 (pulling outward), V-56, V-57; acceptance case A |
 | Remote force and moment | V-04, V-46 (a moment alone, on a round face) |
 | Hydrostatic pressure | V-05 |
 | Pressure by formula | V-49 (V-05's water by formula, kink at the free surface); `worker/tests/test_pressure_formula.py` holds its nodal loads equal to the hydrostatic pressure's within 1e-12 on 4- and 10-node tetrahedra and 20-node hexahedra |
@@ -163,13 +164,14 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Bonded interface (thermal) | V-27 (M5.6); `worker/spikes/heat_check` checks a two-body bar at every node, as heat transfer and as thermal stress, and a fixed temperature next to the bond; E-03 runs its bonded model as a thermal stress analysis |
 | Steady-state thermal analysis | V-13, V-14, V-15, V-16, V-17, V-27, V-42 (and the heat step of V-18) |
 | Fixed temperature | V-13, V-17, V-18, V-14, V-27 |
-| Heat flux | V-16 |
+| Heat flux | V-16, V-57 |
 | Heat flow | V-53 |
 | Perfectly insulated | V-53 (its sides named; it adds nothing to the deck, and is refused on a face another thermal condition acts on: `worker/tests/test_model_and_solve_items.py`) |
 | Convection | V-15, V-42 |
 | Radiation to ambient | V-16 |
 | Internal heat generation | V-17 |
-| Thermal stress | V-18, V-45 (temperatures by formula) |
+| Thermal stress | V-18, V-45 (temperatures by formula), V-57 |
+| Loads on many faces (more than 16) | V-57; `worker/tests/test_deck_lines.py` reads every support and load on up to 240 faces as CalculiX does |
 | Temperature field by formula (thermal stress, M21.14, ADR-293) | V-45 (NAFEMS LE11, T = r + z entered in °F with x, y and z in mm); `worker/spikes/heat_check` enters each of its bars' thermal-step fields again as a formula and gets the same stresses to every digit, and holds a body at one temperature by formula, free to grow, stress-free; E-04 sets one up, refuses an unreadable one and runs it |
 | Temperature-dependent properties | V-19 (conductivity, Young's modulus, Poisson's ratio and expansion tables, M5.5); `worker/spikes/heat_check` checks a conductivity table at every node |
 | Modal | V-20, V-21, V-22, V-43, V-44 (M6.1; all on SPOOLES since M6.3, ADR-072); `worker/spikes/modal_check` solves the same three bars at 4 mm and 2 mm |

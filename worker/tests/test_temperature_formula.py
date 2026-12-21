@@ -42,7 +42,7 @@ def test_one_static_step_on_the_formulas_temperature_at_every_node() -> None:
     assert not any(x.startswith("*HEAT TRANSFER") for x in lines)
     # No conductivity: nothing solves heat conduction.
     assert "*CONDUCTIVITY" not in lines
-    start = lines.index("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
+    start = lines.index("*INITIAL CONDITIONS, TYPE=TEMPERATURE ")
     assert lines[start + 1] == f"NALL, {fahrenheit_kelvin(68)!r}"
     assert start < lines.index("*STEP")
     # A linear static step, as the linear static analysis writes it: no increment line.

@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "analysis": "thermal_stress",
+  "geometryId": null,
+  "bodies": [
+    {
+      "tag": 1,
+      "material": "steel"
+    }
+  ],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": {
+        "value": 200,
+        "unit": "GPa"
+      },
+      "poissonsRatio": 0.3,
+      "thermalExpansion": {
+        "value": 12,
+        "unit": "µm/(m·K)"
+      },
+      "thermalConductivity": {
+        "value": 50,
+        "unit": "W/(m·K)"
+      }
+    }
+  ],
+  "supports": [
+    {
+      "id": "cold-x",
+      "type": "frictionless",
+      "name": "Cold face",
+      "faces": [
+        "cold"
+      ]
+    },
+    {
+      "id": "wall-y0",
+      "type": "frictionless",
+      "name": "Wall y = 0",
+      "faces": [
+        "y0"
+      ]
+    },
+    {
+      "id": "wall-y1",
+      "type": "frictionless",
+      "name": "Wall y = 60 mm",
+      "faces": [
+        "y1"
+      ]
+    },
+    {
+      "id": "wall-z0",
+      "type": "frictionless",
+      "name": "Wall z = 0",
+      "faces": [
+        "z0"
+      ]
+    },
+    {
+      "id": "wall-z1",
+      "type": "frictionless",
+      "name": "Wall z = 40 mm",
+      "faces": [
+        "z1"
+      ]
+    }
+  ],
+  "loads": [
+    {
+      "id": "cold",
+      "type": "fixed_temperature",
+      "name": "Cold face",
+      "faces": [
+        "cold"
+      ],
+      "temperature": {
+        "value": 68,
+        "unit": "°F"
+      }
+    },
+    {
+      "id": "heat",
+      "type": "heat_flux",
+      "name": "Heat",
+      "faces": [
+        "hot-11",
+        "hot-12",
+        "hot-13",
+        "hot-14",
+        "hot-21",
+        "hot-22",
+        "hot-23",
+        "hot-24",
+        "hot-31",
+        "hot-32",
+        "hot-33",
+        "hot-34",
+        "hot-41",
+        "hot-42",
+        "hot-43",
+        "hot-44",
+        "hot-51",
+        "hot-52",
+        "hot-53",
+        "hot-54",
+        "hot-61",
+        "hot-62",
+        "hot-63",
+        "hot-64"
+      ],
+      "flux": {
+        "value": 200,
+        "unit": "kW/m²"
+      }
+    },
+    {
+      "id": "pressure",
+      "type": "pressure",
+      "name": "Pressure",
+      "faces": [
+        "hot-11",
+        "hot-12",
+        "hot-13",
+        "hot-14",
+        "hot-21",
+        "hot-22",
+        "hot-23",
+        "hot-24",
+        "hot-31",
+        "hot-32",
+        "hot-33",
+        "hot-34",
+        "hot-41",
+        "hot-42",
+        "hot-43",
+        "hot-44",
+        "hot-51",
+        "hot-52",
+        "hot-53",
+        "hot-54",
+        "hot-61",
+        "hot-62",
+        "hot-63",
+        "hot-64"
+      ],
+      "magnitude": {
+        "value": 200,
+        "unit": "bar"
+      }
+    }
+  ],
+  "stressFreeTemperature": {
+    "value": 10,
+    "unit": "°C"
+  },
+  "mesh": {
+    "size": {
+      "value": 5,
+      "unit": "mm"
+    }
+  }
+}
