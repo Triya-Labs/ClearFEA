@@ -50,6 +50,16 @@ export function laneHint(lanes: RunLanes): string {
 }
 
 /**
+ * The solver threads the server reports for PaStiX in the slots a run of this mesh may go in, its
+ * lane's, or the standard lane's when it is over both (M24.27, ADR-386); null where the server
+ * gives none.
+ */
+export function laneThreads(lanes: RunLanes | null): number | null {
+  const lane = lanes?.lane ?? "standard";
+  return lanes?.limits.find((limit) => limit.lane === lane)?.threads ?? null;
+}
+
+/**
  * The lane rows of the Solver panel's Estimate group (SPEC 4.6, 13.8): the lane a run of this
  * mesh would go in and, for a lane, when it would start if Run were pressed now. Over the standard
  * lane the row says None; the API's words are the Error the Checks group lists (SPEC 10.5 row 12).

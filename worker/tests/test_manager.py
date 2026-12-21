@@ -10,7 +10,6 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,7 +22,6 @@ from clearfea_worker.manager.config import (
     DEFAULT_STANDARD,
     LIGHT_TYPES,
     SLOT_TABLE,
-    STANDARD_THREADS,
     ManagerSettings,
     classes_not_taken,
     load_manager_settings,
@@ -1295,11 +1293,3 @@ def test_a_container_left_by_a_manager_before_slots_is_followed_and_reported_as_
         ("m1", "vps1-light", "light-1"),
         ("s1", "vps1-solve", "standard-1"),
     ]
-
-
-def test_the_web_apps_thread_count_is_the_standard_slots() -> None:
-    """The Solver panel's Threads line (M23.5b, ADR-378) says the count a Standard slot runs
-    PaStiX on; the two are written twice, and held equal here."""
-    source = (Path(__file__).parents[2] / "apps/web/src/setup/RunPanel.tsx").read_text("utf-8")
-    [written] = re.findall(r"export const STANDARD_SLOT_THREADS = (\d+);", source)
-    assert int(written) == STANDARD_THREADS == DEFAULT_STANDARD.threads
