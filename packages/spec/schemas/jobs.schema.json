@@ -590,6 +590,10 @@
           "description": "While a run is queued, the seconds until it is expected to start (SPEC 10.6; M23.2a, ADR-368): the estimated solve time still ahead of it in the slots its lane runs in (the runs started there and the runs queued before it), shared among those slots, whole seconds rounded up; 0 when nothing is ahead. Absent once it has been taken, and for a job that is not a run.",
           "type": "integer",
           "minimum": 0
+        },
+        "noSlotHolds": {
+          "description": "True while a run is queued and no slot of the hosts checking in holds its estimated memory, by the rule the claim's idle-capacity check uses (M24.24, ADR-383): the run may wait until a host with a slot that holds it checks in, though a scheduler that does not weigh memory may still give it to a smaller slot. expectedStartSeconds is then absent. Absent otherwise, and from a server from before it.",
+          "const": true
         }
       }
     },
