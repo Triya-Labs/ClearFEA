@@ -224,9 +224,9 @@ describe("the job strip's words for a queued run (M23.2b)", () => {
     );
   });
 
-  it("says a run no solver slot holds waits for a machine with enough memory, and gives no start (M24.24)", () => {
+  it("says a run no solver slot holds waits for a larger machine, and gives no start (M24.24)", () => {
     expect(jobState(job({ wait: { status: "queued", queuePosition: 1, machineStarting: false, retryAfter: 5, lane: "standard", noSlotHolds: true } }))).toBe(
-      "standard lane, 1st in the queue, waits for a machine with enough memory",
+      "standard lane, 1st in the queue, waits for a larger machine",
     );
   });
 

@@ -44,7 +44,7 @@ export function jobState(job: ProjectJob): string {
       // A run no solver slot of the machines taking work holds has no start time (M24.24, ADR-383).
       const start =
         wait?.noSlotHolds === true
-          ? "waits for a machine with enough memory"
+          ? "waits for a larger machine"
           : wait?.expectedStartSeconds !== undefined
             ? `starts ${startWords(wait.expectedStartSeconds)}`
             : null;
