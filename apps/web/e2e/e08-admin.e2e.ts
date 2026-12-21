@@ -13,7 +13,8 @@
 // maintainer's OAuth client. Since M19.9 (ADR-186) alice is the admin by her role, made at her first
 // sign-in by ADMIN_EMAIL; inviting, removing and cancelling each ask for a reason, which she types,
 // and the event log shows it. Since M19.13b (ADR-191) she reclassifies a mesh of hers that failed
-// through its setup, sees how each user signs in and their storage, grants bob solver time with a
+// through its setup (after a finer one is refused at its estimate and queues no job, M23.3b,
+// ADR-381), sees how each user signs in and their storage, grants bob solver time with a
 // reason, reads the active users today on the Overview, and reads the reclassify and the grant in
 // the event log. Since M24.13 (ADR-299) she sets bob's account to be deleted in his place, with his
 // address typed again and a reason, sees it on his row, takes it back with a reason, and reads
@@ -249,8 +250,10 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
   });
 
   await test.step("a failed mesh reclassified, and solver time granted, both read in the events (M19.13b)", async () => {
-    // A real failure of the user's setup: alice's block meshed at 0.01 mm, which the worker refuses
-    // as too many elements (class user, cause mesh_too_large), counting the time it took.
+    // A real failure of the user's setup: alice's block meshed at 0.25 mm, which the worker refuses
+    // as too many elements (class user, cause mesh_too_large), counting the time it took. The size
+    // lies between two limits: the job counts about 3,100,000 elements, over the 2,000,000 it meshes,
+    // while the low end of the estimate's range needs under 4 GB, so the server queues it.
     expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
     const wait = async <T>(path: string, done: (body: T) => boolean): Promise<T> => {
       let body: T | undefined;
@@ -278,9 +281,21 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     const made = await page.request.post("/api/simulations", { data: { geometryId, name: "E-08 too fine a mesh" } });
     expect(made.status()).toBe(201);
     const simulation = ((await made.json()) as { simulation: { id: string; spec: { mesh: Record<string, unknown> } } }).simulation;
-    const spec = { ...simulation.spec, mesh: { ...simulation.spec.mesh, size: { value: 0.01, unit: "mm" } } };
-    expect((await page.request.put(`/api/simulations/${simulation.id}/spec`, { data: spec })).ok()).toBe(true);
-    expect((await page.request.post(`/api/simulations/${simulation.id}/mesh`)).ok()).toBe(true);
+    const meshAt = async (millimetres: number) => {
+      const spec = { ...simulation.spec, mesh: { ...simulation.spec.mesh, size: { value: millimetres, unit: "mm" } } };
+      expect((await page.request.put(`/api/simulations/${simulation.id}/spec`, { data: spec })).ok()).toBe(true);
+      return page.request.post(`/api/simulations/${simulation.id}/mesh`);
+    };
+    // At 0.01 mm even the low end of the range needs more memory than any machine here has: the
+    // server refuses the mesh at its estimate, and no job is queued (M23.3b, ADR-381).
+    const refused = await meshAt(0.01);
+    expect(refused.status()).toBe(409);
+    expect(((await refused.json()) as { error: string }).error).toMatch(/^The mesh would have at least about .* so it is not started\./);
+    const none = await page.request.get(`/api/simulations/${simulation.id}/mesh`);
+    expect(((await none.json()) as { mesh: unknown }).mesh).toBeNull();
+
+    const queued = await meshAt(0.25);
+    expect(queued.status(), await queued.text()).toBe(201);
     const failed = await wait<{ mesh: { id: string; status: string; problem: string | null } | null }>(
       `/api/simulations/${simulation.id}/mesh`,
       (b) => b.mesh !== null && b.mesh.status !== "meshing",
