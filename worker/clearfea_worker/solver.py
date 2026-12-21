@@ -14,6 +14,7 @@ to the size's cores and stopped as out of memory when its resident memory passes
 usable memory, as the kernel would stop it on a real machine of that size.
 """
 
+import logging
 import os
 import shutil
 import signal
@@ -32,6 +33,8 @@ POLL_SECONDS = 0.1
 TERMINATE_SECONDS = 5.0
 #: What SPOOLES writes to spooles.out when it meets a zero pivot (ccx 2.21, spooles.c).
 SPOOLES_SINGULAR = "matrix found to be singular"
+
+log = logging.getLogger(__name__)
 #: How often the supervisor reads the solver's status file while it runs (M23.2c).
 STATUS_SECONDS = 1.0
 #: How close to its period a step's time must be for the step to be finished: every step the deck
@@ -101,11 +104,21 @@ class _StatusWatch:
         self._status = deck.with_suffix(".sta")
         self._clock = clock
         self._on_progress = on_progress
-        self._steps = deck_steps(deck) if on_progress is not None else 0
         self._done: int | None = None
         self._next = 0.0
-        if self._steps >= 2:
-            self._tell(0)
+        self._steps = 0
+        try:
+            self._steps = deck_steps(deck) if on_progress is not None else 0
+            if self._steps >= 2:
+                self._tell(0)
+        except Exception:  # noqa: BLE001 - progress never changes a solve (M23.2c)
+            self._give_up()
+
+    def _give_up(self) -> None:
+        """Progress is only shown: whatever goes wrong with it, the solve goes on as if it had
+        none, and nothing more is read or told."""
+        log.warning("The solve's progress cannot be read; it goes on without", exc_info=True)
+        self._steps = 0
 
     def _tell(self, done: int) -> None:
         if done != self._done and self._on_progress is not None:
@@ -115,13 +128,16 @@ class _StatusWatch:
     def look(self) -> None:
         if self._steps < 2 or self._clock() < self._next:
             return
-        self._next = self._clock() + STATUS_SECONDS
         try:
-            text = self._status.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            return  # Not written yet.
-        # Steps are never taken back while the solver runs.
-        self._tell(max(self._done or 0, steps_done(text, self._steps)))
+            self._next = self._clock() + STATUS_SECONDS
+            try:
+                text = self._status.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                return  # Not written yet.
+            # Steps are never taken back while the solver runs.
+            self._tell(max(self._done or 0, steps_done(text, self._steps)))
+        except Exception:  # noqa: BLE001 - progress never changes a solve (M23.2c)
+            self._give_up()
 
 
 #: The one solver that is given more than one thread when a job asks for it (ADR-321 reading 8,

@@ -134,6 +134,34 @@ def iter_clock() -> Any:
     return clock
 
 
+def test_a_progress_callback_that_fails_changes_nothing_of_the_solve(tmp_path: Path) -> None:
+    """Progress is only shown (M23.2c): a callback that raises, at the start or on a later step,
+    leaves the solver supervised to its end, with the exit it would have had."""
+    for fails_at in (0, 1):
+        told: list[tuple[int, int]] = []
+
+        def broken(
+            done: int, steps: int, fails_at: int = fails_at, told: list[tuple[int, int]] = told
+        ) -> None:
+            told.append((done, steps))
+            if done >= fails_at:
+                raise RuntimeError("the progress callback broke")
+
+        work = tmp_path / f"at-{fails_at}"
+        work.mkdir()
+        run = run_calculix(
+            deck_of(work, "load-cases-c3d10.inp"),
+            lambda text: None,
+            threading.Event(),
+            executable=fake_solver(work, 3, pause=0.2),
+            on_progress=broken,
+            clock=iter_clock(),
+        )
+        assert run.returncode == 0
+        # Told once more after it broke? Never: it is given up on at once.
+        assert told == [(k, 3) for k in range(fails_at + 1)]
+
+
 def test_a_one_step_run_reports_no_progress(tmp_path: Path) -> None:
     assert deck_steps(SNAPSHOTS / "fixture-c3d10.inp") == 1
     told: list[tuple[int, int]] = []
