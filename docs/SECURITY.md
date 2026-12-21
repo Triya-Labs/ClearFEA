@@ -137,10 +137,10 @@ This machine is not a solver host. On the first host after M24.15, M24.16 and M2
 
 ```
 mkdir -p /root/sandbox-check && docker run --rm --user root -v /var/run/docker.sock:/var/run/docker.sock \
-  -v /root/sandbox-check:/out clearfea-worker:current sandbox-check --out /out
+  -v /root/sandbox-check:/out clearfea-worker:current sandbox-check --image clearfea-worker:current --out /out
 ```
 
-It prints section 3's table and ends with "Every row holds." or the rows that do not. Without it, the manager's own log says at each start which of the two a host is: "Each job's scratch is a file system of its slot's cap", or that the host cannot hold one and why.
+`--image` names the tag the image updater (`infra/vps/update-image.sh`) points at the image it loaded: the check's own default is the manager's, `clearfea-worker`, a tag a host does not have. It prints section 3's table and ends with "Every row holds." or the rows that do not. Without it, the manager's own log says at each start which of the two a host is: "Each job's scratch is a file system of its slot's cap", or that the host cannot hold one and why.
 
 - control groups version 2: the memory kill and the neighbour's time; the process limit;
 - the scratch file systems (M24.16): that the helper container attaches a loop device on the host's kernel and under its AppArmor, which the manager's log says at its start, and the five fills of the check;
