@@ -4,7 +4,7 @@
   "description": "Shape of packages/spec/estimator.json, the run estimator's fitted coefficients (ARCHITECTURE.md, Estimator; ADR-049). Written by worker/benchmarks/solver/fit.py from the benchmark data; never edited by hand. Every quantity is SI: bytes and seconds.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "source", "analyses", "memoryMargin", "usableMemoryFraction", "limitMemoryBytes", "meshSize"],
+  "required": ["version", "source", "analyses", "memoryMargin", "usableMemoryFraction", "limitMemoryBytes", "meshSize", "meshJob"],
   "properties": {
     "version": {
       "description": "Bumped whenever a coefficient changes, so a run's frozen estimate says which fit made it.",
@@ -44,6 +44,10 @@
     "meshSize": {
       "description": "The mesh-size model (M20.11, ADR-242; ADR-210 reading 11): how many elements and nodes a mesh will have before it is generated, from each body's volume, its faces' areas and radii and the sizes the mesh settings give, fitted on the committed part corpus (worker/benchmarks/solver/sizes.json). The estimate card shows the fitted count times each end of the range.",
       "$ref": "#/$defs/MeshSizeModel"
+    },
+    "meshJob": {
+      "description": "The engine's mesh job (M23.3b, ADR-381; SPEC 10.4, 4.6): its peak memory and the time it holds its Light slot, by the elements it makes and their order. Memory is fitted on the job measured in a container (the rows of worker/benchmarks/solver/meshjob.py in mesh.json), time on the host benchmark's mesh rows (fit.py's TIME_BENCHMARK). A mesh whose range's low end needs more than the largest Light slot's memory is refused at the estimate (ADR-321 reading 9).",
+      "$ref": "#/$defs/MeshJobModel"
     }
   },
   "$defs": {
@@ -81,6 +85,46 @@
           "minItems": 2,
           "maxItems": 2
         }
+      }
+    },
+    "MeshJobModel": {
+      "description": "Laws of the engine's mesh job in elements, by element order: constant + coefficient * elements ^ exponent. A 20-node hexahedron counts as hexahedralElements second-order tetrahedra.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["peakMemoryBytes", "jobSeconds", "fittedElements", "hexahedralElements"],
+      "properties": {
+        "peakMemoryBytes": {
+          "description": "Peak memory of the job, bytes: its own process and the largest of the children it starts one after the other.",
+          "$ref": "#/$defs/MeshJobLaws"
+        },
+        "jobSeconds": {
+          "description": "Seconds the job holds its Light slot with every slot busy, from its claim to its outcome.",
+          "$ref": "#/$defs/MeshJobLaws"
+        },
+        "fittedElements": {
+          "description": "The smallest and largest element counts each order's memory law was measured on.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["order1", "order2"],
+          "properties": {
+            "order1": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 },
+            "order2": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 }
+          }
+        },
+        "hexahedralElements": {
+          "description": "What one 20-node hexahedron counts as in second-order tetrahedra, in the job's memory and time: the largest ratio found on the swept block.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "MeshJobLaws": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["order1", "order2"],
+      "properties": {
+        "order1": { "$ref": "#/$defs/PowerLaw" },
+        "order2": { "$ref": "#/$defs/PowerLaw" }
       }
     },
     "MeshSizeLaw": {

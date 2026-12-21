@@ -11,6 +11,7 @@ import {
   hexahedralNodeWeightText,
   limitElements,
   maxElements,
+  meshJobBands,
   type MeshSettings,
   type RunEstimate,
   type RunView,
@@ -208,7 +209,13 @@ describe("the card before Generate", () => {
     expect(within(card).getByTestId("estimate-nodes").textContent).toBe(countRange(estimate.size.nodes));
     expect(card.textContent).toContain(`Degrees of freedom${countRange(estimate.dofs)}`);
     expect(card.textContent).toContain(`${band({ low: low.memoryBytes, high: high.memoryBytes }, memory)} at its peak`);
-    expect(card.textContent).toContain("meshing not measured yet");
+    // The mesh job's own time (M23.3b, ADR-381), from the estimator's mesh job laws at each end.
+    const meshing = meshJobBands(estimate.size, 2);
+    expect(estimate.meshing).toEqual(meshing);
+    expect(meshing.seconds.low).toBeLessThanOrEqual(meshing.seconds.high);
+    expect(within(card).getByTestId("estimate-time").textContent).toBe(
+      `meshing ${band(meshing.seconds, duration)}; solving ${band({ low: low.seconds, high: high.seconds }, duration)}`,
+    );
     expect(within(card).getByTestId("estimate-solver-time").textContent).toBe(band({ low: low.seconds, high: high.seconds }, duration));
     // The link to the manual is behind the group's ? mark.
     fireEvent.click(within(card).getByRole("button", { name: "Help on Estimate", hidden: true }));
@@ -285,6 +292,8 @@ describe("the card before Generate", () => {
     expect(modal?.problem).toContain("cannot solve a modal analysis");
     render(<GenerateEstimate estimate={fine} />);
     expect(screen.getByRole("note").textContent).toContain("Make the mesh coarser");
+    // The meshing time stands without the solve's (M23.3b): the mesh is made whatever the solver.
+    expect(screen.getByTestId("estimate-time").textContent).toBe(`meshing ${band(meshJobBands(fine.size, 2).seconds, duration)}`);
   });
 
   it("cautions while only the high end is above the limit, until the mesh's own count is known", () => {

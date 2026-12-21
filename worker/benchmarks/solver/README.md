@@ -36,6 +36,15 @@ cp DIR/hexsteps.json benchmarks/solver/ && uv run python benchmarks/solver/fit.p
 
 `host/<benchmark>/` holds a host benchmark's seven files (`verification/harness/benchmark.py`, M23.4a) as the run wrote them, with `host.md`, the host and slot table they were measured on. Its rows of `steps.json`, `hexsteps.json` and `mesh.json` are also added to those files here, after the container's rows, unchanged: each names its benchmark (`benchmark`), its slot class and its date. Since M23.3a (ADR-379) `fit.py` fits the time laws on the rows of one of them, `TIME_BENCHMARK`, with its thread pairs (`threads.json`), and the memory laws and limits on the container rows still (`estimator.md`, "The host's time laws"); `check.py` holds the rows of `TIME_BENCHMARK` to the margin. `worker/tests/test_host_benchmark_rows.py` holds the folder to the hashes the run printed and the joined rows to the run's. To add a run: copy its files into `host/<its id>/` unchanged, write its `host.md`, append its rows of the three files and add its hashes to the test's `COMMITTED`; `fit.py --check` must not change until `TIME_BENCHMARK` (in `fit.py` and `check.py`) names it, when `fit.py` writes the refit. `docs/VERIFICATION.md` ("The host's rows") reads them against the committed laws.
 
+## The engine's mesh job (M23.3b, ADR-381)
+
+```
+cd worker && uv run python benchmarks/solver/meshjob.py --out DIR 3.0:2 1.5:1 4.6-hex:2 ...
+uv run python benchmarks/solver/fit.py                  # also fits estimator.json's meshJob
+```
+
+`meshjob.py` meshes the block through the mesh job's own path (the engine's mesh worker and ClearFEA's two children, `prep.meshing.mesh_preparation`) at a size in millimetres and an element order (`-hex` sweeps it into 20-node hexahedra), each in a fresh process, and adds a row keyed `engine` to `mesh.json` with the job's peak memory: its own process's and its largest child's. `fit.py` fits the mesh job's memory on these rows and its time on the host benchmark's mesh rows (`estimator.md`, "The engine's mesh job"). `mesh.py` below measures the mesher of before the engine and is kept for its rows.
+
 ## Mesh sizes on the corpus (M20.11, ADR-242)
 
 ```

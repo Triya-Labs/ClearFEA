@@ -37,6 +37,7 @@ export interface EstimatorTable {
    */
   limitMemoryBytes: number;
   meshSize: MeshSizeModel;
+  meshJob: MeshJobModel;
 }
 /**
  * Linear static runs; steady-state thermal and thermal stress runs are estimated with it too (ADR-064).
@@ -353,6 +354,61 @@ export interface MeshSizeOrder1 {
   fittedElements: [number, number];
 }
 /**
+ * The engine's mesh job (M23.3b, ADR-381; SPEC 10.4, 4.6): its peak memory and the time it holds its Light slot, by the elements it makes and their order. Memory is fitted on the job measured in a container (the rows of worker/benchmarks/solver/meshjob.py in mesh.json), time on the host benchmark's mesh rows (fit.py's TIME_BENCHMARK). A mesh whose range's low end needs more than the largest Light slot's memory is refused at the estimate (ADR-321 reading 9).
+ */
+export interface MeshJobModel {
+  peakMemoryBytes: MeshJobLaws;
+  jobSeconds: MeshJobLaws1;
+  /**
+   * The smallest and largest element counts each order's memory law was measured on.
+   */
+  fittedElements: {
+    /**
+     * @minItems 2
+     * @maxItems 2
+     */
+    order1: [number, number];
+    /**
+     * @minItems 2
+     * @maxItems 2
+     */
+    order2: [number, number];
+  };
+  /**
+   * What one 20-node hexahedron counts as in second-order tetrahedra, in the job's memory and time: the largest ratio found on the swept block.
+   */
+  hexahedralElements: number;
+}
+/**
+ * Peak memory of the job, bytes: its own process and the largest of the children it starts one after the other.
+ */
+export interface MeshJobLaws {
+  order1: PowerLaw7;
+  order2: PowerLaw7;
+}
+/**
+ * constant + coefficient * nodes ^ exponent, where nodes is the mesh's node count.
+ *
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "PowerLaw".
+ */
+export interface PowerLaw7 {
+  constant: number;
+  coefficient: number;
+  exponent: number;
+  /**
+   * Largest measured value over the fitted one among the measurements: how far the fit fell short at worst.
+   */
+  largestRatio: number;
+}
+/**
+ * Seconds the job holds its Light slot with every slot busy, from its claim to its outcome.
+ */
+export interface MeshJobLaws1 {
+  order1: PowerLaw7;
+  order2: PowerLaw7;
+}
+/**
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
  * via the `definition` "MeshSizeModel".
  */
@@ -388,6 +444,43 @@ export interface MeshSizeOrder2 {
   fittedElements: [number, number];
 }
 /**
+ * Laws of the engine's mesh job in elements, by element order: constant + coefficient * elements ^ exponent. A 20-node hexahedron counts as hexahedralElements second-order tetrahedra.
+ *
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "MeshJobModel".
+ */
+export interface MeshJobModel1 {
+  peakMemoryBytes: MeshJobLaws;
+  jobSeconds: MeshJobLaws1;
+  /**
+   * The smallest and largest element counts each order's memory law was measured on.
+   */
+  fittedElements: {
+    /**
+     * @minItems 2
+     * @maxItems 2
+     */
+    order1: [number, number];
+    /**
+     * @minItems 2
+     * @maxItems 2
+     */
+    order2: [number, number];
+  };
+  /**
+   * What one 20-node hexahedron counts as in second-order tetrahedra, in the job's memory and time: the largest ratio found on the swept block.
+   */
+  hexahedralElements: number;
+}
+/**
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "MeshJobLaws".
+ */
+export interface MeshJobLaws2 {
+  order1: PowerLaw7;
+  order2: PowerLaw7;
+}
+/**
  * One model per equation solver a run can use (ADR-063), keyed as SimulationSpec's solver.
  *
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
@@ -407,25 +500,12 @@ export interface JobSecondsByOrder2 {
   order1: PowerLaw1;
   order2: PowerLaw2;
 }
-/**
- * constant + coefficient * nodes ^ exponent, where nodes is the mesh's node count.
- *
- * This interface was referenced by `EstimatorTable`'s JSON-Schema
- * via the `definition` "PowerLaw".
- */
-export interface PowerLaw7 {
-  constant: number;
-  coefficient: number;
-  exponent: number;
-  /**
-   * Largest measured value over the fitted one among the measurements: how far the fit fell short at worst.
-   */
-  largestRatio: number;
-}
 
 export const validateEstimatorTable = validator<EstimatorTable>(schema);
 export const validateMeshSizeModel = validator<MeshSizeModel>(schema, "MeshSizeModel");
 export const validateMeshSizeOrder = validator<MeshSizeOrder>(schema, "MeshSizeOrder");
+export const validateMeshJobModel = validator<MeshJobModel>(schema, "MeshJobModel");
+export const validateMeshJobLaws = validator<MeshJobLaws>(schema, "MeshJobLaws");
 export const validateMeshSizeLaw = validator<MeshSizeLaw>(schema, "MeshSizeLaw");
 export const validateSolverModels = validator<SolverModels>(schema, "SolverModels");
 export const validateModalSolverModels = validator<ModalSolverModels>(schema, "ModalSolverModels");

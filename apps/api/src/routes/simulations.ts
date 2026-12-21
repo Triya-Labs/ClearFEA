@@ -128,7 +128,7 @@ import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
 import { mappings } from "./mappings";
-import { meshView } from "./meshes";
+import { meshEstimateRefusal, meshView } from "./meshes";
 import { projectUnitSystem } from "./projects";
 import { runView } from "./runs";
 import { IN_TRASH, refusesInTrash } from "./trash";
@@ -584,11 +584,12 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   if (geometry.status !== "ready" || geometry.scaling === null) {
     return c.json({ error: "Confirm the geometry's length unit before meshing it." }, 409);
   }
+  const preparation = await preparationOf(c.env.DB, c.var.userId, simulation);
   // The preparation's own files when a recipe made it (M20.3c), else the geometry's (ADR-223).
   const meshRequest: MeshMaking = {
     geometryId: geometry.id,
     preparationId: simulation.preparationId,
-    preparationFolder: (await preparationOf(c.env.DB, c.var.userId, simulation))?.folder ?? null,
+    preparationFolder: preparation?.folder ?? null,
     scaling: geometry.scaling,
     ...meshMadeWith(settings),
   };
@@ -602,10 +603,17 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   if (reuse) {
     return c.json({ mesh: meshView(existing), reused: true } satisfies MeshResponse, 200);
   }
+  // A mesh whose range's low end needs more memory than a Light slot holds is not queued (SPEC
+  // 10.4, ADR-321 reading 9). A topology that does not read leaves it to the job, which says so.
+  const read = await topologyOf(c.env, geometry, preparation);
+  if ("topology" in read) {
+    const tooLarge = await meshEstimateRefusal(c.env.DB, named, read.topology);
+    if (tooLarge !== null) return c.json({ error: tooLarge }, 409);
+  }
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
   if (noMachine !== null) return c.json({ error: noMachine }, 409);
-  // This repository estimates no time for a mesh, so the seam is told none (ADR-166).
+  // The seam is told no time for a mesh (ADR-166): its estimate above refuses by memory alone.
   const full = await queueRefusal(
     seamOf(c).ext,
     c.env,

@@ -343,16 +343,16 @@ describe("a size the mesh asks for under the model's tolerance (SPEC 3.2; M22.12
     },
   });
   const fillets = (spec: SimulationSpec) => {
-    spec.mesh.local = [{ id: "local-1", name: "Fillets", scope: "faces", tags: [2], size: { value: 0.02, unit: "mm" } }];
+    spec.mesh.local = [{ id: "local-1", name: "Fillets", scope: "faces", tags: [2], size: { value: 0.2, unit: "mm" } }];
   };
   const WORDS =
-    'The local size "Fillets", 0.02 mm, is smaller than the model\'s tolerance of 0.05 mm, the largest the model stores. ' +
+    'The local size "Fillets", 0.2 mm, is smaller than the model\'s tolerance of 0.5 mm, the largest the model stores. ' +
     "An element smaller than the tolerance may not mesh the face it lies on, so the mesh can fail there or not follow the face. " +
-    "Use 0.05 mm or more (a larger local size), or drop the small edges and faces it is meant for with the healing options " +
+    "Use 0.5 mm or more (a larger local size), or drop the small edges and faces it is meant for with the healing options " +
     "Fix small edges and Fix small faces (Check geometry, Re-import with options).";
 
   it("holds the run on the mesh made until it is acknowledged by the mesh's id, and the run records its words", async () => {
-    const id = await meshed(fillets, true, RESULT, stored(5e-5));
+    const id = await meshed(fillets, true, RESULT, stored(5e-4));
     const held = await startRun(id);
     expect(held.status).toBe(409);
     const { warnings } = (await held.json()) as { warnings: { id: string; message: string }[] };
