@@ -15,10 +15,9 @@
 // changes no database; the scratch folder is removed at the end.
 
 import { once } from "node:events";
-import { createReadStream, createWriteStream, existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdtempSync, renameSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { restoreOrder } from "./restoreOrder.mjs";
 
 const [input, output] = process.argv.slice(2);
@@ -44,6 +43,22 @@ try {
 } catch {
   console.error(`This needs Node.js 22.13 or later, which has SQLite built in; this is Node.js ${process.versions.node}.`);
   process.exit(1);
+}
+
+/**
+ * The file's lines, split at "\n" alone: a "\r" stays in its line, as the export wrote it (readline
+ * would also end a line at a "\r" and drop the "\r" of a "\r\n", changing a schema's text).
+ *
+ * @param {string} path
+ */
+async function* linesOf(path) {
+  let rest = "";
+  for await (const chunk of createReadStream(path, { encoding: "utf8" })) {
+    const parts = (rest + chunk).split("\n");
+    rest = parts.pop() ?? "";
+    yield* parts;
+  }
+  if (rest !== "") yield rest;
 }
 
 const folder = mkdtempSync(join(tmpdir(), "restore-order-"));
@@ -73,8 +88,7 @@ try {
     if (!out.write(`${line}\n`)) await once(out, "drain");
   };
   const started = Date.now();
-  const lines = createInterface({ input: createReadStream(input, { encoding: "utf8" }), crlfDelay: Number.POSITIVE_INFINITY });
-  const result = await restoreOrder(lines, scratch, write);
+  const result = await restoreOrder(linesOf(input), scratch, write);
   out.end();
   await once(out, "finish");
   db.close();
@@ -85,6 +99,12 @@ try {
     );
     code = 3;
   } else {
+    // The same lines, so the same bytes: a file without a line break at its end gains that one.
+    const before = statSync(input).size;
+    const after = statSync(partial).size;
+    if (after !== before && after !== before + 1) {
+      throw new Error(`The file written has ${after} bytes where the export has ${before}: it is not the export's lines, and was not kept.`);
+    }
     rmSync(output, { force: true });
     renameSync(partial, output);
     const rows = result.tables.reduce((sum, t) => sum + t.rows, 0);
