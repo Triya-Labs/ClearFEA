@@ -7637,6 +7637,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **Not chosen.** *A roadmap page inside the web app*: a second copy to keep, and a page of the app that a server would draw for its users from this repository's file anyway. *Moving to the planned command's place as before and showing the roadmap link in a toast*: the place is empty since M25.3. *A Help item for the changelog*: not named by the task; the roadmap links it.
 
 **What it changes.** `CHANGELOG.md`, `docs/ROADMAP.md`, `README.md`, `CLAUDE.md`; `apps/web/src/layout/HeaderMenus.tsx`, `apps/web/src/layout/CommandSearch.tsx`, `apps/web/src/commands/search.ts`, `apps/web/src/commands/greyed.ts`, `apps/web/src/landing/content.ts`, `apps/web/src/App.tsx` (`chooseCommand`); the tests; `docs/SPEC-STATUS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`.
+
 ### ADR-374: A run's progress is the steps its solver has finished, read from CalculiX's status file and carried by the heartbeat; the run's view and the job's view give it while the run solves
 
 2026-12-20 · M23.2c, built ahead of M23.2a's merge as ADR-369 reading 1 allows (it shares `apps/api/src/db/jobs.ts` and `apps/api/src/internal.ts` with M23.2a, so it is built on M23.2a's branch and merged after it, with `main` merged in and its checks run again).
