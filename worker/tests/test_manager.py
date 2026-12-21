@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,6 +23,7 @@ from clearfea_worker.manager.config import (
     DEFAULT_STANDARD,
     LIGHT_TYPES,
     SLOT_TABLE,
+    STANDARD_THREADS,
     ManagerSettings,
     classes_not_taken,
     load_manager_settings,
@@ -54,6 +56,7 @@ from clearfea_worker.manager.manager import (
 )
 from clearfea_worker.manager.messages import JOB_IO, RELAYED, JobOutcome, outcome_lines
 from clearfea_worker.manager.scratch import SCRATCH_LABEL
+from clearfea_worker.solver import SLOT_THREADS
 
 from .fake_api import FakeApi
 
@@ -475,9 +478,11 @@ def test_a_job_container_is_hardened() -> None:
     # The log store the manager reads the job's messages from.
     assert host["LogConfig"]["Type"] == "json-file"
     env = dict(item.split("=", 1) for item in spec["Env"])
-    # The job, the way its files and messages go, and where its files go: nothing else.
-    assert set(env) == {JOB_VARIABLE, JOB_IO, "TMPDIR", "HOME"}
+    # The job, the way its files and messages go, where its files go and its slot's solver
+    # threads (M23.5b): nothing else.
+    assert set(env) == {JOB_VARIABLE, JOB_IO, "TMPDIR", "HOME", SLOT_THREADS}
     assert (env[JOB_IO], env["TMPDIR"], env["HOME"]) == (RELAYED, "/scratch", "/scratch")
+    assert env[SLOT_THREADS] == "2"
     # No credential, nothing of the API's address and no link: not the worker token, the Access
     # pair, the API's URL or a transfer's signed link.
     for value in env.values():
@@ -514,6 +519,36 @@ def test_only_the_first_standard_and_light_slots_carry_the_lane_an_older_manager
     assert (light_1["Labels"][SLOT_LABEL], light_1["Labels"][LANE_LABEL]) == ("light-1", "light")
     assert light_2["Labels"][SLOT_LABEL] == "light-2"
     assert LANE_LABEL not in light_2["Labels"]
+
+
+def test_each_slot_gives_its_job_its_own_solver_threads() -> None:
+    """M23.5b (ADR-378): a Standard slot's two threads, one in a Quick or Light slot, and one in a
+    Standard slot whose table says threads=1 or whose CPUs are fewer than two."""
+    table = parse_slot_table(
+        "standard count=2 cpus=2 memory=8g; quick cpus=1 memory=4g; light cpus=2 memory=4g"
+    )
+    with FakeApi() as api:
+        settings = manager_settings(api)
+        given = {
+            slot.name: dict(
+                item.split("=", 1)
+                for item in container_spec(settings, slot, a_job(), "i", 8)["Env"]
+            )[SLOT_THREADS]
+            for row in table
+            for slot in row.slots()
+        }
+    assert given == {"standard-1": "2", "standard-2": "2", "quick-1": "1", "light-1": "1"}
+    [one] = parse_slot_table("standard cpus=4 memory=8g threads=1; light cpus=1 memory=1g")[:1]
+    [small] = parse_slot_table("standard cpus=1.5 memory=8g; light cpus=1 memory=1g")[:1]
+    assert (one.threads, small.threads) == (1, 1)
+    lanes = load_manager_settings(
+        {"CLEARFEA_WORKER_TOKEN": "t", "CLEARFEA_HOST_NAME": "h", "CLEARFEA_SOLVE_CPUS": "1"}
+    )
+    assert [slot.threads for slot in lanes.slots] == [1, 1]
+    pinned = load_manager_settings(
+        {"CLEARFEA_WORKER_TOKEN": "t", "CLEARFEA_HOST_NAME": "h", "CLEARFEA_SOLVE_CPUSET": "0-3"}
+    )
+    assert [slot.threads for slot in pinned.slots] == [2, 1]
 
 
 def test_a_slot_is_pinned_to_its_cpus_or_held_to_what_the_host_has() -> None:
@@ -568,7 +603,8 @@ def test_todays_settings_are_read_as_table_1_with_adr_107s_values() -> None:
     )
     assert (light.name, light.cpus, light.memory_bytes) == ("light-1", 1.0, 4 * 1024**3)
     assert set(light.job_types) == {"noop", "import", "prepare", "mesh", "report"}
-    assert standard.threads == light.threads == 1
+    # PaStiX's two threads in the Standard slot, one in the Light (M23.5b, ADR-378).
+    assert (standard.threads, light.threads) == (2, 1)
     assert standard.cpuset is None and light.cpuset is None
     assert settings.image == "clearfea-worker" and settings.stop_grace_seconds == 60.0
     assert settings.scratch_path is None and settings.scratch_min_free_bytes == 20 * 1024**3
@@ -977,7 +1013,12 @@ def test_a_host_with_both_classes_says_nothing_of_them(caplog: pytest.LogCapture
         ("standard count=65 cpus=1 memory=1g; light cpus=1 memory=1g", "from 1 to 64"),
         ("standard cpus=0.001 memory=1g; light cpus=1 memory=1g", "cpus must be from 0.01"),
         ("standard cpus=1 memory=lots; light cpus=1 memory=1g", "amount of memory"),
-        ("standard cpus=2 memory=18g threads=2; light cpus=1 memory=4g", "one thread"),
+        # Threads (M23.5b, ADR-378): a Standard slot runs on 1 or 2, within its CPUs; a Quick or
+        # Light slot on one.
+        ("standard cpus=4 memory=18g threads=3; light cpus=1 memory=4g", "at most 2 threads"),
+        ("standard cpus=1 memory=18g threads=2; light cpus=1 memory=4g", "each slot has 1 CPUs"),
+        ("standard cpus=2 memory=18g; light cpus=2 memory=4g threads=2", "light slot's solver"),
+        ("standard cpus=2 memory=18g; quick cpus=2 memory=8g threads=2", "quick slot's solver"),
         # A slot's memory typed without its unit is bytes: 17 would fail every container, and 0.4
         # would be no limit at all.
         ("standard cpus=2 memory=17; light cpus=1 memory=4g", "memory=17 is 17 bytes"),
@@ -1097,7 +1138,7 @@ def test_the_check_in_sends_the_slot_table_and_the_image_tag() -> None:
             "cpus": 2.0,
             "cpuSets": ["0-1"],
             "memoryBytes": 18 * 1024**3,
-            "threads": 1,
+            "threads": 2,
         },
         {
             "slotClass": "quick",
@@ -1131,7 +1172,7 @@ def test_table_1_checks_in_as_today_s_two_lanes_and_a_local_image_by_its_name() 
             "count": 1,
             "cpus": 6.0,
             "memoryBytes": 17 * 1024**3,
-            "threads": 1,
+            "threads": 2,
         },
         {"slotClass": "light", "count": 1, "cpus": 1.0, "memoryBytes": 4 * 1024**3, "threads": 1},
     ]
@@ -1254,3 +1295,11 @@ def test_a_container_left_by_a_manager_before_slots_is_followed_and_reported_as_
         ("m1", "vps1-light", "light-1"),
         ("s1", "vps1-solve", "standard-1"),
     ]
+
+
+def test_the_web_apps_thread_count_is_the_standard_slots() -> None:
+    """The Solver panel's Threads line (M23.5b, ADR-378) says the count a Standard slot runs
+    PaStiX on; the two are written twice, and held equal here."""
+    source = (Path(__file__).parents[2] / "apps/web/src/setup/RunPanel.tsx").read_text("utf-8")
+    [written] = re.findall(r"export const STANDARD_SLOT_THREADS = (\d+);", source)
+    assert int(written) == STANDARD_THREADS == DEFAULT_STANDARD.threads

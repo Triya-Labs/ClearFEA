@@ -132,6 +132,7 @@ workspace Solve
       command "Cancel" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "Start the setup first." | icon lucide-settings | disabled
+      command "Threads" | tooltip "Start the setup first." | icon lucide-memory-stick | disabled
     group "Files" (named "Files commands")
       command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code | disabled
       command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text | disabled
@@ -341,6 +342,7 @@ workspace Solve
       command "Cancel" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
+      command "Threads" | tooltip "The solver's threads, set by the server, in the simulation control" | icon lucide-memory-stick
     group "Files" (named "Files commands")
       command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
       command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
@@ -551,6 +553,7 @@ workspace Solve
       command "Cancel" | tooltip "Cancel the job that is solving" | icon lucide-circle-stop
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
+      command "Threads" | tooltip "The solver's threads, set by the server, in the simulation control" | icon lucide-memory-stick
     group "Files" (named "Files commands")
       command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
       command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
@@ -746,6 +749,7 @@ workspace Solve
       command "Cancel" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
+      command "Threads" | tooltip "The solver's threads, set by the server, in the simulation control" | icon lucide-memory-stick
     group "Files" (named "Files commands")
       command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
       command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
@@ -960,6 +964,7 @@ workspace Solve
       command "Cancel" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
+      command "Threads" | tooltip "The solver's threads, set by the server, in the simulation control" | icon lucide-memory-stick
     group "Files" (named "Files commands")
       command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
       command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
@@ -1167,6 +1172,7 @@ workspace Solve
       command "Cancel" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
+      command "Threads" | tooltip "The solver's threads, set by the server, in the simulation control" | icon lucide-memory-stick
     group "Files" (named "Files commands")
       command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
       command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
@@ -1362,6 +1368,7 @@ workspace Solve
       command "Cancel" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
     group "Solver" (named "Solver commands")
       command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings | current
+      command "Threads" | tooltip "The solver's threads, set by the server, in the simulation control" | icon lucide-memory-stick | current
     group "Files" (named "Files commands")
       command "Solver input" | tooltip "Solve the simulation to see results" | icon lucide-file-code
       command "Solver log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
@@ -2211,7 +2218,7 @@ workspace Results
   bonds: Model: Materials, Connections (shown), Supports, Loads, Analysis, Tools; marked: Connections / Bonds
   materials: Model: Materials (shown), Connections, Supports, Loads, Analysis, Tools; marked: Materials / Library
   mesh: Prepare: Geometry, Mesh (shown), Tools; marked: Mesh / Settings
-  control: Solve: Solve (shown), Tools; marked: Solve / Estimate, Solve / Stop limit, Solve / Solver settings
+  control: Solve: Solve (shown), Tools; marked: Solve / Estimate, Solve / Stop limit, Solve / Solver settings, Solve / Threads
   run: Solve: Solve (shown), Tools; marked: Solve / Solver input, Solve / Solver log, Solve / Raw output
   report: Results: Results, Report (shown), Tools; marked: Report / Sections, Report / Title block, Report / Figures, Report / Generate
 

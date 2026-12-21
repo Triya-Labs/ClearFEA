@@ -2782,6 +2782,10 @@ export interface SolveResult {
    */
   solver?: "pastix" | "spooles" | "iterative_cholesky" | "iterative_scaling";
   /**
+   * The threads the equation solver ran on (M23.5b, ADR-378): PaStiX on its slot's count, or on the run's own where it names one; every other solver on one. Absent for runs solved before M23.5b.
+   */
+  threads?: number;
+  /**
    * Largest displacement magnitude.
    */
   displacement?: {
@@ -3083,6 +3087,10 @@ export interface RunUsage {
    * The solver's peak memory as the solve job measured it, for the estimate against actual (SPEC 4.6, 15.3; M20.11); absent when the job did not report one.
    */
   peakMemoryBytes?: number;
+  /**
+   * The threads the equation solver ran on, as the solve job reported them with its result (SPEC 2.2.1's L3 thread count, read-only; M23.5b, ADR-378); absent for a run that ended without a result and for runs solved before M23.5b.
+   */
+  threads?: number;
 }
 /**
  * Whether a run fits one machine size (M2.12, ADR-049). Sizes are internal: the user interface does not show them (SPEC 15.4).

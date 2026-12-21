@@ -101,6 +101,9 @@ const OUTPUT_WORDS: Readonly<Record<keyof Outputs, string>> = {
 /** The level of the equation solver's field (SPEC 10.1, 2.3). */
 export const SOLVER_LEVEL: Level = 2;
 
+/** The level of the solver's thread count, read-only (SPEC 2.2.1, 13.3's Threads (L3); M23.5b). */
+export const THREADS_LEVEL: Level = 3;
+
 /** The level of the element order's field, where Linear is chosen (SPEC 5, linear tetrahedra). */
 export const ORDER_LEVEL: Level = 2;
 

@@ -73,3 +73,11 @@ def test_reads_the_access_service_token() -> None:
 def test_rejects_half_an_access_service_token() -> None:
     with pytest.raises(ConfigError, match="CLEARFEA_ACCESS_CLIENT_SECRET"):
         load_settings({"CLEARFEA_WORKER_TOKEN": "x", "CLEARFEA_ACCESS_CLIENT_ID": "id.access"})
+
+
+def test_the_solver_threads_are_checked_at_the_start() -> None:
+    """M23.5b (ADR-378): CLEARFEA_SOLVER_THREADS, which each solve job reads, is refused when the
+    worker starts rather than at its first solve."""
+    load_settings({"CLEARFEA_WORKER_TOKEN": "t", "CLEARFEA_SOLVER_THREADS": "2"})
+    with pytest.raises(ConfigError, match="CLEARFEA_SOLVER_THREADS must be a whole number"):
+        load_settings({"CLEARFEA_WORKER_TOKEN": "t", "CLEARFEA_SOLVER_THREADS": "two"})

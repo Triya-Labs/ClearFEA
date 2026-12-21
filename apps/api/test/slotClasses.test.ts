@@ -460,6 +460,15 @@ describe("a try's statistics (M23.1a, SPEC 17.8)", () => {
     expect(threadsOf({ threads: 0 }, "pastix")).toBe(1);
     expect(threadsOf({ threads: 1.5 }, "pastix")).toBe(1);
   });
+
+  it("count the threads the solve job reported with its result first (M23.5b)", () => {
+    // A Standard slot's two threads, which the run's parameters do not name.
+    expect(threadsOf({}, "pastix", { threads: 2 })).toBe(2);
+    expect(threadsOf({ threads: 2 }, "spooles", { threads: 1 })).toBe(1);
+    // A worker from before M23.5b, or a try that ended without a result: as before.
+    expect(threadsOf({ threads: 2 }, "pastix", {})).toBe(2);
+    expect(threadsOf({}, "pastix", null)).toBe(1);
+  });
 });
 
 // Migration 0065 on a database filled as the workbench leaves one.
