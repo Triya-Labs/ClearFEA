@@ -11,6 +11,25 @@ from pydantic import BaseModel, ConfigDict, Field
 type FittedElement = Annotated[int, Field(ge=0)]
 
 
+type Order1Item = Annotated[int, Field(ge=0)]
+
+
+type Order2Item = Annotated[int, Field(ge=0)]
+
+
+class FittedElements(BaseModel):
+    """
+    The smallest and largest element counts each order's memory law was measured on.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    order1: Annotated[list[Order1Item], Field(max_length=2, min_length=2)]
+    order2: Annotated[list[Order2Item], Field(max_length=2, min_length=2)]
+
+
 type RangeItem = Annotated[float, Field(gt=0.0)]
 
 
@@ -139,6 +158,15 @@ class MeshSizeOrder(BaseModel):
     """
 
 
+class MeshJobLaws(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    order1: PowerLaw
+    order2: PowerLaw
+
+
 class ModalModel(BaseModel):
     """
     A modal run's peak memory and job time are a part for the mesh plus a part per mode found: peakMemoryBytes + modes × peakMemoryBytesPerMode, and the same for jobSeconds (M6.3). Each part is a power law in the node count. The largestRatio of peakMemoryBytes and jobSeconds is the worst shortfall of the whole sum among the modal measurements.
@@ -223,6 +251,33 @@ class MeshSizeModel(BaseModel):
     order2: MeshSizeOrder
     """
     Second-order meshes: 10-node tetrahedra and, on swept bodies, 20-node hexahedra.
+    """
+
+
+class MeshJobModel(BaseModel):
+    """
+    Laws of the engine's mesh job in elements, by element order: constant + coefficient * elements ^ exponent. A 20-node hexahedron counts as hexahedralElements second-order tetrahedra.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    peak_memory_bytes: Annotated[MeshJobLaws, Field(alias="peakMemoryBytes")]
+    """
+    Peak memory of the job, bytes: its own process and the largest of the children it starts one after the other.
+    """
+    job_seconds: Annotated[MeshJobLaws, Field(alias="jobSeconds")]
+    """
+    Seconds the job holds its Light slot with every slot busy, from its claim to its outcome.
+    """
+    fitted_elements: Annotated[FittedElements, Field(alias="fittedElements")]
+    """
+    The smallest and largest element counts each order's memory law was measured on.
+    """
+    hexahedral_elements: Annotated[float, Field(alias="hexahedralElements", gt=0.0)]
+    """
+    What one 20-node hexahedron counts as in second-order tetrahedra, in the job's memory and time: the largest ratio found on the swept block.
     """
 
 
@@ -344,4 +399,8 @@ class EstimatorTable(BaseModel):
     mesh_size: Annotated[MeshSizeModel, Field(alias="meshSize")]
     """
     The mesh-size model (M20.11, ADR-242; ADR-210 reading 11): how many elements and nodes a mesh will have before it is generated, from each body's volume, its faces' areas and radii and the sizes the mesh settings give, fitted on the committed part corpus (worker/benchmarks/solver/sizes.json). The estimate card shows the fitted count times each end of the range.
+    """
+    mesh_job: Annotated[MeshJobModel, Field(alias="meshJob")]
+    """
+    The engine's mesh job (M23.3b, ADR-381; SPEC 10.4, 4.6): its peak memory and the time it holds its Light slot, by the elements it makes and their order. Memory is fitted on the job measured in a container (the rows of worker/benchmarks/solver/meshjob.py in mesh.json), time on the host benchmark's mesh rows (fit.py's TIME_BENCHMARK). A mesh whose range's low end needs more than the largest Light slot's memory is refused at the estimate (ADR-321 reading 9).
     """

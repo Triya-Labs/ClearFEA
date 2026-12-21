@@ -21,6 +21,13 @@ laws, and its thread pairs (``threads.json``) against the laws of a Standard slo
 container rows, timed on the solve job's steps alone on another machine, are no longer what the
 laws are for and are left out.
 
+Since M23.3b (ADR-381) it also holds the engine's mesh jobs to the same margin (``mesh_rows``):
+every block mesh of TIME_BENCHMARK in mesh.json (the host's mesh rows, which have no memory) by
+its time, and every mesh ``meshjob.py`` measured in a container (rows keyed ``engine``) by its
+peak memory, against the estimator's ``meshJob`` laws as ``estimateMeshJob`` reads them
+(packages/spec/src/meshEstimate.ts). The examples' meshes the host made are printed beside them
+and do not fail the script (a mixed mesh does not say which of its elements are hexahedra).
+
 With ``--parts`` it also prints ADR-321 reading 6's table (``reading6``): every real part the
 benchmark ran (``parts.json``: the stored runs of the system space and the examples on a finer
 mesh) and every block solve, its estimate against what it measured, time within 20 percent for a
@@ -38,6 +45,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 STEPS = HERE / "steps.json"
 HEXSTEPS = HERE / "hexsteps.json"
+MESH = HERE / "mesh.json"
 ESTIMATOR = HERE.parents[2] / "packages" / "spec" / "estimator.json"
 #: The key a row of the host benchmark carries (fit.py's HOST_BENCHMARK).
 HOST_BENCHMARK = "benchmark"
@@ -233,6 +241,93 @@ class Part:
         return abs(self.memory_ratio - 1) <= READING6_SHARE
 
 
+@dataclass(frozen=True)
+class MeshRow:
+    """A mesh job's measure against its estimate (M23.3b): ``quantity`` is ``seconds`` (whole
+    seconds the host's Light slot was held) or ``memory`` (peak bytes in a container)."""
+
+    key: str
+    method: str
+    order: int
+    elements: int
+    quantity: str
+    measured: float
+    estimated: float
+    held: bool = True
+
+    @property
+    def error(self) -> float:
+        return self.estimated / self.measured - 1
+
+    @property
+    def within(self) -> bool:
+        off = abs(self.estimated - self.measured)
+        return off <= MARGIN * self.measured or (self.quantity == "seconds" and off <= SECONDS)
+
+
+def mesh_job_estimate(row: dict, estimator: dict, quantity: str) -> float:
+    """``estimateMeshJob``: the row's elements, a 20-node hexahedron counted as the tetrahedra of
+    ``hexahedralElements``, on the order's law; time rounded up to whole seconds."""
+    model = estimator["meshJob"]
+    counted = row["elements"] * (model["hexahedralElements"] if row["method"] == "hexahedra" else 1)
+    key = f"order{row['order']}"
+    if quantity == "seconds":
+        return math.ceil(law(model["jobSeconds"][key], counted))
+    return law(model["peakMemoryBytes"][key], counted)
+
+
+def mesh_rows(mesh: dict, estimator: dict) -> list[MeshRow]:
+    """Every mesh job measured, with its estimate: TIME_BENCHMARK's by time (the block's held to
+    the margin, the examples' printed beside them), ``meshjob.py``'s by peak memory."""
+    out = []
+    for run in mesh["runs"]:
+        if run.get("status") != "ok" or not run.get("elements"):
+            continue
+        if run.get(HOST_BENCHMARK) == TIME_BENCHMARK:
+            quantity, measured = "seconds", float(run["meshSeconds"])
+        elif run.get("key") == "engine" and HOST_BENCHMARK not in run:
+            quantity, measured = "memory", float(run["peakMemoryBytes"])
+        else:
+            continue
+        out.append(
+            MeshRow(
+                key=run.get("model") or run["key"],
+                method=run["method"],
+                order=run["order"],
+                elements=run["elements"],
+                quantity=quantity,
+                measured=measured,
+                estimated=mesh_job_estimate(run, estimator, quantity),
+                held=run.get("model", "block") == "block",
+            )
+        )
+    return sorted(out, key=lambda r: (r.quantity, not r.held, r.key, r.method, r.order, r.elements))
+
+
+def mesh_report(checked: list[MeshRow], version: int) -> str:
+    held = [row for row in checked if row.held]
+    lines = [
+        "",
+        f"Estimator version {version}'s mesh job laws against {len(held)} block meshes; margin "
+        f"{100 * MARGIN:g} percent, or {SECONDS} second of time.",
+        "",
+        "| Measure | Model | Method | Order | Elements | Measured | Estimated | Error | Within |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for row in checked:
+        shown = (
+            (f"{row.measured:g} s", f"{row.estimated:g} s")
+            if row.quantity == "seconds"
+            else (f"{row.measured / 2**30:.2f} GiB", f"{row.estimated / 2**30:.2f} GiB")
+        )
+        within = ("yes" if row.within else "no") if row.held else "not held"
+        lines.append(
+            f"| {row.quantity} | {row.key} | {row.method} | {row.order} | {row.elements:,} | "
+            f"{shown[0]} | {shown[1]} | {100 * row.error:+.0f} % | {within} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def estimated_bytes(run: dict, estimator: dict, tetrahedral: float, hexahedral: float) -> float:
     analysis = run.get("analysis", "linear_static")
     if analysis == "modal":
@@ -347,7 +442,8 @@ def main() -> int:
     steps = json.loads(STEPS.read_text())
     threads = json.loads((HOST / "threads.json").read_text())
     checked = rows(steps, estimator, threads)
-    text = report(checked, estimator["version"])
+    meshes = mesh_rows(json.loads(MESH.read_text()), estimator)
+    text = report(checked, estimator["version"]) + mesh_report(meshes, estimator["version"])
     if args.parts:
         found = reading6(
             json.loads((HOST / "parts.json").read_text()),
@@ -361,8 +457,13 @@ def main() -> int:
     if args.out is not None:
         args.out.write_text(text)
     outside = [row for row in checked if not row.within]
-    if outside:
-        print(f"{len(outside)} of {len(checked)} rows are outside the margin.", file=sys.stderr)
+    outside_meshes = [row for row in meshes if row.held and not row.within]
+    if outside or outside_meshes:
+        print(
+            f"{len(outside)} of {len(checked)} solve rows and {len(outside_meshes)} mesh rows are "
+            "outside the margin.",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

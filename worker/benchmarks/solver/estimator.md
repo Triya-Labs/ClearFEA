@@ -54,3 +54,18 @@ Since estimator version 9 the time laws are fitted on a host benchmark's rows (`
 - Memory laws, element limits and the margin stay the container rows'.
 
 `check.py` holds the rows the laws are fitted on (one thread and two) to the cost margin, and `check.py --parts` adds ADR-321 reading 6's table: the block's solves and the real parts of the benchmark (`parts.json`, stored and finer), time within 20 percent (5 s under 10 s) and memory within 20 percent; `docs/VERIFICATION.md` gives each row outside with its cause. A later host run replaces `TIME_BENCHMARK` (and the same name in `check.py`, which a test holds equal) once its rows are committed.
+
+## The engine's mesh job (M23.3b, ADR-381)
+
+```
+cd worker && uv run python benchmarks/solver/meshjob.py --out /tmp/meshjob \
+    6.0:1 3.2:1 2.5:1 2.0:1 1.7:1 1.5:1 1.4:1 1.3:1 6.0:2 4.0:2 3.0:2 2.4:2 2.0:2 1.7:2 1.5:2 1.4:2 \
+    4.6-hex:2 3.0-hex:2 2.0-hex:2 1.5-hex:2
+cd worker && uv run python benchmarks/solver/fit.py
+```
+
+`meshjob.py` meshes the M2.11 block through the mesh job's own path (`prep.meshing.mesh_preparation`: ClearFEA's first child, the engine's mesh worker, ClearFEA's second child) at a size in millimetres and an element order, swept into 20-node hexahedra with `-hex`, each in a fresh process, and adds a row keyed `engine` to `mesh.json` with the elements, the wall time and the job's peak memory: its own process's peak resident memory plus the largest peak of the children it started, which run one after the other. The committed set takes about 15 minutes on 4 processors and 1.8 GiB at its largest; 1.3 mm at the first order is refused by the engine's limit of a million elements in one body (1,023,084), and kept with that status.
+
+`fit.py` fits `meshJob` per element order as `constant + coefficient × elements^exponent`: peak memory on those rows (the host reports no memory for a mesh job), and the seconds the job holds its Light slot on the host benchmark's block meshes (TIME_BENCHMARK's rows of `mesh.json`, made with every slot busy). A 20-node hexahedron counts as `hexahedralElements` second-order tetrahedra, the largest ratio of a swept block's memory or time to the tetrahedral laws at its element count. `check.py` holds every block mesh to the margin, the host's by time and the container's by memory, and prints the examples' meshes the host made beside them without holding them (a mixed mesh does not say which of its elements are hexahedra).
+
+The card before Generate shows the meshing time at both ends of the range (`meshJobBands`). The API refuses a mesh before its job is queued only where the low end of the range is estimated to need more than the largest Light slot's memory (`meshJobProblem`; ADR-321 reading 9), with no margin, since the low end is the hopeful side already; on a Light slot of 4 GiB that is a second-order low end of about 2.2 million tetrahedra (3.2 million first-order), past the engine's two million in a model, or about 870,000 hexahedra, so there it refuses swept meshes only, and the tetrahedral ones are left to the engine's counts; on a slot of 2 GiB it starts at about 980,000 second-order tetrahedra.

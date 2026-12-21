@@ -241,6 +241,21 @@ export {
   sizingSetMissing,
 } from "./meshSizing";
 export {
+  estimateMeshJob,
+  gradedZone,
+  growthSlope,
+  type MeshBeforeGenerate,
+  type MeshJobBands,
+  meshBeforeGenerate,
+  meshJobBands,
+  meshJobProblem,
+  settingsMaximum,
+  sizeCapture,
+  sizedBodies,
+  sizedFaces,
+  zoneCells,
+} from "./meshEstimate";
+export {
   type AskedSize,
   askedSizes,
   modelTolerance,
