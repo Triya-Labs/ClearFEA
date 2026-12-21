@@ -7,6 +7,7 @@
 // by who queued a job (owner_id), whatever the space.
 
 import {
+  estimatorTable,
   type FailureCategory,
   type FailureEvidence,
   type HeartbeatAction,
@@ -21,6 +22,7 @@ import {
 import { useStatement } from "../billing/ledger";
 import { isMetered, type JobUse } from "../billing/usage";
 import type { WaitingJob } from "../extensions";
+import { SILENT_SINCE } from "./hosts";
 import { jobLimitSql, QUEUE_PAUSED_SQL } from "./settings";
 import { NO_SPACE, SYSTEM_ACCOUNT_ID, scope } from "./policy";
 import { SYSTEM_SPACE_ID } from "./users";
@@ -490,21 +492,60 @@ const UNDER_RUNNING_LIMIT = (job: string) => `(SELECT COUNT(*) FROM jobs held
                 < (SELECT value FROM settings WHERE name = 'queue_running_per_user')`;
 
 /**
+ * Whether some slot of the hosts checking in holds the queued job `job` (M24.23, ADR-382): a job
+ * that is not a solve, or a solve whose run has no memory estimate, is held by any slot; a run is
+ * held by a slot of a class that takes its lane (a Standard slot either lane's, a Quick slot the
+ * quick lane's) whose memory fits its estimate's peak by the estimator's margin (`memoryFits`).
+ * A host that checks in without a slot table is one Standard slot of the estimator's
+ * `limitMemoryBytes`, and so is a server no host checks in to (a developer's worker container), as
+ * `laneSlots` reads them (M23.2a). The estimator's numbers are constants of the code, written into
+ * the statement.
+ */
+const HELD_BY_A_SLOT = (job: string) => {
+  const peak = `(SELECT json_extract(runs.estimate, '$.memoryBytes') FROM runs WHERE runs.id = ${job}.target_id)`;
+  const needs = `${peak} * ${estimatorTable.memoryMargin}`;
+  const usable = estimatorTable.usableMemoryFraction;
+  return `(${job}.type <> 'solve' OR ${peak} IS NULL
+                OR EXISTS (SELECT 1 FROM hosts online, json_each(online.slots) slot
+                            WHERE online.last_seen_at >= ${SILENT_SINCE}
+                              AND json_extract(slot.value, '$.count') > 0
+                              AND (json_extract(slot.value, '$.slotClass') = 'standard'
+                                   OR (json_extract(slot.value, '$.slotClass') = 'quick' AND ${laneSql(job)} = 'quick'))
+                              AND ${needs} <= json_extract(slot.value, '$.memoryBytes') * ${usable})
+                OR (${needs} <= ${estimatorTable.limitMemoryBytes * usable}
+                    AND (EXISTS (SELECT 1 FROM hosts online WHERE online.last_seen_at >= ${SILENT_SINCE} AND online.slots IS NULL)
+                         OR NOT EXISTS (SELECT 1 FROM hosts online WHERE online.last_seen_at >= ${SILENT_SINCE}))))`;
+};
+
+/**
  * A job may start on idle capacity only, when it is the system account's (SPEC 13.4, 19.2; M24.9,
  * ADR-338): the examples loader's uploads, meshes, solves and reports, its refresh of the stored
- * runs among them, wait while a job of any other account waits in their lane, whether or not that
- * job can start now. Another account's job never waits for them. A run of the quick lane and one of
- * the standard lane count as one lane here (M23.2a, ADR-368): a Standard slot takes both, so the
- * system account's run of either waits while any other account's run waits. The verification account's jobs
- * are not a user's: they do not hold the system account's back, so the two take turns as any two
- * owners do, which the host benchmark runs on (M23.4a, ADR-324). The ids are constants of the code,
- * written into the statement.
+ * runs among them, wait while a person's job waits that the asking slot could take instead,
+ * whether or not that job can start now. Another account's job never waits for them.
+ *
+ * Which waiting jobs hold one back (M24.23, ADR-382): those of its own lane, and, where the asking
+ * slot is a Standard slot (`standardSlot`: its lanes include the standard lane), those of either
+ * run lane when it is a run, since a Standard slot takes both (M23.2a, ADR-368); so a Quick slot's
+ * system run waits only for a person's quick run, and a Light slot's system job only for a
+ * person's light job. And only a job some slot of the hosts checking in holds (`HELD_BY_A_SLOT`):
+ * a run that no present machine has the memory for is not a job any slot could take, so it holds
+ * nothing back while it waits for one.
+ *
+ * The verification account's jobs are not a person's: they do not hold the system account's back,
+ * so the two take turns as any two owners do, which the host benchmark runs on (M23.4a, ADR-324).
+ * The ids and lanes are constants of the code, written into the statement.
  */
-const ON_IDLE_CAPACITY = (job: string) => `(${job}.owner_id <> '${SYSTEM_ACCOUNT_ID}' OR NOT EXISTS (
+const ON_IDLE_CAPACITY = (job: string, standardSlot: boolean) => `(${job}.owner_id <> '${SYSTEM_ACCOUNT_ID}' OR NOT EXISTS (
                   SELECT 1 FROM jobs other
                    WHERE other.status = 'queued'
                      AND other.owner_id NOT IN ('${SYSTEM_ACCOUNT_ID}', '${VERIFICATION_USER_ID}')
-                     AND (other.type = 'solve') = (${job}.type = 'solve')))`;
+                     AND (${laneSql("other")} = ${laneSql(job)}${
+                       standardSlot
+                         ? `
+                          OR (${laneSql("other")} IN ('quick', 'standard') AND ${laneSql(job)} IN ('quick', 'standard'))`
+                         : ""
+                     })
+                     AND ${HELD_BY_A_SLOT("other")}))`;
 
 /**
  * The queued jobs a claim may start now, at most `limit`, in the order the claim has always taken
@@ -512,7 +553,9 @@ const ON_IDLE_CAPACITY = (job: string) => `(${job}.owner_id <> '${SYSTEM_ACCOUNT
  * given types, of the worker's machine size when it names one (M10.6, ADR-099: the default size's
  * worker also gets the jobs that have no size), whose owner is under `queue_running_per_user` in
  * their lane (M11.3, ADR-112); none while the admin has paused the queue (M13.2, ADR-127); the
- * system account's only while no other account's job waits in their lane (M24.9, ADR-338); only
+ * system account's only while no person's job that the asking slot could take instead waits (M24.9,
+ * ADR-338; M24.23, ADR-382: of their lane or, for a Standard slot, either run lane, and held by some
+ * slot of the hosts checking in); only
  * jobs of `lanes`, those the asking slot takes (M23.2a, ADR-368). Each job is described by what
  * decides its turn, and a run by its estimate, and nothing of its inputs.
  */
@@ -557,7 +600,7 @@ export async function waitingJobs(
           AND space_id IS NOT NULL
           AND ${QUEUE_PAUSED_SQL} = 0
           AND ${UNDER_RUNNING_LIMIT("candidate")}
-          AND ${ON_IDLE_CAPACITY("candidate")}
+          AND ${ON_IDLE_CAPACITY("candidate", lanes.includes("standard"))}
         -- then first in, first out.
         ORDER BY owner_busy, owner_served_at, created_at, id
         LIMIT ?`,
@@ -590,8 +633,8 @@ export async function waitingJobs(
 /**
  * Marks one queued job as claimed by this worker and returns it, or null when it can no longer
  * be claimed: another claim took it, it was cancelled, the queue was paused, its owner reached
- * `queue_running_per_user` in its lane, or, for a job of the system account, another account's
- * job came to wait in its lane meanwhile. A single UPDATE statement, so two workers can never
+ * `queue_running_per_user` in its lane, or, for a job of the system account, a person's job that
+ * holds it back (`ON_IDLE_CAPACITY`, for the asking slot's `lanes`) came to wait meanwhile. A single UPDATE statement, so two workers can never
  * claim the same job. An import, a preparation, a mesh and a report are given their type's time
  * limit as it is set at this moment (M24.17, ADR-345), which the heartbeat then holds them to as it
  * holds a solve to its run's stop limit; a job tried again is given it anew.
@@ -601,6 +644,8 @@ export async function claimQueuedJob(
   workerId: string,
   jobId: string,
   software: WorkerSoftware | null = null,
+  /** The lanes the asking slot takes (`lanesForSlot`), which decide what holds a system job back. */
+  lanes: readonly Lane[] = LANES,
 ): Promise<Job | null> {
   const row = await db
     .prepare(
@@ -611,7 +656,7 @@ export async function claimQueuedJob(
        WHERE id = ? AND status = 'queued' AND space_id IS NOT NULL
          AND ${QUEUE_PAUSED_SQL} = 0
          AND ${UNDER_RUNNING_LIMIT("jobs")}
-         AND ${ON_IDLE_CAPACITY("jobs")}
+         AND ${ON_IDLE_CAPACITY("jobs", lanes.includes("standard"))}
        RETURNING *`,
     )
     .bind(workerId, software === null ? null : JSON.stringify(software), jobId)
@@ -652,7 +697,7 @@ export async function claimJob(
       console.error(`The scheduler picked ${picked}, which is not among the jobs this worker may start; nothing is claimed.`);
       return null;
     }
-    const claimed = await claimQueuedJob(db, workerId, picked, software);
+    const claimed = await claimQueuedJob(db, workerId, picked, software, lanes);
     if (claimed !== null) return claimed;
   }
   return null;
