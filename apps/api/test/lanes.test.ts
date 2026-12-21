@@ -31,7 +31,7 @@ import { listLedger } from "../src/billing/ledger";
 import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { userProject } from "../src/db/projects";
 import { repairSpaces } from "../src/db/spaces";
-import { durationWords, laneSlots, quickSeconds, sortIntoLane } from "../src/jobs/lanes";
+import { durationWords, laneSlots, quickSeconds, sortIntoLane, standardSeconds } from "../src/jobs/lanes";
 import { seedUsers } from "./spacesSeed";
 
 type Row = Record<string, unknown>;
@@ -478,13 +478,13 @@ describe("the lane rules (SPEC 10.4)", () => {
     const slots = laneSlots([
       {
         slots: [
-          { slotClass: "standard", count: 1, cpus: 2, cpuSets: ["0-1"], memoryBytes: 10 * GIB, threads: 1 },
+          { slotClass: "standard", count: 1, cpus: 2, cpuSets: ["0-1"], memoryBytes: 10 * GIB, threads: 2 },
           { slotClass: "quick", count: 2, cpus: 1, cpuSets: ["2", "3"], memoryBytes: 2 * GIB, threads: 1 },
           { slotClass: "light", count: 1, cpus: 1, cpuSets: ["4"], memoryBytes: 2 * GIB, threads: 1 },
         ],
       },
     ]);
-    expect(slots).toEqual({ quickMemoryBytes: 2 * GIB, standardMemoryBytes: 10 * GIB, quickSlots: 2, standardSlots: 1 });
+    expect(slots).toEqual({ quickMemoryBytes: 2 * GIB, standardMemoryBytes: 10 * GIB, quickSlots: 2, standardSlots: 1, standardThreads: "standard" });
     const small = GIB / 4;
     expect(sortIntoLane({ seconds: 60, memoryBytes: small }, settings, slots)).toEqual({ lane: "quick" });
     expect(sortIntoLane({ seconds: 60.5, memoryBytes: small }, settings, slots)).toEqual({ lane: "standard" });
@@ -510,10 +510,25 @@ describe("the lane rules (SPEC 10.4)", () => {
     expect(sortIntoLane({ seconds: 50, memoryBytes: GIB / 4 }, settings, slots, undefined, 70)).toEqual({ lane: "standard" });
   });
 
+  it("hold a run to its one-thread time where a host reports a Standard slot of one thread", () => {
+    const model = { nodes: RESULT.nodes, order: 2 as const, elements: 4000, solver: "pastix" as const, kind: { analysis: "linear_static" as const } };
+    const oneCpu: HostSlots[] = [{ slotClass: "standard", count: 1, cpus: 1, cpuSets: ["0"], memoryBytes: 8 * GIB, threads: 1 }];
+    const slots = laneSlots([{ slots: oneCpu }]);
+    expect(slots.standardThreads).toBe("one");
+    expect(quickSeconds(ESTIMATE, model, slots)).toBe(ONE_THREAD.seconds);
+    expect(standardSeconds(ESTIMATE, model, slots)).toBe(ONE_THREAD.seconds);
+    expect(standardSeconds(ESTIMATE, model, laneSlots([{ slots: WITH_QUICK }]))).toBe(ESTIMATE.seconds);
+    // A manager from before M23.1b checks in without a table and runs the solver on one thread.
+    expect(laneSlots([{ slots: null }]).standardThreads).toBe("one");
+    expect(laneSlots([]).standardThreads).toBe("standard");
+    // Over the standard lane by its one-thread time.
+    expect(sortIntoLane({ seconds: 250, memoryBytes: GIB / 4 }, settings, slots, undefined, 380, 380)).toEqual({ over: "time" });
+  });
+
   it("read a host without a table, and no host at all, as one Standard slot of the estimator's memory", () => {
     const none = laneSlots([]);
     expect(none).toMatchObject({ quickMemoryBytes: null, quickSlots: 0, standardSlots: 1 });
-    expect(laneSlots([{ slots: null }])).toEqual(none);
+    expect(laneSlots([{ slots: null }])).toEqual({ ...none, standardThreads: "one" });
   });
 
   it("say times in seconds, then minutes", () => {
