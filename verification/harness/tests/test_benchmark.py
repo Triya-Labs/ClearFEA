@@ -23,6 +23,7 @@ from harness.benchmark import (
     LIGHT_MEMORY_OF_TABLE_1,
     SHORT,
     Item,
+    NoStandardSlot,
     Owner,
     TooSmall,
     collect,
@@ -349,6 +350,65 @@ def test_the_sizes_are_for_the_smallest_slot_of_each_class_checked_in() -> None:
     assert "2 hosts" in words
 
 
+def light_and_quick(light: int, quick: int) -> list[dict[str, Any]]:
+    return [
+        {"slotClass": "quick", "count": 2, "cpus": 1, "memoryBytes": quick, "threads": 1},
+        {"slotClass": "light", "count": 2, "cpus": 1, "memoryBytes": light, "threads": 1},
+    ]
+
+
+def test_hosts_with_no_standard_slot_stop_the_benchmark_before_it_solves() -> None:
+    """M23.1c: a host of Quick and Light slots alone is no host without a table."""
+    alone = {"hosts": [{"slots": light_and_quick(4 * GIB, 8 * GIB)}]}
+    with pytest.raises(NoStandardSlot) as stopped:
+        slot_memory(Tables(alone))  # type: ignore[arg-type]
+    assert str(stopped.value) == (
+        "No host checking in to the server has a Standard slot (1 host checked in a slot table), "
+        "and the benchmark measures solves, which run in Standard slots. Run it while a host with "
+        "a Standard slot checks in to the server."
+    )
+    # Light slots alone, beside a host that sends no table: the same.
+    light_only = {"hosts": [{"slots": light_and_quick(4 * GIB, 8 * GIB)[1:]}, {"slots": None}]}
+    with pytest.raises(NoStandardSlot):
+        slot_memory(Tables(light_only))  # type: ignore[arg-type]
+
+
+def test_a_host_with_no_standard_slot_beside_one_with_a_standard_slot_is_counted() -> None:
+    both = {
+        "hosts": [
+            {"slots": slots(12 * GIB, 6 * GIB)},
+            {"slots": light_and_quick(3 * GIB, 8 * GIB)},
+        ]
+    }
+    standard, light, words = slot_memory(Tables(both))  # type: ignore[arg-type]
+    # The solves go to the Standard slot; a light job may go to either host's Light slots.
+    assert (standard, light) == (12 * GIB, 3 * GIB)
+    assert "2 hosts (1 of them with no Standard slot) checked in" in words
+
+
+def test_the_benchmark_stops_with_its_words_when_no_host_has_a_standard_slot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Site:
+        def __init__(self, api: str) -> None:
+            self.api = api
+
+        def sign_in_system(self) -> None:
+            pass
+
+        def json(self, method: str, path: str, body: Any = None) -> Any:
+            assert (method, path) == ("GET", "/api/jobs/slots")
+            return {"hosts": [{"slots": light_and_quick(4 * GIB, 8 * GIB)}]}
+
+    monkeypatch.setenv("CLEARFEA_VERIFY_TOKEN", "a-token-for-the-test")
+    monkeypatch.setattr(benchmark, "Client", Site)
+    assert main(["--api", "http://127.0.0.1:1", "--out", str(tmp_path)]) == 2
+    assert (
+        "has a Standard slot (1 host checked in a slot table), and the benchmark"
+        in capsys.readouterr().err
+    )
+
+
 @pytest.mark.parametrize(
     "answer",
     [
@@ -521,7 +581,10 @@ def report_of(tmp_path: Path) -> dict[str, Any]:
 
 
 def test_fit_reads_the_rows_form(tmp_path: Path) -> None:
-    """The exit test's third point: the rows join the committed files and fit.py fits them."""
+    """The exit test's third point: the rows join the committed files and fit.py fits them.
+    Since M23.4b (ADR-377) the fit leaves a row that names its benchmark out until M23.3a
+    refits on the host's rows, so the rows are fitted here as M23.3a will take them in: in
+    their form, without that key."""
     report_of(tmp_path)
     fit = load_fit()
     steps = json.loads((BENCHMARKS / "steps.json").read_text())
@@ -529,6 +592,12 @@ def test_fit_reads_the_rows_form(tmp_path: Path) -> None:
     ours = json.loads((tmp_path / "steps.json").read_text())["runs"]
     our_hex = json.loads((tmp_path / "hexsteps.json").read_text())["runs"]
     assert ours and our_hex
+    assert fit.static_rows({"runs": ours}) == []
+    assert fit.hexsteps_rows({"runs": our_hex}, "pastix", "linear_static") == ([], [])
+    ours = [{k: v for k, v in row.items() if k != fit.HOST_BENCHMARK} for row in ours]
+    our_hex = [{k: v for k, v in row.items() if k != fit.HOST_BENCHMARK} for row in our_hex]
+    steps = {**steps, "runs": fit.container_rows(steps)}
+    hexsteps = {**hexsteps, "runs": fit.container_rows(hexsteps)}
     merged = {**steps, "runs": steps["runs"] + ours}
     merged_hex = {**hexsteps, "runs": hexsteps["runs"] + our_hex}
     table = fit.fit(merged, merged_hex)

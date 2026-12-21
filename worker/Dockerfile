@@ -88,8 +88,13 @@ COPY --from=spec units.json /opt/packages/spec/units.json
 # /scratch is where a compute manager mounts each job container's scratch volume (M12.1,
 # ADR-107); Docker copies its owner to a new volume, so the job can write there under a
 # read-only root.
+# Then no program of the image keeps the set-user-id or set-group-id bit (M24.18, ADR-367; finding
+# 7 of docs/SECURITY.md): su, mount, passwd and the rest of Ubuntu's base would run as root but
+# for no-new-privileges, and a job needs none of them. The sandbox check lists any left.
 RUN useradd --create-home --uid 10001 worker \
- && install -d -o worker -g worker /scratch
+ && install -d -o worker -g worker /scratch \
+ && find / -xdev -type f -perm /6000 -exec chmod ug-s {} + \
+ && test -z "$(find / -xdev -type f -perm /6000 -print -quit)"
 USER worker
 WORKDIR /home/worker
 ENV PATH=/opt/venv/bin:$PATH PYTHONPATH=/opt/worker PYTHONUNBUFFERED=1

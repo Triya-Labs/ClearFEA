@@ -2092,6 +2092,10 @@ class RunUsage(BaseModel):
     """
     The solver's peak memory as the solve job measured it, for the estimate against actual (SPEC 4.6, 15.3; M20.11); absent when the job did not report one.
     """
+    threads: Annotated[int | None, Field(ge=1)] = None
+    """
+    The threads the equation solver ran on, as the solve job reported them with its result (SPEC 2.2.1's L3 thread count, read-only; M23.5b, ADR-378); absent for a run that ended without a result and for runs solved before M23.5b.
+    """
 
 
 class SizeEstimate(BaseModel):
@@ -3489,6 +3493,10 @@ class SolveResult(BaseModel):
     solver: Solver | None = None
     """
     The equation solver that solved the run (M12.2, ADR-108). It differs from the frozen spec's when PaStiX crashed and the run was solved again with SPOOLES. Absent for runs solved before M12.2, which used the spec's.
+    """
+    threads: Annotated[int | None, Field(ge=1)] = None
+    """
+    The threads the equation solver ran on (M23.5b, ADR-378): PaStiX on its slot's count, or on the run's own where it names one; every other solver on one. Absent for runs solved before M23.5b.
     """
     displacement: Displacement | None = None
     """

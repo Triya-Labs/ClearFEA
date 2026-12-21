@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,7 +23,9 @@ from clearfea_worker.manager.config import (
     DEFAULT_STANDARD,
     LIGHT_TYPES,
     SLOT_TABLE,
+    STANDARD_THREADS,
     ManagerSettings,
+    classes_not_taken,
     load_manager_settings,
     parse_memory,
     parse_slot_table,
@@ -53,6 +56,7 @@ from clearfea_worker.manager.manager import (
 )
 from clearfea_worker.manager.messages import JOB_IO, RELAYED, JobOutcome, outcome_lines
 from clearfea_worker.manager.scratch import SCRATCH_LABEL
+from clearfea_worker.solver import SLOT_THREADS
 
 from .fake_api import FakeApi
 
@@ -78,6 +82,9 @@ class FakeDocker:
         #: The machine, as Docker's /info gives it.
         self.cpus = 8
         self.memory = 24 * 1024**3
+        #: Docker's security options and runtimes, as /info lists them (M24.18).
+        self.security_options = ["name=seccomp,profile=builtin"]
+        self.runtimes = ["io.containerd.runc.v2", "runc"]
         self.containers_by_id: dict[str, dict[str, Any]] = {}
         self.volumes: set[str] = set()
         #: Each job volume's labels and, for one that is a file system of its own, its options.
@@ -117,6 +124,8 @@ class FakeDocker:
             "ServerVersion": "29.0.0",
             "ContainersRunning": running,
             "DockerRootDir": "/nonexistent/docker",
+            "SecurityOptions": self.security_options,
+            "Runtimes": {name: {"path": name} for name in self.runtimes},
         }
 
     def image_id(self, name: str) -> str | None:
@@ -469,9 +478,11 @@ def test_a_job_container_is_hardened() -> None:
     # The log store the manager reads the job's messages from.
     assert host["LogConfig"]["Type"] == "json-file"
     env = dict(item.split("=", 1) for item in spec["Env"])
-    # The job, the way its files and messages go, and where its files go: nothing else.
-    assert set(env) == {JOB_VARIABLE, JOB_IO, "TMPDIR", "HOME"}
+    # The job, the way its files and messages go, where its files go and its slot's solver
+    # threads (M23.5b): nothing else.
+    assert set(env) == {JOB_VARIABLE, JOB_IO, "TMPDIR", "HOME", SLOT_THREADS}
     assert (env[JOB_IO], env["TMPDIR"], env["HOME"]) == (RELAYED, "/scratch", "/scratch")
+    assert env[SLOT_THREADS] == "2"
     # No credential, nothing of the API's address and no link: not the worker token, the Access
     # pair, the API's URL or a transfer's signed link.
     for value in env.values():
@@ -508,6 +519,36 @@ def test_only_the_first_standard_and_light_slots_carry_the_lane_an_older_manager
     assert (light_1["Labels"][SLOT_LABEL], light_1["Labels"][LANE_LABEL]) == ("light-1", "light")
     assert light_2["Labels"][SLOT_LABEL] == "light-2"
     assert LANE_LABEL not in light_2["Labels"]
+
+
+def test_each_slot_gives_its_job_its_own_solver_threads() -> None:
+    """M23.5b (ADR-378): a Standard slot's two threads, one in a Quick or Light slot, and one in a
+    Standard slot whose table says threads=1 or whose CPUs are fewer than two."""
+    table = parse_slot_table(
+        "standard count=2 cpus=2 memory=8g; quick cpus=1 memory=4g; light cpus=2 memory=4g"
+    )
+    with FakeApi() as api:
+        settings = manager_settings(api)
+        given = {
+            slot.name: dict(
+                item.split("=", 1)
+                for item in container_spec(settings, slot, a_job(), "i", 8)["Env"]
+            )[SLOT_THREADS]
+            for row in table
+            for slot in row.slots()
+        }
+    assert given == {"standard-1": "2", "standard-2": "2", "quick-1": "1", "light-1": "1"}
+    [one] = parse_slot_table("standard cpus=4 memory=8g threads=1; light cpus=1 memory=1g")[:1]
+    [small] = parse_slot_table("standard cpus=1.5 memory=8g; light cpus=1 memory=1g")[:1]
+    assert (one.threads, small.threads) == (1, 1)
+    lanes = load_manager_settings(
+        {"CLEARFEA_WORKER_TOKEN": "t", "CLEARFEA_HOST_NAME": "h", "CLEARFEA_SOLVE_CPUS": "1"}
+    )
+    assert [slot.threads for slot in lanes.slots] == [1, 1]
+    pinned = load_manager_settings(
+        {"CLEARFEA_WORKER_TOKEN": "t", "CLEARFEA_HOST_NAME": "h", "CLEARFEA_SOLVE_CPUSET": "0-3"}
+    )
+    assert [slot.threads for slot in pinned.slots] == [2, 1]
 
 
 def test_a_slot_is_pinned_to_its_cpus_or_held_to_what_the_host_has() -> None:
@@ -562,7 +603,8 @@ def test_todays_settings_are_read_as_table_1_with_adr_107s_values() -> None:
     )
     assert (light.name, light.cpus, light.memory_bytes) == ("light-1", 1.0, 4 * 1024**3)
     assert set(light.job_types) == {"noop", "import", "prepare", "mesh", "report"}
-    assert standard.threads == light.threads == 1
+    # PaStiX's two threads in the Standard slot, one in the Light (M23.5b, ADR-378).
+    assert (standard.threads, light.threads) == (2, 1)
     assert standard.cpuset is None and light.cpuset is None
     assert settings.image == "clearfea-worker" and settings.stop_grace_seconds == 60.0
     assert settings.scratch_path is None and settings.scratch_min_free_bytes == 20 * 1024**3
@@ -876,11 +918,86 @@ def test_table_2_of_spec_10_4_is_read_slot_by_slot() -> None:
     assert parse_slot_table("standard cpuset=0-3,6 memory=1g; light cpus=1 memory=1g")[0].cpus == 5
 
 
+# A host without every class (SPEC 10.4; M23.1c, ADR-372) ------------------------------------------
+
+NO_STANDARD = "No Standard slot: this host takes no solve outside the quick lane"
+NO_STANDARD_NOR_QUICK = "No Standard slot: this host takes no solve. Solves wait"
+NO_LIGHT = "No Light slot: this host takes no import, preparation, mesh or report"
+QUICK_UNTIL_LANES = "until then they take none"
+
+
+@pytest.mark.parametrize(
+    ("table", "classes", "lines"),
+    [
+        (
+            "quick count=2 cpus=1 memory=8g; light count=2 cpus=1 memory=4g",
+            ["quick", "light"],
+            [NO_STANDARD],
+        ),
+        ("light count=2 cpus=1 memory=4g", ["light"], [NO_STANDARD_NOR_QUICK]),
+        ("standard cpus=2 memory=18g; light cpus=1 memory=4g", ["standard", "light"], []),
+        ("standard cpus=6 memory=17g", ["standard"], [NO_LIGHT]),
+        ("quick count=2 cpus=1 memory=8g", ["quick"], [NO_STANDARD, NO_LIGHT]),
+        (TABLE_2, ["standard", "quick", "light"], []),
+    ],
+)
+def test_a_table_without_a_class_is_taken_and_says_what_this_host_takes_none_of(
+    table: str, classes: list[str], lines: list[str]
+) -> None:
+    settings = load_manager_settings(table_env(table))
+    assert [row.slot_class for row in settings.table] == classes
+    said = classes_not_taken(settings.table)
+    assert len(said) == len(lines)
+    for line, words in zip(said, lines, strict=True):
+        assert line.startswith(words)
+    # A table of Quick slots alone takes no job until the server offers them the quick lane.
+    quick_alone_for_solves = "quick" in classes and "standard" not in classes
+    assert any(QUICK_UNTIL_LANES in line for line in said) == quick_alone_for_solves
+
+
+def test_a_host_of_quick_and_light_slots_says_so_at_its_start_and_takes_light_jobs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    docker = FakeDocker()
+    docker.cpus, docker.memory = 4, 24 * 1024**3
+    table = parse_slot_table("quick count=2 cpus=1 memory=8g; light count=2 cpus=1 memory=4g")
+    with FakeApi() as api, caplog.at_level("INFO"):
+        api.enqueue("i1", "import")
+        api.enqueue("s1", "solve")
+        manager, _ = started(api, docker, table=table, table_given=True)
+        manager.tick()
+        asked = [(c["workerId"], c["slotClass"]) for c in claims(api)]
+        [check_in] = [body for path, body in api.calls if path.endswith("/hosts/check-in")]
+    said = [r.getMessage() for r in caplog.records]
+    assert sum(m.startswith(NO_STANDARD) for m in said) == 1
+    assert not any(m.startswith(NO_LIGHT) for m in said)
+    # The check-in names the table as it is: no Standard entry.
+    assert [entry["slotClass"] for entry in check_in["slots"]] == ["quick", "light"]
+    assert asked == [
+        ("vps1-quick-1", "quick"),
+        ("vps1-quick-2", "quick"),
+        ("vps1-light-1", "light"),
+        ("vps1-light-2", "light"),
+    ]
+    # The import runs in a Light slot; the solve waits for a host with a Standard slot.
+    jobs = docker.jobs()
+    assert set(jobs) == {"i1"}
+    assert jobs["i1"]["Labels"][SLOT_LABEL] == "light-1"
+    assert [j["id"] for j in api.queue] == ["s1"]
+
+
+def test_a_host_with_both_classes_says_nothing_of_them(caplog: pytest.LogCaptureFixture) -> None:
+    with FakeApi() as api, caplog.at_level("INFO"):
+        started(api, FakeDocker())
+    assert not any(r.getMessage().startswith("No ") for r in caplog.records)
+
+
 @pytest.mark.parametrize(
     ("table", "words"),
     [
-        ("quick cpus=1 memory=8g; light cpus=1 memory=4g", "has no standard slot"),
-        ("standard cpus=6 memory=17g", "has no light slot"),
+        # A table that names no slot at all (M23.1c): a host of no class takes no job.
+        (";", "names no slot"),
+        (" ; ; ", "leave CLEARFEA_SLOT_TABLE out for table 1"),
         ("standard cpus=6 memory=17g; light cpus=1 memory=4g; light cpus=1 memory=4g", "twice"),
         ("standrd cpus=6 memory=17g; light cpus=1 memory=4g", "'standrd' is not a slot class"),
         ("standard cores=6 memory=17g; light cpus=1 memory=4g", "'cores=6' is not one of"),
@@ -896,7 +1013,12 @@ def test_table_2_of_spec_10_4_is_read_slot_by_slot() -> None:
         ("standard count=65 cpus=1 memory=1g; light cpus=1 memory=1g", "from 1 to 64"),
         ("standard cpus=0.001 memory=1g; light cpus=1 memory=1g", "cpus must be from 0.01"),
         ("standard cpus=1 memory=lots; light cpus=1 memory=1g", "amount of memory"),
-        ("standard cpus=2 memory=18g threads=2; light cpus=1 memory=4g", "one thread"),
+        # Threads (M23.5b, ADR-378): a Standard slot runs on 1 or 2, within its CPUs; a Quick or
+        # Light slot on one.
+        ("standard cpus=4 memory=18g threads=3; light cpus=1 memory=4g", "at most 2 threads"),
+        ("standard cpus=1 memory=18g threads=2; light cpus=1 memory=4g", "each slot has 1 CPUs"),
+        ("standard cpus=2 memory=18g; light cpus=2 memory=4g threads=2", "light slot's solver"),
+        ("standard cpus=2 memory=18g; quick cpus=2 memory=8g threads=2", "quick slot's solver"),
         # A slot's memory typed without its unit is bytes: 17 would fail every container, and 0.4
         # would be no limit at all.
         ("standard cpus=2 memory=17; light cpus=1 memory=4g", "memory=17 is 17 bytes"),
@@ -1016,7 +1138,7 @@ def test_the_check_in_sends_the_slot_table_and_the_image_tag() -> None:
             "cpus": 2.0,
             "cpuSets": ["0-1"],
             "memoryBytes": 18 * 1024**3,
-            "threads": 1,
+            "threads": 2,
         },
         {
             "slotClass": "quick",
@@ -1050,7 +1172,7 @@ def test_table_1_checks_in_as_today_s_two_lanes_and_a_local_image_by_its_name() 
             "count": 1,
             "cpus": 6.0,
             "memoryBytes": 17 * 1024**3,
-            "threads": 1,
+            "threads": 2,
         },
         {"slotClass": "light", "count": 1, "cpus": 1.0, "memoryBytes": 4 * 1024**3, "threads": 1},
     ]
@@ -1173,3 +1295,11 @@ def test_a_container_left_by_a_manager_before_slots_is_followed_and_reported_as_
         ("m1", "vps1-light", "light-1"),
         ("s1", "vps1-solve", "standard-1"),
     ]
+
+
+def test_the_web_apps_thread_count_is_the_standard_slots() -> None:
+    """The Solver panel's Threads line (M23.5b, ADR-378) says the count a Standard slot runs
+    PaStiX on; the two are written twice, and held equal here."""
+    source = (Path(__file__).parents[2] / "apps/web/src/setup/RunPanel.tsx").read_text("utf-8")
+    [written] = re.findall(r"export const STANDARD_SLOT_THREADS = (\d+);", source)
+    assert int(written) == STANDARD_THREADS == DEFAULT_STANDARD.threads

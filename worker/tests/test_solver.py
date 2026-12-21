@@ -10,8 +10,10 @@ from pathlib import Path
 import pytest
 
 from clearfea_worker.solver import (
+    SLOT_THREADS,
     resident_bytes,
     run_calculix,
+    slot_threads,
     solver_environment,
     solver_threads,
 )
@@ -129,6 +131,23 @@ def test_pastix_alone_is_given_the_jobs_thread_count(tmp_path: Path) -> None:
     assert solver_threads("iterative_scaling", 8) == 1
 
 
+def test_pastix_takes_its_slots_threads_unless_the_run_names_its_own() -> None:
+    """M23.5b (ADR-378): PaStiX runs on its slot's count, or on the run's own count where it names
+    one, never more than the cores of the size it is held to; every other solver on one."""
+    machine = SimulatedMachine(size="small", cores=1, memoryLimitBytes=10**9)
+    assert solver_threads("pastix", None, 2) == 2
+    assert solver_threads("pastix", 1, 2) == 1
+    assert solver_threads("pastix", 3, 2) == 3
+    assert solver_threads("pastix", None, 2, machine) == 1
+    assert solver_threads("spooles", None, 2) == 1
+    assert solver_threads("iterative_cholesky", 2, 2) == 1
+    assert slot_threads({}) == 1
+    assert slot_threads({SLOT_THREADS: " 2 "}) == 2
+    for bad in ("0", "two", "1.5", "²", "257"):
+        with pytest.raises(ValueError, match="whole number from 1 to 256"):
+            slot_threads({SLOT_THREADS: bad})
+
+
 needs_proc = pytest.mark.skipif(resident_bytes(os.getpid()) is None, reason="needs /proc")
 
 #: Resident memory the memory test's stand-in grows to, far past its limit.
@@ -181,3 +200,26 @@ def test_the_solver_runs_on_its_machines_cores(tmp_path: Path) -> None:
     wide = SimulatedMachine(size="wide", cores=available + 8, memoryLimitBytes=2**40)
     run_calculix(path, lines.append, threading.Event(), ccx, wide)
     assert lines == [f"{available}\n"]
+
+
+@pytest.mark.skipif(not hasattr(os, "sched_getaffinity"), reason="needs processor affinity")
+def test_a_slot_job_is_not_held_to_the_first_cpus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M23.5b's second read: in a compute manager's slot the container's own CPUs hold the solver;
+    holding it to the first CPUs of the host would put every unpinned slot's solver on them."""
+    from clearfea_worker import solver
+    from clearfea_worker.manager.messages import JOB_IO, RELAYED
+
+    available = len(os.sched_getaffinity(0))
+    lines: list[str] = []
+    ccx = fake_solver(
+        tmp_path, "import os\ntime.sleep(0.5)\nprint(len(os.sched_getaffinity(0)), flush=True)"
+    )
+    machine = SimulatedMachine(size="one", cores=1, memoryLimitBytes=2**40)
+    monkeypatch.setenv(JOB_IO, RELAYED)
+    assert solver.in_a_slot()
+    run_calculix(deck(tmp_path), lines.append, threading.Event(), ccx, machine)
+    assert lines == [f"{available}\n"]
+    monkeypatch.delenv(JOB_IO)
+    assert not solver.in_a_slot()

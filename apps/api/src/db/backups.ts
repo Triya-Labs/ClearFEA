@@ -3,9 +3,11 @@
 // D1 keeps 30 days of Time Travel of its own; beside it, the Worker writes the whole database once
 // a night as one SQL file, `database-exports/<day>.sql`, with a small description of it,
 // `database-exports/<day>.json`, and removes the exports older than `database_export_days`.
-// A restore loads the file into an empty database (`wrangler d1 execute --file`, docs/DEPLOYMENT.md
-// section 7.8); `apps/api/scripts/restore-check.mjs` compares the restored tables with the
-// description.
+// A restore puts the file's rows in the order they load in (`apps/api/scripts/restore-order.mjs`,
+// ADR-376: the rows are written children first, below, and the deferred foreign keys of the file's
+// first line hold for one transaction, while D1's import of a large file commits more than once),
+// loads that into an empty database (`wrangler d1 execute --file`, docs/DEPLOYMENT.md section 7.8),
+// and `apps/api/scripts/restore-check.mjs` compares the restored tables with the description.
 //
 // The file is in the shape of D1's own export (`wrangler d1 export`), so that D1's import takes it:
 // foreign keys deferred, then the tables as the schema holds them, then their rows, then the
@@ -328,7 +330,9 @@ function ownTable(name: string): boolean {
  * otherwise in `names`' order. The export is read while the site serves, one page after another,
  * not as one snapshot: a row whose parent is read after it had that parent when it was read, so
  * rows added or pointed elsewhere meanwhile never leave a row without its parent in the file; only
- * a parent deleted between the two reads can.
+ * a parent deleted between the two reads can. The rows are written in this order too, so the file
+ * loads as it is only in one transaction; `scripts/restore-order.mjs` writes it again parents first
+ * for a load that commits more than once (ADR-376).
  */
 export function childrenFirst(names: string[], parents: ReadonlyMap<string, readonly string[]>): string[] {
   const known = new Set(names);
