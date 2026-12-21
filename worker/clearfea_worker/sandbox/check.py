@@ -6,7 +6,8 @@ and whether one job reaches another. docs/SECURITY.md section 3 is its table.
 
     make sandbox-check                                  (Docker and the worker image)
     docker run --rm --user root --cap-drop ALL -v /var/run/docker.sock:/var/run/docker.sock \
-        clearfea-worker:current sandbox-check           (on a solver host, no job running)
+        clearfea-worker:current sandbox-check --image clearfea-worker:current
+                                                        (on a solver host, no job running)
     python -m clearfea_worker sandbox-check [--runtime runsc] [--out DIR]
     python -m clearfea_worker sandbox-check --watch HOST --seconds 600
 
