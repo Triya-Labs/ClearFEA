@@ -581,7 +581,10 @@ def report_of(tmp_path: Path) -> dict[str, Any]:
 
 
 def test_fit_reads_the_rows_form(tmp_path: Path) -> None:
-    """The exit test's third point: the rows join the committed files and fit.py fits them."""
+    """The exit test's third point: the rows join the committed files and fit.py fits them.
+    Since M23.4b (ADR-377) the fit leaves a row that names its benchmark out until M23.3a
+    refits on the host's rows, so the rows are fitted here as M23.3a will take them in: in
+    their form, without that key."""
     report_of(tmp_path)
     fit = load_fit()
     steps = json.loads((BENCHMARKS / "steps.json").read_text())
@@ -589,6 +592,12 @@ def test_fit_reads_the_rows_form(tmp_path: Path) -> None:
     ours = json.loads((tmp_path / "steps.json").read_text())["runs"]
     our_hex = json.loads((tmp_path / "hexsteps.json").read_text())["runs"]
     assert ours and our_hex
+    assert fit.static_rows({"runs": ours}) == []
+    assert fit.hexsteps_rows({"runs": our_hex}, "pastix", "linear_static") == ([], [])
+    ours = [{k: v for k, v in row.items() if k != fit.HOST_BENCHMARK} for row in ours]
+    our_hex = [{k: v for k, v in row.items() if k != fit.HOST_BENCHMARK} for row in our_hex]
+    steps = {**steps, "runs": fit.container_rows(steps)}
+    hexsteps = {**hexsteps, "runs": fit.container_rows(hexsteps)}
     merged = {**steps, "runs": steps["runs"] + ours}
     merged_hex = {**hexsteps, "runs": hexsteps["runs"] + our_hex}
     table = fit.fit(merged, merged_hex)

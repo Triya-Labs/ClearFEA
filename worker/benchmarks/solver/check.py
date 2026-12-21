@@ -14,6 +14,9 @@ same hourly rate times those seconds (``costOf``), and the solver runs on one th
 machine size (ADR-048), so the relative error of the cost is that of the billed seconds on every
 size, to within one micro-credit. Prints a markdown table; exits 1 when a row is outside the
 margin.
+
+The host benchmark's rows (M23.4b, ADR-377), which name their benchmark, are left out with the
+fit's ``container_rows`` until M23.3a refits on them; the laws are not yet fitted to that host.
 """
 
 import argparse
@@ -26,6 +29,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 STEPS = HERE / "steps.json"
 ESTIMATOR = HERE.parents[2] / "packages" / "spec" / "estimator.json"
+#: The key a row of the host benchmark carries (fit.py's HOST_BENCHMARK).
+HOST_BENCHMARK = "benchmark"
 
 #: Cost estimates within 30 percent of measured cost (docs/DECISIONS.md, working tolerances).
 MARGIN = 0.30
@@ -72,9 +77,12 @@ def law(term: dict[str, float], nodes: float) -> float:
 
 
 def rows(steps: dict, estimator: dict) -> list[Row]:
-    """Every benchmark row with the estimate the platform would make for its mesh."""
+    """Every benchmark row measured in a container with the estimate the platform would make
+    for its mesh."""
     out = []
     for run in steps["runs"]:
+        if HOST_BENCHMARK in run:
+            continue
         analysis = run.get("analysis", "linear_static")
         model = estimator["analyses"][analysis][run["solver"]]
         if analysis == "modal":

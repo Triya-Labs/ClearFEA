@@ -31,6 +31,12 @@ node range by before Generate, from the corpus meshes of ``sizes.py`` (``sizes.j
 element order, elements and nodes are each a sum of four terms (``size_features``) with
 coefficients none of which is negative, fitted by relative least squares, and the range is the
 2.5th to the 90th percentile of measured over fitted.
+
+Since M23.4b (ADR-377) ``steps.json`` and ``hexsteps.json`` also hold the host benchmark's rows
+(``verification/harness/benchmark.py``), measured through a server with every slot busy, each
+naming the benchmark that measured it (``benchmark``). The fit leaves them out
+(``container_rows``) until M23.3a refits the laws on them: they are timed on another machine
+than the container rows they sit beside, and M23.3a decides how the two are read together.
 """
 
 import argparse
@@ -45,6 +51,10 @@ STEPS = HERE / "steps.json"
 SIZES = HERE / "sizes.json"
 HEXSTEPS = HERE / "hexsteps.json"
 ESTIMATOR = HERE.parents[2] / "packages" / "spec" / "estimator.json"
+
+#: The key a row of the host benchmark carries (its benchmark's id, M23.4a); rows without it were
+#: measured in a container, one job at a time.
+HOST_BENCHMARK = "benchmark"
 
 #: Factor on the fitted peak memory a machine size must hold before it is recommended; covers
 #: the scatter of the fit, meshes of other shapes and what the measurements did not see.
@@ -221,12 +231,23 @@ def node_weights(
     return {key: math.ceil(value * 1000) / 1000 for key, value in weights.items()}
 
 
+def container_rows(data: dict) -> list[dict]:
+    """The rows of a benchmark file measured in a container, one job at a time: every row but
+    the host benchmark's (M23.4b), which the fit leaves out until M23.3a refits on them."""
+    return [row for row in data["runs"] if HOST_BENCHMARK not in row]
+
+
+def host_rows(data: dict) -> list[dict]:
+    """The rows of a benchmark file that the host benchmark measured (M23.4b)."""
+    return [row for row in data["runs"] if HOST_BENCHMARK in row]
+
+
 def hexsteps_rows(hexsteps: dict, solver: str, analysis: str) -> tuple[list[dict], list[dict]]:
     """A solver's solved rows of hexsteps.json for one analysis: the meshes with hexahedra, and
     the block's tetrahedral meshes timed beside them."""
     rows = [
         row
-        for row in hexsteps["runs"]
+        for row in container_rows(hexsteps)
         if row["solver"] == solver
         and row.get("analysis", "linear_static") == analysis
         and row["status"] == "ok"
@@ -237,8 +258,13 @@ def hexsteps_rows(hexsteps: dict, solver: str, analysis: str) -> tuple[list[dict
 
 
 def static_rows(steps: dict) -> list[dict]:
-    """The linear static rows; rows measured before M6.3 do not name their analysis."""
-    return [row for row in steps["runs"] if row.get("analysis", "linear_static") == "linear_static"]
+    """The linear static rows measured in a container; rows measured before M6.3 do not name
+    their analysis."""
+    return [
+        row
+        for row in container_rows(steps)
+        if row.get("analysis", "linear_static") == "linear_static"
+    ]
 
 
 def fit_modal(steps: dict, hexsteps: dict) -> dict:
@@ -246,7 +272,7 @@ def fit_modal(steps: dict, hexsteps: dict) -> dict:
     peak memory and the job time, each a power law in the node count, the element limits
     for MAX_MODES modes, and what a hexahedral node counts as (M20.50)."""
     models = {}
-    modal = [row for row in steps["runs"] if row.get("analysis") == "modal"]
+    modal = [row for row in container_rows(steps) if row.get("analysis") == "modal"]
     for solver in sorted({row["solver"] for row in modal}):
         rows = [row for row in modal if row["solver"] == solver]
         meshes: dict[tuple[int, int], list[dict]] = {}
