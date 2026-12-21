@@ -52,8 +52,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = ROOT / "packages" / "spec" / "samples"
 MANIFEST = SAMPLES / "manifest.json"
 #: SPEC 10.4: the quick lane takes a run whose estimated solve time is at most 60 s, and every
-#: example is sized for it (13.4). The lanes and their settings are M23's; until then the figure
-#: is the specification's starting value.
+#: example and verification case is sized for it (13.4, 19.6; ADR-321 reading 7). The server sorts
+#: each run into its lane from its own settings (M23.2a); this figure is the specification's
+#: starting value, which the check is held to only against a server from before the lanes.
 QUICK_LANE_SECONDS = 60
 #: The name of the saved view an example's picture is drawn from (M19.6b).
 VIEW_NAME = "Example"
@@ -226,15 +227,35 @@ def check_rows(rows: list[Row]) -> list[dict[str, Any]]:
 
 
 def quick_lane_row(outcome: Outcome) -> Row:
+    """Whether the run went in the quick lane (ADR-321 reading 7): as the server sorted it, from
+    its own lane settings and its hosts' slots (M23.2a, ADR-368); from a server before the lanes,
+    whether its estimate is inside SPEC 10.4's starting value. A run over the lane fails the
+    check, so the load keeps the earlier stored run; nothing is made coarser."""
     seconds = outcome.estimated_seconds
+    estimate = "no estimate" if seconds is None else f"estimated {seconds} s"
+    if outcome.lane is not None:
+        return Row(
+            "The run is in the quick lane",
+            "quick lane",
+            f"{outcome.lane} lane, {estimate}",
+            "",
+            "quick lane",
+            outcome.lane == "quick",
+        )
     return Row(
-        "Estimated solve time fits the quick lane",
+        "The run is in the quick lane",
         f"at most {QUICK_LANE_SECONDS} s",
-        "no estimate" if seconds is None else f"{seconds} s",
+        estimate,
         "",
         f"at most {QUICK_LANE_SECONDS} s",
         seconds is not None and seconds <= QUICK_LANE_SECONDS,
     )
+
+
+def held_to_quick_lane(definition: Definition) -> bool:
+    """Every example and verification case; not the two acceptance cases, which may sit in the
+    standard lane, since the gate's exit runs one in each (ADR-321 reading 7)."""
+    return ACCEPTANCE.resolve() not in definition.case.folder.resolve().parents
 
 
 def report_made(report: dict[str, Any] | None) -> bool:
@@ -287,7 +308,7 @@ def load(
     except (ApiError, CaseError, subprocess.CalledProcessError) as error:
         problem = str(error).replace("\n", " ")
         return Result(definition, "failed", held, problem=problem)
-    if definition.kind == "example":
+    if held_to_quick_lane(definition):
         outcome.rows.append(quick_lane_row(outcome))
     if definition.view is not None and outcome.simulation_id is not None:
         view = {"name": VIEW_NAME, "settings": definition.view}

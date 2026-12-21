@@ -95,11 +95,11 @@ describe("the words", () => {
       expect(waitsSentence(load)).toBeNull();
       expect(loadSentence(load)).toBe(`${LOAD_LABELS[state]}. ${LOAD_WORDS[state]}`);
     }
-    expect(loadSentence({ state: "busy", waitSeconds: { solve: 240, light: 20 } })).toBe(
-      "Solver busy. Work is waiting or running, so a new job may wait before it starts. Wait to start: about 4 minutes for runs; less than a minute for imports, meshes and other jobs.",
+    expect(loadSentence({ state: "busy", waitSeconds: { standard: 240, light: 20 } })).toBe(
+      "Solver busy. Work is waiting or running, so a new job may wait before it starts. Wait to start: about 4 minutes for standard runs; less than a minute for imports, meshes and other jobs.",
     );
     expect(waitsSentence({ state: "busy", waitSeconds: { light: 0 } })).toBe("Wait to start: none for imports, meshes and other jobs.");
-    expect(waitsSentence({ state: "full", waitSeconds: { solve: 5400 } })).toBe("Wait to start: about 1 hour and 30 minutes for runs.");
+    expect(waitsSentence({ state: "full", waitSeconds: { standard: 5400 } })).toBe("Wait to start: about 1 hour and 30 minutes for standard runs.");
   });
 
   it("read how long the server keeps an answer", () => {
@@ -125,7 +125,7 @@ describe("the read of GET /api/load", () => {
 
   it("asks once for every place that shows it, then every 30 s while the page is in view", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    let answer: LoadResponse = { state: "busy", waitSeconds: { solve: 120 } };
+    let answer: LoadResponse = { state: "busy", waitSeconds: { standard: 120 } };
     const fetched = serve(true, () => answer);
     const heard = vi.fn();
     const stops = [subscribeLoad(heard), subscribeLoad(() => {})];
@@ -305,7 +305,7 @@ function solverPanel(showLoad?: boolean) {
 
 const ANSWERS: Array<[string, LoadResponse]> = STATES.flatMap((state) => [
   [`${state}, without waits`, { state, waitSeconds: {} }] as [string, LoadResponse],
-  [`${state}, with a wait per lane`, { state, waitSeconds: { solve: 240, light: 30 } }] as [string, LoadResponse],
+  [`${state}, with a wait per lane`, { state, waitSeconds: { quick: 40, standard: 240, light: 30 } }] as [string, LoadResponse],
 ]);
 
 describe("beside the title bar's meter", () => {
@@ -353,7 +353,7 @@ describe("beside Run", () => {
       expect(line.textContent).toContain(`${LOAD_LABELS[answer.state]}. ${LOAD_WORDS[answer.state]}`);
       const waits = line.querySelector(".load-waits");
       if (Object.keys(answer.waitSeconds).length === 0) expect(waits).toBeNull();
-      else expect(waits?.textContent).toBe("Wait to start: about 4 minutes for runs; less than a minute for imports, meshes and other jobs.");
+      else expect(waits?.textContent).toBe("Wait to start: less than a minute for quick runs; about 4 minutes for standard runs; less than a minute for imports, meshes and other jobs.");
       // In the panel's foot, the last line above Run (M25.6: Run is at the pane's foot).
       expect(line.nextElementSibling).toBeNull();
       expect(line.parentElement?.nextElementSibling?.contains(screen.getByRole("button", { name: "Run" }))).toBe(true);
@@ -379,7 +379,7 @@ describe("beside Run", () => {
   });
 
   it("reads one answer for both places", async () => {
-    const fetched = serve(true, () => ({ state: "busy", waitSeconds: { solve: 90 } }));
+    const fetched = serve(true, () => ({ state: "busy", waitSeconds: { standard: 90 } }));
     header();
     solverPanel();
     const line = await screen.findByTestId("load-line");

@@ -209,3 +209,14 @@ export async function solverOffline(db: D1Database): Promise<boolean> {
     .first<{ offline: number }>();
   return row?.offline === 1;
 }
+
+/**
+ * Whether the host's last check-in reported a Quick slot (SPEC 10.4). A host without one (table 1,
+ * a manager that sends no table, a worker that never checks in) runs the quick lane in its
+ * Standard slots, which take quick runs before standard ones (17.5).
+ */
+export async function hasQuickSlots(db: D1Database, host: string): Promise<boolean> {
+  const row = await db.prepare("SELECT slots FROM hosts WHERE name = ?").bind(host).first<{ slots: string | null }>();
+  if (row?.slots == null) return false;
+  return (JSON.parse(row.slots) as HostSlots[]).some((slot) => slot.slotClass === "quick" && slot.count > 0);
+}

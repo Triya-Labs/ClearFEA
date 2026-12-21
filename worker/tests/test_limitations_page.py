@@ -142,13 +142,25 @@ def test_the_default_time_limits_and_storage() -> None:
     def stop(name: str) -> float:
         return _ts_number("packages/spec/src/stopLimit.ts", name)
 
+    # The lanes (M23.2a, ADR-368): migration 0069's defaults.
+    quick_admit = settings["lane_quick_admit_seconds"]
+    quick_stop = settings["lane_quick_stop_seconds"]
+    standard_admit = settings["lane_standard_admit_seconds"]
+    standard_stop = settings["lane_standard_stop_seconds"]
     _on_page(
         f"| Solve | {_number(stop('DEFAULT_STOP_MULTIPLIER'))} times the estimated solve time, "
-        f"at least {_number(stop('MIN_STOP_SECONDS'))} s and at most "
-        f"{_number(stop('MAX_STOP_SECONDS') / 3600)} hours; the multiplier is chosen in the "
+        f"at least {_number(stop('MIN_STOP_SECONDS'))} s, and no later than the stop time of "
+        f"the run's lane: {quick_stop} s in the quick lane (a run estimated at up to "
+        f"{quick_admit} s) and {standard_stop} s in the standard lane (up to {standard_admit} s); "
+        f"a run estimated at more than {standard_admit} s, or needing more memory than the "
+        "largest Standard slot holds, is refused before it is queued, with the limit and what "
+        "to change; a run stopped at its lane's stop time with its estimate inside the lane "
+        "counts no solver time; the multiplier is chosen in the "
         f"Solver panel, from {_number(stop('MIN_STOP_MULTIPLIER'))} to "
         f"{_number(stop('MAX_STOP_MULTIPLIER'))} |"
     )
+    # The 12-hour ceiling is above every lane's stop time a new installation has.
+    assert max(quick_stop, standard_stop) < stop("MAX_STOP_SECONDS")
     _on_page(f"at or over {_number(settings['storage_free_bytes'] / 2**30)} GiB")
     _on_page(f"removed {settings['raw_output_retention_days']} days after its run ends")
 

@@ -551,7 +551,7 @@ const PAGE_SIMULATIONS = `SELECT s.id, s.name, s.geometry_id, json_extract(s.spe
                             FROM simulations s WHERE s.space_id = ?1 AND s.project_id = ?2 ORDER BY s.created_at, s.rowid`;
 
 const PAGE_RUNS = `SELECT r.id, r.simulation_id, s.name AS simulation_name, r.status, r.created_at, r.finished_at, r.copied_from,
-                          j.status AS job_status, j.claimed_at, ${PAGE_LEDGER_SECONDS} AS ledger_seconds, ${PAGE_RUN_NUMBER} AS run_number
+                          j.status AS job_status, j.lane AS job_lane, j.claimed_at, ${PAGE_LEDGER_SECONDS} AS ledger_seconds, ${PAGE_RUN_NUMBER} AS run_number
                      FROM runs r JOIN simulations s ON s.id = r.simulation_id AND s.space_id = ?1
                      JOIN jobs j ON j.id = r.job_id AND j.space_id = ?1
                     WHERE r.space_id = ?1 AND s.project_id = ?2 ORDER BY r.created_at DESC, r.rowid DESC`;
@@ -580,6 +580,8 @@ interface PageRunRow {
   finished_at: string | null;
   copied_from: string | null;
   job_status: JobStatus;
+  /** Null for a run queued before migration 0069, or copied from an example (M23.2a). */
+  job_lane: "quick" | "standard" | null;
   claimed_at: string | null;
   ledger_seconds: number;
   run_number: number;
@@ -629,7 +631,7 @@ function pageRun(row: PageRunRow): ProjectPageRun {
     simulationName: row.simulation_name,
     number: row.run_number,
     status,
-    lane: "solve",
+    lane: row.job_lane ?? "standard",
     queuedAt: row.created_at,
     startedAt: copiedFrom === null ? row.claimed_at : null,
     finishedAt: row.finished_at,

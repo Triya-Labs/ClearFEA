@@ -58,18 +58,25 @@ export async function startRun(
   return result.kind === "ok" ? { kind: "ok", value: result.value.run } : result;
 }
 
-/** Memory and time estimated for solving on the current mesh, per machine size. */
+/**
+ * Memory and time estimated for solving on the current mesh, per machine size, and the stop time
+ * of the lane a run of it would go in (SPEC 10.6; M23.2a, ADR-368): null without a lane, or from a
+ * server from before the lanes.
+ */
 export async function getEstimate(
   simulationId: string,
   solver: Solver,
   kind: RunKind = STATIC_RUN,
-): Promise<ApiResult<RunEstimate>> {
+): Promise<ApiResult<{ estimate: RunEstimate; laneStop: number | null }>> {
   const modes = kind.analysis === "modal" && kind.modes != null ? `&modes=${kind.modes}` : "";
   const path =
     `/api/simulations/${encodeURIComponent(simulationId)}/estimate?solver=${encodeURIComponent(solver)}` +
     `&analysis=${encodeURIComponent(kind.analysis)}${modes}`;
   const result = await apiRequest("GET", path, validateEstimateResponse);
-  return result.kind === "ok" ? { kind: "ok", value: result.value.estimate } : result;
+  if (result.kind !== "ok") return result;
+  const lanes = result.value.lanes;
+  const laneStop = lanes?.limits.find((limit) => limit.lane === lanes.lane)?.stopSeconds ?? null;
+  return { kind: "ok", value: { estimate: result.value.estimate, laneStop } };
 }
 
 /** The run and, while it solves, how its solve job is getting on (M11.2). */

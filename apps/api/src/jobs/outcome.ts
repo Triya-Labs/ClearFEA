@@ -4,6 +4,7 @@
 // worker's completion route and by the sweep that fails jobs whose worker is lost (M8.4).
 
 import {
+  atLaneStop,
   atStopCeiling,
   type RunFileName,
   validateImportResult,
@@ -27,9 +28,9 @@ import {
 } from "../db/jobs";
 import { recordMeshOutcome } from "../db/meshes";
 import { recordPrepareOutcome } from "../db/preparations";
-import { recordRunOutcome } from "../db/runs";
+import { getRun, recordRunOutcome } from "../db/runs";
 import { endTry, modelSize } from "../db/stats";
-import { heartbeatTimeoutSeconds } from "../db/settings";
+import { heartbeatTimeoutSeconds, laneSettings } from "../db/settings";
 import type { Env } from "../env";
 import { notify, type Seam } from "../seam";
 import { jobFiles } from "./files";
@@ -164,6 +165,39 @@ export function atLimit(job: Job, completion: Completion): Completion {
   };
 }
 
+/** The API's cause code for a run stopped at its lane's stop time although its estimate was inside the lane (M23.2a, ADR-368). */
+export const LANE_LIMIT = "lane_limit";
+
+/**
+ * A run stopped at its lane's stop time, as it is recorded (SPEC 10.7; M23.2a, ADR-368): its stop
+ * limit was the lane's, lower than its own multiple of the estimate (`atLaneStop`), and its
+ * estimate was inside the lane, as every run's is when it is queued. The estimate was too low, so
+ * it is ClearFEA's fault: the run fails as a platform fault with the cause LANE_LIMIT, counts no
+ * solver time and is not tried again, since it would stop there again; its try, with its estimate,
+ * is the estimator's record of an under-prediction (SPEC 17.8). A stop at a limit its owner set
+ * lower than the lane's, and every other completion, pass unchanged.
+ */
+export async function atLaneLimit(db: D1Database, job: Job, completion: Completion): Promise<Completion> {
+  if (job.type !== "solve" || completion.status !== "stopped_at_limit" || job.lane === "light") return completion;
+  if (job.stopAfterSeconds === null || job.stopMultiplier === null || job.targetId === null) return completion;
+  const estimate = (await getRun(db, job.ownerId, job.targetId))?.estimate ?? null;
+  if (estimate === null) return completion;
+  // Where the run's own multiple and its lane's stop time are the same, the lane's stop time is
+  // what stopped it: its owner lowered nothing (SPEC 10.7).
+  const settings = await laneSettings(db);
+  const laneStop = job.lane === "quick" ? settings.quickStop : settings.standardStop;
+  if (!atLaneStop(job.stopAfterSeconds, estimate.seconds, job.stopMultiplier) && job.stopAfterSeconds !== laneStop) return completion;
+  return {
+    status: "failed",
+    failureCategory: "platform_fault",
+    failureCause: LANE_LIMIT,
+    failureMessage:
+      `The run reached the ${job.lane} lane's stop time of ${usedTime(job.stopAfterSeconds)} and was stopped. ` +
+      `It was estimated to take ${usedTime(estimate.seconds)}, inside the lane, so the estimate was too low: this is a fault in ClearFEA, ` +
+      "not in your setup, and no solver time is counted. Run it again on a coarser mesh; if it is stopped again, report it.",
+  };
+}
+
 /** Whether a job that ended with this completion is queued again rather than ended (ADR-108). */
 export function retries(job: Job, completion: Completion): boolean {
   return (
@@ -230,7 +264,7 @@ export const CANCELLED_BY_ADMIN = "cancelled_by_admin";
 export const REQUEUED_BY_ADMIN = "requeued_by_admin";
 
 /** Causes the API itself explains, whoever's fault: its message replaces the generic fault text. */
-const EXPLAINED_BY_API = [OUT_OF_MEMORY, NO_MACHINE, MACHINE_HOURS_CAP, CANCELLED_BY_ADMIN, ...RETRIED_CAUSES];
+const EXPLAINED_BY_API = [OUT_OF_MEMORY, NO_MACHINE, MACHINE_HOURS_CAP, CANCELLED_BY_ADMIN, LANE_LIMIT, ...RETRIED_CAUSES];
 
 /**
  * What the owner is told about a failed job: the worker's message when it is their fault, and

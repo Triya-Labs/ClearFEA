@@ -46,7 +46,7 @@ export const RUN_STATES: Record<ProjectPageRun["status"], string> = {
   stopped: "Stopped at its limit",
 };
 
-const LANES: Record<ProjectPageRun["lane"], string> = { solve: "Solve" };
+const LANES: Record<ProjectPageRun["lane"], string> = { quick: "Quick", standard: "Standard" };
 
 const GEOMETRY_STATES: Record<ProjectPageResponse["geometries"][number]["status"], string> = {
   importing: "Importing",

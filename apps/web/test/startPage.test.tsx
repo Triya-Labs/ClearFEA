@@ -41,7 +41,7 @@ function job(id: string, seconds: number, finishedAt: Date | null): UsageJob {
   return {
     id,
     type: "solve",
-    lane: "solve",
+    lane: "standard",
     status: finishedAt === null ? "running" : "succeeded",
     queuedAt: (finishedAt ?? new Date()).toISOString(),
     finishedAt: finishedAt === null ? null : finishedAt.toISOString(),

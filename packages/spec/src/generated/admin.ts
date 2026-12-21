@@ -474,9 +474,9 @@ export interface AdminJob {
   id: string;
   type: "noop" | "import" | "prepare" | "mesh" | "solve" | "report";
   /**
-   * Solve jobs run in the solve lane, the rest in the light lane (ADR-107).
+   * The lane it is queued in (SPEC 10.4; M23.2a, ADR-368): a run in the quick or the standard lane by its estimate, every other job in the light lane; a run queued before M23.2a in the standard lane.
    */
-  lane: "solve" | "light";
+  lane: "quick" | "standard" | "light";
   status: "queued" | "claimed" | "running" | "succeeded" | "failed" | "cancelled" | "stopped_at_limit";
   /**
    * The stage its worker reported last.
@@ -574,13 +574,13 @@ export interface AdminJobLogResponse {
   more: boolean;
 }
 /**
- * One lane of the solver host (ADR-107): the jobs running in it and the jobs waiting for it, oldest first.
+ * One lane (SPEC 10.4; M23.2a, ADR-368): the jobs running in it and the jobs waiting for it, oldest first.
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "AdminLane".
  */
 export interface AdminLane {
-  lane: "solve" | "light";
+  lane: "quick" | "standard" | "light";
   /**
    * Claimed or running.
    */
@@ -630,7 +630,7 @@ export interface OverviewResponse {
    */
   load: HostLoadSample | null;
   /**
-   * The solve lane, then the light lane.
+   * The quick lane, the standard lane, then the light lane.
    */
   lanes: AdminLane[];
   alerts: AdminAlert[];

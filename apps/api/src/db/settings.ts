@@ -125,6 +125,45 @@ export async function queueLimits(db: D1Database): Promise<QueueLimits> {
   };
 }
 
+/**
+ * The lanes of SPEC 10.4 (M23.2a, ADR-368), in seconds of a run's estimated solve time: a run is
+ * quick when its estimate is at most `quickAdmit` and it fits a Quick slot's memory, standard when
+ * it is at most `standardAdmit` and fits a Standard slot's, and refused otherwise; it is stopped at
+ * its lane's stop time at the latest (`quickStop`, `standardStop`).
+ */
+export interface LaneSettings {
+  quickAdmit: number;
+  quickStop: number;
+  standardAdmit: number;
+  standardStop: number;
+}
+
+export const LANE_NAMES = {
+  quickAdmit: "lane_quick_admit_seconds",
+  quickStop: "lane_quick_stop_seconds",
+  standardAdmit: "lane_standard_admit_seconds",
+  standardStop: "lane_standard_stop_seconds",
+} as const satisfies Record<keyof LaneSettings, string>;
+
+export async function laneSettings(db: D1Database): Promise<LaneSettings> {
+  const names = Object.values(LANE_NAMES);
+  const { results } = await db
+    .prepare(`SELECT name, value FROM settings WHERE name IN (${names.map(() => "?").join(", ")})`)
+    .bind(...names)
+    .all<{ name: string; value: number }>();
+  const value = (name: string) => {
+    const row = results.find((r) => r.name === name);
+    if (row === undefined) throw new Error(`The setting ${name} is missing; apply the migrations.`);
+    return row.value;
+  };
+  return {
+    quickAdmit: value(LANE_NAMES.quickAdmit),
+    quickStop: value(LANE_NAMES.quickStop),
+    standardAdmit: value(LANE_NAMES.standardAdmit),
+    standardStop: value(LANE_NAMES.standardStop),
+  };
+}
+
 /** Days a project or folder stays in the trash before the storage sweep purges it (M14.2, ADR-124). */
 export async function trashRetentionDays(db: D1Database): Promise<number> {
   const row = await db
@@ -271,6 +310,50 @@ export const SETTINGS: readonly SettingDefinition[] = [
     scale: 1,
     min: 60,
     max: 3600,
+  },
+  {
+    name: "lane_quick_admit_seconds",
+    group: "queue",
+    label: "Quick lane: longest estimate",
+    description:
+      "A run whose estimated solve time is at most this, and whose estimated memory fits the smallest Quick slot the hosts report, goes in the quick lane, which a Quick slot takes and a Standard slot takes when no standard run waits. Runs already queued keep their lane.",
+    unit: "s",
+    scale: 1,
+    min: 1,
+    max: JOB_LIMIT_MAX_SECONDS,
+  },
+  {
+    name: "lane_quick_stop_seconds",
+    group: "queue",
+    label: "Quick lane: stop time",
+    description:
+      "A quick run is stopped here at the latest; a user may set a lower stop limit, never a higher one. One stopped here although its estimate was inside the lane counts no solver time. Keep it above the longest estimate.",
+    unit: "s",
+    scale: 1,
+    min: 1,
+    max: JOB_LIMIT_MAX_SECONDS,
+  },
+  {
+    name: "lane_standard_admit_seconds",
+    group: "queue",
+    label: "Standard lane: longest estimate",
+    description:
+      "A run that is not quick goes in the standard lane when its estimated solve time is at most this and its estimated memory fits the largest Standard slot the hosts report; a longer or larger run is refused before it is queued, with the limit and what to change.",
+    unit: "s",
+    scale: 1,
+    min: 1,
+    max: JOB_LIMIT_MAX_SECONDS,
+  },
+  {
+    name: "lane_standard_stop_seconds",
+    group: "queue",
+    label: "Standard lane: stop time",
+    description:
+      "A standard run is stopped here at the latest, as for the quick lane. Keep it above the longest estimate.",
+    unit: "s",
+    scale: 1,
+    min: 1,
+    max: JOB_LIMIT_MAX_SECONDS,
   },
   {
     name: "import_max_seconds",

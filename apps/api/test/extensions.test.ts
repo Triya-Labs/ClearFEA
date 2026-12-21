@@ -46,7 +46,7 @@ import {
   type SessionEnv,
 } from "../src/buildWorker";
 import { recordCheckIn } from "../src/db/hosts";
-import { claimJob, createJob, laneOf, laneSql } from "../src/db/jobs";
+import { claimJob, createJob, laneSql, storedLane } from "../src/db/jobs";
 import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { userProject } from "../src/db/projects";
 import { QUEUE_PAUSED_SQL } from "../src/db/settings";
@@ -156,16 +156,16 @@ async function waitingJobs(): Promise<WaitingJob[]> {
                      WHERE busy.owner_id = candidate.owner_id AND busy.status IN ('claimed', 'running')) AS owner_busy,
             (SELECT MAX(served.claimed_at) FROM jobs served
               WHERE served.owner_id = candidate.owner_id AND served.claimed_at IS NOT NULL
-                AND ${laneSql("served.type")} = ${laneSql("candidate.type")}) AS owner_served_at
+                AND ${laneSql("served")} = ${laneSql("candidate")}) AS owner_served_at
        FROM jobs candidate
       WHERE status = 'queued'
         AND (SELECT COUNT(*) FROM jobs held
               WHERE held.owner_id = candidate.owner_id AND held.status IN ('claimed', 'running')
-                AND ${laneSql("held.type")} = ${laneSql("candidate.type")})
+                AND ${laneSql("held")} = ${laneSql("candidate")})
             < (SELECT value FROM settings WHERE name = 'queue_running_per_user')
         AND (candidate.owner_id <> ?1 OR NOT EXISTS (
               SELECT 1 FROM jobs other WHERE other.status = 'queued' AND other.owner_id <> ?1
-                AND ${laneSql("other.type")} = ${laneSql("candidate.type")}))
+                AND (other.type = 'solve') = (candidate.type = 'solve')))
       ORDER BY id DESC`,
   )
     .bind(SYSTEM_ACCOUNT_ID)
@@ -174,7 +174,10 @@ async function waitingJobs(): Promise<WaitingJob[]> {
     id: row.id,
     userId: row.owner_id,
     type: row.type,
-    lane: laneOf(row.type),
+    // Jobs made here with createJob: each in the lane its type gives it (M23.2a), with no run behind it.
+    lane: storedLane(row.type),
+    estimateSeconds: null,
+    memoryBytes: null,
     queuedAt: row.created_at,
     ownerBusy: row.owner_busy === 1,
     ownerServedAt: row.owner_served_at,
@@ -183,7 +186,7 @@ async function waitingJobs(): Promise<WaitingJob[]> {
 
 describe("open defaults: scheduling", () => {
   it("admits every job: the queue limits are applied before the seam is asked", async () => {
-    const job = { userId: BOB, type: "solve" as const, lane: "solve" as const, estimateSeconds: 86400, memoryBytes: 2 ** 40 };
+    const job = { userId: BOB, type: "solve" as const, lane: "standard" as const, estimateSeconds: 86400, memoryBytes: 2 ** 40 };
     expect(await openDefaults.scheduler.admit(env, job)).toEqual({ allow: true });
   });
 
@@ -255,6 +258,8 @@ describe("open defaults: scheduling", () => {
       userId: id,
       type: "noop",
       lane: "light",
+      estimateSeconds: null,
+      memoryBytes: null,
       queuedAt: "2026-01-01T00:00:00.000Z",
       ownerBusy: false,
       ownerServedAt: null,
@@ -273,8 +278,18 @@ describe("open defaults: scheduling", () => {
   });
 
   it("picks only a job whose lane has a free slot on the host, and leaves the list as it was given", async () => {
-    const light: WaitingJob = { id: "light-1", userId: ALICE, type: "noop", lane: "light", queuedAt: "2026-01-01T00:00:00.000Z", ownerBusy: false, ownerServedAt: null };
-    const solve: WaitingJob = { ...light, id: "solve-1", type: "solve", lane: "solve", queuedAt: "2026-01-01T00:00:01.000Z" };
+    const light: WaitingJob = {
+      id: "light-1",
+      userId: ALICE,
+      type: "noop",
+      lane: "light",
+      estimateSeconds: null,
+      memoryBytes: null,
+      queuedAt: "2026-01-01T00:00:00.000Z",
+      ownerBusy: false,
+      ownerServedAt: null,
+    };
+    const solve: WaitingJob = { ...light, id: "solve-1", type: "solve", lane: "standard", estimateSeconds: 200, memoryBytes: 2 ** 30, queuedAt: "2026-01-01T00:00:01.000Z" };
     const waiting = [solve, light];
     expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { standard: 1, quick: 0, light: 0 } }, waiting)).toBe("solve-1");
     expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { standard: 0, quick: 0, light: 2 } }, waiting)).toBe("light-1");
@@ -317,7 +332,7 @@ describe("open defaults: scheduling", () => {
 
 describe("open defaults: machines, hooks and routes", () => {
   it("starts no machine and does nothing after the fact", async () => {
-    const demand = [{ lane: "solve" as const, waiting: 3, oldestWaitSeconds: 600, memoryBytes: 2 ** 34 }];
+    const demand = [{ lane: "standard" as const, waiting: 3, oldestWaitSeconds: 600, memoryBytes: 2 ** 34 }];
     await expect(openDefaults.provisioner.ensure(env, demand, new Date())).resolves.toBeUndefined();
     await expect(openDefaults.hooks.onUserCreated(env, BOB)).resolves.toBeUndefined();
     await expect(
@@ -1138,8 +1153,10 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
       const ensured = asked.pop();
       expect(ensured?.name, route.name).toBe("provisioner.ensure");
       const [demand, at] = (ensured?.args ?? []) as [Array<{ lane: string; waiting: number; oldestWaitSeconds: number; memoryBytes: number }>, Date];
-      expect(demand.map((lane) => lane.lane), route.name).toEqual(["solve", "light"]);
-      expect(demand.find((lane) => lane.lane === laneOf(route.type as "solve"))?.waiting, route.name).toBeGreaterThanOrEqual(1);
+      expect(demand.map((lane) => lane.lane), route.name).toEqual(["quick", "standard", "light"]);
+      // A run in the lane its estimate gives it (M23.2a): these small models are quick.
+      const lane = route.type === "solve" ? "quick" : storedLane(route.type as "noop");
+      expect(demand.find((found) => found.lane === lane)?.waiting, route.name).toBeGreaterThanOrEqual(1);
       expect(at).toBeInstanceOf(Date);
       const metered = route.type === "mesh" || route.type === "solve";
       expect(asked.map((noted) => noted.name), route.name).toEqual(
@@ -1148,7 +1165,7 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
       const hash = route.name === "POST /api/jobs" ? undefined : route.name === "POST /api/geometries" ? uploadedHash : HASH;
       expect(asked[0]?.args, route.name).toEqual([{ userId: ALICE, type: route.type, ...(hash !== undefined && { geometrySha256: hash }) }, ASKED]);
       const admitted = asked.at(-1)?.args[0] as { estimateSeconds: number; memoryBytes: number };
-      expect(admitted, route.name).toMatchObject({ userId: ALICE, type: route.type, lane: laneOf(route.type as "solve") });
+      expect(admitted, route.name).toMatchObject({ userId: ALICE, type: route.type, lane });
       if (route.type === "solve") {
         // The estimate the run was queued with is the one the seam was told.
         const run = await runOf(answer);
@@ -1867,14 +1884,14 @@ async function nextAsBefore(types: readonly string[]): Promise<string | null> {
         AND ${QUEUE_PAUSED_SQL} = 0
         AND (SELECT COUNT(*) FROM jobs held
               WHERE held.owner_id = candidate.owner_id AND held.status IN ${ACTIVE}
-                AND ${laneSql("held.type")} = ${laneSql("candidate.type")})
+                AND ${laneSql("held")} = ${laneSql("candidate")})
             < (SELECT value FROM settings WHERE name = 'queue_running_per_user')
       ORDER BY
         EXISTS (SELECT 1 FROM jobs busy
                  WHERE busy.owner_id = candidate.owner_id AND busy.status IN ${ACTIVE}),
         (SELECT MAX(served.claimed_at) FROM jobs served
           WHERE served.owner_id = candidate.owner_id AND served.claimed_at IS NOT NULL
-            AND ${laneSql("served.type")} = ${laneSql("candidate.type")}),
+            AND ${laneSql("served")} = ${laneSql("candidate")}),
         created_at, id
       LIMIT 1`,
   )
@@ -2042,13 +2059,25 @@ describe("the claim through the seam (SPEC 17.5, 17.14 Scheduler.pick)", () => {
     expect(await claimed(built, "host-7-solve", ["solve"])).toBe(solve);
     expect(seen.of("scheduler.hostMayClaim")).toEqual([[{ name: "host-7", token: TOKEN }], [{ name: "host-7", token: TOKEN }]]);
     const [host, waiting] = seen.of("scheduler.pick")[0] as [unknown, WaitingJob[]];
-    expect(host).toEqual({ name: "host-7", freeSlots: { standard: 1, quick: 0, light: 0 } });
+    // A host without Quick slots runs the quick lane in its Standard slot, offered as both (M23.2a).
+    expect(host).toEqual({ name: "host-7", freeSlots: { standard: 1, quick: 1, light: 0 } });
     expect(waiting).toEqual([
-      { id: solve, userId: BOB, type: "solve", lane: "solve", queuedAt: "2026-01-01T00:00:01.000Z", ownerBusy: false, ownerServedAt: null },
+      // A solve queued by createJob, with no run: the standard lane, no estimate (M23.2a).
+      {
+        id: solve,
+        userId: BOB,
+        type: "solve",
+        lane: "standard",
+        estimateSeconds: null,
+        memoryBytes: null,
+        queuedAt: "2026-01-01T00:00:01.000Z",
+        ownerBusy: false,
+        ownerServedAt: null,
+      },
     ]);
     // A worker that is not a compute manager's lane is its own host, with room in both lanes.
     expect(await claimed(built, "w1", ["noop", "solve"])).toBe(noop);
-    expect(seen.of("scheduler.pick")[1]?.[0]).toEqual({ name: "w1", freeSlots: { standard: 1, quick: 0, light: 1 } });
+    expect(seen.of("scheduler.pick")[1]?.[0]).toEqual({ name: "w1", freeSlots: { standard: 1, quick: 1, light: 1 } });
   });
 });
 
@@ -2110,14 +2139,14 @@ describe("GET /api/load (SPEC 17.14 Scheduler.load, 17.15)", () => {
         ...openDefaults.scheduler,
         load: async () => {
           asked.push("load");
-          return { state: "busy", waitSeconds: { solve: 240 } };
+          return { state: "busy", waitSeconds: { standard: 240 } };
         },
       },
     };
     const built = buildApp(busy);
     for (let i = 0; i < 3; i++) {
       const body = validateLoadResponse(await (await call(built, "GET", "/api/load")).json());
-      expect(body.ok && body.value).toEqual({ state: "busy", waitSeconds: { solve: 240 } });
+      expect(body.ok && body.value).toEqual({ state: "busy", waitSeconds: { standard: 240 } });
     }
     expect(asked).toEqual(["load"]);
   });
@@ -2167,7 +2196,8 @@ describe("the provisioner (SPEC 17.14 ComputeProvisioner.ensure)", () => {
     expect(seen.of("provisioner.ensure")).toEqual([
       [
         [
-          { lane: "solve", waiting: 1, oldestWaitSeconds: 600, memoryBytes: 0 },
+          { lane: "quick", waiting: 0, oldestWaitSeconds: 0, memoryBytes: 0 },
+          { lane: "standard", waiting: 1, oldestWaitSeconds: 600, memoryBytes: 0 },
           { lane: "light", waiting: 1, oldestWaitSeconds: 600, memoryBytes: 0 },
         ],
         new Date(at),
@@ -2183,7 +2213,8 @@ describe("the provisioner (SPEC 17.14 ComputeProvisioner.ensure)", () => {
     const seen = recording();
     await tick(buildWorker(seen.ext), "* * * * *", Date.UTC(2026, 0, 1));
     expect(seen.of("provisioner.ensure")[0]?.[0]).toEqual([
-      { lane: "solve", waiting: 0, oldestWaitSeconds: 0, memoryBytes: 0 },
+      { lane: "quick", waiting: 0, oldestWaitSeconds: 0, memoryBytes: 0 },
+      { lane: "standard", waiting: 0, oldestWaitSeconds: 0, memoryBytes: 0 },
       { lane: "light", waiting: 0, oldestWaitSeconds: 0, memoryBytes: 0 },
     ]);
   });

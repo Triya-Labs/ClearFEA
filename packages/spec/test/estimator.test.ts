@@ -14,6 +14,7 @@ import {
   fallbackSolver,
   hexahedralNodeWeight,
   hexahedralNodeWeightText,
+  laneElements,
   limitElements,
   type MeshCounts,
   maxElements,
@@ -24,6 +25,7 @@ import {
   powerLaw,
   type RunKind,
   roughCount,
+  roughCountDown,
   runSolverProblem,
   runSolvers,
   SOLVERS,
@@ -486,5 +488,31 @@ describe("the bands, degrees of freedom and ratios of the estimate card (M20.11)
     expect(actualRatio(300 * 2 ** 20, 410 * 2 ** 20)).toBe(0.73);
     expect(actualRatio(null, 9)).toBeNull();
     expect(actualRatio(12, 0)).toBeNull();
+  });
+});
+
+describe("the elements that fit a lane (M23.2a, ADR-368)", () => {
+  it("rounds a count down to two significant figures", () => {
+    expect(roughCountDown(0)).toBe(0);
+    expect(roughCountDown(0.6)).toBe(0);
+    expect(roughCountDown(87)).toBe(87);
+    expect(roughCountDown(48_765)).toBe(48_000);
+    expect(roughCountDown(149_999)).toBe(140_000);
+  });
+
+  it("is a mesh whose estimate is inside the lane's time and memory, and no more than the solver's limit", () => {
+    const memory = estimatorTable.limitMemoryBytes;
+    const quick = laneElements(60, memory, 2, "pastix");
+    const standard = laneElements(300, memory, 2, "pastix");
+    expect(quick).toBeGreaterThan(0);
+    expect(standard).toBeGreaterThan(quick);
+    expect(standard).toBeLessThanOrEqual(maxElements("pastix", 2));
+    // A lane of all the time there is holds the solver's limit, rounded down.
+    expect(laneElements(1e9, memory, 2, "pastix")).toBe(roughCountDown(maxElements("pastix", 2)));
+    // Less memory, fewer elements; no time at all, none.
+    expect(laneElements(300, memory / 8, 2, "pastix")).toBeLessThan(standard);
+    expect(laneElements(0, memory, 2, "pastix")).toBe(0);
+    // A modal run of many modes fits fewer than a static one.
+    expect(laneElements(300, memory, 2, "spooles", { analysis: "modal", modes: 100 })).toBeLessThan(laneElements(300, memory, 2, "spooles"));
   });
 });

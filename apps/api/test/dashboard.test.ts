@@ -107,8 +107,10 @@ describe("the Overview (M13.2)", () => {
     expect((await claim("vps-light")).status).toBe(200);
     const view = await overview();
     expect(view).toMatchObject({ machines: "local", paused: false, pausedAt: null, host: null, load: null, alerts: [] });
-    const [solveLane, lightLane] = view.lanes;
-    expect(solveLane?.lane).toBe("solve");
+    // A run queued without a lane, as code from before migration 0069 queued it, is in the standard lane (M23.2a).
+    const [quickLane, solveLane, lightLane] = view.lanes;
+    expect(quickLane).toEqual({ lane: "quick", running: [], queued: [] });
+    expect(solveLane?.lane).toBe("standard");
     expect(solveLane?.running).toEqual([]);
     expect(solveLane?.queued.map((j) => [j.id, j.ownerEmail, j.queuePosition])).toEqual([["s1", "bob@clearfea.test", 1]]);
     expect(lightLane?.running.map((j) => [j.id, j.status, j.claimedBy, j.queuePosition])).toEqual([
@@ -299,7 +301,7 @@ describe("Jobs and runs (M13.2)", () => {
     expect((await jobs(`?user=${BOB}`)).map((j) => j.id)).toEqual(["j3", "j1"]);
     expect((await jobs("?limit=1&before=2026-10-22T10:00:00Z")).map((j) => j.id)).toEqual(["j2"]);
     expect((await jobs("?since=2026-10-22T10:00:00Z")).map((j) => j.id)).toEqual(["j3"]);
-    expect((await jobs("?status=queued"))[0]).toMatchObject({ lane: "solve", queuePosition: 1, ownerId: BOB });
+    expect((await jobs("?status=queued"))[0]).toMatchObject({ lane: "standard", queuePosition: 1, ownerId: BOB });
     for (const query of ["limit=0", "limit=501", "status=lost", "type=party", "since=soon", "before=later"]) {
       expect((await call("GET", `/api/admin/jobs?${query}`, { cookie: alice })).status, query).toBe(400);
     }

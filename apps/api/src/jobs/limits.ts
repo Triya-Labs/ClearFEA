@@ -11,7 +11,7 @@
 import { countedBytes, type JobType, storageLimitWords } from "@clearfea/spec";
 import type { Context, MiddlewareHandler } from "hono";
 import { solverOffline } from "../db/hosts";
-import { laneOf, queueCounts } from "../db/jobs";
+import { type Lane, queueCounts, storedLane } from "../db/jobs";
 import { queueLimits, storageSettings } from "../db/settings";
 import { measureStorage } from "../db/storage";
 import { isMetered } from "../billing/usage";
@@ -29,7 +29,11 @@ import { VERIFICATION_USER_ID } from "../session/verification";
  */
 const UNLIMITED_RUNS = new Set([VERIFICATION_USER_ID, SYSTEM_ACCOUNT_ID]);
 
-const LANE_WORK = { solve: "runs", light: "imports, meshes and reports" } as const;
+const LANE_WORK: Record<Lane, string> = {
+  quick: "runs in the quick lane",
+  standard: "runs in the standard lane",
+  light: "imports, meshes and reports",
+};
 
 /** Why a job may not be queued now, and the status that says so. */
 export interface Refusal {
@@ -54,6 +58,8 @@ export interface AskedJob {
   estimateSeconds?: number;
   /** A run's estimated memory. Absent, and told as 0, for every other job. */
   memoryBytes?: number;
+  /** A run's lane, from its estimate (M23.2a, ADR-368); absent for every other job, whose type gives it. */
+  lane?: Lane;
 }
 
 export const HOST_OFFLINE =
@@ -77,19 +83,20 @@ export async function hostRefusal(env: Env): Promise<string | null> {
  * limit; the limits only keep the queue fair.
  */
 export async function queueRefusal(ext: Extensions, env: Env, job: AskedJob, meta: RequestMeta): Promise<Refusal | null> {
-  return (await limitRefusal(env, job.userId, job.type)) ?? (await seamRefusal(ext, env, job, meta));
+  return (await limitRefusal(env, job.userId, job.type, job.lane)) ?? (await seamRefusal(ext, env, job, meta));
 }
 
 /**
- * This repository's own limits: the solver host offline, then the queue limits, then, for a run,
+ * This repository's own limits: the solver host offline, then the queue limits, in the job's lane
+ * (a run's from its estimate, M23.2a; any other job's from its type), then, for a run,
  * the storage limit. The daily run count leaves out the verification account, whose quick live
  * check alone starts about 30 runs, and the system account, whose loader runs every example and
  * verification case (M19.6a); so does the storage limit.
  */
-export async function limitRefusal(env: Env, userId: string, type: JobType): Promise<Refusal | null> {
+export async function limitRefusal(env: Env, userId: string, type: JobType, lane: Lane = storedLane(type)): Promise<Refusal | null> {
   const offline = await hostRefusal(env);
   if (offline !== null) return { error: offline, status: 503 };
-  const problem = await limitProblem(env, userId, type);
+  const problem = await limitProblem(env, userId, type, lane);
   if (problem !== null) return { error: problem, status: 429 };
   return type === "solve" ? await storageRefusal(env, userId) : null;
 }
@@ -138,12 +145,11 @@ export async function seamRefusal(ext: Extensions, env: Env, job: AskedJob, meta
     if (entitled !== null) return entitled;
   }
   return refusalOf(
-    await ext.scheduler.admit(env, { userId, type, lane: laneOf(type), estimateSeconds, memoryBytes: job.memoryBytes ?? 0 }),
+    await ext.scheduler.admit(env, { userId, type, lane: job.lane ?? storedLane(type), estimateSeconds, memoryBytes: job.memoryBytes ?? 0 }),
   );
 }
 
-async function limitProblem(env: Env, userId: string, type: JobType): Promise<string | null> {
-  const lane = laneOf(type);
+async function limitProblem(env: Env, userId: string, type: JobType, lane: Lane): Promise<string | null> {
   const [limits, counts] = await Promise.all([queueLimits(env.DB), queueCounts(env.DB, userId, lane)]);
   if (counts.allWaiting >= limits.totalCap) {
     return `The solver queue is full: ${counts.allWaiting} jobs are waiting. Try again in a few minutes.`;

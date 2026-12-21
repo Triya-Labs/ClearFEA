@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The stop limit a multiplier gives (M8.3, ADR-087).
 import { describe, expect, it } from "vitest";
-import { atStopCeiling, MAX_STOP_SECONDS, MIN_STOP_SECONDS, stopLimitSeconds } from "../src";
+import { atLaneStop, atStopCeiling, MAX_STOP_SECONDS, MIN_STOP_SECONDS, stopLimitSeconds } from "../src";
 
 describe("stopLimitSeconds", () => {
   it("is the estimate times the multiplier, rounded up to whole seconds", () => {
@@ -21,5 +21,19 @@ describe("stopLimitSeconds", () => {
     expect(stopLimitSeconds(4 * 3600 - 1, 3)).toBe(43_197);
     expect(atStopCeiling(stopLimitSeconds(5 * 3600, 3))).toBe(true);
     expect(atStopCeiling(43_197)).toBe(false);
+  });
+});
+
+describe("a lane's stop time (M23.2a, ADR-368)", () => {
+  it("caps the stop limit, and a user's lower limit is kept", () => {
+    expect(stopLimitSeconds(50, 3, 120)).toBe(120);
+    expect(stopLimitSeconds(50, 1, 120)).toBe(50);
+    expect(stopLimitSeconds(2, 3, 120)).toBe(MIN_STOP_SECONDS);
+  });
+
+  it("is where a run was stopped only when the lane brought its limit down", () => {
+    expect(atLaneStop(120, 50, 3)).toBe(true);
+    expect(atLaneStop(50, 50, 1)).toBe(false);
+    expect(atLaneStop(150, 50, 3)).toBe(false);
   });
 });
