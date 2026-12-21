@@ -287,10 +287,164 @@ def time_rows(data: dict) -> list[dict]:
     ]
 
 
+#: The real parts of TIME_BENCHMARK (host/<it>/parts.json): the stored runs of the system space
+#: and the examples meshed finer in the same run, each with its peak memory (M23.4a, M23.4b).
+PARTS = "parts.json"
+ROOT = HERE.parents[2]
+#: A ten-node mesh's nodes over its elements (M23.3c, ADR-384) is its shape's one record: a block
+#: has about 1.45, a part whose elements lie near its surface more (2 for a thin wall). The term
+#: is held to second-order tetrahedra: a four-node mesh has about a fifth of a node an element.
+SHAPE_ORDER = 2
+#: A steady thermal run solves one unknown a node where a structural run solves three, so its
+#: matrix and factor have about a ninth of the entries (M23.3c, ADR-384): the share of the static
+#: law's growing part a thermal run is estimated at is never less than this, whatever the rows say.
+THERMAL_SHARE_LEAST = 1 / 9
+
+
 def read_threads() -> dict | None:
     """TIME_BENCHMARK's thread pairs (its threads.json), or None when it has none."""
     path = HOST / TIME_BENCHMARK / "threads.json"
     return json.loads(path.read_text()) if path.exists() else None
+
+
+def read_parts() -> dict | None:
+    """TIME_BENCHMARK's real parts (its parts.json), or None when it has none."""
+    path = HOST / TIME_BENCHMARK / PARTS
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def part_spec(row: dict) -> dict | None:
+    """The setup a real part's row was run from: an example's spec.json in packages/spec/samples,
+    or a verification or acceptance case's in verification/; None when it is not there."""
+    if row.get("kind") == "example":
+        path = ROOT / "packages" / "spec" / "samples" / row["part"] / "spec.json"
+        return json.loads(path.read_text()) if path.exists() else None
+    for folder in ("cases", "acceptance"):
+        for path in sorted((ROOT / "verification" / folder).glob(f"{row['part']}-*/spec.json")):
+            return json.loads(path.read_text())
+    return None
+
+
+def tetrahedral_only(row: dict) -> bool:
+    """Whether a real part's mesh is tetrahedra alone: its setup asks no body for hexahedra (no
+    mesh method but tetrahedra, no method per body). Its row records no hexahedral nodes, so a
+    mixed mesh would otherwise pass for one of tetrahedra (M23.3c, ADR-384)."""
+    spec = part_spec(row)
+    if spec is None:
+        return False
+    mesh = spec.get("mesh") or {}
+    return mesh.get("method", "tetrahedra") == "tetrahedra" and not mesh.get("bodyMethods")
+
+
+def memory_floor(memory: dict[str, float], block: list[dict]) -> float:
+    """The lowest estimate over peak among the block's solves the memory law is checked on: what
+    the law's margin already covers, which no real part may be estimated below."""
+    return min(law(memory, row["nodes"]) / row["peakMemoryBytes"] for row in block)
+
+
+def share_needed(memory: dict[str, float], nodes: float, peak: float, floor: float) -> float:
+    """The least share of the law's growing part that keeps a row's estimate at ``floor`` times
+    its peak or more."""
+    growing = law(memory, nodes) - memory["constant"]
+    return (floor * peak - memory["constant"]) / growing
+
+
+def memory_shape(memory: dict[str, float], block: list[dict], parts: list[dict]) -> dict | None:
+    """The shape term of a static PaStiX run's memory (M23.3c, ADR-384): the law's growing part
+    times (nodes per element / nodesPerElement) ** -exponent for a ten-node tetrahedral mesh with
+    more nodes an element than any block solve. ``nodesPerElement`` is the block's largest,
+    rounded up, so no block solve changes. ``exponent`` is the largest, rounded down, that keeps
+    every real part of ``parts`` (one step, second order, tetrahedra alone) at the block's lowest
+    estimate over peak or above it: an envelope over every row, not a fit through them. None when
+    no part would change."""
+    reference = math.ceil(max(row["nodes"] / row["elements"] for row in block) * 1000) / 1000
+    floor = memory_floor(memory, block)
+    exponent = math.inf
+    for row in parts:
+        ratio = row["nodes"] / row["elements"]
+        if ratio <= reference:
+            continue
+        needed = share_needed(memory, row["nodes"], row["peakMemoryBytes"], floor)
+        if needed > 0:
+            exponent = min(exponent, -math.log(needed) / math.log(ratio / reference))
+    if exponent == math.inf or exponent <= 0:
+        return None
+    return {
+        "nodesPerElement": reference,
+        "exponent": math.floor(exponent * 1000) / 1000,
+        "parts": len(parts),
+    }
+
+
+def thermal_share(
+    memory: dict[str, float], block: list[dict], parts: list[dict], weight: float
+) -> float:
+    """The share of the static law's growing part a steady thermal run's memory is estimated at
+    (M23.3c, ADR-384): the most any thermal part of ``parts`` needs to stay at the block's lowest
+    estimate over peak or above it, never less than THERMAL_SHARE_LEAST, rounded up to a
+    ten-thousandth. A hexahedral part's nodes count as ``weight`` each, as the estimate counts
+    them."""
+    floor = memory_floor(memory, block)
+    share = THERMAL_SHARE_LEAST
+    for row in parts:
+        nodes = row["nodes"] * (weight if part_hexahedral(row) else 1)
+        share = max(share, share_needed(memory, nodes, row["peakMemoryBytes"], floor))
+    return math.ceil(share * 10000) / 10000
+
+
+#: A mesh of more nodes an element than this has 20-node hexahedra (check.py's
+#: HEXAHEDRAL_NODES_PER_ELEMENT): a real part's row records no hexahedral nodes.
+HEXAHEDRAL_NODES_PER_ELEMENT = 2.5
+
+
+def part_hexahedral(row: dict) -> bool:
+    return row["nodes"] > HEXAHEDRAL_NODES_PER_ELEMENT * row["elements"]
+
+
+def real_part_terms(
+    model: dict, steps: dict, threads: dict | None, parts: dict | None
+) -> dict[str, object]:
+    """PaStiX's memory terms for real parts (M23.3c, ADR-384), from TIME_BENCHMARK's block solves
+    on tetrahedra (one thread and the Standard slot's) and its real parts: the shape term of a
+    static run and the share of a steady thermal run. Nothing without the host's rows."""
+    if parts is None:
+        return {}
+    block = [
+        row
+        for row in time_rows(steps)
+        if row["solver"] == "pastix" and row.get("analysis", "linear_static") == "linear_static"
+    ] + [
+        row
+        for row in (threads or {"runs": []})["runs"]
+        if row["solver"] == "pastix" and row.get("threads", 1) > 1 and row["status"] == "ok"
+    ]
+    if not block:
+        return {}
+    solved = [
+        row
+        for row in parts["runs"]
+        if row["status"] == "ok" and row.get("peakMemoryBytes") and row["solver"] == "pastix"
+    ]
+    static = [
+        row
+        for row in solved
+        if row["analysis"] in ("linear_static", "thermal_stress")
+        and row["order"] == SHAPE_ORDER
+        and (row.get("loadCases") or 1) == 1
+        and not part_hexahedral(row)
+        and tetrahedral_only(row)
+    ]
+    thermal = [row for row in solved if row["analysis"] == "steady_thermal"]
+    memory = model["peakMemoryBytes"]
+    terms: dict[str, object] = {}
+    shape = memory_shape(memory, block, static)
+    if shape is not None:
+        terms["peakMemoryShape"] = shape
+    if thermal:
+        terms["steadyThermalMemoryShare"] = thermal_share(
+            memory, block, thermal, model["hexahedralNodes"]["memory"]
+        )
+    return terms
 
 
 def rounded(law: dict[str, float]) -> dict[str, float]:
@@ -650,6 +804,10 @@ def fit(steps: dict, hexsteps: dict, threads: dict | None = None) -> dict:
                 WEIGHT_SHARE * law(memory, limit_nodes["order2"]),
             ),
         }
+    if floor is not None:
+        models["pastix"].update(
+            real_part_terms(models["pastix"], steps, threads or read_threads(), read_parts())
+        )
     return {
         "analyses": {"linear_static": models, "modal": fit_modal(steps, hexsteps)},
         "memoryMargin": MEMORY_MARGIN,

@@ -621,6 +621,38 @@ The causes of the rows outside their bounds:
 
 The full table is `check.py --parts`'s output, given in M23.3a's pull request.
 
+### Real parts' and thermal runs' memory (M23.3c, ADR-384)
+
+Estimator version 11 keeps every law of version 10 and shares PaStiX's memory law on two kinds of run, from the measurements already committed (`bench-20261221T0703Z-4354`: the block solves and the real parts of `parts.json`); nothing was measured anew.
+
+- **A steady thermal run** solves one unknown a node where a structural run solves three: its memory is the law's constant plus 0.1112 of its growing part (`steadyThermalMemoryShare`), a ninth rounded up. The thermal parts measured need at most 0.091 of it.
+- **A part whose elements lie near its surface** fills in less than the block. A ten-node tetrahedral mesh's nodes per element records that: about 1.45 for the block, 1.6 to 2.1 for the real parts. A run of one step on such a mesh with more than 1.562 nodes an element (the block's largest) is estimated at the law's constant plus its growing part times (nodes per element / 1.562) ^ -0.708 (`peakMemoryShape`): 0.84 at 2 nodes an element. A mesh with hexahedra, a four-node mesh, a run of load cases (V-55's three cases needed about a quarter more of the law's growing part than one case on the same kind of mesh) and an estimate made without the mesh's elements take the law whole. The mesh already records both counts; nothing new is recorded.
+- **Held, not fitted through.** Each term is the most the rows allow: no row, block or real part, is estimated lower against its peak than the block solve the law already holds lowest (0.934, PaStiX's 50k block on two threads), which the margin of 1.25 covers. The exponent is held by the bimetal strip's stored run (15,761 nodes, 2.12 nodes an element, 0.43 GiB), now at 0.934 of its peak. Fitted on the examples meshed finer alone it would be 1.66 and put that run at 0.76: not taken.
+
+Reading 6's table, version 10 against version 11 (`check.py --parts`):
+
+| Set | Rows | Time within, v10 | Time within, v11 | Memory within, v10 | Memory within, v11 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| The block's solves (one thread and two) | 14 | 14 | 14 | 14 | 14 |
+| The examples on a finer mesh, in the same run | 12 | 7 | 7 | 2 | 5 |
+| The stored runs of the system space | 69 | 35 | 35 | 34 | 49 |
+
+Memory now in: every steady thermal part (the heat sink 5.88 to 1.07 of its peak finer and 4.47 to 1.01 stored, V-27 3.79 to 1.00, V-38 2.20 to 1.08), the bimetal strip and the bonded assembly meshed finer, and V-06, V-08, V-24 and V-50. Still over 1.2, all on the safe side:
+
+- **The larger slender parts**: the bracket, the lifting lug, the plate with a hole, the nozzle on a shell, the rotating disc and the saddle vessel, 1.31 to 1.59 meshed finer (were 1.40 to 1.88) and 1.22 to 1.41 stored; acceptance case A 1.88 (was 2.25); V-40 1.48; V-03 1.20. The bimetal strip holds the exponent; a size term would bring the larger ones in, but no real part above 77,000 nodes but case A was measured, so it is not added.
+- **Modal runs on SPOOLES** (V-20 to V-22, V-35, V-43, V-44, the cantilever's frequencies): 1.22 to 1.71. Four meshes of at most 19,229 nodes: too few for a term.
+- **Hexahedral and mixed meshes** (V-33, V-34, V-47) 1.21 to 1.42, and V-26's first-order bar 1.21: small meshes under the law's constant.
+
+**Time is not changed.** The rows do not support a change:
+
+- The examples meshed finer are over-estimated (the bracket, the plate with a hole and the nozzle on a shell 1.36 to 1.59) while the same parts stored are under (median 0.81 of their time; 1.1 to 1.4 times slower in their own conditions, which are not recorded). A term that brought the first in would push the second further under.
+- A steady thermal run: the heat sink meshed finer would need its growing part at 0.6 of the static law's or less (14 s against 21.1 s), V-27 stored at 1.22 or more (19 s against 14.3 s). No share holds both, and only one thermal part was measured in the run.
+- The bimetal strip (22 s against 16.5 s finer, 26 s against 13.2 s stored) has the nodes per element of the nozzle on a shell, which is 1.59 high: no count the mesh records sets it apart. Its stop limit (three times the estimate, never under 30 s) is above both runs.
+
+**What a next host run would need** to go further: a steady thermal block and the heat sink at three or four sizes (15,000 to 150,000 nodes) in one run, for a thermal time law and the share beyond 39,000 nodes; the plate with a hole, the nozzle on a shell and the saddle vessel at 150,000 to 200,000 nodes, where a Standard slot's memory decides; the bimetal strip at three sizes beside a single body of its shape, to tell whether its bond or its shape keeps its memory and time high; the modal examples at two or three sizes; a run of load cases at two or three sizes; and the stored runs loaded again inside the run (`--force`), so that they are measured in the benchmark's own conditions. A finer record of a part's shape (the fill the solver's ordering finds) would need the ordering at mesh time, which is not small; the nodes per element needs nothing new.
+
+**What it changes for a run.** On a Standard slot of 8 GiB, a ten-node part of 2 nodes an element is admitted up to about 139,000 nodes (was 122,000) and a steady thermal run up to the element limits (was 122,000 nodes). The element limits, the lanes' times and every block solve's estimate are unchanged.
+
 ### The engine's mesh jobs estimated (M23.3b, ADR-381)
 
 Estimator version 10 adds the engine's mesh job (`meshJob`): its peak memory and the time it holds its Light slot, each a law in the mesh's elements per element order (`worker/benchmarks/solver/estimator.md`, "The engine's mesh job"). The memory law is fitted on the block meshed through the mesh job's own path in a session's container (`meshjob.py`, rows keyed `engine` in `mesh.json`: 12,118 to 837,337 elements at both orders, and four swept blocks), since the server reports no mesh job's memory; the time law on the host benchmark's block meshes of `bench-20261221T0703Z-4354`, made in its Light slot of 4 GiB under gVisor with every slot busy. A job holds its slot about 7 s however small its mesh, and needs about 0.4 GiB; 837,337 second-order elements took 1.73 GiB. A 20-node hexahedron counts as 2.51 second-order tetrahedra (the largest ratio, from the swept blocks' memory).

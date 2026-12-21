@@ -55,6 +55,15 @@ Since estimator version 9 the time laws are fitted on a host benchmark's rows (`
 
 `check.py` holds the rows the laws are fitted on (one thread and two) to the cost margin, and `check.py --parts` adds ADR-321 reading 6's table: the block's solves and the real parts of the benchmark (`parts.json`, stored and finer), time within 20 percent (5 s under 10 s) and memory within 20 percent; `docs/VERIFICATION.md` gives each row outside with its cause. A later host run replaces `TIME_BENCHMARK` (and the same name in `check.py`, which a test holds equal) once its rows are committed.
 
+## Real parts' and thermal runs' memory (M23.3c, ADR-384)
+
+Since estimator version 11 PaStiX's static model carries two terms read from `fit.TIME_BENCHMARK`'s real parts (`host/<id>/parts.json`) against its block solves (`real_part_terms`), each sharing the memory law's growing part (the law less its constant):
+
+- `steadyThermalMemoryShare`: a steady thermal run's share, the most any thermal part needs to stay at the block solves' lowest estimate over peak, never less than a ninth (one unknown a node where a structural run solves three; `thermal_share`), rounded up to a ten-thousandth.
+- `peakMemoryShape`: a run of one step on a mesh of ten-node tetrahedra alone with more nodes per element than `nodesPerElement` (the block solves' largest, rounded up) takes (nodes per element / `nodesPerElement`) ^ -`exponent`. The exponent is the largest, rounded down, that keeps every real part of one step, second order and tetrahedra alone at the block's lowest estimate over peak or above (`memory_shape`): an envelope over every row. A part is tetrahedra alone when its setup (the example's or case's `spec.json`) asks no body for hexahedra (`tetrahedral_only`); its row records no hexahedral nodes.
+
+`packages/spec/src/estimator.ts` applies them in `memoryShare`, `check.py` in `memory_share`. A mesh with hexahedra, a four-node mesh, a run of load cases and an estimate without the mesh's element count (`MeshNodes.elements`) take the law whole. Time laws and element limits are not changed by them.
+
 ## The engine's mesh job (M23.3b, ADR-381)
 
 ```

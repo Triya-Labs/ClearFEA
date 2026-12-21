@@ -123,6 +123,7 @@ export {
   meshCounts,
   meshNodes,
   memoryFits,
+  memoryShare,
   powerLaw,
   roughCount,
   roughCountDown,

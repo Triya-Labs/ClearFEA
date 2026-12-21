@@ -74,6 +74,11 @@ export interface AnalysisModel {
   maxElements: MaxElements;
   maxNodes: MaxNodes;
   hexahedralNodes: HexahedralNodes;
+  peakMemoryShape?: PeakMemoryShape;
+  /**
+   * The share of peakMemoryBytes's growing part (the law less its constant) a steady thermal run's memory is estimated at (M23.3c, ADR-384): one unknown a node where a structural run solves three, about a ninth of the matrix's entries; never less than a ninth, and at least what every thermal part the host benchmark measured needs to stay at the block solves' lowest estimate over peak. A table without it estimates a thermal run with the static law whole (ADR-064).
+   */
+  steadyThermalMemoryShare?: number;
 }
 /**
  * Peak resident memory of the solver process, for both element orders.
@@ -166,6 +171,20 @@ export interface MaxNodes {
 export interface HexahedralNodes {
   memory: number;
   time: number;
+}
+/**
+ * A term for a part's shape in a static run's memory (M23.3c, ADR-384): a mesh of ten-node tetrahedra alone with more nodes per element than nodesPerElement, in a run of one step, is estimated at peakMemoryBytes's constant plus its growing part times (nodes per element / nodesPerElement) ^ -exponent. A part whose elements lie near its surface fills in less than the block the law was fitted on. nodesPerElement is the block solves' largest, so none of them changes; exponent is the largest that keeps every real part the host benchmark measured at the block solves' lowest estimate over peak or above it, an envelope over every row. A mesh with hexahedra, a four-node mesh, a run of load cases, and an estimate without the mesh's element count take the law whole.
+ *
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "PeakMemoryShape".
+ */
+export interface PeakMemoryShape {
+  nodesPerElement: number;
+  exponent: number;
+  /**
+   * The real parts the exponent is held to.
+   */
+  parts: number;
 }
 /**
  * One model per equation solver a modal run may use (M6.3). A solver without one cannot solve a modal run: CalculiX refuses the iterative solvers on a frequency step (ADR-070), and PaStiX is not measured (ADR-072).
@@ -511,6 +530,7 @@ export const validateSolverModels = validator<SolverModels>(schema, "SolverModel
 export const validateModalSolverModels = validator<ModalSolverModels>(schema, "ModalSolverModels");
 export const validateModalModel = validator<ModalModel>(schema, "ModalModel");
 export const validateAnalysisModel = validator<AnalysisModel>(schema, "AnalysisModel");
+export const validatePeakMemoryShape = validator<PeakMemoryShape>(schema, "PeakMemoryShape");
 export const validateJobSecondsByOrder = validator<JobSecondsByOrder>(schema, "JobSecondsByOrder");
 export const validateMaxElements = validator<MaxElements>(schema, "MaxElements");
 export const validateMaxNodes = validator<MaxNodes>(schema, "MaxNodes");

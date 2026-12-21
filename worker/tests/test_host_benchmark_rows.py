@@ -181,3 +181,76 @@ def test_reading_6_holds_on_every_block_solve_of_the_benchmark() -> None:
     assert len(block) == 14
     outside = [row.part for row in block if not (row.time_within and row.memory_within)]
     assert not outside
+
+
+def _reading6():  # type: ignore[no-untyped-def]
+    check = load("check")
+    host = HOST / check.TIME_BENCHMARK
+    return check.reading6(
+        read(host / "parts.json"),
+        read(BENCHMARKS / "steps.json"),
+        read(BENCHMARKS / "hexsteps.json"),
+        read(host / "threads.json"),
+        read(ESTIMATOR),
+    )
+
+
+def test_no_real_part_is_estimated_below_the_block_s_lowest_memory_ratio() -> None:
+    """M23.3c (ADR-384): the shape term and the thermal share lower real parts' memory estimates,
+    never below the block solve the law already holds lowest against its peak. A slot's memory
+    is checked against the estimate times the margin, so a part estimated no lower than the block
+    is held by the same margin."""
+    found = _reading6()
+    floor = min(row.memory_ratio for row in found if row.source == "block")
+    low = [(row.source, row.part) for row in found if row.memory_ratio < floor - 1e-9]
+    assert not low
+
+
+def test_the_shape_term_and_the_thermal_share_are_pastix_s_alone() -> None:
+    estimator = read(ESTIMATOR)
+    models = estimator["analyses"]["linear_static"]
+    pastix = models["pastix"]
+    shape = pastix["peakMemoryShape"]
+    fit = load("fit")
+    assert shape["exponent"] > 0
+    assert shape["nodesPerElement"] >= 1.5
+    assert pastix["steadyThermalMemoryShare"] >= fit.THERMAL_SHARE_LEAST
+    for solver, model in models.items():
+        if solver != "pastix":
+            assert "peakMemoryShape" not in model
+            assert "steadyThermalMemoryShare" not in model
+
+
+def test_a_part_is_tetrahedral_only_when_its_setup_asks_no_body_for_hexahedra() -> None:
+    fit = load("fit")
+    assert fit.tetrahedral_only({"kind": "example", "part": "bracket"})
+    assert not fit.tetrahedral_only({"kind": "example", "part": "stepped-shaft"})
+    assert fit.tetrahedral_only({"kind": "verification", "part": "V-01"})
+    assert not fit.tetrahedral_only({"kind": "verification", "part": "V-31"})
+    assert not fit.tetrahedral_only({"kind": "verification", "part": "V-46"})
+    assert fit.tetrahedral_only({"kind": "verification", "part": "A"})
+    assert not fit.tetrahedral_only({"kind": "example", "part": "no-such-part"})
+
+
+def test_the_shape_exponent_is_the_envelope_of_the_real_parts() -> None:
+    """One step more on the exponent would put some real part below the block's lowest ratio:
+    the term is the most the rows allow, not a fit through them."""
+    fit = load("fit")
+    check = load("check")
+    estimator = read(ESTIMATOR)
+    model = estimator["analyses"]["linear_static"]["pastix"]
+    steeper = json.loads(json.dumps(estimator))
+    steeper["analyses"]["linear_static"]["pastix"]["peakMemoryShape"]["exponent"] = (
+        model["peakMemoryShape"]["exponent"] + 0.002
+    )
+    host = HOST / check.TIME_BENCHMARK
+    found = check.reading6(
+        read(host / "parts.json"),
+        read(BENCHMARKS / "steps.json"),
+        read(BENCHMARKS / "hexsteps.json"),
+        read(host / "threads.json"),
+        steeper,
+    )
+    floor = min(row.memory_ratio for row in found if row.source == "block")
+    assert any(row.memory_ratio < floor for row in found if row.source != "block")
+    assert fit.SHAPE_ORDER == 2

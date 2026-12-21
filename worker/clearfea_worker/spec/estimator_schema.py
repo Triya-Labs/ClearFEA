@@ -70,6 +70,23 @@ type FittedNode = Annotated[int, Field(ge=1)]
 type FittedMode = Annotated[int, Field(ge=1)]
 
 
+class PeakMemoryShape(BaseModel):
+    """
+    A term for a part's shape in a static run's memory (M23.3c, ADR-384): a mesh of ten-node tetrahedra alone with more nodes per element than nodesPerElement, in a run of one step, is estimated at peakMemoryBytes's constant plus its growing part times (nodes per element / nodesPerElement) ^ -exponent. A part whose elements lie near its surface fills in less than the block the law was fitted on. nodesPerElement is the block solves' largest, so none of them changes; exponent is the largest that keeps every real part the host benchmark measured at the block solves' lowest estimate over peak or above it, an envelope over every row. A mesh with hexahedra, a four-node mesh, a run of load cases, and an estimate without the mesh's element count take the law whole.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    nodes_per_element: Annotated[float, Field(alias="nodesPerElement", gt=0.0)]
+    exponent: Annotated[float, Field(gt=0.0)]
+    parts: Annotated[int, Field(ge=1)]
+    """
+    The real parts the exponent is held to.
+    """
+
+
 class MaxElements(BaseModel):
     """
     Largest element count a run with this solver may have, per element order, on a machine of limitMemoryBytes: the node count whose fitted peak memory times memoryMargin fits in usableMemoryFraction of it, turned into elements with the nodes per element of the measured mesh nearest it, at most the largest mesh measured, rounded down to a thousand.
@@ -330,6 +347,13 @@ class AnalysisModel(BaseModel):
     max_elements: Annotated[MaxElements, Field(alias="maxElements")]
     max_nodes: Annotated[MaxNodes, Field(alias="maxNodes")]
     hexahedral_nodes: Annotated[HexahedralNodes, Field(alias="hexahedralNodes")]
+    peak_memory_shape: Annotated[PeakMemoryShape | None, Field(alias="peakMemoryShape")] = None
+    steady_thermal_memory_share: Annotated[
+        float | None, Field(alias="steadyThermalMemoryShare", gt=0.0, le=1.0)
+    ] = None
+    """
+    The share of peakMemoryBytes's growing part (the law less its constant) a steady thermal run's memory is estimated at (M23.3c, ADR-384): one unknown a node where a structural run solves three, about a ninth of the matrix's entries; never less than a ninth, and at least what every thermal part the host benchmark measured needs to stay at the block solves' lowest estimate over peak. A table without it estimates a thermal run with the static law whole (ADR-064).
+    """
 
 
 class SolverModels(BaseModel):
