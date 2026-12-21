@@ -497,11 +497,11 @@ describe("the system account's jobs on idle capacity, by lane and by memory (M24
   }
 
   /** Sets the memory a queued run's estimate says it peaks at. */
-  const peaksAt = (jobId: string, bytes: number) =>
-    env.DB.prepare("UPDATE runs SET estimate = json_set(estimate, '$.memoryBytes', ?) WHERE job_id = ?").bind(bytes, jobId).run();
+  const peaksAt = (jobId: string | undefined, bytes: number) =>
+    env.DB.prepare("UPDATE runs SET estimate = json_set(estimate, '$.memoryBytes', ?) WHERE job_id = ?").bind(bytes, jobId ?? "").run();
 
-  const statusOf = async (jobId: string) =>
-    (await env.DB.prepare("SELECT status FROM jobs WHERE id = ?").bind(jobId).first<{ status: string }>())?.status;
+  const statusOf = async (jobId: string | undefined) =>
+    (await env.DB.prepare("SELECT status FROM jobs WHERE id = ?").bind(jobId ?? "").first<{ status: string }>())?.status;
 
   it("lets a Quick slot take the system account's quick run while a person's standard run waits", async () => {
     await checkIn(WITH_QUICK);
