@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 7. Generated from the simulation's
+** ClearFEA solver input, deck format 8. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).
 ** Geometry 00000000-0000-4000-8000-000000000001
 *HEADING
@@ -31,7 +31,8 @@ ClearFEA linear static analysis
 *SOLID SECTION, ELSET=B1, MATERIAL=M1
 *SOLID SECTION, ELSET=B2, MATERIAL=M1
 ** Pressure pressure-1 "Pressure 1", faces 2, 3: 10.0 bar = 1000000.0 Pa
-** Force force-1 "Bolt load", faces 3, 4: (1.5 kN, 0.0 kN, -250.0 lbf) = (1500.0, 0.0, -1112.055403815125) N, spread over the faces by area
+** Force force-1 "Bolt load", faces 3, 4: (1.5 kN, 0.0 kN, -250.0 lbf) = (1500.0, 0.0,
+** -1112.055403815125) N, spread over the faces by area
 ** Gravity gravity-1 "Weight": (0.0 g, -1.0 g, 0.0 g) = (0.0, -9.80665, 0.0) m/s^2
 ** Gravity gravity-2 "Sideways": (2.0 m/s², 0.0 m/s², 0.0 m/s²) = (2.0, 0.0, 0.0) m/s^2
 ** Centrifugal load spin-1 "Spin": 3000.0 rpm = 314.1592653589793 rad/s about the axis through

@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 7. Generated from the simulation's
+** ClearFEA solver input, deck format 8. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa, K, W).
 ** Geometry 00000000-0000-4000-8000-000000000005
 *HEADING
@@ -127,7 +127,7 @@ ClearFEA steady-state thermal analysis
 ** Convection h-1 "Air", faces 3: 5.0 BTU/(h·ft²·°F) = 28.39131670556744 W/(m²·K) to 68.0 °F = 293.15000000000003 K
 ** Radiation r-1 "Sky", faces 4: emissivity 0.8 to 300.0 K = 300.0 K
 *PHYSICAL CONSTANTS, ABSOLUTE ZERO=0.0, STEFAN BOLTZMANN=5.670374419e-08
-*INITIAL CONDITIONS, TYPE=TEMPERATURE
+*INITIAL CONDITIONS, TYPE=TEMPERATURE 
 NALL, 322.09999999999997
 *STEP
 *HEAT TRANSFER, STEADY STATE, SOLVER=PASTIX

@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 7. Generated from the simulation's
+** ClearFEA solver input, deck format 8. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa, K, W).
 ** Geometry 00000000-0000-4000-8000-000000000005
 *HEADING
@@ -94,7 +94,7 @@ ClearFEA thermal stress analysis
 *SOLID SECTION, ELSET=B1, MATERIAL=M2
 *SOLID SECTION, ELSET=B2, MATERIAL=M3
 ** Convection h-1 "Air", faces 6: 5.0 BTU/(h·ft²·°F) = 28.39131670556744 W/(m²·K) to 68.0 °F = 293.15000000000003 K
-*INITIAL CONDITIONS, TYPE=TEMPERATURE
+*INITIAL CONDITIONS, TYPE=TEMPERATURE 
 NALL, 293.15
 *STEP
 *HEAT TRANSFER, STEADY STATE, SOLVER=PASTIX

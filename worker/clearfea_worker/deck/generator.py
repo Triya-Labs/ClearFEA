@@ -115,10 +115,21 @@ from .loads.tie import Equation, Tie, body_groups, ties
 from .materials import Property, Table, expansion_reference, poisson, positive, rows, table
 
 #: Version of the deck layout below. Bump it when the text for the same inputs changes.
-DECK_FORMAT = 7
+DECK_FORMAT = 8
 
 #: CalculiX reads at most 16 entries on a data line.
 _PER_LINE = 16
+
+#: The longest line of a deck, and the width a longer comment is wrapped to (_comment_lines).
+_LINE_WIDTH = 132
+_WRAP_WIDTH = 90
+
+#: The keyword line that gives every node its starting temperature. The blank at its end is needed
+#: (ADR-385): CalculiX splits this one line at its commas while it reads the file, before it has
+#: marked where the line ends (readinput.c), and so reads on into what earlier lines left in its
+#: buffer, up to the first blank. Without the blank here, a comment before it that lists more than
+#: about 16 faces stops the solver ("there should not be more than 16 entries in a line").
+_INITIAL_TEMPERATURE = "*INITIAL CONDITIONS, TYPE=TEMPERATURE "
 
 #: The node set of every held node, whose reaction forces are printed node by node; the result
 #: reader shares them between supports (constraints.py) and takes their moments (M3.2).
@@ -176,6 +187,17 @@ def _number(value: float) -> str:
 def _label(text: str) -> str:
     """A user-typed name made safe for one comment line."""
     return re.sub(r"\s+", " ", text).strip()
+
+
+def _comment_lines(line: str) -> list[str]:
+    """A deck line as written: itself, or, for a comment longer than _LINE_WIDTH, the comment
+    wrapped into comment lines. CalculiX reads at most 1,319 bytes of a line and takes the rest as
+    a line of its own (readinput.c, fgets): the rest of a longer comment has no ``**`` before it,
+    so the face numbers it lists would be read as data of the keyword above, nodes of the last
+    node set for example (ADR-385)."""
+    if len(line) <= _LINE_WIDTH or not line.startswith("**"):
+        return [line]
+    return [f"** {part}" for part in textwrap.wrap(line[2:].strip(), _WRAP_WIDTH)]
 
 
 def _lines(values: Iterable[int]) -> list[str]:
@@ -561,7 +583,8 @@ def _deck(
     full: Collection[int] = frozenset(),
 ) -> str:
     """The whole deck: header, nodes and elements, then each part's text in deck order, steps
-    last in the order given."""
+    last in the order given. Every line of a deck passes here, so no comment, whatever wrote it,
+    is longer than CalculiX reads as one line (_comment_lines)."""
     out = _nodes_and_elements(
         spec, mesh, bodies, f"ClearFEA {_ANALYSIS_NAMES[spec.analysis]} analysis", full
     )
@@ -584,7 +607,7 @@ def _deck(
         out.extend(part.prelude)
     for part in parts:
         out.extend(part.step)
-    return "\n".join(out) + "\n"
+    return "\n".join(text for line in out for text in _comment_lines(line)) + "\n"
 
 
 def _heat_parts(
@@ -804,7 +827,7 @@ def _heat_parts(
             known = [x.kelvin for x in held] + [x.ambient for x in [*films, *radiates]]
             initial = sum(known) / len(known)
     if initial is not None:
-        out.append("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
+        out.append(_INITIAL_TEMPERATURE)
         out.append(f"NALL, {_number(initial)}")
 
     out = parts.step
@@ -1456,12 +1479,12 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     if len(cases) > 1 or cases[0].id is not None:
         out.extend(_case_comments(spec, cases))
     if thermal is not None:
-        parts.prelude.append("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
+        parts.prelude.append(_INITIAL_TEMPERATURE)
         parts.prelude.append("NALL, 0.0")
     if field is not None:
         # The thermal strain is the expansion times each node's temperature minus its initial
         # one, the stress-free temperature, as after a thermal step (ADR-067).
-        parts.prelude.append("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
+        parts.prelude.append(_INITIAL_TEMPERATURE)
         parts.prelude.append(f"NALL, {_number(stress_free)}")
 
     out = parts.step

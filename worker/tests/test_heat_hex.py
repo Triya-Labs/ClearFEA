@@ -188,7 +188,7 @@ def test_a_thermal_stress_deck_on_hexahedra_has_both_steps_on_the_same_elements(
     element set; the nodes start at the stress-free temperature, 68 °F."""
     text = deck(thermal_stress_spec(), hex_block())
     assert text.count("*ELEMENT, TYPE=C3D20R, ELSET=B1") == 1
-    assert "*INITIAL CONDITIONS, TYPE=TEMPERATURE\nNALL, 293.15" in text
+    assert "*INITIAL CONDITIONS, TYPE=TEMPERATURE \nNALL, 293.15" in text
     steps = [x for x in text.splitlines() if x.startswith(("*HEAT TRANSFER", "*STATIC"))]
     assert [x.split(",")[0] for x in steps] == ["*HEAT TRANSFER", "*STATIC"]
 

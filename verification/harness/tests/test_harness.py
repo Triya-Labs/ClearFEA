@@ -1105,6 +1105,57 @@ def test_v56_references_are_lames_thick_sphere() -> None:
     assert moment == pytest.approx(centroid * total - first, rel=1e-6)
 
 
+def test_v57_references_are_a_wall_held_sideways_on_24_faces() -> None:
+    case = load_case(CASES / "V-57-heated-block-many-faces")
+    spec = case.spec
+    cold, heat, press = spec["loads"]
+    # More faces than CalculiX takes entries on a line (ADR-385), the pressure's comment last.
+    assert len(set(heat["faces"])) == 24 and heat["faces"] == press["faces"]
+    assert press["type"] == "pressure" and spec["analysis"] == "thermal_stress"
+    # The 24 squares cover the whole side once.
+    area = 0.0
+    for name in press["faces"]:
+        box = case.faces[name]
+        assert box.lo[0] == box.hi[0] == pytest.approx(0.02)
+        area += (box.hi[1] - box.lo[1]) * (box.hi[2] - box.lo[2])
+    assert area == pytest.approx(0.06 * 0.04)
+    e, nu, alpha, k = 200e9, spec["materials"][0]["poissonsRatio"], 12e-6, 50.0
+    q, p, thick = 200e3, 20e6, 0.02
+    assert to_si(heat["flux"]["value"], heat["flux"]["unit"], "heatFlux") == pytest.approx(q)
+    assert to_si(press["magnitude"]["value"], "bar", "pressure") == pytest.approx(p)
+    start = to_si(cold["temperature"]["value"], "°F", "temperature")
+    free = to_si(spec["stressFreeTemperature"]["value"], "°C", "temperature")
+
+    def temperature(x: float) -> float:
+        return start + q * x / k
+
+    def sideways(x: float) -> float:
+        return -(nu * p + e * alpha * (temperature(x) - free)) / (1 - nu)
+
+    def strain(x: float) -> float:
+        return alpha * (temperature(x) - free) + (-p - 2 * nu * sideways(x)) / e
+
+    # Hooke's law again: nothing strains sideways.
+    for x in (0.0, 0.007, thick):
+        s = sideways(x)
+        across = alpha * (temperature(x) - free) + (s - nu * (s - p)) / e
+        assert across == pytest.approx(0.0, abs=1e-15)
+    n = 1000
+    moved = sum(strain((i + 0.5) * thick / n) for i in range(n)) * thick / n
+    for check in case.checks:
+        assert check.tolerance == {"coarse": 0.001, "full": 0.001}
+        want = {
+            "heatFlow": q * area if check.load == "heat" else -q * area,
+            "temperature": temperature(thick),
+            "displacement.x": moved,
+            "stress.xx": -p,
+            "stress.yy": sideways(thick),
+            "stress.zz": sideways(0.0),
+            "reaction.x": p * area,
+        }[check.quantity]
+        assert check.reference == pytest.approx(want, rel=1e-6), check.name
+
+
 def test_v24_references_are_a_uniformly_stretched_bar() -> None:
     case = load_case(CASES / "V-24-stretched-bar")
     inch, ksi = 0.0254, 6894757.293168362
