@@ -445,7 +445,6 @@ most of their meshes fall inside the range. Parts with many small holes, fillets
 Estimate before the mesh is made
 · this mesh:
 Degrees of freedom
-meshing not measured yet; solving
 ; they add elements.
 The mesh is larger than any the estimate was measured on, so the range is less certain.
 Estimate against actual

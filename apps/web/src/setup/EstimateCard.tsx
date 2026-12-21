@@ -2,7 +2,7 @@
 // The estimate card of SPEC 4.6 (M20.11, ADR-242; ADR-210 reading 11). Before Generate: the
 // element and node range from the mesh settings and the preparation's bodies, the degrees of
 // freedom, the memory band, the time band and the solver time expected; the mesh job's own time
-// reads "not measured yet" until the estimator has rows for it (M23.3). Before Run: the same from
+// from the estimator's mesh job laws (M23.3b, ADR-381). Before Run: the same from
 // the mesh's own counts, as the API estimates them. After a run: the estimate against what the
 // run used (SPEC 15.3). The lane line, and the refusal over the standard lane, arrive with M23.2.
 
@@ -65,7 +65,9 @@ export function GenerateEstimate({
           <>
             {rangeSource(estimate)}
             {estimate.notCounted.length > 0 && <> Not counted: {estimate.notCounted.join(" and ")}; they add elements.</>}
-            {(size.extrapolated || bands?.extrapolated) && <> The mesh is larger than any the estimate was measured on, so the range is less certain.</>}
+            {(size.extrapolated || bands?.extrapolated || estimate.meshing.extrapolated) && (
+              <> The mesh is larger than any the estimate was measured on, so the range is less certain.</>
+            )}
           </>
         }
       >
@@ -85,17 +87,20 @@ export function GenerateEstimate({
           {countRange(estimate.dofs)}
         </ReadRow>
         {bands !== null && (
-          <>
-            <ReadRow name="Solver memory" figures>
-              {band(bands.memoryBytes, memory)} at its peak
-            </ReadRow>
-            <ReadRow name="Time" figures>
-              meshing not measured yet; solving {band(bands.seconds, duration)}
-            </ReadRow>
-            <ReadRow name="Solver time" figures>
-              <span data-testid="estimate-solver-time">{band(bands.seconds, duration)}</span>
-            </ReadRow>
-          </>
+          <ReadRow name="Solver memory" figures>
+            {band(bands.memoryBytes, memory)} at its peak
+          </ReadRow>
+        )}
+        <ReadRow name="Time" figures>
+          <span data-testid="estimate-time">
+            meshing {band(estimate.meshing.seconds, duration)}
+            {bands !== null && <>; solving {band(bands.seconds, duration)}</>}
+          </span>
+        </ReadRow>
+        {bands !== null && (
+          <ReadRow name="Solver time" figures>
+            <span data-testid="estimate-solver-time">{band(bands.seconds, duration)}</span>
+          </ReadRow>
         )}
       </Group>
       {/* What the estimate warns of stays in view while the figures are folded. */}
