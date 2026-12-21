@@ -10,6 +10,7 @@ import { entryShown, type InterfaceMode, ModeContext } from "../src/commands/mod
 import { COMMANDS, command } from "../src/commands/registry";
 import { choiceOf, greyedTag, placeName, searchCommands, wordsOf } from "../src/commands/search";
 import type { RegistryEntry, ResultContext, WorkbenchContext } from "../src/commands/types";
+import { ROADMAP_PLANNED_URL } from "../src/landing/content";
 import { CommandSearch, CommandSearchButton } from "../src/layout/CommandSearch";
 
 afterEach(cleanup);
@@ -115,7 +116,7 @@ describe("searching the registry", () => {
     expect(ids("iges")).toEqual(["geometry.iges"]);
     expect(greyedTag(iges)).toBe("planned");
     expect(iges.planned).toBe("Phase 1");
-    expect(greyedTag(command("solve.threads"))).toBe("not available yet");
+    expect(greyedTag(command("tools.undo"))).toBe("not available yet");
     expect(greyedTag(command("mesh.generate"))).toBeNull();
     // Every planned entry is found by the word "planned".
     const planned = COMMANDS.filter((entry) => entry.planned !== null).map((entry) => entry.id);
@@ -211,14 +212,23 @@ describe("choosing a command", () => {
     expect(noRun.reason).toMatch(/solve the simulation/);
   });
 
-  it("moves to a greyed command's place and says it is planned, or not available yet", () => {
+  it("opens the roadmap's planned commands for a planned command, and says a launch command is not available yet", () => {
     expect(choiceOf(command("geometry.iges"), "results", workbench(), null)).toMatchObject({
-      workspace: "prepare",
-      tab: "Geometry",
       start: null,
-      reason: "IGES is planned: Phase 1.",
+      reason: null,
+      opens: ROADMAP_PLANNED_URL,
     });
-    expect(choiceOf(command("solve.threads"), "results", workbench(), null).reason).toBe("Threads is not available yet.");
+    expect(ROADMAP_PLANNED_URL).toBe("https://github.com/Triya-Labs/ClearFEA/blob/main/docs/ROADMAP.md#planned-commands");
+    // Every planned entry opens it, and nothing else does (M24.11).
+    for (const entry of COMMANDS) {
+      expect(choiceOf(entry, "prepare", workbench(), null).opens, entry.id).toBe(entry.planned === null ? null : ROADMAP_PLANNED_URL);
+    }
+    expect(choiceOf(command("tools.undo"), "results", workbench(), null)).toMatchObject({
+      workspace: "results",
+      start: null,
+      reason: "Undo and redo is not available yet.",
+      opens: null,
+    });
   });
 
   it("starts every built command of every workspace that its context offers, as its ribbon button does", () => {
@@ -298,7 +308,7 @@ describe("the dialog", () => {
     type("iges");
     expect(options()[0]?.textContent).toContain("IGES");
     expect(options()[0]?.textContent).toContain("planned");
-    expect(options()[0]?.textContent).toContain("Planned: Phase 1.");
+    expect(options()[0]?.textContent).toContain("Planned: Phase 1. Choosing it opens the roadmap in a new tab.");
     type("fixed support");
     expect(options()[0]?.textContent).toMatch(/needs the setup/);
   });

@@ -41,6 +41,19 @@ MAX_SLOTS_PER_CLASS = 64
 MAX_CPUS = 1024.0
 MIN_CPUS = 0.01
 MAX_THREADS = 256
+#: The solver threads of a Standard slot (SPEC 10.2, 10.4; ADR-321 reading 8, M23.5b, ADR-378):
+#: with every slot busy, PaStiX on two threads saved 23 and 37 percent on the host benchmark's two
+#: sizes with the same results (M23.4b, ADR-377), more than reading 8's 15. More were not measured.
+#: Quick and Light slots stay on one; the job gives the count to PaStiX alone (``solver.py``).
+STANDARD_THREADS = 2
+
+
+def standard_threads(cpus: float) -> int:
+    """A Standard slot's threads when its settings name none: STANDARD_THREADS, or one where the
+    slot has fewer CPUs than that, so the solver's threads never wait for each other's CPU."""
+    return STANDARD_THREADS if cpus >= STANDARD_THREADS else 1
+
+
 #: The least memory a slot of CLEARFEA_SLOT_TABLE may have. Docker refuses a container under 6 MiB
 #: and reads 0 as no limit at all, so a value typed without its unit (memory=17 for 17g, or
 #: memory=0.5) would fail every job of the slot, or run it with no memory limit and no swap limit.
@@ -67,6 +80,21 @@ MIN_SCRATCH_FILES = 1_000
 MIN_FITTED_SCRATCH_BYTES = 1024**3
 MAX_SCRATCH_FILES = 100_000_000
 
+#: The runtimes a slot's job containers may run under (M24.18, ADR-367): ``runc``, Docker's
+#: default; ``runsc``, gVisor, a kernel of its own between the job and the host's (SPEC 17.9 item
+#: 4); ``auto``, gVisor where Docker lists it and Docker's default where it does not.
+RUNTIMES = ("auto", "runsc", "runc")
+GVISOR = "runsc"
+#: The setting that chooses the Light slots' runtime on a host, and its default.
+LIGHT_RUNTIME = "CLEARFEA_LIGHT_RUNTIME"
+#: The process limit of a job container under gVisor (M24.18, ADR-367). The control group then
+#: counts gVisor's own threads (some 25) and about two for each of the job's processes and threads,
+#: and Docker ends the container, with no error inside it, when the count reaches the limit. 2,048
+#: leaves a job about the thousand processes the limit of 1,024 leaves it under Docker's default,
+#: and is over forty times the most any Light job reached under gVisor (47, a report with
+#: LibreOffice; docs/SECURITY.md section 4).
+GVISOR_PIDS_LIMIT = 2048
+
 
 @dataclass(frozen=True)
 class SlotClassRow:
@@ -81,12 +109,17 @@ class SlotClassRow:
     #: The CPUs each slot's container is pinned to, in Docker's form ("0-5", "6"), one per slot
     #: in order. None leaves them free to run on any CPU, held to ``cpus`` by the scheduler.
     cpusets: tuple[str, ...] | None = None
-    #: The solver threads each slot's job is given; 1 until the host's count is measured (M23.5b).
+    #: The solver threads each slot's job is given (M23.5b): STANDARD_THREADS in a Standard slot of
+    #: two CPUs or more unless its settings say 1, one in every other.
     threads: int = 1
     #: What each slot's job may hold in its scratch volume, in bytes and in files (M24.16); None
     #: is the class's default.
     scratch_bytes: int | None = None
     scratch_files: int | None = None
+    #: The runtime of each slot's job containers, one of RUNTIMES (M24.18); None is the class's
+    #: default: ``auto`` for Light slots (the host's CLEARFEA_LIGHT_RUNTIME when its settings are
+    #: read), Docker's default for the rest.
+    runtime: str | None = None
 
     def slots(self) -> tuple["Slot", ...]:
         return tuple(
@@ -99,6 +132,7 @@ class SlotClassRow:
                 threads=self.threads,
                 scratch_bytes=self.scratch_bytes or DEFAULT_SCRATCH_BYTES[self.slot_class],
                 scratch_files=self.scratch_files or DEFAULT_SCRATCH_FILES,
+                runtime=self.runtime or ("auto" if self.slot_class == "light" else "runc"),
             )
             for number in range(1, self.count + 1)
         )
@@ -118,6 +152,9 @@ class Slot:
     #: The most the slot's job may hold in its scratch volume, in bytes and in files (M24.16).
     scratch_bytes: int = DEFAULT_SCRATCH_BYTES["light"]
     scratch_files: int = DEFAULT_SCRATCH_FILES
+    #: The runtime asked for its job containers, one of RUNTIMES; the manager reads ``auto`` as
+    #: runsc or runc at its start, by what Docker lists (M24.18).
+    runtime: str = "runc"
 
     @property
     def name(self) -> str:
@@ -143,8 +180,10 @@ class ManagerSettings:
     #: read from the lanes' settings is not, as those settings never were.
     table_given: bool = False
     docker_socket: str = "/var/run/docker.sock"
-    #: Most processes and threads in one job container.
+    #: Most processes and threads in one job container under Docker's default runtime, and under
+    #: gVisor, whose own threads the control group counts as well (M24.18).
     pids_limit: int = 1024
+    gvisor_pids_limit: int = GVISOR_PIDS_LIMIT
     #: Size of the in-memory /tmp of a job container; the job's files go to its scratch volume.
     tmp_size: str = "256m"
     #: First pause between claims of an idle slot; it doubles while nothing is queued, up to
@@ -175,7 +214,9 @@ class ManagerSettings:
 #: The two lanes as built (ADR-107, kept by M12.6, ADR-132), read as SPEC 10.4's table 1 when a
 #: host's settings name no table: the solve lane is its Standard slot, the light lane its Light
 #: slot.
-DEFAULT_STANDARD = SlotClassRow("standard", 1, cpus=6.0, memory_bytes=17 * 1024**3)
+DEFAULT_STANDARD = SlotClassRow(
+    "standard", 1, cpus=6.0, memory_bytes=17 * 1024**3, threads=STANDARD_THREADS
+)
 DEFAULT_LIGHT = SlotClassRow("light", 1, cpus=1.0, memory_bytes=4 * 1024**3)
 #: The prefix of each lane's settings (CLEARFEA_SOLVE_CPUS and so on).
 LANE_PREFIXES: dict[SlotClass, str] = {"standard": "CLEARFEA_SOLVE", "light": "CLEARFEA_LIGHT"}
@@ -191,7 +232,7 @@ SLOT_TABLE_EXAMPLE = (
     "standard cpus=2 memory=18g; quick count=2 cpus=1 memory=8g; light count=2 cpus=1 memory=4g"
 )
 
-_TABLE_WORDS = ("count", "cpus", "cpuset", "memory", "threads", "scratch", "files")
+_TABLE_WORDS = ("count", "cpus", "cpuset", "memory", "threads", "scratch", "files", "runtime")
 _HOST_NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 #: Docker's form of a CPU set, as the API's check-in takes it.
 _CPUSET = re.compile(r"^\d{1,4}(-\d{1,4})?(,\d{1,4}(-\d{1,4})?)*$")
@@ -289,6 +330,16 @@ def scratch_files(name: str, raw: str) -> int:
     return int(raw)
 
 
+def runtime(name: str, raw: str) -> str:
+    """A runtime of RUNTIMES, as a setting or a slot table word names it."""
+    value = raw.strip().lower()
+    if value not in RUNTIMES:
+        raise ConfigError(
+            f"{name} must be auto, runsc (gVisor) or runc (Docker's default), got {raw!r}."
+        )
+    return value
+
+
 def _host_scratch(env: Mapping[str, str]) -> tuple[int | None, int | None]:
     """CLEARFEA_SCRATCH_MAX and CLEARFEA_SCRATCH_FILES_MAX: the caps of every slot whose entry
     of the slot table names none of its own; None leaves a class its default."""
@@ -302,7 +353,8 @@ def _host_scratch(env: Mapping[str, str]) -> tuple[int | None, int | None]:
 
 def _lane_row(env: Mapping[str, str], default: SlotClassRow) -> SlotClassRow:
     """A slot of table 1 from a lane's settings, read as they always were: a pinned lane has the
-    CPUs of its set, an unpinned one ``*_CPUS``."""
+    CPUs of its set, an unpinned one ``*_CPUS``. Its Standard slot runs PaStiX on
+    ``standard_threads`` of its CPUs (M23.5b)."""
     prefix = LANE_PREFIXES[default.slot_class]
     memory = env.get(f"{prefix}_MEMORY", "").strip()
     cpuset = env.get(f"{prefix}_CPUSET", "").strip() or None
@@ -315,6 +367,7 @@ def _lane_row(env: Mapping[str, str], default: SlotClassRow) -> SlotClassRow:
         cpus=cpus,
         memory_bytes=parse_memory(f"{prefix}_MEMORY", memory) if memory else default.memory_bytes,
         cpusets=None if cpuset is None else (cpuset,),
+        threads=standard_threads(cpus) if default.slot_class == "standard" else 1,
     )
 
 
@@ -344,7 +397,7 @@ def _table_row(entry: str) -> SlotClassRow:
         if not equals or key not in _TABLE_WORDS or not value:
             raise ConfigError(
                 f"{where}: {word!r} is not one of count=, cpus=, cpuset=, memory=, threads=, "
-                "scratch= or files= with a value, such as memory=8g."
+                "scratch=, files= or runtime= with a value, such as memory=8g."
             )
         if key == "cpuset":
             cpusets.append(value)
@@ -353,12 +406,9 @@ def _table_row(entry: str) -> SlotClassRow:
         else:
             values[key] = value
     count = _whole(where, "count", values["count"], MAX_SLOTS_PER_CLASS) if "count" in values else 1
-    threads = _whole(where, "threads", values["threads"], MAX_THREADS) if "threads" in values else 1
-    if threads != 1:
-        raise ConfigError(
-            f"{where}: threads={threads}, but the solver runs on one thread in every slot until "
-            "the host's thread count is measured. Leave threads= out."
-        )
+    asked = (
+        _whole(where, "threads", values["threads"], MAX_THREADS) if "threads" in values else None
+    )
     if "memory" not in values:
         raise ConfigError(f"{where}: give each slot's memory, such as memory=8g.")
     memory = parse_memory(f"{where}: memory", values["memory"])
@@ -408,21 +458,51 @@ def _table_row(entry: str) -> SlotClassRow:
         cpus=cpus,
         memory_bytes=memory,
         cpusets=tuple(cpusets) or None,
-        threads=threads,
+        threads=_slot_threads(where, slot_class, asked, cpus),
         scratch_bytes=scratch_bytes(f"{where}: scratch", values["scratch"])
         if "scratch" in values
         else None,
         scratch_files=scratch_files(f"{where}: files", values["files"])
         if "files" in values
         else None,
+        runtime=runtime(f"{where}: runtime", values["runtime"]) if "runtime" in values else None,
     )
+
+
+def _slot_threads(where: str, slot_class: SlotClass, asked: int | None, cpus: float) -> int:
+    """The solver threads of an entry's slots (M23.5b, ADR-321 reading 8): a Standard slot's
+    ``standard_threads`` unless threads= gives 1, or STANDARD_THREADS where it has the CPUs; a
+    Quick or Light slot's one."""
+    if slot_class != "standard":
+        if asked not in (None, 1):
+            raise ConfigError(
+                f"{where}: threads={asked}, but a {slot_class} slot's solver runs on one thread. "
+                "Leave threads= out."
+            )
+        return 1
+    if asked is None:
+        return standard_threads(cpus)
+    if asked > STANDARD_THREADS:
+        raise ConfigError(
+            f"{where}: threads={asked}, but the solver runs on at most {STANDARD_THREADS} threads "
+            f"in a Standard slot, the count the host benchmark measured. Give threads=1 or "
+            f"threads={STANDARD_THREADS}, or leave threads= out."
+        )
+    if asked > cpus:
+        raise ConfigError(
+            f"{where}: threads={asked}, but each slot has {cpus:g} CPUs. Give the slot at least "
+            f"{asked} CPUs, or threads=1."
+        )
+    return asked
 
 
 def parse_slot_table(raw: str) -> tuple[SlotClassRow, ...]:
     """CLEARFEA_SLOT_TABLE: entries separated by semicolons, each a class and its slots' limits,
-    such as SPEC 10.4's table 2 ``SLOT_TABLE_EXAMPLE``. Every class once at most, and a Standard
-    and a Light slot always: solves run in Standard slots, imports, preparations, meshes and
-    reports in Light slots only."""
+    such as SPEC 10.4's table 2 ``SLOT_TABLE_EXAMPLE``. Every class once at most, and one slot at
+    least. A host need not have every class (SPEC 10.4, M23.1c, ADR-372): solves run in Standard
+    slots (and in Quick ones the quick lane's), imports, preparations, meshes and reports in Light
+    slots only, so a host without a class takes none of its jobs, which `classes_not_taken` says
+    at the manager's start, and another host of the server takes them."""
     rows: dict[SlotClass, SlotClassRow] = {}
     for entry in raw.split(";"):
         if not entry.strip():
@@ -434,18 +514,39 @@ def parse_slot_table(raw: str) -> tuple[SlotClassRow, ...]:
                 "its count."
             )
         rows[row.slot_class] = row
-    if "standard" not in rows:
+    if not rows:
         raise ConfigError(
-            f"{SLOT_TABLE} has no standard slot, and solves run only in Standard slots. Add an "
-            f"entry such as standard cpus=6 memory=17g, as in: {SLOT_TABLE_EXAMPLE}"
-        )
-    if "light" not in rows:
-        raise ConfigError(
-            f"{SLOT_TABLE} has no light slot, and imports, preparations, meshes and reports run "
-            f"only in Light slots. Add an entry such as light cpus=1 memory=4g, as in: "
-            f"{SLOT_TABLE_EXAMPLE}"
+            f"{SLOT_TABLE} names no slot, so this host would take no job. Add at least one entry, "
+            f"a class and its slots' CPUs and memory, such as light cpus=1 memory=4g, as in: "
+            f"{SLOT_TABLE_EXAMPLE}; or leave {SLOT_TABLE} out for table 1."
         )
     return tuple(rows[c] for c in SLOT_CLASSES if c in rows)
+
+
+def classes_not_taken(table: tuple[SlotClassRow, ...]) -> tuple[str, ...]:
+    """What the jobs of a table without a Standard or a Light slot are that this host takes none
+    of, one line each, for the manager's log at its start (M23.1c); none for a table with both."""
+    classes = {row.slot_class for row in table}
+    lines: list[str] = []
+    if "standard" not in classes:
+        if "quick" in classes:
+            lines.append(
+                "No Standard slot: this host takes no solve outside the quick lane, and its "
+                "Quick slots take a job only from a server that offers them the quick lane's "
+                "solves (the lanes of M23.2a); until then they take none. Other solves wait for "
+                "a host with a Standard slot."
+            )
+        else:
+            lines.append(
+                "No Standard slot: this host takes no solve. Solves wait for a host with a "
+                "Standard slot."
+            )
+    if "light" not in classes:
+        lines.append(
+            "No Light slot: this host takes no import, preparation, mesh or report. They wait "
+            "for a host with a Light slot."
+        )
+    return tuple(lines)
 
 
 def _gib(memory_bytes: int) -> str:
@@ -514,6 +615,9 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
             f"got {host!r}."
         )
     pids = _positive(env, "CLEARFEA_JOB_PIDS_LIMIT", 1024)
+    gvisor_pids = _positive(env, "CLEARFEA_GVISOR_PIDS_LIMIT", GVISOR_PIDS_LIMIT)
+    light = env.get(LIGHT_RUNTIME, "").strip()
+    light_runtime = runtime(LIGHT_RUNTIME, light) if light else "auto"
     if env.get("CLEARFEA_JOB_NETWORK", "").strip():
         # A host's settings file from before M24.15 may name it; nothing needs it now.
         logging.getLogger(__name__).info(
@@ -528,12 +632,15 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
         else (_lane_row(env, DEFAULT_STANDARD), _lane_row(env, DEFAULT_LIGHT))
     )
     # The host's own caps take the place of the defaults; an entry's scratch= and files= stand.
+    # So does its runtime=; a Light slot without one runs as CLEARFEA_LIGHT_RUNTIME says, every
+    # other under Docker's default (M24.18).
     most, files = _host_scratch(env)
     table = tuple(
         replace(
             row,
             scratch_bytes=row.scratch_bytes or most,
             scratch_files=row.scratch_files or files,
+            runtime=row.runtime or (light_runtime if row.slot_class == "light" else "runc"),
         )
         for row in table
     )
@@ -557,6 +664,7 @@ def load_manager_settings(env: Mapping[str, str] | None = None) -> ManagerSettin
         table_given=bool(raw_table),
         docker_socket=env.get("CLEARFEA_DOCKER_SOCKET", "").strip() or "/var/run/docker.sock",
         pids_limit=int(pids),
+        gvisor_pids_limit=int(gvisor_pids),
         poll_seconds=worker.poll_seconds,
         idle_poll_max_seconds=_positive(env, "CLEARFEA_IDLE_POLL_MAX_SECONDS", 15.0),
         job_max_seconds=_positive(env, "CLEARFEA_JOB_MAX_SECONDS", 13 * 3600.0),

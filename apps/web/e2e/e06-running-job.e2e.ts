@@ -187,7 +187,8 @@ async function slowRun(page: Page): Promise<Locator> {
     const run = page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Run", exact: true });
     await page.getByRole("region", { name: "Solver", exact: true }).getByRole("combobox", { name: "Equation solver" }).selectOption("spooles");
     await saved(page);
-    await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("region", { name: "Estimate", exact: true })).toContainText(/about [\d.]+ min/);
+    // About a minute since the refit (estimator version 9, M23.3a), said in seconds under 90 s.
+    await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("region", { name: "Estimate", exact: true })).toContainText(/about [\d.]+ (s|min)/);
     await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     return run;
   });
@@ -202,7 +203,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
   await test.step("watch it solve: stage and time against the estimate, live log", async () => {
     await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     await expect(job.getByRole("status", { name: "Run stage" })).toHaveText("Solver: solving…", { timeout: 120_000 });
-    await expect(job.getByTestId("run-elapsed")).toHaveText(/^\d+:\d\d of about [\d.]+ min estimated$/);
+    await expect(job.getByTestId("run-elapsed")).toHaveText(/^\d+:\d\d of about [\d.]+ (s|min) estimated$/);
     // The clock runs on between the API's answers.
     const first = await job.getByTestId("run-elapsed").textContent();
     await expect(job.getByTestId("run-elapsed")).not.toHaveText(first ?? "", { timeout: 5_000 });

@@ -1,10 +1,11 @@
 {
-  "version": 8,
-  "source": "worker/benchmarks/solver/steps.json, hexsteps.json and sizes.json, fitted by worker/benchmarks/solver/fit.py",
+  "version": 9,
+  "source": "worker/benchmarks/solver/steps.json, hexsteps.json, host/bench-20261221T0703Z-4354/threads.json and sizes.json, fitted by worker/benchmarks/solver/fit.py",
   "analyses": {
     "linear_static": {
       "pastix": {
-        "solver": "PaStiX (mixed precision) on one thread, CalculiX 2.21",
+        "solver": "PaStiX (mixed precision) on 2 threads in a Standard slot, CalculiX 2.21",
+        "threads": 2,
         "peakMemoryBytes": {
           "constant": 110130000.0,
           "coefficient": 1334.87,
@@ -13,16 +14,30 @@
         },
         "jobSecondsByOrder": {
           "order1": {
-            "constant": 0.885,
-            "coefficient": 2.23235e-06,
+            "constant": 10.22,
+            "coefficient": 7.47222e-07,
             "exponent": 1.53446,
             "largestRatio": 1.05732
           },
           "order2": {
-            "constant": 1.0244,
-            "coefficient": 1.11129e-06,
-            "exponent": 1.59329,
-            "largestRatio": 1.05956
+            "constant": 10.22,
+            "coefficient": 1.54434e-06,
+            "exponent": 1.45067,
+            "largestRatio": 1.05356
+          }
+        },
+        "jobSecondsOneThreadByOrder": {
+          "order1": {
+            "constant": 10.22,
+            "coefficient": 1.16426e-06,
+            "exponent": 1.53446,
+            "largestRatio": 1.05732
+          },
+          "order2": {
+            "constant": 10.22,
+            "coefficient": 2.40626e-06,
+            "exponent": 1.45067,
+            "largestRatio": 1.05965
           }
         },
         "fittedNodes": [
@@ -38,12 +53,13 @@
           "order2": 210624
         },
         "hexahedralNodes": {
-          "memory": 1.521,
-          "time": 1.592
+          "memory": 1.535,
+          "time": 1.12
         }
       },
       "spooles": {
         "solver": "SPOOLES on one thread (ADR-048), CalculiX 2.21",
+        "threads": 1,
         "peakMemoryBytes": {
           "constant": 100974000.0,
           "coefficient": 458.143,
@@ -52,16 +68,16 @@
         },
         "jobSecondsByOrder": {
           "order1": {
-            "constant": 1.33088,
-            "coefficient": 7.5692e-08,
+            "constant": 10.22,
+            "coefficient": 3.11282e-08,
             "exponent": 1.95543,
             "largestRatio": 1.08215
           },
           "order2": {
-            "constant": 1.456,
-            "coefficient": 2.3024e-08,
+            "constant": 10.22,
+            "coefficient": 9.46857e-09,
             "exponent": 2.05057,
-            "largestRatio": 1.23989
+            "largestRatio": 1.0
           }
         },
         "fittedNodes": [
@@ -83,6 +99,7 @@
       },
       "iterative_cholesky": {
         "solver": "iterative Cholesky (one thread), CalculiX 2.21",
+        "threads": 1,
         "peakMemoryBytes": {
           "constant": 89903300.0,
           "coefficient": 7012.97,
@@ -91,16 +108,16 @@
         },
         "jobSecondsByOrder": {
           "order1": {
-            "constant": 0.41085,
-            "coefficient": 8.03064e-05,
+            "constant": 10.22,
+            "coefficient": 4.20647e-05,
             "exponent": 1.15435,
             "largestRatio": 1.01564
           },
           "order2": {
-            "constant": 0.59325,
-            "coefficient": 3.89235e-05,
+            "constant": 10.22,
+            "coefficient": 2.03882e-05,
             "exponent": 1.23426,
-            "largestRatio": 1.0875
+            "largestRatio": 1.0
           }
         },
         "fittedNodes": [
@@ -122,6 +139,7 @@
       },
       "iterative_scaling": {
         "solver": "iterative scaling (one thread), CalculiX 2.21",
+        "threads": 1,
         "peakMemoryBytes": {
           "constant": 90226000.0,
           "coefficient": 6790.0,
@@ -130,16 +148,16 @@
         },
         "jobSecondsByOrder": {
           "order1": {
-            "constant": 0.5376,
-            "coefficient": 2.27927e-05,
+            "constant": 10.22,
+            "coefficient": 8.55365e-06,
             "exponent": 1.28682,
             "largestRatio": 1.01753
           },
           "order2": {
-            "constant": 0.9515,
-            "coefficient": 1.99233e-06,
+            "constant": 10.22,
+            "coefficient": 7.47682e-07,
             "exponent": 1.54489,
-            "largestRatio": 1.13578
+            "largestRatio": 1.0
           }
         },
         "fittedNodes": [
@@ -176,14 +194,14 @@
           "largestRatio": 1.10171
         },
         "jobSeconds": {
-          "constant": 0.8653,
-          "coefficient": 2.02998e-08,
+          "constant": 10.22,
+          "coefficient": 6.02701e-09,
           "exponent": 2.06005,
-          "largestRatio": 1.15578
+          "largestRatio": 1.044
         },
         "jobSecondsPerMode": {
-          "constant": 0.120556,
-          "coefficient": 1.04494e-07,
+          "constant": 0.0357931,
+          "coefficient": 3.10243e-08,
           "exponent": 1.70178,
           "largestRatio": 1.13744
         },

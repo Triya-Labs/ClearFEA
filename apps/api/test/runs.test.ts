@@ -815,7 +815,8 @@ describe("the stop limit (M8.3)", () => {
     const id = await meshed();
     const run = await runOf(await startRun(id, alice, { stopMultiplier: 12.5 }));
     const seconds = run.estimate?.seconds ?? Number.NaN;
-    expect(run.stopLimit).toEqual({ multiplier: 12.5, seconds: Math.max(30, Math.ceil(12.5 * seconds)) });
+    // Capped by the quick lane's stop time, 120 s (M23.2a, ADR-368).
+    expect(run.stopLimit).toEqual({ multiplier: 12.5, seconds: Math.min(120, Math.max(30, Math.ceil(12.5 * seconds))) });
     const job = await claim("solve");
     await upload(job, RUN_FILES);
     await complete(job.id, { status: "succeeded", result: SOLVED });
@@ -1100,7 +1101,9 @@ describe("a run of load cases (M21.4, ADR-317)", () => {
     const one = estimateMesh(7108, 2);
     const two = estimateMesh(7108, 2, "pastix", { analysis: "linear_static", loadCases: 2 });
     expect(body.value.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds, memoryBytes: one.memoryBytes });
-    expect(two.seconds).toBeGreaterThanOrEqual(2 * one.seconds - 1);
+    // The slot's floor once, the part that grows with the mesh twice (ADR-379).
+    expect(two.seconds).toBeGreaterThan(one.seconds);
+    expect(two.seconds).toBeLessThan(2 * one.seconds);
     const run = await runOf(await startRun(id));
     expect(run.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds });
   });
@@ -1735,6 +1738,20 @@ describe("metering (ADR-033, ADR-169)", () => {
     expect(ended.usage).toEqual({ seconds: THREE_SECONDS, counted: true, peakMemoryBytes: 300 * 2 ** 20 });
     // The estimate it is set against was kept on the run when it started.
     expect(ended.estimate).toMatchObject({ nodes: 7108 });
+  });
+
+  it("gives the threads the solver ran on, as the job reported them with its result (M23.5b)", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: { ...SOLVED, threads: 2 }, metering: { billableMs: 2500 } });
+    const ended = await readRun(run.id);
+    expect(ended.usage).toEqual({ seconds: THREE_SECONDS, counted: true, threads: 2 });
+    expect(ended.result?.threads).toBe(2);
+    // The try's statistics record the same count (SPEC 17.8), which the run's parameters do not name.
+    const stats = await env.DB.prepare("SELECT threads FROM job_stats WHERE job_id = ?").bind(job.id).first<{ threads: number }>();
+    expect(stats?.threads).toBe(2);
   });
 
   it("rounds the measured time up to whole seconds", async () => {

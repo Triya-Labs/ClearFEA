@@ -79,6 +79,17 @@ def _access_token(env: Mapping[str, str]) -> tuple[str | None, str | None]:
     return client_id or None, secret or None
 
 
+def _check_solver_threads(env: Mapping[str, str]) -> None:
+    """CLEARFEA_SOLVER_THREADS, the threads PaStiX runs on in this worker (M23.5b, ADR-378),
+    which each solve job reads itself: refused at the start, not at the first solve."""
+    from .solver import slot_threads
+
+    try:
+        slot_threads(dict(env))
+    except ValueError as error:
+        raise ConfigError(str(error)) from None
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     env = os.environ if env is None else env
     token = env.get("CLEARFEA_WORKER_TOKEN", "")
@@ -88,6 +99,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             "apps/api/.dev.vars."
         )
     access_client_id, access_client_secret = _access_token(env)
+    _check_solver_threads(env)
     return Settings(
         api_url=env.get("CLEARFEA_API_URL", "http://127.0.0.1:8787").rstrip("/"),
         worker_token=token,

@@ -147,11 +147,19 @@ export function elementTypesOf(
 }
 
 /**
- * The solver threads a run ran on (M23.1a): PaStiX takes the run's own count where its parameters
- * carry one (`threads`, the verification account's, M23.4a); every other solver, and a run that
- * names none, one, as `solver_environment` gives them (ADR-048).
+ * The solver threads a run ran on (M23.1a): the count the solve job reported with its result
+ * where it did (M23.5b, ADR-378: PaStiX on its slot's count, or on the run's own); otherwise, for a
+ * try that ended without a result or a worker from before M23.5b, PaStiX the run's own count where
+ * its parameters carry one (`threads`, the verification account's, M23.4a), every other solver and
+ * a run that names none one, as `solver_environment` gave them before M23.5b (ADR-048).
  */
-export function threadsOf(params: Record<string, unknown> | null, solver: string | null): number {
+export function threadsOf(
+  params: Record<string, unknown> | null,
+  solver: string | null,
+  result: Record<string, unknown> | null = null,
+): number {
+  const reported = count(result?.threads);
+  if (reported !== null && reported >= 1) return reported;
   const asked = count(params?.threads);
   return solver === "pastix" && asked !== null && asked >= 1 ? asked : 1;
 }
@@ -209,7 +217,7 @@ export async function modelSize(db: D1Database, job: Job, completion: Completion
       mesh === null
         ? null
         : elementTypesOf(parsed(mesh.quality), mesh.element_order, elements, integration === "full"),
-    threads: threadsOf(params, solver),
+    threads: threadsOf(params, solver, completion.status === "succeeded" ? record(completion.result) : null),
     estimateSeconds: count(estimate?.seconds),
     estimateMemoryBytes: count(estimate?.memoryBytes),
     estimatorVersion: count(estimate?.estimator),

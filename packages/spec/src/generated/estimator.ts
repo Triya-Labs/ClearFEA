@@ -56,8 +56,13 @@ export interface AnalysisModel {
    * The solver and threads the fit was measured with.
    */
   solver: string;
+  /**
+   * The threads the solver runs on in a Standard slot, which jobSecondsByOrder is for (M23.5b, ADR-378; M23.3a, ADR-379): two for PaStiX, one for every other solver. A table without it is for one thread.
+   */
+  threads?: number;
   peakMemoryBytes: PowerLaw;
   jobSecondsByOrder: JobSecondsByOrder;
+  jobSecondsOneThreadByOrder?: JobSecondsByOrder1;
   /**
    * Smallest and largest node count among the measurements; outside this range the estimate is an extrapolation.
    *
@@ -82,7 +87,7 @@ export interface PowerLaw {
   largestRatio: number;
 }
 /**
- * Wall time of the solve job's billable phase (writing the deck, the solver, reading results and writing the viewer's files), fitted per element order: per node a ten-node mesh takes longer to solve than a four-node one, most of all with the iterative solvers (M8.9).
+ * Wall time of the solve job, fitted per element order: per node a ten-node mesh takes longer to solve than a four-node one, most of all with the iterative solvers (M8.9). Since M23.3a (ADR-379) the whole time the job holds a Standard slot on the host the benchmark ran on, every slot busy, on the slot's threads: the constant is the time a job holds its slot however small its mesh.
  */
 export interface JobSecondsByOrder {
   order1: PowerLaw1;
@@ -111,6 +116,13 @@ export interface PowerLaw2 {
    * Largest measured value over the fitted one among the measurements: how far the fit fell short at worst.
    */
   largestRatio: number;
+}
+/**
+ * For a solver that runs on more than one thread in a Standard slot: its time laws on one thread, as a slot of one thread runs it (M23.3a, ADR-379).
+ */
+export interface JobSecondsByOrder1 {
+  order1: PowerLaw1;
+  order2: PowerLaw2;
 }
 /**
  * Largest element count a run with this solver may have, per element order, on a machine of limitMemoryBytes: the node count whose fitted peak memory times memoryMargin fits in usableMemoryFraction of it, turned into elements with the nodes per element of the measured mesh nearest it, at most the largest mesh measured, rounded down to a thousand.
@@ -391,7 +403,7 @@ export interface SolverModels1 {
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
  * via the `definition` "JobSecondsByOrder".
  */
-export interface JobSecondsByOrder1 {
+export interface JobSecondsByOrder2 {
   order1: PowerLaw1;
   order2: PowerLaw2;
 }

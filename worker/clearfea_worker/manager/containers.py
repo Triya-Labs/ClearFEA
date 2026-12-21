@@ -10,7 +10,8 @@ from datetime import datetime
 from typing import Any
 
 from ..api import ClaimedJob
-from .config import ManagerSettings, Slot
+from ..solver import SLOT_THREADS
+from .config import GVISOR, ManagerSettings, Slot
 from .messages import INPUTS, JOB_IO, OUTPUTS, RELAYED
 
 #: The variable that carries the claimed job into its container, as gzip-compressed JSON in
@@ -171,6 +172,7 @@ def container_spec(
     job: ClaimedJob,
     image_id: str,
     host_cpus: int,
+    runtime: str = "runc",
 ) -> dict[str, Any]:
     """The Engine API body that creates the job's container: the worker image running
     `python -m clearfea_worker job` for this one job, as a non-root user with no capabilities, a
@@ -178,19 +180,24 @@ def container_spec(
     and its slot's CPUs (ADR-107 item 3); and since M24.15 with no network and no credential:
     nothing of the API's address, no worker token, no Access token and no transfer link. The
     manager moves the job's files through Docker's archive calls and relays its messages, which
-    the job writes to its standard output, held by the container's log options (ADR-337)."""
+    the job writes to its standard output, held by the container's log options (ADR-337).
+    ``runtime`` is the one the manager chose for the slot at its start (M24.18, ADR-367):
+    ``runsc`` runs the container under gVisor, with gVisor's process limit; anything else under
+    Docker's default."""
     env = {
         JOB_VARIABLE: encode_job(without_links(without_limit(job))),
         JOB_IO: RELAYED,
         # Job files, raw output among them, go to the scratch volume, not to memory.
         "TMPDIR": SCRATCH,
         "HOME": SCRATCH,
+        # The slot's solver threads, which the job gives PaStiX alone (M23.5b, ADR-378).
+        SLOT_THREADS: str(slot.threads),
     }
     host_config: dict[str, Any] = {
         "Memory": slot.memory_bytes,
         # Equal to Memory: no swap, so a job over its slot's memory is stopped, not slowed.
         "MemorySwap": slot.memory_bytes,
-        "PidsLimit": settings.pids_limit,
+        "PidsLimit": settings.gvisor_pids_limit if runtime == GVISOR else settings.pids_limit,
         "ReadonlyRootfs": True,
         "CapDrop": ["ALL"],
         "SecurityOpt": ["no-new-privileges:true"],
@@ -208,6 +215,8 @@ def container_spec(
         # may be one it cannot read back.
         "LogConfig": {"Type": "json-file", "Config": {"max-size": "10m", "max-file": "2"}},
     }
+    if runtime == GVISOR:
+        host_config["Runtime"] = GVISOR
     if slot.cpuset is not None:
         host_config["CpusetCpus"] = slot.cpuset
     else:

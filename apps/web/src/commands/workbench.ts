@@ -130,7 +130,7 @@ import {
 } from "lucide-react";
 import type { MeshControlAdd } from "../setup/meshControls";
 import type { LoadType, SupportType } from "../setup/spec";
-import { at, notYet, planned } from "./greyed";
+import { at, planned } from "./greyed";
 import type { ActionCommand, CommandState, Level, WorkbenchCommand, WorkbenchContext } from "./types";
 
 type Draft = Omit<ActionCommand<WorkbenchContext>, "kind" | "planned" | "cut" | "shortcut"> & {
@@ -1130,7 +1130,18 @@ const SOLVE: readonly WorkbenchCommand[] = [
     group: "Solver",
     item: "control",
   }),
-  notYet(at("solve", "Solve", "Solver"), { id: "solve.threads", name: "Threads", icon: MemoryStick, level: 3 }),
+  // Read-only (SPEC 2.2.1, 13.3; M23.5b, ADR-378): the server sets the count, so the command opens
+  // the simulation control, whose Threads line says it.
+  door({
+    id: "solve.threads",
+    name: "Threads",
+    tooltip: "The solver's threads, set by the server, in the simulation control",
+    icon: MemoryStick,
+    level: 3,
+    ...SOLVE_TAB,
+    group: "Solver",
+    item: "control",
+  }),
   door({
     id: "solve.deck",
     name: "Solver input",

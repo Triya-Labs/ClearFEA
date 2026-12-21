@@ -145,10 +145,42 @@ class _StatusWatch:
 THREADED_SOLVER = "pastix"
 
 
-def solver_threads(solver: str | None, threads: int | None) -> int:
+#: The worker's setting, and the variable the compute manager gives each job container, that is
+#: the solver threads of the slot the job runs in (M23.5b, ADR-378): 2 in a Standard slot of table
+#: 1, 1 in a Quick or Light slot, and 1 where it is not set.
+SLOT_THREADS = "CLEARFEA_SOLVER_THREADS"
+#: The most a slot may give: the manager's own MAX_THREADS.
+MAX_SLOT_THREADS = 256
+
+
+def slot_threads(env: dict[str, str] | None = None) -> int:
+    """The solver threads of the slot this job runs in, from SLOT_THREADS; 1 where it is not set.
+    Raises ValueError for anything but a whole number from 1 to MAX_SLOT_THREADS, which the
+    worker's settings check at its start."""
+    raw = (os.environ if env is None else env).get(SLOT_THREADS, "").strip()
+    if raw == "":
+        return 1
+    if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= MAX_SLOT_THREADS:
+        raise ValueError(
+            f"{SLOT_THREADS} must be a whole number from 1 to {MAX_SLOT_THREADS}, got {raw!r}."
+        )
+    return int(raw)
+
+
+def solver_threads(
+    solver: str | None,
+    threads: int | None,
+    slot: int = 1,
+    machine: SimulatedMachine | None = None,
+) -> int:
     """The equation solver's threads for a job of ``solver`` that asked for ``threads``: PaStiX
-    gets the count asked (one when none is), every other solver one, whatever the job says."""
-    return max(1, threads or 1) if solver == THREADED_SOLVER else 1
+    gets the count asked, or else its slot's ``slot`` (M23.5b; the run's own count, the
+    verification account's, wins over the slot's), never more than the cores of the ``machine``
+    size it is held to; every other solver one, whatever the job or the slot says."""
+    if solver != THREADED_SOLVER:
+        return 1
+    count = max(1, threads or slot or 1)
+    return count if machine is None else max(1, min(count, machine.cores))
 
 
 def solver_environment(
@@ -166,9 +198,10 @@ def solver_environment(
     PaStiX's single worker, which cost 8 to 14 s on a 3,000-element mesh (ADR-063). So
     OMP_NUM_THREADS is 1 too: a run takes the same time on every machine size (ADR-049).
 
-    A PaStiX job that asks for N threads (the verification account's host benchmark, M23.4a) gets
-    N in both, as the host's thread scaling was measured (``bench.py``, ADR-132 item 6, where two
-    threads gave the same answers 16 to 20 percent sooner); CalculiX's element loops then follow
+    A PaStiX job gets its slot's count (``slot_threads``: two in a Standard slot since M23.5b,
+    where the host benchmark, with every slot busy, measured two threads 23 and 37 percent sooner
+    with the same answers, ADR-377, ADR-378), or the N a job asks for (the verification account's
+    host benchmark, M23.4a), in both; CalculiX's element loops then follow
     OMP_NUM_THREADS too. Two more settings come with more than one thread, measured on a 50,000
     element block held to two cores (ADR-324 item 1): OpenBLAS, which reads OMP_NUM_THREADS when
     OPENBLAS_NUM_THREADS is unset, would start threads of its own inside each of PaStiX's (its
@@ -248,12 +281,21 @@ def resident_bytes(pid: int) -> int | None:
     return pages * os.sysconf("SC_PAGE_SIZE")
 
 
+def in_a_slot() -> bool:
+    """Whether this job runs in a slot's container of the compute manager, whose CPUs (a CPU set
+    or a share of the host's) hold the solver already. An unpinned slot's container sees every CPU
+    of the host, so holding the solver to the first of them would put every unpinned slot's solver
+    on the same CPUs (M23.5b's second read)."""
+    from .manager.messages import JOB_IO, RELAYED
+
+    return os.environ.get(JOB_IO) == RELAYED
+
+
 def hold_to_cores(pid: int, cores: int) -> None:
     """Lets the process run on ``cores`` of the processors the worker may use, the first ones;
-    on all of them when it has fewer. The solver itself stays on one thread (ADR-048, ADR-063),
-    so this changes no run's time; it keeps the simulated size honest about its processors. A
-    PaStiX run on more threads (ADR-324) never asks for more than its size's cores (the API
-    refuses it)."""
+    on all of them when it has fewer. It keeps the simulated size honest about its processors: a
+    PaStiX run on more threads (ADR-324, ADR-378) never asks for more than its size's cores (the
+    API refuses a run's own count over them, and ``solver_threads`` holds a slot's to them)."""
     if not hasattr(os, "sched_setaffinity"):
         return
     available = sorted(os.sched_getaffinity(0))
@@ -284,9 +326,9 @@ def run_calculix(
     """Solves ``deck`` (a ``.inp`` file) in its own directory; results land beside it. With a
     ``machine``, the solver runs on its cores and is killed once its resident memory passes the
     machine's limit, which the result reports as ``out_of_memory``. ``solver`` is the equation
-    solver the deck names and ``threads`` the count the job asked for, which only PaStiX is
-    given (``solver_environment``). For a deck of several steps, ``on_progress`` is told the
-    steps finished of steps as the status file shows them (``_StatusWatch``)."""
+    solver the deck names and ``threads`` the count ``solver_threads`` gave the job, which only
+    PaStiX is given (``solver_environment``). For a deck of several steps, ``on_progress`` is told
+    the steps finished of steps as the status file shows them (``_StatusWatch``)."""
     log_path = deck.with_name("solver.log")
     deck.with_suffix(".sta").unlink(missing_ok=True)
     watch = _StatusWatch(deck, on_progress, clock)
@@ -312,7 +354,7 @@ def run_calculix(
 
         reader = threading.Thread(target=pump, daemon=True)
         reader.start()
-        if machine is not None:
+        if machine is not None and not in_a_slot():
             hold_to_cores(process.pid, machine.cores)
         peak: int | None = None
         out_of_memory = False
