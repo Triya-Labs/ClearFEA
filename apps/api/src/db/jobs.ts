@@ -518,6 +518,20 @@ const HELD_BY_A_SLOT = (job: string) => {
 };
 
 /**
+ * Whether some slot of the hosts checking in holds the user's queued job (M24.24, ADR-383): the
+ * claim's own rule (`HELD_BY_A_SLOT`), read for one job, so a screen that says a run waits for a
+ * machine with enough memory says it of the runs the idle-capacity rule passes over and of no
+ * other. True for a job that is not the user's or not queued: nothing is said of it. Owner-scoped.
+ */
+export async function heldBySomeSlot(db: D1Database, userId: string, jobId: string): Promise<boolean> {
+  const row = await db
+    .prepare(`SELECT ${HELD_BY_A_SLOT("jobs")} AS held FROM jobs WHERE jobs.id = ? AND jobs.space_id = ? AND jobs.status = 'queued'`)
+    .bind(jobId, scope(userId, "read"))
+    .first<{ held: number }>();
+  return row === null || row.held === 1;
+}
+
+/**
  * A job may start on idle capacity only, when it is the system account's (SPEC 13.4, 19.2; M24.9,
  * ADR-338): the examples loader's uploads, meshes, solves and reports, its refresh of the stored
  * runs among them, wait while a person's job waits that the asking slot could take instead,
