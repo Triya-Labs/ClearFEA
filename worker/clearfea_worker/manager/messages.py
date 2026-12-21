@@ -11,6 +11,7 @@ up to the job's log cap (LOG_STREAM_CHARS). The job's id, its worker id, its fil
 their links are the manager's own claim's, never anything the job says.
 
     {"stage": "meshing"}
+    {"progress": [1, 3]}                                  a solve's steps finished of steps (M23.2c)
     {"log": "text, as the job's log shows it"}
     {"outcome": "a piece of the outcome's JSON text"}    as many as it takes, in order
     {"outcomeEnd": 1234}                                  the outcome's length in characters
@@ -108,6 +109,12 @@ def stage_line(stage: str) -> bytes:
     return _line({"stage": stage[:MAX_STAGE_CHARS]})
 
 
+def progress_line(steps_done: int, steps: int) -> bytes:
+    """A solve of several steps: its steps finished of steps (M23.2c, ADR-374). A manager from
+    before M23.2c passes the line on as log text."""
+    return _line({"progress": [steps_done, steps]})
+
+
 def log_lines(text: str) -> Iterator[bytes]:
     return _pieces("log", text)
 
@@ -121,6 +128,18 @@ def outcome_lines(outcome: JobOutcome) -> Iterator[bytes]:
 # The manager's side ------------------------------------------------------------------------------
 
 
+def _is_progress(value: object) -> bool:
+    """Two whole numbers, steps finished of steps, the first no more than the second, and at
+    least two steps: what a heartbeat's progress may carry (JobProgress in jobs.schema.json)."""
+    return (
+        isinstance(value, list)
+        and len(value) == 2
+        and all(type(n) is int for n in value)
+        and 0 <= value[0] <= value[1]
+        and 2 <= value[1] <= 10000
+    )
+
+
 @dataclass
 class OutputReader:
     """Reads a job container's output, frame by frame as Docker's log store hands it back, into
@@ -130,6 +149,8 @@ class OutputReader:
 
     forward_from_ns: int = 0
     stage: str | None = None
+    #: A solve's (steps finished, steps), as the job last said (M23.2c); None until it says.
+    progress: tuple[int, int] | None = None
     log: LogQueue = field(default_factory=LogQueue)
     #: The outcome once its last piece has come, or why it could not be read.
     outcome: JobOutcome | None = None
@@ -184,6 +205,8 @@ class OutputReader:
         [(key, value)] = message.items()
         if key == "stage" and isinstance(value, str):
             self.stage = value[:MAX_STAGE_CHARS] or None
+        elif key == "progress" and _is_progress(value):
+            self.progress = (value[0], value[1])
         elif key == "log" and isinstance(value, str):
             self._text(value, forward)
         elif key == "outcome" and isinstance(value, str):

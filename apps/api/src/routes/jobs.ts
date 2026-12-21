@@ -40,6 +40,7 @@ export function view(job: Job): JobView {
     claimedAt: job.claimedAt,
     finishedAt: job.finishedAt,
     software: job.software,
+    progress: job.status === "claimed" || job.status === "running" ? job.progress : null,
   };
 }
 

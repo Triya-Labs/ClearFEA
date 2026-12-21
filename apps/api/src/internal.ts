@@ -418,10 +418,10 @@ async function withMemoryFault(
 internal.post("/jobs/:id/heartbeat", async (c) => {
   const body = await readBody(c.req.raw, validateHeartbeatRequest, "HeartbeatRequest", SCHEMA);
   if ("error" in body) return c.json({ error: body.error }, 400);
-  const { workerId, stage = null, log = "" } = body.value;
+  const { workerId, stage = null, log = "", progress = null } = body.value;
   const jobId = c.req.param("id");
   const [outcome] = await Promise.all([
-    recordHeartbeat(c.env.DB, workerId, jobId, stage),
+    recordHeartbeat(c.env.DB, workerId, jobId, stage, progress),
     recordContact(c.env.DB, workerId),
   ]);
   if (!outcome.found) return c.json({ error: "This worker holds no job with that id." }, 404);

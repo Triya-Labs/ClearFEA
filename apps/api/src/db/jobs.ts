@@ -10,6 +10,7 @@ import {
   type FailureCategory,
   type FailureEvidence,
   type HeartbeatAction,
+  type JobProgress,
   type JobStatus,
   type JobType,
   type Lane,
@@ -65,6 +66,8 @@ export interface Job {
   attempt: number;
   /** The largest memory the job's worker measured, or the container limit the kernel stopped it at. */
   peakMemoryBytes: number | null;
+  /** A solve of several steps: steps finished of steps, as its worker last said (M23.2c, ADR-374); else null. */
+  progress: JobProgress | null;
   createdAt: string;
   claimedAt: string | null;
   finishedAt: string | null;
@@ -96,6 +99,9 @@ export interface JobRow {
   stop_after_seconds: number | null;
   attempt: number;
   peak_memory_bytes: number | null;
+  /** Null on a database from before migration 0070, and for every job without progress. */
+  progress_steps?: number | null;
+  progress_steps_done?: number | null;
   created_at: string;
   claimed_at: string | null;
   finished_at: string | null;
@@ -127,6 +133,7 @@ export function toJob(row: JobRow): Job {
     stopAfterSeconds: row.stop_after_seconds,
     attempt: row.attempt,
     peakMemoryBytes: row.peak_memory_bytes,
+    progress: progressOf(row.progress_steps_done, row.progress_steps),
     createdAt: row.created_at,
     claimedAt: row.claimed_at,
     finishedAt: row.finished_at,
@@ -134,6 +141,14 @@ export function toJob(row: JobRow): Job {
 }
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+
+/**
+ * A solve's progress from its two columns (migration 0070): steps finished of steps, or null when
+ * either is unknown. Read the same way for a job and for a run's solve job (`db/runs.ts`).
+ */
+export function progressOf(stepsDone: number | null | undefined, steps: number | null | undefined): JobProgress | null {
+  return stepsDone == null || steps == null ? null : { stepsDone, steps };
+}
 
 /** The status a job ends with when it is asked to stop: by its owner, or at its stop limit (M8.3). */
 export type StopReason = "cancelled" | "stopped_at_limit";
@@ -661,16 +676,25 @@ export async function recordHeartbeat(
   workerId: string,
   jobId: string,
   stage: string | null,
+  progress: JobProgress | null = null,
 ): Promise<HeartbeatOutcome> {
+  // A heartbeat without progress (a run of one step, a solver that has said nothing yet, a worker
+  // from before M23.2c) leaves what an earlier one recorded (M23.2c, ADR-374). A count past its
+  // steps is read as all of them, so a heartbeat is never refused for it.
+  // A job that is not a solve keeps none, whatever its worker or job container says.
+  const steps = progress?.steps ?? null;
+  const done = progress === null ? null : Math.min(progress.stepsDone, progress.steps);
   const updated = await db
     .prepare(
       `UPDATE jobs SET status = 'running', stage = ?, heartbeat_at = ${NOW},
+                       progress_steps = CASE WHEN type = 'solve' THEN COALESCE(?, progress_steps) END,
+                       progress_steps_done = CASE WHEN type = 'solve' THEN COALESCE(?, progress_steps_done) END,
                        stop_requested = CASE WHEN ${AT_LIMIT} THEN 'stopped_at_limit' ELSE stop_requested END,
                        stop_requested_at = CASE WHEN ${AT_LIMIT} THEN ${NOW} ELSE stop_requested_at END
         WHERE id = ? AND claimed_by = ? AND status IN ${ACTIVE}
         RETURNING stop_requested`,
     )
-    .bind(stage, jobId, workerId)
+    .bind(stage, steps, done, jobId, workerId)
     .first<{ stop_requested: StopReason | null }>();
   if (updated !== null) {
     const asked = updated.stop_requested;
@@ -862,7 +886,8 @@ export async function requeueJob(db: D1Database, job: Job, note: string): Promis
     db
       .prepare(
         `UPDATE jobs
-            SET status = 'queued', stage = NULL, claimed_by = NULL, claimed_at = NULL,
+            SET status = 'queued', stage = NULL, progress_steps = NULL, progress_steps_done = NULL,
+                claimed_by = NULL, claimed_at = NULL,
                 heartbeat_at = NULL, software = NULL, attempt = attempt + 1
           WHERE id = ? AND status IN ${ACTIVE} AND claimed_by IS ? AND heartbeat_at IS ?
             AND stop_requested IS NULL AND attempt = ?

@@ -5,16 +5,22 @@ The solver's console output is the run's log: each line goes to ``on_output`` as
 written, so the API can stream it, and the whole log is kept in ``solver.log`` beside the
 deck. A crash of the solver ends only the child process, never the worker.
 
+A run of several steps (load cases, or a thermal stress run's heat and stress steps) says how far
+it has got, as steps finished of steps, from CalculiX's status file (M23.2c, ADR-374, ADR-321
+reading 10); a run of one step says nothing until it ends.
+
 On one physical machine a run's machine size is simulated (M8.5, ADR-082): the solver is held
 to the size's cores and stopped as out of memory when its resident memory passes the size's
 usable memory, as the kernel would stop it on a real machine of that size.
 """
 
+import logging
 import os
 import shutil
 import signal
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +33,111 @@ POLL_SECONDS = 0.1
 TERMINATE_SECONDS = 5.0
 #: What SPOOLES writes to spooles.out when it meets a zero pivot (ccx 2.21, spooles.c).
 SPOOLES_SINGULAR = "matrix found to be singular"
+
+log = logging.getLogger(__name__)
+#: How often the supervisor reads the solver's status file while it runs (M23.2c).
+STATUS_SECONDS = 1.0
+#: How close to its period a step's time must be for the step to be finished: every step the deck
+#: generator writes has CalculiX's default period, 1 (``*STATIC``, ``*HEAT TRANSFER``, ``1.0,
+#: 1.0``), which the status file prints as 0.1000000E+01.
+STEP_PERIOD = 1.0
+STEP_TIME_TOLERANCE = 1e-6
+
+
+def deck_steps(deck: Path) -> int:
+    """The steps of a deck: its ``*STEP`` lines, in any case (CalculiX's keywords are not case
+    sensitive). ``*INCLUDE`` is never written by the deck generator, so the deck holds them all."""
+    count = 0
+    with deck.open(encoding="utf-8", errors="replace") as text:
+        for line in text:
+            if line[:1] != "*":
+                continue
+            head = line.strip().upper()
+            if head.startswith("*STEP") and (len(head) == 5 or head[5] in " ,"):
+                count += 1
+    return count
+
+
+def steps_done(status: str, steps: int) -> int:
+    """The steps of ``steps`` that the solver has finished, by its status file (``<deck>.sta``).
+
+    CalculiX writes a line to it for each increment it has finished, after a heading:
+
+        SUMMARY OF JOB INFORMATION
+         STEP      INC     ATT   ITRS     TOT TIME     STEP TIME           INC TIME
+            1        1       1       1  0.1000000E+01  0.1000000E+01  0.1000000E+01
+
+    A step is finished once a later step has a line, or its own last line reaches its period
+    (STEP_PERIOD). A line whose attempt did not converge (its ATT column carries a ``U``) and any
+    line that is not one of these, such as the heading or a line cut while it is written, are
+    passed over. Never more than ``steps``."""
+    last_step = 0
+    last_time = 0.0
+    for line in status.splitlines():
+        fields = line.split()
+        if len(fields) != 7 or not all(f.isdigit() for f in fields[:4]):
+            continue
+        try:
+            step, step_time = int(fields[0]), float(fields[5])
+        except ValueError:
+            continue
+        if step >= last_step:
+            last_step, last_time = step, step_time
+    if last_step == 0:
+        return 0
+    finished = last_time >= STEP_PERIOD * (1 - STEP_TIME_TOLERANCE)
+    return max(0, min(steps, last_step - 1 + (1 if finished else 0)))
+
+
+class _StatusWatch:
+    """Reads the solver's status file every STATUS_SECONDS while it runs, and tells
+    ``on_progress`` the steps finished of steps whenever that changes: at the start too, with
+    none finished, so a solve begun again (the fallback solver) starts from nothing. Only for a
+    deck of two steps or more."""
+
+    def __init__(
+        self,
+        deck: Path,
+        on_progress: Callable[[int, int], None] | None,
+        clock: Callable[[], float],
+    ) -> None:
+        self._status = deck.with_suffix(".sta")
+        self._clock = clock
+        self._on_progress = on_progress
+        self._done: int | None = None
+        self._next = 0.0
+        self._steps = 0
+        try:
+            self._steps = deck_steps(deck) if on_progress is not None else 0
+            if self._steps >= 2:
+                self._tell(0)
+        except Exception:  # noqa: BLE001 - progress never changes a solve (M23.2c)
+            self._give_up()
+
+    def _give_up(self) -> None:
+        """Progress is only shown: whatever goes wrong with it, the solve goes on as if it had
+        none, and nothing more is read or told."""
+        log.warning("The solve's progress cannot be read; it goes on without", exc_info=True)
+        self._steps = 0
+
+    def _tell(self, done: int) -> None:
+        if done != self._done and self._on_progress is not None:
+            self._done = done
+            self._on_progress(done, self._steps)
+
+    def look(self) -> None:
+        if self._steps < 2 or self._clock() < self._next:
+            return
+        try:
+            self._next = self._clock() + STATUS_SECONDS
+            try:
+                text = self._status.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                return  # Not written yet.
+            # Steps are never taken back while the solver runs.
+            self._tell(max(self._done or 0, steps_done(text, self._steps)))
+        except Exception:  # noqa: BLE001 - progress never changes a solve (M23.2c)
+            self._give_up()
 
 
 #: The one solver that is given more than one thread when a job asks for it (ADR-321 reading 8,
@@ -209,13 +320,18 @@ def run_calculix(
     machine: SimulatedMachine | None = None,
     solver: str | None = None,
     threads: int | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> SolverRun:
     """Solves ``deck`` (a ``.inp`` file) in its own directory; results land beside it. With a
     ``machine``, the solver runs on its cores and is killed once its resident memory passes the
     machine's limit, which the result reports as ``out_of_memory``. ``solver`` is the equation
     solver the deck names and ``threads`` the count ``solver_threads`` gave the job, which only
-    PaStiX is given (``solver_environment``)."""
+    PaStiX is given (``solver_environment``). For a deck of several steps, ``on_progress`` is told
+    the steps finished of steps as the status file shows them (``_StatusWatch``)."""
     log_path = deck.with_name("solver.log")
+    deck.with_suffix(".sta").unlink(missing_ok=True)
+    watch = _StatusWatch(deck, on_progress, clock)
     with log_path.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
             solver_command(deck, executable),
@@ -247,6 +363,7 @@ def run_calculix(
                 returncode: int | None = process.wait(timeout=POLL_SECONDS)
                 break
             except subprocess.TimeoutExpired:
+                watch.look()
                 resident = resident_bytes(process.pid)
                 if resident is not None:
                     peak = max(peak or 0, resident)
