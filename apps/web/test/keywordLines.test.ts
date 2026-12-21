@@ -19,7 +19,9 @@ const lines = (...entries: (string | DeckLine)[]): DeckLine[] => entries.map((e)
 const CASES: [string, string, (string | DeckLine)[]][] = [
   // Cylindrical support
   ["bearing-c3d10.inp", "outside", [
-    "** Cylindrical support outside \"Outside\", faces 2: radial fixed, tangential free, axial free; axes 2: point (6.27177210742658e-18, 0.0, 0.01) m, direction (0.0, 0.0, 1.0), radius 0.06 m",
+    "** Cylindrical support outside \"Outside\", faces 2: radial fixed, tangential free, axial free;",
+    "** axes 2: point (6.27177210742658e-18, 0.0, 0.01) m, direction (0.0, 0.0, 1.0), radius 0.06",
+    "** m",
     "*NSET, NSET=S1",
     "2, 3, 4, 6, 9, 10, 11, 13, 14, 28, 30, 31, 32, 34, 35, 46",
     "47, 48, 51, 52, 53, 64, 66, 67, 68",

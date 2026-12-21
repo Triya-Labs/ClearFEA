@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 7. Generated from the simulation's
+** ClearFEA solver input, deck format 8. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa, K, W).
 ** Geometry 00000000-0000-4000-8000-000000000005
 *HEADING
@@ -63,7 +63,7 @@ ClearFEA thermal stress analysis
 ** Pressure p-1 "Inside", faces 4: 150.0 psi = 1034213.5939752542 Pa
 ** Gravity g-1 "Weight": (0.0 m/s², 0.0 m/s², -1.0 g) = (0.0, 0.0, -9.80665) m/s^2
 *PHYSICAL CONSTANTS, ABSOLUTE ZERO=0.0, STEFAN BOLTZMANN=5.670374419e-08
-*INITIAL CONDITIONS, TYPE=TEMPERATURE
+*INITIAL CONDITIONS, TYPE=TEMPERATURE 
 NALL, 293.15000000000003
 *STEP
 *HEAT TRANSFER, STEADY STATE, SOLVER=PASTIX

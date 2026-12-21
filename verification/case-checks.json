@@ -805,6 +805,25 @@
     {"name": "Hoop force across the plane z = 0, p π a² / 4", "quantity": "reaction.z", "kind": "force", "reference": -12566.371000000001, "unit": "kN", "support": "plane-z"},
     {"name": "Moment of the hoop stress across the plane z = 0 about its centroid, x", "quantity": "moment.x", "kind": "moment", "reference": 30.95062, "unit": "N·mm", "support": "plane-z"}
    ]
+  },
+  "V-57": {
+   "title": "Heated and pressed block, 24 loaded faces",
+   "faceSlack": 1e-05,
+   "faces": {"cold": {"min": [0.0, 0.0, 0.0], "max": [0.0, 0.06, 0.04]}, "hot-11": {"min": [0.02, 0.0, 0.0], "max": [0.02, 0.01, 0.01]}, "hot-64": {"min": [0.02, 0.05, 0.03], "max": [0.02, 0.06, 0.04]}},
+   "checks": [
+    {"name": "Heat in through the 24 faces, q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": 480.0, "unit": "W", "load": "heat"},
+    {"name": "Heat out through the cold face, − q A", "quantity": "heatFlow", "kind": "heatFlow", "reference": -480.0, "unit": "W", "load": "cold"},
+    {"name": "Temperature of the first of the 24 faces, T0 + q L / k", "quantity": "temperature", "kind": "temperature", "reference": 373.15, "unit": "°C", "face": "hot-11"},
+    {"name": "Displacement of the first of the 24 faces, x", "quantity": "displacement.x", "kind": "length", "reference": 2.08e-05, "unit": "mm", "face": "hot-11"},
+    {"name": "Stress along x at the first of the 24 faces, − p", "quantity": "stress.xx", "kind": "pressure", "reference": -20000000.0, "unit": "MPa", "face": "hot-11"},
+    {"name": "Stress along y at the first of the 24 faces", "quantity": "stress.yy", "kind": "pressure", "reference": -317142857.0, "unit": "MPa", "face": "hot-11"},
+    {"name": "Temperature of the last of the 24 faces, T0 + q L / k", "quantity": "temperature", "kind": "temperature", "reference": 373.15, "unit": "°C", "face": "hot-64"},
+    {"name": "Displacement of the last of the 24 faces, x", "quantity": "displacement.x", "kind": "length", "reference": 2.08e-05, "unit": "mm", "face": "hot-64"},
+    {"name": "Stress along x at the last of the 24 faces, − p", "quantity": "stress.xx", "kind": "pressure", "reference": -20000000.0, "unit": "MPa", "face": "hot-64"},
+    {"name": "Stress along y at the last of the 24 faces", "quantity": "stress.yy", "kind": "pressure", "reference": -317142857.0, "unit": "MPa", "face": "hot-64"},
+    {"name": "Stress along z at the cold face", "quantity": "stress.zz", "kind": "pressure", "reference": -42857143.0, "unit": "MPa", "face": "cold"},
+    {"name": "Force on the cold face, p A", "quantity": "reaction.x", "kind": "force", "reference": 48000.0, "unit": "kN", "support": "cold-x"}
+   ]
   }
  }
 }

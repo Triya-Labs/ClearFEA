@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 7. Generated from the simulation's
+** ClearFEA solver input, deck format 8. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa, K, W).
 ** Geometry 00000000-0000-4000-8000-000000000005
 *HEADING
@@ -45,7 +45,7 @@ ClearFEA thermal stress analysis
 ** in mm, global axes), each node's from its position, 293.15000000000003 K to
 ** 295.27690395819235 K; every node starts at the stress-free temperature 68.0 °F =
 ** 293.15000000000003 K
-*INITIAL CONDITIONS, TYPE=TEMPERATURE
+*INITIAL CONDITIONS, TYPE=TEMPERATURE 
 NALL, 293.15000000000003
 *STEP
 *STATIC, SOLVER=PASTIX

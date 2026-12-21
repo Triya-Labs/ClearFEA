@@ -154,9 +154,10 @@ def test_force_gravity_and_remote_in_a_system_load_as_their_global_components() 
         for t in (a, b)
     )
     assert gravity_a and same_numbers(gravity_a, gravity_b)
+    said = " ".join(line[3:] for line in b.splitlines() if line.startswith("** "))
     assert (
         'along coordinate system cs-1 "Tilted", x (0.6, 0.8, 0.0), y (0.0, 0.0, 1.0), '
-        "z (0.8, -0.6, 0.0)" in b
+        "z (0.8, -0.6, 0.0)" in said
     )
     for p, q in zip(
         load_resultants(SimulationSpec.model_validate(plain), mesh),

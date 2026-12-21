@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 7. Generated from the simulation's
+** ClearFEA solver input, deck format 8. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).
 ** Geometry 00000000-0000-4000-8000-000000000001
 *HEADING
@@ -106,7 +106,9 @@ ClearFEA linear static analysis
 22, 19, 58, 70, 64, 63, 71, 72, 65, 69, 73
 23, 19, 37, 28, 64, 38, 40, 36, 65, 74, 68
 24, 19, 70, 37, 64, 72, 75, 38, 65, 73, 74
-** Cylindrical support outside "Outside", faces 2: radial fixed, tangential free, axial free; axes 2: point (6.27177210742658e-18, 0.0, 0.01) m, direction (0.0, 0.0, 1.0), radius 0.06 m
+** Cylindrical support outside "Outside", faces 2: radial fixed, tangential free, axial free;
+** axes 2: point (6.27177210742658e-18, 0.0, 0.01) m, direction (0.0, 0.0, 1.0), radius 0.06
+** m
 *NSET, NSET=S1
 2, 3, 4, 6, 9, 10, 11, 13, 14, 28, 30, 31, 32, 34, 35, 46
 47, 48, 51, 52, 53, 64, 66, 67, 68
