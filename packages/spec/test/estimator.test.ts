@@ -21,6 +21,7 @@ import {
   meshCounts,
   meshNodes,
   memoryFits,
+  memoryShare,
   MAX_MODES,
   powerLaw,
   type RunKind,
@@ -233,8 +234,10 @@ describe("a mesh with 20-node hexahedra (M20.50, ADR-292)", () => {
     expect(meshNodes(stored([body(1, "C3D20", 2000, 11_000), body(2, "C3D10", 7000, 19_000)]))).toEqual({
       nodes: 30_000,
       hexahedralNodes: 11_000,
+      elements: 9000,
     });
-    expect(meshNodes(tets(2, 100))).toEqual({ nodes: 200, hexahedralNodes: 0 });
+    expect(meshNodes(tets(2, 100))).toEqual({ nodes: 200, hexahedralNodes: 0, elements: 100 });
+    expect(meshNodes({ nodes: 200 })).toEqual({ nodes: 200, hexahedralNodes: 0 });
   });
 
   it("tells a mixed mesh made before each body's nodes were recorded to generate it again", () => {
@@ -289,6 +292,67 @@ describe("a mesh with 20-node hexahedra (M20.50, ADR-292)", () => {
     const mesh = hexes(10_000, 50_000);
     const ratio = found.maxNodes.order2 / found.maxElements.order2;
     expect(limitElements("spooles", mesh, modal)).toBe(Math.ceil((found.hexahedralNodes.memory * 50_000) / ratio));
+  });
+});
+
+describe("the memory of a real part and of a thermal run (M23.3c, ADR-384)", () => {
+  const model = estimatorTable.analyses.linear_static.pastix;
+  const shape = model.peakMemoryShape;
+  const law = model.peakMemoryBytes;
+  const growing = (nodes: number) => powerLaw(law, nodes) - law.constant;
+  const STATIC: RunKind = { analysis: "linear_static" };
+
+  it("has a shape term and a thermal share fitted for PaStiX alone", () => {
+    expect(shape).toBeDefined();
+    expect(shape?.nodesPerElement).toBeGreaterThan(1.5);
+    expect(model.steadyThermalMemoryShare).toBeGreaterThanOrEqual(1 / 9);
+    expect(model.steadyThermalMemoryShare).toBeLessThan(0.2);
+    for (const solver of ["spooles", "iterative_cholesky", "iterative_scaling"] as const) {
+      expect(estimatorTable.analyses.linear_static[solver].peakMemoryShape).toBeUndefined();
+      expect(estimatorTable.analyses.linear_static[solver].steadyThermalMemoryShare).toBeUndefined();
+    }
+  });
+
+  it("estimates a mesh with more nodes an element than the block below the law, by the measured power", () => {
+    const nodes = 77_109;
+    const elements = 38_617; // the nozzle on a shell meshed finer (parts.json)
+    const share = ((nodes / elements) / (shape?.nodesPerElement ?? 1)) ** -(shape?.exponent ?? 0);
+    expect(memoryShare(model, { nodes, hexahedralNodes: 0, elements }, 2, STATIC)).toBeCloseTo(share, 12);
+    expect(share).toBeLessThan(0.9);
+    const shaped = estimateMesh({ nodes, hexahedralNodes: 0, elements }, 2, "pastix");
+    const whole = estimateMesh(nodes, 2, "pastix");
+    expect(shaped.memoryBytes).toBe(Math.ceil(law.constant + share * growing(nodes)));
+    expect(shaped.memoryBytes).toBeLessThan(whole.memoryBytes);
+    expect(shaped.seconds).toBe(whole.seconds);
+  });
+
+  it("leaves the block, a four-node mesh, hexahedra, load cases and an unknown element count to the whole law", () => {
+    const tetra = { nodes: 54_949, hexahedralNodes: 0, elements: 36_976 }; // the 50k block
+    expect(memoryShare(model, tetra, 2, STATIC)).toBe(1);
+    const slender = { nodes: 20_000, hexahedralNodes: 0, elements: 10_000 };
+    expect(memoryShare(model, slender, 2, STATIC)).toBeLessThan(1);
+    expect(memoryShare(model, slender, 1, STATIC)).toBe(1);
+    expect(memoryShare(model, { ...slender, hexahedralNodes: 5000 }, 2, STATIC)).toBe(1);
+    expect(memoryShare(model, slender, 2, { analysis: "linear_static", loadCases: 3 })).toBe(1);
+    expect(memoryShare(model, { nodes: 20_000, hexahedralNodes: 0 }, 2, STATIC)).toBe(1);
+    expect(memoryShare(model, slender, 2, { analysis: "thermal_stress" })).toBeLessThan(1);
+    expect(memoryShare(estimatorTable.analyses.linear_static.spooles, slender, 2, STATIC)).toBe(1);
+  });
+
+  it("estimates a steady thermal run's memory at its share of the static law's growing part, its time as before", () => {
+    const nodes = { nodes: 38_744, hexahedralNodes: 0, elements: 19_991 }; // the heat sink meshed finer
+    const thermal = estimateMesh(nodes, 2, "pastix", { analysis: "steady_thermal" });
+    const structural = estimateMesh(nodes.nodes, 2, "pastix");
+    expect(thermal.memoryBytes).toBe(Math.ceil(law.constant + (model.steadyThermalMemoryShare ?? 1) * growing(nodes.nodes)));
+    expect(thermal.seconds).toBe(structural.seconds);
+    // A thermal run on SPOOLES has no share fitted: the static law whole, as before (ADR-064).
+    expect(estimateMesh(nodes, 2, "spooles", { analysis: "steady_thermal" }).memoryBytes).toBe(
+      estimateMesh(nodes.nodes, 2, "spooles").memoryBytes,
+    );
+  });
+
+  it("refuses an element count that is not a whole number", () => {
+    expect(() => estimateMesh({ nodes: 10, hexahedralNodes: 0, elements: 2.5 }, 2)).toThrow(RangeError);
   });
 });
 
