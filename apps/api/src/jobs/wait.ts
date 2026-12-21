@@ -4,7 +4,7 @@
 // solver machine is starting for it, and when asking again is worth it.
 
 import type { JobStatus, JobWait } from "@clearfea/spec";
-import { getJob, queuePlace } from "../db/jobs";
+import { getJob, heldBySomeSlot, queuePlace } from "../db/jobs";
 import { vpsMachines } from "../db/machines";
 import { SYSTEM_ACCOUNT_ID } from "../db/policy";
 import type { Env } from "../env";
@@ -28,7 +28,9 @@ export function retryAfter(status: JobStatus, queuePosition: number | null, star
 
 /**
  * The job's wait, or undefined when there is no job or it has finished. Owner-scoped. A queued
- * run also says when it is expected to start (SPEC 10.6; M23.2a, ADR-368).
+ * run also says when it is expected to start (SPEC 10.6; M23.2a, ADR-368), unless no slot of the
+ * hosts checking in holds its estimated memory (M24.24, ADR-383): then it says so instead
+ * (`noSlotHolds`), by the claim's own rule, and gives no start time, since none can be kept.
  */
 export async function jobWait(env: Env, userId: string, jobId: string | null): Promise<JobWait | undefined> {
   if (jobId === null) return undefined;
@@ -45,6 +47,7 @@ export async function jobWait(env: Env, userId: string, jobId: string | null): P
     lane: job.lane,
   };
   if (job.status !== "queued" || job.lane === "light") return wait;
+  if (!(await heldBySomeSlot(env.DB, userId, job.id))) return { ...wait, noSlotHolds: true };
   const { slots } = await laneContext(env.DB);
   const before = { id: job.id, createdAt: job.createdAt, system: job.ownerId === SYSTEM_ACCOUNT_ID };
   return { ...wait, expectedStartSeconds: await expectedStartSeconds(env.DB, job.lane, slots, before) };

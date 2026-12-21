@@ -36,6 +36,7 @@ the script: a row outside its bounds is listed with its cause in docs/VERIFICATI
 """
 
 import argparse
+import importlib.util
 import json
 import math
 import sys
@@ -43,6 +44,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+_FIT = importlib.util.spec_from_file_location("fit_for_check", HERE / "fit.py")
+assert _FIT is not None and _FIT.loader is not None
+#: fit.py, for ``tetrahedral_only``: which real parts' setups ask for tetrahedra alone.
+fit = importlib.util.module_from_spec(_FIT)
+_FIT.loader.exec_module(fit)
 STEPS = HERE / "steps.json"
 HEXSTEPS = HERE / "hexsteps.json"
 MESH = HERE / "mesh.json"
@@ -328,7 +334,35 @@ def mesh_report(checked: list[MeshRow], version: int) -> str:
     return "\n".join(lines) + "\n"
 
 
-def estimated_bytes(run: dict, estimator: dict, tetrahedral: float, hexahedral: float) -> float:
+def memory_share(run: dict, model: dict, hexahedral: float, tetrahedral_only: bool) -> float:
+    """``memoryShare`` of packages/spec/src/estimator.ts (M23.3c, ADR-384): the share of a static
+    law's growing part a run is estimated at. A steady thermal run takes the model's
+    ``steadyThermalMemoryShare``; a run of one step on second-order tetrahedra alone with more
+    nodes per element than ``peakMemoryShape.nodesPerElement`` that power of the ratio; every
+    other run 1. ``tetrahedral_only`` says whether the part's setup asks for tetrahedra alone, as
+    the API knows from the mesh's bodies and a real part's row does not record."""
+    analysis = run.get("analysis", "linear_static")
+    if analysis == "steady_thermal":
+        return model.get("steadyThermalMemoryShare", 1)
+    shape = model.get("peakMemoryShape")
+    cases = run.get("loadCases") or 1
+    if shape is None or run["order"] != 2 or hexahedral > 0 or cases > 1 or not tetrahedral_only:
+        return 1
+    ratio = run["nodes"] / run["elements"]
+    return (
+        1
+        if ratio <= shape["nodesPerElement"]
+        else (ratio / shape["nodesPerElement"]) ** -shape["exponent"]
+    )
+
+
+def estimated_bytes(
+    run: dict,
+    estimator: dict,
+    tetrahedral: float,
+    hexahedral: float,
+    tetrahedral_only: bool = False,
+) -> float:
     analysis = run.get("analysis", "linear_static")
     if analysis == "modal":
         model = estimator["analyses"]["modal"][run["solver"]]
@@ -337,9 +371,10 @@ def estimated_bytes(run: dict, estimator: dict, tetrahedral: float, hexahedral: 
             model["peakMemoryBytesPerMode"], nodes
         )
     model = estimator["analyses"]["linear_static"][run["solver"]]
-    return law(
-        model["peakMemoryBytes"], tetrahedral + model["hexahedralNodes"]["memory"] * hexahedral
-    )
+    memory = model["peakMemoryBytes"]
+    nodes = tetrahedral + model["hexahedralNodes"]["memory"] * hexahedral
+    share = memory_share(run, model, hexahedral, tetrahedral_only)
+    return memory["constant"] + share * (law(memory, nodes) - memory["constant"])
 
 
 def reading6(
@@ -387,7 +422,13 @@ def reading6(
                     run, estimator, tetrahedral + weights["time"] * hexahedral
                 ),
                 peak_bytes=run["peakMemoryBytes"],
-                estimated_bytes=estimated_bytes(run, estimator, tetrahedral, hexahedral),
+                estimated_bytes=estimated_bytes(
+                    run,
+                    estimator,
+                    tetrahedral,
+                    hexahedral,
+                    run["source"] == "block" or fit.tetrahedral_only(run),
+                ),
                 solved_on=run.get("solvedOn", run.get("date", "")),
             )
         )

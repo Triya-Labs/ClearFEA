@@ -2113,6 +2113,192 @@
       "date": "2026-10-24"
     },
     {
+      "targetElements": 90000,
+      "order": 1,
+      "solver": "pastix",
+      "analysis": "steady_thermal",
+      "threads": 2,
+      "elements": 90264,
+      "nodes": 17251,
+      "stepSeconds": {
+        "readMesh": 0.12,
+        "deck": 0.33,
+        "writeDeck": 0.01,
+        "solver": 2.84,
+        "readResults": 0.32,
+        "viewerFiles": 0.07
+      },
+      "jobSeconds": 3.69,
+      "peakMemoryBytes": 189497344,
+      "containerPeakMemoryBytes": null,
+      "frdBytes": 8764394,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 4,
+        "cpusAllowed": 4,
+        "ramBytes": 16868483072,
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "kernel": "6.18.44-fc-v3140",
+        "memoryLimitBytes": null
+      },
+      "date": "2026-12-21"
+    },
+    {
+      "targetElements": 283000,
+      "order": 1,
+      "solver": "pastix",
+      "analysis": "steady_thermal",
+      "threads": 2,
+      "elements": 266782,
+      "nodes": 48363,
+      "stepSeconds": {
+        "readMesh": 0.21,
+        "deck": 0.97,
+        "writeDeck": 0.04,
+        "solver": 9.07,
+        "readResults": 0.69,
+        "viewerFiles": 0.1
+      },
+      "jobSeconds": 11.08,
+      "peakMemoryBytes": 416047104,
+      "containerPeakMemoryBytes": null,
+      "frdBytes": 25570320,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 4,
+        "cpusAllowed": 4,
+        "ramBytes": 16868483072,
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "kernel": "6.18.44-fc-v3140",
+        "memoryLimitBytes": null
+      },
+      "date": "2026-12-21"
+    },
+    {
+      "targetElements": 676000,
+      "order": 1,
+      "solver": "pastix",
+      "analysis": "steady_thermal",
+      "threads": 2,
+      "elements": 644577,
+      "nodes": 113034,
+      "stepSeconds": {
+        "readMesh": 0.51,
+        "deck": 2.97,
+        "writeDeck": 0.07,
+        "solver": 25.26,
+        "readResults": 1.39,
+        "viewerFiles": 0.33
+      },
+      "jobSeconds": 30.53,
+      "peakMemoryBytes": 982634496,
+      "containerPeakMemoryBytes": null,
+      "frdBytes": 61297901,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 4,
+        "cpusAllowed": 4,
+        "ramBytes": 16868483072,
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "kernel": "6.18.44-fc-v3140",
+        "memoryLimitBytes": null
+      },
+      "date": "2026-12-21"
+    },
+    {
+      "targetElements": 12000,
+      "order": 2,
+      "solver": "pastix",
+      "analysis": "steady_thermal",
+      "threads": 2,
+      "elements": 12065,
+      "nodes": 18866,
+      "stepSeconds": {
+        "readMesh": 0.02,
+        "deck": 0.11,
+        "writeDeck": 0.01,
+        "solver": 2.51,
+        "readResults": 0.21,
+        "viewerFiles": 0.05
+      },
+      "jobSeconds": 2.91,
+      "peakMemoryBytes": 192548864,
+      "containerPeakMemoryBytes": null,
+      "frdBytes": 3983257,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 4,
+        "cpusAllowed": 4,
+        "ramBytes": 16868483072,
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "kernel": "6.18.44-fc-v3140",
+        "memoryLimitBytes": null
+      },
+      "date": "2026-12-21"
+    },
+    {
+      "targetElements": 37000,
+      "order": 2,
+      "solver": "pastix",
+      "analysis": "steady_thermal",
+      "threads": 2,
+      "elements": 36498,
+      "nodes": 54319,
+      "stepSeconds": {
+        "readMesh": 0.17,
+        "deck": 0.42,
+        "writeDeck": 0.02,
+        "solver": 9.97,
+        "readResults": 0.58,
+        "viewerFiles": 0.08
+      },
+      "jobSeconds": 11.24,
+      "peakMemoryBytes": 438808576,
+      "containerPeakMemoryBytes": null,
+      "frdBytes": 11699924,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 4,
+        "cpusAllowed": 4,
+        "ramBytes": 16868483072,
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "kernel": "6.18.44-fc-v3140",
+        "memoryLimitBytes": null
+      },
+      "date": "2026-12-21"
+    },
+    {
+      "targetElements": 107000,
+      "order": 2,
+      "solver": "pastix",
+      "analysis": "steady_thermal",
+      "threads": 2,
+      "elements": 106446,
+      "nodes": 152866,
+      "stepSeconds": {
+        "readMesh": 0.28,
+        "deck": 1.6,
+        "writeDeck": 0.05,
+        "solver": 36.46,
+        "readResults": 1.17,
+        "viewerFiles": 0.22
+      },
+      "jobSeconds": 39.78,
+      "peakMemoryBytes": 1289449472,
+      "containerPeakMemoryBytes": null,
+      "frdBytes": 33419930,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 4,
+        "cpusAllowed": 4,
+        "ramBytes": 16868483072,
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "kernel": "6.18.44-fc-v3140",
+        "memoryLimitBytes": null
+      },
+      "date": "2026-12-21"
+    },
+    {
       "benchmark": "bench-20261221T0703Z-4354",
       "key": "pastix-15k",
       "model": "block",

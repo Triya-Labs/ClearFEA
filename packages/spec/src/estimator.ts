@@ -95,8 +95,9 @@ type Model = { kind: "static"; model: AnalysisModel } | { kind: "modal"; model: 
 
 /**
  * The fitted model for a run, or null when `solver` cannot solve it (a modal run with a solver
- * the table has no modal model for). Thermal runs use the linear static model (ADR-064): one
- * unknown per node instead of three, so the estimate is high, the safe side.
+ * the table has no modal model for). Thermal runs use the linear static model (ADR-064); a steady
+ * thermal run's memory is a share of it where the model has one (memoryShare, ADR-384), its time
+ * the static law's, which is high for one unknown a node, the safe side.
  */
 function modelFor(solver: Solver, kind: RunKind, estimator: EstimatorTable): Model | null {
   if (kind.analysis !== "modal") return { kind: "static", model: estimator.analyses.linear_static[solver] };
@@ -163,6 +164,12 @@ export function powerLaw(term: PowerLaw, nodes: number): number {
 export interface MeshNodes {
   nodes: number;
   hexahedralNodes: number;
+  /**
+   * Every element of the mesh, where it is known (M23.3c, ADR-384): a ten-node tetrahedral mesh's
+   * nodes per element is its shape's record, which its memory estimate reads. Absent, the
+   * estimate takes the memory law whole, the safe side.
+   */
+  elements?: number;
 }
 
 /** A mesh as the element limits count it (M20.50, ADR-292). */
@@ -203,8 +210,34 @@ export function meshCounts(mesh: {
 }
 
 /** A mesh's nodes as the estimate takes them. */
-export function meshNodes(mesh: Pick<MeshCounts, "nodes" | "hexahedra">): MeshNodes {
-  return { nodes: mesh.nodes, hexahedralNodes: mesh.hexahedra?.nodes ?? 0 };
+export function meshNodes(mesh: Pick<MeshCounts, "nodes" | "hexahedra"> & Partial<Pick<MeshCounts, "elements">>): MeshNodes {
+  return {
+    nodes: mesh.nodes,
+    hexahedralNodes: mesh.hexahedra?.nodes ?? 0,
+    ...(mesh.elements !== undefined ? { elements: mesh.elements } : {}),
+  };
+}
+
+/**
+ * The share of a static memory law's growing part a run of `kind` on `nodes` is estimated at
+ * (M23.3c, ADR-384). A steady thermal run solves one unknown a node, so its matrix is about a
+ * ninth of a structural run's, its memory somewhat more: the model's `steadyThermalMemoryShare`. A run of one step on a mesh
+ * of ten-node tetrahedra alone with more nodes per element than the block the law was fitted on
+ * fills in less: `peakMemoryShape`'s (nodes per element / nodesPerElement) ^ -exponent. Every
+ * other run, a model without these terms, and a mesh whose elements are not known: 1.
+ */
+export function memoryShare(model: AnalysisModel, nodes: MeshNodes, order: ElementOrder, kind: RunKind): number {
+  if (kind.analysis === "steady_thermal") return model.steadyThermalMemoryShare ?? 1;
+  const shape = model.peakMemoryShape;
+  if (shape === undefined || order !== 2 || nodes.hexahedralNodes > 0 || runSteps(kind) > 1) return 1;
+  if (nodes.elements === undefined || nodes.elements === 0) return 1;
+  const perElement = nodes.nodes / nodes.elements;
+  return perElement <= shape.nodesPerElement ? 1 : (perElement / shape.nodesPerElement) ** -shape.exponent;
+}
+
+/** constant + share × (the law − constant): a share of a law's growing part. */
+function sharedLaw(term: PowerLaw, nodes: number, share: number): number {
+  return term.constant + share * (powerLaw(term, nodes) - term.constant);
 }
 
 /**
@@ -218,7 +251,7 @@ function countedNodes(nodes: MeshNodes, weights: { memory: number; time: number 
 
 function checkedNodes(nodes: number | MeshNodes): MeshNodes {
   const found = typeof nodes === "number" ? { nodes, hexahedralNodes: 0 } : nodes;
-  for (const count of [found.nodes, found.hexahedralNodes]) {
+  for (const count of [found.nodes, found.hexahedralNodes, found.elements ?? 0]) {
     if (!Number.isSafeInteger(count) || count < 0) {
       throw new RangeError(`a node count must be a whole number, 0 or more, not ${count}`);
     }
@@ -265,7 +298,7 @@ export function estimateMesh(
     // the solver has them; a solver without them runs on one thread in a Standard slot too.
     const laws = threads === "one" ? (model.jobSecondsOneThreadByOrder ?? model.jobSecondsByOrder) : model.jobSecondsByOrder;
     return {
-      memoryBytes: Math.ceil(powerLaw(model.peakMemoryBytes, memoryNodes)),
+      memoryBytes: Math.ceil(sharedLaw(model.peakMemoryBytes, memoryNodes, memoryShare(model, counted, order, kind))),
       // One solve per load case (M21.4, ADR-317): the fit is a job of one step, so a job of
       // several counts the part that grows with the mesh that many times, the safe side. The
       // law's constant is the time the job holds its slot however small its mesh (ADR-379),
