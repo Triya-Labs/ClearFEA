@@ -17,6 +17,7 @@ import {
   type Topology,
   type WorkerSoftware,
   estimateMesh,
+  estimatorTable,
   stopLimitSeconds,
   validateClaimResponse,
   validateEstimateResponse,
@@ -28,6 +29,7 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listLedger } from "../src/billing/ledger";
+import { createJob, waitingJobs } from "../src/db/jobs";
 import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { userProject } from "../src/db/projects";
 import { repairSpaces } from "../src/db/spaces";
@@ -468,6 +470,118 @@ describe("the claim by lane (SPEC 17.5)", () => {
     // The quick run goes first by lane, but the system account's jobs run on idle capacity only.
     expect((await claim("solve"))?.id).toBe(standard);
     expect((await claim("solve", undefined, "w2"))?.id).toBe(quick);
+  });
+});
+
+describe("the system account's jobs on idle capacity, by lane and by memory (M24.23, ADR-382)", () => {
+  /** Queues one of alice's runs in each lane given, oldest first, and gives those of `system` to the system account. */
+  async function queuedFor(lanes: ("quick" | "standard")[], system: number[]): Promise<string[]> {
+    await env.DB.prepare("INSERT OR IGNORE INTO users (id, login, name) VALUES (?, 'system', 'Examples (system account)')")
+      .bind(SYSTEM_ACCOUNT_ID)
+      .run();
+    await setting("queue_waiting_per_user", 10);
+    const jobs: string[] = [];
+    for (const lane of lanes) {
+      const id = await meshed();
+      await setting("lane_quick_admit_seconds", lane === "quick" ? 60 : 1);
+      const run = await runOf(await startRun(id));
+      expect(await laneOf(run.id)).toBe(lane);
+      jobs.push((await env.DB.prepare("SELECT job_id FROM runs WHERE id = ?").bind(run.id).first<{ job_id: string }>())?.job_id ?? "");
+      await env.DB.prepare("UPDATE jobs SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?) WHERE id = ?")
+        .bind(`-${100 - jobs.length} seconds`, jobs.at(-1))
+        .run();
+    }
+    for (const i of system) await env.DB.prepare("UPDATE jobs SET owner_id = ? WHERE id = ?").bind(SYSTEM_ACCOUNT_ID, jobs[i]).run();
+    await setting("queue_running_per_user", 10);
+    return jobs;
+  }
+
+  /** Sets the memory a queued run's estimate says it peaks at. */
+  const peaksAt = (jobId: string, bytes: number) =>
+    env.DB.prepare("UPDATE runs SET estimate = json_set(estimate, '$.memoryBytes', ?) WHERE job_id = ?").bind(bytes, jobId).run();
+
+  const statusOf = async (jobId: string) =>
+    (await env.DB.prepare("SELECT status FROM jobs WHERE id = ?").bind(jobId).first<{ status: string }>())?.status;
+
+  it("lets a Quick slot take the system account's quick run while a person's standard run waits", async () => {
+    await checkIn(WITH_QUICK);
+    const [hers, system] = await queuedFor(["standard", "quick"], [1]);
+    // A Quick slot cannot take her standard run, so it does not wait for her run.
+    expect((await claim("solve", "quick", "vps-1-quick-1"))?.id).toBe(system);
+    expect((await claim("solve", "standard", "vps-1-standard-1"))?.id).toBe(hers);
+  });
+
+  it("still gives a Standard slot a person's quick run before the system account's standard run", async () => {
+    await checkIn(WITH_QUICK);
+    const [system, hers] = await queuedFor(["standard", "quick"], [0]);
+    // The Standard slot takes standard runs first, but the system account's waits for her quick run,
+    // which the same slot could take.
+    expect((await claim("solve", "standard", "vps-1-standard-1"))?.id).toBe(hers);
+    expect(await statusOf(system)).toBe("queued");
+    expect((await claim("solve", "standard", "vps-1-standard-2"))?.id).toBe(system);
+  });
+
+  /** The jobs a Standard slot's claim is shown (`waitingJobs`), as the scheduler is given them. */
+  const shown = async () => (await waitingJobs(env.DB, ["solve"], null, 100, ["standard", "quick"])).map((job) => job.id);
+
+  it("is not held by a person's run that no slot of the hosts checking in can hold", async () => {
+    await checkIn(WITH_QUICK);
+    const [system, hers] = await queuedFor(["standard", "standard"], [0]);
+    // Her run peaks at 7 GiB: with the margin it needs more than the 8 GiB Standard slot gives a solve.
+    await peaksAt(hers, 7 * GIB);
+    expect((await shown()).sort()).toEqual([system, hers].sort());
+    expect((await claim("solve", "standard", "vps-1-standard-1"))?.id).toBe(system);
+  });
+
+  it("is held by a person's run that a slot can hold, at the memory rule's edge", async () => {
+    await checkIn(WITH_QUICK);
+    const [system, hers] = await queuedFor(["standard", "standard"], [0]);
+    // 8 GiB × 0.85 / 1.25 = 5.44 GiB is the most an 8 GiB slot holds (memoryFits).
+    await peaksAt(hers, (8 * GIB * estimatorTable.usableMemoryFraction) / estimatorTable.memoryMargin);
+    expect(await shown()).toEqual([hers]);
+    expect((await claim("solve", "standard", "vps-1-standard-1"))?.id).toBe(hers);
+    expect(await statusOf(system)).toBe("queued");
+  });
+
+  it("counts a server no host checks in to, and a host that checks in without a table, as one slot of the estimator's limit memory", async () => {
+    const [system, hers] = await queuedFor(["standard", "standard"], [0]);
+    const limit = estimatorTable.limitMemoryBytes;
+    await peaksAt(hers, (limit * estimatorTable.usableMemoryFraction) / estimatorTable.memoryMargin);
+    expect(await shown()).toEqual([hers]);
+    await peaksAt(hers, limit);
+    expect((await shown()).sort()).toEqual([system, hers].sort());
+    // A host without a table is the same slot; one of a larger table can hold her run.
+    await call("POST", "/internal/hosts/check-in", { json: { host: "vps-2" }, token: TOKEN });
+    expect((await shown()).sort()).toEqual([system, hers].sort());
+    const large: HostSlots[] = [{ slotClass: "standard", count: 1, cpus: 4, cpuSets: ["0-3"], memoryBytes: 2 * limit, threads: 2 }];
+    await call("POST", "/internal/hosts/check-in", { json: { host: "vps-3", slots: large }, token: TOKEN });
+    expect(await shown()).toEqual([hers]);
+  });
+
+  it("is held by a person's quick run that only a Standard slot can hold, and not by one in a slot of no host's", async () => {
+    await checkIn(WITH_QUICK);
+    const [system, hers] = await queuedFor(["quick", "quick"], [0]);
+    // 5 GiB is too much for the 4 GiB Quick slots and fits the 8 GiB Standard slot.
+    await peaksAt(hers, 5 * GIB);
+    expect(await shown()).toEqual([hers]);
+    // Once that host stops checking in, nothing that checks in holds it.
+    await env.DB.prepare("UPDATE hosts SET last_seen_at = '2026-01-01T00:00:00.000Z'").run();
+    await call("POST", "/internal/hosts/check-in", {
+      json: { host: "vps-2", slots: WITH_QUICK.filter((slot) => slot.slotClass !== "standard") },
+      token: TOKEN,
+    });
+    expect((await shown()).sort()).toEqual([system, hers].sort());
+  });
+
+  it("holds a light job of the system account only behind a person's light job, whatever runs wait", async () => {
+    await checkIn(WITH_QUICK);
+    const [hers] = await queuedFor(["quick"], []);
+    const mesh = await createJob(env.DB, SYSTEM_ACCOUNT_ID, "mesh");
+    const light = async () => (await waitingJobs(env.DB, ["mesh"], null, 100, ["light"])).map((job) => job.id);
+    expect(await light()).toEqual([mesh.id]);
+    const herMesh = await createJob(env.DB, aliceId, "mesh");
+    expect(await light()).toEqual([herMesh.id]);
+    expect(await statusOf(hers)).toBe("queued");
   });
 });
 
