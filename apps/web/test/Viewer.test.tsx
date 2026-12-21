@@ -770,8 +770,9 @@ describe("result view", () => {
     const panel = screen.getByLabelText("Cut plane", { selector: "section" });
     await vi.waitFor(() => expect(panel.textContent).toContain("Cuts 24 elements."));
     expect(panel.textContent).toContain("x = 500 mm");
+    // The panel's words are drawn first; the view is given the cut in an effect after them.
+    await vi.waitFor(() => expect(view?.cuts.at(-1)?.plane).toEqual({ normal: [1, 0, 0], offset: 0.5 }));
     const cut = view?.cuts.at(-1);
-    expect(cut?.plane).toEqual({ normal: [1, 0, 0], offset: 0.5 });
     // The section is the cube's 1 m² cross-section at x = 0.5 m, where von Mises is 100 MPa,
     // above the surface's 90 MPa: the legend and the max marker now reach it.
     expect(cut?.positions.filter((_, i) => i % 3 === 0).every((value) => Math.abs(value - 0.5) < 1e-6)).toBe(true);

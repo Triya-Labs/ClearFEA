@@ -45,6 +45,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - A body that is in the file twice in the same place is named and warned of.
 - A mesh size smaller than the model's tolerance is warned of before Generate.
 - A queued run that no solver slot of the machines taking work has the memory for says so on the Run panel and in the job strip, with no start time it cannot keep, where before it showed an expected start like any other.
+- The results legend stays still when the pointer reaches the model, and a click just below it is no longer lost: the line naming the face under the pointer now stands below the legend.
 
 ## 0.10.0 - 2026-12-09
 
