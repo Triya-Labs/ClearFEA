@@ -2,8 +2,8 @@
 // Slot classes on the server (M23.1a, SPEC 10.4, 17.5, 17.8; ADR-321 readings 4 and 5, ADR-325):
 // a compute manager's check-in carries its slot table and image tag, which the Overview shows;
 // a check-in without them (a manager from before M23.1b) is read as table 1; a claim names the
-// class of the slot it is for and is given only the jobs that class takes, a Quick slot nothing
-// yet; each try records its slot class and SPEC 17.8's additions, which the Tries CSV carries;
+// class of the slot it is for and is given only the jobs that class takes, a Quick slot only
+// quick runs (M23.2a); each try records its slot class and SPEC 17.8's additions, which the Tries CSV carries;
 // and migration 0065 is tried on a database filled as the workbench leaves one. A slot's worker
 // id, `<host>-<class>-<n>` since M23.1b (ADR-328), is read as its host's. The refusal while
 // the solver is offline, and the setting `host_silent_seconds` that times it, are tried in
@@ -199,13 +199,13 @@ describe("a host's check-in (M23.1a, SPEC 17.5)", () => {
 describe("a claim by slot class (M23.1a, SPEC 17.5)", () => {
   beforeEach(fresh);
 
-  it("is given only the jobs its class takes, and a Quick slot nothing yet", async () => {
+  it("is given only the jobs its class takes, and a Quick slot only quick runs", async () => {
     await checkIn({ host: "vps-1", slots: TABLE });
     const solve = await createJob(env.DB, BOB, "solve");
     const noop = await createJob(env.DB, BOB, "noop");
     // A Light slot asking for every type gets the light job, though the solve waits longer.
     expect(await claim("vps-1-light", ["solve", "noop"], "light")).toBe(noop.id);
-    // A Quick slot is offered nothing until the lanes of M23.2a: the solve stays queued.
+    // A Quick slot takes only quick runs (M23.2a): the solve, a standard run, stays queued.
     expect(await claim("vps-1-quick", ["solve", "noop"], "quick")).toBeNull();
     expect((await env.DB.prepare("SELECT status FROM jobs WHERE id = ?").bind(solve.id).first<Row>())?.status).toBe("queued");
     // A Standard slot gets the solve.
@@ -243,11 +243,11 @@ describe("a claim by slot class (M23.1a, SPEC 17.5)", () => {
     const noop = await createJob(env.DB, BOB, "noop");
     expect(await claim("vps-1-light", ["solve", "noop"], "light", built)).toBe(noop.id);
     expect(seen).toEqual([{ host: { name: "vps-1", freeSlots: { standard: 0, quick: 0, light: 1 } }, types: ["noop"] }]);
-    // A Quick slot's claim has no job to offer it, so the scheduler is not asked.
+    // A Quick slot's claim has no quick run to offer it, so the scheduler is not asked.
     expect(await claim("vps-1-quick", ["solve"], "quick", built)).toBeNull();
     expect(seen).toHaveLength(1);
     // And the open default picks nothing for a slot of a class with no free slot.
-    const waiting = [{ id: "s", userId: BOB, type: "solve" as const, lane: "solve" as const, queuedAt: "2026-01-01T00:00:00.000Z", ownerBusy: false, ownerServedAt: null }];
+    const waiting = [{ id: "s", userId: BOB, type: "solve" as const, lane: "standard" as const, estimateSeconds: 100, memoryBytes: 2 ** 30, queuedAt: "2026-01-01T00:00:00.000Z", ownerBusy: false, ownerServedAt: null }];
     expect(await openDefaults.scheduler.pick(env, { name: "h", freeSlots: { standard: 0, quick: 1, light: 0 } }, waiting)).toBeNull();
   });
 
@@ -284,7 +284,7 @@ describe("a host with no Standard slot (M23.1c, SPEC 10.4)", () => {
     const imported = await createJob(env.DB, BOB, "import");
     expect(await claim("vps-small-light-1", ["noop", "import", "prepare", "mesh", "report"], "light")).toBe(imported.id);
     expect(await slotClassOfTry(imported.id)).toBe("light");
-    // A Quick slot is offered nothing until the lanes of M23.2a.
+    // A Quick slot takes only the quick lane (M23.2a): a solve without a lane is read as standard.
     expect(await claim("vps-small-quick-1", ["solve"], "quick")).toBeNull();
     expect((await env.DB.prepare("SELECT status FROM jobs WHERE id = ?").bind(solve.id).first<Row>())?.status).toBe("queued");
     // A host with a Standard slot beside it takes the solve.

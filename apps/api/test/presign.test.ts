@@ -32,6 +32,7 @@ function job(overrides: Partial<Job> = {}): Job {
     // The owner's personal space, whose id is the owner's (SPEC 14.2).
     spaceId: "owner-1",
     type: "import",
+    lane: "light",
     targetId: "geometry-1",
     status: "claimed",
     stage: null,

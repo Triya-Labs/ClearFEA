@@ -76,6 +76,15 @@ stack_start() {
   "${wrangler[@]}" d1 execute DB --local --persist-to "$state" \
     --command "UPDATE settings SET value = 1000 WHERE name = 'runs_per_user_per_day'" >>"$out/api.log" 2>&1 ||
     die "Raising the daily run limit failed; see $out/api.log."
+  # The lanes (SPEC 10.4, M23.2a, ADR-368) are widened the same way: this machine solves slower
+  # than the host the lane settings are for, so no case is refused over the standard lane, no run
+  # is stopped at a lane's stop time before its own stop limit (E-06 holds a run to that), and the
+  # quick lane still takes the small runs.
+  "${wrangler[@]}" d1 execute DB --local --persist-to "$state" \
+    --command "UPDATE settings SET value = CASE name WHEN 'lane_quick_admit_seconds' THEN 600 ELSE 43200 END
+               WHERE name IN ('lane_quick_admit_seconds', 'lane_quick_stop_seconds',
+                              'lane_standard_admit_seconds', 'lane_standard_stop_seconds')" >>"$out/api.log" 2>&1 ||
+    die "Widening the lanes failed; see $out/api.log."
 
   # A verification token of this run's own, so the examples loader can sign in as the system account
   # (ADR-174 item 5). The harness of `make verify` signs in with it as the verification account

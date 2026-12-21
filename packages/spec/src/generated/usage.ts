@@ -13,12 +13,12 @@ import { validator } from "../validate";
  */
 export type LedgerKind = "use" | "return" | "grant";
 /**
- * The lane a job ran in (ADR-112): solve jobs in the solve lane, mesh jobs in the light lane.
+ * The lane a job ran in (SPEC 10.4; M23.2a, ADR-368): a solve job in the quick or the standard lane by its estimate (one queued before M23.2a in the standard lane), a mesh job in the light lane.
  *
  * This interface was referenced by `Usage`'s JSON-Schema
  * via the `definition` "UsageLane".
  */
-export type UsageLane = "solve" | "light";
+export type UsageLane = "quick" | "standard" | "light";
 
 /**
  * Wire shapes of the usage routes (M18.4, SPEC 15, ADR-169; docs/ARCHITECTURE.md sections 4 and 6). Usage is in whole seconds of solver time. Each message is a definition under $defs.
@@ -116,7 +116,7 @@ export interface UsageResponse {
 
 export const LedgerKindValues = ["use", "return", "grant"] as const satisfies readonly LedgerKind[];
 export const validateLedgerKind = validator<LedgerKind>(schema, "LedgerKind");
-export const UsageLaneValues = ["solve", "light"] as const satisfies readonly UsageLane[];
+export const UsageLaneValues = ["quick", "standard", "light"] as const satisfies readonly UsageLane[];
 export const validateUsageLane = validator<UsageLane>(schema, "UsageLane");
 export const validateUsageRun = validator<UsageRun>(schema, "UsageRun");
 export const validateUsageMesh = validator<UsageMesh>(schema, "UsageMesh");

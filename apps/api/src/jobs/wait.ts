@@ -6,8 +6,10 @@
 import type { JobStatus, JobWait } from "@clearfea/spec";
 import { getJob, queuePlace } from "../db/jobs";
 import { vpsMachines } from "../db/machines";
+import { SYSTEM_ACCOUNT_ID } from "../db/policy";
 import type { Env } from "../env";
 import { machineStarting } from "../launcher";
+import { expectedStartSeconds, laneContext } from "./lanes";
 
 /** The longest `retryAfter`; the browser never waits longer between checks either. */
 export const MAX_RETRY_AFTER = 30;
@@ -24,7 +26,10 @@ export function retryAfter(status: JobStatus, queuePosition: number | null, star
   return starting ? Math.max(15, behind) : behind;
 }
 
-/** The job's wait, or undefined when there is no job or it has finished. Owner-scoped. */
+/**
+ * The job's wait, or undefined when there is no job or it has finished. Owner-scoped. A queued
+ * run also says when it is expected to start (SPEC 10.6; M23.2a, ADR-368).
+ */
 export async function jobWait(env: Env, userId: string, jobId: string | null): Promise<JobWait | undefined> {
   if (jobId === null) return undefined;
   const job = await getJob(env.DB, userId, jobId);
@@ -32,5 +37,15 @@ export async function jobWait(env: Env, userId: string, jobId: string | null): P
   const place = job.status === "queued" ? await queuePlace(env.DB, userId, job.id, vpsMachines(env)) : null;
   const starting = place?.machineSize ? await machineStarting(env, place.machineSize) : false;
   const queuePosition = place?.position ?? null;
-  return { status: job.status, queuePosition, machineStarting: starting, retryAfter: retryAfter(job.status, queuePosition, starting) };
+  const wait: JobWait = {
+    status: job.status,
+    queuePosition,
+    machineStarting: starting,
+    retryAfter: retryAfter(job.status, queuePosition, starting),
+    lane: job.lane,
+  };
+  if (job.status !== "queued" || job.lane === "light") return wait;
+  const { slots } = await laneContext(env.DB);
+  const before = { id: job.id, createdAt: job.createdAt, system: job.ownerId === SYSTEM_ACCOUNT_ID };
+  return { ...wait, expectedStartSeconds: await expectedStartSeconds(env.DB, job.lane, slots, before) };
 }

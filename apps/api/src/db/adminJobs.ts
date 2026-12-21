@@ -6,7 +6,7 @@
 // ADR-189); never a project's name, model or results.
 
 import type { AdminJob, JobStatus, JobType } from "@clearfea/spec";
-import { type Lane, laneSql } from "./jobs";
+import { type Lane, LANES, laneSql, storedLane } from "./jobs";
 
 export interface AdminJobFilter {
   id?: string;
@@ -25,6 +25,7 @@ export interface AdminJobFilter {
 interface AdminJobRow {
   id: string;
   type: JobType;
+  lane: Lane | null;
   status: JobStatus;
   stage: string | null;
   owner_id: string;
@@ -82,7 +83,7 @@ export async function listAdminJobs(db: D1Database, filter: AdminJobFilter): Pro
   const order = filter.oldestFirst ? "ASC" : "DESC";
   const { results } = await db
     .prepare(
-      `SELECT jobs.id, jobs.type, jobs.status, jobs.stage, jobs.owner_id, users.email AS owner_email,
+      `SELECT jobs.id, jobs.type, jobs.lane, jobs.status, jobs.stage, jobs.owner_id, users.email AS owner_email,
               jobs.target_id, jobs.attempt, jobs.machine_size, jobs.claimed_by,
               CASE WHEN jobs.status IN ('claimed', 'running') THEN jobs.stop_requested END AS stop_requested,
               jobs.created_at, jobs.claimed_at, jobs.heartbeat_at, jobs.finished_at,
@@ -90,7 +91,7 @@ export async function listAdminJobs(db: D1Database, filter: AdminJobFilter): Pro
               jobs.peak_memory_bytes, jobs.billed_seconds,
               CASE WHEN jobs.status = 'queued' THEN
                 (SELECT COUNT(*) FROM jobs ahead
-                  WHERE ahead.status = 'queued' AND ${laneSql("ahead.type")} = ${laneSql("jobs.type")}
+                  WHERE ahead.status = 'queued' AND ${laneSql("ahead")} = ${laneSql("jobs")}
                     AND (ahead.created_at < jobs.created_at
                          OR (ahead.created_at = jobs.created_at AND ahead.id <= jobs.id)))
               END AS queue_position,
@@ -111,7 +112,7 @@ function toAdminJob(row: AdminJobRow): AdminJob {
   return {
     id: row.id,
     type: row.type,
-    lane: row.type === "solve" ? "solve" : "light",
+    lane: row.lane ?? storedLane(row.type),
     status: row.status,
     stage: row.stage,
     ownerId: row.owner_id,
@@ -159,7 +160,7 @@ export async function laneJobs(db: D1Database): Promise<{ lane: Lane; running: A
     listAdminJobs(db, { statuses: ["claimed", "running"], oldestFirst: true, limit: 100 }),
     listAdminJobs(db, { statuses: ["queued"], oldestFirst: true, limit: 2 * QUEUE_SHOWN }),
   ]);
-  return (["solve", "light"] as const).map((lane) => ({
+  return LANES.map((lane) => ({
     lane,
     running: running.filter((job) => job.lane === lane),
     queued: queued.filter((job) => job.lane === lane).slice(0, QUEUE_SHOWN),

@@ -184,9 +184,9 @@ describe("uploading a STEP file", () => {
     const created = await uploaded();
     const answer = async (cookie = alice) =>
       (await (await call("GET", `/api/geometries/${created.id}`, { cookie })).json()) as Record<string, unknown>;
-    expect((await answer()).wait).toEqual({ status: "queued", queuePosition: 1, machineStarting: false, retryAfter: 5 });
+    expect((await answer()).wait).toEqual({ status: "queued", queuePosition: 1, machineStarting: false, retryAfter: 5, lane: "light" });
     await claim();
-    expect((await answer()).wait).toEqual({ status: "claimed", queuePosition: null, machineStarting: false, retryAfter: 2 });
+    expect((await answer()).wait).toEqual({ status: "claimed", queuePosition: null, machineStarting: false, retryAfter: 2, lane: "light" });
     expect(validateGeometryResponse(await answer()).ok).toBe(true);
   });
 

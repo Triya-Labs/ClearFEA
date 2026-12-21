@@ -135,7 +135,7 @@ function UsageContent({ usage }: { usage: UsageView }) {
   );
 }
 
-const LANES: Record<UsageLane, string> = { solve: "Solve", light: "Light" };
+const LANES: Record<UsageLane, string> = { quick: "Quick", standard: "Standard", light: "Light" };
 
 /** Why a job counted nothing, in a few words (ADR-169). */
 export const NOT_COUNTED: Record<NonNullable<UsageJob["notCounted"]>, string> = {

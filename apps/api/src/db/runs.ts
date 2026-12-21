@@ -157,6 +157,8 @@ interface RunRow {
   job_stop_multiplier: number | null;
   job_stop_after_seconds: number | null;
   job_machine_size: string | null;
+  /** The lane its solve job is queued in, null for one queued before migration 0069 (M23.2a). */
+  job_lane: "quick" | "standard" | null;
   job_host: string | null;
   job_billed_seconds: number | null;
   /** The solver's peak memory the solve job reported, for the estimate against actual (M20.11). */
@@ -217,7 +219,7 @@ function toRun(row: RunRow): Run {
     software: { ...UNKNOWN_SOFTWARE, ...(row.software === null ? {} : JSON.parse(row.software)) },
     files: row.files === null ? [] : JSON.parse(row.files),
     machineSize: row.job_machine_size,
-    slot: { slotClass: "solve", host: row.job_host },
+    slot: { slotClass: row.job_lane ?? "standard", host: row.job_host },
     estimate: row.estimate === null ? null : JSON.parse(row.estimate),
     stopLimit:
       row.job_stop_multiplier === null || row.job_stop_after_seconds === null
@@ -301,6 +303,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                             ELSE MAX(0, CAST(ROUND((julianday('now') - julianday(jobs.claimed_at)) * 86400000) AS INTEGER))
                        END AS job_elapsed_ms,
                        jobs.machine_size AS job_machine_size, jobs.billed_seconds AS job_billed_seconds,
+                       jobs.lane AS job_lane,
                        jobs.peak_memory_bytes AS job_peak_memory_bytes,
                        COALESCE((SELECT h.name FROM hosts h
                                   WHERE ${slotOfHostSql("jobs.claimed_by", "h.name")}
@@ -359,6 +362,8 @@ export async function createRun(
     acknowledgedWarnings?: readonly AcknowledgedWarning[];
     /** The equation solver's threads the run asked for: the verification account's only (M23.4a, ADR-324). */
     threads?: number;
+    /** The lane its estimate puts it in (M23.2a, ADR-368); the standard lane when not given. */
+    lane?: "quick" | "standard";
   },
 ): Promise<{ run: Run; job: Job } | null> {
   const id = crypto.randomUUID();
@@ -366,7 +371,7 @@ export async function createRun(
   const params: SolveParams = { meshId: request.meshId, spec: request.spec, machine: request.machine };
   if (request.fallbackSolver) params.fallbackSolver = request.fallbackSolver;
   if (request.threads !== undefined) params.threads = request.threads;
-  const job = newJob(db, userId, "solve", id, { ...params }, request.machine.size);
+  const job = newJob(db, userId, "solve", id, { ...params }, request.machine.size, request.lane ?? "standard");
   const [, , inserted] = await db.batch([
     job.statement,
     db

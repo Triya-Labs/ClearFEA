@@ -723,7 +723,8 @@ describe("the stop limit (M8.3)", () => {
     const id = await meshed();
     const run = await runOf(await startRun(id, alice, { stopMultiplier: 12.5 }));
     const seconds = run.estimate?.seconds ?? Number.NaN;
-    expect(run.stopLimit).toEqual({ multiplier: 12.5, seconds: Math.max(30, Math.ceil(12.5 * seconds)) });
+    // Capped by the quick lane's stop time, 120 s (M23.2a, ADR-368).
+    expect(run.stopLimit).toEqual({ multiplier: 12.5, seconds: Math.min(120, Math.max(30, Math.ceil(12.5 * seconds))) });
     const job = await claim("solve");
     await upload(job, RUN_FILES);
     await complete(job.id, { status: "succeeded", result: SOLVED });
@@ -1583,10 +1584,11 @@ describe("metering (ADR-033, ADR-169)", () => {
     return readRun(run.id);
   }
 
-  it("puts a run on the recommended machine size, in the solve slot, from the moment it starts", async () => {
+  it("puts a run on the recommended machine size, in the lane its estimate gives it, from the moment it starts", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
-    expect(run).toMatchObject({ slot: { slotClass: "solve", host: null }, usage: null });
+    // A small model's run is quick (M23.2a, ADR-368).
+    expect(run).toMatchObject({ slot: { slotClass: "quick", host: null }, usage: null });
     const size = await env.DB.prepare("SELECT machine_size FROM jobs WHERE target_id = ?").bind(run.id).first<{ machine_size: string }>();
     expect(size?.machine_size).toBe("small");
     expect(run.estimate).toMatchObject({ nodes: 7108, recommended: "small" });
@@ -1595,7 +1597,7 @@ describe("metering (ADR-033, ADR-169)", () => {
   it("counts a succeeded run's seconds, with one ledger entry, and names the host that solved it", async () => {
     const run = await finish({ status: "succeeded", result: SOLVED });
     expect(run.usage).toEqual({ seconds: THREE_SECONDS, counted: true });
-    expect(run.slot).toEqual({ slotClass: "solve", host: "w1" });
+    expect(run.slot).toEqual({ slotClass: "quick", host: "w1" });
     const ledger = await listLedger(env.DB, aliceId);
     // The mesh job and the solve job, each counted once, in whole seconds.
     expect(ledger.map((e) => [e.kind, e.reason, e.seconds, e.actor])).toEqual([
@@ -2039,9 +2041,9 @@ describe("the Usage page and meter (M18.4, SPEC 15.4, ADR-169)", () => {
     const view = await usage();
     expect(view.usedSeconds).toBe(6);
     expect(view.jobs.map((j) => [j.type, j.lane, j.seconds, j.notCounted, j.run?.id ?? j.mesh?.id])).toEqual([
-      ["solve", "solve", 0, "in_progress", waiting.id],
-      ["solve", "solve", 0, "platform_fault", failed.id],
-      ["solve", "solve", 3, null, run.id],
+      ["solve", "quick", 0, "in_progress", waiting.id],
+      ["solve", "quick", 0, "platform_fault", failed.id],
+      ["solve", "quick", 3, null, run.id],
       ["mesh", "light", 3, null, run.meshId],
     ]);
     expect(view.jobs[2]).toMatchObject({

@@ -125,7 +125,10 @@ export {
   memoryFits,
   powerLaw,
   roughCount,
+  roughCountDown,
+  laneElements,
   type RunKind,
+  type SlotThreads,
   runSolverProblem,
   runSolvers,
   runSteps,
@@ -211,6 +214,7 @@ export { checkUnitsTable, isUnitSystem, systemUnit, unitsTable } from "./units";
 export { type Validation, validator } from "./validate";
 export { checkMaterialLibrary, materialLibrary } from "./library";
 export {
+  atLaneStop,
   atStopCeiling,
   DEFAULT_STOP_MULTIPLIER,
   MAX_STOP_MULTIPLIER,

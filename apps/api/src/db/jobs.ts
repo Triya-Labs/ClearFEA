@@ -12,6 +12,7 @@ import {
   type HeartbeatAction,
   type JobStatus,
   type JobType,
+  type Lane,
   type SlotClass,
   validateFailureEvidence,
   type WorkerSoftware,
@@ -32,6 +33,8 @@ export interface Job {
   /** The space of the record it works on, which its files are stored under (SPEC 14.2). */
   spaceId: string;
   type: JobType;
+  /** The lane it is queued in (M23.2a, ADR-368); one queued before it, by its type (`storedLane`). */
+  lane: Lane;
   targetId: string | null;
   status: JobStatus;
   stage: string | null;
@@ -73,6 +76,7 @@ export interface JobRow {
   owner_id: string;
   space_id: string | null;
   type: JobType;
+  lane: Lane | null;
   target_id: string | null;
   status: JobStatus;
   stage: string | null;
@@ -103,6 +107,7 @@ export function toJob(row: JobRow): Job {
     ownerId: row.owner_id,
     spaceId: row.space_id ?? NO_SPACE,
     type: row.type,
+    lane: row.lane ?? storedLane(row.type),
     targetId: row.target_id,
     status: row.status,
     stage: row.stage,
@@ -154,22 +159,24 @@ export function newJob(
   targetId: string | null = null,
   params: Record<string, unknown> | null = null,
   machineSize?: string,
+  lane: Lane = storedLane(type),
 ): NewJob {
+  if ((type === "solve") !== (lane !== "light")) throw new Error(`A ${type} job cannot be queued in the ${lane} lane.`);
   const id = crypto.randomUUID();
-  const values = [id, userId, scope(userId, "write"), type, targetId, params === null ? null : JSON.stringify(params)];
+  const values = [id, userId, scope(userId, "write"), type, lane, targetId, params === null ? null : JSON.stringify(params)];
   const statement = !isMetered(type)
-    ? db.prepare("INSERT INTO jobs (id, owner_id, space_id, type, target_id, params) VALUES (?, ?, ?, ?, ?, ?)").bind(...values)
+    ? db.prepare("INSERT INTO jobs (id, owner_id, space_id, type, lane, target_id, params) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(...values)
     : machineSize === undefined
       ? db
           .prepare(
-            `INSERT INTO jobs (id, owner_id, space_id, type, target_id, params, machine_size)
-             SELECT ?, ?, ?, ?, ?, ?, name FROM machine_sizes WHERE is_default = 1`,
+            `INSERT INTO jobs (id, owner_id, space_id, type, lane, target_id, params, machine_size)
+             SELECT ?, ?, ?, ?, ?, ?, ?, name FROM machine_sizes WHERE is_default = 1`,
           )
           .bind(...values)
       : db
           .prepare(
-            `INSERT INTO jobs (id, owner_id, space_id, type, target_id, params, machine_size)
-             SELECT ?, ?, ?, ?, ?, ?, name FROM machine_sizes WHERE name = ?`,
+            `INSERT INTO jobs (id, owner_id, space_id, type, lane, target_id, params, machine_size)
+             SELECT ?, ?, ?, ?, ?, ?, ?, name FROM machine_sizes WHERE name = ?`,
           )
           .bind(...values, machineSize);
   return { id, statement };
@@ -298,30 +305,44 @@ export async function projectJobs(db: D1Database, userId: string, projectId: str
     }));
 }
 
-/**
- * The lane a job type runs in (M11.3, ADR-107, ADR-112): solve jobs in the solve lane, the rest
- * in the light lane. As SQL over a column holding the type, for queries that compare lanes.
- */
-export type Lane = "solve" | "light";
+export type { Lane } from "@clearfea/spec";
 
-export function laneOf(type: JobType): Lane {
-  return type === "solve" ? "solve" : "light";
+/** The lanes in the order they are listed: the two a run may be queued in, then the light lane. */
+export const LANES: readonly Lane[] = ["quick", "standard", "light"];
+
+/**
+ * The lane a job of a type is queued in when nothing else decides it (M11.3, ADR-112; M23.2a,
+ * ADR-368): every job but a solve in the light lane; a solve in the standard lane, which is where a
+ * run's own lane, from its estimate, puts it unless it is quick. A row queued before migration 0069
+ * has no lane and is read so: the solve lane as built ran in what is now a Standard slot.
+ */
+export function storedLane(type: JobType): Lane {
+  return type === "solve" ? "standard" : "light";
 }
 
-export const laneSql = (column: string) => `CASE WHEN ${column} = 'solve' THEN 'solve' ELSE 'light' END`;
+/** A job's lane as SQL, for the row `job` (a table or its alias): its column, else by its type. */
+export const laneSql = (job: string) => `COALESCE(${job}.lane, CASE WHEN ${job}.type = 'solve' THEN 'standard' ELSE 'light' END)`;
 
 /**
- * The slot class a lane's jobs run in until the lanes of SPEC 10.4 (M23.1a, ADR-325): table 1's
- * reading of a host's two lanes, the solve lane's jobs in a Standard slot and the light lane's in a
- * Light slot. A Quick slot takes nothing until M23.2a.
+ * The slot class a free slot of which takes a job of the lane: each lane runs in the class of its
+ * name (SPEC 10.4). A Standard slot also takes a quick run when no standard one waits (`lanesForSlot`).
  */
 export function slotClassOf(lane: Lane): SlotClass {
-  return lane === "solve" ? "standard" : "light";
+  return lane;
+}
+
+/**
+ * The lanes a free slot of a class takes jobs of (SPEC 10.4, 17.5; M23.2a, ADR-368): a Quick slot
+ * the quick lane's, a Standard slot the standard lane's and, when none of those may start, the
+ * quick lane's, a Light slot the light lane's.
+ */
+export function lanesForSlot(slotClass: SlotClass): Lane[] {
+  return slotClass === "standard" ? ["standard", "quick"] : [slotClass];
 }
 
 /** The job types a free slot of a class takes, among those a claim asks for (M23.1a). */
 export function typesForSlot(slotClass: SlotClass, asked: readonly JobType[]): JobType[] {
-  return asked.filter((type) => slotClass === slotClassOf(laneOf(type)));
+  return asked.filter((type) => (slotClass === "light") === (type !== "solve"));
 }
 
 /** What the queue holds, for the limits a new job is checked against (M11.3, ADR-112). */
@@ -338,7 +359,7 @@ export async function queueCounts(db: D1Database, userId: string, lane: Lane): P
   const row = await db
     .prepare(
       `SELECT
-         (SELECT COUNT(*) FROM jobs WHERE owner_id = ? AND status = 'queued' AND ${laneSql("type")} = ?) AS user_waiting,
+         (SELECT COUNT(*) FROM jobs WHERE owner_id = ? AND status = 'queued' AND ${laneSql("jobs")} = ?) AS user_waiting,
          (SELECT COUNT(*) FROM jobs WHERE status = 'queued') AS all_waiting,
          (SELECT COUNT(*) FROM jobs WHERE owner_id = ? AND type = 'solve'
             AND created_at >= strftime('%Y-%m-%dT00:00:00Z', 'now')) AS runs_today`,
@@ -378,7 +399,7 @@ export interface LaneDemand {
 }
 
 /** The query of `queueDemand`, for a test of its plan. */
-export const QUEUE_DEMAND_SQL = `SELECT ${laneSql("jobs.type")} AS lane, COUNT(*) AS waiting, MIN(jobs.created_at) AS oldest,
+export const QUEUE_DEMAND_SQL = `SELECT ${laneSql("jobs")} AS lane, COUNT(*) AS waiting, MIN(jobs.created_at) AS oldest,
               MAX(COALESCE(json_extract(runs.estimate, '$.memoryBytes'), 0)) AS memory_bytes
          FROM jobs LEFT JOIN runs ON runs.id = jobs.target_id AND runs.job_id = jobs.id
         WHERE jobs.status = 'queued'
@@ -394,7 +415,7 @@ export async function queueDemand(db: D1Database, at: Date): Promise<LaneDemand[
   const { results } = await db
     .prepare(QUEUE_DEMAND_SQL)
     .all<{ lane: Lane; waiting: number; oldest: string; memory_bytes: number }>();
-  return (["solve", "light"] as const).map((lane) => {
+  return LANES.map((lane) => {
     const row = results.find((found) => found.lane === lane);
     if (row === undefined) return { lane, waiting: 0, oldestWaitSeconds: 0, memoryBytes: 0 };
     return {
@@ -406,20 +427,60 @@ export async function queueDemand(db: D1Database, at: Date): Promise<LaneDemand[
   });
 }
 
+/**
+ * The estimated solve time, in seconds, still ahead in `lanes` (SPEC 10.6; M23.2a, ADR-368): what
+ * the runs claimed or running there have left of their estimates (none once past it), and the
+ * estimates of the runs queued there; only those queued before `before`, when given (a queued
+ * run's own place). The system account's queued runs are not counted ahead of another account's,
+ * since they wait while it does (M24.9). Only the runs' estimates and times are read, nothing of
+ * their inputs.
+ */
+export async function workAhead(
+  db: D1Database,
+  lanes: readonly Lane[],
+  before: { id: string; createdAt: string; system: boolean } | null = null,
+): Promise<number> {
+  if (lanes.length === 0) return 0;
+  const queuedBefore =
+    before === null
+      ? { sql: "", values: [] as string[] }
+      : {
+          sql: `AND (j.status <> 'queued' OR j.created_at < ? OR (j.created_at = ? AND j.id < ?))`,
+          values: [before.createdAt, before.createdAt, before.id],
+        };
+  const system = before?.system === true;
+  const row = await db
+    .prepare(
+      `SELECT COALESCE(SUM(CASE WHEN j.status = 'queued' THEN json_extract(r.estimate, '$.seconds')
+                                ELSE MAX(0, json_extract(r.estimate, '$.seconds')
+                                            - (julianday('now') - julianday(COALESCE(j.claimed_at, j.created_at))) * 86400) END), 0) AS seconds
+         FROM jobs j JOIN runs r ON r.id = j.target_id
+        WHERE j.type = 'solve' AND j.status IN ('queued', 'claimed', 'running')
+          AND ${laneSql("j")} IN (${lanes.map(() => "?").join(", ")})
+          AND (j.status <> 'queued' OR ${system ? "1" : `j.owner_id <> '${SYSTEM_ACCOUNT_ID}'`})
+          ${queuedBefore.sql}`,
+    )
+    .bind(...lanes, ...queuedBefore.values)
+    .first<{ seconds: number }>();
+  return row?.seconds ?? 0;
+}
+
 /** The most waiting jobs one claim loads and shows the scheduler (SPEC 17.14, `Scheduler.pick`). */
 export const WAITING_LIST_LIMIT = 100;
 
 /** A job's owner may start it: they have fewer than `queue_running_per_user` jobs claimed or running in its lane (M11.3, ADR-112). */
 const UNDER_RUNNING_LIMIT = (job: string) => `(SELECT COUNT(*) FROM jobs held
                   WHERE held.owner_id = ${job}.owner_id AND held.status IN ${ACTIVE}
-                    AND ${laneSql("held.type")} = ${laneSql(`${job}.type`)})
+                    AND ${laneSql("held")} = ${laneSql(job)})
                 < (SELECT value FROM settings WHERE name = 'queue_running_per_user')`;
 
 /**
  * A job may start on idle capacity only, when it is the system account's (SPEC 13.4, 19.2; M24.9,
  * ADR-338): the examples loader's uploads, meshes, solves and reports, its refresh of the stored
  * runs among them, wait while a job of any other account waits in their lane, whether or not that
- * job can start now. Another account's job never waits for them. The verification account's jobs
+ * job can start now. Another account's job never waits for them. A run of the quick lane and one of
+ * the standard lane count as one lane here (M23.2a, ADR-368): a Standard slot takes both, so the
+ * system account's run of either waits while any other account's run waits. The verification account's jobs
  * are not a user's: they do not hold the system account's back, so the two take turns as any two
  * owners do, which the host benchmark runs on (M23.4a, ADR-324). The ids are constants of the code,
  * written into the statement.
@@ -428,7 +489,7 @@ const ON_IDLE_CAPACITY = (job: string) => `(${job}.owner_id <> '${SYSTEM_ACCOUNT
                   SELECT 1 FROM jobs other
                    WHERE other.status = 'queued'
                      AND other.owner_id NOT IN ('${SYSTEM_ACCOUNT_ID}', '${VERIFICATION_USER_ID}')
-                     AND ${laneSql("other.type")} = ${laneSql(`${job}.type`)}))`;
+                     AND (other.type = 'solve') = (${job}.type = 'solve')))`;
 
 /**
  * The queued jobs a claim may start now, at most `limit`, in the order the claim has always taken
@@ -436,17 +497,20 @@ const ON_IDLE_CAPACITY = (job: string) => `(${job}.owner_id <> '${SYSTEM_ACCOUNT
  * given types, of the worker's machine size when it names one (M10.6, ADR-099: the default size's
  * worker also gets the jobs that have no size), whose owner is under `queue_running_per_user` in
  * their lane (M11.3, ADR-112); none while the admin has paused the queue (M13.2, ADR-127); the
- * system account's only while no other account's job waits in their lane (M24.9, ADR-338). Each
- * job is described by what decides its turn and nothing of its inputs.
+ * system account's only while no other account's job waits in their lane (M24.9, ADR-338); only
+ * jobs of `lanes`, those the asking slot takes (M23.2a, ADR-368). Each job is described by what
+ * decides its turn, and a run by its estimate, and nothing of its inputs.
  */
 export async function waitingJobs(
   db: D1Database,
   types: readonly JobType[],
   machineSize: string | null = null,
   limit = WAITING_LIST_LIMIT,
+  lanes: readonly Lane[] = LANES,
 ): Promise<WaitingJob[]> {
-  if (types.length === 0) return [];
+  if (types.length === 0 || lanes.length === 0) return [];
   const placeholders = types.map(() => "?").join(", ");
+  const lanePlaces = lanes.map(() => "?").join(", ");
   const forSize =
     machineSize === null
       ? { sql: "", values: [] }
@@ -457,7 +521,12 @@ export async function waitingJobs(
         };
   const { results } = await db
     .prepare(
-      `SELECT id, owner_id, type, created_at,
+      `SELECT id, owner_id, type, ${laneSql("candidate")} AS lane, created_at,
+              -- A run's estimate, from its run's record (M23.2a, ADR-368): what a scheduler weighs.
+              CASE WHEN type = 'solve' THEN (SELECT json_extract(runs.estimate, '$.seconds') FROM runs
+                                              WHERE runs.id = candidate.target_id) END AS estimate_seconds,
+              CASE WHEN type = 'solve' THEN (SELECT json_extract(runs.estimate, '$.memoryBytes') FROM runs
+                                              WHERE runs.id = candidate.target_id) END AS memory_bytes,
               -- A user with a job active in either lane goes behind the others (ADR-107 item 4),
               EXISTS (SELECT 1 FROM jobs busy
                        WHERE busy.owner_id = candidate.owner_id AND busy.status IN ${ACTIVE}) AS owner_busy,
@@ -465,9 +534,10 @@ export async function waitingJobs(
               -- jobs take turns with other users' (M12.1, ADR-121); a user never served is first,
               (SELECT MAX(served.claimed_at) FROM jobs served
                 WHERE served.owner_id = candidate.owner_id AND served.claimed_at IS NOT NULL
-                  AND ${laneSql("served.type")} = ${laneSql("candidate.type")}) AS owner_served_at
+                  AND ${laneSql("served")} = ${laneSql("candidate")}) AS owner_served_at
          FROM jobs candidate
         WHERE status = 'queued' AND type IN (${placeholders}) ${forSize.sql}
+          AND ${laneSql("candidate")} IN (${lanePlaces})
           -- A job without a space waits for the repair (db/spaces.ts): its files are under its space.
           AND space_id IS NOT NULL
           AND ${QUEUE_PAUSED_SQL} = 0
@@ -477,13 +547,25 @@ export async function waitingJobs(
         ORDER BY owner_busy, owner_served_at, created_at, id
         LIMIT ?`,
     )
-    .bind(...types, ...forSize.values, limit)
-    .all<{ id: string; owner_id: string; type: JobType; created_at: string; owner_busy: number; owner_served_at: string | null }>();
+    .bind(...types, ...forSize.values, ...lanes, limit)
+    .all<{
+      id: string;
+      owner_id: string;
+      type: JobType;
+      lane: Lane;
+      estimate_seconds: number | null;
+      memory_bytes: number | null;
+      created_at: string;
+      owner_busy: number;
+      owner_served_at: string | null;
+    }>();
   return results.map((row) => ({
     id: row.id,
     userId: row.owner_id,
     type: row.type,
-    lane: laneOf(row.type),
+    lane: row.lane,
+    estimateSeconds: row.estimate_seconds,
+    memoryBytes: row.memory_bytes,
     queuedAt: row.created_at,
     ownerBusy: row.owner_busy === 1,
     ownerServedAt: row.owner_served_at,
@@ -532,7 +614,8 @@ const firstInLine: PickJob = async (waiting) => waiting[0]?.id ?? null;
  * Claims a queued job of one of the given types for this worker and returns it, or null when it
  * gets none (M18.3, SPEC 17.5, 17.14). It loads the jobs the worker may start now
  * (`waitingJobs`), lets `pick` name one, and claims that one in one statement
- * (`claimQueuedJob`); when another claim took it first, it loads and asks once more. A name that
+ * (`claimQueuedJob`); when another claim took it first, it loads and asks once more. Only jobs of
+ * `lanes` are loaded: those the asking slot takes (M23.2a, ADR-368). A name that
  * is not on the list claims nothing. Without `pick`, the first job of the list is taken: the
  * job the single claim statement took before the seam.
  */
@@ -543,9 +626,10 @@ export async function claimJob(
   software: WorkerSoftware | null = null,
   machineSize: string | null = null,
   pick: PickJob = firstInLine,
+  lanes: readonly Lane[] = LANES,
 ): Promise<Job | null> {
   for (let ask = 0; ask < 2; ask++) {
-    const waiting = await waitingJobs(db, types, machineSize);
+    const waiting = await waitingJobs(db, types, machineSize, WAITING_LIST_LIMIT, lanes);
     if (waiting.length === 0) return null;
     const picked = await pick(waiting);
     if (picked === null) return null;
@@ -897,7 +981,7 @@ export async function queuePlace(
   byLane = false,
 ): Promise<{ position: number; machineSize: string | null } | null> {
   const sameQueue = byLane
-    ? `${laneSql("ahead.type")} = ${laneSql("jobs.type")}`
+    ? `${laneSql("ahead")} = ${laneSql("jobs")}`
     : `COALESCE(ahead.machine_size, (SELECT name FROM lane))
                       IS COALESCE(jobs.machine_size, (SELECT name FROM lane))`;
   const row = await db

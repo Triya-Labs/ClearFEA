@@ -206,6 +206,8 @@ export async function usedSince(db: D1Database, userId: string, since: string): 
 interface UsageRow {
   id: string;
   type: "mesh" | "solve";
+  /** Null for a job queued before migration 0069 (M23.2a). */
+  lane: UsageLane | null;
   status: UsageJob["status"];
   failure_category: string | null;
   billable_ms: number | null;
@@ -231,7 +233,7 @@ interface UsageRow {
  * an account with a few thousand jobs. The ledger, meshes, simulations and geometries are found by
  * their own keys. test/billing.test.ts holds every join to a key.
  */
-export const USAGE_SQL = `SELECT j.id, j.type, j.status, j.failure_category, j.billable_ms, j.billed_seconds,
+export const USAGE_SQL = `SELECT j.id, j.type, j.lane, j.status, j.failure_category, j.billable_ms, j.billed_seconds,
               j.created_at, j.finished_at,
               u.seconds AS used, ret.seconds AS returned,
               r.id AS run_id, s.id AS simulation_id, s.name AS simulation_name,
@@ -258,14 +260,13 @@ export async function usageOf(db: D1Database, userId: string): Promise<UsageView
   return { usedSeconds, jobs };
 }
 
-const LANES: Record<UsageRow["type"], UsageLane> = { mesh: "light", solve: "solve" };
-
 function usageJob(row: UsageRow): UsageJob {
   const seconds = Math.max(0, (row.used ?? 0) - (row.returned ?? 0));
   return {
     id: row.id,
     type: row.type,
-    lane: LANES[row.type],
+    // A run's lane from its estimate (M23.2a, ADR-368); one queued before it was in the standard lane.
+    lane: row.lane ?? (row.type === "solve" ? "standard" : "light"),
     status: row.status,
     queuedAt: row.created_at,
     finishedAt: row.finished_at,

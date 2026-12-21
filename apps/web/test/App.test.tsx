@@ -334,7 +334,8 @@ function overview(paused = false, alerts: unknown[] = []) {
       hosts: [],
       load: null,
       lanes: [
-        { lane: "solve", running: [], queued: [] },
+        { lane: "quick", running: [], queued: [] },
+        { lane: "standard", running: [], queued: [] },
         { lane: "light", running: [], queued: [] },
       ],
       alerts,
@@ -903,7 +904,7 @@ describe("admin dashboard (M13.2)", () => {
   const adminJob = (status: string) => ({
     id: "11111111-2222-4333-8444-555555555555",
     type: "solve",
-    lane: "solve",
+    lane: "standard",
     status,
     stage: status === "running" ? "solving" : null,
     ownerId: "b",
@@ -928,7 +929,7 @@ describe("admin dashboard (M13.2)", () => {
 
   it("shows the alerts and lanes, and pauses the queue", async () => {
     const running = overview(false);
-    running.body.lanes[0] = { lane: "solve", running: [adminJob("running")] as never[], queued: [] };
+    running.body.lanes[1] = { lane: "standard", running: [adminJob("running")] as never[], queued: [] };
     running.body.activeUsersToday = 3;
     const fetchMock = serve({
       ...base,
@@ -939,7 +940,7 @@ describe("admin dashboard (M13.2)", () => {
     });
     render(<App />);
     fireEvent.click(await userMenuItem("Admin"));
-    const lane = await screen.findByRole("region", { name: "Solve lane" });
+    const lane = await screen.findByRole("region", { name: "Standard lane" });
     expect(await within(lane).findByText("Running: solving")).toBeTruthy();
     expect(within(lane).getByText("bob@clearfea.test")).toBeTruthy();
     expect(within(lane).getByText("vps-1-solve")).toBeTruthy();
@@ -1397,7 +1398,7 @@ const usageBody = {
       {
         id: "j3",
         type: "solve",
-        lane: "solve",
+        lane: "standard",
         status: "cancelled",
         queuedAt: "2026-10-17T07:00:00.000Z",
         finishedAt: "2026-10-17T07:00:01.000Z",
@@ -1410,7 +1411,7 @@ const usageBody = {
       {
         id: "j2",
         type: "solve",
-        lane: "solve",
+        lane: "quick",
         status: "succeeded",
         queuedAt: "2026-10-17T06:00:00.000Z",
         finishedAt: "2026-10-17T06:00:03.000Z",
@@ -1463,16 +1464,16 @@ describe("Usage page (M18.4)", () => {
       .slice(1)
       .map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent));
     expect(rows).toEqual([
-      ["2026-10-17 07:00:00", "Run of “Static, \"fine\"” (cancelled)", "Solve", "0 s", "cancelled before the solver started"],
-      ["2026-10-17 06:00:00", "Run of “Static structural” (done)", "Solve", "3 s", ""],
+      ["2026-10-17 07:00:00", "Run of “Static, \"fine\"” (cancelled)", "Standard", "0 s", "cancelled before the solver started"],
+      ["2026-10-17 06:00:00", "Run of “Static structural” (done)", "Quick", "3 s", ""],
       ["2026-10-17 05:59:00", "Mesh of bracket.step (failed)", "Light", "0 s", "a fault in ClearFEA stopped it"],
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
     expect(saved).toHaveLength(1);
     expect((await saved[0]?.text())?.split("\r\n")).toEqual([
       "queued_at,finished_at,type,lane,status,what,measured_seconds,counted_seconds,not_counted",
-      '2026-10-17T07:00:00.000Z,2026-10-17T07:00:01.000Z,solve,solve,cancelled,"Static, ""fine""",0,0,cancelled_before_start',
-      "2026-10-17T06:00:00.000Z,2026-10-17T06:00:03.000Z,solve,solve,succeeded,Static structural,3,3,",
+      '2026-10-17T07:00:00.000Z,2026-10-17T07:00:01.000Z,solve,standard,cancelled,"Static, ""fine""",0,0,cancelled_before_start',
+      "2026-10-17T06:00:00.000Z,2026-10-17T06:00:03.000Z,solve,quick,succeeded,Static structural,3,3,",
       "2026-10-17T05:59:00.000Z,2026-10-17T05:59:02.000Z,mesh,light,failed,bracket.step,2,0,platform_fault",
       "",
     ]);
@@ -1589,12 +1590,12 @@ describe("usage meter (M18.4, SPEC 17.15)", () => {
   it("has the load indicator beside it when the server offers one", async () => {
     const { shown, fetchMock } = await meter({
       "GET /api/capabilities": { status: 200, body: { ...OPEN, load: true } },
-      "GET /api/load": { status: 200, body: { state: "full", waitSeconds: { solve: 600 } } },
+      "GET /api/load": { status: 200, body: { state: "full", waitSeconds: { standard: 600 } } },
     });
     const mark = await screen.findByTestId("load-indicator");
     expect(mark.nextElementSibling).toBe(shown.closest("button"));
     expect(mark.getAttribute("title")).toBe(
-      "Queue full. The queue holds as many waiting jobs as it takes: a new job is refused until some of them have started. Wait to start: about 10 minutes for runs.",
+      "Queue full. The queue holds as many waiting jobs as it takes: a new job is refused until some of them have started. Wait to start: about 10 minutes for standard runs.",
     );
     expect(fetchMock.mock.calls.filter(([path]) => String(path) === "/api/load")).toHaveLength(1);
   });

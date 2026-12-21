@@ -73,6 +73,13 @@ export type WorkerId = string;
  */
 export type SlotClass = "standard" | "quick" | "light";
 /**
+ * The lane a job is queued in (SPEC 10.4; M23.2a, ADR-368): a run's solve job in the quick or the standard lane by its estimated solve time and memory, every other job in the light lane. Each lane runs in the slot class of its name; a free Standard slot also takes a quick run when no standard one waits.
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "Lane".
+ */
+export type Lane = "quick" | "standard" | "light";
+/**
  * Body of POST /internal/jobs/{id}/complete.
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
@@ -175,7 +182,7 @@ export interface ClaimRequest {
    */
   machineSize?: string;
   /**
-   * The class of the free slot the claim is for (SPEC 17.5; M23.1a, ADR-325): it is given only a job its class takes (standard: solves; light: imports, preparations, meshes and reports; quick: nothing until the lanes of M23.2a), among jobTypes. Left out by a worker or a compute manager from before M23.1b, whose claim has one free slot of each class its job types run in, as before: standard for solves, light for the rest.
+   * The class of the free slot the claim is for (SPEC 17.5; M23.1a, ADR-325; M23.2a, ADR-368): it is given only a job its class takes, among jobTypes: quick, a run of the quick lane; standard, a run of the standard lane, or of the quick lane when no standard run that may start now waits (on a host that reports no Quick slot, a quick run before a standard one); light, an import, a preparation, a mesh or a report. Left out by a worker or a compute manager from before M23.1b, whose claim has one free slot of each class its job types run in: standard for solves (either lane), light for the rest.
    */
   slotClass?: "standard" | "quick" | "light";
   /**
@@ -566,6 +573,14 @@ export interface JobWait {
    * Seconds after which asking again is worth it. The browser waits at least this long, and never more than 30 s.
    */
   retryAfter: number;
+  /**
+   * The lane the job is queued in (M23.2a, ADR-368). Absent from a server from before it.
+   */
+  lane?: "quick" | "standard" | "light";
+  /**
+   * While a run is queued, the seconds until it is expected to start (SPEC 10.6; M23.2a, ADR-368): the estimated solve time still ahead of it in the slots its lane runs in (the runs started there and the runs queued before it), shared among those slots, whole seconds rounded up; 0 when nothing is ahead. Absent once it has been taken, and for a job that is not a run.
+   */
+  expectedStartSeconds?: number;
 }
 /**
  * A prepare job as its owner sees it (M20.3c): the answer to POST /api/geometries/{id}/preparations and /preparations/preview (HTTP 201) and to GET /api/geometries/{id}/prepare-jobs/{jobId}. result is the job's PrepareResult (prep-recipe.schema.json) once it has succeeded, and null before; preparationId names the preparation an applied recipe made, once it is made, and is null for a preview.
@@ -601,10 +616,11 @@ export interface LoadResponse {
    */
   state: "idle" | "busy" | "full" | "offline";
   /**
-   * The expected wait before a new job of a lane starts, for each lane where the server knows one.
+   * The expected wait before a new job of a lane starts, for each lane where the server knows one (the lanes of M23.2a, ADR-368).
    */
   waitSeconds: {
-    solve?: number;
+    quick?: number;
+    standard?: number;
     light?: number;
   };
 }
@@ -716,6 +732,8 @@ export const validateWorkerSoftware = validator<WorkerSoftware>(schema, "WorkerS
 export const validateClaimRequest = validator<ClaimRequest>(schema, "ClaimRequest");
 export const SlotClassValues = ["standard", "quick", "light"] as const satisfies readonly SlotClass[];
 export const validateSlotClass = validator<SlotClass>(schema, "SlotClass");
+export const LaneValues = ["quick", "standard", "light"] as const satisfies readonly Lane[];
+export const validateLane = validator<Lane>(schema, "Lane");
 export const validateHostSlots = validator<HostSlots>(schema, "HostSlots");
 export const validateClaimResponse = validator<ClaimResponse>(schema, "ClaimResponse");
 export const validateHeartbeatRequest = validator<HeartbeatRequest>(schema, "HeartbeatRequest");

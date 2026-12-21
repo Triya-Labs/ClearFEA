@@ -42,7 +42,8 @@ export type EstimateState =
   | { kind: "none" }
   | { kind: "loading" }
   | { kind: "failed"; problem: string }
-  | { kind: "loaded"; estimate: RunEstimate };
+  /** `laneStop`: the stop time of the lane a run would go in (M23.2a); absent or null for none. */
+  | { kind: "loaded"; estimate: RunEstimate; laneStop?: number | null };
 
 /**
  * `meshId` is the id of the simulation's mesh while it is ready and current, and null
@@ -66,7 +67,7 @@ export function useEstimate(
     setState({ kind: "loading" });
     void getEstimate(simulationId, solver, { analysis, modes }).then((result) => {
       if (!current) return;
-      if (result.kind === "ok") setState({ kind: "loaded", estimate: result.value });
+      if (result.kind === "ok") setState({ kind: "loaded", estimate: result.value.estimate, laneStop: result.value.laneStop });
       else {
         if (result.kind === "signedOut") onSignedOut(result.problem);
         setState({ kind: "failed", problem: result.problem });

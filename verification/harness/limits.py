@@ -15,6 +15,12 @@ least available memory, and writes it with the figures as JSON to --out. Against
 another host, such as the live site (M10.9), the memory columns are left empty: the solver runs
 on a machine this script cannot see. Exit status 1 if a
 mesh misses its limit, a run does not succeed or a viewer file cannot be fetched.
+
+Since the lanes (SPEC 10.4, M23.2a, ADR-368) a server refuses a run over its standard lane, by
+time or by memory, before it is queued. Where the estimate's answer says a mesh at the solver's
+limit is over the standard lane, the case is meshed again just under the standard lane's
+elements, which that answer gives for the analysis, and run there: each solver runs at the
+smaller of its limit and the standard lane's, and the table's "Held by" column says which.
 """
 
 import argparse
@@ -38,6 +44,12 @@ BLOCK_MM = (100.0, 100.0, 50.0)
 #: A mesh counts as at its limit when it has at least this share of the limit's elements.
 #: Gmsh's element count jumps where an edge gains a segment, so not every count can be had.
 NEAR = 0.95
+#: A mesh made again for the standard lane counts as at the lane when it has at least this share
+#: of the lane's elements: the lane's count is itself rounded down to two figures.
+NEAR_LANE = 0.85
+#: The mesh made again for the lane aims this far under the lane's count, since the size is
+#: scaled from the first mesh by the cube root of the counts and Gmsh's count jumps.
+LANE_AIM = 0.95
 MODES = 100  # the modal limits are for 100 modes (ADR-072 item 3)
 GIB = 2**30
 
@@ -75,6 +87,23 @@ LIMIT_CASES = (
 def limit_of(estimator: dict[str, Any], case: LimitCase) -> int:
     table = estimator["analyses"][case.analysis][case.solver]
     return int(table["maxElements"][f"order{case.order}"])
+
+
+def lane_elements(answer: dict[str, Any]) -> int | None:
+    """The standard lane's elements for this analysis when the estimate's answer says the mesh is
+    over the standard lane (refused before it is queued); None when it fits a lane, or from a
+    server before the lanes."""
+    lanes = answer.get("lanes")
+    if lanes is None or lanes.get("lane") is not None:
+        return None
+    standard = next((lane for lane in lanes["limits"] if lane["lane"] == "standard"), None)
+    return None if standard is None else int(standard["elements"])
+
+
+def lane_size(size_mm: float, elements: int, target: int) -> float:
+    """The mesh size that gives about `target` elements on the block, from a mesh of `elements`
+    at `size_mm`: elements go as the inverse cube of the size."""
+    return round(size_mm * (elements / (target * LANE_AIM)) ** (1 / 3), 4)
 
 
 def write_block(path: Path) -> None:
@@ -214,7 +243,35 @@ def run_limit(
         )
         return row
 
-    estimate = api.json("GET", f"/api/simulations/{sid}/estimate")["estimate"]
+    answer = api.json("GET", f"/api/simulations/{sid}/estimate")
+    row["heldBy"] = "solver limit"
+    lane = lane_elements(answer)
+    if lane is not None:
+        # Over the standard lane at the solver's limit: mesh again just under the lane's count.
+        row["heldBy"], row["limit"] = "standard lane", lane
+        if lane <= 0:
+            row["problem"] = "Not even a small mesh fits the standard lane for this analysis."
+            return row
+        size = lane_size(case.size_mm, mesh["elementCount"], lane)
+        row["sizeMm"] = size
+        spec["mesh"] = {**spec["mesh"], "size": {"value": size, "unit": "mm"}}
+        api.json("PUT", f"/api/simulations/{sid}/spec", spec)
+        started = time.monotonic()
+        api.json("POST", f"/api/simulations/{sid}/mesh")
+        mesh = api.wait(f"/api/simulations/{sid}/mesh", "mesh", {"meshing"}, timeout)
+        row["meshSeconds"] = round(row["meshSeconds"] + time.monotonic() - started, 1)
+        if mesh["status"] != "ready":
+            row["problem"] = f"Meshing for the standard lane failed: {mesh['problem']}"
+            return row
+        row["elements"], row["nodes"] = mesh["elementCount"], mesh["nodeCount"]
+        if not NEAR_LANE * lane <= mesh["elementCount"] <= lane:
+            row["problem"] = (
+                f"The mesh made for the standard lane has {mesh['elementCount']} elements, not"
+                f" within {NEAR_LANE:.0%} of the lane's {lane}."
+            )
+            return row
+        answer = api.json("GET", f"/api/simulations/{sid}/estimate")
+    estimate = answer["estimate"]
     row["estimatedSeconds"] = estimate["seconds"]
     row["estimatedMemoryGiB"] = round(estimate["memoryBytes"] / GIB, 2)
     row["recommended"] = estimate.get("recommended")
@@ -250,15 +307,17 @@ def run_limit(
 
 def table(rows: list[dict[str, Any]]) -> str:
     head = (
-        "| Case | Limit | Elements | Nodes | Mesh s | Estimate s | Run s | Billed s "
+        "| Case | Limit | Held by | Elements | Nodes | Mesh s | Estimate s | Run s | Billed s "
         "| Est. GiB | ccx peak GiB | Least free GiB | Viewer files | Result |\n"
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |"
+        "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- "
+        "| --- |"
     )
     lines = [head]
     for r in rows:
         files = f"{r['fetchMiB']} MiB in {r['fetchSeconds']} s" if "fetchMiB" in r else ""
         lines.append(
-            f"| {r['case']} | {r['limit']:,} | {r.get('elements', 0):,} | {r.get('nodes', 0):,}"
+            f"| {r['case']} | {r['limit']:,} | {r.get('heldBy', '')}"
+            f" | {r.get('elements', 0):,} | {r.get('nodes', 0):,}"
             f" | {r.get('meshSeconds', '')} | {r.get('estimatedSeconds', '')}"
             f" | {r.get('runSeconds', '')} | {r.get('billedSeconds', '')}"
             f" | {r.get('estimatedMemoryGiB', '')} | {r.get('ccxPeakGiB', '')}"

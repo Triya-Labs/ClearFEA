@@ -28,8 +28,8 @@ export const LOAD_WORDS: Record<LoadState, string> = {
   offline: "No solver host is there to start work: a new job is refused until one is back.",
 };
 
-/** The lanes as built (SPEC 10.4, ADR-325): a run's, and the one every other job goes in. */
-const LANES: Record<Lane, string> = { solve: "runs", light: "imports, meshes and other jobs" };
+/** The lanes (SPEC 10.4; M23.2a, ADR-368): a run's two, and the one every other job goes in. */
+const LANES: Record<Lane, string> = { quick: "quick runs", standard: "standard runs", light: "imports, meshes and other jobs" };
 
 /**
  * A wait as said beside its lane: "none", "less than a minute", or about as long as the refusal's

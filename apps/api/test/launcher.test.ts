@@ -370,6 +370,7 @@ describe("ensureMachines", () => {
       queuePosition: 1,
       machineStarting: true,
       retryAfter: 15,
+      lane: "light",
     });
     expect(await jobWait(cloud(), "bob", queued.id)).toBeUndefined();
 
@@ -382,6 +383,7 @@ describe("ensureMachines", () => {
       queuePosition: null,
       machineStarting: false,
       retryAfter: 2,
+      lane: "light",
     });
   });
 

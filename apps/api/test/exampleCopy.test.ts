@@ -497,12 +497,12 @@ describe("copy to my projects", () => {
     const entries = await ledger();
     const usage = await json<{ usedTodaySeconds: number }>(await call("GET", "/api/usage", { cookie: alice }));
     const jobs = await json<{ usage: { usedSeconds: number; jobs: unknown[] } }>(await call("GET", "/api/usage/jobs", { cookie: alice }));
-    const counts = await queueCounts(env.DB, aliceId, "solve");
+    const counts = await queueCounts(env.DB, aliceId, "standard");
     const another = await copied(alice);
     expect(await ledger()).toEqual(entries);
     expect(await json<{ usedTodaySeconds: number }>(await call("GET", "/api/usage", { cookie: alice }))).toEqual(usage);
     expect(await json<{ usage: unknown }>(await call("GET", "/api/usage/jobs", { cookie: alice }))).toEqual(jobs);
-    expect(await queueCounts(env.DB, aliceId, "solve")).toEqual(counts);
+    expect(await queueCounts(env.DB, aliceId, "standard")).toEqual(counts);
     expect(await json<{ jobs: unknown[] }>(await call("GET", `/api/projects/${another.project.id}/jobs`, { cookie: alice }))).toEqual({ jobs: [] });
     // The run's job is a no-op job that never ran: no machine size, no claim, no time.
     const job = await env.DB.prepare(

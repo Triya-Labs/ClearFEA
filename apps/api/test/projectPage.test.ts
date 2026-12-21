@@ -214,7 +214,7 @@ describe("the project page", () => {
       [1, "succeeded", 60, 45],
     ]);
     for (const run of body.runs) {
-      expect(run).toMatchObject({ lane: "solve", simulationId: ids.simulationId, simulationName: "Bracket load" });
+      expect(run).toMatchObject({ lane: "standard", simulationId: ids.simulationId, simulationName: "Bracket load" });
     }
     const [solving, copied] = body.runs;
     expect(solving).toMatchObject({ startedAt: at(81), finishedAt: null });

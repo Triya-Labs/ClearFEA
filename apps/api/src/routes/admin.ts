@@ -56,6 +56,9 @@ import { listCloudSizes, machineMode, switchCloudSize } from "../db/machines";
 import {
   type AlertSettings,
   alertSettings,
+  LANE_NAMES,
+  type LaneSettings,
+  laneSettings,
   listSettings,
   queuePaused,
   SETTINGS,
@@ -848,6 +851,20 @@ const settingsView = async (db: D1Database): Promise<SettingsResponse> => ({ set
 admin.get("/settings", async (c) => c.json(await settingsView(c.env.DB)));
 
 /** Changes one setting and records the change; an unchanged value records nothing. */
+/**
+ * A lane's stop time never below its longest estimate, nor the quick lane's longest estimate above
+ * the standard lane's (SPEC 10.4; M23.2a): a run sorted into a lane must be able to finish there.
+ */
+function laneOrderProblem(current: LaneSettings, name: string, value: number): string | null {
+  const key = (Object.keys(LANE_NAMES) as (keyof LaneSettings)[]).find((k) => LANE_NAMES[k] === name);
+  if (key === undefined) return null;
+  const next = { ...current, [key]: value };
+  if (next.quickStop < next.quickAdmit) return "The quick lane's stop time must be at least its longest estimate. Nothing was changed.";
+  if (next.standardStop < next.standardAdmit) return "The standard lane's stop time must be at least its longest estimate. Nothing was changed.";
+  if (next.quickAdmit > next.standardAdmit) return "The quick lane's longest estimate must be at most the standard lane's. Nothing was changed.";
+  return null;
+}
+
 admin.put("/settings/:name", async (c) => {
   const definition = SETTINGS.find((entry) => entry.name === c.req.param("name"));
   if (definition === undefined) return c.json({ error: "There is no setting of that name. Reload the dashboard." }, 404);
@@ -862,6 +879,8 @@ admin.put("/settings/:name", async (c) => {
       400,
     );
   }
+  const lanes = laneOrderProblem(await laneSettings(c.env.DB), definition.name, value);
+  if (lanes !== null) return c.json({ error: lanes }, 400);
   const previous = await setSetting(c.env.DB, definition.name, value);
   if (previous !== null) {
     await recordAdminAction(

@@ -350,6 +350,7 @@ describe("job wait (M11.2)", () => {
       queuePosition: 2,
       machineStarting: false,
       retryAfter: 10,
+      lane: "light",
     });
     expect(await jobWait(env, "bob", second.id)).toBeUndefined();
 
