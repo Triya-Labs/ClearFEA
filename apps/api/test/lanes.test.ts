@@ -666,6 +666,14 @@ describe("a queued run that no slot of the hosts checking in holds (M24.24, ADR-
     expect((await waits(run))[0]).toMatchObject({ noSlotHolds: true });
   });
 
+  it("may still be claimed by a slot that does not hold it, since the open scheduler does not weigh memory: the screens say it may wait, not that it must", async () => {
+    await checkIn(WITH_QUICK);
+    const run = await queued(7 * GIB);
+    expect((await waits(run))[0]).toMatchObject({ noSlotHolds: true });
+    expect((await claim("solve", "standard", "vps-1-standard-1"))?.id).toBe(run.jobId);
+    expect((await waits(run))[0]).not.toHaveProperty("noSlotHolds");
+  });
+
   it("says nothing of a run without a memory estimate, nor of a job that is not a run", async () => {
     await checkIn(WITH_QUICK);
     const run = await queued(null);

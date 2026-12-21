@@ -103,12 +103,14 @@ const NO_SLOT_HINT =
 /**
  * What the run's stage says while no solver slot of the machines taking work holds the run's
  * estimated memory (M24.24, ADR-383): the server's word (`noSlotHolds`), by the claim's own rule.
+ * "May wait", since the open scheduler does not weigh a run's memory against the asking slot, so a
+ * smaller slot can still be given it.
  */
 export function noSlotWords(memoryBytes: number | null): string {
   const peak = memoryBytes === null ? "the memory this run is estimated to need" : `this run's estimated peak memory of ${memory(memoryBytes)}`;
   return (
-    `Waiting for a solver slot with enough memory: no machine now taking work has a slot that holds ${peak}. ` +
-    "The run starts when a machine with enough memory takes work, or it can be cancelled."
+    `Waiting for the solver: no machine now taking work has a solver slot that holds ${peak}. ` +
+    "The run may wait until a machine with enough memory takes work; it can be cancelled."
   );
 }
 

@@ -162,8 +162,8 @@ describe("a run's view while it waits and solves (M23.2b)", () => {
     const job = within(view.getByRole("region", { name: "Running job" }));
     const stage = job.getByRole("status", { name: "Run stage" });
     expect(stage.textContent).toBe(
-      "Waiting for a solver slot with enough memory: no machine now taking work has a slot that holds this run's estimated peak memory of 7 GiB. " +
-        "The run starts when a machine with enough memory takes work, or it can be cancelled.",
+      "Waiting for the solver: no machine now taking work has a solver slot that holds this run's estimated peak memory of 7 GiB. " +
+        "The run may wait until a machine with enough memory takes work; it can be cancelled.",
     );
     expect(stage.getAttribute("data-kind")).toBe("warn");
     expect(job.getByTestId("run-lane").textContent).toBe("Standard");
@@ -187,8 +187,8 @@ describe("a run's view while it waits and solves (M23.2b)", () => {
 
   it("words a run without a memory estimate without a figure", () => {
     expect(noSlotWords(null)).toBe(
-      "Waiting for a solver slot with enough memory: no machine now taking work has a slot that holds the memory this run is estimated to need. " +
-        "The run starts when a machine with enough memory takes work, or it can be cancelled.",
+      "Waiting for the solver: no machine now taking work has a solver slot that holds the memory this run is estimated to need. " +
+        "The run may wait until a machine with enough memory takes work; it can be cancelled.",
     );
   });
 
@@ -224,9 +224,9 @@ describe("the job strip's words for a queued run (M23.2b)", () => {
     );
   });
 
-  it("says a run no solver slot holds waits for a larger machine, and gives no start (M24.24)", () => {
+  it("says that no slot has enough memory for a run no solver slot holds, and gives no start (M24.24)", () => {
     expect(jobState(job({ wait: { status: "queued", queuePosition: 1, machineStarting: false, retryAfter: 5, lane: "standard", noSlotHolds: true } }))).toBe(
-      "standard lane, 1st in the queue, waits for a larger machine",
+      "standard lane, 1st in the queue, no slot has enough memory",
     );
   });
 

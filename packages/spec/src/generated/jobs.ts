@@ -604,7 +604,7 @@ export interface JobWait {
    */
   expectedStartSeconds?: number;
   /**
-   * True while a run is queued and no slot of the hosts checking in holds its estimated memory, by the rule the claim's idle-capacity check uses (M24.24, ADR-383): the run starts once a host with a slot that holds it checks in. expectedStartSeconds is then absent. Absent otherwise, and from a server from before it.
+   * True while a run is queued and no slot of the hosts checking in holds its estimated memory, by the rule the claim's idle-capacity check uses (M24.24, ADR-383): the run may wait until a host with a slot that holds it checks in, though a scheduler that does not weigh memory may still give it to a smaller slot. expectedStartSeconds is then absent. Absent otherwise, and from a server from before it.
    */
   noSlotHolds?: true;
 }
