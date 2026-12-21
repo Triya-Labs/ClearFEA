@@ -349,14 +349,14 @@ function treeRow(label: string) {
 }
 
 async function openExample() {
-  render(<App />);
+  const app = render(<App />);
   // It opens on the stored run's results.
   await screen.findByRole("navigation", { name: "Simulation tree" });
   await waitFor(() => expect(banner().getByRole("tab", { name: /^Results/ }).getAttribute("aria-selected")).toBe("true"));
-  // The workspace is chosen before the run itself is read; once it is, the ribbon brings the
-  // Results tab forward, which would undo a click on another tab made in between.
-  const ribbon = within(screen.getByRole("toolbar", { name: "Ribbon" }));
-  await waitFor(() => expect(ribbon.getByRole("combobox", { name: "Quantity" })).toHaveProperty("disabled", false));
+  // The ribbon brings the run's tab forward in an effect of the render that opened Results, which a
+  // busy machine runs a moment later: a tab a test clicked in between would be put back (M24.28).
+  // Rendering again runs the effects still waiting first.
+  app.rerender(<App />);
 }
 
 /** Closes the prompt when it is open. */
