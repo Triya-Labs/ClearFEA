@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 7. Generated from the simulation's
+** ClearFEA solver input, deck format 8. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).
 ** Geometry 00000000-0000-4000-8000-000000000002
 *HEADING
@@ -52,7 +52,7 @@ ClearFEA linear static analysis
 ** Pressure pressure-1 "Inside", faces 2, 3: 150.0 psi = 1034213.5939752542 Pa
 ** Pressure pressure-2 "Suction", faces 3: -0.5 MPa = -500000.0 Pa
 ** Temperature change temperature-1 "Cool down": -90.0 °F = -50.0 K, every node from 0 to the change
-*INITIAL CONDITIONS, TYPE=TEMPERATURE
+*INITIAL CONDITIONS, TYPE=TEMPERATURE 
 NALL, 0.0
 *STEP
 *STATIC, SOLVER=PASTIX

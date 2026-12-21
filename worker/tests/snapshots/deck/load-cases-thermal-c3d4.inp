@@ -1,4 +1,4 @@
-** ClearFEA solver input, deck format 7. Generated from the simulation's
+** ClearFEA solver input, deck format 8. Generated from the simulation's
 ** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).
 ** Geometry 00000000-0000-4000-8000-000000000002
 *HEADING
@@ -49,7 +49,7 @@ ClearFEA linear static analysis
 ** Load case 2 "Cool down" (lc-2), step 2: loads temperature-1
 ** Combination "Both" (co-1): 1.0 x load case 1 + 1.0 x load case 2, worked out by ClearFEA,
 ** not by CalculiX
-*INITIAL CONDITIONS, TYPE=TEMPERATURE
+*INITIAL CONDITIONS, TYPE=TEMPERATURE 
 NALL, 0.0
 ** Step 1: load case 1 "Pressures" (lc-1)
 *STEP
