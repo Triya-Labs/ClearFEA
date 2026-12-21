@@ -120,7 +120,7 @@ DECK_FORMAT = 8
 #: CalculiX reads at most 16 entries on a data line.
 _PER_LINE = 16
 
-#: The longest comment line of a deck, and the width a longer comment is wrapped to (_comment_lines).
+#: The longest comment line of a deck, and the width a longer one is wrapped to (_comment_lines).
 _LINE_WIDTH = 132
 _WRAP_WIDTH = 90
 
