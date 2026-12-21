@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """M2.12 job-step benchmark: wall time of each step of a solve job, and the solver's peak memory,
 on the M2.11 block meshed at several sizes with both element orders (ADR-049), for each equation
-solver a run can use (ADR-063), as a linear static run or as a modal run (M6.3).
+solver a run can use (ADR-063), as a linear static run, as a modal run (M6.3) or as a steady
+thermal run (M23.3c).
 
 Script only, not part of the worker package or its tests. It runs the steps the worker's solve
 job runs (``clearfea_worker.jobs.run_solve``) in the same order and with the same functions,
@@ -11,13 +12,16 @@ The estimator and the element limits are fitted from the rows (``fit.py``). The 
 must be the worker image's build (``worker/ccx/build.sh``).
 
     cd worker && uv run python benchmarks/solver/steps.py --out DIR --solver pastix 3000:2 ...
-        [--analysis modal --modes 10] [--results benchmarks/solver/steps.json]
+        [--analysis modal --modes 10] [--analysis steady_thermal --threads 2]
+        [--results benchmarks/solver/steps.json]
 
 Each argument is a target element count and an element order. One mesh is solved per process
 call, so the peak memory of the solver is that solve's alone; rows are added to the results
 file, replacing a row with the same target, order, solver, analysis and number of modes. A
 modal run is the same block held at the same end, with no load, the material's density and
-``--modes`` modes (ADR-070).
+``--modes`` modes (ADR-070). A steady thermal run is the same block with a heat flux on the one
+end and convection on the other; ``--threads`` is PaStiX's count (two, a Standard slot's, for the
+rows of M23.3c, whose peak is a few percent above one thread's), kept in the row when not one.
 """
 
 import argparse
@@ -38,10 +42,18 @@ import bench  # noqa: E402  (the M2.11 script beside this one: the block, its sp
 
 #: Steel's density for the modal runs, kg/m³.
 DENSITY = 7850.0
+#: Its conductivity for the steady thermal runs, W/(m·K).
+CONDUCTIVITY = 50.0
 
 
 def solve_one(
-    root: Path, target: int, order: int, solver: str, analysis: str, modes: int
+    root: Path,
+    target: int,
+    order: int,
+    solver: str,
+    analysis: str,
+    modes: int,
+    threads: int = 1,
 ) -> dict[str, object]:
     from clearfea_worker.deck import generate_deck
     from clearfea_worker.geometry.importer import import_geometry
@@ -73,6 +85,27 @@ def solve_one(
         spec["modes"] = modes
         spec["loads"] = []
         spec["materials"][0]["density"] = {"value": DENSITY, "unit": "kg/m³"}
+    if analysis == "steady_thermal":
+        spec["analysis"] = "steady_thermal"
+        spec["supports"] = []
+        spec["materials"][0]["thermalConductivity"] = {"value": CONDUCTIVITY, "unit": "W/(m·K)"}
+        spec["loads"] = [
+            {
+                "id": "flux-1",
+                "type": "heat_flux",
+                "name": "Heat flux",
+                "faces": [loaded],
+                "flux": {"value": 2500, "unit": "W/m²"},
+            },
+            {
+                "id": "air-1",
+                "type": "convection",
+                "name": "Convection",
+                "faces": [fixed],
+                "coefficient": {"value": 10, "unit": "W/(m²·K)"},
+                "ambientTemperature": {"value": 25, "unit": "°C"},
+            },
+        ]
     spec = SimulationSpec.model_validate(spec)
 
     seconds: dict[str, float] = {}
@@ -90,8 +123,15 @@ def solve_one(
     work.mkdir(exist_ok=True)
     deck = work / "job.inp"
     timed("writeDeck", lambda: deck.write_text(deck_text, encoding="utf-8"))
-    run = timed("solver", lambda: run_calculix(deck, lambda _text: None, threading.Event()))
-    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024
+    run = timed(
+        "solver",
+        lambda: run_calculix(
+            deck, lambda _text: None, threading.Event(), solver=solver, threads=threads
+        ),
+    )
+    # CalculiX's own peak, as a run's usage records it: this process's other children (the import's
+    # and the mesh's, when they are made in the same call) would otherwise count.
+    peak = run.peak_memory_bytes or resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024
     if run.returncode != 0 or run.errors():
         raise SystemExit(f"ccx failed on {target}:{order}: {run.errors() or run.returncode}")
     frd, dat = work / "job.frd", work / "job.dat"
@@ -103,11 +143,14 @@ def solve_one(
     for path in (frd, dat):
         path.unlink()
     modal = {"analysis": "modal", "modes": modes} if analysis == "modal" else {}
+    if analysis == "steady_thermal":
+        modal = {"analysis": analysis}
     return {
         "targetElements": target,
         "order": order,
         "solver": solver,
         **modal,
+        **({"threads": threads} if threads > 1 else {}),
         "elements": mesh.element_count,
         "nodes": mesh.node_count,
         "stepSeconds": seconds,
@@ -164,7 +207,10 @@ def main() -> int:
         default="pastix",
         choices=("pastix", "spooles", "iterative_cholesky", "iterative_scaling"),
     )
-    parser.add_argument("--analysis", default="linear_static", choices=("linear_static", "modal"))
+    parser.add_argument(
+        "--analysis", default="linear_static", choices=("linear_static", "modal", "steady_thermal")
+    )
+    parser.add_argument("--threads", type=int, default=1, help="PaStiX's threads")
     parser.add_argument("--modes", type=int, default=10, help="modes of a modal run")
     parser.add_argument("cases", nargs="*", help="TARGET:ORDER, for example 25000:2")
     args = parser.parse_args()
@@ -172,7 +218,11 @@ def main() -> int:
     if args.one:
         target, order = (int(part) for part in args.one.split(":"))
         print(
-            json.dumps(solve_one(args.out, target, order, args.solver, args.analysis, args.modes)),
+            json.dumps(
+                solve_one(
+                    args.out, target, order, args.solver, args.analysis, args.modes, args.threads
+                )
+            ),
             flush=True,
         )
         return 0
@@ -190,6 +240,8 @@ def main() -> int:
                 args.analysis,
                 "--modes",
                 str(args.modes),
+                "--threads",
+                str(args.threads),
                 "--one",
                 case,
             ],
@@ -200,6 +252,8 @@ def main() -> int:
         row = json.loads(found.stdout.strip().splitlines()[-1])
         save_row(args.results, row)
         what = f"modal ({args.modes} modes) " if args.analysis == "modal" else ""
+        if args.analysis == "steady_thermal":
+            what = "steady thermal "
         print(
             f"{what}{args.solver} {case}: {row['elements']:,} elements, {row['nodes']:,} nodes, "
             f"job {row['jobSeconds']} s, solver peak {row['peakMemoryBytes'] / 2**30:.2f} GiB",

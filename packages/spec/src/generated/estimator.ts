@@ -76,7 +76,7 @@ export interface AnalysisModel {
   hexahedralNodes: HexahedralNodes;
   peakMemoryShape?: PeakMemoryShape;
   /**
-   * The share of peakMemoryBytes's growing part (the law less its constant) a steady thermal run's memory is estimated at (M23.3c, ADR-384): one unknown a node where a structural run solves three, about a ninth of the matrix's entries; never less than a ninth, and at least what every thermal part the host benchmark measured needs to stay at the block solves' lowest estimate over peak. A table without it estimates a thermal run with the static law whole (ADR-064).
+   * The share of peakMemoryBytes's growing part (the law less its constant) a steady thermal run's memory is estimated at (M23.3c, ADR-384): one unknown a node where a structural run solves three, about a ninth of the matrix's entries, but the solver's index arrays and the mesh's own do not shrink with them; never less than a ninth, and at least what every thermal part the host benchmark measured and every steady thermal solve of the block (steps.json) needs to stay at the block solves' lowest estimate over peak. A table without it estimates a thermal run with the static law whole (ADR-064).
    */
   steadyThermalMemoryShare?: number;
 }

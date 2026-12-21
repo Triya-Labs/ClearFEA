@@ -376,11 +376,23 @@ def memory_shape(memory: dict[str, float], block: list[dict], parts: list[dict])
     }
 
 
+def thermal_block_rows(steps: dict) -> list[dict]:
+    """The steady thermal solves of the block on PaStiX, both element orders, measured in a
+    container (``steps.py --analysis steady_thermal --threads 2``; M23.3c). The host benchmark's
+    thermal parts are slender, and a solid block needs about half as much again of the law."""
+    return [
+        row
+        for row in container_rows(steps)
+        if row["solver"] == "pastix" and row.get("analysis") == "steady_thermal"
+    ]
+
+
 def thermal_share(
     memory: dict[str, float], block: list[dict], parts: list[dict], weight: float
 ) -> float:
     """The share of the static law's growing part a steady thermal run's memory is estimated at
-    (M23.3c, ADR-384): the most any thermal part of ``parts`` needs to stay at the block's lowest
+    (M23.3c, ADR-384): the most any thermal solve of ``parts`` (the host's thermal parts and the
+    thermal block solves) needs to stay at the block's lowest
     estimate over peak or above it, never less than THERMAL_SHARE_LEAST, rounded up to a
     ten-thousandth. A hexahedral part's nodes count as ``weight`` each, as the estimate counts
     them."""
@@ -434,7 +446,10 @@ def real_part_terms(
         and not part_hexahedral(row)
         and tetrahedral_only(row)
     ]
-    thermal = [row for row in solved if row["analysis"] == "steady_thermal"]
+    thermal = [
+        *(row for row in solved if row["analysis"] == "steady_thermal"),
+        *thermal_block_rows(steps),
+    ]
     memory = model["peakMemoryBytes"]
     terms: dict[str, object] = {}
     shape = memory_shape(memory, block, static)

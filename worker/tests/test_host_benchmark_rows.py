@@ -206,6 +206,20 @@ def test_no_real_part_is_estimated_below_the_block_s_lowest_memory_ratio() -> No
     assert not low
 
 
+def test_no_thermal_solve_of_the_block_is_estimated_below_the_block_s_lowest_ratio() -> None:
+    """The host's thermal parts are slender (1.68 nodes an element or more): a solid block needs
+    more of the law, so the share is held to the block's own steady thermal solves too."""
+    fit, check = load("fit"), load("check")
+    estimator = read(ESTIMATOR)
+    rows = fit.thermal_block_rows(read(BENCHMARKS / "steps.json"))
+    assert {row["order"] for row in rows} == {1, 2}
+    assert max(row["nodes"] for row in rows) > 150_000
+    floor = min(row.memory_ratio for row in _reading6() if row.source == "block")
+    for row in rows:
+        estimate = check.estimated_bytes(row, estimator, row["nodes"], 0)
+        assert estimate >= (floor - 1e-9) * row["peakMemoryBytes"], row["elements"]
+
+
 def test_the_shape_term_and_the_thermal_share_are_pastix_s_alone() -> None:
     estimator = read(ESTIMATOR)
     models = estimator["analyses"]["linear_static"]

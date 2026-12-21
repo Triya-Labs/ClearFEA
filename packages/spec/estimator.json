@@ -61,7 +61,7 @@
           "exponent": 0.708,
           "parts": 49
         },
-        "steadyThermalMemoryShare": 0.1112
+        "steadyThermalMemoryShare": 0.1622
       },
       "spooles": {
         "solver": "SPOOLES on one thread (ADR-048), CalculiX 2.21",

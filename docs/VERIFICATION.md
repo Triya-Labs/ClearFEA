@@ -623,22 +623,33 @@ The full table is `check.py --parts`'s output, given in M23.3a's pull request.
 
 ### Real parts' and thermal runs' memory (M23.3c, ADR-384)
 
-Estimator version 11 keeps every law of version 10 and shares PaStiX's memory law on two kinds of run, from the measurements already committed (`bench-20261221T0703Z-4354`: the block solves and the real parts of `parts.json`); nothing was measured anew.
+Estimator version 11 keeps every law of version 10 and shares PaStiX's memory law on two kinds of run, from the measurements already committed (`bench-20261221T0703Z-4354`: the block solves and the real parts of `parts.json`) and from six steady thermal solves of the block in a container (`steps.json`).
 
-- **A steady thermal run** solves one unknown a node where a structural run solves three: its memory is the law's constant plus 0.1112 of its growing part (`steadyThermalMemoryShare`), a ninth rounded up. The thermal parts measured need at most 0.091 of it.
+- **A steady thermal run** solves one unknown a node where a structural run solves three: its memory is the law's constant plus 0.1622 of its growing part (`steadyThermalMemoryShare`). The host's thermal parts are slender and need at most 0.091 of it; a solid block needs more, so the block was solved for a steady thermal run on PaStiX's two threads, and the most those solves need is taken:
+
+  | Order | Nodes | Elements | Peak GiB | Law whole / peak | A ninth / peak | v11 / peak |
+  | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | 1 | 17,251 | 90,264 | 0.18 | 2.94 | 0.84 | 0.96 |
+  | 1 | 48,363 | 266,782 | 0.39 | 4.39 | 0.72 | 0.93 |
+  | 1 | 113,034 | 644,577 | 0.92 | 5.40 | 0.70 | 0.97 |
+  | 2 | 18,866 | 12,065 | 0.18 | 3.18 | 0.86 | 1.00 |
+  | 2 | 54,319 | 36,498 | 0.41 | 4.80 | 0.76 | 0.99 |
+  | 2 | 152,866 | 106,446 | 1.20 | 6.06 | 0.75 | 1.05 |
+
 - **A part whose elements lie near its surface** fills in less than the block. A ten-node tetrahedral mesh's nodes per element records that: about 1.45 for the block, 1.6 to 2.1 for the real parts. A run of one step on such a mesh with more than 1.562 nodes an element (the block's largest) is estimated at the law's constant plus its growing part times (nodes per element / 1.562) ^ -0.708 (`peakMemoryShape`): 0.84 at 2 nodes an element. A mesh with hexahedra, a four-node mesh, a run of load cases (V-55's three cases needed about a quarter more of the law's growing part than one case on the same kind of mesh) and an estimate made without the mesh's elements take the law whole. The mesh already records both counts; nothing new is recorded.
-- **Held, not fitted through.** Each term is the most the rows allow: no row, block or real part, is estimated lower against its peak than the block solve the law already holds lowest (0.934, PaStiX's 50k block on two threads), which the margin of 1.25 covers. The exponent is held by the bimetal strip's stored run (15,761 nodes, 2.12 nodes an element, 0.43 GiB), now at 0.934 of its peak. Fitted on the examples meshed finer alone it would be 1.66 and put that run at 0.76: not taken.
+- **Held, not fitted through.** Each term is the most the rows allow: no row, block or real part, is estimated lower against its peak than the block solve the law already holds lowest (0.934, PaStiX's 50k block on two threads), which the margin of 1.25 covers. The exponent is held by the bimetal strip's stored run (15,761 nodes, 2.12 nodes an element, 0.43 GiB), now at 0.934 of its peak. Parts that no row holds may need a little more: stacks of 12 to 30 bonded plates of 1 mm, one element thick, solved in a container at 49,000 to 122,000 nodes, are estimated at 0.86 to 0.95 of their peak, inside the margin. Fitted on the examples meshed finer alone it would be 1.66 and put that run at 0.76: not taken.
 
 Reading 6's table, version 10 against version 11 (`check.py --parts`):
 
 | Set | Rows | Time within, v10 | Time within, v11 | Memory within, v10 | Memory within, v11 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | The block's solves (one thread and two) | 14 | 14 | 14 | 14 | 14 |
-| The examples on a finer mesh, in the same run | 12 | 7 | 7 | 2 | 5 |
-| The stored runs of the system space | 69 | 35 | 35 | 34 | 49 |
+| The examples on a finer mesh, in the same run | 12 | 7 | 7 | 2 | 4 |
+| The stored runs of the system space | 69 | 35 | 35 | 34 | 48 |
 
-Memory now in: every steady thermal part (the heat sink 5.88 to 1.07 of its peak finer and 4.47 to 1.01 stored, V-27 3.79 to 1.00, V-38 2.20 to 1.08), the bimetal strip and the bonded assembly meshed finer, and V-06, V-08, V-24 and V-50. Still over 1.2, all on the safe side:
+Memory now in: every steady thermal part but the heat sink (V-27 3.79 to 1.16 of its peak, V-38 2.20 to 1.15), the bimetal strip and the bonded assembly meshed finer, and V-06, V-08, V-24 and V-50. Still over 1.2, all on the safe side:
 
+- **The heat sink**, 1.34 meshed finer (was 5.88) and 1.21 stored (was 4.47): slender, where a solid block holds the thermal share.
 - **The larger slender parts**: the bracket, the lifting lug, the plate with a hole, the nozzle on a shell, the rotating disc and the saddle vessel, 1.31 to 1.59 meshed finer (were 1.40 to 1.88) and 1.22 to 1.41 stored; acceptance case A 1.88 (was 2.25); V-40 1.48; V-03 1.20. The bimetal strip holds the exponent; a size term would bring the larger ones in, but no real part above 77,000 nodes but case A was measured, so it is not added.
 - **Modal runs on SPOOLES** (V-20 to V-22, V-35, V-43, V-44, the cantilever's frequencies): 1.22 to 1.71. Four meshes of at most 19,229 nodes: too few for a term.
 - **Hexahedral and mixed meshes** (V-33, V-34, V-47) 1.21 to 1.42, and V-26's first-order bar 1.21: small meshes under the law's constant.

@@ -221,7 +221,7 @@ export function meshNodes(mesh: Pick<MeshCounts, "nodes" | "hexahedra"> & Partia
 /**
  * The share of a static memory law's growing part a run of `kind` on `nodes` is estimated at
  * (M23.3c, ADR-384). A steady thermal run solves one unknown a node, so its matrix is about a
- * ninth of a structural run's: the model's `steadyThermalMemoryShare`. A run of one step on a mesh
+ * ninth of a structural run's, its memory somewhat more: the model's `steadyThermalMemoryShare`. A run of one step on a mesh
  * of ten-node tetrahedra alone with more nodes per element than the block the law was fitted on
  * fills in less: `peakMemoryShape`'s (nodes per element / nodesPerElement) ^ -exponent. Every
  * other run, a model without these terms, and a mesh whose elements are not known: 1.
