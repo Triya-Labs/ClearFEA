@@ -538,12 +538,12 @@ def test_the_deck_says_how_the_range_is_searched() -> None:
     text = generate_deck(modal({"lower": hz(20.0), "upper": hz(0.1, "kHz")}), two_tets(order=2))
     assert (
         "** Frequency range: lower bound 20.0 Hz = 20.0 Hz, upper bound 0.1 kHz = 100.0 Hz; the "
-        "lowest eigenvalues are found and those inside kept\n*FREQUENCY" in text
+        "lowest\n** eigenvalues are found and those inside kept\n*FREQUENCY" in text
     )
     text = generate_deck(modal({"lower": hz(0.0), "upper": hz(100.0)}), two_tets(order=2))
     assert (
         "** Frequency range: lower bound 0.0 Hz, none, upper bound 100.0 Hz = 100.0 Hz; the "
-        "lowest eigenvalues are found and those inside kept\n*FREQUENCY, SOLVER=SPOOLES\n"
+        "lowest\n** eigenvalues are found and those inside kept\n*FREQUENCY, SOLVER=SPOOLES\n"
         "8, , 100.0\n" in text
     )
 
