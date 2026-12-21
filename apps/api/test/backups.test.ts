@@ -28,6 +28,7 @@ import {
 import type { Env } from "../src/env";
 import handler from "../src/index";
 import { checkStatements, compareRestore } from "../scripts/restoreCheck.mjs";
+import { orphanLines, parentsFirst, restoreOrder, rowTable, rowsParentsFirst } from "../scripts/restoreOrder.mjs";
 import { seedUsers } from "./spacesSeed";
 
 type Row = Record<string, unknown>;
@@ -105,7 +106,7 @@ async function emptied(db: D1Database): Promise<void> {
     .all<{ type: string; name: string }>();
   await db.batch([
     db.prepare("PRAGMA defer_foreign_keys = TRUE"),
-    ...results.map((row) => db.prepare(`DROP ${row.type.toUpperCase()} "${row.name}"`)),
+    ...results.map((row) => db.prepare(`DROP ${row.type.toUpperCase()} "${row.name.replaceAll('"', '""')}"`)),
   ]);
   expect(await schemaOf(db)).toEqual([]);
 }
@@ -155,6 +156,51 @@ function statementsOf(sql: string): string[] {
   }
   if (sql.slice(start).trim() !== "") statements.push(sql.slice(start).trim());
   return statements;
+}
+
+/**
+ * Loads an export one statement at a time, each its own transaction, as D1's import of a large
+ * file commits more than once: the deferred foreign keys of the file's first line hold for none of
+ * the rows (ADR-376). Rejects with the first statement's error.
+ */
+async function restoreOneByOne(db: D1Database, file: string): Promise<void> {
+  for (const statement of statementsOf(file)) await db.prepare(statement).run();
+}
+
+/**
+ * restore-order.mjs's scratch database on D1, which checks foreign keys as rows go in: the file's
+ * statements are kept and run as one batch, one transaction with the keys deferred, before the
+ * first read. (The script itself runs on Node's SQLite with the keys off.)
+ */
+function d1Scratch(db: D1Database) {
+  let held: D1PreparedStatement[] = [db.prepare("PRAGMA defer_foreign_keys = TRUE")];
+  const flush = async () => {
+    if (held.length > 1) await db.batch(held);
+    held = [db.prepare("PRAGMA defer_foreign_keys = TRUE")];
+  };
+  return {
+    exec: async (sql: string) => {
+      for (const statement of statementsOf(sql)) held.push(db.prepare(statement));
+    },
+    run: async (sql: string, params: unknown[]) => {
+      held.push(db.prepare(sql).bind(...params));
+    },
+    all: async (sql: string, params: unknown[] = []) => {
+      await flush();
+      return (await db.prepare(sql).bind(...params).all<Record<string, unknown>>()).results;
+    },
+  };
+}
+
+/** An export put in order by restore-order.mjs's own steps, read in a scratch database emptied before and after. */
+async function ordered(file: string, scratchDb: D1Database = env.DB) {
+  await emptied(scratchDb);
+  const out: string[] = [];
+  const lines = file.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  const result = await restoreOrder(lines, d1Scratch(scratchDb), (line: string) => void out.push(line));
+  await emptied(scratchDb);
+  return { ...result, text: out.length > 0 ? `${out.join("\n")}\n` : "" };
 }
 
 /** Loads an export into a database in one batch, as D1's import runs a file. */
@@ -331,6 +377,112 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
     await applyD1Migrations(target, env.TEST_MIGRATIONS);
     expect(await schemaOf(target)).toEqual(await schemaOf(db()));
   }, WHOLE_EXPORT_MS);
+
+  it("does not load one statement at a time as written, and does once restore-order.mjs has put its rows in order (ADR-376)", async () => {
+    // As written, a table's rows come before those of the tables it names, and the one deferral of
+    // the file's first line holds for a single transaction: loaded one transaction a statement, as
+    // D1's import of a large file loads, the first row whose parent comes later is refused.
+    const target = env.DB;
+    await emptied(target);
+    await expect(restoreOneByOne(target, file)).rejects.toThrow(/FOREIGN KEY constraint failed/);
+    const { orphans, tables, moved, text } = await ordered(file);
+    expect(orphans).toEqual([]);
+    expect(moved).toBe(true);
+    // Every row of the export, each once, in tables that come after the tables they name.
+    expect(new Map(tables.map((t) => [t.name, t.rows]))).toEqual(new Map(manifest.tables.filter((t) => t.rows > 0).map((t) => [t.name, t.rows])));
+    expect(text.split("\n").sort()).toEqual(file.split("\n").sort());
+    const order = tables.map((t) => t.name);
+    expect(order.indexOf("jobs")).toBeLessThan(order.indexOf("job_logs"));
+    expect(order.indexOf("users")).toBeLessThan(order.indexOf("spaces"));
+    await emptied(target);
+    await restoreOneByOne(target, text);
+    expect(await schemaOf(target)).toEqual(await schemaOf(db()));
+    expect(await contentsOf(target)).toEqual(await contentsOf(db()));
+    const answers: Record<string, unknown>[][] = [];
+    for (const statement of checkStatements(manifest)) answers.push((await target.prepare(statement).all<Record<string, unknown>>()).results);
+    expect(compareRestore(manifest, answers).problems).toEqual([]);
+    // The same database: it exports to the export's own file, byte for byte.
+    const again = await exportDatabase(target, env.FILES, new Date(NIGHT + 4 * DAY));
+    expect(await read(again.key)).toBe(file);
+    await env.FILES.delete([again.key, `${EXPORT_PREFIX}${day(NIGHT + 4 * DAY)}.json`]);
+    // The workbench's tables never name each other in a loop, which no order could load.
+    const names = (await schemaOf(db())).filter((row) => row.type === "table").map((row) => String(row.name));
+    const parents = new Map<string, string[]>();
+    for (const name of names) {
+      parents.set(name, (await db().prepare(`PRAGMA foreign_key_list("${name}")`).all<{ table: string }>()).results.map((k) => k.table));
+    }
+    expect(parentsFirst(names, parents)).toHaveLength(names.length);
+  }, WHOLE_EXPORT_MS);
+
+  it("puts a table's rows that name rows of their own table after them, keeps long texts' pieces before their row, and names a row without its parent (ADR-376)", async () => {
+    const long = (n: number) => `INSERT INTO "_clearfea_export_pieces" (id,part,piece) VALUES(${n},0,'piece ${n}');`;
+    const file = [
+      "PRAGMA defer_foreign_keys=TRUE;",
+      'CREATE TABLE "tree" (id INTEGER PRIMARY KEY, up INTEGER REFERENCES "tree" (id), note TEXT);',
+      'CREATE TABLE "lea""f" (id INTEGER PRIMARY KEY, tree INTEGER NOT NULL REFERENCES "tree" (id), t TEXT);',
+      'CREATE TABLE "pair" (a INTEGER, b INTEGER, up_a INTEGER, up_b INTEGER, PRIMARY KEY (a, b), FOREIGN KEY (up_a, up_b) REFERENCES "pair" (a, b));',
+      'CREATE TABLE "_clearfea_export_pieces" (id INTEGER NOT NULL, part INTEGER NOT NULL, piece TEXT NOT NULL, PRIMARY KEY (id, part));',
+      long(1),
+      'INSERT INTO "lea""f" (id,tree,t) VALUES(1,3,(SELECT piece FROM "_clearfea_export_pieces" WHERE id=1 AND part=0));',
+      // A folder moved into one made after it, and into that one a third: the file's order is not the order they load in.
+      'INSERT INTO "tree" (id,up,note) VALUES(1,3,\'moved\');',
+      'INSERT INTO "tree" (id,up,note) VALUES(2,2,\'names itself\');',
+      'INSERT INTO "tree" (id,up,note) VALUES(3,4,NULL);',
+      'INSERT INTO "tree" (id,up,note) VALUES(4,NULL,NULL);',
+      'INSERT INTO "pair" (rowid,a,b,up_a,up_b) VALUES(1,1,1,2,2);',
+      'INSERT INTO "pair" (rowid,a,b,up_a,up_b) VALUES(2,2,2,NULL,NULL);',
+      'DROP TABLE "_clearfea_export_pieces";',
+      'CREATE INDEX "tree_up" ON "tree" (up);',
+      "",
+    ].join("\n");
+    const target = env.DB;
+    await emptied(target);
+    await expect(restoreOneByOne(target, file)).rejects.toThrow(/FOREIGN KEY constraint failed/);
+    const { orphans, tables, text } = await ordered(file);
+    expect(orphans).toEqual([]);
+    expect(tables).toEqual([
+      { name: "tree", rows: 4 },
+      { name: 'lea"f', rows: 1 },
+      { name: "pair", rows: 2 },
+    ]);
+    const lines = text.split("\n");
+    expect(lines.slice(4, 14)).toEqual([
+      'CREATE TABLE "_clearfea_export_pieces" (id INTEGER NOT NULL, part INTEGER NOT NULL, piece TEXT NOT NULL, PRIMARY KEY (id, part));',
+      'INSERT INTO "tree" (id,up,note) VALUES(4,NULL,NULL);',
+      'INSERT INTO "tree" (id,up,note) VALUES(3,4,NULL);',
+      'INSERT INTO "tree" (id,up,note) VALUES(1,3,\'moved\');',
+      'INSERT INTO "tree" (id,up,note) VALUES(2,2,\'names itself\');',
+      long(1),
+      'INSERT INTO "lea""f" (id,tree,t) VALUES(1,3,(SELECT piece FROM "_clearfea_export_pieces" WHERE id=1 AND part=0));',
+      'INSERT INTO "pair" (rowid,a,b,up_a,up_b) VALUES(2,2,2,NULL,NULL);',
+      'INSERT INTO "pair" (rowid,a,b,up_a,up_b) VALUES(1,1,1,2,2);',
+      'DROP TABLE "_clearfea_export_pieces";',
+    ]);
+    await emptied(target);
+    await restoreOneByOne(target, text);
+    expect((await target.prepare('SELECT t FROM "lea""f"').first<{ t: string }>())?.t).toBe("piece 1");
+    expect((await target.prepare("SELECT COUNT(*) AS n FROM tree").first<{ n: number }>())?.n).toBe(4);
+    await emptied(target);
+
+    // A row whose parent the file does not hold (a deletion caught half made): the script's scratch
+    // database, Node's SQLite with the keys off, reads it and foreign_key_check names the rows, a
+    // line a table, and nothing is written. (A scratch database on D1 refuses such a file when its
+    // batch commits, before that check.)
+    expect(
+      orphanLines([
+        { table: "tree", rowid: 3, parent: "tree" },
+        { table: 'lea"f', rowid: 1, parent: "tree" },
+        { table: "tree", rowid: 9, parent: "tree" },
+      ]),
+    ).toEqual([
+      "tree: 2 rows name rows of tree that the file does not hold (rowid 3, 9)",
+      'lea"f: 1 row names a row of tree that the file does not hold (rowid 1)',
+    ]);
+    expect(rowTable('INSERT INTO "a""b" (x) VALUES(1);')).toBe('a"b');
+    expect(rowTable("INSERT INTO sqlite_sequence (name,seq) VALUES('a',1);")).toBeNull();
+    expect(() => parentsFirst(["a", "b", "c"], new Map([["a", ["b"]], ["b", ["a"]]]))).toThrow(/a, b name each other in a loop/);
+    expect(() => rowsParentsFirst("tree", ["1", "2"], [["1", "2"], ["2", "1"]])).toThrow(/Rows 1, 2 of tree name each other in a loop/);
+  });
 
   it("puts a row longer than one statement back from pieces of its long text", () => {
     const lines = statementsOf(file);
