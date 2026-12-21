@@ -1098,8 +1098,10 @@ describe("a run of load cases (M21.4, ADR-317)", () => {
     const response = await call("GET", `/api/simulations/${id}/estimate`, { cookie: alice });
     const body = validateEstimateResponse(await response.json());
     if (!body.ok) throw new Error(body.errors.join(" "));
+    // A run of load cases takes the memory law whole, without the shape term (ADR-384: V-55's
+    // three cases needed more than one case on the same kind of mesh).
     const one = estimateMesh(7108, 2);
-    const two = estimateMesh(7108, 2, "pastix", { analysis: "linear_static", loadCases: 2 });
+    const two = estimateMesh({ nodes: 7108, hexahedralNodes: 0, elements: 4000 }, 2, "pastix", { analysis: "linear_static", loadCases: 2 });
     expect(body.value.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds, memoryBytes: one.memoryBytes });
     // The slot's floor once, the part that grows with the mesh twice (ADR-379).
     expect(two.seconds).toBeGreaterThan(one.seconds);
@@ -2205,7 +2207,10 @@ describe("estimates (ADR-049)", () => {
     expect(response.status).toBe(200);
     const body = validateEstimateResponse(await response.json());
     if (!body.ok) throw new Error(body.errors.join(" "));
-    const fitted = estimateMesh(7108, 2);
+    // The mesh's elements reach the estimate: 4,000 ten-node tetrahedra on 7,108 nodes have more
+    // nodes an element than the block, so its memory is the law's with the shape term (ADR-384).
+    const fitted = estimateMesh({ nodes: 7108, hexahedralNodes: 0, elements: 4000 }, 2);
+    expect(fitted.memoryBytes).toBeLessThan(estimateMesh(7108, 2).memoryBytes);
     expect(body.value.estimate).toMatchObject({
       estimator: estimatorTable.version,
       nodes: 7108,
