@@ -324,6 +324,10 @@
 }
 
 .shell > .pane-settings .ui-card {
+  /* As tall as what it holds, never squeezed to the panel's height: the panel scrolls, so the
+     notes under a card's rows (a refused Generate's words) follow its last row instead of being
+     drawn over the rows, and the foot sticks below the last row. */
+  flex: none;
   max-height: none;
   border: none;
   border-radius: 0;

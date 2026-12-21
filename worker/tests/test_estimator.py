@@ -373,3 +373,52 @@ def test_the_check_bills_and_estimates_whole_seconds() -> None:
     assert not check.Row("linear_static", "pastix", 2, 1, 1, None, 9.0, 5.9).within
     # One second off is within the margin, however short the job (ADR-081).
     assert check.Row("modal", "spooles", 2, 1, 1, 1, 2.0, 2.1).within
+
+
+def test_every_mesh_job_row_is_estimated_within_the_margin() -> None:
+    """M23.3b (ADR-381): the mesh job's laws hold every block mesh the host timed in its Light
+    slot, and every mesh job measured in a container by its peak memory, within check.py's margin
+    (30 percent, or one second of time)."""
+    check = load_fit("check")
+    estimator = json.loads(ESTIMATOR.read_text())
+    rows = check.mesh_rows(json.loads((BENCHMARKS / "mesh.json").read_text()), estimator)
+    held = [row for row in rows if row.held]
+    assert {(row.quantity, row.order) for row in held} == {
+        ("seconds", 1),
+        ("seconds", 2),
+        ("memory", 1),
+        ("memory", 2),
+    }
+    assert any(row.method == "hexahedra" for row in held)
+    outside = [row for row in held if not row.within]
+    assert not outside, check.mesh_report(outside, estimator["version"])
+
+
+def test_the_mesh_job_fit_weighs_a_hexahedron_by_its_largest_ratio() -> None:
+    """A swept block's hexahedra count as the tetrahedra the order-2 laws give at their measure,
+    the largest ratio among memory and time, and never less than one (M23.3b)."""
+    fit = load_fit()
+
+    def row(elements: int, memory: float, seconds: float, method: str = "tetrahedra") -> list[dict]:
+        common = {
+            "model": "block",
+            "method": method,
+            "order": 2,
+            "elements": elements,
+            "status": "ok",
+        }
+        return [
+            {**common, "key": "engine", "peakMemoryBytes": memory},
+            {**common, "key": "x", "benchmark": fit.TIME_BENCHMARK, "meshSeconds": seconds},
+        ]
+
+    runs: list[dict] = []
+    for order in (1, 2):
+        for n in (10_000, 100_000, 1_000_000):
+            for r in row(n, 4e8 + 2000 * n, 8 + 4e-5 * n):
+                runs.append({**r, "order": order})
+    # A hexahedral block of 50,000 elements that needs the memory of 150,000 tetrahedra.
+    runs += row(50_000, 4e8 + 2000 * 150_000, 8 + 4e-5 * 50_000, "hexahedra")
+    found = fit.fit_mesh_job({"runs": runs})
+    assert found["hexahedralElements"] == pytest.approx(3.0, rel=0.02)
+    assert found["fittedElements"] == {"order1": [10_000, 1_000_000], "order2": [10_000, 1_000_000]}

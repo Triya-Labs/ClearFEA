@@ -2,13 +2,47 @@
 // The signed-in user's meshes and the files the viewer draws them from (M1.6, ADR-028). Meshes
 // are requested through POST /api/simulations/:id/mesh. Shapes: simulation.schema.json.
 
-import type { MeshResponse, MeshView } from "@clearfea/spec";
+import {
+  estimatorTable,
+  type HostSlots,
+  type MeshResponse,
+  type MeshSettings,
+  type MeshView,
+  meshBeforeGenerate,
+  meshJobProblem,
+  type Topology,
+} from "@clearfea/spec";
 import { type Context, Hono } from "hono";
+import { onlineSlotTables } from "../db/hosts";
 import { getMesh, type Mesh, type MeshFile } from "../db/meshes";
 import { meshFileKey } from "../db/storedFiles";
 import { requireUser, type SessionEnv } from "../session";
 
 export const meshes = new Hono<SessionEnv>();
+
+/**
+ * The memory of the largest Light slot among the slot tables of the hosts checking in (SPEC 10.4,
+ * M23.1a), which a mesh job runs in; the estimator's limits' machine, limitMemoryBytes, while no
+ * host reports a Light slot (a developer's worker container, a manager from before M23.1b), as
+ * the lanes read a server without a slot table (M23.2a).
+ */
+export function lightSlotMemory(tables: readonly { slots: readonly HostSlots[] | null }[]): number {
+  const light = tables.flatMap((table) => table.slots ?? []).filter((slot) => slot.slotClass === "light");
+  return light.length === 0 ? estimatorTable.limitMemoryBytes : Math.max(...light.map((slot) => slot.memoryBytes));
+}
+
+/**
+ * Why a mesh of `settings` on the preparation `topology` is refused before its job is queued
+ * (SPEC 10.4, ADR-321 reading 9; M23.3b, ADR-381): even the low end of the range the estimate card
+ * shows needs more memory than the largest Light slot of the hosts checking in. Null otherwise,
+ * and when the settings give no range; the mesh job's own counts (M20.40, M20.43, M20.47) refuse
+ * the rest once it runs, with exact numbers.
+ */
+export async function meshEstimateRefusal(db: D1Database, settings: MeshSettings, topology: Topology): Promise<string | null> {
+  const before = meshBeforeGenerate(settings, topology);
+  if (before === null) return null;
+  return meshJobProblem(before, lightSlotMemory(await onlineSlotTables(db)));
+}
 
 meshes.use("*", requireUser);
 

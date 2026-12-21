@@ -51,6 +51,14 @@ host's hexahedral rows. Memory laws, element limits and the margin stay the cont
 peak memory does not depend on the machine (ADR-132), and the host's rows are within the margin
 of them. Without rows of TIME_BENCHMARK (a test's own rows) the time laws are the container
 rows' as before.
+
+Since M23.3b (ADR-381) it also fits the engine's mesh job (``meshJob``), by the elements a mesh
+has and its order: its peak memory on the block meshed in a container by ``meshjob.py`` (the job's
+own process and its largest child; ``mesh.json``'s rows keyed ``engine``), and the time it holds
+its Light slot on TIME_BENCHMARK's block meshes of ``mesh.json``, which the host measured without
+their memory. What a 20-node hexahedron counts as in second-order tetrahedra is the largest ratio
+of a swept block's memory and time to the tetrahedral laws at its element count
+(``hexahedralElements``).
 """
 
 import argparse
@@ -64,6 +72,7 @@ HERE = Path(__file__).resolve().parent
 STEPS = HERE / "steps.json"
 SIZES = HERE / "sizes.json"
 HEXSTEPS = HERE / "hexsteps.json"
+MESH = HERE / "mesh.json"
 ESTIMATOR = HERE.parents[2] / "packages" / "spec" / "estimator.json"
 
 #: The key a row of the host benchmark carries (its benchmark's id, M23.4a); rows without it were
@@ -649,6 +658,84 @@ def fit(steps: dict, hexsteps: dict, threads: dict | None = None) -> dict:
     }
 
 
+#: The key of a mesh row ``meshjob.py`` measured: the engine's mesh job in a container (M23.3b).
+ENGINE_MESH = "engine"
+
+
+def mesh_job_rows(mesh: dict) -> tuple[list[dict], list[dict]]:
+    """The block meshes the mesh job's laws are fitted on (M23.3b): ``meshjob.py``'s rows for its
+    memory and TIME_BENCHMARK's for its time, each made whole (``status`` ok)."""
+    memory = [
+        row
+        for row in mesh["runs"]
+        if row.get("key") == ENGINE_MESH and HOST_BENCHMARK not in row and row["status"] == "ok"
+    ]
+    timed = [
+        row
+        for row in host_rows(mesh)
+        if row[HOST_BENCHMARK] == TIME_BENCHMARK
+        and row["status"] == "ok"
+        and row["model"] == "block"
+    ]
+    return memory, timed
+
+
+def fit_mesh_job(mesh: dict) -> dict:
+    """The engine's mesh job by element order (M23.3b, ADR-381): its peak memory and the seconds
+    it holds its Light slot, each a power law in the elements of tetrahedral block meshes, and what
+    a 20-node hexahedron counts as in second-order tetrahedra: the largest ratio of a swept
+    block's measured memory or time to the laws' at its element count, never less than one."""
+    memory_rows, time_rows_ = mesh_job_rows(mesh)
+    laws: dict[str, dict] = {"peakMemoryBytes": {}, "jobSeconds": {}}
+    fitted: dict[str, list[int]] = {}
+    for order in (1, 2):
+        key = f"order{order}"
+        for name, rows, field in (
+            ("peakMemoryBytes", memory_rows, "peakMemoryBytes"),
+            ("jobSeconds", time_rows_, "meshSeconds"),
+        ):
+            points = [
+                (row["elements"], float(row[field]))
+                for row in rows
+                if row["order"] == order and row["method"] == "tetrahedra"
+            ]
+            if len({n for n, _ in points}) < 3:
+                raise SystemExit(
+                    f"mesh.json needs three sizes or more of order {order} tetrahedral block "
+                    f"meshes to fit the mesh job's {name}."
+                )
+            laws[name][key] = fit_power_law(points)
+        sizes = [
+            row["elements"]
+            for row in memory_rows
+            if row["order"] == order and row["method"] == "tetrahedra"
+        ]
+        fitted[key] = [min(sizes), max(sizes)]
+    ratios = [1.0]
+    for name, rows, field in (
+        ("peakMemoryBytes", memory_rows, "peakMemoryBytes"),
+        ("jobSeconds", time_rows_, "meshSeconds"),
+    ):
+        tetrahedral = laws[name]["order2"]
+        for row in rows:
+            if row["method"] != "hexahedra" or row["order"] != 2:
+                continue
+            # The tetrahedra a hexahedron counts as: the law's inverse at the row's measure.
+            value = float(row[field])
+            if value <= tetrahedral["constant"]:
+                continue
+            count = ((value - tetrahedral["constant"]) / tetrahedral["coefficient"]) ** (
+                1 / tetrahedral["exponent"]
+            )
+            ratios.append(count / row["elements"])
+    return {
+        "peakMemoryBytes": laws["peakMemoryBytes"],
+        "jobSeconds": laws["jobSeconds"],
+        "fittedElements": fitted,
+        "hexahedralElements": float(f"{max(ratios):.3g}"),
+    }
+
+
 #: The terms of the mesh-size model (M20.11, ADR-242), in the order the coefficients are fitted:
 #: per body, its volume over its element size cubed and its faces' areas over theirs squared, for
 #: tetrahedra and, by second-order meshes only, for 20-node hexahedra (``size_features``).
@@ -786,11 +873,14 @@ def table(
     sizes: dict | None,
     hexsteps: dict,
     threads: dict | None = None,
+    mesh: dict | None = None,
 ) -> dict:
-    """The full estimator.json: the fit, with the version bumped when the fit changed."""
+    """The full estimator.json: the fit, with the version bumped when the fit changed. ``mesh``
+    is mesh.json, read from beside this script when not given."""
     fitted = fit(steps, hexsteps, threads)
     if sizes is not None:
         fitted["meshSize"] = fit_mesh_size(sizes)
+    fitted["meshJob"] = fit_mesh_job(mesh if mesh is not None else json.loads(MESH.read_text()))
     version = 1
     if current is not None:
         same = all(current.get(key) == value for key, value in fitted.items())
@@ -799,7 +889,8 @@ def table(
         "version": version,
         "source": "worker/benchmarks/solver/steps.json, hexsteps.json"
         + (f", host/{TIME_BENCHMARK}/threads.json" if time_rows(steps) else "")
-        + (" and sizes.json" if sizes is not None else "")
+        + (", sizes.json" if sizes is not None else "")
+        + " and mesh.json"
         + ", fitted by worker/benchmarks/solver/fit.py",
         **fitted,
     }
@@ -816,7 +907,10 @@ def main() -> int:
     new = table(steps, current, sizes, hexsteps)
     if args.check:
         if new != current:
-            message = f"{ESTIMATOR} is not the fit of {STEPS}, {HEXSTEPS} and {SIZES}; run fit.py."
+            message = (
+                f"{ESTIMATOR} is not the fit of {STEPS}, {HEXSTEPS}, {SIZES} and {MESH}; "
+                "run fit.py."
+            )
             print(message, file=sys.stderr)
             return 1
         return 0
@@ -839,6 +933,9 @@ def main() -> int:
     for order in ("order1", "order2"):
         size = new["meshSize"][order]
         print(f"mesh size {order}: elements {size['elements']}, nodes {size['nodes']}")
+    job = new["meshJob"]
+    print(f"mesh job: memory {job['peakMemoryBytes']}, time {job['jobSeconds']}")
+    print(f"  a hexahedron counts as {job['hexahedralElements']} tetrahedra")
     print(f"wrote {ESTIMATOR} (version {new['version']})")
     return 0
 

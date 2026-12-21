@@ -1,6 +1,6 @@
 {
-  "version": 9,
-  "source": "worker/benchmarks/solver/steps.json, hexsteps.json, host/bench-20261221T0703Z-4354/threads.json and sizes.json, fitted by worker/benchmarks/solver/fit.py",
+  "version": 10,
+  "source": "worker/benchmarks/solver/steps.json, hexsteps.json, host/bench-20261221T0703Z-4354/threads.json, sizes.json and mesh.json, fitted by worker/benchmarks/solver/fit.py",
   "analyses": {
     "linear_static": {
       "pastix": {
@@ -288,5 +288,46 @@
         982819
       ]
     }
+  },
+  "meshJob": {
+    "peakMemoryBytes": {
+      "order1": {
+        "constant": 410207000.0,
+        "coefficient": 1587.99,
+        "exponent": 0.981514,
+        "largestRatio": 1.00681
+      },
+      "order2": {
+        "constant": 400170000.0,
+        "coefficient": 1804.04,
+        "exponent": 0.999006,
+        "largestRatio": 1.01721
+      }
+    },
+    "jobSeconds": {
+      "order1": {
+        "constant": 7.1775,
+        "coefficient": 7.33079e-06,
+        "exponent": 1.1295,
+        "largestRatio": 1.06757
+      },
+      "order2": {
+        "constant": 7.42,
+        "coefficient": 4.74114e-05,
+        "exponent": 1.02503,
+        "largestRatio": 1.16608
+      }
+    },
+    "fittedElements": {
+      "order1": [
+        12118,
+        837337
+      ],
+      "order2": [
+        12118,
+        837337
+      ]
+    },
+    "hexahedralElements": 2.51
   }
 }
