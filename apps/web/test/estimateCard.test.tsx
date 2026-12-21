@@ -296,6 +296,20 @@ describe("the card before Generate", () => {
     expect(screen.getByTestId("estimate-time").textContent).toBe(`meshing ${band(meshJobBands(fine.size, 2).seconds, duration)}`);
   });
 
+  it("says the range is less certain when only the mesh job's laws are past what they were measured on", () => {
+    const estimate = beforeGenerate(TEN_MM, TOPOLOGY, "pastix", { analysis: "linear_static" });
+    if (estimate === null) throw new Error("no estimate");
+    const less = "The mesh is larger than any the estimate was measured on";
+    render(<GenerateEstimate estimate={estimate} />);
+    expect(screen.getByTestId("estimate-before-generate").textContent).not.toContain(less);
+    cleanup();
+    // The mesh-size model and the solve within what they were measured on, the mesh job past it:
+    // the meshing time is said to be less certain too (M23.3b, ADR-381).
+    const meshing = { ...estimate.meshing, extrapolated: true };
+    render(<GenerateEstimate estimate={{ ...estimate, meshing }} />);
+    expect(screen.getByTestId("estimate-before-generate").textContent).toContain(less);
+  });
+
   it("cautions while only the high end is above the limit, until the mesh's own count is known", () => {
     // Finer and finer until the range straddles PaStiX's second-order limit.
     const limit = maxElements("pastix", 2);

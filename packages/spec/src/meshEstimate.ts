@@ -248,7 +248,10 @@ export interface MeshJobBands {
   memoryBytes: CountRange;
   /** The time the job holds its Light slot, whole seconds. */
   seconds: CountRange;
-  /** An end of the range is outside the element counts the laws were measured on. */
+  /**
+   * The high end of the range is past the largest mesh the laws were measured on. A mesh smaller
+   * than the smallest measured is not: its job is the floor the laws start from.
+   */
   extrapolated: boolean;
 }
 
@@ -268,7 +271,8 @@ function law(term: PowerLaw, n: number): number {
 /**
  * What the engine's mesh job is estimated to need to make a mesh of `elements` elements of
  * element `order`, `hexahedra` of them 20-node hexahedra (M23.3b, ADR-381): its peak memory and the
- * whole seconds it holds its Light slot, by the laws of estimator.json's meshJob.
+ * whole seconds it holds its Light slot, by the laws of estimator.json's meshJob; `extrapolated`
+ * when the elements counted are past the largest mesh the laws were measured on.
  */
 export function estimateMeshJob(
   elements: number,
@@ -279,11 +283,11 @@ export function estimateMeshJob(
   const model = estimator.meshJob;
   const counted = jobElements(elements, hexahedra, estimator);
   const key = order === 1 ? "order1" : "order2";
-  const [low, high] = model.fittedElements[key];
+  const high = model.fittedElements[key][1];
   return {
     memoryBytes: Math.ceil(law(model.peakMemoryBytes[key], counted)),
     seconds: Math.ceil(law(model.jobSeconds[key], counted)),
-    extrapolated: counted < low || counted > high,
+    extrapolated: counted > high,
   };
 }
 
@@ -294,7 +298,7 @@ export function meshJobBands(size: MeshSizeEstimate, order: ElementOrder, estima
   return {
     memoryBytes: { low: low.memoryBytes, high: high.memoryBytes },
     seconds: { low: low.seconds, high: high.seconds },
-    extrapolated: low.extrapolated || high.extrapolated,
+    extrapolated: high.extrapolated,
   };
 }
 

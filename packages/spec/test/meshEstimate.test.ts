@@ -43,8 +43,13 @@ describe("the mesh job's estimate", () => {
       expect(found.seconds).toBe(Math.ceil(law(meshJob.jobSeconds[key], 100_000)));
       expect(found.extrapolated).toBe(false);
     }
-    // Past the largest mesh measured the figures are said to be less certain.
+    // Past the largest mesh measured the figures are said to be less certain; below the smallest
+    // they are the floor the laws start from, and nothing is said.
     expect(estimateMeshJob(meshJob.fittedElements.order2[1] + 1, 2).extrapolated).toBe(true);
+    expect(estimateMeshJob(1_000, 2).extrapolated).toBe(false);
+    // A hexahedron is counted as the tetrahedra it was measured to need before it is held to the range.
+    const hexahedra = Math.ceil(meshJob.fittedElements.order2[1] / meshJob.hexahedralElements) + 1;
+    expect(estimateMeshJob(hexahedra, 2, hexahedra).extrapolated).toBe(true);
   });
 
   it("holds its slot for some seconds however small the mesh", () => {
@@ -64,6 +69,10 @@ describe("the mesh job's estimate", () => {
     const bands = meshJobBands(range(20_000, 150_000), 2);
     expect(bands.seconds).toEqual({ low: estimateMeshJob(20_000, 2).seconds, high: estimateMeshJob(150_000, 2).seconds });
     expect(bands.memoryBytes.low).toBeLessThan(bands.memoryBytes.high);
+    expect(bands.extrapolated).toBe(false);
+    // A small low end is the floor, not past the laws; a high end past the largest mesh measured is.
+    expect(meshJobBands(range(1_000, 150_000), 2).extrapolated).toBe(false);
+    expect(meshJobBands(range(500_000, meshJob.fittedElements.order2[1] + 1), 2).extrapolated).toBe(true);
   });
 });
 

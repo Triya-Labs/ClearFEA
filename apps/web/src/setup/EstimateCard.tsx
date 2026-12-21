@@ -65,7 +65,9 @@ export function GenerateEstimate({
           <>
             {rangeSource(estimate)}
             {estimate.notCounted.length > 0 && <> Not counted: {estimate.notCounted.join(" and ")}; they add elements.</>}
-            {(size.extrapolated || bands?.extrapolated) && <> The mesh is larger than any the estimate was measured on, so the range is less certain.</>}
+            {(size.extrapolated || bands?.extrapolated || estimate.meshing.extrapolated) && (
+              <> The mesh is larger than any the estimate was measured on, so the range is less certain.</>
+            )}
           </>
         }
       >
