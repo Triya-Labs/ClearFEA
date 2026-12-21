@@ -46,6 +46,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - A STEP file whose references name an entity of the wrong kind, whose faces leave a gap wider than 0.1 % of the model's size, or whose faces are given only as triangles is refused with the reason, where before it could import a body filled, short or misplaced, or stop as a fault in ClearFEA.
 - A body that is in the file twice in the same place is named and warned of.
 - A mesh size smaller than the model's tolerance is warned of before Generate.
+- A queued run that no solver slot of the machines taking work has the memory for says so on the Run panel and in the job strip, with no start time it cannot keep, where before it showed an expected start like any other.
 
 ## 0.10.0 - 2026-12-09
 
