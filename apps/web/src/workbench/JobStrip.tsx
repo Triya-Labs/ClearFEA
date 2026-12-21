@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The project's job status strip (M15.1, ADR-115; in the status bar since M19.2c): every import,
-// mesh, run and report of the open project that has not finished, with its place in the queue or
-// its stage, and those that finished in the last day. It loads when the project opens and whenever the workbench says a
+// mesh, run and report of the open project that has not finished, with its place in the queue (a
+// run's with its lane and expected start, M23.2b) or its stage, and those that finished in the
+// last day. It loads when the project opens and whenever the workbench says a
 // job may have started or ended; it asks again on its own only while one of its jobs has not
 // finished, through the shared polling hook (ADR-112). Selecting a job opens what it works on.
 
@@ -11,6 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchProjectJobs } from "../api/projects";
 import type { ApiResult } from "../api/request";
 import { usePolling } from "../jobs/usePolling";
+import { startWords } from "../setup/lanes";
 
 const TYPE_LABELS: Record<JobType, string> = {
   noop: "Test job",
@@ -32,12 +34,16 @@ function ordinal(n: number): string {
 /** Where the job is, in a few words. */
 export function jobState(job: ProjectJob): string {
   switch (job.status) {
-    case "queued":
-      return job.wait?.machineStarting
-        ? "waiting for a machine"
-        : job.wait?.queuePosition != null
-          ? `${ordinal(job.wait.queuePosition)} in the queue`
-          : "queued";
+    case "queued": {
+      const wait = job.wait;
+      if (wait?.machineStarting) return "waiting for a machine";
+      // A run's lane (SPEC 10.4, 10.6; M23.2b) and when it is expected to start, where the server
+      // says: "quick lane, 2nd in the queue, starts in about 3 minutes".
+      const lane = job.type === "solve" && (wait?.lane === "quick" || wait?.lane === "standard") ? `${wait.lane} lane` : null;
+      const place = wait?.queuePosition != null ? `${ordinal(wait.queuePosition)} in the queue` : "queued";
+      const start = wait?.expectedStartSeconds !== undefined ? `starts ${startWords(wait.expectedStartSeconds)}` : null;
+      return [lane, place, start].filter((part) => part !== null).join(", ");
+    }
     case "claimed":
       return "starting";
     case "running":
@@ -57,7 +63,7 @@ const active = (job: ProjectJob) => job.finishedAt === null;
 
 /** A key that changes whenever a job's status or stage does. */
 function signature(jobs: readonly ProjectJob[]): string {
-  return jobs.map((j) => `${j.id}:${j.status}:${j.stage ?? ""}:${j.wait?.queuePosition ?? ""}`).join("|");
+  return jobs.map((j) => `${j.id}:${j.status}:${j.stage ?? ""}:${j.wait?.queuePosition ?? ""}:${j.wait?.expectedStartSeconds ?? ""}`).join("|");
 }
 
 /**

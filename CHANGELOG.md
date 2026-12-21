@@ -66,7 +66,7 @@ The first release: the prototype, for a closed beta.
 - A library of 24 metals with their source, materials of your own, and properties as tables against temperature.
 - Local coordinate systems for loads, supports and result components, including cylindrical components.
 - Four equation solvers, an estimate of memory and time before each run, and a stop limit.
-- Results: contours on the deformed shape, legend control, probes, statistics, animation, screenshots and video, iso-surfaces, thresholds, cut planes, reactions with the balance against the applied loads, the safety factor against yield, CSV and VTK export, and a run record with the exact CalculiX input and log.
+- Results: contours on the deformed shape, legend control, probes, statistics, animation, screenshots and video, iso-surfaces, thresholds, cut planes, reactions with the equilibrium check against the applied loads, the safety factor against yield, CSV and VTK export, and a run record with the exact CalculiX input and log.
 - A report as Word and PDF.
 - A projects home with folders, recent items and trash; read-only share links; a profile; a download of your records; an admin dashboard.
 - A unit list on every value, and metric, SI and US unit systems.

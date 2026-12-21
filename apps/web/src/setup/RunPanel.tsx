@@ -157,6 +157,7 @@ import { Publish } from "./Publish";
 import { ShareLink } from "./ShareLink";
 import { type FrozenContext, type ItemStatus, sameSpec } from "./spec";
 import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
+import { LaneRow, LaneRows, stepsWords, WaitingRows } from "./lanes";
 import type { BeforeGenerate, EstimateState } from "./useEstimate";
 import { heldProps, useHeld } from "../session/held";
 
@@ -482,6 +483,11 @@ export function stopLimitHint(seconds: number | null, factor: number | null, lan
   return `The run is stopped if it is still solving after ${limitTime(limit)}, and the time it used counts as solver time used.`;
 }
 
+/** Whether the lane's stop time, not the run's own multiple of the estimate, is its stop limit. */
+export function cappedByLane(seconds: number, factor: number, laneStop: number | null): boolean {
+  return laneStop !== null && stopLimitSeconds(seconds, factor, laneStop) === laneStop && laneStop <= stopLimitSeconds(seconds, factor);
+}
+
 /**
  * The stop limit (M8.3) as a row: a multiplier of the estimated time, in a field that ends in
  * "× estimate"; what it means, with the time where the estimate gives it, is behind its ? mark.
@@ -561,6 +567,7 @@ function Estimate({
     );
   }
   const { estimate } = state;
+  const lanes = state.lanes ?? null;
   const factor = stopMultiplier(multiplier);
   return (
     <section className="solve-contents" aria-label="Estimate">
@@ -577,8 +584,14 @@ function Estimate({
         }
       >
         <RunEstimateFacts estimate={estimate} />
+        <LaneRows lanes={state.lanes ?? null} />
         <ReadRow name="Stops after" figures>
-          <span data-testid="stops-after">{factor === null ? "–" : limitWords(stopLimitSeconds(estimate.seconds, factor, state.laneStop ?? undefined))}</span>
+          <span data-testid="stops-after">
+            {factor === null ? "–" : limitWords(stopLimitSeconds(estimate.seconds, factor, state.laneStop ?? undefined))}
+            {factor !== null && lanes?.lane != null && cappedByLane(estimate.seconds, factor, state.laneStop ?? null) && (
+              <span className="ui-row-muted"> · the {lanes.lane} lane&apos;s stop</span>
+            )}
+          </span>
         </ReadRow>
         {estimate.recommended === null && (
           <Notice kind="warn" role="note">
@@ -1409,6 +1422,7 @@ function RunningJob({
   const waiting = progress === null || progress.elapsedMs === null;
   const cancelling = progress?.cancelling === true;
   const estimate = run.estimate;
+  const steps = stepsWords(progress);
   const stage = cancelling
     ? "Cancelling: the solver stops at its next check-in, within a few seconds…"
     : run.stage === "queued" || run.stage === null
@@ -1433,8 +1447,16 @@ function RunningJob({
           {stage}
         </Notice>
         <MachineStartNote wait={cancelling ? null : wait} />
-        {!waiting && (
+        {waiting ? (
+          <WaitingRows run={run} wait={cancelling ? null : wait} />
+        ) : (
           <>
+            <LaneRow run={run} />
+            {steps !== null && (
+              <ReadRow name="Progress" figures hint="The steps of this run the solver has finished: one a load case, or the heat and the stress steps of a thermal stress run.">
+                <span data-testid="run-steps">{steps}</span>
+              </ReadRow>
+            )}
             <ReadRow name="Elapsed" figures>
               <span data-testid="run-elapsed">
                 {clock((progress.elapsedMs ?? 0) + ticked)}

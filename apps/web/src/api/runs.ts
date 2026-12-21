@@ -7,6 +7,7 @@
 
 import {
   type RunEstimate,
+  type RunLanes,
   type RunFileName,
   type RunKind,
   STATIC_RUN,
@@ -61,13 +62,13 @@ export async function startRun(
 /**
  * Memory and time estimated for solving on the current mesh, per machine size, and the stop time
  * of the lane a run of it would go in (SPEC 10.6; M23.2a, ADR-368): null without a lane, or from a
- * server from before the lanes.
+ * server from before the lanes; and the lanes themselves, for the Solver panel's rows (M23.2b).
  */
 export async function getEstimate(
   simulationId: string,
   solver: Solver,
   kind: RunKind = STATIC_RUN,
-): Promise<ApiResult<{ estimate: RunEstimate; laneStop: number | null }>> {
+): Promise<ApiResult<{ estimate: RunEstimate; laneStop: number | null; lanes: RunLanes | null }>> {
   const modes = kind.analysis === "modal" && kind.modes != null ? `&modes=${kind.modes}` : "";
   const path =
     `/api/simulations/${encodeURIComponent(simulationId)}/estimate?solver=${encodeURIComponent(solver)}` +
@@ -76,7 +77,7 @@ export async function getEstimate(
   if (result.kind !== "ok") return result;
   const lanes = result.value.lanes;
   const laneStop = lanes?.limits.find((limit) => limit.lane === lanes.lane)?.stopSeconds ?? null;
-  return { kind: "ok", value: { estimate: result.value.estimate, laneStop } };
+  return { kind: "ok", value: { estimate: result.value.estimate, laneStop, lanes: lanes ?? null } };
 }
 
 /** The run and, while it solves, how its solve job is getting on (M11.2). */
