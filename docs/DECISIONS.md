@@ -7787,3 +7787,24 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **What it changes.** `worker/clearfea_worker/deck/generator.py`; `worker/tests/ccx_reader.py`, `worker/tests/test_deck_lines.py`, the 67 deck snapshots, the seven solved decks of `worker/tests/fixtures/hex-peaks/` and `hex-mixed/` (comments only, the solver's files beside them unchanged), the tests that name the changed lines, `worker/tests/fixtures/report-tables-before-presets.json` (the solver input's SHA-256 in eight tables), `apps/web/test/keywordLines.test.ts`; `verification/cases/V-57-heated-block-many-faces/`, `verification/case-checks.json` and the harness's tests; `CLAUDE.md`, `CHANGELOG.md`, `docs/ARCHITECTURE.md`, `docs/VERIFICATION.md`, `docs/SPEC-STATUS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`.
 
 **Verification.** V-57 through the platform: the run fails (`solver_error`) with the generator of before and every check is within 0.01 percent with this one. `make verify` (coarse): 698 of 698 checks in 57 cases; against the run of 2026-12-21 on the commit before (679 checks in 56 cases), every checked result prints the same, and only the reactions' round-off (1e-5 N or less) and the times differ. The exact checks of `worker/spikes/` (deck, solve, support, load, heat, modal, load case, hexahedra) run with the worker image's `ccx`.
+
+### ADR-386: The Solver panel's thread count is the hosts' own, given with each lane's limits in the estimate's answer; no number where no host has reported one
+
+2026-12-21 · Written by the session that built M24.27, under the maintainer's word of 2026-12-09 to drive the plan, following the second read of M23.5b. Replaces the web constant of ADR-378 item 5. The shared schemas: `simulation.schema.json` only (`LaneLimit.threads`, optional). No migration, no change to the seam, the usage ledger, the claim or a physics-critical module.
+
+**Context.** ADR-378 has the solver's thread count set by the server and shown read-only. The Solver panel's line said "2, set by the server" from a constant of the web app, held equal to the compute manager's default. A Standard slot of fewer than two CPUs, or one whose table says `threads=1`, runs PaStiX on one thread, and so does every Quick slot, so the line was wrong there; the run record, read from the result, was right. The server already knows the counts: each check-in carries `HostSlots.threads` (ADR-325), which the lanes read for their times (ADR-379).
+
+**Decision.**
+
+1. *Where it is sent.* `GET /api/simulations/{id}/estimate` gives `threads` on each entry of `lanes.limits`: the count PaStiX is given in the slots a run of that lane may go in. For the standard lane that is the Standard slot's; for the quick lane a Quick or a Standard slot's, since either may take a quick run.
+2. *Slots that differ.* The fewest is given, the rule the lanes' times already follow (`standardThreads`, `quickSeconds`), so the line and the estimate beside it speak of the same slot. The words behind the ? mark say so. A host that checks in without a table counts one, as it does there.
+3. *No figure.* Where no host reports such a slot (a worker that never checks in, as in `make dev`, or machines started on demand) the field is left out: the server has not been told, and a guess is what this task removes.
+4. *On screen.* PaStiX's line shows the count of the lane the run would go in, or the standard lane's when it is over both. Without a figure (no mesh or estimate yet, none sent, an older server) it says "Set by the server". Every other solver says 1, as before. The line stays read-only and in Advanced mode only.
+
+**Not chosen.** *A field of its own for the Standard slot alone*: a quick run on a server with Quick slots would still read 2 and run on 1. *A range ("1 or 2")*: more to read, and the run record gives the count used. *The compute manager's default where no host has checked in*: right only by chance, since the worker's own setting decides.
+
+**A server built on the workbench.** Nothing to pass along when it serves the workbench's own estimate route and its hosts check in with their slot table; one that answers the estimate itself passes `lanes.limits[].threads` through.
+
+**Known limits.** Hosts that check in but are kept from taking runs by a server's own rule (`Scheduler.hostMayClaim`) are still counted, as they are for the lanes' memory and times. A page left open across the update reads the new field as an answer it does not know, and shows no estimate until it is loaded again, as with every field added to an answer.
+
+**Verification.** `apps/api/test/lanes.test.ts` ("the solver's threads in the estimate's answer", and the lane rules' "give each lane the fewest threads"); `apps/web/test/solverThreads.test.tsx`.

@@ -353,6 +353,10 @@ async function openExample() {
   // It opens on the stored run's results.
   await screen.findByRole("navigation", { name: "Simulation tree" });
   await waitFor(() => expect(banner().getByRole("tab", { name: /^Results/ }).getAttribute("aria-selected")).toBe("true"));
+  // The workspace is chosen before the run itself is read; once it is, the ribbon brings the
+  // Results tab forward, which would undo a click on another tab made in between.
+  const ribbon = within(screen.getByRole("toolbar", { name: "Ribbon" }));
+  await waitFor(() => expect(ribbon.getByRole("combobox", { name: "Quantity" })).toHaveProperty("disabled", false));
 }
 
 /** Closes the prompt when it is open. */

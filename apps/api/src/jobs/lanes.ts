@@ -52,6 +52,14 @@ export interface LaneSlots {
    * fitted on (estimator version 9, ADR-379).
    */
   standardThreads: SlotThreads;
+  /**
+   * The fewest solver threads a run of each lane may be given (M24.27, ADR-386), as the hosts'
+   * check-ins say (`HostSlots.threads`), for the Solver panel: a Standard slot's for a standard
+   * run, a Quick or a Standard slot's for a quick one. A host without a table counts one, as in
+   * `standardThreads`. Null where no host reports a slot the lane runs in: nothing has told the
+   * server the count of a worker that never checks in, so no figure is given for it.
+   */
+  laneThreads: Record<RunLane, number | null>;
 }
 
 /**
@@ -65,10 +73,11 @@ export function laneSlots(tables: readonly { slots: HostSlots[] | null }[], esti
   const standard: number[] = [];
   let quickSlots = 0;
   let standardSlots = 0;
-  let standardThreads: SlotThreads = "standard";
+  const quickThreads: number[] = [];
+  const standardSlotThreads: number[] = [];
   for (const { slots } of tables) {
     if (slots === null) {
-      standardThreads = "one";
+      standardSlotThreads.push(1);
       standard.push(estimator.limitMemoryBytes);
       standardSlots += 1;
       continue;
@@ -77,20 +86,23 @@ export function laneSlots(tables: readonly { slots: HostSlots[] | null }[], esti
       if (entry.slotClass === "quick") {
         quick.push(entry.memoryBytes);
         quickSlots += entry.count;
+        quickThreads.push(entry.threads);
       }
       if (entry.slotClass === "standard") {
         standard.push(entry.memoryBytes);
         standardSlots += entry.count;
-        if (entry.threads < 2) standardThreads = "one";
+        standardSlotThreads.push(entry.threads);
       }
     }
   }
+  const fewest = (threads: number[]) => (threads.length === 0 ? null : Math.min(...threads));
   return {
     quickMemoryBytes: quick.length === 0 ? null : Math.min(...quick),
     standardMemoryBytes: standard.length === 0 ? estimator.limitMemoryBytes : Math.max(...standard),
     quickSlots,
     standardSlots: Math.max(standardSlots, 1),
-    standardThreads,
+    standardThreads: standardSlotThreads.some((threads) => threads < 2) ? "one" : "standard",
+    laneThreads: { quick: fewest([...quickThreads, ...standardSlotThreads]), standard: fewest(standardSlotThreads) },
   };
 }
 
@@ -177,6 +189,7 @@ export function laneLimits(model: LaneModel, settings: LaneSettings, slots: Lane
   return (["quick", "standard"] as const).map((lane) => {
     const admitSeconds = lane === "quick" ? settings.quickAdmit : settings.standardAdmit;
     const memoryBytes = laneMemory(lane, slots);
+    const threads = slots.laneThreads[lane];
     return {
       lane,
       admitSeconds,
@@ -191,6 +204,7 @@ export function laneLimits(model: LaneModel, settings: LaneSettings, slots: Lane
         estimator,
         (lane === "quick" && slots.quickSlots > 0) || slots.standardThreads === "one" ? "one" : "standard",
       ),
+      ...(threads === null ? {} : { threads }),
     };
   });
 }
