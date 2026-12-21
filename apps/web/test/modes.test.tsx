@@ -10,7 +10,7 @@ import { advancedChanges, defaultSolver, entryShown, ModeContext, modeOf } from 
 import { COMMANDS, command } from "../src/commands/registry";
 import type { WorkbenchContext } from "../src/commands/types";
 import { tabsOf, WORKSPACES } from "../src/commands/workspaces";
-import { LIMITATIONS_URL } from "../src/landing/content";
+import { LIMITATIONS_URL, ROADMAP_URL } from "../src/landing/content";
 import { HelpMenu } from "../src/layout/HeaderMenus";
 import { UNIT_SYSTEMS } from "../src/units/system";
 import { STATES } from "./ribbonStates";
@@ -122,18 +122,22 @@ describe("the help menu in Simple and Advanced modes", () => {
     return names;
   };
 
-  it("offers every help command in both modes, now that Feedback is built (M22.6a), then the known limitations and About (M24.5)", () => {
-    expect(items("advanced")).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "About ClearFEA"]);
-    expect(items("simple")).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "About ClearFEA"]);
+  it("offers every help command in both modes, now that Feedback is built (M22.6a), then the known limitations and About (M24.5) and the roadmap (M24.11)", () => {
+    expect(items("advanced")).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "Roadmap", "About ClearFEA"]);
+    expect(items("simple")).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "Roadmap", "About ClearFEA"]);
   });
 
-  it("opens the known limitations page in a new tab and the About box (M24.5)", () => {
+  it("opens the known limitations page and the roadmap in a new tab, and the About box (M24.5, M24.11)", () => {
     const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     const about = vi.fn();
     render(<HelpMenu context={context} onAbout={about} />);
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(within(screen.getByRole("menu", { name: "Help" })).getByRole("menuitem", { name: "Known limitations" }));
     expect(opened).toHaveBeenCalledWith(LIMITATIONS_URL, "_blank", "noopener,noreferrer");
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Help" })).getByRole("menuitem", { name: "Roadmap" }));
+    expect(opened).toHaveBeenLastCalledWith(ROADMAP_URL, "_blank", "noopener,noreferrer");
+    expect(ROADMAP_URL).toBe("https://github.com/Triya-Labs/ClearFEA/blob/main/docs/ROADMAP.md");
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(within(screen.getByRole("menu", { name: "Help" })).getByRole("menuitem", { name: "About ClearFEA" }));
     expect(about).toHaveBeenCalledTimes(1);

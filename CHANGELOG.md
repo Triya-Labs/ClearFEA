@@ -1,0 +1,70 @@
+# Changelog
+
+What changed for users of ClearFEA, release by release. The format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/), and the versions follow Semantic Versioning (https://semver.org/spec/v2.0.0.html). What comes next is on the roadmap (https://github.com/Triya-Labs/ClearFEA/blob/main/docs/ROADMAP.md).
+
+## Unreleased
+
+Everything merged since 0.10.0. It is released with the launch tag.
+
+### Added
+
+- **Four workspaces.** Prepare, Model, Solve and Results, each with its own ribbon tabs, switched from the title bar or with Ctrl+1 to Ctrl+4. The ribbon sizes itself to the window and draws only commands that work. Command search (Ctrl+K) finds any command by its name or what it does, and the keyboard map lists every key.
+- **Simple and Advanced modes.** Simple shows the level-1 commands and fields; Advanced shows all. The mode is set per person, and a simulation may override it.
+- **The frame.** A title bar with the app menu, Help and the user menu; a model tree in the order of the work; a settings pane whose values are on one grid and whose explanations are behind the ? marks; a bottom dock with Messages and the solver log; a status bar with the units, the selection and the engine versions. The theme follows the device's light or dark setting until one is chosen.
+- **The start page.** Projects, Examples and Verification tabs. Twelve worked examples, each with its solved run, open read-only without signing in, and Copy to my projects copies one with its results. A first run is guided through the tutorial plate to its first result. Each project has a page of its geometries, simulations, runs, reports, shared links and activity.
+- **Selection and views.** A Body, Face, Edge and Vertex filter; box select; invert and Select other; tangent and same-area expansion, Extend to adjacent, Extend to limits and Flood blends; saved selections; hide, isolate and show all; named views; a transparency per body; measure and mass properties.
+- **Typed units.** A value can be typed with its unit ("25 mm", "3 ksi", "20 °C") and is converted into the field's unit.
+- **Geometry import and its check.** STEP files are read by OpenCASCADE and checked on eight rows (invalid shapes, open sheets, small edges, small and sliver faces, the model tolerance, interferences, gaps between bodies, and the file's own validation properties), each finding selectable in the viewer. Healing options are chosen per upload and recorded with their counts. Bodies that meet exactly over part of a face are imprinted at import. A file that cannot be read whole is refused with the reason, never imported with a body missing.
+- **Preparations.** Split by plane, plane face split, imprint, suppress body, share topology, defeature (holes, fillets and chamfers up to a size), merge faces, collapse edges, scale, fix interferences and leave loose faces out. Each step makes a new preparation, previewed first, and a mapping report carries the setup across to it.
+- **Meshing.** A meshing engine with fineness and presets, curvature and proximity sizing, local sizes on bodies, faces and edges, edge divisions, sphere and box regions and gap refinement. Bodies that can be swept (one-to-one, stacked, revolved, or cut into blocks) are meshed with 20-node hexahedra beside 10-node tetrahedra. Every mesh is graded element by element on a quality gate, shown on the Mesh tab's Quality group, and each body's meshed volume is compared with its geometry's. Automatic repair is offered. A mesh can be exported as MSH, VTK, UNV or BDF. An estimate of the element count and the meshing time is shown before Generate.
+- **Model.** Cylindrical support; bearing load, line load and pressure by a formula in x, y and z; a temperature field by a formula for thermal stress; load cases and their combinations in one run; symmetry and acceleration as items of their own; heat flow on a face; force on edges and vertices; output requests; tensile strength and temperature tables in the material library, with a graph and paste in the table editor. The lines of solver input an item writes are shown at the foot of its pane.
+- **Checks before a run.** Constraint conflicts and the count of rigid-body motions are reported before the job is queued, and material values and load magnitudes are held to sanity ranges. Every Warning is acknowledged once, in one dialog at Run, and the run records the words acknowledged.
+- **Results.** A run opens on a summary of its answers. Stress linearisation along a classification line (membrane, membrane plus bending, peak), path plots, XY plots of probes and result sets, Tresca stress, strain components and the error estimate; a contour states that it is nodal-averaged, with the integration-point maximum beside the nodal one and a warning where they differ by more than 10 %. Statistics per face and per body with integrals, mass and centre of gravity per part, more safety-factor theories, and one result summary table.
+- **Report.** A Summary report by default and a Full record one choice away; a revision table, scope, assumptions, codes, connections, analysis settings, conclusion and appendix; the linearisation tables and line figures.
+- **Verification.** Each verification case has a page with its reference, its convergence table and its stored run, and can be copied, run and compared with its reference values. New cases: NAFEMS LE1, LE11, FV52, T1 and T4 beside LE10, and a thick sphere under internal pressure.
+- **Runs.** A notice when a run ends, in the bell, as a toast and, where allowed, from the browser. A structural run solved with PaStiX uses two threads in a standard slot of the solver host.
+- **Accounts.** GitHub sign-in beside Google. Download all your data, records and files, as one ZIP. Delete your account: it is held to reading for 30 days, then removed. Feedback from the Help menu. An account held to reading is told why, and what it cannot do is greyed with the reason.
+- **Help.** The known limitations page, the About box with the version running and the licences of everything ClearFEA runs on, and the roadmap of what comes after the launch scope.
+- **Where a server offers them.** The workbench shows a server's own words on sign-in and on a refused job, with when to try again; a load indicator beside Run; Publish on a finished run; a server's links in the footer.
+- **For administrators.** An admin role; a failed job reclassified as a fault in ClearFEA gives its solver time back; time granted to a person, with a reason; an account deleted on request; queue, storage and per-job time limits as settings.
+
+### Changed
+
+- Stored files are limited per person: an upload, a run or a report is refused while what a person stores is at or over the limit, and the start page names the runs whose raw solver output is about to be removed.
+- Each job runs in a container of its own with no network and no credentials, a capped disk and a time limit per job type.
+- The examples' descriptions are written in engineering terms, with the solved values of their runs.
+- The words of the sign-in screen and the visitor prompt follow who may get an account on the server.
+- Probe is a tool of the viewer, off until chosen.
+
+### Fixed
+
+- A STEP file whose references name an entity of the wrong kind, whose faces leave a gap wider than 0.1 % of the model's size, or whose faces are given only as triangles is refused with the reason, where before it could import a body filled, short or misplaced, or stop as a fault in ClearFEA.
+- A body that is in the file twice in the same place is named and warned of.
+- A mesh size smaller than the model's tolerance is warned of before Generate.
+
+## 0.10.0 - 2026-12-09
+
+### Changed
+
+- Usage is counted in whole seconds of solver time per mesh and per run, shown in the title bar's meter and on the Usage page. Nothing is refused for usage. This replaces the play-money account of the closed beta.
+- A server's own rules (who may sign up, which host takes a job, what a person may use) plug into one public extension interface; with none, the workbench is complete as it is.
+- The site's address and the name of its API deployment are settings of each installation, and the health check reports the commit a server runs.
+- Contributions are made under a contributor licence agreement, signed once, in place of a sign-off on every commit.
+
+## 0.1.0-beta - 2026-10-27
+
+The first release: the prototype, for a closed beta.
+
+### Added
+
+- STEP upload with a preview in the browser, single bodies and assemblies; touching faces of different bodies found at import and bonded, each bond reviewed.
+- Tetrahedral meshes, 10-node by default or 4-node, with a global size, local sizes on faces and several meshes per simulation, each reused while its settings and the geometry stay the same.
+- Linear static, modal (up to 100 modes), steady-state thermal and thermal stress analyses.
+- Supports: fixed, prescribed displacement, frictionless and elastic, on faces and, for fixed and prescribed displacement, on edges. Loads: force, pressure, remote force and moment, hydrostatic pressure, gravity, centrifugal load, uniform temperature change; fixed temperature, heat flux, convection, radiation and heat generation.
+- A library of 24 metals with their source, materials of your own, and properties as tables against temperature.
+- Local coordinate systems for loads, supports and result components, including cylindrical components.
+- Four equation solvers, an estimate of memory and time before each run, and a stop limit.
+- Results: contours on the deformed shape, legend control, probes, statistics, animation, screenshots and video, iso-surfaces, thresholds, cut planes, reactions with the balance against the applied loads, the safety factor against yield, CSV and VTK export, and a run record with the exact CalculiX input and log.
+- A report as Word and PDF.
+- A projects home with folders, recent items and trash; read-only share links; a profile; a download of your records; an admin dashboard.
+- A unit list on every value, and metric, SI and US unit systems.

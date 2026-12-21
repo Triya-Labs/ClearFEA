@@ -32,6 +32,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { App } from "../src/App";
+import { ROADMAP_PLANNED_URL } from "../src/landing/content";
 import { forgetKeywordReads } from "../src/setup/KeywordStrip";
 import { failureText } from "../src/setup/RunPanel";
 import { MODAL_NO_STRESS } from "../src/viewer/classificationLines";
@@ -5953,7 +5954,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     await screen.findByRole("button", { name: "Run 1, complete" });
     fireEvent.click(header().getByRole("button", { name: "Help" }));
     const menu = within(screen.getByRole("menu", { name: "Help" }));
-    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "About ClearFEA"]);
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "Roadmap", "About ClearFEA"]);
     // Feedback is built since M22.6a: the same entry as the Tools tab's, with its tooltip.
     const feedback = menu.getByRole("menuitem", { name: "Feedback" });
     expect(feedback.getAttribute("aria-disabled")).toBeNull();
@@ -6085,7 +6086,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     // Every help command is built since M22.6a, so Simple mode's menu has all three.
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     const help = within(screen.getByRole("menu", { name: "Help" }));
-    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "About ClearFEA"]);
+    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "Roadmap", "About ClearFEA"]);
   });
 
   it("switches one simulation to Advanced and back to the user's mode, saving the mode and never the setup", async () => {
@@ -6433,7 +6434,7 @@ describe("command search (M19.10)", () => {
     expect(ribbonTab()).toBe("Mesh");
   });
 
-  it("gives a list of the results the keys, and moves to a command that cannot start yet without starting it", async () => {
+  it("gives a list of the results the keys, and opens the roadmap for a planned command without moving or starting it", async () => {
     serve(routes([simulation(supported)], finishedRun()));
     render(<App />);
     await screen.findByRole("button", { name: "Run 1, complete" });
@@ -6447,12 +6448,15 @@ describe("command search (M19.10)", () => {
     expect(document.activeElement?.tagName).toBe("SELECT");
     expect(screen.getByRole("toolbar", { name: "Ribbon" }).contains(document.activeElement)).toBe(true);
 
-    // A planned command moves to its place and starts nothing.
+    // A planned command, which no ribbon draws, opens the roadmap's planned commands in a new
+    // tab, moves nowhere and starts nothing (M24.11).
+    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     const before = tree().getAllByRole("button").length;
     find("iges");
-    expect(shown()).toBe("Prepare");
-    expect(ribbonTab()).toBe("Geometry");
+    expect(opened).toHaveBeenCalledWith(ROADMAP_PLANNED_URL, "_blank", "noopener,noreferrer");
+    expect(shown()).toBe("Results");
     expect(tree().getAllByRole("button")).toHaveLength(before);
+    opened.mockRestore();
   });
 
   it("searches in Simple mode only what the Simple ribbon shows", async () => {
