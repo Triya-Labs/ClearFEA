@@ -307,6 +307,29 @@ describe("sorting a run into its lane (SPEC 10.4)", () => {
   });
 });
 
+describe("the solver's threads in the estimate's answer (M24.27, ADR-386)", () => {
+  const threadsOf = async (id: string) => (await estimateOf(id)).lanes?.limits.map((limit) => [limit.lane, limit.threads]);
+  const standard = (threads: number): HostSlots[] => [{ slotClass: "standard", count: 1, cpus: 5, memoryBytes: 10 * GIB, threads }];
+
+  it("are the Standard slot's as its host reports them, and follow its next check-in", async () => {
+    const id = await meshed();
+    await checkIn(standard(2));
+    expect(await threadsOf(id)).toEqual([["quick", 2], ["standard", 2]]);
+    await checkIn(standard(1));
+    expect(await threadsOf(id)).toEqual([["quick", 1], ["standard", 1]]);
+  });
+
+  it("are a Quick slot's one for a quick run where a host has Quick slots", async () => {
+    const id = await meshed();
+    await checkIn(WITH_QUICK);
+    expect(await threadsOf(id)).toEqual([["quick", 1], ["standard", 2]]);
+  });
+
+  it("are left out where no host checks in", async () => {
+    for (const limit of (await estimateOf(await meshed())).lanes?.limits ?? []) expect(limit).not.toHaveProperty("threads");
+  });
+});
+
 describe("a quick run where a Quick slot may take it (M23.3a, ADR-379)", () => {
   it("is held to its time on one thread, in the estimate's answer and in the run", async () => {
     expect(ONE_THREAD.seconds).toBeGreaterThan(ESTIMATE.seconds);
@@ -698,7 +721,7 @@ describe("the lane rules (SPEC 10.4)", () => {
         ],
       },
     ]);
-    expect(slots).toEqual({ quickMemoryBytes: 2 * GIB, standardMemoryBytes: 10 * GIB, quickSlots: 2, standardSlots: 1, standardThreads: "standard" });
+    expect(slots).toEqual({ quickMemoryBytes: 2 * GIB, standardMemoryBytes: 10 * GIB, quickSlots: 2, standardSlots: 1, standardThreads: "standard", laneThreads: { quick: 1, standard: 2 } });
     const small = GIB / 4;
     expect(sortIntoLane({ seconds: 60, memoryBytes: small }, settings, slots)).toEqual({ lane: "quick" });
     expect(sortIntoLane({ seconds: 60.5, memoryBytes: small }, settings, slots)).toEqual({ lane: "standard" });
@@ -742,7 +765,20 @@ describe("the lane rules (SPEC 10.4)", () => {
   it("read a host without a table, and no host at all, as one Standard slot of the estimator's memory", () => {
     const none = laneSlots([]);
     expect(none).toMatchObject({ quickMemoryBytes: null, quickSlots: 0, standardSlots: 1 });
-    expect(laneSlots([{ slots: null }])).toEqual({ ...none, standardThreads: "one" });
+    expect(laneSlots([{ slots: null }])).toEqual({ ...none, standardThreads: "one", laneThreads: { quick: 1, standard: 1 } });
+  });
+
+  it("give each lane the fewest threads of the slots its runs may go in, and none that no host reported (M24.27)", () => {
+    const table = (slotClass: HostSlots["slotClass"], threads: number): { slots: HostSlots[] } => ({
+      slots: [{ slotClass, count: 1, cpus: 2, memoryBytes: 8 * GIB, threads }],
+    });
+    expect(laneSlots([]).laneThreads).toEqual({ quick: null, standard: null });
+    expect(laneSlots([table("light", 1)]).laneThreads).toEqual({ quick: null, standard: null });
+    expect(laneSlots([table("standard", 2)]).laneThreads).toEqual({ quick: 2, standard: 2 });
+    expect(laneSlots([table("standard", 1)]).laneThreads).toEqual({ quick: 1, standard: 1 });
+    expect(laneSlots([table("standard", 2), table("standard", 1)]).laneThreads).toEqual({ quick: 1, standard: 1 });
+    expect(laneSlots([table("standard", 2), { slots: null }]).laneThreads).toEqual({ quick: 1, standard: 1 });
+    expect(laneSlots([table("quick", 1)]).laneThreads).toEqual({ quick: 1, standard: null });
   });
 
   it("say times in seconds, then minutes", () => {

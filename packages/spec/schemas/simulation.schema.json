@@ -2480,7 +2480,12 @@
         "admitSeconds": { "type": "integer", "minimum": 1 },
         "stopSeconds": { "type": "integer", "minimum": 1 },
         "memoryBytes": { "type": "integer", "minimum": 0 },
-        "elements": { "type": "integer", "minimum": 0 }
+        "elements": { "type": "integer", "minimum": 0 },
+        "threads": {
+          "description": "The threads PaStiX, the one solver that runs on more than one, is given in the slots a run of the lane may go in, as the hosts checking in report them (HostSlots.threads of jobs.schema.json; M24.27, ADR-386): a Standard slot's for the standard lane, a Quick or a Standard slot's for the quick lane, the fewest where they differ. Absent where no host has reported such a slot, and from a server from before it.",
+          "type": "integer",
+          "minimum": 1
+        }
       }
     },
     "CreateRunRequest": {

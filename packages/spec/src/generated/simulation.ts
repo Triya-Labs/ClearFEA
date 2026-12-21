@@ -3204,6 +3204,10 @@ export interface LaneLimit {
   stopSeconds: number;
   memoryBytes: number;
   elements: number;
+  /**
+   * The threads PaStiX, the one solver that runs on more than one, is given in the slots a run of the lane may go in, as the hosts checking in report them (HostSlots.threads of jobs.schema.json; M24.27, ADR-386): a Standard slot's for the standard lane, a Quick or a Standard slot's for the quick lane, the fewest where they differ. Absent where no host has reported such a slot, and from a server from before it.
+   */
+  threads?: number;
 }
 /**
  * Where a run of an estimate would go (SPEC 4.6, 10.4, 10.6; M23.2a, ADR-368): its lane, or null with the words it would be refused in when it is over the standard lane by time or by memory; the lanes' limits, each with about how many elements of the mesh's order fit it for this analysis and solver; and, for a lane it goes in, the seconds until it would start if it were queued now.

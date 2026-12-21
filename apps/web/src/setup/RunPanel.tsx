@@ -157,7 +157,7 @@ import { Publish } from "./Publish";
 import { ShareLink } from "./ShareLink";
 import { type FrozenContext, type ItemStatus, sameSpec } from "./spec";
 import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
-import { LaneRow, LaneRows, noSlotWords, stepsWords, WaitingRows } from "./lanes";
+import { LaneRow, LaneRows, laneThreads, noSlotWords, stepsWords, WaitingRows } from "./lanes";
 import type { BeforeGenerate, EstimateState } from "./useEstimate";
 import { heldProps, useHeld } from "../session/held";
 
@@ -423,24 +423,29 @@ function SolverChoice({
 }
 
 /**
- * The threads PaStiX runs on in a standard slot of the server's default table (ADR-321 reading 8;
- * M23.5b, ADR-378): the compute manager's STANDARD_THREADS, which a worker test holds equal.
- */
-export const STANDARD_SLOT_THREADS = 2;
-
-/**
  * The solver's thread count before a run (SPEC 2.2.1's L3 thread counts, read-only; M23.5b): the
- * server sets it, so the row says what it will be and why, never a field. Each run's record says
- * the count it ran on.
+ * server sets it, so the row says what it will be and why, never a field. `slotThreads` is the
+ * server's own figure for PaStiX in the slots the run may go in (`laneThreads`, M24.27, ADR-386);
+ * without one the row gives no number. Each run's record says the count it ran on.
  */
-export function threadsText(solver: Solver): { value: string; hint: string } {
+export function threadsText(solver: Solver, slotThreads: number | null): { value: string; hint: string } {
   if (solver === "pastix") {
+    const why =
+      "Measured with every slot busy, 2 threads solved sooner than 1 with the same results; more were not measured. " +
+      "The run record says how many threads each run used.";
+    if (slotThreads === null) {
+      return {
+        value: "Set by the server",
+        hint:
+          "PaStiX runs on the threads its solver slot gives it. The number is shown here once this simulation has a mesh " +
+          `and an estimate, where the server knows its slots' threads. ${why}`,
+      };
+    }
     return {
-      value: `${STANDARD_SLOT_THREADS}, set by the server`,
+      value: `${slotThreads}, set by the server`,
       hint:
-        `PaStiX runs on ${STANDARD_SLOT_THREADS} threads in the server's solve slot, or on 1 in a slot with fewer ` +
-        `processors. Measured with every slot busy, ${STANDARD_SLOT_THREADS} threads solved sooner than 1 with the same ` +
-        "results; more were not measured. The run record says how many threads each run used.",
+        `PaStiX runs on the threads its solver slot gives it: ${slotThreads} in the slots a run of this mesh may go in now, ` +
+        `the fewest where they differ. ${why}`,
     };
   }
   return {
@@ -1916,6 +1921,7 @@ export function SimulationControlPanel({
   );
   const seconds = estimate.kind === "loaded" ? estimate.estimate.seconds : null;
   const laneStop = estimate.kind === "loaded" ? (estimate.laneStop ?? null) : null;
+  const threads = threadsText(solver, estimate.kind === "loaded" ? laneThreads(estimate.lanes ?? null) : null);
   return (
     <FloatingCard
       className="solve-card"
@@ -1962,8 +1968,8 @@ export function SimulationControlPanel({
         {solverShown && <SolverChoice solver={solver} order={meshOrder} kind={kind} onChange={onSolverChange} />}
         {/* The thread count is an L3 line, read-only (SPEC 2.2.1, 13.3; M23.5b): the server sets it. */}
         {threadsShown && (
-          <ReadRow name="Threads" figures hint={threadsText(solver).hint}>
-            <span data-testid="run-threads">{threadsText(solver).value}</span>
+          <ReadRow name="Threads" figures hint={threads.hint}>
+            <span data-testid="run-threads">{threads.value}</span>
           </ReadRow>
         )}
         <StopLimit multiplier={multiplier} seconds={seconds} laneStop={laneStop} onChange={setMultiplier} />

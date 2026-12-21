@@ -2190,6 +2190,10 @@ class LaneLimit(BaseModel):
     stop_seconds: Annotated[int, Field(alias="stopSeconds", ge=1)]
     memory_bytes: Annotated[int, Field(alias="memoryBytes", ge=0)]
     elements: Annotated[int, Field(ge=0)]
+    threads: Annotated[int | None, Field(ge=1)] = None
+    """
+    The threads PaStiX, the one solver that runs on more than one, is given in the slots a run of the lane may go in, as the hosts checking in report them (HostSlots.threads of jobs.schema.json; M24.27, ADR-386): a Standard slot's for the standard lane, a Quick or a Standard slot's for the quick lane, the fewest where they differ. Absent where no host has reported such a slot, and from a server from before it.
+    """
 
 
 type AcknowledgeWarning = Annotated[str, Field(max_length=300, min_length=1)]
