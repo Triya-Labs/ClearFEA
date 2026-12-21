@@ -200,3 +200,26 @@ def test_the_solver_runs_on_its_machines_cores(tmp_path: Path) -> None:
     wide = SimulatedMachine(size="wide", cores=available + 8, memoryLimitBytes=2**40)
     run_calculix(path, lines.append, threading.Event(), ccx, wide)
     assert lines == [f"{available}\n"]
+
+
+@pytest.mark.skipif(not hasattr(os, "sched_getaffinity"), reason="needs processor affinity")
+def test_a_slot_job_is_not_held_to_the_first_cpus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M23.5b's second read: in a compute manager's slot the container's own CPUs hold the solver;
+    holding it to the first CPUs of the host would put every unpinned slot's solver on them."""
+    from clearfea_worker import solver
+    from clearfea_worker.manager.messages import JOB_IO, RELAYED
+
+    available = len(os.sched_getaffinity(0))
+    lines: list[str] = []
+    ccx = fake_solver(
+        tmp_path, "import os\ntime.sleep(0.5)\nprint(len(os.sched_getaffinity(0)), flush=True)"
+    )
+    machine = SimulatedMachine(size="one", cores=1, memoryLimitBytes=2**40)
+    monkeypatch.setenv(JOB_IO, RELAYED)
+    assert solver.in_a_slot()
+    run_calculix(deck(tmp_path), lines.append, threading.Event(), ccx, machine)
+    assert lines == [f"{available}\n"]
+    monkeypatch.delenv(JOB_IO)
+    assert not solver.in_a_slot()

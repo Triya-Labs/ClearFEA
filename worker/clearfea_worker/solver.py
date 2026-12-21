@@ -170,6 +170,16 @@ def resident_bytes(pid: int) -> int | None:
     return pages * os.sysconf("SC_PAGE_SIZE")
 
 
+def in_a_slot() -> bool:
+    """Whether this job runs in a slot's container of the compute manager, whose CPUs (a CPU set
+    or a share of the host's) hold the solver already. An unpinned slot's container sees every CPU
+    of the host, so holding the solver to the first of them would put every unpinned slot's solver
+    on the same CPUs (M23.5b's second read)."""
+    from .manager.messages import JOB_IO, RELAYED
+
+    return os.environ.get(JOB_IO) == RELAYED
+
+
 def hold_to_cores(pid: int, cores: int) -> None:
     """Lets the process run on ``cores`` of the processors the worker may use, the first ones;
     on all of them when it has fewer. It keeps the simulated size honest about its processors: a
@@ -228,7 +238,7 @@ def run_calculix(
 
         reader = threading.Thread(target=pump, daemon=True)
         reader.start()
-        if machine is not None:
+        if machine is not None and not in_a_slot():
             hold_to_cores(process.pid, machine.cores)
         peak: int | None = None
         out_of_memory = False
