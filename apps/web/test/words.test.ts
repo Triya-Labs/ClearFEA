@@ -8,8 +8,8 @@
 // literal and JSX text, through the TypeScript parser, so comments and names in code are not
 // words a user reads. A string written as a lowercase token without spaces (an id, a path, a CSS
 // class, such as "costs" or "/api/admin/costs") is code, not text, and is skipped. In
-// packages/spec/report-notes.json every string value, and in docs/USER_GUIDE.md and
-// docs/LIMITATIONS.md every line but the HTML comments.
+// packages/spec/report-notes.json every string value, and in docs/USER_GUIDE.md,
+// docs/LIMITATIONS.md, docs/ROADMAP.md and CHANGELOG.md every line but the HTML comments.
 //
 // The start page's Examples and Verification tabs (M19.6b, SPEC 1.6 item 4, 19.6) give numbers and
 // never a verdict: their sources' strings, and the tabs drawn with checks that were and were not
@@ -144,6 +144,9 @@ const e = <p className="wallet">Your wallet</p>;`;
   for (const [what, page] of [
     ["the user guide", "docs/USER_GUIDE.md"],
     ["the known limitations page", "docs/LIMITATIONS.md"],
+    // The roadmap and the changelog (SPEC 20.4, 20.5; M24.11) are opened from Help too.
+    ["the roadmap", "docs/ROADMAP.md"],
+    ["the changelog", "CHANGELOG.md"],
   ] as const) {
     it(`finds none of them in ${what}`, () => {
       const text = readFileSync(join(ROOT, page), "utf8").replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ""));
