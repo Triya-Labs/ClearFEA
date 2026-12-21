@@ -30,8 +30,8 @@ export interface MachineSize {
  * The estimate for solving a mesh of `nodes` nodes of element `order` with `solver` (ADR-063),
  * for a run of `kind` (a modal run has its own model, M6.3); a mesh with hexahedra gives the
  * nodes of its hexahedral bodies too, which count as what they were measured to need (M20.50,
- * ADR-292). The solver runs on one thread on every size
- * (ADR-048 item 3), so the time is the same on each. The recommended size is the smallest
+ * ADR-292). The time is a Standard slot's on the host the benchmark ran on, on the threads the
+ * slot gives the solver (ADR-379), the same for each size. The recommended size is the smallest
  * whose memory fits, conservatively (estimator.json's margin); null when none does. A run of
  * load cases solves one static step per case, each as long as one run and in the same memory
  * (M21.4, ADR-317). Throws when `solver` cannot solve a run of `kind`.

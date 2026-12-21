@@ -75,6 +75,11 @@ export function specRunKind(spec: Pick<SimulationSpec, "analysis" | "modes"> & P
   return cases > 1 ? { analysis: spec.analysis, loadCases: cases } : { analysis: spec.analysis };
 }
 
+/** A static job's seconds for `steps` steps: the law's constant once, its growing part `steps` times. */
+function stepsSeconds(law: PowerLaw, nodes: number, steps: number): number {
+  return law.constant + steps * (powerLaw(law, nodes) - law.constant);
+}
+
 /** The static steps a run of `kind` solves: one per load case, at least one. */
 export function runSteps(kind: RunKind): number {
   return kind.analysis === "linear_static" ? Math.max(1, kind.loadCases ?? 1) : 1;
@@ -252,10 +257,10 @@ export function estimateMesh(
     return {
       memoryBytes: Math.ceil(powerLaw(model.peakMemoryBytes, memoryNodes)),
       // One solve per load case (M21.4, ADR-317): the fit is a job of one step, so a job of
-      // several is counted as that many, the safe side (the job's own start is counted again).
-      seconds: Math.ceil(
-        runSteps(kind) * powerLaw(order === 1 ? model.jobSecondsByOrder.order1 : model.jobSecondsByOrder.order2, timeNodes),
-      ),
+      // several counts the part that grows with the mesh that many times, the safe side. The
+      // law's constant is the time the job holds its slot however small its mesh (ADR-379),
+      // which a job pays once whatever its steps.
+      seconds: Math.ceil(stepsSeconds(order === 1 ? model.jobSecondsByOrder.order1 : model.jobSecondsByOrder.order2, timeNodes, runSteps(kind))),
       extrapolated: memoryNodes > model.fittedNodes[1],
     };
   }

@@ -2,8 +2,9 @@
 """The host benchmark's rows (M23.4b, ADR-377): every row of benchmarks/solver's steps.json,
 hexsteps.json and mesh.json that a host benchmark measured names that benchmark, is the row the
 run wrote, word for word, in the run's own folder beside the host it ran on, and carries its
-slot class and date; the estimator's fit and its cost check leave those rows out until M23.3a
-refits on them."""
+slot class and date. Since M23.3a (ADR-379) the estimator's time laws are fitted on one of them
+(the fit's TIME_BENCHMARK) and its cost check holds them; memory laws and limits stay the
+container rows'."""
 
 import hashlib
 import importlib.util
@@ -11,6 +12,8 @@ import json
 from pathlib import Path
 
 import pytest
+
+from clearfea_worker.manager.config import STANDARD_THREADS
 
 BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks" / "solver"
 HOST = BENCHMARKS / "host"
@@ -101,17 +104,80 @@ def test_every_host_row_names_its_run_its_slot_class_and_its_date(name: str) -> 
             assert row["threads"] >= 1
 
 
-def test_the_fit_and_the_cost_check_leave_the_host_rows_out() -> None:
+def test_the_time_laws_are_the_host_s_and_memory_and_limits_the_container_s() -> None:
     fit = load("fit")
     check = load("check")
     steps = read(BENCHMARKS / "steps.json")
     hexsteps = read(BENCHMARKS / "hexsteps.json")
     sizes = read(BENCHMARKS / "sizes.json")
     current = read(ESTIMATOR)
-    containers = {"runs": fit.container_rows(steps)}
-    container_hexsteps = {"runs": fit.container_rows(hexsteps)}
-    assert fit.table(steps, current, sizes, hexsteps) == fit.table(
-        containers, current, sizes, container_hexsteps
+    containers = fit.table(
+        {"runs": fit.container_rows(steps)},
+        current,
+        sizes,
+        {"runs": fit.container_rows(hexsteps)},
     )
+    joined = fit.table(steps, current, sizes, hexsteps)
+    for analysis, models in joined["analyses"].items():
+        for solver, model in models.items():
+            alone = containers["analyses"][analysis][solver]
+            for key in ("peakMemoryBytes", "fittedNodes", "maxElements", "maxNodes"):
+                assert model[key] == alone[key], (analysis, solver, key)
+            seconds = model.get("jobSeconds") or model["jobSecondsByOrder"]["order2"]
+            # Every time law starts at the slot's floor: what a job of almost no nodes holds its
+            # slot for on the host, which the container rows did not measure.
+            assert (
+                seconds["constant"]
+                == joined["analyses"]["linear_static"]["pastix"]["jobSecondsOneThreadByOrder"][
+                    "order2"
+                ]["constant"]
+            )
+            assert seconds["constant"] > 5
+    for key in ("memoryMargin", "usableMemoryFraction", "limitMemoryBytes"):
+        assert joined[key] == containers[key]
     assert check.HOST_BENCHMARK == fit.HOST_BENCHMARK
-    assert len(check.rows(steps, current)) == len(containers["runs"])
+    assert check.TIME_BENCHMARK == fit.TIME_BENCHMARK
+    assert fit.TIME_BENCHMARK in COMMITTED
+    threads = read(HOST / fit.TIME_BENCHMARK / "threads.json")
+    pairs = [row for row in threads["runs"] if row["threads"] > 1]
+    assert len(check.rows(steps, current, threads)) == len(fit.time_rows(steps)) + len(pairs)
+
+
+def test_pastix_is_timed_on_a_standard_slot_s_threads_and_the_rest_on_one() -> None:
+    """ADR-378: PaStiX runs on the compute manager's STANDARD_THREADS in a Standard slot and every
+    other solver on one; the table's laws are for those counts, with PaStiX's one-thread laws
+    beside them for a slot of one thread (ADR-379)."""
+    fit = load("fit")
+    assert fit.STANDARD_THREADS == STANDARD_THREADS
+    current = read(ESTIMATOR)
+    for solver, model in current["analyses"]["linear_static"].items():
+        if solver in fit.THREADED_SOLVERS:
+            assert model["threads"] == STANDARD_THREADS
+            one = model["jobSecondsOneThreadByOrder"]
+            for order in ("order1", "order2"):
+                two = model["jobSecondsByOrder"][order]
+                assert two["constant"] == one[order]["constant"]
+                assert two["exponent"] == one[order]["exponent"]
+                assert two["coefficient"] < one[order]["coefficient"]
+        else:
+            assert model["threads"] == 1
+            assert "jobSecondsOneThreadByOrder" not in model
+
+
+def test_reading_6_holds_on_every_block_solve_of_the_benchmark() -> None:
+    """ADR-321 reading 6 on the short benchmark's own models: time within 20 percent (5 s under
+    10 s) and memory within 20 percent on every block solve, one thread and two. The real parts
+    are set out in docs/VERIFICATION.md with the cause of each row outside its bounds."""
+    check = load("check")
+    host = HOST / check.TIME_BENCHMARK
+    found = check.reading6(
+        read(host / "parts.json"),
+        read(BENCHMARKS / "steps.json"),
+        read(BENCHMARKS / "hexsteps.json"),
+        read(host / "threads.json"),
+        read(ESTIMATOR),
+    )
+    block = [row for row in found if row.source == "block"]
+    assert len(block) == 14
+    outside = [row.part for row in block if not (row.time_within and row.memory_within)]
+    assert not outside

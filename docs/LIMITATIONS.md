@@ -162,7 +162,7 @@ A steady-state thermal run may use 4-node tetrahedra, up to 1,103,000 with PaSti
 
 **Storage.** While what a user stores outside the trash is at or over 2 GiB, new STEP uploads, report figures, runs and restores from the trash are refused until space is freed. Raw solver output is removed 14 days after its run ends unless the run is pinned. A job that writes more to its working disk than the slot it runs in holds fails, with words that say so and what to change (a coarser mesh, fewer output requests, fewer load cases or modes).
 
-**The estimate.** The solve time and memory shown before a run are estimates fitted to a benchmark of the solvers on one machine. On hardware that differs from the benchmark machine the time can be considerably in error. Fitting the estimate to measurements on the installation's own solver host is not available yet.
+**The estimate.** The solve time and memory shown before a run are estimates fitted to a benchmark of the solvers on a solid block: the memory on one machine, the time on one solver host with every slot busy. A slender part usually solves faster and in less memory than estimated; a load given by a formula or a bearing load adds time the estimate does not hold. On hardware that differs from the benchmark's host the time can be considerably in error. Fitting the time to the installation's own solver host takes a run of the host benchmark and a refit of the estimator in this repository (`docs/DEPLOYMENT.md` 4.3, `worker/benchmarks/solver/estimator.md`).
 
 ## 5. Maintaining this page
 

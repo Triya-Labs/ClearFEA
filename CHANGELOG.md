@@ -35,6 +35,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - The examples' descriptions are written in engineering terms, with the solved values of their runs.
 - The words of the sign-in screen and the visitor prompt follow who may get an account on the server.
 - Probe is a tool of the viewer, off until chosen.
+- The run estimate is measured on a solver host with every slot busy: it counts the time a run holds its slot, starting at about 10 s, with the direct solver on two threads. Estimates of large runs come down by half or more, and so does their stop limit; a run of several load cases counts the start once.
 
 ### Fixed
 

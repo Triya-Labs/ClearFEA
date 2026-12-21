@@ -34,9 +34,23 @@ coefficients none of which is negative, fitted by relative least squares, and th
 
 Since M23.4b (ADR-377) ``steps.json`` and ``hexsteps.json`` also hold the host benchmark's rows
 (``verification/harness/benchmark.py``), measured through a server with every slot busy, each
-naming the benchmark that measured it (``benchmark``). The fit leaves them out
-(``container_rows``) until M23.3a refits the laws on them: they are timed on another machine
-than the container rows they sit beside, and M23.3a decides how the two are read together.
+naming the benchmark that measured it (``benchmark``).
+
+Since M23.3a (ADR-379) the time laws are the host's: what a user waits for is the whole time a
+job holds its slot on the host the lanes are for, which the container rows, timed on the solve
+job's steps alone on another machine, do not give. The rows of TIME_BENCHMARK set them
+(``time_rows``): PaStiX's second-order law is fitted on its four sizes, and its constant is the
+slot's floor, the time a job of almost no nodes still holds its slot; every other law keeps the
+exponent of the container rows, takes the floor as its constant and its coefficient from the
+host's rows of its solver (``host_time_laws``, ``host_modal_laws``). PaStiX runs on
+STANDARD_THREADS threads in a Standard slot (ADR-378): its laws there are the one-thread laws
+with the part that grows with the mesh times one factor fitted on the benchmark's thread pairs
+(``threads.json``), and the one-thread laws are kept beside them for a slot that runs one
+(``jobSecondsOneThreadByOrder``). What a hexahedral node counts as for PaStiX comes from the
+host's hexahedral rows. Memory laws, element limits and the margin stay the container rows':
+peak memory does not depend on the machine (ADR-132), and the host's rows are within the margin
+of them. Without rows of TIME_BENCHMARK (a test's own rows) the time laws are the container
+rows' as before.
 """
 
 import argparse
@@ -55,6 +69,18 @@ ESTIMATOR = HERE.parents[2] / "packages" / "spec" / "estimator.json"
 #: The key a row of the host benchmark carries (its benchmark's id, M23.4a); rows without it were
 #: measured in a container, one job at a time.
 HOST_BENCHMARK = "benchmark"
+#: The host benchmark the time laws are fitted on (M23.3a, ADR-379): its rows in steps.json and
+#: hexsteps.json, and its thread pairs in host/<it>/threads.json. A run on the host the lanes are
+#: for, with every slot busy (M23.4b, ADR-377).
+TIME_BENCHMARK = "bench-20261221T0703Z-4354"
+HOST = HERE / "host"
+#: The threads PaStiX runs on in a Standard slot (the compute manager's STANDARD_THREADS, ADR-378;
+#: a test holds the two equal). Every other solver, and PaStiX in any other slot, runs on one.
+STANDARD_THREADS = 2
+#: The solvers that run on STANDARD_THREADS threads in a Standard slot.
+THREADED_SOLVERS = ("pastix",)
+#: A factor fitted alone (a machine's or two threads' speed) is searched in steps of this size.
+FACTOR_STEP = 1e-4
 
 #: Factor on the fitted peak memory a machine size must hold before it is recommended; covers
 #: the scatter of the fit, meshes of other shapes and what the measurements did not see.
@@ -242,12 +268,151 @@ def host_rows(data: dict) -> list[dict]:
     return [row for row in data["runs"] if HOST_BENCHMARK in row]
 
 
-def hexsteps_rows(hexsteps: dict, solver: str, analysis: str) -> tuple[list[dict], list[dict]]:
+def time_rows(data: dict) -> list[dict]:
+    """The rows of a benchmark file that TIME_BENCHMARK measured and that ended well: the rows the
+    time laws are fitted on (M23.3a)."""
+    return [
+        row
+        for row in host_rows(data)
+        if row[HOST_BENCHMARK] == TIME_BENCHMARK and row["status"] == "ok"
+    ]
+
+
+def read_threads() -> dict | None:
+    """TIME_BENCHMARK's thread pairs (its threads.json), or None when it has none."""
+    path = HOST / TIME_BENCHMARK / "threads.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def rounded(law: dict[str, float]) -> dict[str, float]:
+    return {key: float(f"{value:.6g}") for key, value in law.items()}
+
+
+def one_factor(points: list[tuple[float, float]]) -> float:
+    """The factor k that brings every ``rest + k * part`` closest to its measured value, least
+    squares on the logarithms, over ``points`` of (part, rest, measured); searched in FACTOR_STEP
+    steps up to 2."""
+    best: tuple[float, float] | None = None
+    for step in range(1, int(2 / FACTOR_STEP) + 1):
+        k = step * FACTOR_STEP
+        error = sum(
+            (math.log(measured) - math.log(rest + k * part)) ** 2 for part, rest, measured in points
+        )
+        if best is None or error < best[0]:
+            best = (error, k)
+    assert best is not None
+    return best[1]
+
+
+def slot_floor(rows: list[dict]) -> tuple[float, dict[str, float]]:
+    """The time a job holds its slot however small its mesh, and the law it is read from: the
+    constant of the default solver's second-order law fitted on TIME_BENCHMARK's one-thread rows
+    (``rows``), which need three sizes or more."""
+    points = [
+        (row["nodes"], row["jobSeconds"])
+        for row in rows
+        if row["solver"] == "pastix"
+        and row["order"] == 2
+        and row.get("threads", 1) == 1
+        and row.get("analysis", "linear_static") == "linear_static"
+    ]
+    if len({n for n, _ in points}) < 3:
+        raise SystemExit(
+            "steps.json needs three sizes or more of PaStiX's second-order rows of "
+            f"{TIME_BENCHMARK} on one thread to fit the slot's floor."
+        )
+    law = fit_power_law(points)
+    return law["constant"], law
+
+
+def host_time_laws(
+    container: dict[str, dict[str, float]], rows: list[dict], floor: float, fitted: dict | None
+) -> dict[str, dict[str, float]]:
+    """A solver's one-thread time law per element order on the host, from ``rows``, its linear
+    static rows of TIME_BENCHMARK on one thread. An order measured at three sizes or more is fitted
+    whole (``fitted``, PaStiX's second order, whose constant is the floor). Any other keeps the
+    container's exponent (``container``) and takes the floor as its constant and the container's
+    coefficient times the machine's factor: the largest, over the solver's rows of that order (or,
+    with none, of the other order against the other order's container law), of the measured time
+    less the floor over the container law's part that grows with the mesh. The largest, so the
+    law is on the safe side of every row it was read from."""
+    laws: dict[str, dict[str, float]] = {}
+    for order in (1, 2):
+        own = [row for row in rows if row["order"] == order]
+        if fitted is not None and order == 2:
+            laws["order2"] = fitted
+            continue
+        measured = own or [row for row in rows if row["order"] != order]
+        if not measured:
+            raise SystemExit(f"steps.json has no rows of {TIME_BENCHMARK} for a solver it fits.")
+        base = container[f"order{order if own else 3 - order}"]
+        factors = [
+            (row["jobSeconds"] - floor) / (base["coefficient"] * row["nodes"] ** base["exponent"])
+            for row in measured
+        ]
+        if min(factors) <= 0:
+            raise SystemExit(f"a row of {TIME_BENCHMARK} took less than the slot's floor.")
+        same = container[f"order{order}"]
+        law = {
+            "constant": floor,
+            "coefficient": same["coefficient"] * max(factors),
+            "exponent": same["exponent"],
+        }
+        law["largestRatio"] = (
+            max(
+                row["jobSeconds"] / (floor + law["coefficient"] * row["nodes"] ** law["exponent"])
+                for row in own
+            )
+            if own
+            else same["largestRatio"]
+        )
+        laws[f"order{order}"] = rounded(law)
+    return laws
+
+
+def threaded_laws(
+    one: dict[str, dict[str, float]], pairs: list[dict]
+) -> dict[str, dict[str, float]]:
+    """PaStiX's time laws on STANDARD_THREADS threads (ADR-378): the one-thread laws with the part
+    that grows with the mesh times one factor, fitted on ``pairs``, TIME_BENCHMARK's rows on that
+    many threads, against the one-thread second-order law. The floor is the job's own start and end,
+    which more threads do not shorten; the benchmark measured the pairs on second-order meshes only,
+    so the first order takes the same factor."""
+    law2 = one["order2"]
+    points = [
+        (
+            law2["coefficient"] * row["nodes"] ** law2["exponent"],
+            law2["constant"],
+            row["jobSeconds"],
+        )
+        for row in pairs
+    ]
+    if len(points) < 2:
+        raise SystemExit(
+            f"host/{TIME_BENCHMARK}/threads.json needs two PaStiX rows or more on "
+            f"{STANDARD_THREADS} threads to fit their factor."
+        )
+    factor = one_factor(points)
+    laws = {}
+    for order in ("order1", "order2"):
+        law = {**one[order], "coefficient": one[order]["coefficient"] * factor}
+        if order == "order2":
+            law["largestRatio"] = max(
+                measured / (rest + factor * part) for part, rest, measured in points
+            )
+        laws[order] = rounded(law)
+    return laws
+
+
+def hexsteps_rows(
+    hexsteps: dict, solver: str, analysis: str, host: bool = False
+) -> tuple[list[dict], list[dict]]:
     """A solver's solved rows of hexsteps.json for one analysis: the meshes with hexahedra, and
-    the block's tetrahedral meshes timed beside them."""
+    the block's tetrahedral meshes timed beside them; the container's, or with ``host``
+    TIME_BENCHMARK's (M23.3a)."""
     rows = [
         row
-        for row in container_rows(hexsteps)
+        for row in (time_rows(hexsteps) if host else container_rows(hexsteps))
         if row["solver"] == solver
         and row.get("analysis", "linear_static") == analysis
         and row["status"] == "ok"
@@ -267,10 +432,40 @@ def static_rows(steps: dict) -> list[dict]:
     ]
 
 
+def host_modal_laws(
+    seconds: dict[str, float], per_mode: dict[str, float], rows: list[dict], floor: float
+) -> tuple[dict[str, float], dict[str, float]]:
+    """A modal model's two time laws on the host (M23.3a): the container's exponents, the floor as
+    the constant of the part per mesh, and both parts that grow (the part per mesh's and the whole
+    part per mode) times one factor fitted on ``rows``, the solver's modal rows of
+    TIME_BENCHMARK."""
+    points = [
+        (
+            seconds["coefficient"] * row["nodes"] ** seconds["exponent"]
+            + row["modes"] * law(per_mode, row["nodes"]),
+            floor,
+            row["jobSeconds"],
+        )
+        for row in rows
+    ]
+    factor = one_factor(points)
+    mesh = {**seconds, "constant": floor, "coefficient": seconds["coefficient"] * factor}
+    mesh["largestRatio"] = max(measured / (rest + factor * part) for part, rest, measured in points)
+    mode = {
+        **per_mode,
+        "constant": per_mode["constant"] * factor,
+        "coefficient": per_mode["coefficient"] * factor,
+    }
+    return rounded(mesh), rounded(mode)
+
+
 def fit_modal(steps: dict, hexsteps: dict) -> dict:
     """The modal models, per solver measured: the part per mesh and the part per mode of the
     peak memory and the job time, each a power law in the node count, the element limits
-    for MAX_MODES modes, and what a hexahedral node counts as (M20.50)."""
+    for MAX_MODES modes, and what a hexahedral node counts as (M20.50). With TIME_BENCHMARK's
+    modal rows of a solver, its time laws are the host's (``host_modal_laws``)."""
+    host = [row for row in time_rows(steps) if row.get("analysis") == "modal"]
+    floor = slot_floor(time_rows(steps))[0] if host else None
     models = {}
     modal = [row for row in container_rows(steps) if row.get("analysis") == "modal"]
     for solver in sorted({row["solver"] for row in modal}):
@@ -336,6 +531,11 @@ def fit_modal(steps: dict, hexsteps: dict) -> dict:
             return law(laws["memory"], n) + modes * law(laws["memoryPerMode"], n)
 
         hexahedral, tetrahedra = hexsteps_rows(hexsteps, solver, "modal")
+        measured_here = [row for row in host if row["solver"] == solver]
+        if floor is not None and measured_here:
+            laws["seconds"], laws["secondsPerMode"] = host_modal_laws(
+                laws["seconds"], laws["secondsPerMode"], measured_here, floor
+            )
         nodes = [row["nodes"] for row in rows]
         modes = [row["modes"] for row in rows]
         models[solver] = {
@@ -360,12 +560,19 @@ def fit_modal(steps: dict, hexsteps: dict) -> dict:
     return models
 
 
-def fit(steps: dict, hexsteps: dict) -> dict:
+def fit(steps: dict, hexsteps: dict, threads: dict | None = None) -> dict:
     """The estimator table's per-solver models, element limits and margins from the job-step
     rows. Memory is fitted for both element orders together: per node they need about the same.
     Time is fitted per order: per node a ten-node mesh takes longer, most of all with the
-    iterative solvers, and one law for both missed the 30 percent margin (M8.9)."""
+    iterative solvers, and one law for both missed the 30 percent margin (M8.9). With rows of
+    TIME_BENCHMARK, the time laws are the host's (M23.3a): ``threads`` is its threads.json (read
+    from host/ when not given), whose rows on STANDARD_THREADS threads give PaStiX's laws in a
+    Standard slot."""
     models = {}
+    host = [
+        row for row in time_rows(steps) if row.get("analysis", "linear_static") == "linear_static"
+    ]
+    floor, fitted = slot_floor(host) if host else (None, None)
     for solver, label in SOLVER_LABELS.items():
         rows = [row for row in static_rows(steps) if row["solver"] == solver]
         for order in (1, 2):
@@ -381,18 +588,49 @@ def fit(steps: dict, hexsteps: dict) -> dict:
         for order in (1, 2):
             measured = [row for row in rows if row["order"] == order]
             orders[f"order{order}"], limit_nodes[f"order{order}"] = element_limit(limit, measured)
+        seconds = {
+            f"order{order}": fit_power_law(
+                [(row["nodes"], row["jobSeconds"]) for row in rows if row["order"] == order]
+            )
+            for order in (1, 2)
+        }
         hexahedral, tetrahedra = hexsteps_rows(hexsteps, solver, "linear_static")
-        models[solver] = {
-            "solver": label
+        timed = [row for row in host if row["solver"] == solver and row.get("threads", 1) == 1]
+        one_thread = None
+        count = 1
+        if floor is not None and timed:
+            seconds = host_time_laws(seconds, timed, floor, fitted if solver == "pastix" else None)
+            hexahedral_here, tetrahedra_here = hexsteps_rows(
+                hexsteps, solver, "linear_static", host=True
+            )
+            if hexahedral_here:
+                hexahedral, tetrahedra = hexahedral_here, tetrahedra_here
+            if solver in THREADED_SOLVERS:
+                pairs = [
+                    row
+                    for row in (threads or read_threads() or {"runs": []})["runs"]
+                    if row["solver"] == solver
+                    and row.get("threads") == STANDARD_THREADS
+                    and row["status"] == "ok"
+                ]
+                one_thread, seconds = seconds, threaded_laws(seconds, pairs)
+                count = STANDARD_THREADS
+        model = {
+            "solver": (
+                label.replace("on one thread", f"on {STANDARD_THREADS} threads in a Standard slot")
+                if count > 1
+                else label
+            )
             + ", CalculiX "
             + ", ".join(sorted({row["ccxVersion"] for row in rows})),
+            "threads": count,
             "peakMemoryBytes": memory,
-            "jobSecondsByOrder": {
-                f"order{order}": fit_power_law(
-                    [(row["nodes"], row["jobSeconds"]) for row in rows if row["order"] == order]
-                )
-                for order in (1, 2)
-            },
+            "jobSecondsByOrder": seconds,
+        }
+        if one_thread is not None:
+            model["jobSecondsOneThreadByOrder"] = one_thread
+        models[solver] = {
+            **model,
             "fittedNodes": [min(nodes), max(nodes)],
             "maxElements": orders,
             "maxNodes": limit_nodes,
@@ -542,9 +780,15 @@ def fit_mesh_size(sizes: dict) -> dict:
     }
 
 
-def table(steps: dict, current: dict | None, sizes: dict | None, hexsteps: dict) -> dict:
+def table(
+    steps: dict,
+    current: dict | None,
+    sizes: dict | None,
+    hexsteps: dict,
+    threads: dict | None = None,
+) -> dict:
     """The full estimator.json: the fit, with the version bumped when the fit changed."""
-    fitted = fit(steps, hexsteps)
+    fitted = fit(steps, hexsteps, threads)
     if sizes is not None:
         fitted["meshSize"] = fit_mesh_size(sizes)
     version = 1
@@ -554,6 +798,7 @@ def table(steps: dict, current: dict | None, sizes: dict | None, hexsteps: dict)
     return {
         "version": version,
         "source": "worker/benchmarks/solver/steps.json, hexsteps.json"
+        + (f", host/{TIME_BENCHMARK}/threads.json" if time_rows(steps) else "")
         + (" and sizes.json" if sizes is not None else "")
         + ", fitted by worker/benchmarks/solver/fit.py",
         **fitted,
@@ -581,6 +826,8 @@ def main() -> int:
             memory = model["peakMemoryBytes"]
             seconds = model.get("jobSeconds") or model["jobSecondsByOrder"]
             print(f"{analysis} {solver}: memory {memory}, time {seconds}")
+            if "jobSecondsOneThreadByOrder" in model:
+                print(f"  time on one thread: {model['jobSecondsOneThreadByOrder']}")
             if "peakMemoryBytesPerMode" in model:
                 print(
                     f"  per mode: memory {model['peakMemoryBytesPerMode']}, "
