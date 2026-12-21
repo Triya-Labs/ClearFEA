@@ -251,11 +251,14 @@ describe("migration 0043, the rules of spaces (ADR-177)", () => {
     it("hands no job without a space to a worker before the repair has given it one", async () => {
       // The claim reads each job's lane, a column of migration 0069 (M23.2a, ADR-368), which this
       // database, stopped at 0043, lacks: it is added for the claim and taken out again, so the
-      // undo script below finds the columns 0043 left.
+      // undo script below finds the columns 0043 left. So is the hosts' slot table, a column of
+      // migration 0065 (M23.1a), which the idle-capacity rule reads (M24.23, ADR-382).
       await db().prepare("ALTER TABLE jobs ADD COLUMN lane TEXT").run();
+      await db().prepare("ALTER TABLE hosts ADD COLUMN slots TEXT").run();
       try {
         await claimsOnlyRepairedJobs();
       } finally {
+        await db().prepare("ALTER TABLE hosts DROP COLUMN slots").run();
         await db().prepare("ALTER TABLE jobs DROP COLUMN lane").run();
       }
     });
