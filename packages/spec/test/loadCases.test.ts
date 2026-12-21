@@ -9,8 +9,10 @@ import {
   type CheckTopology,
   combinationWords,
   estimateMesh,
+  estimatorTable,
   factorSum,
   loadCaseProblems,
+  powerLaw,
   preRunProblems,
   resultOfSet,
   resultSetId,
@@ -102,8 +104,14 @@ describe("a run of load cases", () => {
     const one = estimateMesh(50_000, 2, "pastix");
     const three = estimateMesh(50_000, 2, "pastix", kind);
     expect(three.memoryBytes).toBe(one.memoryBytes);
-    expect(three.seconds).toBeGreaterThanOrEqual(3 * one.seconds - 2);
-    expect(three.seconds).toBeLessThanOrEqual(3 * one.seconds);
+    // The job's own start and end, the law's constant, once; the part that grows three times
+    // (ADR-379).
+    const law = estimatorTable.analyses.linear_static.pastix.jobSecondsByOrder.order2;
+    const part = powerLaw(law, 50_000) - law.constant;
+    expect(three.seconds).toBe(Math.ceil(law.constant + 3 * part));
+    expect(three.seconds).toBeLessThan(3 * one.seconds - 2 * law.constant + 1);
+    const tiny = estimateMesh(500, 2, "pastix", { analysis: "linear_static", loadCases: 30 });
+    expect(tiny.seconds).toBeLessThan(2 * estimateMesh(500, 2, "pastix").seconds);
     expect(specRunKind(setup({ loadCases: [{ id: "lc", name: "All", loads: setup().loads.map((l) => l.id) }], combinations: [] }))).toEqual({
       analysis: "linear_static",
     });

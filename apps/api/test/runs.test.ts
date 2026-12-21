@@ -1008,7 +1008,9 @@ describe("a run of load cases (M21.4, ADR-317)", () => {
     const one = estimateMesh(7108, 2);
     const two = estimateMesh(7108, 2, "pastix", { analysis: "linear_static", loadCases: 2 });
     expect(body.value.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds, memoryBytes: one.memoryBytes });
-    expect(two.seconds).toBeGreaterThanOrEqual(2 * one.seconds - 1);
+    // The slot's floor once, the part that grows with the mesh twice (ADR-379).
+    expect(two.seconds).toBeGreaterThan(one.seconds);
+    expect(two.seconds).toBeLessThan(2 * one.seconds);
     const run = await runOf(await startRun(id));
     expect(run.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds });
   });

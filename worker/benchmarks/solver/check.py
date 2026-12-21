@@ -101,7 +101,8 @@ def seconds_law(model: dict, order: int, threads: int) -> dict[str, float]:
 def estimated_seconds(run: dict, estimator: dict, nodes: float | None = None) -> float:
     """The fitted time of a benchmark row's job, before rounding: ``nodes`` (the row's own when
     not given) on its solver's law for its analysis, order and threads; a modal row with its
-    modes, a row of several load cases once per case (estimateMesh's rule)."""
+    modes, a row of several load cases with the part that grows once per case and the law's
+    constant, the slot's floor, once (estimateMesh's rule, ADR-379)."""
     analysis = run.get("analysis", "linear_static")
     counted = run["nodes"] if nodes is None else nodes
     if analysis == "modal":
@@ -112,7 +113,8 @@ def estimated_seconds(run: dict, estimator: dict, nodes: float | None = None) ->
     # A thermal run is estimated with the linear static model (ADR-064).
     model = estimator["analyses"]["linear_static"][run["solver"]]
     cases = (run.get("loadCases") or 1) if analysis == "linear_static" else 1
-    return cases * law(seconds_law(model, run["order"], run.get("threads", 1)), counted)
+    seconds = seconds_law(model, run["order"], run.get("threads", 1))
+    return seconds["constant"] + cases * (law(seconds, counted) - seconds["constant"])
 
 
 def rows(steps: dict, estimator: dict, threads: dict | None = None) -> list[Row]:
