@@ -90,7 +90,7 @@ import { FileText, Play, Settings, Share2 } from "lucide-react";
 import type { Refusal } from "../api/request";
 import { runFileUrl } from "../api/runs";
 import { duration, memory } from "../billing/estimate";
-import { levelShown, SOLVER_LEVEL, useMode } from "../commands/modes";
+import { levelShown, SOLVER_LEVEL, THREADS_LEVEL, useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { RefusalNote } from "../jobs/RefusalNote";
 import { developerView } from "../layout/developer";
@@ -418,6 +418,37 @@ function SolverChoice({
     />
     </section>
   );
+}
+
+/**
+ * The threads PaStiX runs on in a standard slot of the server's default table (ADR-321 reading 8;
+ * M23.5b, ADR-378): the compute manager's STANDARD_THREADS, which a worker test holds equal.
+ */
+export const STANDARD_SLOT_THREADS = 2;
+
+/**
+ * The solver's thread count before a run (SPEC 2.2.1's L3 thread counts, read-only; M23.5b): the
+ * server sets it, so the row says what it will be and why, never a field. Each run's record says
+ * the count it ran on.
+ */
+export function threadsText(solver: Solver): { value: string; hint: string } {
+  if (solver === "pastix") {
+    return {
+      value: `${STANDARD_SLOT_THREADS}, set by the server`,
+      hint:
+        `PaStiX runs on ${STANDARD_SLOT_THREADS} threads in the server's solve slot, or on 1 in a slot with fewer ` +
+        `processors. Measured with every slot busy, ${STANDARD_SLOT_THREADS} threads solved sooner than 1 with the same ` +
+        "results; more were not measured. The run record says how many threads each run used.",
+    };
+  }
+  return {
+    value: "1",
+    hint: `${SOLVER_LABELS[solver]} always runs on 1 thread: ${
+      solver === "spooles"
+        ? "on more, its results are not always the same from one run to the next"
+        : "it was measured on 1, and is held to it"
+    }. PaStiX alone runs on more.`,
+  };
 }
 
 /** The solver a run used: its frozen spec's, or SPOOLES for runs made before ADR-063. */
@@ -1417,6 +1448,8 @@ function RunRecord({ run, open }: { run: RunView; open: boolean }) {
       : null,
   ].filter((n) => n !== null);
   const [details, setDetails] = useState(false);
+  const threads = run.usage?.threads;
+  const threadsShown = levelShown(useMode(), THREADS_LEVEL) && threads !== undefined;
   return (
     <Group
       title="Run record"
@@ -1444,6 +1477,12 @@ function RunRecord({ run, open }: { run: RunView; open: boolean }) {
       >
         {SOLVER_LABELS[solver]}
       </ReadRow>
+      {/* The threads the solver ran on, as its job reported them (L3; M23.5b, ADR-378). */}
+      {threadsShown && (
+        <ReadRow name="Threads" figures>
+          <span data-testid="run-record-threads">{threads}</span>
+        </ReadRow>
+      )}
       <ReadRow name="ClearFEA" figures>
         {version(software.clearfea)}
       </ReadRow>
@@ -1806,7 +1845,9 @@ export function SimulationControlPanel({
   // The equation solver is chosen automatically at L1 and by hand at L2 (SPEC 10.1, M19.2d):
   // Simple mode shows the choice only when the solver chosen cannot solve this analysis.
   const kind = specRunKind(currentSpec);
-  const solverShown = levelShown(useMode(), SOLVER_LEVEL) || runSolverProblem(solver, kind) !== null;
+  const mode = useMode();
+  const solverShown = levelShown(mode, SOLVER_LEVEL) || runSolverProblem(solver, kind) !== null;
+  const threadsShown = levelShown(mode, THREADS_LEVEL);
   // The Warnings to accept at Run: the checks' and the mesh gate's own where the run waits for it.
   const warned = warningLines(warnings).length + (meshWarnings?.held != null ? 1 : 0);
   const accepted = warningsAcknowledged || !hasWarnings(warnings);
@@ -1862,6 +1903,12 @@ export function SimulationControlPanel({
         </PropertyRow>
         {/* The equation solver is an L2 setting (SPEC 10.1). */}
         {solverShown && <SolverChoice solver={solver} order={meshOrder} kind={kind} onChange={onSolverChange} />}
+        {/* The thread count is an L3 line, read-only (SPEC 2.2.1, 13.3; M23.5b): the server sets it. */}
+        {threadsShown && (
+          <ReadRow name="Threads" figures hint={threadsText(solver).hint}>
+            <span data-testid="run-threads">{threadsText(solver).value}</span>
+          </ReadRow>
+        )}
         <StopLimit multiplier={multiplier} seconds={seconds} onChange={setMultiplier} />
       </Group>
       <Estimate state={estimate} beforeGenerate={beforeGenerate} multiplier={multiplier} />

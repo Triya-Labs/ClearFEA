@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from ..api import ClaimedJob
+from ..solver import SLOT_THREADS
 from .config import GVISOR, ManagerSettings, Slot
 from .messages import INPUTS, JOB_IO, OUTPUTS, RELAYED
 
@@ -189,6 +190,8 @@ def container_spec(
         # Job files, raw output among them, go to the scratch volume, not to memory.
         "TMPDIR": SCRATCH,
         "HOME": SCRATCH,
+        # The slot's solver threads, which the job gives PaStiX alone (M23.5b, ADR-378).
+        SLOT_THREADS: str(slot.threads),
     }
     host_config: dict[str, Any] = {
         "Memory": slot.memory_bytes,

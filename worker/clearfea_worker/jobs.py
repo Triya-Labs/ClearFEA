@@ -730,7 +730,7 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     from .report.labels import SOLVER_LABELS
     from .results import DatError, FrdError, read_results, write_viewer_files
     from .results.modal import NoModesInRange, rigid_modes_found
-    from .solver import run_calculix, solver_threads
+    from .solver import run_calculix, slot_threads, solver_threads
     from .spec.simulation_schema import RigidModes, SolveParams
     from .versions import calculix_version
 
@@ -781,9 +781,11 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.check_stopped()
     context.set_stage("solving")
     solver = params.spec.solver or DEFAULT_SOLVER
-    threads = solver_threads(solver, params.threads)
+    # PaStiX runs on its slot's threads, or on the run's own count where it names one (the
+    # verification account's host benchmark, M23.4a); every other solver on one (M23.5b, ADR-378).
+    slot = slot_threads()
+    threads = solver_threads(solver, params.threads, slot, params.machine)
     if threads > 1:
-        # Only the verification account's host benchmark asks for this (M23.4a, ADR-324).
         context.log(f"[ClearFEA] {SOLVER_LABELS[solver]} runs on {threads} threads.\n")
     started = time.monotonic_ns()
     run = run_calculix(
@@ -792,7 +794,7 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         context.cancelled,
         machine=params.machine,
         solver=solver,
-        threads=params.threads,
+        threads=threads,
     )
     context.peak_memory_bytes = run.peak_memory_bytes
     fallback = params.fallback_solver
@@ -819,13 +821,14 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         deck.write_text(deck_text, encoding="utf-8")
         context.check_stopped()
         solver = fallback
+        threads = solver_threads(solver, params.threads, slot, params.machine)
         run = run_calculix(
             deck,
             context.log,
             context.cancelled,
             machine=params.machine,
             solver=solver,
-            threads=params.threads,
+            threads=threads,
         )
         context.peak_memory_bytes = max(
             (m for m in (context.peak_memory_bytes, run.peak_memory_bytes) if m is not None),
@@ -895,6 +898,7 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     for name, path in viewer_files:
         files.upload(name, path)
     result.solver = solver
+    result.threads = threads
     if bonds:
         result.bonds = bonds
     # A frequency range with a lower bound above zero leaves the rigid-body modes out by design,

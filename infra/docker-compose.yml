@@ -27,11 +27,14 @@ services:
       CLEARFEA_API_URL: ${CLEARFEA_API_URL:-http://host.docker.internal:8787}
       CLEARFEA_WORKER_TOKEN: ${CLEARFEA_WORKER_TOKEN:-local-dev-worker-token}
       CLEARFEA_WORKER_ID: ${CLEARFEA_WORKER_ID:-local-worker}
+      # PaStiX's threads, as in a Standard slot of table 1 (M23.5b, ADR-378); every other solver
+      # runs on one. 1 to compare with a run on one thread.
+      CLEARFEA_SOLVER_THREADS: ${CLEARFEA_SOLVER_THREADS:-2}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # No memory limit on the container: the worker holds each solve to its machine size's
     # memory itself (ADR-082), and a container cap below the smallest size (8 GiB) would kill
-    # runs the size has room for (ADR-088). The solver runs on one thread (ADR-048).
+    # runs the size has room for (ADR-088). Its two CPUs hold PaStiX's two threads.
     cpus: 2
     read_only: true
     tmpfs:

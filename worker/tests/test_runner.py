@@ -26,7 +26,7 @@ from clearfea_worker.meshing.volume import VolumeMesh, read_volume_mesh, write_v
 from clearfea_worker.prep.preparing import prepare_geometry
 from clearfea_worker.results import read_fields, write_viewer_files
 from clearfea_worker.runner import run_forever, run_job, run_once
-from clearfea_worker.solver import SolverRun, solver_environment
+from clearfea_worker.solver import SLOT_THREADS, SolverRun, solver_environment
 from clearfea_worker.spec.geometry_schema import ImportResult, Topology
 from clearfea_worker.spec.simulation_schema import MeshResult, SolveResult
 
@@ -737,7 +737,10 @@ def test_a_run_of_load_cases_stores_each_sets_summary_and_viewer_files(
             (4, "combination", "co-1"),
             (5, "combination", "co-2"),
         ]
-        assert result.model_copy(update={"result_sets": None, "solver": None}) == sets[0].result
+        assert (
+            result.model_copy(update={"result_sets": None, "solver": None, "threads": None})
+            == sets[0].result
+        )
         assert result.solver == "pastix"
         assert all(s.result.result_sets is None for s in sets)
         deck = api.uploads[("j1", "deck.inp")].decode()
@@ -1131,6 +1134,72 @@ def test_the_fallback_after_a_pastix_crash_runs_on_one_thread(
         settings = settings_for(api)
         run_once(client_for(settings), settings, HANDLERS)
         assert api.jobs["j1"]["status"] == "succeeded"
+    assert environments == [TWO, ONE]
+
+
+# The slot's threads (M23.5b, ADR-378) -------------------------------------------------------------
+
+
+def test_pastix_runs_on_its_slots_threads_and_the_run_says_so(
+    tmp_path: Path, no_calculix: Any
+) -> None:
+    environments: list[dict[str, str]] = []
+    no_calculix.setattr(solver, "run_calculix", fake_calculix(environments=environments))
+    no_calculix.setenv(SLOT_THREADS, "2")
+    with FakeApi() as api:
+        pastix_solve_job(api, tmp_path, None)
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        job = api.jobs["j1"]
+        assert job["status"] == "succeeded", job.get("outcome")
+        assert "[ClearFEA] PaStiX runs on 2 threads." in job["log"]
+        assert job["outcome"]["result"]["threads"] == 2
+    assert environments == [TWO]
+
+
+def test_the_runs_own_count_wins_over_its_slots(tmp_path: Path, no_calculix: Any) -> None:
+    environments: list[dict[str, str]] = []
+    no_calculix.setattr(solver, "run_calculix", fake_calculix(environments=environments))
+    no_calculix.setenv(SLOT_THREADS, "2")
+    with FakeApi() as api:
+        pastix_solve_job(api, tmp_path, None)
+        api.jobs["j1"]["params"]["threads"] = 1
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        assert api.jobs["j1"]["outcome"]["result"]["threads"] == 1
+    assert environments == [ONE]
+
+
+@pytest.mark.parametrize("name", ["spooles", "iterative_cholesky", "iterative_scaling"])
+def test_every_other_solver_runs_on_one_thread_in_any_slot(
+    tmp_path: Path, no_calculix: Any, name: str
+) -> None:
+    environments: list[dict[str, str]] = []
+    no_calculix.setattr(solver, "run_calculix", fake_calculix(environments=environments))
+    no_calculix.setenv(SLOT_THREADS, "2")
+    with FakeApi() as api:
+        spec = fixture_spec()
+        spec["solver"] = name
+        solve_job(api, tmp_path, spec)
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        assert api.jobs["j1"]["outcome"]["result"]["threads"] == 1
+    assert environments == [ONE]
+
+
+def test_the_fallback_after_a_pastix_crash_reports_its_one_thread(
+    tmp_path: Path, no_calculix: Any
+) -> None:
+    decks: list[str] = []
+    environments: list[dict[str, str]] = []
+    no_calculix.setattr(solver, "run_calculix", crash_then_solve(decks, environments=environments))
+    no_calculix.setenv(SLOT_THREADS, "2")
+    with FakeApi() as api:
+        pastix_solve_job(api, tmp_path, "spooles")
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        result = api.jobs["j1"]["outcome"]["result"]
+        assert (result["solver"], result["threads"]) == ("spooles", 1)
     assert environments == [TWO, ONE]
 
 

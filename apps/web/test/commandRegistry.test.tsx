@@ -139,7 +139,7 @@ const CATALOGUE: readonly (readonly [
   ["solve.stop", "solve", "Solve", "Run", "Stop limit", 1, null, null, "built"],
   ["solve.cancel", "solve", "Solve", "Run", "Cancel", 1, null, null, "built"],
   ["solve.settings", "solve", "Solve", "Solver", "Solver settings", 2, null, null, "built"],
-  ["solve.threads", "solve", "Solve", "Solver", "Threads", 3, null, null, "greyed"],
+  ["solve.threads", "solve", "Solve", "Solver", "Threads", 3, null, null, "built"],
   ["solve.deck", "solve", "Solve", "Files", "Solver input", 3, null, null, "built"],
   ["solve.log", "solve", "Solve", "Files", "Solver log", 1, null, null, "built"],
   ["solve.raw", "solve", "Solve", "Files", "Raw output", 3, null, null, "built"],
@@ -198,6 +198,8 @@ const DOORS: Readonly<Record<string, string>> = {
   "analysis.settings": "analysis",
   "solve.stop": "control",
   "solve.settings": "control",
+  // The thread count's read-only line is in the simulation control (M23.5b, ADR-378).
+  "solve.threads": "control",
   "solve.deck": "run",
   "solve.log": "run",
   "solve.raw": "run",

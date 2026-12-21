@@ -41,6 +41,19 @@ MAX_SLOTS_PER_CLASS = 64
 MAX_CPUS = 1024.0
 MIN_CPUS = 0.01
 MAX_THREADS = 256
+#: The solver threads of a Standard slot (SPEC 10.2, 10.4; ADR-321 reading 8, M23.5b, ADR-378):
+#: with every slot busy, PaStiX on two threads saved 23 and 37 percent on the host benchmark's two
+#: sizes with the same results (M23.4b, ADR-377), more than reading 8's 15. More were not measured.
+#: Quick and Light slots stay on one; the job gives the count to PaStiX alone (``solver.py``).
+STANDARD_THREADS = 2
+
+
+def standard_threads(cpus: float) -> int:
+    """A Standard slot's threads when its settings name none: STANDARD_THREADS, or one where the
+    slot has fewer CPUs than that, so the solver's threads never wait for each other's CPU."""
+    return STANDARD_THREADS if cpus >= STANDARD_THREADS else 1
+
+
 #: The least memory a slot of CLEARFEA_SLOT_TABLE may have. Docker refuses a container under 6 MiB
 #: and reads 0 as no limit at all, so a value typed without its unit (memory=17 for 17g, or
 #: memory=0.5) would fail every job of the slot, or run it with no memory limit and no swap limit.
@@ -96,7 +109,8 @@ class SlotClassRow:
     #: The CPUs each slot's container is pinned to, in Docker's form ("0-5", "6"), one per slot
     #: in order. None leaves them free to run on any CPU, held to ``cpus`` by the scheduler.
     cpusets: tuple[str, ...] | None = None
-    #: The solver threads each slot's job is given; 1 until the host's count is measured (M23.5b).
+    #: The solver threads each slot's job is given (M23.5b): STANDARD_THREADS in a Standard slot of
+    #: two CPUs or more unless its settings say 1, one in every other.
     threads: int = 1
     #: What each slot's job may hold in its scratch volume, in bytes and in files (M24.16); None
     #: is the class's default.
@@ -200,7 +214,9 @@ class ManagerSettings:
 #: The two lanes as built (ADR-107, kept by M12.6, ADR-132), read as SPEC 10.4's table 1 when a
 #: host's settings name no table: the solve lane is its Standard slot, the light lane its Light
 #: slot.
-DEFAULT_STANDARD = SlotClassRow("standard", 1, cpus=6.0, memory_bytes=17 * 1024**3)
+DEFAULT_STANDARD = SlotClassRow(
+    "standard", 1, cpus=6.0, memory_bytes=17 * 1024**3, threads=STANDARD_THREADS
+)
 DEFAULT_LIGHT = SlotClassRow("light", 1, cpus=1.0, memory_bytes=4 * 1024**3)
 #: The prefix of each lane's settings (CLEARFEA_SOLVE_CPUS and so on).
 LANE_PREFIXES: dict[SlotClass, str] = {"standard": "CLEARFEA_SOLVE", "light": "CLEARFEA_LIGHT"}
@@ -337,7 +353,8 @@ def _host_scratch(env: Mapping[str, str]) -> tuple[int | None, int | None]:
 
 def _lane_row(env: Mapping[str, str], default: SlotClassRow) -> SlotClassRow:
     """A slot of table 1 from a lane's settings, read as they always were: a pinned lane has the
-    CPUs of its set, an unpinned one ``*_CPUS``."""
+    CPUs of its set, an unpinned one ``*_CPUS``. Its Standard slot runs PaStiX on
+    ``standard_threads`` of its CPUs (M23.5b)."""
     prefix = LANE_PREFIXES[default.slot_class]
     memory = env.get(f"{prefix}_MEMORY", "").strip()
     cpuset = env.get(f"{prefix}_CPUSET", "").strip() or None
@@ -350,6 +367,7 @@ def _lane_row(env: Mapping[str, str], default: SlotClassRow) -> SlotClassRow:
         cpus=cpus,
         memory_bytes=parse_memory(f"{prefix}_MEMORY", memory) if memory else default.memory_bytes,
         cpusets=None if cpuset is None else (cpuset,),
+        threads=standard_threads(cpus) if default.slot_class == "standard" else 1,
     )
 
 
@@ -388,12 +406,9 @@ def _table_row(entry: str) -> SlotClassRow:
         else:
             values[key] = value
     count = _whole(where, "count", values["count"], MAX_SLOTS_PER_CLASS) if "count" in values else 1
-    threads = _whole(where, "threads", values["threads"], MAX_THREADS) if "threads" in values else 1
-    if threads != 1:
-        raise ConfigError(
-            f"{where}: threads={threads}, but the solver runs on one thread in every slot until "
-            "the host's thread count is measured. Leave threads= out."
-        )
+    asked = (
+        _whole(where, "threads", values["threads"], MAX_THREADS) if "threads" in values else None
+    )
     if "memory" not in values:
         raise ConfigError(f"{where}: give each slot's memory, such as memory=8g.")
     memory = parse_memory(f"{where}: memory", values["memory"])
@@ -443,7 +458,7 @@ def _table_row(entry: str) -> SlotClassRow:
         cpus=cpus,
         memory_bytes=memory,
         cpusets=tuple(cpusets) or None,
-        threads=threads,
+        threads=_slot_threads(where, slot_class, asked, cpus),
         scratch_bytes=scratch_bytes(f"{where}: scratch", values["scratch"])
         if "scratch" in values
         else None,
@@ -452,6 +467,33 @@ def _table_row(entry: str) -> SlotClassRow:
         else None,
         runtime=runtime(f"{where}: runtime", values["runtime"]) if "runtime" in values else None,
     )
+
+
+def _slot_threads(where: str, slot_class: SlotClass, asked: int | None, cpus: float) -> int:
+    """The solver threads of an entry's slots (M23.5b, ADR-321 reading 8): a Standard slot's
+    ``standard_threads`` unless threads= gives 1, or STANDARD_THREADS where it has the CPUs; a
+    Quick or Light slot's one."""
+    if slot_class != "standard":
+        if asked not in (None, 1):
+            raise ConfigError(
+                f"{where}: threads={asked}, but a {slot_class} slot's solver runs on one thread. "
+                "Leave threads= out."
+            )
+        return 1
+    if asked is None:
+        return standard_threads(cpus)
+    if asked > STANDARD_THREADS:
+        raise ConfigError(
+            f"{where}: threads={asked}, but the solver runs on at most {STANDARD_THREADS} threads "
+            f"in a Standard slot, the count the host benchmark measured. Give threads=1 or "
+            f"threads={STANDARD_THREADS}, or leave threads= out."
+        )
+    if asked > cpus:
+        raise ConfigError(
+            f"{where}: threads={asked}, but each slot has {cpus:g} CPUs. Give the slot at least "
+            f"{asked} CPUs, or threads=1."
+        )
+    return asked
 
 
 def parse_slot_table(raw: str) -> tuple[SlotClassRow, ...]:
