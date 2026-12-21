@@ -28,6 +28,7 @@ Which document says what (SPEC 0.8):
 2. If you made a decision that is not already recorded, add an ADR entry to `docs/DECISIONS.md`. If the decision changes product behaviour, stop and ask the maintainer before building on it.
 3. If you changed how something is run or tested, update the Commands section below.
 4. If you built or changed something the specification describes, update its row in `docs/SPEC-STATUS.md`.
+5. If a user would notice the change, add a line for it under Unreleased in `CHANGELOG.md`, in words for users (no file names or task numbers). A planned command added to the registry, built or moved to another block changes its row of `docs/ROADMAP.md` (`apps/web/test/roadmap.test.ts` holds the table to the registry).
 
 ## Hard rules
 
