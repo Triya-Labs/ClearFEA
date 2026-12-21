@@ -2038,8 +2038,8 @@ function finishedRun(beforeM32 = false, spec: SimulationSpec = supported): Recor
             spec,
             status: "succeeded",
             stage: null,
-            result,
-            usage: { seconds: 13, counted: true },
+            result: { ...result, threads: 2 },
+            usage: { seconds: 13, counted: true, threads: 2 },
             finishedAt: "2026-10-15T12:01:00.000Z",
           }),
         ],
@@ -3161,6 +3161,8 @@ describe("run", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     const record = within(settings().getByLabelText("Run record"));
     expect(record.getByText("SPOOLES")).toBeTruthy();
+    // A run that ended without a result reported no thread count, so the record has no line for it.
+    expect(record.queryByTestId("run-record-threads")).toBeNull();
     // A new run would use PaStiX, so the setup counts as changed: a notice above the record (M25.7a).
     expect(settings().getByRole("note", { name: "Setup changed" }).textContent).toMatch(/The setup has changed/);
   });
@@ -3218,6 +3220,8 @@ describe("run", () => {
     expect(tableRow("Applied, Top", results)).toEqual(["0", "0", "400"]);
     expect(rowValue("Out of balance", results)).toBe("force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm");
     expect(within(settings().getByLabelText("Run record")).getByTestId("run-solve-time").textContent).toBe("13 s");
+    // The threads the solver ran on, as the job reported them (L3, read-only; M23.5b).
+    expect(within(settings().getByLabelText("Run record")).getByTestId("run-record-threads").textContent).toBe("2");
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);

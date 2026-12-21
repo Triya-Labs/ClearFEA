@@ -86,6 +86,16 @@ function acknowledgedOf(run: Run): Pick<RunView, "acknowledgedWarnings"> {
   return first === undefined ? {} : { acknowledgedWarnings: [first, ...rest] };
 }
 
+/**
+ * What the run's solve job used, with the threads the solver ran on as the job reported them with
+ * its result (SPEC 2.2.1's L3 thread count; M23.5b, ADR-378): absent for a run that ended without
+ * a result and for one solved before M23.5b.
+ */
+function usageOf(run: Run): RunView["usage"] {
+  const threads = run.result?.threads;
+  return run.usage === null || threads === undefined ? run.usage : { ...run.usage, threads };
+}
+
 export function runView(run: Run): RunView {
   return {
     id: run.id,
@@ -99,7 +109,7 @@ export function runView(run: Run): RunView {
     slot: run.slot,
     estimate: run.estimate,
     stopLimit: run.stopLimit,
-    usage: run.usage,
+    usage: usageOf(run),
     status: run.status,
     stage: run.status !== "solving" ? null : run.jobStatus === "queued" ? "queued" : run.jobStage,
     progress: progressOf(run),

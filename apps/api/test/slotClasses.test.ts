@@ -22,7 +22,7 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/buildWorker";
-import { hostOfWorker } from "../src/db/hosts";
+import { hostOfWorker, solverOffline } from "../src/db/hosts";
 import { createJob } from "../src/db/jobs";
 import { getRun } from "../src/db/runs";
 import { elementTypesOf, threadsOf } from "../src/db/stats";
@@ -257,6 +257,44 @@ describe("a claim by slot class (M23.1a, SPEC 17.5)", () => {
   });
 });
 
+describe("a host with no Standard slot (M23.1c, SPEC 10.4)", () => {
+  beforeEach(fresh);
+
+  /** A smaller host beside one with a Standard slot: two Quick and two Light slots, no Standard. */
+  const QUICK_AND_LIGHT: HostSlots[] = [
+    { slotClass: "quick", count: 2, cpus: 1, memoryBytes: 8 * GIB, threads: 1 },
+    { slotClass: "light", count: 2, cpus: 1, memoryBytes: 4 * GIB, threads: 1 },
+  ];
+
+  it("checks in, and its table is stored and shown as it was sent", async () => {
+    const response = await checkIn({ host: "vps-small", managerVersion: "0.2.0", slots: QUICK_AND_LIGHT, imageTag: "v0.23.0" });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const shown = await overview();
+    expect(shown.hosts[0]).toMatchObject({ host: "vps-small", online: true, slots: QUICK_AND_LIGHT, imageTag: "v0.23.0" });
+    // A host is checking in, so the server is not offline: a solve is queued and waits.
+    expect(await solverOffline(env.DB)).toBe(false);
+    // Light slots alone are a table too.
+    expect((await checkIn({ host: "vps-light", slots: QUICK_AND_LIGHT.slice(1) })).status).toBe(200);
+    expect((await overview()).hosts.find((h) => h.host === "vps-light")?.slots).toEqual(QUICK_AND_LIGHT.slice(1));
+  });
+
+  it("gives its Light slot an import and its Quick slot nothing, and the solve waits for a Standard slot", async () => {
+    await checkIn({ host: "vps-small", slots: QUICK_AND_LIGHT });
+    const solve = await createJob(env.DB, BOB, "solve");
+    const imported = await createJob(env.DB, BOB, "import");
+    expect(await claim("vps-small-light-1", ["noop", "import", "prepare", "mesh", "report"], "light")).toBe(imported.id);
+    expect(await slotClassOfTry(imported.id)).toBe("light");
+    // A Quick slot is offered nothing until the lanes of M23.2a.
+    expect(await claim("vps-small-quick-1", ["solve"], "quick")).toBeNull();
+    expect((await env.DB.prepare("SELECT status FROM jobs WHERE id = ?").bind(solve.id).first<Row>())?.status).toBe("queued");
+    // A host with a Standard slot beside it takes the solve.
+    await checkIn({ host: "vps-1", slots: TABLE });
+    expect(await claim("vps-1-standard-1", ["solve"], "standard")).toBe(solve.id);
+    expect(await slotClassOfTry(solve.id)).toBe("standard");
+    expect(await hostOfWorker(env.DB, "vps-small-light-1")).toBe("vps-small");
+  });
+});
+
 describe("a slot's worker id (M23.1b, ADR-328)", () => {
   beforeEach(fresh);
 
@@ -421,6 +459,15 @@ describe("a try's statistics (M23.1a, SPEC 17.8)", () => {
     expect(threadsOf({ threads: 2 }, "spooles")).toBe(1);
     expect(threadsOf({ threads: 0 }, "pastix")).toBe(1);
     expect(threadsOf({ threads: 1.5 }, "pastix")).toBe(1);
+  });
+
+  it("count the threads the solve job reported with its result first (M23.5b)", () => {
+    // A Standard slot's two threads, which the run's parameters do not name.
+    expect(threadsOf({}, "pastix", { threads: 2 })).toBe(2);
+    expect(threadsOf({ threads: 2 }, "spooles", { threads: 1 })).toBe(1);
+    // A worker from before M23.5b, or a try that ended without a result: as before.
+    expect(threadsOf({ threads: 2 }, "pastix", {})).toBe(2);
+    expect(threadsOf({}, "pastix", null)).toBe(1);
   });
 });
 

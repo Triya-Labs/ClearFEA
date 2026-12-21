@@ -182,6 +182,11 @@ class TooSmall(RuntimeError):
     """The host's slots hold no set of sizes worth measuring."""
 
 
+class NoStandardSlot(TooSmall):
+    """Hosts checked in slot tables and none of them has a Standard slot (M23.1c): the benchmark
+    measures solves, which only a Standard slot takes outside the quick lane."""
+
+
 def swept(size_mm: float) -> tuple[int, int]:
     """The block swept at ``size_mm``: its 20-node hexahedra and their nodes."""
     nx, ny, nz = (math.ceil(side / size_mm) for side in (100, 100, 50))
@@ -377,9 +382,20 @@ def slot_memory(api: Client) -> tuple[int | None, int | None, str]:
         return min(found) if found else None
 
     standard, light = smallest("standard"), smallest("light")
-    if standard is None:
+    if not tables:
         return None, None, "No host has checked in a slot table, so the full set is run."
     count = "1 host" if len(tables) == 1 else f"{len(tables)} hosts"
+    if standard is None:
+        # A host need not have every class (M23.1c); one of Quick and Light slots alone takes
+        # none of the solves this benchmark measures.
+        raise NoStandardSlot(
+            f"No host checking in to the server has a Standard slot ({count} checked in a slot "
+            "table), and the benchmark measures solves, which run in Standard slots. Run it "
+            "while a host with a Standard slot checks in to the server."
+        )
+    without = sum(1 for table in tables if not any(e.get("slotClass") == "standard" for e in table))
+    if without:
+        count += f" ({without} of them with no Standard slot)"
     return (
         standard,
         light,
@@ -1209,8 +1225,8 @@ def main(argv: list[str] | None = None) -> int:
 
     reader = Client(args.api)
     reader.sign_in_system()
-    standard, light, words = slot_memory(reader)
     try:
+        standard, light, words = slot_memory(reader)
         sizing = sized(SHORT, FILLERS, standard, light, json.loads(ESTIMATOR.read_text()), words)
     except TooSmall as error:
         print(str(error), file=sys.stderr)

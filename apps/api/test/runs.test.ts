@@ -1737,6 +1737,20 @@ describe("metering (ADR-033, ADR-169)", () => {
     expect(ended.estimate).toMatchObject({ nodes: 7108 });
   });
 
+  it("gives the threads the solver ran on, as the job reported them with its result (M23.5b)", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: { ...SOLVED, threads: 2 }, metering: { billableMs: 2500 } });
+    const ended = await readRun(run.id);
+    expect(ended.usage).toEqual({ seconds: THREE_SECONDS, counted: true, threads: 2 });
+    expect(ended.result?.threads).toBe(2);
+    // The try's statistics record the same count (SPEC 17.8), which the run's parameters do not name.
+    const stats = await env.DB.prepare("SELECT threads FROM job_stats WHERE job_id = ?").bind(job.id).first<{ threads: number }>();
+    expect(stats?.threads).toBe(2);
+  });
+
   it("rounds the measured time up to whole seconds", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
