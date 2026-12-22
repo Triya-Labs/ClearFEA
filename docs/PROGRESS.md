@@ -1594,7 +1594,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-12-22
 
-- M24.29, the documentation page (ADR-391; added to M24 in this pull request; no migration): `/app/docs` draws `docs/USER_GUIDE.md` (written again, 22 chapters, 73 pictures), `docs/LIMITATIONS.md` and the command registry; Help, the ribbon, the ? marks, the start page and the landing page open it. E-15 has a second file for the tools' pictures. RESULTS_HERE
+- M24.29, the documentation page (ADR-391; added to M24 in this pull request; no migration): `/app/docs` draws `docs/USER_GUIDE.md` (written again, 22 chapters, 73 pictures), `docs/LIMITATIONS.md` and the command registry; Help, the ribbon, the ? marks, the start page and the landing page open it. E-15 has a second file for the tools' pictures. `make test` green; E-15 passes in both files (16 tests).
 - M25.11, every page opens light (ADR-392; on the maintainer's word of the day): with no stored choice the theme is light on every page whatever the device asks for, a stored choice stands, and the switch is unchanged; E-14 has a first test on a device that asks for dark. Forty screens of the light theme measured for contrast: the palest grey, the status bar's labels and the error and warning words darkened to WCAG AA's 4.5:1. `make test` green; E-07, E-10, E-13 and E-14 pass.
 
 ### 2026-12-21
