@@ -32,6 +32,7 @@ import { Markdown } from "./markdown";
 import "../project/project.css";
 import "./home.css";
 import "./screens.css";
+import "../layout/phone.css";
 import "./case.css";
 
 /** The stored run of a case, as its read-only route serves it. */
@@ -169,7 +170,7 @@ export function CasePage({
   }, [caseId, runId, onSignedOut]);
 
   return (
-    <div className="project-shell screen case-page">
+    <div className="project-shell screen phone-page case-page">
       <header className="app-header">
         <div className="app-brand">
           <Logo />

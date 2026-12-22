@@ -190,3 +190,21 @@ export async function ribbonCommand(page: Page, name: string): Promise<Locator> 
   }
   throw new Error(`The ribbon has no command "${name}" on this tab.`);
 }
+
+/**
+ * What of the page is past the sides of the screen (M25.13, M25.16): how far the page itself scrolls
+ * sideways, in pixels, and the elements that reach over an edge, but for those inside `boxed`, a
+ * selector of boxes that scroll by themselves. A page that fits a phone gives FITS.
+ */
+export async function besideTheScreen(page: Page, boxed?: string): Promise<{ page: number; elements: string[] }> {
+  return page.evaluate((boxes) => {
+    const width = document.documentElement.clientWidth;
+    const past = [...document.querySelectorAll("body *")].filter((el) => {
+      const box = el.getBoundingClientRect();
+      const inBox = boxes !== undefined && el.parentElement?.closest(boxes) != null;
+      return box.width > 1 && (box.right > width + 0.5 || box.left < -0.5) && !inBox;
+    });
+    return { page: document.documentElement.scrollWidth - width, elements: past.map((el) => `${el.tagName}.${el.className}`) };
+  }, boxed);
+}
+export const FITS = { page: 0, elements: [] as string[] };

@@ -108,6 +108,8 @@ import { type Reveal, Ribbon } from "./layout/Ribbon";
 import { useToast } from "./ui/Toasts";
 import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryStatusOf, SimulationTree } from "./layout/SimulationTree";
+import { SmallScreenPage } from "./layout/SmallScreenPage";
+import { useSmallScreen } from "./layout/smallScreen";
 import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerLines, type ViewerTools } from "./layout/Viewer";
@@ -379,6 +381,8 @@ export function App() {
   // Whether the server serves its examples to visitors (capability `visitorExamples`, M19.6b),
   // read once nobody is signed in; null until then.
   const [visitors, setVisitors] = useState<boolean | null>(null);
+  // On a phone a note stands in the place of the pages laid out for a larger screen (M25.16, ADR-395).
+  const [smallScreen, openAnyway] = useSmallScreen();
 
   useEffect(() => {
     let current = true;
@@ -690,6 +694,21 @@ export function App() {
           statusBar={<StatusBar />}
           overlays={overlays}
           notice={notice}
+        />
+      );
+    }
+    // Every page from here on has the workbench's width.
+    if (smallScreen) {
+      return (
+        <SmallScreenPage
+          signedIn={user !== null}
+          onOpen={openAnyway}
+          theme={theme}
+          onTheme={setTheme}
+          userMenu={bellAndUserMenu}
+          notice={notice}
+          statusBar={<StatusBar />}
+          overlays={overlays}
         />
       );
     }

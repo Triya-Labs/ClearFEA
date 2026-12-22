@@ -13,7 +13,7 @@
 // the same references, and its values must be the stored run's, solved again on the same mesh.
 // Nothing on either screen is a verdict.
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { readyToRun, unfold } from "./home";
+import { besideTheScreen, FITS, readyToRun, unfold } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 
@@ -107,16 +107,7 @@ test("E-19: a verification case copied from its page, run, and its runs compared
     const writeUp = page.getByRole("region", { name: "What the case checks and where its reference values come from" });
     await expect(writeUp.getByRole("table").first()).toBeVisible();
     // The page itself does not scroll sideways, and what reaches past the screen is in a box that scrolls.
-    const beside = await page.evaluate(() => {
-      const width = document.documentElement.clientWidth;
-      const boxed = (el: Element) => el.parentElement?.closest(".markdown-table, pre") != null;
-      const past = [...document.querySelectorAll("body *")].filter((el) => {
-        const box = el.getBoundingClientRect();
-        return box.width > 1 && (box.right > width + 0.5 || box.left < -0.5) && !boxed(el);
-      });
-      return { page: document.documentElement.scrollWidth - width, elements: past.map((el) => `${el.tagName}.${el.className}`) };
-    });
-    expect(beside).toEqual({ page: 0, elements: [] });
+    expect(await besideTheScreen(page, ".markdown-table, pre")).toEqual(FITS);
     // The checks are the same rows, each its name over its three numbers.
     const table = page.getByRole("table", { name: "ClearFEA's result" });
     expect(await pageRows(table)).toEqual(stored);

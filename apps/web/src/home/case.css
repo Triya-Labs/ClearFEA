@@ -2,25 +2,12 @@
 
 /* A verification case's page on a phone or a tablet (M25.13). The page is reached from a card, on
    any screen, and is there to be read, so it fits the window it is opened in; the workbench keeps
-   its smallest width (`.shell` in ../styles.css). From 1024 px, the frame's smallest width, no rule
-   here applies: the page is drawn by ../project/project.css, home.css and screens.css alone. */
+   its smallest width (`.shell` in ../styles.css). Its title bar, its column and its status bar are
+   those of every page that reads on a phone (../layout/phone.css, M25.16). From 1024 px, the frame's
+   smallest width, no rule of either applies: the page is drawn by ../project/project.css, home.css
+   and screens.css alone. */
 
 @media (max-width: 1023px) {
-  /* The page scrolls as a page, not inside the frame, so a phone's browser can fold its own bars
-     away; the status bar is its last line. */
-  .project-shell.case-page {
-    position: relative;
-    grid-template-rows: 44px auto 1fr auto;
-    height: auto;
-    min-width: 0;
-    min-height: 100dvh;
-  }
-
-  .case-page > .case-main {
-    overflow: visible;
-    padding: var(--ui-space-3) var(--ui-space-4) var(--ui-space-5);
-  }
-
   /* The title is read whole, with its two buttons under it where they do not fit beside it. */
   .case-page .project-title-row {
     flex-wrap: wrap;
@@ -61,43 +48,9 @@
     left: 0;
     background: var(--ui-card);
   }
-
-  .case-page > .pane-status {
-    flex-wrap: wrap;
-    gap: var(--ui-space-2) var(--ui-space-4);
-    padding: var(--ui-space-3) var(--ui-space-4);
-    white-space: normal;
-  }
-
-  /* What the status bar says of a server that does not answer is read whole. */
-  .case-page > .pane-status > .status-problem {
-    flex: 0 1 auto;
-    overflow: visible;
-    white-space: normal;
-  }
 }
 
 @media (max-width: 640px) {
-  /* The bar has no room for the page's name beside its buttons; the case's title says it below. */
-  .case-page > .app-header .app-document {
-    display: none;
-  }
-
-  /* The bell's and the user's menus open from the page's edge, not from their button, which on a
-     screen of 360 px would put the wider one past the other edge. */
-  .case-page > .app-header {
-    position: relative;
-  }
-
-  .case-page > .app-header .menu {
-    position: static;
-  }
-
-  .case-page > .app-header .menu-list {
-    top: 100%;
-    right: var(--ui-space-4);
-  }
-
   .case-page .project-section {
     padding: var(--ui-space-4);
   }
