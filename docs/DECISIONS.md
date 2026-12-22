@@ -7971,3 +7971,23 @@ The five more are the new tests; none is removed, skipped, moved or loosened.
 **Known limits.** A changed load case, combination or mesh item is named, not its old and new content, as for supports and loads. A run of a copied example names the original's preparation, which the copy does not have, so a change of preparation from that run is told by its mesh line alone (parked in `PROGRESS.md`).
 
 **Verification.** `apps/web/test/runChanges.test.ts`: eight tests more, for each kind of change above and for what is not one. E-15 holds the whole list of a run that added two load cases and two combinations.
+
+### ADR-395: On a phone a short note stands in the workbench's place, asked of the screen and not of the window
+
+2026-12-22 · Built by the session of M25.16. Applies SPEC 13.11 (desktop-first; on a phone, run status only, after launch) to what a person meets today. Web app only: no route, schema, migration, policy, ledger, seam or worker.
+
+**Context.** Since M25.13 a verification case's page reads on a phone, and its "Sign in to copy and run it" is pressed there. The sign-in screen had the workbench's smallest width of 1,024 px, so its card was half beside the screen, and after it the start page, a project or an example opened at that width: a corner of a page made for a laptop, in which the lines that matter to a new account (waiting for access, set to be deleted, and how to keep it) ran past the edge.
+
+**Decision.**
+
+1. *Sign-in fits a phone, in every state it has*, by rules inside media queries below 1,024 px. The document scrolls, the buttons and fields are 44 px high, and a field's letters are 16 px, below which a phone zooms into the page when a field is chosen. A server's own check of 300 px fits on a screen of 360 px, and scrolls in its box on a narrower one.
+2. *On a phone a note stands in the place of every page laid out for a larger screen*: the signed-in start page, a project, its page, and an example for a visitor and a signed-in person alike. It says that the workbench needs a larger screen, how wide a window, and to open the address there. The account's own lines stand above it, and the bell, the theme, the user menu and the pages it opens (Profile, where a deletion is cancelled, and Usage) are there and fit.
+3. *It is asked of the screen, not of the window.* A phone is a screen whose shorter side is under 500 CSS pixels. A person who narrows a window on a desktop keeps the workbench and what they have not saved in it, and a phone on its side is still a phone. A browser that gives no size is not taken for one.
+4. *It can be passed, and does not come back.* Open it anyway draws the page as it was before this record, until the page is loaded again. The note also goes when the screen grows (a folding phone opened). It never comes over a workbench already shown.
+5. *Not behind the note:* a verification case's page, the documentation, the landing page and a shared run's page, which are addresses people send each other, and a visitor's own start page, whose cards and Sign in can be read there by scrolling.
+
+**Not chosen.** *A start page for phones, or run status alone*: SPEC 13.11's phone layout is after launch, and this record does not stand in its way: it would take the note's place. *The note by the width of the window*: it would take the workbench away from someone who puts two windows side by side. *A note with no way past it*: a person who only wants to see whether a run has finished can still look.
+
+**Known limits.** The admin dashboard, opened from the user menu, and a shared run's page are not fitted. A visitor's start page keeps its width of 1,024 px (parked in `PROGRESS.md`). The table of signed-in browsers on the Profile page scrolls in its card.
+
+**Verification.** `apps/web/test/smallScreen.test.tsx`; E-14 at 390, 320 and 844 px. Pictures of 21 states, light and dark, at 1,024 and 1,280 px, before and after: 84 pairs, none different.

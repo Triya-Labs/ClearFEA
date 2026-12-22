@@ -38,7 +38,7 @@ ClearFEA reports numerical results for the model as it is set up and never state
 ### Requirements
 
 - A laptop or desktop with a current version of Chrome, Edge, Firefox or Safari, and a mouse or trackpad. Nothing is installed on it.
-- A window at least 1280 pixels wide for the workbench. The start page, this documentation and the page of a verification case also read on a phone.
+- A window at least 1280 pixels wide for the workbench. Sign-in, the Profile and Usage pages, this documentation and the page of a verification case also read on a phone. In place of the workbench a phone shows a note that it needs a larger screen.
 - The part or assembly as a STEP file (`.step` or `.stp`) with solid bodies.
 
 ### Visitor access
