@@ -697,7 +697,9 @@ def test_a_face_or_an_edge_that_cannot_be_measured_goes_the_way_it_went_before(
     assert _triangles(plain) > 1.5 * _triangles(eased)
 
 
-def test_the_same_file_is_drawn_the_same_every_time(imported: Imported, tmp_path: Path) -> None:
+def test_the_same_file_is_drawn_the_same_every_time(
+    imported: Imported, tmp_path: Path, cold_children: None
+) -> None:
     # The kernel's triangles, like Gmsh's, are the same for the same model (ADR-023).
     for name in ("thin_hole", "deburred_block"):
         out, _ = imported[name]

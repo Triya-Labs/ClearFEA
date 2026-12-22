@@ -290,7 +290,9 @@ def test_the_model_is_checked_twice_before_the_engine_meshes_it(
     assert not list((tmp_path / "out").rglob("*.inp"))
 
 
-def test_the_same_job_gives_the_same_mesh(imported: tuple[Path, Topology], tmp_path: Path) -> None:
+def test_the_same_job_gives_the_same_mesh(
+    imported: tuple[Path, Topology], tmp_path: Path, cold_children: None
+) -> None:
     step, topology = imported
     local = (LocalSize("faces", (7,), 3 * MM, "3 mm"),)
     made = [
