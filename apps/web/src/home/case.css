@@ -68,6 +68,13 @@
     padding: var(--ui-space-3) var(--ui-space-4);
     white-space: normal;
   }
+
+  /* What the status bar says of a server that does not answer is read whole. */
+  .case-page > .pane-status > .status-problem {
+    flex: 0 1 auto;
+    overflow: visible;
+    white-space: normal;
+  }
 }
 
 @media (max-width: 640px) {
