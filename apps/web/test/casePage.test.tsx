@@ -257,6 +257,24 @@ describe("what the page says of the stored run", () => {
   });
 });
 
+describe("the page on a phone's screen (M25.13)", () => {
+  // jsdom lays nothing out: that the page fits 390 px is held by E-19, in a browser.
+  const css = readFileSync(join(__dirname, "../src/home/case.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("changes nothing from 1024 px, the frame's smallest width, and nothing on another page", () => {
+    const parts = css.split(/^@media /m);
+    expect(parts[0]?.trim(), "a rule outside a media query").toBe("");
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts.slice(1)) {
+      const width = /^\(max-width: (\d+)px\) \{$/m.exec(part)?.[1];
+      expect(Number(width), part.slice(0, 40)).toBeLessThan(1024);
+      const selectors = [...part.matchAll(/^ {2}([^\s{}][^{}]*?)\s*\{$/gm)].flatMap((m) => (m[1] as string).split(/,\s*\n/));
+      expect(selectors.length).toBeGreaterThan(0);
+      expect(selectors.filter((selector) => !/^\s*(\.project-shell)?\.case-page\b/.test(selector))).toEqual([]);
+    }
+  });
+});
+
 describe("a case's page", () => {
   it("gives the case's checks with ClearFEA's result, the stored run's facts and the case's write-up", async () => {
     const fetchMock = serve({});
