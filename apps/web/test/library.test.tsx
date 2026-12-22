@@ -397,6 +397,8 @@ describe("a visitor at /app", () => {
     ]);
     expect(await screen.findByRole("button", { name: /^Plate with a hole/ })).toBeTruthy();
     expect(within(screen.getByRole("banner")).getByRole("button", { name: "Sign in" })).toBeTruthy();
+    // The documentation needs no account either (M24.29).
+    expect(within(screen.getByRole("banner")).getByRole("link", { name: "Docs" }).getAttribute("href")).toBe("/app/docs");
     expect(screen.queryByRole("navigation", { name: "Home sections" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Import a STEP file/ })).toBeNull();
     expect(requested(fetchMock)).not.toContain("GET /api/projects");

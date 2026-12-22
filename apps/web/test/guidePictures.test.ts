@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The user guide's pictures and headings (SPEC 18.6, M19.14b, ADR-207). Every picture the guide
-// shows is one that E-15 takes on every `make e2e` (apps/web/e2e/e15-user-guide.e2e.ts): the
-// guide's image links, the list in apps/web/e2e/guidePictures.ts, the calls in E-15 and the files
-// in docs/images/guide/ are the same set. No two headings of the guide give the same anchor, so
+// shows is one that E-15 takes on every `make e2e` (apps/web/e2e/e15-user-guide.e2e.ts, the walk
+// through the tutorial, and e15-guide-tools.e2e.ts, the other tools; M24.29): the guide's image
+// links, the list in apps/web/e2e/guidePictures.ts, the calls in E-15 and the files in
+// docs/images/guide/ are the same set. No two headings of the guide give the same anchor, so
 // every help link of the settings panels (panelContract.test.tsx) lands on one heading.
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -44,7 +45,7 @@ describe("the user guide's pictures", () => {
   });
 
   it("takes every picture in E-15, each once", () => {
-    const test = readFileSync(join(ROOT, "apps/web/e2e/e15-user-guide.e2e.ts"), "utf8");
+    const test = ["e15-user-guide", "e15-guide-tools"].map((name) => readFileSync(join(ROOT, `apps/web/e2e/${name}.e2e.ts`), "utf8")).join("\n");
     const taken = [...test.matchAll(/picture\(page, "([^"]+)"/g)].map((match) => match[1]).sort();
     expect(taken).toEqual([...GUIDE_PICTURES].sort());
   });

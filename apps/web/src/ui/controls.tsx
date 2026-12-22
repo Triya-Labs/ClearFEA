@@ -304,7 +304,7 @@ export function HelpMark({
           )}
           {topic !== undefined && (
             <a className="ui-help-link" href={helpUrl(topic)} target="_blank" rel="noreferrer" data-help={topic}>
-              User guide
+              Documentation
               <span className="ui-vh">: {label}</span>
               <ExternalLink size={12} aria-hidden="true" />
             </a>

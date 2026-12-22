@@ -25,7 +25,8 @@ import { command, entriesOf } from "../commands/registry";
 import { stateOf } from "../commands/held";
 import type { RegistryEntry, WorkbenchContext } from "../commands/types";
 import { recentOf } from "../home/tree";
-import { LIMITATIONS_URL, ROADMAP_URL } from "../landing/content";
+import { LIMITATIONS_PATH } from "../docs/address";
+import { ROADMAP_URL } from "../landing/content";
 import { Logo } from "./AppHeader";
 import { Menu, type MenuEntry } from "./Menu";
 import { modeEntries, type PersonMode, useSimulationMode } from "./ModeSwitch";
@@ -163,7 +164,7 @@ export function HelpMenu({ context, onAbout }: { context: WorkbenchContext; onAb
           label: LIMITATIONS_ITEM,
           title: "What ClearFEA does not analyse, and where a result can be wrong although the run completes, in a new tab",
           icon: ShieldAlert,
-          onSelect: () => void window.open(LIMITATIONS_URL, "_blank", "noopener,noreferrer"),
+          onSelect: () => void window.open(LIMITATIONS_PATH, "_blank", "noopener,noreferrer"),
         },
         {
           kind: "item",

@@ -7876,6 +7876,30 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **What it changes.** `verification/cases/V-58-round-cantilever-frequencies/`, `verification/cases/V-59-thin-cantilever-plate/`, `verification/case-checks.json`; `verification/harness/tests/test_harness.py`, `test_convergence.py`, `test_examples.py`; `worker/tests/test_import_through_the_engine.py` (the count of models); `CLAUDE.md`, `CHANGELOG.md`, `docs/VERIFICATION.md`, `docs/SPEC-STATUS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`.
 
+### ADR-391: The documentation is a page of the workbench at /app/docs, drawn from the user guide, the known limitations and the command registry
+
+2026-12-22 · Written by the session that built M24.29, added to M24 on the maintainer's word of that day: their colleagues tried the workbench and asked for a detailed page for engineers, with the pictures and guidance needed to use every feature and tool, linked from the workbench. Adds to ADR-207. ADR-388 to ADR-390 are other tasks' numbers. Web app, its tests and documents only: no route, schema, migration, seam, ledger or physics-critical module.
+
+**Context.** The user guide was one file of some 19,000 words, opened from Help on the repository's site. It had nineteen pictures, nearly all of the tutorial, and one long page to scroll; most tools of M20 to M22 had a paragraph and no picture. The known limitations and the list of commands were elsewhere or nowhere. The maintainer gave the form wanted: chapters at the side, sections, pictures, a search.
+
+**Decision.**
+
+1. *A page of the web app, at `/app/docs`, each chapter at `/app/docs/<chapter>` and each section at its anchor.* It is under `/app`, so every server that serves the workbench serves it, of the version it runs, and a site of its own beside the workbench can link it or any section of it. It needs no session and asks the API nothing, so it opens the same for a visitor, on any server, and while the API does not respond. It is loaded only when it is opened (`main.tsx`).
+2. *One source.* `docs/USER_GUIDE.md` stays the guide, read on the repository's site as before; the page cuts it at its numbered headings (`docs/book.ts`). `docs/LIMITATIONS.md` is a chapter, whole. No sentence is written twice.
+3. *What can be listed is listed from the record that holds it.* The command reference is drawn from the command registry, with each command's place, words, mode and key; the examples from their manifest; the verification cases from `verification/case-checks.json` and each case's own summary (ADR-389). A command, an example or a case added there appears with nothing to write. `docs/commandGuide.ts` names the section that describes each command, and a test fails on a built command without one, so a new command brings its section.
+4. *The guide is written again, in 22 chapters*, in the order of the work, each control with what it does, its default and its limit, read against the screens. Its words follow the maintainer's rule of 2026-12-19 for engineering text: the terms of the field, short introductions, no advice on the design.
+5. *Every picture is still a screen of E-15* (ADR-207 item 2). The tutorial's walk keeps its nineteen; a second file, `e15-guide-tools.e2e.ts`, uses each tool on an example or a small model of the test's own and takes 54 more, at 1280 by 800. The one list of `guidePictures.ts` holds the guide, the folder and both files in step. Each picture's size is recorded (`docs/pictureSizes.json`, held to the files by a test), so the page does not move as pictures load.
+6. *The links.* Help's User guide and Known limitations, the ribbon's User guide, every field's ? mark, the start page's title bar ("Docs", for a visitor too) and the landing page open it. A ? mark names its chapter and section, held to the guide by a test.
+7. *The Markdown stays the small subset* the workbench's own reader draws (`home/markdown.tsx`), which gains pictures, notes and links inside the page; what it does not know it prints as text, and it never takes HTML.
+
+**Not chosen.** *A documentation generator (a static site beside the web app)*: a second build, a second look and a second deployment for each server, and links from the workbench that point at another version. *The page at `/docs`*: what stands beside `/app` at a server's root is that server's own. *A separate file for each chapter*: the guide reads whole on the repository's site, and its links and contents already hold. *Pictures drawn at build time*: they need a server with solved models.
+
+**Known limits.** The pictures add about 13 MB to the build's files, each loaded only when its place is reached. The page's text is in English only. A picture shows one theme, the light one, in both themes of the page.
+
+**What it changes.** `apps/web/src/docs/` (new), `src/home/markdown.tsx`, `src/pages.ts`, `src/main.tsx`, `src/setup/help.tsx`, `src/commands/tools.tsx`, `src/layout/HeaderMenus.tsx`, `src/home/HomePage.tsx`, `VisitorHome.tsx`, `src/landing/`, `src/ui/controls.tsx`, `src/styles.css`; `docs/USER_GUIDE.md`, `docs/images/guide/`; `apps/web/e2e/e15-guide-tools.e2e.ts`, `guidePicture.ts` (new), `e15-user-guide.e2e.ts`, `guidePictures.ts`; `apps/web/test/docsBook.test.ts`, `docsPage.test.tsx`, `docsCommands.test.ts` (new) and the tests that name a help link; `test/records/ribbon.txt` (the User guide command's tooltip).
+
+**Verification.** `make test`; E-15, both files. The page at 1440, 1024 and 390 px in both themes.
+
 ### ADR-392: Every page opens in the light theme until a person chooses one; the device's setting is no longer read
 
 2026-12-22 · Built by the session of M25.11 on the maintainer's word of that day: "white theme by default for first load - gives very polished look for first impression - users can change it later as their likings". Takes the place of ADR-348 item 9 and of ADR-350 item 8's reason, and changes the clause of SPEC 13.11 that ADR-348 wrote. Web app only: no route, schema, migration, policy, ledger, seam, worker or solver input.

@@ -1,50 +1,50 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The help link of every field of a settings panel (SPEC 13.7; M19.12b, ADR-204): an icon at the
-// end of the field's label line that opens the user guide at the heading about it. The headings
-// are this one table, so the guide's rewrite (M19.14b) moves a link by changing a line here; a
-// test holds every anchor to a heading of docs/USER_GUIDE.md.
+// end of the field's label line that opens the documentation at the heading about it, on the docs
+// page this server serves (M24.29, ADR-391). The places are this one table, so a rewrite of the
+// guide moves a link by changing a line here; a test holds each to a heading of docs/USER_GUIDE.md.
 
 import { CircleHelp } from "lucide-react";
 import type { ReactNode } from "react";
-import { USER_GUIDE_URL } from "../landing/content";
+import { docsPath } from "../docs/address";
 
-/** What a field is about, and the heading of the user guide that says it (GitHub's anchor). */
+/** What a field is about, and the chapter of the documentation, with its heading, that says it. */
 export const HELP_TOPICS = {
-  analysis: "analysis-type",
+  analysis: "analysis-types#analysis-type",
   material: "materials",
-  bodies: "bodies",
+  bodies: "geometry#bodies",
   support: "supports",
   load: "loads",
-  scope: "9-model-supports-and-loads",
-  suppressed: "suppressing-and-the-worksheets",
-  loadCases: "load-cases-and-combinations",
-  coordinates: "coordinate-systems",
-  selections: "saved-selections",
-  prepare: "split-imprint-and-suppress",
-  share: "share-topology",
-  defeature: "defeature-merge-faces-and-collapse-edges",
-  mesh: "7-prepare-mesh",
-  meshSettings: "mesh-settings",
-  meshSize: "mesh-sizes",
-  meshMethod: "mesh-method",
-  meshQuality: "mesh-quality",
-  meshExport: "mesh-export",
-  solver: "11-solve",
-  outputs: "output-requests",
-  estimate: "the-estimate-card",
-  report: "13-report",
-  thermal: "steady-state-thermal",
-  thermalStress: "thermal-stress",
-  modal: "modal",
-  bonds: "10-model-connections",
-  units: "15-units",
+  scope: "selection-and-view#selection-filter",
+  suppressed: "loads#suppressed-items-and-worksheets",
+  loadCases: "loads#load-cases-and-combinations",
+  coordinates: "geometry#coordinate-systems",
+  selections: "geometry#saved-selections",
+  prepare: "preparations",
+  share: "preparations#share-topology",
+  defeature: "preparations#defeature",
+  mesh: "mesh",
+  meshSettings: "mesh#mesh-settings",
+  meshSize: "mesh#local-sizes",
+  meshMethod: "mesh#mesh-method",
+  meshQuality: "mesh#mesh-quality",
+  meshExport: "mesh#mesh-export",
+  solver: "solve",
+  outputs: "analysis-types#output-requests",
+  estimate: "solve#the-estimate-card",
+  report: "report",
+  thermal: "analysis-types#steady-state-thermal",
+  thermalStress: "analysis-types#thermal-stress",
+  modal: "analysis-types#modal",
+  bonds: "connections",
+  units: "units",
 } as const;
 
 export type HelpTopic = keyof typeof HELP_TOPICS;
 
-/** The guide's address at the heading of a topic. */
+/** The address of a topic's heading on the docs page. */
 export function helpUrl(topic: HelpTopic): string {
-  return `${USER_GUIDE_URL}#${HELP_TOPICS[topic]}`;
+  return docsPath(HELP_TOPICS[topic]);
 }
 
 /**
@@ -58,7 +58,7 @@ export function HelpLink({ topic, label }: { topic: HelpTopic; label: string }) 
       href={helpUrl(topic)}
       target="_blank"
       rel="noreferrer"
-      title={`Help on ${label}: opens the user guide`}
+      title={`Help on ${label}: opens the documentation`}
       data-help={topic}
     >
       <CircleHelp size={14} aria-hidden="true" />
