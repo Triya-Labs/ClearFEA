@@ -36,7 +36,7 @@ An invitation takes these steps. Ask for the exact Google address they will sign
 2. **Google (while the client is in Testing):** <https://console.cloud.google.com> → your project → **Google Auth Platform** (or **APIs & Services** → **OAuth consent screen**) → **Audience** → **Test users** → **Add users** → the same address → **Save**. While the Google client is in Testing, Google itself refuses anyone not on this list, before ClearFEA sees them (DEPLOYMENT.md section 2.2). Google allows up to 100 test users.
 3. **The invitation:** send them a message like the one below. They need nothing else: no install, no password.
 
-> Hi! You're invited to use ClearFEA, a finite element analysis tool that runs in the browser, so there is nothing to install.
+> Hi! You're invited to use ClearFEA, a cloud-based finite element analysis application. There is nothing to install.
 >
 > 1. Open https://fea.example.com on a laptop or desktop and choose Sign in with Google, with this Google account: ADDRESS
 > 2. Follow the tutorial in the user guide (about 20 minutes, a plate with a hole): docs/USER_GUIDE.md in the ClearFEA repository on GitHub. The model file is linked in its first section.
