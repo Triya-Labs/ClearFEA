@@ -5,15 +5,53 @@
 // and bare https addresses. The text is read into blocks first (`blocksOf`, pure) and drawn as
 // React elements, never as HTML, so nothing in a file can add markup or script to the page. A
 // link opens only an https address; any other target is shown as its text.
+//
+// The docs page (docs/DocsPage.tsx; M24.29, ADR-391) reads the user guide with the same reader. It
+// uses two blocks more, a picture on a line of its own and a quoted note, and gives a `Drawing`: how
+// a link to another part of the guide is opened, which file a picture is and each heading's anchor.
 
-import { Fragment, type ReactNode } from "react";
+import { createContext, Fragment, type ReactNode, useContext } from "react";
 
 export type Block =
   | { kind: "heading"; level: number; text: string }
   | { kind: "paragraph"; text: string }
   | { kind: "list"; ordered: boolean; items: ListItem[] }
   | { kind: "table"; head: string[]; rows: string[][]; numeric: boolean[] }
-  | { kind: "code"; text: string };
+  | { kind: "code"; text: string }
+  | { kind: "picture"; alt: string; target: string }
+  | { kind: "note"; blocks: Block[] };
+
+/** Where a link leads: an address on this site or, in a new tab, one outside it. */
+export interface LinkTarget {
+  href: string;
+  outside: boolean;
+}
+
+/** A picture's file and its size in CSS pixels, so the page keeps its room before it has loaded. */
+export interface PictureFile {
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** What a page that draws a text knows about it: its links, its pictures and its headings' anchors. */
+export interface Drawing {
+  linkOf: (target: string) => LinkTarget | null;
+  pictureOf: (target: string) => PictureFile | null;
+  anchorOf: (heading: string) => string | undefined;
+}
+
+/** A write-up as its case's page draws it: https links alone, no picture and no anchor. */
+const PLAIN: Drawing = {
+  linkOf: (target) => {
+    const href = safeHref(target);
+    return href === null ? null : { href, outside: true };
+  },
+  pictureOf: () => null,
+  anchorOf: () => undefined,
+};
+
+const DrawingContext = createContext<Drawing>(PLAIN);
 
 export interface ListItem {
   text: string;
@@ -25,6 +63,8 @@ const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const FENCE = /^\s*```/;
 const BULLET = /^(\s*)([-*+]|\d+\.)\s+(.*)$/;
 const ORDERED = /^\s*\d+\./;
+const PICTURE = /^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
+const QUOTED = /^\s{0,3}>\s?(.*)$/;
 const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 
 /** The cells of a table's row, without its outer bars; `\|` is a bar inside a cell. */
@@ -58,7 +98,9 @@ function startsTable(lines: Lines, at: number): boolean {
 /** Whether a line starts another block, so that a paragraph ends before it. */
 function startsBlock(lines: Lines, at: number): boolean {
   const line = lines.at(at);
-  return HEADING.test(line) || FENCE.test(line) || BULLET.test(line) || startsTable(lines, at);
+  return (
+    HEADING.test(line) || FENCE.test(line) || BULLET.test(line) || PICTURE.test(line) || QUOTED.test(line) || startsTable(lines, at)
+  );
 }
 
 /** The width a line is indented by, a tab counting four. */
@@ -85,6 +127,18 @@ export function blocksOf(text: string): Block[] {
     if (heading !== null) {
       blocks.push({ kind: "heading", level: heading[1]?.length ?? 1, text: heading[2] ?? "" });
       at += 1;
+      continue;
+    }
+    const picture = PICTURE.exec(line);
+    if (picture !== null) {
+      blocks.push({ kind: "picture", alt: picture[1] ?? "", target: picture[2] ?? "" });
+      at += 1;
+      continue;
+    }
+    if (QUOTED.test(line)) {
+      const body: string[] = [];
+      while (at < lines.length && QUOTED.test(lines.at(at))) body.push(QUOTED.exec(lines.at(at++))?.[1] ?? "");
+      blocks.push({ kind: "note", blocks: blocksOf(body.join("\n")) });
       continue;
     }
     if (FENCE.test(line)) {
@@ -142,10 +196,14 @@ function listAt(lines: Lines, at: number, indent: number): [Block, number] {
     while (at < lines.length && !lines.blank(at)) {
       const next = lines.at(at);
       const deeper = indentOf(next);
+      const picture = PICTURE.exec(next);
       if (BULLET.test(next) && deeper > indent) {
         const [nested, after] = listAt(lines, at, deeper);
         item.children.push(nested);
         at = after;
+      } else if (picture !== null && deeper > indent) {
+        item.children.push({ kind: "picture", alt: picture[1] ?? "", target: picture[2] ?? "" });
+        at += 1;
       } else if (BULLET.test(next) || HEADING.test(next) || startsTable(lines, at) || FENCE.test(next)) {
         break;
       } else {
@@ -154,9 +212,20 @@ function listAt(lines: Lines, at: number, indent: number): [Block, number] {
       }
     }
     items.push(item);
-    // A blank line between items keeps the list; anything else after one ends it.
+    // A blank line between items keeps the list, and a picture indented under an item is the
+    // item's; anything else after a blank line ends it.
     let blank = at;
     while (blank < lines.length && lines.blank(blank)) blank += 1;
+    for (
+      let shown = PICTURE.exec(lines.at(blank));
+      shown !== null && indentOf(lines.at(blank)) > indent;
+      shown = PICTURE.exec(lines.at(blank))
+    ) {
+      item.children.push({ kind: "picture", alt: shown[1] ?? "", target: shown[2] ?? "" });
+      at = blank + 1;
+      blank = at;
+      while (blank < lines.length && lines.blank(blank)) blank += 1;
+    }
     const same = blank < lines.length && ofThisList(lines.at(blank));
     if (blank > at && same) at = blank;
     else if (blank > at) break;
@@ -169,7 +238,15 @@ type Inline =
   | { kind: "code"; text: string }
   | { kind: "strong"; children: Inline[] }
   | { kind: "em"; children: Inline[] }
-  | { kind: "link"; href: string | null; children: Inline[] };
+  // `href` is an https address; any other target keeps its text, for a page that knows it.
+  | { kind: "link"; href: string; children: Inline[] }
+  | { kind: "link"; href: null; target: string; children: Inline[] };
+
+/** A link's piece: its https address, or the target as the text has it. */
+function linkTo(target: string, children: Inline[]): Inline {
+  const href = safeHref(target);
+  return href === null ? { kind: "link", href, target, children } : { kind: "link", href, children };
+}
 
 const INLINE = new RegExp(
   [
@@ -192,8 +269,8 @@ export function inlineOf(text: string): Inline[] {
     if (code !== undefined) pieces.push({ kind: "code", text: code });
     else if (bold !== undefined) pieces.push({ kind: "strong", children: inlineOf(bold) });
     else if (italic !== undefined) pieces.push({ kind: "em", children: inlineOf(italic) });
-    else if (label !== undefined) pieces.push({ kind: "link", href: safeHref(target ?? ""), children: inlineOf(label) });
-    else if (bare !== undefined) pieces.push({ kind: "link", href: safeHref(bare), children: [{ kind: "text", text: bare }] });
+    else if (label !== undefined) pieces.push(linkTo(target ?? "", inlineOf(label)));
+    else if (bare !== undefined) pieces.push(linkTo(bare, [{ kind: "text", text: bare }]));
     from = match.index + match[0].length;
   }
   if (from < text.length) pieces.push({ kind: "text", text: text.slice(from) });
@@ -222,14 +299,39 @@ function piece(piece: Inline, key: number): ReactNode {
     case "em":
       return <em key={key}>{piece.children.map(pieceOf)}</em>;
     case "link":
-      return piece.href === null ? (
-        <Fragment key={key}>{piece.children.map(pieceOf)}</Fragment>
-      ) : (
-        <a key={key} href={piece.href} target="_blank" rel="noopener noreferrer">
+      return (
+        <LinkView key={key} target={piece.href ?? piece.target}>
           {piece.children.map(pieceOf)}
-        </a>
+        </LinkView>
       );
   }
+}
+
+/** A link where the page knows its target, in a new tab when it leaves the site; its words alone where it does not. */
+function LinkView({ target, children }: { target: string; children: ReactNode }) {
+  const to = useContext(DrawingContext).linkOf(target);
+  if (to === null) return <>{children}</>;
+  return to.outside ? (
+    <a href={to.href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  ) : (
+    <a href={to.href}>{children}</a>
+  );
+}
+
+/** A picture with its description under it; it opens on its own in a new tab. Its description alone where the page has no file for it. */
+function PictureView({ alt, target }: { alt: string; target: string }) {
+  const file = useContext(DrawingContext).pictureOf(target);
+  if (file === null) return <p>{alt}</p>;
+  return (
+    <figure>
+      <a href={file.url} target="_blank" rel="noopener noreferrer" title="Open the picture at full size">
+        <img src={file.url} alt={alt} width={file.width} height={file.height} loading="lazy" decoding="async" />
+      </a>
+      <figcaption>{alt}</figcaption>
+    </figure>
+  );
 }
 
 /** A line's pieces are fixed and in order, so each is keyed by its place. */
@@ -240,12 +342,24 @@ function Line({ text }: { text: string }) {
 }
 
 function BlockView({ block, shift }: { block: Block; shift: number }): ReactNode {
+  const { anchorOf } = useContext(DrawingContext);
   switch (block.kind) {
+    case "picture":
+      return <PictureView alt={block.alt} target={block.target} />;
+    case "note":
+      return (
+        <blockquote>
+          {block.blocks.map((inner, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a text's blocks are fixed, in order
+            <BlockView key={index} block={inner} shift={shift} />
+          ))}
+        </blockquote>
+      );
     case "heading": {
       const level = Math.min(6, Math.max(1, block.level + shift));
       const Tag = `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
       return (
-        <Tag>
+        <Tag id={anchorOf(block.text)}>
           <Line text={block.text} />
         </Tag>
       );
@@ -317,15 +431,18 @@ function BlockView({ block, shift }: { block: Block; shift: number }): ReactNode
 
 /**
  * A Markdown text drawn as the page's own elements. `shift` moves every heading down by that many
- * levels, so that a file's sections sit under the page's own heading.
+ * levels, so that a file's sections sit under the page's own heading. `drawing` is what the page
+ * knows about the text's links, pictures and headings; a write-up needs none.
  */
-export function Markdown({ text, shift = 0 }: { text: string; shift?: number }) {
+export function Markdown({ text, shift = 0, drawing = PLAIN }: { text: string; shift?: number; drawing?: Drawing }) {
   return (
-    <div className="markdown">
-      {blocksOf(text).map((block, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a text's blocks are fixed, in order
-        <BlockView key={index} block={block} shift={shift} />
-      ))}
-    </div>
+    <DrawingContext.Provider value={drawing}>
+      <div className="markdown">
+        {blocksOf(text).map((block, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a text's blocks are fixed, in order
+          <BlockView key={index} block={block} shift={shift} />
+        ))}
+      </div>
+    </DrawingContext.Provider>
   );
 }

@@ -56,7 +56,7 @@ The hosted ClearFEA at clearfea.com runs this code together with a private opera
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions and their records (ADRs) |
 | [docs/PLAN.md](docs/PLAN.md) | Milestones, tasks and exit tests |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Current status and session log |
-| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | User guide: the main flow, with a tutorial model |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | User guide: every tool and setting, with pictures and a tutorial. The workbench serves it as a documentation page at `/app/docs` |
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | Known limitations: where a result can be wrong without anything failing, what ClearFEA does not analyse, and the geometry it cannot yet import or mesh |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Roadmap: what comes after the launch scope, in order, with the state of each line and the planned commands |
 | [CHANGELOG.md](CHANGELOG.md) | What changed for users, release by release |

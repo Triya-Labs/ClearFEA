@@ -31,6 +31,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { capabilities } from "../api/capabilities";
 import { fetchSession, SIGN_IN_PROVIDERS, type SignInProvider } from "../api/session";
+import { DOCS_PATH } from "../docs/address";
 import { Logo } from "../layout/AppHeader";
 import { useTheme } from "../layout/theme";
 import { SIGN_IN_PATH, WORKBENCH_PATH } from "../pages";
@@ -38,7 +39,6 @@ import { type Access, accessLine, OPEN_DEFAULT_ACCESS, providerButton, wayIn } f
 import {
   REPOSITORY_URL,
   SELF_HOSTING_URL,
-  USER_GUIDE_URL,
   VERIFICATION_RESULTS_URL,
   VERIFICATION_ROWS,
   VERIFICATION_SUMMARY,
@@ -318,6 +318,7 @@ export function LandingPage() {
             <a href="#analyses">Analyses</a>
             <a href="#verification">Verification</a>
             <a href="#open">Open source</a>
+            <a href={DOCS_PATH}>Docs</a>
           </nav>
           <div className="landing-nav-actions">
             <button
@@ -565,9 +566,9 @@ export function LandingPage() {
                 <BookOpen size={22} aria-hidden="true" />
               </span>
               <h3 className="landing-h3">Learn the workflow</h3>
-              <p>The user guide walks through a first model, from upload to report, with screenshots of each step.</p>
-              <a className="landing-card-link" href={USER_GUIDE_URL}>
-                Read the user guide
+              <p>The documentation covers every command and setting with screenshots, and starts with a tutorial from the geometry to the report.</p>
+              <a className="landing-card-link" href={DOCS_PATH}>
+                Read the documentation
                 <ArrowRight size={14} aria-hidden="true" />
               </a>
             </article>
@@ -623,7 +624,7 @@ export function LandingPage() {
           </div>
           <nav className="landing-footer-links" aria-label="Links">
             <a href={REPOSITORY_URL}>Source code (AGPL v3)</a>
-            <a href={USER_GUIDE_URL}>User guide</a>
+            <a href={DOCS_PATH}>Documentation</a>
             <a href={VERIFICATION_RESULTS_URL}>Verification results</a>
             <a href={SELF_HOSTING_URL}>Self-hosting</a>
           </nav>

@@ -11,52 +11,15 @@
 //   CLEARFEA_WRITE_GUIDE=1 CLEARFEA_BUILD_CA=/root/.ccr/ca-bundle.crt infra/e2e.sh e15
 //
 // Then look at each picture and commit them. The list of pictures is guidePictures.ts.
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { GUIDE_PICTURE_TYPE, type GuidePicture } from "./guidePictures";
+import { expect, test } from "@playwright/test";
+import { picture, switcherTab, toTop, treeRow } from "./guidePicture";
 import { newProject, readyToRun, unfold, userMenu } from "./home";
 
-const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
-const WRITE = process.env.CLEARFEA_WRITE_GUIDE === "1";
-const GUIDE_IMAGES = join(import.meta.dirname, "../../../docs/images/guide");
 const TUTORIAL_STEP = join(import.meta.dirname, "../public/tutorial/plate-with-hole.step");
 /** Peterson's 3.03 × 60 MPa at the side of the hole; the example's own check allows 5 %. */
 const PEAK_MPA = 3.03 * 60;
-
-/** Writes one picture of the guide: the page as the user sees it. */
-async function picture(page: Page, name: GuidePicture): Promise<void> {
-  // Let the viewer draw what it was just asked for.
-  await page.waitForTimeout(800);
-  mkdirSync(join(OUT, "guide"), { recursive: true });
-  const path = join(OUT, "guide", `${name}.${GUIDE_PICTURE_TYPE}`);
-  await page.screenshot({ path, type: "jpeg", quality: 82, animations: "disabled" });
-  if (WRITE) copyFileSync(path, join(GUIDE_IMAGES, `${name}.${GUIDE_PICTURE_TYPE}`));
-}
-
-/**
- * Scrolls the settings panel until a part of it is at its top, or as far as the panel goes. Only
- * the panel moves: `scrollIntoView` would also move the page itself when the part is near the
- * panel's end, and the picture would show the frame pushed up.
- */
-async function toTop(part: Locator): Promise<void> {
-  await part.evaluate((element) => {
-    let box = element.parentElement;
-    while (box !== null && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-    if (box !== null) box.scrollTop += element.getBoundingClientRect().top - box.getBoundingClientRect().top;
-  });
-}
-
-function treeRow(page: Page, label: string): Locator {
-  return page.getByRole("navigation", { name: "Simulation tree" }).getByRole("button", { name: new RegExp(`^${label},`) });
-}
-
-function switcherTab(page: Page, workspace: string): Locator {
-  return page
-    .getByRole("banner")
-    .getByRole("tablist", { name: "Workspaces", exact: true })
-    .getByRole("tab", { name: new RegExp(`^${workspace}(,|$)`) });
-}
 
 test("E-15: the user guide's walk, from a visitor's start page through the tutorial to every workspace", async ({ page }) => {
   test.setTimeout(15 * 60_000);

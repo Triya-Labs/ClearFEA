@@ -9,7 +9,8 @@ import type { Capabilities } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
-import { LIMITATIONS_URL, REPOSITORY_URL } from "../src/landing/content";
+import { LIMITATIONS_CHAPTER, LIMITATIONS_PATH } from "../src/docs/address";
+import { REPOSITORY_URL } from "../src/landing/content";
 import { About, NO_ENGINES } from "../src/layout/About";
 import { LICENCE_PLACES, LICENCES } from "../src/layout/licences";
 
@@ -179,7 +180,7 @@ describe("the About box (M24.5)", () => {
 });
 
 describe("the known limitations page from Help (M24.5)", () => {
-  it("is the repository's docs/LIMITATIONS.md", () => {
-    expect(LIMITATIONS_URL).toBe(`${REPOSITORY_URL}/blob/main/docs/LIMITATIONS.md`);
+  it("is the docs page's chapter drawn from docs/LIMITATIONS.md (M24.29)", () => {
+    expect(LIMITATIONS_PATH).toBe(`/app/docs/${LIMITATIONS_CHAPTER}`);
   });
 });

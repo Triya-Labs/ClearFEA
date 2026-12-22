@@ -386,8 +386,8 @@ describe("the property row and its ? mark", () => {
     // The text is on the page once, and still the field's description.
     expect(screen.getAllByText(HINT)).toHaveLength(1);
     expect(description(screen.getByLabelText("X component"))).toBe(HINT);
-    const link = within(card).getByRole("link", { name: "User guide: X component" }) as HTMLAnchorElement;
-    expect(link.href).toBe(helpUrl("load"));
+    const link = within(card).getByRole("link", { name: "Documentation: X component" }) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe(helpUrl("load"));
     expect(link.target).toBe("_blank");
     expect(link.dataset.help).toBe("load");
     // The keys are on the link: Enter follows it, with no pointer.
@@ -444,7 +444,7 @@ describe("the property row and its ? mark", () => {
     expect(document.activeElement).toBe(screen.getByRole("dialog"));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Help on Topic only" }));
-    expect((within(screen.getByRole("dialog")).getByRole("link") as HTMLAnchorElement).href).toBe(helpUrl("mesh"));
+    expect(within(screen.getByRole("dialog")).getByRole("link").getAttribute("href")).toBe(helpUrl("mesh"));
     expect(screen.queryByRole("button", { name: "Help on Neither" })).toBeNull();
     // A row without a field is a group named by its name, with its value inside.
     expect(within(screen.getByRole("group", { name: "Neither" })).getByText("3").className).toContain("ui-figures");
@@ -1114,7 +1114,7 @@ describe("where a field of src/ui draws what its twin printed under it", () => {
       fireEvent.click(mark);
       const card = screen.getByRole("dialog", { name: `Help on ${label}` });
       expect(within(card).getByText(hint).tagName).toBe("P");
-      expect((within(card).getByRole("link") as HTMLAnchorElement).href).toBe(helpUrl(topic as never));
+      expect(within(card).getByRole("link").getAttribute("href")).toBe(helpUrl(topic as never));
       fireEvent.keyDown(card, { key: "Escape" });
       expect(document.activeElement).toBe(mark);
     }
