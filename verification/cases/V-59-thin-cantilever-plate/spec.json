@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "analysis": "modal",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (NAFEMS FV16 values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200000, "unit": "MPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 8, "unit": "g/cm³" }
+    }
+  ],
+  "supports": [{ "id": "edge", "type": "fixed", "name": "Clamped edge", "faces": ["edge"] }],
+  "loads": [],
+  "mesh": { "size": { "value": 0.25, "unit": "m" }, "method": "automatic", "throughThickness": 1 },
+  "modes": 6,
+  "solver": "spooles"
+}
