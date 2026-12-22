@@ -560,7 +560,9 @@ def test_the_other_volume_algorithms_mesh(block: Any, tmp_path: Path, algorithm:
     assert count > 0
 
 
-def test_the_same_sizing_set_gives_the_same_mesh(block: Any, tmp_path: Path) -> None:
+def test_the_same_sizing_set_gives_the_same_mesh(
+    block: Any, tmp_path: Path, cold_children: None
+) -> None:
     _, topology = block
     settings: dict[str, Any] = {
         "sizing": Sizing(preset="nonlinear"),
