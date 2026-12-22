@@ -58,7 +58,7 @@ describe("the landing page", () => {
   it("sends a signed-out visitor to the workbench's Google sign-in", async () => {
     serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
     render(<LandingPage />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Finite element analysis, in your browser");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Cloud-based finite element analysis, built in the open");
     const signIns = await screen.findAllByRole("link", { name: "Sign in with Google" });
     expect(signIns.length).toBe(2);
     for (const link of [...signIns, screen.getByRole("link", { name: "Sign in" })]) {
@@ -101,6 +101,28 @@ describe("the landing page", () => {
     serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
     const { container } = render(<LandingPage />);
     expect(container.textContent).not.toMatch(/\b(PASS|FAIL|passed|failed|compliant)\b/i);
+  });
+});
+
+describe("what ClearFEA is called", () => {
+  // ClearFEA is described as a cloud-based finite element analysis application, never as one "in
+  // your browser", which reads as a program that solves on the visitor's own machine (M25.14).
+  const inTheBrowser = /\b(in|inside) (your|the|a|one)( web)? browser\b|\bbrowser(-| )(based|tab|application)\b/i;
+
+  it("is cloud-based on the landing page", () => {
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
+    const { container } = render(<LandingPage />);
+    expect(container.textContent).toContain("A cloud-based FEA workbench for structural and thermal analysis of 3D solid models, solved with CalculiX.");
+    expect(container.textContent).not.toMatch(inTheBrowser);
+  });
+
+  it("is cloud-based in the tab's title and the page's description", () => {
+    const html = readFileSync(join(import.meta.dirname, "../index.html"), "utf8");
+    const head = new DOMParser().parseFromString(html, "text/html");
+    expect(head.title).toBe("ClearFEA: cloud-based finite element analysis");
+    const description = head.querySelector('meta[name="description"]')?.getAttribute("content") ?? "";
+    expect(description).toContain("cloud-based finite element analysis");
+    expect(description).not.toMatch(inTheBrowser);
   });
 });
 
