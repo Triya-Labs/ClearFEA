@@ -1438,6 +1438,47 @@ def test_mode_shape_references_are_the_cantilevers_at_mid_span() -> None:
         assert check.reference == pytest.approx(_cantilever_shape(beta_l, 0.5), rel=1e-6)
 
 
+def test_v58_references_are_a_short_round_bars_bending_twisting_and_stretching() -> None:
+    """Timoshenko's beam for the bending pairs, torsion and stretching waves for modes 7 and 10
+    (V-58's reference.md)."""
+    case = load_case(CASES / "V-58-round-cantilever-frequencies")
+    material = case.spec["materials"][0]
+    e = to_si(material["youngsModulus"]["value"], material["youngsModulus"]["unit"], "pressure")
+    rho = to_si(material["density"]["value"], material["density"]["unit"], "density")
+    nu = material["poissonsRatio"]
+    length, radius = case.faces["side"].hi[0], case.faces["side"].hi[1]
+    assert (length, radius) == (pytest.approx(0.5), pytest.approx(0.01))
+    g = e / (2 * (1 + nu))
+    kappa = 6 * (1 + nu) ** 2 / (7 + 12 * nu + 4 * nu**2)  # Hutchinson 2001, a round section
+    gyration = radius**2 / 4  # I / A
+    r2, s2 = gyration / length**2, e * gyration / (kappa * g * length**2)
+
+    def clamped_free(b: float) -> float:
+        """Huang's frequency equation (1961); b² = ρ A L⁴ ω² / (E I)."""
+        root = math.sqrt((r2 - s2) ** 2 + 4 / b**2)
+        alpha = b * math.sqrt((root - (r2 + s2)) / 2)
+        beta = b * math.sqrt((root + (r2 + s2)) / 2)
+        return (
+            2
+            + (b**2 * (r2 - s2) ** 2 + 2) * math.cosh(alpha) * math.cos(beta)
+            - b * (r2 + s2) / math.sqrt(1 - b**2 * r2 * s2) * math.sinh(alpha) * math.sin(beta)
+        )
+
+    # Each root lies a little below the thin beam's, (βL)² = 3.516, 22.03, 61.70 and 120.9.
+    roots = [_root(clamped_free, *between) for between in ((3, 4), (20, 23), (55, 62), (110, 121))]
+    to_hz = math.sqrt(e * gyration / rho) / (2 * math.pi * length**2)
+    expected = dict(zip((1, 3, 5, 8), (b * to_hz for b in roots), strict=True))
+    expected[7] = math.sqrt(g / rho) / (4 * length)
+    expected[10] = math.sqrt(e / rho) / (4 * length)
+    frequencies = {c.mode: c.reference for c in case.checks if c.quantity == "frequency"}
+    assert frequencies == pytest.approx(expected, rel=5e-8)  # given to eight figures
+    (shape,) = [c for c in case.checks if c.quantity != "frequency"]
+    assert (shape.quantity, shape.mode) == ("modeShape.x", 10)
+    assert shape.reference == pytest.approx(math.sin(math.pi / 4), rel=1e-8)
+    assert shape.box is not None
+    assert (shape.box.lo[0] + shape.box.hi[0]) / 2 == pytest.approx(length / 2)
+
+
 def test_a_mode_shape_check_reads_its_modes_field() -> None:
     check = Check("s", "modeShape.y", "top", None, 0.5, "1", {"coarse": 0.01}, mode=2)
     fields = {"mode1": [(1.0, 0.0, 0.0)], "mode2": [(0.0, 0.25, 0.0)]}
