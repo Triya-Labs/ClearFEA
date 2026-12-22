@@ -354,7 +354,7 @@ React, Vite, TypeScript, three.js.
 - **Quantity input:** one shared component for every physical value (`apps/web/src/units/QuantityInput.tsx`): number field plus unit dropdown, limited to units of the right kind, defaulting to the project system. The number field also takes a number with its unit (`readQuantity`, ADR-206), shown converted on Enter or when the field is left. The system is chosen in the status bar (M19.2c) and on the Tools tab.
 - **State:** the `SimulationSpec` is the single source of truth for setup. The UI edits it and saves it through the API; nothing about the setup lives only in component state.
 - **STEP preview (M16.3):** `src/geometry/stepWorker.ts` reads a chosen file in a module web worker before upload; the viewer draws the picture, unpickable, until the import's display mesh arrives (ADR-140).
-- **Desktop only.** Minimum supported width is a laptop screen. The pages made to be read on a phone too are the landing page and a verification case's page (`src/home/case.css`, M25.13).
+- **Desktop only.** Minimum supported width is a laptop screen. The pages made to be read on a phone too are the landing page, the documentation page and a verification case's page (`src/home/case.css`, M25.13).
 
 Design direction: quiet and dense enough for engineering work, with the viewer taking most of the screen.
 
