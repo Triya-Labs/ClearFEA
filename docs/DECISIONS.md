@@ -1425,6 +1425,8 @@ As built in M11.3 (2026-10-22): the launcher runs only after the routes that que
 
 As checked at the M11 close (2026-10-22): each check of a solving run read the log twice whenever there were new lines, once for the lines and once to learn there were no more, so a long solve cost three requests per check. `RunLogResponse` now carries `more` (true only when one read returned `LOG_CHUNKS_PER_READ` chunks and more are written), and the browser reads on only then: one GET of the run and one of its log per check. The exit's count is a test (`apps/web/test/usePolling.test.ts`): a 20-minute solve with its stage changes is 54 checks, 30 s apart while it solves, the last 2 s after it finished.
 
+Since M24.33 (ADR-396) the wait stops growing at 5 s while the API answers for a job, so the 30 s above hold only for a check that failed or that follows no job, and the 20-minute solve is 253 checks.
+
 ### ADR-113: The admin page becomes a dashboard with an event log and exports
 2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
@@ -7833,7 +7835,6 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **Known limits.** The rows are a container's, on one machine and at most 145,000 nodes; no solver host has measured a bonded stack yet. A thermal stress run on a small solid block of hexahedra is at 0.90 of its peak, inside the margin.
 
-<<<<<<< HEAD
 ### ADR-388: M23's first exit item is met for the beta by the maintainer's word: the estimate's variations as measured are accepted, and the estimate is not tuned further before the launch
 
 2026-12-22 · Written by the session that records M23's close, from the maintainer's message of 2026-12-22 02:35 UTC in the project's thread. Documents only: no code, schema, migration, seam, ledger or estimator change. It reads ADR-321 reading 6 for the beta and leaves the reading's text as it is.
@@ -7845,7 +7846,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **Not changed.** ADR-321 reading 6's text, the estimator, its margin and the lanes' settings. A later refit (a host of another size, the next host benchmark's rows) is held to reading 6 again.
 
 **What it changes.** `docs/PLAN.md` (M23's exit), `docs/PROGRESS.md`, `docs/DECISIONS.md`.
-=======
+
 ### ADR-389: The Verification tab is a grid of cards, each with a picture of the case's result and a line on what it is; a card opens the case's page in a new browser tab, where the numbers are
 
 2026-12-22 · Asked for by the maintainer that day, from the suggestions of colleagues who tried the workbench ("Redesign verification examples, similar to examples": picture on top, title and a small description under it, a click opens the case's page in a new tab with its details and a button to open it in the workbench). Written by the session that built M25.12. Changes SPEC 13.4 and 19.6 where they put each case's reference value, result and difference on the start page's tab, and ADR-362 item 4 for that tab. Web app, and two new files beside each case. No route, schema, migration, ledger, seam or physics-critical module; no case's definition, check or tolerance.
@@ -8004,4 +8005,26 @@ The five more are the new tests; none is removed, skipped, moved or loosened.
 **Known limits.** The admin dashboard, opened from the user menu, and a shared run's page are not fitted. A visitor's start page keeps its width of 1,024 px (parked in `PROGRESS.md`). The table of signed-in browsers on the Profile page scrolls in its card.
 
 **Verification.** `apps/web/test/smallScreen.test.tsx`; E-14 at 390, 320 and 844 px. Pictures of 21 states, light and dark, at 1,024 and 1,280 px, before and after: 84 pairs, none different.
->>>>>>> origin/main
+
+### ADR-396: A job that has not finished is checked at least every 5 s while its window is in view; the back-off to 30 s stays for checks that fail and for those that follow no job
+
+2026-12-22 · Written by the session that built M24.33, a task added that day: the maintainer, trying the workbench with colleagues, found it slow to answer after a job. Web app, tests and documents only: no route, schema, migration, worker, seam, ledger or physics-critical module. Amends ADR-112 (the longest wait) and ADR-351 (the run watch's), and the figure in SPEC 10.6's "Live log" row, which describes the polling "as built (2 s backing off to 30 s)".
+
+**Context.** Since M11.2 every screen that follows a job checks on it after 2 s and doubles the wait each time nothing changed, up to 30 s: 2, 6, 14, 30, 60, 90 s. The API reports a job's end at once, but nothing told the window, so an import, a preparation, a mesh or a solve that ended just after a check stood as unfinished for up to as long as it had already run, and for up to 30 s once it had run half a minute. Measured on the panels' own hooks, a job of 33 s was shown finished 27 to 29 s late. The live solver log stood still for the same half minute. The back-off was right for what it was built against (four screens asking every 2 s without end, hidden tabs too), but most jobs are short: an import or an example's solve takes seconds, and a run is stopped at 450 s by default.
+
+**Decision.**
+
+1. *While the API answers for a job, the wait stops growing at 5 s*: 2, 6, 11, 16, 21 s and so on (`POLL_JOB_MAX_MS`, `apps/web/src/jobs/usePolling.ts`). The hook knows such an answer by its `retryAfter` hint, which the API sends only while the job has not finished. This is every import, preparation, mesh, bond detection, run and report, and the job strip.
+2. *Why 5 s.* A worker reports a job's stage, log and progress every 5 s, so asking more often would mostly bring the same answer. And a server may allow one person 120 requests a minute (ADR-112): a window that follows a run now asks about 45 times a minute (the run and its log 12 times each, the job strip 12, the run watch 6, the load and usage lines 3), so two windows in view stay under it. At 3 s they would not.
+3. *Never sooner than the hint, and no later than it either.* A queued job's hint is 5 s for each place in the queue, up to 30 s. Third in the queue is asked for every 15 s, where the wait doubled from there to 30 s before; next in the queue, every 5 s.
+4. *A check that fails still backs off to 30 s*, a refusal by the request limit included, and the first answer brings the wait back to 5 s. A check that follows no job (the admin Overview, the developer's no-op jobs) is as before.
+5. *The run watch* (the bell, the toast and the browser's notification) goes on in hidden tabs, and every open tab watches by itself, so it is held to its own figure: at most 10 s between checks with one run watched, 20 s with two, 30 s from three on (`WATCH_MAX_MS`). A tab's watch so asks at most six times a minute for up to three runs, which is what it asked for three runs before.
+6. *Unchanged:* nothing is asked from a hidden tab but the watch, a tab shown again checks at once, one check at a time, none once the job has finished, and a change of stage or place brings the wait back to 2 s.
+
+**What it costs the server.** The first minute of a job is 12 checks where it was 5, and each minute after it 12 where it was 2; a 20-minute solve is 253 checks where it was 54. The rate is bounded by the windows in view, not by the length of the job.
+
+**Not chosen.** *A connection the server holds open and tells the end through (server-sent events, a socket)*: the end would be seen at once, but it is a new kind of route, held for each window, for the last few seconds. *A wait worked out from the run's estimate*: an import and a preparation have none, and an estimate is a range. *Shorter waits still for the first seconds*: about a second gained on a job of ten. *A wait that grows with a long job*: a server that lifts the lanes to solves of hours would be asked less, by a rule that every reader of the code has to follow; it can raise the hint instead.
+
+**Known limits.** A browser slows the timers of a tab hidden for more than some minutes, to once a minute in Chrome, so a notification can still be that late there. A job far back in the queue that is taken and ends between two checks is seen at the next one, at most its hint later.
+
+**Verification.** `apps/web/test/finishedJobs.test.tsx`: the hooks behind each panel against a job that ends after 5, 13, 33 and 65 s, each shown within 5 s (13 of its 26 tests fail on the back-off as it was), and the requests of one window in a minute; `apps/web/test/usePolling.test.ts`: a job of any length up to 450 s, and the 20-minute solve. In two browser windows on the same jobs of a real server, one of them with the web app of before: a 23 s mesh was shown 4.1 s after its end against 12.9 s, a 59 s run 2.1 s against 7.6 s, and a 13 s import 1.6 s against 1.5 s; the run's window made 38 requests in 53 s against 15.

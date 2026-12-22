@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The watch of the signed-in person's runs (SPEC 13.8, 10.6; M22.6b, ADR-323 reading 10, ADR-351).
 // While a page of the workbench is open, it asks how each run queued in this browser stands
-// (`runNotices.ts` holds the list), on the web app's one polling schedule (2 s, backing off to
-// 30 s), also while the tab is hidden. A run that finished, failed or was stopped at its limit is
-// moved to the ended ones and told once; a run its owner cancelled, or one that is gone, is
-// dropped without a word. It asks nothing while no run is watched.
+// (`runNotices.ts` holds the list), on the web app's one polling schedule, also while the tab is
+// hidden: first after 2 s, backing off to 10 s for each run watched and never more than 30 s
+// (M24.33, ADR-396), since every open tab watches and asks for each run by itself. A run that
+// finished, failed or was stopped at its limit is moved to the ended ones and told once; a run its
+// owner cancelled, or one that is gone, is dropped without a word. It asks nothing while no run is
+// watched.
 //
 // Told once with several tabs open: every tab watches, and the tab that moves a run to the ended
 // ones is the one that tells it; the others find it moved. The move is made under a Web Lock where
@@ -18,6 +20,11 @@ import { type PollOutcome, startPolling } from "./usePolling";
 
 /** The name of the lock under which a run is moved to the ended ones. */
 export const WATCH_LOCK = "clearfea.notifications";
+/**
+ * The longest wait between two checks of one watched run; two runs wait twice as long, and three
+ * or more POLL_MAX_MS, so a tab with one to three runs asks at most six times a minute (ADR-396).
+ */
+export const WATCH_MAX_MS = 10_000;
 
 /** Runs `step` alone among this origin's tabs where the browser can; as it is where it cannot. */
 async function alone<T>(step: () => T): Promise<T> {
@@ -57,6 +64,7 @@ export function startRunWatch(userId: string, { onEnded, onSignedOut, read = run
 
   async function check(): Promise<PollOutcome> {
     let changed = false;
+    let answered = true;
     const notices = readNotices(userId);
     for (const run of notices.watching) {
       const state = await read(run.runId);
@@ -65,6 +73,7 @@ export function startRunWatch(userId: string, { onEnded, onSignedOut, read = run
         onSignedOut?.();
         return { changed };
       }
+      if (state.kind === "unknown") answered = false;
       if (state.kind === "solving") sawSolving.add(run.runId);
       if (state.kind === "gone" || (state.kind === "ended" && state.status === "cancelled")) {
         dropRun(userId, run.runId);
@@ -80,7 +89,8 @@ export function startRunWatch(userId: string, { onEnded, onSignedOut, read = run
         if (mine !== null) onEnded(mine);
       }
     }
-    return { changed };
+    // A server that did not answer is asked less and less often, as by every other screen.
+    return answered ? { changed, longest: WATCH_MAX_MS * notices.watching.length } : { changed };
   }
 
   /** Polls while a run is watched, and from the start again when a new one is. */
