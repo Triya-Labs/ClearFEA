@@ -371,6 +371,23 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     expect(value).toBeGreaterThanOrEqual(number(await min.textContent()));
     expect(value).toBeLessThanOrEqual(number(await max.textContent()));
     await page.screenshot({ path: `${OUT}/e01-probe.png` });
+    // Just below the legend, the line naming the face under the pointer comes and the legend stays
+    // where it is, so the click there reaches the model too (M24.28).
+    // The first probe goes first: a click on a node already probed takes its probe away.
+    await probes.getByRole("button", { name: "Clear probes" }).click();
+    await expect(row).toHaveCount(0);
+    await page.mouse.move(0, 0);
+    const hover = page.locator(".viewer-hover");
+    await expect(hover).toBeEmpty();
+    const atRest = await legend.boundingBox();
+    if (!atRest) throw new Error("The legend is not drawn.");
+    const under = { x: atRest.x + atRest.width - 6, y: atRest.y + atRest.height + 8 };
+    await page.mouse.move(under.x, under.y);
+    await expect(hover).toHaveText(/^Face \d+, /);
+    expect(await legend.boundingBox()).toEqual(atRest);
+    await page.mouse.click(under.x, under.y);
+    await expect(row).toHaveCount(1);
+    await page.screenshot({ path: `${OUT}/e01-probe-under-legend.png` });
     // Escape turns the tool off; the probe placed stays listed and marked.
     await page.keyboard.press("Escape");
     await expect(probe).toHaveAttribute("aria-pressed", "false");

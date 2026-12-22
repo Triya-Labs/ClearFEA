@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 
 /* The model view (M25.7b, ADR-348 items 3 and 11, ADR-359): what floats over the model canvas.
-   Top left, the selection filter and the line about what is under the pointer, then the legend;
+   Top left, the selection filter, then the legend, and under them the line about what is under the pointer;
    top right, the view cube and the tool strip of icons; beside the strip, the cards the tools
    and the ribbon open (M25.2's FloatingCard); along the bottom, the selection or the probes.
    Drawn with the tokens of ../ui/ui.css in both themes. The cards' own contents (a path's table,
@@ -35,6 +35,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   backdrop-filter: blur(8px);
+}
+
+/* The line about what is under the pointer hangs below the column and takes no room in it. In the
+   column it pushed the legend down as it came, under the pointer it was naming a face for, and a
+   click just below the legend was lost (M24.28). */
+.viewer-hover {
+  position: absolute;
+  top: calc(100% + var(--ui-space-2));
+  left: 0;
+  width: max-content;
+  max-width: min(420px, 50vw);
 }
 
 .viewer-hover:empty {
