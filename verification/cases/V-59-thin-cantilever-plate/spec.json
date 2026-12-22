@@ -15,7 +15,7 @@
   ],
   "supports": [{ "id": "edge", "type": "fixed", "name": "Clamped edge", "faces": ["edge"] }],
   "loads": [],
-  "mesh": { "size": { "value": 0.25, "unit": "m" }, "method": "automatic", "throughThickness": 1 },
+  "mesh": { "size": { "value": 0.35, "unit": "m" }, "method": "automatic", "throughThickness": 1 },
   "modes": 6,
   "solver": "spooles"
 }

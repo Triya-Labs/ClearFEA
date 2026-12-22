@@ -486,7 +486,6 @@ def fv16_plate(terms: int = 28) -> list[float]:
     free elsewhere (reference.md): a Ritz sum of x² P(x) P(y), with the first ``terms`` Legendre
     polynomials P each way. The clamped edge's conditions hold in every term and the free edges'
     come out of the sum, so each frequency is an upper bound that falls as terms are added."""
-    a, h, e, nu, rho = (FV16[k] for k in ("side", "thickness", "e", "nu", "rho"))
     points, w = legendre.leggauss(2 * terms)
     x, w = (points + 1) / 2, w / 2  # on 0 to 1, in sides of the plate
     # P and its first two derivatives by x, a row per polynomial.
@@ -495,7 +494,43 @@ def fv16_plate(terms: int = 28) -> list[float]:
         for k in range(3)
     )
     along = [x**2 * p, 2 * x * p + x**2 * dp, 2 * p + 4 * x * dp + x**2 * ddp]
-    across = [p, dp, ddp]
+    return _fv16_sum(along, [p, dp, ddp], w)
+
+
+def fv16_beam_sum(along: int, across: int) -> list[float]:
+    """The same six frequencies from the older sums the benchmark's values are: products of the
+    first shapes of a vibrating beam, clamped and free along x and free at both ends across it
+    (its two rigid motions first). They do not fit a plate's free edges."""
+    points, w = legendre.leggauss(60)
+    x, w = (points + 1) / 2, w / 2
+
+    def shape(b: float, sign: int) -> list[np.ndarray]:
+        """cosh bx - sign cos bx - s (sinh bx - sign sin bx) with its first two derivatives."""
+        for _ in range(20):  # cos b cosh b = -sign, by Newton's method
+            f = math.cos(b) + sign / math.cosh(b)
+            b += f / (math.sin(b) + sign * math.tanh(b) / math.cosh(b))
+        if sign > 0:
+            s = (math.sinh(b) - math.sin(b)) / (math.cosh(b) + math.cos(b))
+        else:
+            s = (math.cosh(b) - math.cos(b)) / (math.sinh(b) - math.sin(b))
+        ch, sh, c, si = np.cosh(b * x), np.sinh(b * x), np.cos(b * x), np.sin(b * x)
+        return [
+            ch - sign * c - s * (sh - sign * si),
+            b * (sh + sign * si - s * (ch - sign * c)),
+            b**2 * (ch + sign * c - s * (sh + sign * si)),
+        ]
+
+    clamped = [shape((n + 0.5) * math.pi, 1) for n in range(along)]
+    free = [[x**0, 0 * x, 0 * x], [1 - 2 * x, 0 * x - 2, 0 * x]]
+    free += [shape((n + 1.5) * math.pi, -1) for n in range(across - 2)]
+    by_order = [[np.array([f[k] for f in fs]) for k in range(3)] for fs in (clamped, free)]
+    return _fv16_sum(by_order[0], by_order[1], w)
+
+
+def _fv16_sum(along: list[np.ndarray], across: list[np.ndarray], w: np.ndarray) -> list[float]:
+    """The Ritz sum of every product of a shape along x and one across it: each list holds the
+    shapes, their first and their second derivatives at the points the weights ``w`` belong to."""
+    a, h, e, nu, rho = (FV16[k] for k in ("side", "thickness", "e", "nu", "rho"))
 
     def product(fx: int, gx: int, fy: int, gy: int) -> np.ndarray:
         """The integral over the plate of two terms' derivatives of those orders, for all terms."""
@@ -521,8 +556,15 @@ def test_v59_references_are_the_converged_thin_plate_theory() -> None:
     # Few terms give too much and more give less; from 24 to 28 the sum has settled.
     assert all(few > many for few, many in zip(fv16_plate(4), theory, strict=True))
     assert fv16_plate(24) == pytest.approx(theory, rel=1e-5)
-    # The benchmark's own values are sums of few terms, 0.4 to 1 percent above the theory, and
+    # The benchmark's own values are early Ritz sums, 0.4 to 1 percent above the theory, and
     # each check's name gives its mode's.
+    # Modes 1 to 5 are Young's sum of 18 terms and the sixth Leissa's of 36, whose λ (reference.md)
+    # come out again to every figure they gave.
+    young, leissa = ([f / 0.12040619 for f in fv16_beam_sum(n, 6)] for n in (3, 6))
+    assert [f"{v:.4g}" for v in young[:5]] == ["3.494", "8.547", "21.44", "27.46", "31.17"]
+    assert f"{leissa[5]:.5g}" == "54.443"
+    slow = [f / value - 1 for f, value in zip(fv16_beam_sum(10, 10), theory, strict=True)]
+    assert all(0.0015 < s < 0.0045 for s in slow)  # 100 terms, 0.2 to 0.4 percent high
     for check, nafems, value in zip(case.checks, FV16_NAFEMS, theory, strict=True):
         assert f"(NAFEMS {nafems} Hz)" in check.name
         assert 0.004 < nafems / value - 1 < 0.01

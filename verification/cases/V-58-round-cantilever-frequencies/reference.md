@@ -30,7 +30,7 @@ and the movement along the bar at x is sin(π x / 2L) of the free end's, sin(π 
 
 2 + (b² (r² − s²)² + 2) cosh bα cos bβ − b (r² + s²) / √(1 − b² r² s²) sinh bα sin bβ = 0
 
-where α² and β² are ∓(r² + s²) / 2 + √((r² − s²)² / 4 + 1 / b²). The shear coefficient of a round section is Hutchinson's (2001), derived from the three-dimensional equations: κ = 6 (1 + ν)² / (7 + 12 ν + 4 ν²) = 0.925182. The roots are
+where α² and β² are ∓(r² + s²) / 2 + √((r² − s²)² / 4 + 1 / b²). The shear coefficient of a round section is Hutchinson's (2001), chosen for the reason given below: κ = 6 (1 + ν)² / (7 + 12 ν + 4 ν²) = 0.925182. The roots are
 
 | Mode | Shape | f (Hz) |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ The harness test finds the four roots again, with the twisting and stretching fr
 
 0.5 percent on the coarse tier and 0.3 percent on the full tier, V-20's, on the frequencies and on the shape.
 
-Of that, 0.1 to 0.2 percent is not the mesh's. A fixed support holds the whole end face, so it also stops the end getting thinner or thicker as the bar bends and stretches (the Poisson contraction), which every one of the theories above lets it do. That stiffens the solid bar a little at its root: the bending modes settle 0.14 to 0.17 percent above the theory and the stretching mode 0.11 percent. Twisting contracts nothing, and settles on its reference. To see that this is the support and nothing else, the bar was run once more through the platform at 4 mm with its root held along the bar only: its stretching mode came out at 2523.714 Hz (−0.002 percent), and its first four bending modes, which are then another set, within 0.004 percent of the same beam theory.
+Of that, 0.1 to 0.2 percent is not the mesh's. A fixed support holds the whole end face, so it also stops the end getting thinner or thicker as the bar bends and stretches (the Poisson contraction), which every one of the theories above lets it do. That stiffens the solid bar a little at its root: the bending modes settle 0.14 to 0.17 percent above the theory and the stretching mode 0.11 percent. The same clamp moves the stretching mode's shape at mid-length 0.08 percent below sin(π / 4), which is most of what that row shows (0.06 to 0.12 percent). Twisting contracts nothing, and settles on its reference. To see that this is the support and nothing else, the bar was run once more through the platform at 4 mm with its root held along the bar only: its stretching mode came out at 2523.714 Hz (−0.002 percent), and its first four bending modes, which are then another set, within 0.004 percent of the same beam theory.
 
 A wrong unit of density or of Young's modulus, or the wrong support, would be off by a factor, and leaving out shear deformation and rotary inertia by up to 2.7 percent.
 

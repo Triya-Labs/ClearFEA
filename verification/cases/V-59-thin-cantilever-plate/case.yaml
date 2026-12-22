@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # V-59: NAFEMS FV16, a thin square plate clamped along one edge, swept with 20-node hexahedra,
-# one through the thickness. The benchmark's own values are sums of a few terms that lie 0.5 to
+# one through the thickness. The benchmark's own values are early Ritz sums that lie 0.5 to
 # 1 percent above the thin plate theory they stand for, so the references are the theory's
 # converged values and each check's name gives the benchmark's. Reference values, why the mesh
 # has one element through the thickness, tolerances and the convergence table: reference.md.
@@ -14,14 +14,16 @@ geometry:
 faces:
   edge: { min: [0, 0, 0], max: [0, 10, 0.05] }
 mesh:
-  coarse: { value: 0.25, unit: m }
+  # The coarse mesh, the stored run's, is held to the quick lane (SPEC 19.6): 33 rows of
+  # elements away from the clamped edge are the most that fit, and 0.35 m gives 29.
+  coarse: { value: 0.35, unit: m }
   full: { value: 0.125, unit: m }
   # The plate must be swept with hexahedra on both tiers.
   hexahedra: [1]
 # The meshes of the convergence table (reference.md), coarsest first:
 # python -m harness.convergence V-59.
 convergence:
-  - { size: { value: 0.5, unit: m } }
+  - { size: { value: 0.35, unit: m } }
   - { size: { value: 0.25, unit: m } }
   - { size: { value: 0.125, unit: m } }
   - { size: { value: 0.08, unit: m } }
