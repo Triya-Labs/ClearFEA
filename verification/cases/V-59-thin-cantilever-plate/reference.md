@@ -56,7 +56,7 @@ The mesh is swept with 20-node hexahedra (method automatic), one through the thi
 | Mode 6 (NAFEMS 6.555 Hz); reference 6.5241 Hz | 6.524 Hz (0.00 %) | 6.5206 Hz (-0.05 %) | 6.5161 Hz (-0.12 %) | 6.5145 Hz (-0.15 %) |
 | Other rows of the case | pass | pass | pass | pass |
 
-Versions: clearfea 0.0.0+dde1280, deckFormat 8, calculix 2.21, gmsh 4.15.2, occt 7.8.1
+Versions: clearfea 0.0.0+66b2b899, deckFormat 8, calculix 2.21, gmsh 4.15.2, occt 7.8.1
 
 ## Sources
 
