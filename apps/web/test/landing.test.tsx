@@ -4,7 +4,7 @@
 // ones on the verification results page.
 
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -123,6 +123,31 @@ describe("what ClearFEA is called", () => {
     const description = head.querySelector('meta[name="description"]')?.getAttribute("content") ?? "";
     expect(description).toContain("cloud-based finite element analysis");
     expect(description).not.toMatch(inTheBrowser);
+  });
+});
+
+describe("the landing page's pictures", () => {
+  const folder = join(import.meta.dirname, "../public/landing");
+
+  /** The width and height a WebP file gives in its header, the extended one Chromium writes: each less one, in three bytes. */
+  function sizeOf(file: string): { width: number; height: number } {
+    const bytes = readFileSync(join(folder, file));
+    expect(bytes.toString("latin1", 8, 16), `${file} is a WebP file with an extended header`).toBe("WEBPVP8X");
+    return { width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 };
+  }
+
+  it("are the files e2e/frontPagePictures.e2e.ts writes, at the size the page gives, and no other", () => {
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
+    const { container } = render(<LandingPage />);
+    const shown = [...container.querySelectorAll<HTMLImageElement>("img.landing-shot")];
+    const names = shown.map((image) => (image.getAttribute("src") ?? "").replace(/^\/landing\//, ""));
+    expect([...names].sort()).toEqual(readdirSync(folder).sort());
+    const script = readFileSync(join(import.meta.dirname, "../e2e/frontPagePictures.e2e.ts"), "utf8");
+    for (const image of shown) {
+      const name = (image.getAttribute("src") ?? "").replace(/^\/landing\//, "");
+      expect(sizeOf(name), name).toEqual({ width: Number(image.getAttribute("width")), height: Number(image.getAttribute("height")) });
+      expect(script).toContain(`writeWebp(page, "${name.replace(/\.webp$/, "")}")`);
+    }
   });
 });
 
