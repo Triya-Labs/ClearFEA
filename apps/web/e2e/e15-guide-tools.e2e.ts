@@ -475,7 +475,7 @@ test("E-15 tools: a nozzle on a shell: a section, its loads, load cases, runs an
 
   const pressure = copy.spec.loads.filter((load) => load.type !== "remote").map((load) => load.id);
   const piping = copy.spec.loads.filter((load) => load.type === "remote").map((load) => load.id);
-  // The piping load is raised too, so that the list of runs has a change to say.
+  // The piping load is raised too: the list of runs names it beside the load cases.
   const kN = (value: number) => ({ value, unit: "kN" });
   await putSpec(page, copy, {
     loads: copy.spec.loads.map((load) => (load.type === "remote" ? { ...load, force: { x: kN(3), y: kN(-4), z: kN(2) } } : load)),
@@ -523,7 +523,13 @@ test("E-15 tools: a nozzle on a shell: a section, its loads, load cases, runs an
   await page.getByRole("banner").getByRole("button", { name: "Settings panel" }).click();
 
   await treeRow(page, "Runs").click();
-  await expect(settings(page).getByRole("region", { name: "Runs", exact: true })).toContainText('Changed load "Piping load"');
+  await expect(settings(page).getByRole("list", { name: "Run 2 changes" }).getByRole("listitem")).toHaveText([
+    'Changed load "Piping load"',
+    'Added load case "Pressure"',
+    'Added load case "Piping"',
+    'Added combination "Operating"',
+    'Added combination "Factored"',
+  ]);
   await picture(page, "runs");
   await treeRow(page, "Report").click();
   const report = settings(page).getByRole("region", { name: "Report", exact: true });

@@ -1002,7 +1002,7 @@ A run still solving after three times its estimated time is stopped, and the tim
 
 ### Runs of a simulation
 
-Every **Run** makes a new run from the setup and mesh at that moment. Earlier runs keep their results. **Runs** lists each with its state, its largest values and what changed since the run before it.
+Every **Run** makes a new run from the setup and mesh at that moment. Earlier runs keep their results. **Runs** lists each with its state, its largest values and what changed since the run before it: every support, load, load case, combination, material, mesh setting and solution setting that differs, by name. **Same setup as Run 1** means that nothing solved or reported differs between the two setups.
 
 ![The runs of a simulation](images/guide/runs.jpg)
 

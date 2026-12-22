@@ -2500,6 +2500,10 @@ function Workbench({
         <RunsPanel
           runs={runs.runs}
           units={resultUnits}
+          preparation={(id) => {
+            const found = preparations.find((p) => p.id === id);
+            return found === undefined ? undefined : preparationName(found);
+          }}
           onOpen={(id) => showRun(id)}
           onControl={() => select("control")}
         />
