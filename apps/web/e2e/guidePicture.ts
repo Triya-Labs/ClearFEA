@@ -12,15 +12,16 @@ const GUIDE_IMAGES = join(import.meta.dirname, "../../../docs/images/guide");
 
 /**
  * Writes one picture of the guide, the page as the user sees it, to the run's folder under
- * `guide/`; with CLEARFEA_WRITE_GUIDE=1 also over the committed one in docs/images/guide/.
+ * `guide/`; with CLEARFEA_WRITE_GUIDE=1 also over the committed one in docs/images/guide/, unless
+ * the test says that the committed one shows more than this server holds.
  */
-export async function picture(page: Page, name: GuidePicture): Promise<void> {
+export async function picture(page: Page, name: GuidePicture, keepCommitted = false): Promise<void> {
   // Let the viewer draw what it was just asked for.
   await page.waitForTimeout(800);
   mkdirSync(join(OUT, "guide"), { recursive: true });
   const path = join(OUT, "guide", `${name}.${GUIDE_PICTURE_TYPE}`);
   await page.screenshot({ path, type: "jpeg", quality: 82, animations: "disabled" });
-  if (WRITE) copyFileSync(path, join(GUIDE_IMAGES, `${name}.${GUIDE_PICTURE_TYPE}`));
+  if (WRITE && !keepCommitted) copyFileSync(path, join(GUIDE_IMAGES, `${name}.${GUIDE_PICTURE_TYPE}`));
 }
 
 /**

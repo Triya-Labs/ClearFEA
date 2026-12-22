@@ -34,10 +34,7 @@ uv run --project worker --locked python apps/web/e2e/assembly.py "$out/assembly.
   die "Writing the two-body test model with Gmsh failed; see $out/model.log."
 
 stack_start
-cases=(V-24)
-# The user guide's pictures show the Verification tab with a few cases side by side (E-15).
-[ "${CLEARFEA_WRITE_GUIDE:-}" != 1 ] || cases+=(V-01 V-03 V-14 V-20 V-50)
-stack_load_examples "${cases[@]}"
+stack_load_examples V-24
 
 say "Starting the web app on :$web_port."
 CLEARFEA_API_ORIGIN="http://127.0.0.1:$port" pnpm --silent --filter @clearfea/web exec \

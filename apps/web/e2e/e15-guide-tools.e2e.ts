@@ -585,12 +585,13 @@ test("E-15 tools: an example open to read, a verification case and its copy comp
   await signIn(page);
   const tabs = page.getByRole("tablist", { name: "Start page" });
   await tabs.getByRole("tab", { name: "Verification" }).click();
-  // One card on an ordinary run; the pictures' run loads five cases more (infra/e2e.sh).
   const cards = page.getByRole("list", { name: "Verification cases, as a grid" });
   await expect(cards.getByRole("link", { name: /^V-24 / })).toBeVisible();
   for (const card of await cards.locator("img").all())
     await expect.poll(() => card.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  await picture(page, "verification-tab");
+  // The stack holds V-24 alone. The guide's picture shows a grid, so only a server that holds
+  // several cases writes over it (CLAUDE.md, the docs page).
+  await picture(page, "verification-tab", (await cards.getByRole("link").count()) < 4);
   await page.goto("/app/verification/V-24");
   await expect(page.getByRole("table", { name: "ClearFEA's result" })).toContainText("14.5 ksi", { timeout: 60_000 });
   await picture(page, "case-page");
