@@ -606,7 +606,7 @@
 }
 
 :is(.shell, .screen) > .pane-status .status-units .unit-system > label {
-  color: var(--ui-text-3);
+  color: var(--ui-text-2);
   font-weight: var(--ui-weight);
 }
 
@@ -649,11 +649,15 @@
 }
 
 :is(.shell, .screen) > .pane-status .job-strip-title {
-  color: var(--ui-text-3);
+  color: var(--ui-text-2);
   font-size: var(--ui-text-sm);
   font-weight: var(--ui-weight-medium);
   letter-spacing: 0;
   text-transform: none;
+}
+
+:is(.shell, .screen) > .pane-status .job-strip-empty {
+  color: var(--ui-text-2);
 }
 
 /* ---- For developers only: the Worker check, asked for with ?developer in the address ---- */

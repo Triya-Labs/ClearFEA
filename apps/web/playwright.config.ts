@@ -22,10 +22,6 @@ export default defineConfig({
     baseURL: process.env.CLEARFEA_E2E_URL,
     browserName: "chromium",
     viewport: { width: 1440, height: 900 },
-    // The workbench follows the device's theme (M25.2, ADR-348 item 9). The tests' device asks for
-    // light, the theme of the approved drawings' first pictures, so the user guide's pictures (E-15)
-    // and the examples' pictures are drawn in it (M25.10b, ADR-363; dark until then, ADR-350 item 8).
-    colorScheme: "light",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     // WebGL without a GPU, as on a headless CI machine.

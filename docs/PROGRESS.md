@@ -261,6 +261,7 @@ Full wording of each task, the files it owns, its exit test and what it waits fo
 - [x] M25.9 The report: Summary by default, Full record one choice away (P11; after M25.2; the shared schemas; 2026-12-19, ADR-356)
 - [x] M25.10a The other screens a user reaches (P12; after M25.8; 2026-12-20, ADR-362)
 - [x] M25.10b The closing pass: the guide's and the examples' pictures, the sweep for the maintainer (P12; last; 2026-12-20, ADR-363; the sweep's pictures accepted by the maintainer on 2026-12-20; M25 closed on the green phase-end run on `main` 6d84d75, [run 50648105932](https://github.com/Triya-Labs/ClearFEA/actions/runs/50648105932))
+- [x] M25.11 Every page opens light until a theme is chosen (added 2026-12-22 on the maintainer's word, after the milestone closed; ADR-392)
 
 ### M23 Gate step 6, lanes and estimator (planned in detail 2026-12-18, ADR-321)
 
@@ -704,6 +705,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 - [ ] Read M18.4's physics-critical changes line by line (ADR-168, ADR-169): `apps/api/migrations/0041_usage_seconds.sql` and `apps/api/src/billing/`; and decide whether the cloud launcher's failure message ("nothing is charged", `apps/api/src/launcher/index.ts`) should say "no solver time is counted", left as it was because the launcher's code is yours to review (ADR-106)
 
 ## Handoff notes
+
+> M25.11, every page opens light (2026-12-22, ADR-392; web app only, no route, schema, migration or physics-critical module). **What is where.** `apps/web/src/layout/theme.ts`: `DEFAULT_THEME` is light and `useTheme()` takes no default of a page's own; nothing reads `prefers-color-scheme` but the tab's icon. The light theme's text colours are in `ui/ui.css` and held to 4.5:1 by `ui.test.tsx` ("draws every text of the light theme"); a green word is `--ui-ok-text`, a green mark `--ui-ok`. **Know:** a picture or a browser test of the dark theme presses the switch, or stores `clearfea.theme` before the page opens; a dark `colorScheme` no longer gives it. The guide's pictures were not drawn again: only a shade of the small grey labels differs.
 
 > M24.26 a deck's lines (2026-12-21, ADR-385; physics-critical). **What is where.** `_comment_lines` and `_INITIAL_TEMPERATURE` in `worker/clearfea_worker/deck/generator.py`; the port of CalculiX's line reader in `worker/tests/ccx_reader.py`, used by `test_deck_lines.py`. **Surprising.** The blank at the end of the `*INITIAL CONDITIONS` line is needed: an editor that trims line ends breaks the snapshots, and the fix. **Next.** Nothing half-done.
 >
@@ -1492,7 +1495,6 @@ Written by the last session for the next one. Replace, do not append.
 - (M23.3b, ADR-381) The host benchmark sizes its filler meshes to the Light slot by a proportion of table 1's 4 GiB (`light_holds`, `verification/harness/benchmark.py`, M23.4c); it could read `estimator.json`'s `meshJob` memory law instead. A mesh job's memory as the Light slot sees it (gVisor's own beside the job's) is not reported by the server: a later host benchmark that records it would check the container's law. The seam's `queueRefusal` is told no time for a mesh job; `estimateMeshJob` could give it one (M23.2a's lanes).
 - (M22.6b, ADR-351) Telling a run queued in another browser, or through the API by a program: the bell's record is the browser's own. It needs a read of the person's recent runs that names each run's project (`GET /api/usage/jobs` and `GET /api/jobs` do not), which is the data-access layer's and so the maintainer's; with it the watch could ask one list instead of one run at a time.
 - (M22.6b) `ApiResult` (`apps/web/src/api/request.ts`) does not carry the status of an answer that is not ok, so "this is gone" (404) reads like "the API did not answer"; the run watch asks through a fetch of its own (`runEnd`). A `status` on the error result would let it use `followRun`.
-- From the stepped shaft's picture (2026-12-19): `apps/web/e2e/pictures.e2e.ts` draws in the theme a fresh browser gets, which is dark since M19.12a, while all twelve committed pictures are light. Until the script chooses the theme itself (one line before the page opens: `page.addInitScript(() => window.localStorage.setItem("clearfea.theme", "light"))`, the key of `src/layout/theme.ts`), a picture drawn with it needs that line added by hand, and a run with `CLEARFEA_WRITE_PICTURES=1` turns every picture dark.
 - From M22.16 (the new mark): the landing page's three pictures (`apps/web/public/landing/`) and the admin guide's one (`docs/images/admin/admin-page.png`) show screens from before M19's shell (the five tabs, the old admin tabs); only the mark was drawn again in them. Taking them again on today's screens, by a browser test as the user guide's are, would keep them true.
 - From M24.5's first draft (each needs a task, by a planning pull request): (1) a file with one body wholly inside another stops its import as a fault of ClearFEA; it should import, as the check's interference row and Fix interferences can then deal with it, or be refused with its cause; (2) two identical bodies in one place: fixed by M22.14 (ADR-341); (3) a file whose stored tolerance is large (0.3 mm) imports and its mesh stops as a fault of ClearFEA, where the words should name the file's tolerance (or the hand-over allow a mismatch within it, a physics-critical change). The page lists the two still open (`docs/LIMITATIONS.md` 3.4)
 - From M24.9 (ADR-338): (1) a failed load's run and the stored run a reload replaced stay in the definition's project, unpinned, so the raw output goes with the storage sweep but the records stay; a removal of the superseded loads needs a route that deletes a record inside a project, which none does; (2) SPEC 19.2's static dossier page per case (JSON and HTML), a refinement table of three meshes from each run, the deck's link, the wall time and RSS of each run for the estimator, and runs on every tier, which no task of the plan names.
@@ -1585,6 +1587,10 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 - An account held to reading (M22.2, ADR-339): read the standing again while the page is open (on focus, or when a write is answered 403 with a standing), so an account let in need not reload. The other texts a signed-in person reads that named "this server" were worded as ADR-340 does with M22.5a; the sign-in route's failure text (`routes/session.ts`: "the server failed while signing in") is left, for a task that changes that file.
 
 ## Log
+
+### 2026-12-22
+
+- M25.11, every page opens light (ADR-392; on the maintainer's word of the day): with no stored choice the theme is light on every page whatever the device asks for, a stored choice stands, and the switch is unchanged; E-14 has a first test on a device that asks for dark. Forty screens of the light theme measured for contrast: the palest grey, the status bar's labels and the error and warning words darkened to WCAG AA's 4.5:1. `make test` green; E-07, E-10, E-13 and E-14 pass.
 
 ### 2026-12-21
 

@@ -1249,7 +1249,7 @@ Ctrl+K command search; Ctrl+1 to Ctrl+4 workspaces; Ctrl+F1 collapse the ribbon;
 
 ### 13.11 Dark mode, accessibility and screen sizes
 
-Dark and light themes from Phase 0; the workbench opens in the theme the device asks for until the person chooses one (ADR-348); contours use colour maps that remain legible in both; WCAG 2.1 AA as the target for all non-viewer UI. Keyboard navigation of the ribbon (arrow keys within a tab, as a toolbar), the tree and the panels; screen-reader labels on all form fields and ribbon buttons; legend values available as a table for non-visual access. Desktop-first; the workbench needs a window of 1280 by 720 px or more, and at that size no ribbon tab scrolls sideways (ADR-348). Tablet shows the start page, run status and reports but not the full workbench (G). Phone: run status only.
+Dark and light themes from Phase 0; every page opens light, whatever the device asks for, until the person chooses a theme (ADR-392); contours use colour maps that remain legible in both; WCAG 2.1 AA as the target for all non-viewer UI. Keyboard navigation of the ribbon (arrow keys within a tab, as a toolbar), the tree and the panels; screen-reader labels on all form fields and ribbon buttons; legend values available as a table for non-visual access. Desktop-first; the workbench needs a window of 1280 by 720 px or more, and at that size no ribbon tab scrolls sideways (ADR-348). Tablet shows the start page, run status and reports but not the full workbench (G). Phone: run status only.
 
 ### 13.12 Implementation notes
 
