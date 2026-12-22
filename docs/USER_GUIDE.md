@@ -1,6 +1,6 @@
 # ClearFEA user guide
 
-ClearFEA is a finite element analysis workbench that runs in the browser and solves on a server with CalculiX. It covers linear static, steady-state thermal, thermal stress and modal analysis of solid parts and bonded assemblies: STEP import and geometry preparation, meshing with 10-node tetrahedra and swept 20-node hexahedra, materials, supports and loads, the solve, result evaluation, and a Word and PDF report.
+ClearFEA is a cloud-based finite element analysis workbench: models are meshed and solved on a server, with CalculiX as the solver. It covers linear static, steady-state thermal, thermal stress and modal analysis of solid parts and bonded assemblies: STEP import and geometry preparation, meshing with 10-node tetrahedra and swept 20-node hexahedra, materials, supports and loads, the solve, result evaluation, and a Word and PDF report.
 
 This guide describes every command and panel in the order of an analysis. [Tutorial: plate with a hole](#3-tutorial-plate-with-a-hole) takes a complete model from geometry to report in about five minutes and is the recommended start. The chapters after it follow the four workspaces of the application: Prepare, Model, Solve and Results.
 
