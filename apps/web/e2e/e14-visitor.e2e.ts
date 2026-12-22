@@ -14,6 +14,8 @@
 // Examples tab; Start here copies it and the guided overlay leads through the geometry, the
 // material, the support and the load to Run, the user's own first result and the report. The mark
 // is gone afterwards.
+// Before it, a test of its own: on a device that asks for dark, the landing page and the start page
+// open light, a theme chosen on either stands on both, and a reload keeps it (M25.11, ADR-392).
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { readyToRun } from "./home";
 
@@ -37,6 +39,36 @@ function switcherTab(page: Page, workspace: string): Locator {
 
 /** The paths a visitor's page may ask: the example's read-only routes and the server's own state. */
 const VISITOR_READS = [/^\/api\/visit\//, /^\/api\/examples$/, /^\/api\/session(\/options)?$/, /^\/api\/capabilities$/, /^\/api\/health$/];
+
+test.describe("on a device that asks for dark", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("E-14: the first load is light, and a theme the person chooses stands", async ({ page }) => {
+    const root = page.locator("html");
+    const stored = () => page.evaluate(() => window.localStorage.getItem("clearfea.theme"));
+
+    await page.goto("/");
+    expect(await page.evaluate(() => window.matchMedia("(prefers-color-scheme: dark)").matches)).toBe(true);
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await expect(root).toHaveCSS("color-scheme", "light");
+    await page.goto("/app");
+    await expect(page.getByRole("tablist", { name: "Start page" })).toBeVisible();
+    await expect(root).toHaveAttribute("data-theme", "light");
+    expect(await stored(), "nothing is stored until a theme is chosen").toBeNull();
+
+    await page.getByRole("button", { name: "Dark theme" }).click();
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Light theme" })).toBeVisible();
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await page.goto("/");
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("button", { name: "Use the light theme" }).click();
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await page.reload();
+    await expect(root).toHaveAttribute("data-theme", "light");
+  });
+});
 
 test("E-14: a visitor opens the tutorial example read-only from the start page, reads a result, is prompted on Run, signs in and copies it", async ({
   page,

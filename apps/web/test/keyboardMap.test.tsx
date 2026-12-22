@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The keyboard map and the keys (SPEC 13.10, 13.11, 18.6; M19.12a, ADR-203): every key of 13.10
 // that is built is found on exactly one entry, and the keyboard map lists the same; a key press is
-// written as 13.10 writes it; no key belongs to the workbench while a field is typed in; the
-// workbench is dark by default and a theme a browser already stored stands.
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+// written as 13.10 writes it; no key belongs to the workbench while a field is typed in.
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { inField, type KeyPress, keyName, PANEL_KEYS, pressed, SHELL_KEYS, shellKeyOf, TREE_KEYS } from "../src/commands/keys";
 import { commandOfKey, keyboardMap } from "../src/commands/keymap";
 import { entryShown, type InterfaceMode, ModeContext } from "../src/commands/modes";
@@ -13,7 +12,6 @@ import { SELECTION_FILTERS, SELECTION_KEYS } from "../src/commands/selection";
 import { VIEW_KEYS } from "../src/commands/view";
 import { WORKSPACES } from "../src/commands/workspaces";
 import { KeyboardMap } from "../src/layout/KeyboardMap";
-import { DEFAULT_THEME, storedTheme, THEME_KEY, useTheme } from "../src/layout/theme";
 
 afterEach(cleanup);
 
@@ -227,41 +225,5 @@ describe("the keyboard map page (SPEC 18.6)", () => {
     fireEvent.keyDown(close, { key: "Escape" });
     fireEvent.click(close);
     expect(closed).toBe(2);
-  });
-});
-
-describe("dark by default (SPEC 13.11)", () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-    delete document.documentElement.dataset.theme;
-  });
-
-  it("opens the workbench dark in a browser that has stored no theme, and stores nothing until one is chosen", () => {
-    expect(DEFAULT_THEME).toBe("dark");
-    expect(storedTheme()).toBe("dark");
-    const { result } = renderHook(() => useTheme());
-    expect(result.current[0]).toBe("dark");
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(window.localStorage.getItem(THEME_KEY)).toBeNull();
-    act(() => result.current[1]("light"));
-    expect(result.current[0]).toBe("light");
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(window.localStorage.getItem(THEME_KEY)).toBe("light");
-  });
-
-  it("keeps a theme a browser already stored, light or dark", () => {
-    window.localStorage.setItem(THEME_KEY, "light");
-    expect(renderHook(() => useTheme()).result.current[0]).toBe("light");
-    expect(document.documentElement.dataset.theme).toBe("light");
-    window.localStorage.setItem(THEME_KEY, "dark");
-    expect(renderHook(() => useTheme("light")).result.current[0]).toBe("dark");
-    // Anything else in the browser's store is no choice.
-    window.localStorage.setItem(THEME_KEY, "sepia");
-    expect(storedTheme()).toBe("dark");
-  });
-
-  it("opens the landing page, which is not the workbench, light until a theme is chosen", () => {
-    expect(renderHook(() => useTheme("light")).result.current[0]).toBe("light");
-    expect(window.localStorage.getItem(THEME_KEY)).toBeNull();
   });
 });
