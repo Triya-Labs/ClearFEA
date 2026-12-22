@@ -1,0 +1,1 @@
+NAFEMS FV52: steel plate, 10 × 10 × 1 m, free in its own plane. Three rigid-body modes, then the first in-plane frequencies against the published targets, 193.59 and 206.19 Hz.

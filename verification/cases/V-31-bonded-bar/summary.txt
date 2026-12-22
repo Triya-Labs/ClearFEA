@@ -1,0 +1,1 @@
+Bar, 40 mm square, 100 mm long, in tension: swept hexahedra in one half bonded to tetrahedra in the other. Axial stress on both sides of the bond and elongation.

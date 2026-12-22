@@ -1,0 +1,1 @@
+Thick tube in plane strain, 100 MPa internal pressure: swept hexahedra in one half bonded to tetrahedra in the other. Stresses and radial displacement against Lamé's solution.

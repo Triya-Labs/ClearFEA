@@ -26,7 +26,19 @@ cases/V-01-thick-cylinder/
   spec.json        the SimulationSpec, faces by name, values in deliberately mixed units
   reference.md     how the reference values follow, with sources, and why each tolerance is what it is;
                    its convergence table; shown on the case's page (SPEC 19.6, ADR-301)
+  summary.txt      what the case is, on its card and its page (ADR-389)
+  picture.png      its stored result, on its card (ADR-389)
 ```
+
+`summary.txt` is one paragraph of at most 200 characters in engineering terms: the model with its dimensions, loads and supports, and what is compared with which reference; no verdict word, as `reference.md`. `picture.png` is drawn from the case's stored run by a script of the browser tests, on a server that holds the case. With `make dev` running and a `VERIFY_TOKEN` in `apps/api/.dev.vars`, load the case (below, "Examples"), then draw it, look at it and commit it:
+
+```
+cd apps/web && CLEARFEA_WRITE_CASE_PICTURES=V-58 CLEARFEA_E2E_URL=http://localhost:5173 pnpm exec playwright test casePictures
+```
+
+Where the result does not show from the direction the workbench opens on, as on the eighth of a sphere of V-56, give the case a view in the script's `TURNED`.
+
+A case without the two files has a card with an icon and the server's own line. Neither file is in the case's fingerprint, so adding or changing one solves nothing again.
 
 `reference.md` is read by the web app as it is (M21.6, ADR-301): its `# ` heading is left out, `## Model` says what is checked and `## Closed form` or `## Reference` where the reference values come from, and it is drawn by the page's own small Markdown reader (headings, paragraphs, lists, tables, code blocks; in a line code, bold, italic and https links), so it holds no HTML and no verdict word (pass, fail, good and the like, `apps/web/test/words.test.ts`).
 

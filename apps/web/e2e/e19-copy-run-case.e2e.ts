@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E-19 (docs/VERIFICATION.md): a verification case copied, run and compared (SPEC 19.6, M21.6;
 // M21's exit test). `make e2e`'s stack loads case V-24, the bar stretched by a prescribed
-// displacement, into the system space beside the examples. A visitor finds it on the start page's
-// Verification tab and opens its page, which offers "Sign in to copy and run it"; signed in, the
+// displacement, into the system space beside the examples. A visitor finds its card on the start
+// page's Verification tab, which opens its page in a new browser tab (M25.12) and stays where it
+// was; the test goes on in the new tab. The page offers "Sign in to copy and run it"; signed in, the
 // page's Copy to my projects makes a project of their own, stored run included, without a job.
 // The Run panel of the copied run compares it with the case's reference values: every check of
 // the case, read from the run's own result files in the browser, must read exactly what the
@@ -54,8 +55,29 @@ function shownNumber(found: string): { value: number; rest: string } {
 
 const VERDICTS = /\b(pass(ed|es)?|fail(ed|s)?|compliant|ok)\b/i;
 
-test("E-19: a verification case copied from its page, run, and its runs compared with the case's reference values", async ({ page }) => {
+test("E-19: a verification case copied from its page, run, and its runs compared with the case's reference values", async ({ page: start }) => {
   test.setTimeout(8 * 60_000);
+
+  const page = await test.step("a visitor finds the case's card on the Verification tab, which opens its page in a new tab", async () => {
+    await start.goto("/app");
+    const tab = start.getByRole("tablist", { name: "Start page" }).getByRole("tab", { name: "Verification" });
+    await tab.click();
+    const card = start.getByRole("list", { name: "Verification cases, as a grid" }).getByRole("link", { name: new RegExp(`^${CASE} ${TITLE}`) });
+    // The card's picture is drawn (its file is in the build and is an image).
+    await expect(card.locator("img")).toBeVisible();
+    await expect.poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await start.screenshot({ path: `${OUT}/e19-verification-cards.png` });
+    const opened = start.waitForEvent("popup");
+    await card.click();
+    const casePage = await opened;
+    await expect(casePage).toHaveURL(new RegExp(`/app/verification/${CASE}$`));
+    await expect(casePage).toHaveTitle(`${CASE} ${TITLE} - ClearFEA`);
+    // The list stays as it was.
+    await expect(start).toHaveURL(/\/app$/);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    return casePage;
+  });
+
   const sent: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -66,14 +88,7 @@ test("E-19: a verification case copied from its page, run, and its runs compared
   let stored: Row[] = [];
   let copied: Row[] = [];
 
-  await test.step("a visitor finds the case on the Verification tab and opens its page", async () => {
-    await page.goto("/app");
-    const tabs = page.getByRole("tablist", { name: "Start page" });
-    await tabs.getByRole("tab", { name: "Verification" }).click();
-    const cases = page.getByRole("table", { name: "Verification cases" });
-    await cases.getByRole("button", { name: new RegExp(`^${CASE} ${TITLE}`) }).click();
-    await page.getByRole("region", { name: `Details of ${TITLE}` }).getByRole("button", { name: "Case page" }).click();
-    await expect(page).toHaveURL(new RegExp(`/app/verification/${CASE}$`));
+  await test.step("the case's page gives the stored run's checks and asks the visitor to sign in", async () => {
     const about = page.getByRole("region", { name: "About the case" });
     await expect(about.getByRole("heading", { level: 1 })).toHaveText(`${CASE} ${TITLE}`);
     stored = await pageRows(page.getByRole("table", { name: "ClearFEA's result" }));

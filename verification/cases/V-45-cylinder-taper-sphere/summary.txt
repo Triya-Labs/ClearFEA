@@ -1,0 +1,1 @@
+NAFEMS LE11: thick solid of revolution, cylinder, taper and sphere, under the temperature field T = r + z. Axial stress at point A against the published target, −105 MPa.

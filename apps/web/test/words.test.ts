@@ -32,6 +32,7 @@ import { createElement } from "react";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { pageText } from "../src/home/caseTexts";
+import { caseSummary } from "../src/home/caseTexts";
 import { ExamplesTab, type Library, LibraryDetails, VerificationTab } from "../src/home/Library";
 import { SimulationControlPanel } from "../src/setup/RunPanel";
 
@@ -241,20 +242,30 @@ describe("no verdict in the Examples and Verification tabs (M19.6b)", () => {
     expect(hits).toEqual([]);
   });
 
+  // The words on a case's card and page (M25.12): what it is, never what it proves.
+  it("finds neither a verdict nor a money word in any case's summary", () => {
+    const hits = ["cases", "acceptance"].flatMap((root) =>
+      readdirSync(join(ROOT, "verification", root)).flatMap((folder) => {
+        const text = caseSummary(/^(V-\d+|[A-Z])-/.exec(folder)?.[1] ?? "") ?? "";
+        return [...(text.match(VERDICTS) ?? []), ...forbiddenWords(text)].map((word) => `${root}/${folder}: "${word}" in ${JSON.stringify(text)}`);
+      }),
+    );
+    expect(hits).toEqual([]);
+  });
+
   it("finds none on the tabs drawn with checks within and outside their tolerance", () => {
     const library: Library = {
       kind: "ok",
       examples: [caseWith("plate", "example", true), caseWith("V-01", "verification", true), caseWith("V-02", "verification", false)],
     };
     const props = { library, selectedId: null, onSelect: () => {}, onOpen: () => {} };
-    for (const tab of [ExamplesTab, VerificationTab]) {
-      const { container } = render(createElement(tab, props));
-      expect(container.textContent).toContain(tab === VerificationTab ? "+30.00 %" : "Linear static");
-      expect(container.textContent?.match(VERDICTS) ?? []).toEqual([]);
-      cleanup();
-    }
-    for (const example of library.examples) {
-      const { container } = render(createElement(LibraryDetails, { example, onOpen: () => {} }));
+    for (const drawn of [
+      createElement(ExamplesTab, props),
+      createElement(VerificationTab, { library }),
+      ...library.examples.map((example) => createElement(LibraryDetails, { example, onOpen: () => {} })),
+    ]) {
+      const { container } = render(drawn);
+      expect(container.textContent).toContain("Linear static");
       expect(container.textContent?.match(VERDICTS) ?? []).toEqual([]);
       cleanup();
     }

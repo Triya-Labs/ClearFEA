@@ -6,6 +6,11 @@
 // opens; a case is matched to its folder by the folder's name, which starts with the case's id
 // (V-01-thick-cylinder is V-01). As the examples' pictures (pictures.ts), the words are the
 // repository's own and travel with the web app; the server holds each case's stored run.
+//
+// The card of a case on the start page's Verification tab (M25.12, ADR-389) has two more files of
+// that folder: `picture.png`, drawn from the case's stored result by a script of the browser tests
+// (apps/web/e2e/casePictures.e2e.ts) and committed, and `summary.txt`, what the case is in at most
+// 200 characters. A case without them has a card with an icon and the server's own line.
 
 const files = import.meta.glob<string>("../../../../verification/{cases,acceptance}/*/reference.md", {
   query: "?raw",
@@ -13,6 +18,34 @@ const files = import.meta.glob<string>("../../../../verification/{cases,acceptan
 });
 
 const byFolder = new Map(Object.entries(files).map(([path, load]) => [path.split("/").at(-2) ?? "", load] as const));
+
+const pictures = import.meta.glob<string>("../../../../verification/{cases,acceptance}/*/picture.png", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+
+const summaries = import.meta.glob<string>("../../../../verification/{cases,acceptance}/*/summary.txt", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
+
+/** The value of the file that stands in the folder of the case with this id, or null when there is none. */
+function ofCase(all: Record<string, string>, id: string): string | null {
+  for (const [path, value] of Object.entries(all)) if (path.split("/").at(-2)?.startsWith(`${id}-`)) return value;
+  return null;
+}
+
+/** The URL of a case's picture, or null when it has none. */
+export function casePictureUrl(id: string): string | null {
+  return ofCase(pictures, id);
+}
+
+/** What a case is, in a line or two, or null when the web app has no words for it. */
+export function caseSummary(id: string): string | null {
+  return ofCase(summaries, id)?.trim() || null;
+}
 
 /** The folder of a case's write-up, or null when the web app has none for that id. */
 export function caseFolder(id: string): string | null {

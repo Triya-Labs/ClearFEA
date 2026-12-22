@@ -1,0 +1,1 @@
+Steel column, 4 in square, 40 in high, fixed at its base, loaded by gravity alone. Axial stress over the height, shortening at the top and base reaction against ρg(h − z).

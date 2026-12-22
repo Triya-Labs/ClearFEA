@@ -1,0 +1,1 @@
+Bar of two bonded materials end to end, E = 200 and 70 GPa, 5 kN tension on the quarter section modelled. Stress, axial strain and elongation in each material against the closed form.

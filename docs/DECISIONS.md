@@ -7833,6 +7833,28 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **Known limits.** The rows are a container's, on one machine and at most 145,000 nodes; no solver host has measured a bonded stack yet. A thermal stress run on a small solid block of hexahedra is at 0.90 of its peak, inside the margin.
 
+### ADR-389: The Verification tab is a grid of cards, each with a picture of the case's result and a line on what it is; a card opens the case's page in a new browser tab, where the numbers are
+
+2026-12-22 · Asked for by the maintainer that day, from the suggestions of colleagues who tried the workbench ("Redesign verification examples, similar to examples": picture on top, title and a small description under it, a click opens the case's page in a new tab with its details and a button to open it in the workbench). Written by the session that built M25.12. Changes SPEC 13.4 and 19.6 where they put each case's reference value, result and difference on the start page's tab, and ADR-362 item 4 for that tab. Web app, and two new files beside each case. No route, schema, migration, ledger, seam or physics-critical module; no case's definition, check or tolerance.
+
+**Context.** Since M19.6b (ADR-195) the tab was one table: a row per check of each case, over 400 rows for 58 cases. It was written when a case had no page of its own. Since M21.6 (ADR-301) `/app/verification/<id>` gives the same rows and more: what is checked, where each reference value comes from, the convergence table and the versions of the stored run. The table was hard to scan and said nothing of what a case looks like.
+
+**Decision.**
+
+1. *A card per case*, drawn as an example's: picture, id and title, a description, then the analysis type, how many checks compare a value with its reference, and the solve time. The two acceptance cases come first, then the others in the order of their numbers, as before.
+2. *The numbers are on the case's page only.* No check, difference or count of differences is on the card, and no verdict anywhere (SPEC 1.6 item 4).
+3. *A card is a link*, `target="_blank"`, to the case's page. The list stays as it was, several cases can be open side by side, and the browser's own ways with a link (middle click, copy its address) work. The page names its browser tab after the case.
+4. *No Details card on this tab*: nothing is chosen there any more, so the cards take its width, for a visitor and for a signed-in user. The Examples tab keeps its own (ADR-362 item 4).
+5. *The picture* is `picture.png` in the case's folder, in the light theme at 8 : 5 like the examples', drawn from the stored result by `apps/web/e2e/casePictures.e2e.ts` when asked, looked at and committed. It is not in a case's fingerprint, so a new picture solves nothing again.
+6. *The description* is `summary.txt` in the case's folder: one paragraph of at most 200 characters (the examples' limit) in engineering terms: the model, its dimensions, loads and supports, and what is compared with which reference. It is on the case's page too, in place of the server's line, which is made from a list of features ("Checks fixed support, pressure against reference values").
+7. *A case without them has a card all the same*, with an icon and the server's line, so a case added by another task, or loaded by a server from a later version, needs nothing here.
+
+**Not chosen.** *The description in `case.yaml`*: it would change every case's fingerprint, and every server would solve all of them again for a sentence. *The server's own picture of each stored run*: a route and a stored file for what the repository can carry, and 11.9's pictures drawn on the server are after the launch. *The page in the same tab*: the maintainer asked for a new one. *The table kept as a second view*: two lists of the same cases to keep alike.
+
+**Known limits.** A picture shows the result on the case's coarse mesh when it was drawn; a change that moves a case's result visibly needs its picture drawn again by hand (`verification/README.md`, "A case"). The web app carries the pictures, about 3 MB in all, each loaded only when its card comes into view.
+
+**Verification.** `apps/web/test/library.test.tsx`, `casePage.test.tsx`, `words.test.ts`; E-19.
+
 ### ADR-390: Two natural frequency cases more: a short round cantilever against closed forms, and NAFEMS FV16 held to the converged thin plate theory rather than to the benchmark's early Ritz sums; no tuning fork
 
 2026-12-22 · Written by the session that built M24.30, a task added that day at the maintainer's request (modal examples on the Verification list: a cantilever beam, another well-known one, a tuning fork if possible). Cases, tests and documents only: no source, schema, migration, seam, ledger or physics-critical module.

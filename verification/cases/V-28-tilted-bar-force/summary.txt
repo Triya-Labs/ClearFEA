@@ -1,0 +1,1 @@
+Aluminium bar turned 30° and 25° off the global axes, 1,000 lbf axial force in its own coordinate system. Stress components, displacements and reactions in global axes.

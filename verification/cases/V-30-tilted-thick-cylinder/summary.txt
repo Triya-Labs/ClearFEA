@@ -1,0 +1,1 @@
+The tube of V-01, turned and moved off the global axes, 10 MPa internal pressure. Hoop stress and radial displacement in a cylindrical coordinate system against Lamé's solution.

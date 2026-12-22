@@ -1,0 +1,1 @@
+Plate, 300 × 100 × 5 mm, 10 mm central hole, 100 MPa gross-section tension; one eighth modelled. Peak stress at the hole against the finite-width stress concentration factor, Ktg = 3.025.

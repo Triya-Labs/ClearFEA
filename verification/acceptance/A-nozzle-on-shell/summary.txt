@@ -1,0 +1,1 @@
+Cylindrical shell, 600 mm bore, 10 mm wall, with a padded radial nozzle: 2 MPa internal pressure and piping loads. Membrane stresses against Lamé's solution, fixed-end reactions against statics.

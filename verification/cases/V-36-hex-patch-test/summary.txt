@@ -1,0 +1,1 @@
+Pentagonal prism, 60 mm long, in uniform tension, meshed with distorted 20-node hexahedra. Constant stress of 10 MPa and linear displacements, which the element must reproduce exactly.

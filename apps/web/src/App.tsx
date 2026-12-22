@@ -633,7 +633,6 @@ export function App() {
           onTheme={setTheme}
           openOn={homeTab ?? undefined}
           onOpenExample={(id) => navigate(examplePath(id))}
-          onOpenCase={(id) => navigate(casePath(id))}
           onSignedOut={(notice) => {
             signedOut(notice);
             setVisitors(false);
@@ -792,7 +791,6 @@ export function App() {
         onUsage={openUsage}
         openOn={homeTab ?? undefined}
         onOpenExample={(id) => navigate(examplePath(id))}
-        onOpenCase={(id) => navigate(casePath(id))}
         onCopiedExample={openCopy}
         firstRun={firstRun}
         onStartTutorial={startTutorial}
