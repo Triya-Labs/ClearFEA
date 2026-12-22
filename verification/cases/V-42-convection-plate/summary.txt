@@ -1,0 +1,1 @@
+NAFEMS T4: plate, 0.6 × 1.0 m, lower edge at 100 °C, convection to 0 °C on two edges. Temperature at point E against the published target, 18.3 °C.

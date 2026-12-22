@@ -1,0 +1,1 @@
+Steel bar, 800 × 16 × 8 mm, with no support. Six rigid-body modes at zero frequency, then the first free-free bending frequencies against Euler-Bernoulli beam theory.

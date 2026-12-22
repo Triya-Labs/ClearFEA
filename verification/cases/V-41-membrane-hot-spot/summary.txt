@@ -1,0 +1,1 @@
+NAFEMS T1: square membrane with a circular hot spot of 1 mm radius, free thermal strain 0.001. Hoop stress just outside the spot against the published target, 50 MPa.

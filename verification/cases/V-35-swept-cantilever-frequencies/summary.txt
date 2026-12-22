@@ -1,0 +1,1 @@
+The clamped bar of V-20 meshed with swept 20-node hexahedra. First five bending frequencies and mode shapes at mid-span against Euler-Bernoulli beam theory.

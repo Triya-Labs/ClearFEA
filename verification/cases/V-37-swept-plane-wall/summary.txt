@@ -1,0 +1,1 @@
+The wall of V-13, 40 mm thick, meshed with swept 20-node hexahedra. Linear temperature profile, heat flux and heat flow through both faces.

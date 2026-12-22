@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The start page's Examples and Verification tabs (M19.6b, SPEC 13.4, 19.6; ADR-195): a card per
-// example, a row per check of each verification case, the empty and unreadable states, opening
-// one read-only at /app/s/<id> and a case at its page (M21.6), a visitor's start page where the
+// example and per verification case (M25.12, ADR-389), the empty and unreadable states, opening
+// one read-only at /app/s/<id> and a case at its page in a new tab, a visitor's start page where the
 // server serves visitors (ADR-173 reading 9), and Start from an example in the new-project dialog.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Example, ExampleCheckResult, HomeResponse, ProjectView } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { forgetCapabilities } from "../src/api/capabilities";
-import { cardLine, casesOf, examplesOf, solveTime } from "../src/home/Library";
+import { casePictureUrl, caseSummary } from "../src/home/caseTexts";
+import { cardLine, caseDescription, caseLine, casesOf, examplesOf, solveTime } from "../src/home/Library";
 import { FROM_AN_EXAMPLE } from "../src/home/NewProjectDialog";
 import { pictureUrl } from "../src/home/pictures";
 
@@ -241,6 +244,51 @@ describe("what a card and a row say", () => {
   });
 });
 
+describe("a verification case's card", () => {
+  const ROOT = join(__dirname, "../../../verification");
+  const folders = ["cases", "acceptance"].flatMap((root) => readdirSync(join(ROOT, root)).map((folder) => join(ROOT, root, folder)));
+  const idOf = (folder: string) => /^id:\s*(\S+)/m.exec(readFileSync(join(folder, "case.yaml"), "utf8"))?.[1] ?? "";
+
+  it("gives the analysis type, how many checks compare a value with its reference, and the solve time", () => {
+    expect(caseLine(V02)).toBe("Linear static · 2 checks · about 8 s to solve");
+    // The checks of the platform (the unit read, a clean log) compare nothing.
+    expect(caseLine(V10)).toBe("Linear static · 1 check · about 8 s to solve");
+    expect(caseLine(V01)).toBe("Linear static · about 8 s to solve");
+    expect(caseLine({ ...V02, usedSeconds: null, estimatedSeconds: null })).toBe("Linear static · 2 checks");
+  });
+
+  // A case added later needs neither file: its card then has an icon and the server's own line.
+  it("takes its picture and its words from the files beside the case, where the case has them", () => {
+    let pictures = 0;
+    let summaries = 0;
+    for (const folder of folders) {
+      const id = idOf(folder);
+      const drawn = existsSync(join(folder, "picture.png"));
+      const url = casePictureUrl(id);
+      if (drawn) expect(url, id).toContain(`${folder.split("/").at(-1)}/picture.png`);
+      else expect(url, id).toBeNull();
+      const file = join(folder, "summary.txt");
+      const words = existsSync(file) ? readFileSync(file, "utf8").trim() : null;
+      expect(caseSummary(id), id).toBe(words);
+      // As an example's summary (examples.schema.json): one paragraph of at most 200 characters.
+      if (words !== null) expect([words.length > 0 && words.length <= 200, words.includes("\n")], `${id}: ${words}`).toEqual([true, false]);
+      pictures += drawn ? 1 : 0;
+      summaries += words === null ? 0 : 1;
+    }
+    expect(pictures).toBeGreaterThan(50);
+    expect(summaries).toBeGreaterThan(50);
+  });
+
+  it("falls back to the server's own line for a case the web app has no words for", () => {
+    expect(casePictureUrl("V-999")).toBeNull();
+    expect(caseSummary("V-999")).toBeNull();
+    // V-1 is not V-10, and A is not a case whose folder merely starts with the letter.
+    expect(caseSummary("V-1")).toBeNull();
+    expect(caseDescription({ ...V01, id: "V-999" })).toBe(V01.summary);
+    expect(caseDescription(V01)).toBe(caseSummary("V-01"));
+  });
+});
+
 describe("the Examples tab", () => {
   it("shows a card per example with its picture, what it shows, its analysis type and how long it takes to solve", async () => {
     serve({});
@@ -292,58 +340,43 @@ describe("the Examples tab", () => {
 });
 
 describe("the Verification tab", () => {
-  it("shows a row per compared check of each case: its reference value, ClearFEA's result and the difference", async () => {
-    serve({});
+  const NEW_CASE = example("V-999", "A case of a later version", { kind: "verification", summary: "Checks torsion against reference values." });
+
+  it("shows a card per case with its picture, its id and title, what it is, its analysis type and its checks", async () => {
+    serve({ "GET /api/examples": { status: 200, body: { examples: [NEW_CASE, ...ALL] } } });
     await onTab("Verification");
-    const table = await screen.findByRole("table", { name: "Verification cases" });
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
-      "Case",
-      "Check",
-      "Reference value",
-      "ClearFEA's result",
-      "Difference",
+    const grid = within(await screen.findByRole("list", { name: "Verification cases, as a grid" }));
+    const cards = grid.getAllByRole("link");
+    expect(cards.map((c) => c.querySelector(".home-card-name")?.textContent)).toEqual([
+      "V-01 Bar in tension",
+      "V-02 Cantilever with an end load",
+      "V-10 Thick cylinder under pressure",
+      "V-999 A case of a later version",
     ]);
-    const rows = within(table)
-      .getAllByRole("row")
-      .slice(1)
-      .map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
-    expect(rows).toEqual([
-      ["Reaction balance", "0", "0", "–"],
-      ["Tip deflection", "1.000 mm", "0.9921 mm", "-0.79 %"],
-      ["Root stress", "60.0 MPa", "63.5 MPa", "+5.83 %"],
-      ["Reaction", "-30 kN", "-30 kN", "+0.00 %"],
-    ]);
-    // V-10's checks of the platform (the unit read, a clean log) have no difference and are left
-    // out; V-01 has nothing else, so its one check stays.
-    expect(table.textContent).not.toContain("STEP length unit detected");
-    // The case's name heads its rows, once.
-    const names = within(table).getAllByRole("rowheader").map((h) => h.textContent);
-    expect(names).toEqual(["V-01 Bar in tension", "V-02 Cantilever with an end load", "V-10 Thick cylinder under pressure"]);
+    const v02 = cards[1] as HTMLElement;
+    expect(v02.querySelector("img")?.getAttribute("src")).toMatch(/V-02-[^/]+\/picture\.png/);
+    expect(v02.querySelector(".home-example-summary")?.textContent).toBe(caseSummary("V-02"));
+    expect(v02.querySelector(".home-card-meta")?.textContent).toContain("Linear static · 2 checks · about 8 s to solve");
+    // A case newer than the web app has an icon and the server's own line.
+    const added = cards[3] as HTMLElement;
+    expect(added.querySelector("img")).toBeNull();
+    expect(added.querySelector(".home-card-icon")).not.toBeNull();
+    expect(added.querySelector(".home-example-summary")?.textContent).toBe("Checks torsion against reference values.");
+    // Examples are not verification cases, and the numbers are on the case's page.
+    expect(grid.queryByText("Plate with a hole")).toBeNull();
+    expect(main().queryByRole("table")).toBeNull();
+    expect(screen.getByRole("main").textContent).not.toContain("+5.83 %");
   });
 
-  it("shows the chosen case's checks in its details and opens it read-only", async () => {
+  it("opens a case's page in a new tab from its card, and has nothing to choose", async () => {
     serve({});
     await onTab("Verification");
-    fireEvent.click(await screen.findByRole("button", { name: /^V-02/ }));
-    const panel = within(screen.getByRole("region", { name: "Details of Cantilever with an end load" }));
-    expect(panel.getByText("2 compared with a reference, in the table")).toBeTruthy();
-    // Its page comes first (M21.6); the workbench is beside it.
-    expect(panel.getAllByRole("button").map((b) => b.textContent)).toEqual(["Case page", "Open in the workbench"]);
-    fireEvent.click(panel.getByRole("button", { name: "Open in the workbench" }));
-    await waitFor(() => expect(window.location.pathname).toBe("/app/s/V-02"));
-  });
-
-  it("opens the chosen case's page from its details and from a double-click (M21.6)", async () => {
-    serve({});
-    await onTab("Verification");
-    fireEvent.click(await screen.findByRole("button", { name: /^V-02/ }));
-    fireEvent.click(details().getByRole("button", { name: "Case page" }));
-    await waitFor(() => expect(window.location.pathname).toBe("/app/verification/V-02"));
-    cleanup();
-    window.history.replaceState(null, "", "/app");
-    await onTab("Verification");
-    fireEvent.doubleClick(await screen.findByRole("button", { name: /^V-01/ }));
-    await waitFor(() => expect(window.location.pathname).toBe("/app/verification/V-01"));
+    const card = await screen.findByRole("link", { name: /^V-02 Cantilever with an end load.*Opens in a new tab$/ });
+    expect([card.getAttribute("href"), card.getAttribute("target"), card.getAttribute("rel")]).toEqual(["/app/verification/V-02", "_blank", "noopener"]);
+    // No details card on this tab; the Examples tab has its own.
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+    fireEvent.click(tab("Examples"));
+    expect(details().getByText(/Choose an example to see what it shows/)).toBeTruthy();
   });
 
   it("says when the server holds no verification cases", async () => {
@@ -369,9 +402,9 @@ describe("a visitor at /app", () => {
     expect(requested(fetchMock)).not.toContain("GET /api/projects");
 
     fireEvent.click(tab("Verification"));
-    expect(await screen.findByRole("table", { name: "Verification cases" })).toBeTruthy();
-    fireEvent.doubleClick(screen.getByRole("button", { name: /^V-01/ }));
-    await waitFor(() => expect(window.location.pathname).toBe("/app/verification/V-01"));
+    const card = await screen.findByRole("link", { name: /^V-01 Bar in tension/ });
+    expect([card.getAttribute("href"), card.getAttribute("target")]).toEqual(["/app/verification/V-01", "_blank"]);
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
   });
 
   it.each([

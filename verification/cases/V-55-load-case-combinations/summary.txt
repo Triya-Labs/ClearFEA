@@ -1,0 +1,1 @@
+Cantilever, 20 mm square, 200 mm long, 1 kN tip load and 4 kN pull as three load cases and three factored combinations. Stress at mid-length and root reactions of each set.

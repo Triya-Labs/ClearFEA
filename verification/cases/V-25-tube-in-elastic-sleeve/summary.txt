@@ -1,0 +1,1 @@
+Quarter of a thick tube, 10 MPa internal pressure, its outside on a radial elastic foundation. Stresses, radial displacements and foundation reaction against Lamé's solution.

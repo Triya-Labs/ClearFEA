@@ -1,0 +1,1 @@
+Round stub, 30 mm diameter, 200 mm long, fixed at one end, with a force and a moment at a remote point 50 mm beyond the other. Von Mises stress and support reactions against beam theory.
