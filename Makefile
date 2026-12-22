@@ -66,7 +66,7 @@ test-py:
 	uv run --directory worker --locked pytest -n $(PYTEST_WORKERS) --dist loadfile --durations=15
 	cd verification && uv run --project ../worker --locked ruff check .
 	cd verification && uv run --project ../worker --locked ruff format --check .
-	cd verification && uv run --project ../worker --locked pytest -q -n $(PYTEST_WORKERS) harness/tests
+	cd verification && uv run --project ../worker --locked pytest -q -n $(PYTEST_WORKERS) --dist worksteal harness/tests
 
 lint:
 	pnpm run lint
