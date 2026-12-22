@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-58: a short round steel bar clamped at one end, whose first twisting and first stretching
+# modes come in among its bending modes (V-20's flat bar bends only, in the modes it checks).
+# A round bar bends alike in every direction, so each bending mode comes as a pair at one
+# frequency: modes 1 and 2, 3 and 4, 5 and 6, 8 and 9. One of each pair is checked; a missing
+# or an extra mode would move every later one off its number. Two references are given in kHz
+# and one in cycles per minute, on purpose. Reference values, tolerances and the convergence
+# table: reference.md.
+id: V-58
+title: Round cantilever, bending, twisting and stretching frequencies
+analysis: modal
+features: [modal analysis, mode shapes, fixed support, density, curved faces, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit: the clamped end and the round side.
+faces:
+  root: { min: [0, -10, -10], max: [0, 10, 10] }
+  side: { min: [0, -10, -10], max: [500, 10, 10] }
+mesh:
+  coarse: { value: 6, unit: mm }
+  full: { value: 4, unit: mm }
+# The meshes of the convergence table (reference.md), coarsest first:
+# python -m harness.convergence V-58.
+convergence:
+  - { size: { value: 6, unit: mm } }
+  - { size: { value: 4, unit: mm } }
+  - { size: { value: 3, unit: mm } }
+checks:
+  - name: Mode 1, first bending
+    quantity: frequency
+    mode: 1
+    reference: { value: 56.441292, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 3, second bending
+    quantity: frequency
+    mode: 3
+    reference: { value: 21111.572, unit: cpm }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 5, third bending
+    quantity: frequency
+    mode: 5
+    reference: { value: 977.04381, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 7, first twisting
+    quantity: frequency
+    mode: 7
+    reference: { value: 1.5651772, unit: kHz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 8, fourth bending
+    quantity: frequency
+    mode: 8
+    reference: { value: 1892.0352, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 10, first stretching
+    quantity: frequency
+    mode: 10
+    reference: { value: 2.5237723, unit: kHz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  # sin(pi/4): the stretching mode's movement along the bar at mid-length, over the free end's.
+  # The band is 8 mm of the round side, wide enough to hold nodes of the surface on every mesh.
+  - name: Mode 10, first stretching, shape at mid-length
+    quantity: modeShape.x
+    mode: 10
+    face: side
+    box: { min: [246, -10, -10], max: [254, 10, 10] }
+    reference: { value: 0.70710678, unit: "1" }
+    tolerance: { coarse: 0.005, full: 0.003 }

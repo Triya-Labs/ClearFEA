@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-59: NAFEMS FV16, a thin square plate clamped along one edge, swept with 20-node hexahedra,
+# one through the thickness. The benchmark's own values are early Ritz sums that lie 0.5 to
+# 1 percent above the thin plate theory they stand for, so the references are the theory's
+# converged values and each check's name gives the benchmark's. Reference values, why the mesh
+# has one element through the thickness, tolerances and the convergence table: reference.md.
+id: V-59
+title: NAFEMS FV16, cantilevered thin square plate
+analysis: modal
+features: [swept hexahedra, modal analysis, fixed support, density, published benchmark, mixed input units]
+geometry:
+  unit: m
+# The clamped edge by its bounding box, in the geometry's unit.
+faces:
+  edge: { min: [0, 0, 0], max: [0, 10, 0.05] }
+mesh:
+  # The coarse mesh, the stored run's, is held to the quick lane (SPEC 19.6): 33 rows of
+  # elements away from the clamped edge are the most that fit, and 0.35 m gives 29.
+  coarse: { value: 0.35, unit: m }
+  full: { value: 0.125, unit: m }
+  # The plate must be swept with hexahedra on both tiers.
+  hexahedra: [1]
+# The meshes of the convergence table (reference.md), coarsest first:
+# python -m harness.convergence V-59.
+convergence:
+  - { size: { value: 0.35, unit: m } }
+  - { size: { value: 0.25, unit: m } }
+  - { size: { value: 0.125, unit: m } }
+  - { size: { value: 0.08, unit: m } }
+checks:
+  - name: Mode 1, first bending (NAFEMS 0.421 Hz)
+    quantity: frequency
+    mode: 1
+    reference: { value: 0.41793, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 2, first twisting (NAFEMS 1.029 Hz)
+    quantity: frequency
+    mode: 2
+    reference: { value: 1.0242, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 3 (NAFEMS 2.582 Hz)
+    quantity: frequency
+    mode: 3
+    reference: { value: 2.5627, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 4 (NAFEMS 3.306 Hz)
+    quantity: frequency
+    mode: 4
+    reference: { value: 3.2749, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 5 (NAFEMS 3.753 Hz)
+    quantity: frequency
+    mode: 5
+    reference: { value: 3.7271, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Mode 6 (NAFEMS 6.555 Hz)
+    quantity: frequency
+    mode: 6
+    reference: { value: 6.5241, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
