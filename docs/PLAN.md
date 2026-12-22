@@ -1395,7 +1395,7 @@ Order: M23.4a and M23.1a at once (different lanes; their schema changes are in d
 
 The operator's steps, all on websites: start the benchmark from the Actions tab once M23.4a is deployed (about an hour of the host's time); at the milestone's close, the deploy and the acceptance run from the Actions tab. A host of another size than table 1 is measured with the same short set; if its rows disagree with the committed laws, the long benchmark (`infra/vps/benchmark.sh`) needs a shell at the host today, and that is the maintainer's question when it happens (reading 2).
 
-**Exit:** the estimate is within ±20% of measured on the benchmark set, as reading 6 reads it (an inferred target, SPEC 20.2); one quick-lane and one standard-lane acceptance run finish inside their lanes on the staging host, from the live checks started by hand after a deploy.
+**Exit:** the estimate is within ±20% of measured on the benchmark set, as reading 6 reads it (an inferred target, SPEC 20.2); one quick-lane and one standard-lane acceptance run finish inside their lanes on the staging host, from the live checks started by hand after a deploy. The first item is met for the beta by the maintainer's word of 2026-12-22, the variations as measured accepted and no further tuning before the launch (ADR-388).
 
 ### M24: Gate step 7, hardening
 
