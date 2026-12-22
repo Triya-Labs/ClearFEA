@@ -4,7 +4,7 @@
 // the setup is now. Numbers only: no verdict is drawn from them (CLAUDE.md).
 //
 // The list says "Same setup" when nothing here differs, so nothing may be left out by accident
-// (M24.32, ADR-393): PARTS names every field of a setup, and the mesh's tables every field of its
+// (M24.32, ADR-394): PARTS names every field of a setup, and the mesh's tables every field of its
 // mesh. A field added to the schema does not compile until it has its place in them.
 
 import {

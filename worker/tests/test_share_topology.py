@@ -98,7 +98,6 @@ def share(*groups: list[dict[str, Any]]) -> dict[str, Any]:
 #: name -> (model, recipe)
 CASES: dict[str, tuple[str, dict[str, Any]]] = {
     "pair": ("two-blocks", share([BASE, LUG])),
-    "pair-again": ("two-blocks", share([BASE, LUG])),
     "two-groups": ("row", share([block(1), block(2)], [block(3), block(4)])),
     "one-group": ("row", share([block(1), block(2)])),
 }
@@ -196,11 +195,12 @@ def test_a_preview_counts_what_the_preparation_holds(
 
 
 def test_the_same_groups_give_the_same_preparation_byte_for_byte(
-    prepared: dict[str, dict[str, Any]],
+    prepared: dict[str, dict[str, Any]], steps: dict[str, Path], tmp_path: Path, cold_children: None
 ) -> None:
-    first, again = prepared["pair"]["files"], prepared["pair-again"]["files"]
-    for name in ("topology.json", "display.bin", "model.brep"):
-        assert first[name] == again[name], name
+    model, data = CASES["pair"]
+    preparing.prepare_geometry(steps[model], tmp_path, None, data, preview=False)
+    for name, first in prepared["pair"]["files"].items():
+        assert first == (tmp_path / name).read_bytes(), name
 
 
 _RUNS = itertools.count()

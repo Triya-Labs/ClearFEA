@@ -157,7 +157,6 @@ IMPRINT = {"id": "imprint-1", "kind": "imprint", "bodies": [], "tolerance": 0.1 
 #: name -> (model, recipe)
 CASES: dict[str, tuple[str, dict[str, Any]]] = {
     "split-both": ("plate", recipe(split("both"))),
-    "split-both-again": ("plate", recipe(split("both"))),
     "split-positive": ("plate", recipe(split("positive"))),
     "suppress": ("two-blocks", recipe(SUPPRESS_LUG)),
     "imprint": ("block-on-plate", recipe(IMPRINT)),
@@ -403,7 +402,7 @@ def prepared(folder: Path, steps: dict[str, Path]) -> dict[str, dict[str, Any]]:
 
     jobs: list[Callable[[], tuple[str, dict[str, Any]]]] = [
         *(lambda n=n: apply(n) for n in CASES),
-        *(lambda n=n: preview(n) for n in CASES if n != "split-both-again"),
+        *(lambda n=n: preview(n) for n in CASES),
         *(lambda m=m: imported(m) for m in MODELS),
     ]
     with ThreadPoolExecutor(4) as pool:
@@ -513,11 +512,12 @@ def test_a_split_s_preview_counts_before_and_after(prepared: dict[str, dict[str,
 
 
 def test_the_same_recipe_on_the_same_geometry_gives_the_same_preparation_byte_for_byte(
-    prepared: dict[str, dict[str, Any]],
+    prepared: dict[str, dict[str, Any]], steps: dict[str, Path], tmp_path: Path, cold_children: None
 ) -> None:
-    first, again = prepared["split-both"]["files"], prepared["split-both-again"]["files"]
-    for name in ("topology.json", "display.bin", "model.brep"):
-        assert first[name] == again[name], name
+    model, data = CASES["split-both"]
+    preparing.prepare_geometry(steps[model], tmp_path, None, data, preview=False)
+    for name, first in prepared["split-both"]["files"].items():
+        assert first == (tmp_path / name).read_bytes(), name
 
 
 def test_a_recipe_of_no_steps_gives_the_model_as_imported(

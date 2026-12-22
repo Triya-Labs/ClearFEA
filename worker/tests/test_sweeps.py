@@ -592,7 +592,9 @@ def test_the_cleaner_choice_meshes_again_and_keeps_tetrahedra_only_where_they_ar
     assert not (tmp_path / "out" / "engine-tetrahedra").exists()
 
 
-def test_the_same_sweep_gives_the_same_mesh(blocks: tuple[Path, Topology], tmp_path: Path) -> None:
+def test_the_same_sweep_gives_the_same_mesh(
+    blocks: tuple[Path, Topology], tmp_path: Path, cold_children: None
+) -> None:
     made = [mesh(blocks, tmp_path / f"run-{k}", Methods(automatic=True)) for k in (1, 2)]
     assert made[0].mesh_path.read_bytes() == made[1].mesh_path.read_bytes()
     assert made[0].display_path.read_bytes() == made[1].display_path.read_bytes()
@@ -770,7 +772,9 @@ def _imported(step: Path, root: Path) -> tuple[Path, Topology]:
     return step, Topology.model_validate_json((root / "import" / "topology.json").read_bytes())
 
 
-def test_a_stacked_body_is_swept_with_hexahedra_the_same_each_time(tmp_path: Path) -> None:
+def test_a_stacked_body_is_swept_with_hexahedra_the_same_each_time(
+    tmp_path: Path, cold_children: None
+) -> None:
     shaft = _imported(CORPUS / "H" / "H01_stepped_shaft.step", tmp_path)
     assert shaft[1].bodies[0].sweep is not None
     assert shaft[1].bodies[0].sweep.class_ == "stacked"
@@ -1035,7 +1039,7 @@ def bracket(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Topology]:
 
 
 def test_a_body_with_no_sweep_direction_is_meshed_in_blocks_the_same_each_time(
-    bracket: tuple[Path, Topology], tmp_path: Path
+    bracket: tuple[Path, Topology], tmp_path: Path, cold_children: None
 ) -> None:
     # An L bracket with a hole through each leg, across the extrusion: no direction sweeps it
     # whole, one cut at its inner corner leaves two blocks that each sweep (M20.8c, ADR-309).
