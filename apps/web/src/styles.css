@@ -17,8 +17,8 @@
   --accent-text: #1d4ed8;
   --on-accent: #ffffff;
   --ok: #16a34a;
-  --warn: #ea580c;
-  --error: #dc2626;
+  --warn: #c2410c;
+  --error: #c81e1e;
   --header-bg: #0b1220;
   --header-text: #e5e7eb;
   --header-muted: #94a3b8;
@@ -448,7 +448,7 @@ input[type="range"] {
 }
 
 .job-succeeded {
-  color: var(--ok);
+  color: var(--ui-ok-text);
 }
 
 .job-failed,

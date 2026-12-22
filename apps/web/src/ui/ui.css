@@ -42,7 +42,9 @@
   --ui-control-height: 30px;
   --ui-row-height: 30px;
 
-  /* Colour, light theme. */
+  /* Colour, light theme. Every colour a text is drawn in (`-text`, `-text-2`, `-text-3`, `-ok-text`,
+     `-warn`, `-error`) is 4.5:1 or more on a card, a field and its own soft fill (WCAG 2.1 AA, SPEC
+     13.11, ADR-392); on the canvas's darker foot, under the status bar, only the first two are. */
   --ui-canvas-top: #f6f8fc;
   --ui-canvas-bottom: #dde3ed;
   --ui-card: #ffffff;
@@ -54,7 +56,7 @@
   --ui-line: #e9ecf2;
   --ui-text: #0f172a;
   --ui-text-2: #566175;
-  --ui-text-3: #76819a;
+  --ui-text-3: #616b82;
   --ui-accent: #2563eb;
   --ui-accent-hover: #1d4ed8;
   --ui-accent-2: #7c5cf6;
@@ -62,10 +64,11 @@
   --ui-accent-text: #1d4ed8;
   --ui-on-accent: #ffffff;
   --ui-ok: #059669;
+  --ui-ok-text: #047857;
   --ui-warn: #b45309;
   --ui-warn-mark: #f59e0b;
   --ui-warn-soft: #fef3c7;
-  --ui-error: #dc2626;
+  --ui-error: #c81e1e;
   --ui-error-soft: #fee2e2;
   --ui-backdrop: rgb(15 23 42 / 38%);
   --ui-focus: 0 0 0 3px rgb(37 99 235 / 30%);
@@ -91,6 +94,7 @@
   --ui-accent-text: #93c5fd;
   --ui-on-accent: #ffffff;
   --ui-ok: #34d399;
+  --ui-ok-text: #34d399;
   --ui-warn: #fbbf24;
   --ui-warn-mark: #f59e0b;
   --ui-warn-soft: rgb(251 191 36 / 14%);

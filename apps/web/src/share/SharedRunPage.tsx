@@ -34,7 +34,7 @@ export function SharedRunPage({ token }: { token: string }) {
     animate: false,
   });
   const source = useMemo(() => sharedSource(token), [token]);
-  // The page follows the device's theme, or the one the person chose, as every page does (ADR-348 item 9).
+  // The page is light, or in the theme the person chose, as every page is (ADR-392).
   useTheme();
 
   useEffect(() => {
