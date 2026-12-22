@@ -1,0 +1,1 @@
+Steel ring, 90 mm inner and 100 mm outer radius, at 10,000 rpm; an eighth modelled. Hoop stress, radial growth and hoop force against the plane-stress rotating disc solution.

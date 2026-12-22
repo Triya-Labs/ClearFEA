@@ -23,7 +23,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { duration, memory } from "../src/billing/estimate";
 import { command } from "../src/commands/registry";
 import { ActualAgainstEstimate, band, countRange, GenerateEstimate } from "../src/setup/EstimateCard";
-import { HELP_TOPICS } from "../src/setup/help";
+import { helpUrl } from "../src/setup/help";
 import { MeshPanel } from "../src/setup/MeshPanel";
 import { SimulationControlPanel } from "../src/setup/RunPanel";
 import { finenessMaximum } from "../src/setup/meshControls";
@@ -219,7 +219,7 @@ describe("the card before Generate", () => {
     expect(within(card).getByTestId("estimate-solver-time").textContent).toBe(band({ low: low.seconds, high: high.seconds }, duration));
     // The link to the manual is behind the group's ? mark.
     fireEvent.click(within(card).getByRole("button", { name: "Help on Estimate", hidden: true }));
-    expect(document.querySelector<HTMLAnchorElement>('a[data-help="estimate"]')?.href).toContain(`#${HELP_TOPICS.estimate}`);
+    expect(document.querySelector('a[data-help="estimate"]')?.getAttribute("href")).toBe(helpUrl("estimate"));
   });
 
   it("counts a swept body by the hexahedra's coefficients and says so", () => {

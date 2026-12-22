@@ -37,6 +37,7 @@ TIER_B = {
     "V-43": "V-43-thick-plate-frequencies",
     "V-44": "V-44-thick-plate-in-plane",
     "V-45": "V-45-cylinder-taper-sphere",
+    "V-59": "V-59-thin-cantilever-plate",
 }
 
 
@@ -472,6 +473,101 @@ def test_v44_references_are_the_free_plate_in_plane_modes() -> None:
     checked = [c for c in case.checks if c.relative_to is None]
     assert [c.mode for c in checked] == [4, 5, 6]
     assert [c.reference for c in checked] == pytest.approx(theory[3:6], rel=1e-4)
+
+
+#: NAFEMS FV16's plate: 10 m square, 0.05 m thick, E = 200 GPa, ν = 0.3, ρ = 8000 kg/m³, and the
+#: benchmark's six frequencies (Hz).
+FV16 = {"side": 10.0, "thickness": 0.05, "e": 200e9, "nu": 0.3, "rho": 8000.0}
+FV16_NAFEMS = [0.421, 1.029, 2.582, 3.306, 3.753, 6.555]
+
+
+def fv16_plate(terms: int = 28) -> list[float]:
+    """The first six frequencies (Hz) of FV16's plate in thin plate theory, clamped along x = 0 and
+    free elsewhere (reference.md): a Ritz sum of x² P(x) P(y), with the first ``terms`` Legendre
+    polynomials P each way. The clamped edge's conditions hold in every term and the free edges'
+    come out of the sum, so each frequency is an upper bound that falls as terms are added."""
+    points, w = legendre.leggauss(2 * terms)
+    x, w = (points + 1) / 2, w / 2  # on 0 to 1, in sides of the plate
+    # P and its first two derivatives by x, a row per polynomial.
+    p, dp, ddp = (
+        2**k * np.array([legendre.legval(points, legendre.legder(r, k)) for r in np.eye(terms)])
+        for k in range(3)
+    )
+    along = [x**2 * p, 2 * x * p + x**2 * dp, 2 * p + 4 * x * dp + x**2 * ddp]
+    return _fv16_sum(along, [p, dp, ddp], w)
+
+
+def fv16_beam_sum(along: int, across: int) -> list[float]:
+    """The same six frequencies from the older sums the benchmark's values are: products of the
+    first shapes of a vibrating beam, clamped and free along x and free at both ends across it
+    (its two rigid motions first). They do not fit a plate's free edges."""
+    points, w = legendre.leggauss(60)
+    x, w = (points + 1) / 2, w / 2
+
+    def shape(b: float, sign: int) -> list[np.ndarray]:
+        """cosh bx - sign cos bx - s (sinh bx - sign sin bx) with its first two derivatives."""
+        for _ in range(20):  # cos b cosh b = -sign, by Newton's method
+            f = math.cos(b) + sign / math.cosh(b)
+            b += f / (math.sin(b) + sign * math.tanh(b) / math.cosh(b))
+        if sign > 0:
+            s = (math.sinh(b) - math.sin(b)) / (math.cosh(b) + math.cos(b))
+        else:
+            s = (math.cosh(b) - math.cos(b)) / (math.sinh(b) - math.sin(b))
+        ch, sh, c, si = np.cosh(b * x), np.sinh(b * x), np.cos(b * x), np.sin(b * x)
+        return [
+            ch - sign * c - s * (sh - sign * si),
+            b * (sh + sign * si - s * (ch - sign * c)),
+            b**2 * (ch + sign * c - s * (sh + sign * si)),
+        ]
+
+    clamped = [shape((n + 0.5) * math.pi, 1) for n in range(along)]
+    free = [[x**0, 0 * x, 0 * x], [1 - 2 * x, 0 * x - 2, 0 * x]]
+    free += [shape((n + 1.5) * math.pi, -1) for n in range(across - 2)]
+    by_order = [[np.array([f[k] for f in fs]) for k in range(3)] for fs in (clamped, free)]
+    return _fv16_sum(by_order[0], by_order[1], w)
+
+
+def _fv16_sum(along: list[np.ndarray], across: list[np.ndarray], w: np.ndarray) -> list[float]:
+    """The Ritz sum of every product of a shape along x and one across it: each list holds the
+    shapes, their first and their second derivatives at the points the weights ``w`` belong to."""
+    a, h, e, nu, rho = (FV16[k] for k in ("side", "thickness", "e", "nu", "rho"))
+
+    def product(fx: int, gx: int, fy: int, gy: int) -> np.ndarray:
+        """The integral over the plate of two terms' derivatives of those orders, for all terms."""
+        return np.kron((along[fx] * w) @ along[gx].T, (across[fy] * w) @ across[gy].T)
+
+    stiffness = (
+        product(2, 2, 0, 0)
+        + product(0, 0, 2, 2)
+        + nu * (product(2, 0, 0, 2) + product(0, 2, 2, 0))
+        + 2 * (1 - nu) * product(1, 1, 1, 1)
+    )
+    inverse = np.linalg.inv(np.linalg.cholesky(product(0, 0, 0, 0)))
+    lambdas = np.sqrt(np.linalg.eigvalsh(inverse @ stiffness @ inverse.T)[:6])
+    d = e * h**3 / (12 * (1 - nu**2))
+    return [float(v) for v in lambdas / (2 * math.pi * a**2) * math.sqrt(d / (rho * h))]
+
+
+def test_v59_references_are_the_converged_thin_plate_theory() -> None:
+    case = load_case(CASES / TIER_B["V-59"])
+    theory = fv16_plate()
+    assert [c.mode for c in case.checks] == [1, 2, 3, 4, 5, 6]
+    assert [c.reference for c in case.checks] == pytest.approx(theory, rel=2e-5)
+    # Few terms give too much and more give less; from 24 to 28 the sum has settled.
+    assert all(few > many for few, many in zip(fv16_plate(4), theory, strict=True))
+    assert fv16_plate(24) == pytest.approx(theory, rel=1e-5)
+    # The benchmark's own values are early Ritz sums, 0.4 to 1 percent above the theory, and
+    # each check's name gives its mode's.
+    # Modes 1 to 5 are Young's sum of 18 terms and the sixth Leissa's of 36, whose λ (reference.md)
+    # come out again to every figure they gave.
+    young, leissa = ([f / 0.12040619 for f in fv16_beam_sum(n, 6)] for n in (3, 6))
+    assert [f"{v:.4g}" for v in young[:5]] == ["3.494", "8.547", "21.44", "27.46", "31.17"]
+    assert f"{leissa[5]:.5g}" == "54.443"
+    slow = [f / value - 1 for f, value in zip(fv16_beam_sum(10, 10), theory, strict=True)]
+    assert all(0.0015 < s < 0.0045 for s in slow)  # 100 terms, 0.2 to 0.4 percent high
+    for check, nafems, value in zip(case.checks, FV16_NAFEMS, theory, strict=True):
+        assert f"(NAFEMS {nafems} Hz)" in check.name
+        assert 0.004 < nafems / value - 1 < 0.01
 
 
 def test_v45_formula_is_the_benchmark_field_and_gives_its_temperature_checks() -> None:

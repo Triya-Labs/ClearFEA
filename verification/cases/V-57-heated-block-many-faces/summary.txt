@@ -1,0 +1,1 @@
+Restrained block, 20 mm thick, 200 kW/m² heat flux and 20 MPa pressure on 24 separate faces. Temperatures, lateral stress and force on the cold face against the closed form.

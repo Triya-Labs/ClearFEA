@@ -1,0 +1,1 @@
+Steel bar, 1 in × 1 in × 4 in, stretched by 0.002 in through a prescribed end displacement; quarter section modelled. Uniform stress, strains, end reactions and safety factor.

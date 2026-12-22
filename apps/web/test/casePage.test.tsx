@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { meshLine, versionsOf } from "../src/home/CasePage";
-import { caseFolder, caseText, pageText } from "../src/home/caseTexts";
+import { caseFolder, caseSummary, caseText, pageText } from "../src/home/caseTexts";
 import { casePath, drawnByApp, pageOf } from "../src/pages";
 
 const ROOT = join(__dirname, "../../..");
@@ -257,13 +257,33 @@ describe("what the page says of the stored run", () => {
   });
 });
 
+describe("the page on a phone's screen (M25.13)", () => {
+  // jsdom lays nothing out: that the page fits 390 px is held by E-19, in a browser.
+  const css = readFileSync(join(__dirname, "../src/home/case.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("changes nothing from 1024 px, the frame's smallest width, and nothing on another page", () => {
+    const parts = css.split(/^@media /m);
+    expect(parts[0]?.trim(), "a rule outside a media query").toBe("");
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts.slice(1)) {
+      const width = /^\(max-width: (\d+)px\) \{$/m.exec(part)?.[1];
+      expect(Number(width), part.slice(0, 40)).toBeLessThan(1024);
+      const selectors = [...part.matchAll(/^ {2}([^\s{}][^{}]*?)\s*\{$/gm)].flatMap((m) => (m[1] as string).split(/,\s*\n/));
+      expect(selectors.length).toBeGreaterThan(0);
+      expect(selectors.filter((selector) => !/^\s*(\.project-shell)?\.case-page\b/.test(selector))).toEqual([]);
+    }
+  });
+});
+
 describe("a case's page", () => {
   it("gives the case's checks with ClearFEA's result, the stored run's facts and the case's write-up", async () => {
     const fetchMock = serve({});
     open();
     const main = within(await screen.findByRole("main", { name: "Verification case" }));
     expect(await main.findByRole("heading", { level: 1, name: "V-01 Thick cylinder, internal pressure" })).toBeTruthy();
-    expect(main.getByText(V01.summary)).toBeTruthy();
+    // What the case is, in the words of its card (M25.12), and the browser tab named after it.
+    expect(main.getByText(caseSummary("V-01") ?? "")).toBeTruthy();
+    expect(document.title).toBe("V-01 Thick cylinder, internal pressure - ClearFEA");
 
     const table = main.getByRole("table", { name: "ClearFEA's result" });
     const rows = within(table)

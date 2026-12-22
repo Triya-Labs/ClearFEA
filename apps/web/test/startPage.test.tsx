@@ -167,6 +167,14 @@ describe("the start page", () => {
     expect((cards[1] as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("links the documentation in a tab of its own (M24.29)", async () => {
+    serve({});
+    render(<App />);
+    await loaded();
+    const link = within(screen.getByRole("banner")).getByRole("link", { name: "Docs" });
+    expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual(["/app/docs", "_blank"]);
+  });
+
   it("shows solver time used today and this month and storage used, and opens the Usage page", async () => {
     serve({});
     render(<App />);
@@ -276,7 +284,7 @@ describe("the start page", () => {
 
     fireEvent.click(tabs.getByRole("tab", { name: "Verification" }));
     expect(main().getByRole("tabpanel").textContent).toContain("This site holds no verification cases yet.");
-    expect(main().getByRole("tabpanel").textContent).toContain("reference value, ClearFEA's result and the difference");
+    expect(main().getByRole("tabpanel").textContent).toContain("what it compares with reference values");
 
     // A section of the side bar goes back to the Projects tab.
     fireEvent.click(sections().getByRole("button", { name: "My projects" }));

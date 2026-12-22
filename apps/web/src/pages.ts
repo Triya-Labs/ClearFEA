@@ -3,9 +3,10 @@
 // at /, the projects home at /app (M14.3), a project's workbench at /app/p/<id>, its project page
 // at /app/p/<id>/page (M19.5b), read-only share links at /share/<token>, an example opened
 // read-only at /app/s/<id> (M19.7b), and a verification case's page at /app/verification/<id>
-// (M21.6).
+// (M21.6). The documentation is at /app/docs, each chapter under it (M24.29, docs/address.ts).
 
 import { shareTokenOf } from "./api/shareLinks";
+import { docsChapterOf } from "./docs/address";
 import { exampleOf } from "./visit/address";
 
 export const WORKBENCH_PATH = "/app";
@@ -24,6 +25,7 @@ export type Page =
   | { kind: "projectPage"; id: string }
   | { kind: "example"; id: string }
   | { kind: "case"; id: string }
+  | { kind: "docs"; chapter: string }
   | { kind: "shared"; token: string }
   | { kind: "landing" }
   | { kind: "missing" };
@@ -64,6 +66,8 @@ export function pageOf(pathname: string): Page {
   if (token !== null) return { kind: "shared", token };
   if (pathname === "/") return { kind: "landing" };
   if (pathname === WORKBENCH_PATH || pathname === `${WORKBENCH_PATH}/`) return { kind: "home" };
+  const chapter = docsChapterOf(pathname);
+  if (chapter !== null) return { kind: "docs", chapter };
   const example = exampleOf(pathname);
   if (example !== null) return { kind: "example", id: example };
   const verification = CASE.exec(pathname)?.[1];
@@ -85,8 +89,8 @@ export function pageOf(pathname: string): Page {
 }
 
 /** The pages the workbench's `App` draws (`main.tsx`): the projects home, a project's workbench and
- * page, an example read-only and a verification case's page; the landing page, a share link and a
- * missing page are drawn by their own. */
+ * page, an example read-only and a verification case's page; the landing page, the documentation, a share
+ * link and a missing page are drawn by their own. */
 export function drawnByApp(page: Page): boolean {
   return (
     page.kind === "home" || page.kind === "project" || page.kind === "projectPage" || page.kind === "example" || page.kind === "case"

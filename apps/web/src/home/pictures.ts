@@ -3,7 +3,8 @@
 // the example's model in packages/spec/samples/<folder>/, drawn from the example's saved view of
 // its own stored result by a script of the browser tests (apps/web/e2e/pictures.e2e.ts) and
 // committed. The build takes every such file in as an asset; an example is matched to its folder
-// through the manifest, whose order (the tutorial plate first) is also the Examples tab's. An example without a picture, and a verification case, has none.
+// through the manifest, whose order (the tutorial plate first) is also the Examples tab's. A
+// verification case's picture is beside the case (caseTexts.ts).
 
 import manifest from "../../../../packages/spec/samples/manifest.json";
 

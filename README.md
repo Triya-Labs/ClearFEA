@@ -1,8 +1,8 @@
 # ClearFEA
 
-An open-source finite element analysis workbench on CalculiX, in the browser.
+A cloud-based finite element analysis workbench on CalculiX, built in the open.
 
-ClearFEA is an open-source (AGPL v3) FEA workbench on CalculiX, with Code_Aster to follow, built in public by one maintainer as a long-term project of Triya Labs. This repository is the whole workbench: the browser application, the preparation and meshing engine, the solver pipeline, the verification suite and an API that one organisation can run on its own server. An engineer uploads a STEP file, prepares and meshes it, sets up a structural or thermal analysis, runs it, reads the results and takes away a report a reviewer can read.
+ClearFEA is an open-source (AGPL v3) FEA workbench on CalculiX, with Code_Aster to follow, built in public by one maintainer as a long-term project of Triya Labs. This repository is the whole workbench: the web application, the preparation and meshing engine, the solver pipeline, the verification suite and an API that one organisation can run on its own server. An engineer uploads a STEP file, prepares and meshes it, sets up a structural or thermal analysis, runs it, reads the results and takes away a report a reviewer can read.
 
 **Status: prototype, being rebuilt for launch.** The prototype (milestones M0 to M17) works end to end and runs on your own machine ([self-hosting](docs/SELF_HOSTING.md)). The launch scope is set by [docs/SPEC.md](docs/SPEC.md), version 3.0; what of it exists today is listed, row by row, in [docs/SPEC-STATUS.md](docs/SPEC-STATUS.md), and the work in hand is in [docs/PROGRESS.md](docs/PROGRESS.md). It is not yet ready for production work.
 
@@ -56,7 +56,7 @@ The hosted ClearFEA at clearfea.com runs this code together with a private opera
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions and their records (ADRs) |
 | [docs/PLAN.md](docs/PLAN.md) | Milestones, tasks and exit tests |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Current status and session log |
-| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | User guide: the main flow, with a tutorial model |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | User guide: every tool and setting, with pictures and a tutorial. The workbench serves it as a documentation page at `/app/docs` |
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | Known limitations: where a result can be wrong without anything failing, what ClearFEA does not analyse, and the geometry it cannot yet import or mesh |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Roadmap: what comes after the launch scope, in order, with the state of each line and the planned commands |
 | [CHANGELOG.md](CHANGELOG.md) | What changed for users, release by release |

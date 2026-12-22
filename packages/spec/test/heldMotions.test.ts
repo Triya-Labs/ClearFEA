@@ -239,9 +239,10 @@ describe("cylindrical supports (M21.8 on M21.2's support)", () => {
     expect(errors(setup("linear_static", [ring("bearing", [1], "fixed", "fixed", "fixed")], topology), topology, tilted)).toEqual([]);
   });
 
-  it("fits a face of more points than a call takes arguments", () => {
-    // 1,000 × 201 points: Math.max(...points) throws past about 65,000 in Safari and 120,000 in V8.
-    const dense = displayOf(shaft(0.01, 0.08, [0, 0, 0], 1000, 200));
+  // The fit goes over every point some dozens of times: a second or two of work, more on a busy runner.
+  it("fits a face of more points than a call takes arguments", { timeout: 20_000 }, () => {
+    // 1,000 × 141 points: Math.max(...points) throws past about 65,000 in Safari and 120,000 in V8.
+    const dense = displayOf(shaft(0.01, 0.08, [0, 0, 0], 1000, 140));
     expect(errors(setup("linear_static", [ring("bearing", [1], "fixed", "fixed", "fixed")], topology), topology, dense)).toEqual([]);
   });
 

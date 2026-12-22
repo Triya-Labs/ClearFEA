@@ -14,8 +14,12 @@
 // Examples tab; Start here copies it and the guided overlay leads through the geometry, the
 // material, the support and the load to Run, the user's own first result and the report. The mark
 // is gone afterwards.
+// Before it, two tests of their own: on a device that asks for dark, the landing page and the start
+// page open light, a theme chosen on either stands on both, and a reload keeps it (M25.11, ADR-392);
+// and on a phone's screen, 390 px wide, a person signs in from an example with nothing of the page
+// beside the screen, and reads the note that stands in the workbench's place (M25.16, ADR-395).
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { readyToRun } from "./home";
+import { besideTheScreen, FITS, readyToRun } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 
@@ -37,6 +41,88 @@ function switcherTab(page: Page, workspace: string): Locator {
 
 /** The paths a visitor's page may ask: the example's read-only routes and the server's own state. */
 const VISITOR_READS = [/^\/api\/visit\//, /^\/api\/examples$/, /^\/api\/session(\/options)?$/, /^\/api\/capabilities$/, /^\/api\/health$/];
+
+test.describe("on a device that asks for dark", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("E-14: the first load is light, and a theme the person chooses stands", async ({ page }) => {
+    const root = page.locator("html");
+    const stored = () => page.evaluate(() => window.localStorage.getItem("clearfea.theme"));
+
+    await page.goto("/");
+    expect(await page.evaluate(() => window.matchMedia("(prefers-color-scheme: dark)").matches)).toBe(true);
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await expect(root).toHaveCSS("color-scheme", "light");
+    await page.goto("/app");
+    await expect(page.getByRole("tablist", { name: "Start page" })).toBeVisible();
+    await expect(root).toHaveAttribute("data-theme", "light");
+    expect(await stored(), "nothing is stored until a theme is chosen").toBeNull();
+
+    await page.getByRole("button", { name: "Dark theme" }).click();
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Light theme" })).toBeVisible();
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await page.goto("/");
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("button", { name: "Use the light theme" }).click();
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await page.reload();
+    await expect(root).toHaveAttribute("data-theme", "light");
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("E-14: sign-in fits the screen, and a note stands in the workbench's place", async ({ page }) => {
+    const banner = page.getByRole("banner");
+    const note = page.getByRole("heading", { name: "The workbench needs a larger screen" });
+
+    await page.goto(`/app/s/${EXAMPLE}`);
+    await expect(note).toBeVisible();
+    expect(await besideTheScreen(page)).toEqual(FITS);
+    await page.screenshot({ path: `${OUT}/e14-phone-visitor.png` });
+
+    await banner.getByRole("button", { name: "Sign in" }).click();
+    const submit = page.getByRole("main", { name: "Sign in" }).getByRole("button", { name: "Sign in", exact: true });
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    expect(await besideTheScreen(page)).toEqual(FITS);
+    // As tall as a finger needs, and in letters a phone does not zoom into when a field is chosen.
+    expect((await submit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(page.getByLabel("Login")).toHaveCSS("font-size", "16px");
+    await page.screenshot({ path: `${OUT}/e14-phone-sign-in.png` });
+    await page.getByLabel("Login").fill("bob");
+    await page.getByLabel("Password").fill("wrong");
+    await submit.click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    expect(await besideTheScreen(page), "with the words of a refusal").toEqual(FITS);
+    await page.getByLabel("Password").fill("bob-local");
+    await submit.click();
+
+    // Signed in, back at the example: the note, with the user menu to sign out again.
+    await expect(page).toHaveURL(new RegExp(`/app/s/${EXAMPLE}$`));
+    await expect(banner.getByRole("button", { name: "User menu" })).toBeVisible();
+    await expect(note).toBeVisible();
+    expect(await besideTheScreen(page)).toEqual(FITS);
+
+    // At 320 px, the smallest phones, and with the phone on its side, it fits as well.
+    await page.goto("/app");
+    for (const size of [
+      { width: 320, height: 568 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(size);
+      await expect(note).toBeVisible();
+      expect(await besideTheScreen(page), `${size.width} by ${size.height}`).toEqual(FITS);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${OUT}/e14-phone-note.png` });
+    await page.getByRole("button", { name: "Open it anyway" }).click();
+    await expect(page.getByRole("tablist", { name: "Start page" })).toBeVisible();
+    await expect(note).toHaveCount(0);
+  });
+});
 
 test("E-14: a visitor opens the tutorial example read-only from the start page, reads a result, is prompted on Run, signs in and copies it", async ({
   page,

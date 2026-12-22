@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E-19 (docs/VERIFICATION.md): a verification case copied, run and compared (SPEC 19.6, M21.6;
 // M21's exit test). `make e2e`'s stack loads case V-24, the bar stretched by a prescribed
-// displacement, into the system space beside the examples. A visitor finds it on the start page's
-// Verification tab and opens its page, which offers "Sign in to copy and run it"; signed in, the
+// displacement, into the system space beside the examples. A visitor finds its card on the start
+// page's Verification tab, which opens its page in a new browser tab (M25.12) and stays where it
+// was; the test goes on in the new tab. The page offers "Sign in to copy and run it"; signed in, the
 // page's Copy to my projects makes a project of their own, stored run included, without a job.
 // The Run panel of the copied run compares it with the case's reference values: every check of
 // the case, read from the run's own result files in the browser, must read exactly what the
 // case's page gives for the server's stored run (the reference, the value and where it was read,
-// the difference). "Run it yourself" leads to the Solver; the user's own run is then compared with
+// the difference). On a phone's screen the page fits its width: no part of it is beside the screen,
+// and a table too wide for it scrolls in its own box (M25.13). "Run it yourself" leads to the Solver; the user's own run is then compared with
 // the same references, and its values must be the stored run's, solved again on the same mesh.
 // Nothing on either screen is a verdict.
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { readyToRun, unfold } from "./home";
+import { besideTheScreen, FITS, readyToRun, unfold } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 
@@ -54,8 +56,29 @@ function shownNumber(found: string): { value: number; rest: string } {
 
 const VERDICTS = /\b(pass(ed|es)?|fail(ed|s)?|compliant|ok)\b/i;
 
-test("E-19: a verification case copied from its page, run, and its runs compared with the case's reference values", async ({ page }) => {
+test("E-19: a verification case copied from its page, run, and its runs compared with the case's reference values", async ({ page: start }) => {
   test.setTimeout(8 * 60_000);
+
+  const page = await test.step("a visitor finds the case's card on the Verification tab, which opens its page in a new tab", async () => {
+    await start.goto("/app");
+    const tab = start.getByRole("tablist", { name: "Start page" }).getByRole("tab", { name: "Verification" });
+    await tab.click();
+    const card = start.getByRole("list", { name: "Verification cases, as a grid" }).getByRole("link", { name: new RegExp(`^${CASE} ${TITLE}`) });
+    // The card's picture is drawn (its file is in the build and is an image).
+    await expect(card.locator("img")).toBeVisible();
+    await expect.poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await start.screenshot({ path: `${OUT}/e19-verification-cards.png` });
+    const opened = start.waitForEvent("popup");
+    await card.click();
+    const casePage = await opened;
+    await expect(casePage).toHaveURL(new RegExp(`/app/verification/${CASE}$`));
+    await expect(casePage).toHaveTitle(`${CASE} ${TITLE} - ClearFEA`);
+    // The list stays as it was.
+    await expect(start).toHaveURL(/\/app$/);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    return casePage;
+  });
+
   const sent: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -66,14 +89,7 @@ test("E-19: a verification case copied from its page, run, and its runs compared
   let stored: Row[] = [];
   let copied: Row[] = [];
 
-  await test.step("a visitor finds the case on the Verification tab and opens its page", async () => {
-    await page.goto("/app");
-    const tabs = page.getByRole("tablist", { name: "Start page" });
-    await tabs.getByRole("tab", { name: "Verification" }).click();
-    const cases = page.getByRole("table", { name: "Verification cases" });
-    await cases.getByRole("button", { name: new RegExp(`^${CASE} ${TITLE}`) }).click();
-    await page.getByRole("region", { name: `Details of ${TITLE}` }).getByRole("button", { name: "Case page" }).click();
-    await expect(page).toHaveURL(new RegExp(`/app/verification/${CASE}$`));
+  await test.step("the case's page gives the stored run's checks and asks the visitor to sign in", async () => {
     const about = page.getByRole("region", { name: "About the case" });
     await expect(about.getByRole("heading", { level: 1 })).toHaveText(`${CASE} ${TITLE}`);
     stored = await pageRows(page.getByRole("table", { name: "ClearFEA's result" }));
@@ -81,6 +97,41 @@ test("E-19: a verification case copied from its page, run, and its runs compared
     await expect(about.getByRole("button", { name: "Copy to my projects" })).toHaveCount(0);
     await expect(about).toContainText("Sign in to copy it.");
     await page.screenshot({ path: `${OUT}/e19-case-page-visitor.png` });
+  });
+
+  await test.step("on a phone's screen, 390 px wide, the page fits: nothing to read is beside the screen", async () => {
+    const desktop = page.viewportSize() ?? { width: 1440, height: 900 };
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Open in the workbench is on the first screen, whole.
+    await expect(page.getByRole("button", { name: "Open in the workbench" })).toBeInViewport({ ratio: 1 });
+    const writeUp = page.getByRole("region", { name: "What the case checks and where its reference values come from" });
+    await expect(writeUp.getByRole("table").first()).toBeVisible();
+    // The page itself does not scroll sideways, and what reaches past the screen is in a box that scrolls.
+    expect(await besideTheScreen(page, ".markdown-table, pre")).toEqual(FITS);
+    // The checks are the same rows, each its name over its three numbers.
+    const table = page.getByRole("table", { name: "ClearFEA's result" });
+    expect(await pageRows(table)).toEqual(stored);
+    const [name, reference, , difference] = await Promise.all(
+      [0, 1, 2, 3].map((n) => table.locator("tbody tr").first().locator("td").nth(n).boundingBox()),
+    );
+    expect(reference?.y).toBeGreaterThanOrEqual((name?.y ?? 0) + (name?.height ?? 0));
+    expect(difference?.y).toBe(reference?.y);
+    expect(await table.evaluate((el) => (el.parentElement as HTMLElement).scrollWidth - (el.parentElement as HTMLElement).clientWidth), "the checks fit their card").toBe(0);
+    await page.screenshot({ path: `${OUT}/e19-case-page-phone.png`, fullPage: true });
+    // On the smallest phones the convergence table is wider than its box: it scrolls there, and
+    // the names of its rows stay at the box's left edge.
+    await page.setViewportSize({ width: 320, height: 640 });
+    const convergence = writeUp.getByRole("table").last();
+    const moved = await convergence.evaluate((table) => {
+      const box = table.parentElement as HTMLElement;
+      box.scrollTo({ left: table.scrollWidth });
+      const name = table.querySelector("tbody th") as HTMLElement;
+      return { by: box.scrollLeft, name: name.getBoundingClientRect().left - box.getBoundingClientRect().left };
+    });
+    expect(moved.by, "the table scrolls in its box").toBeGreaterThan(0);
+    expect(Math.abs(moved.name), "the row's name stays in sight").toBeLessThan(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.setViewportSize(desktop);
   });
 
   await test.step("sign in from the page: the case's page again, now with Copy to my projects", async () => {

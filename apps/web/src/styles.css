@@ -17,8 +17,8 @@
   --accent-text: #1d4ed8;
   --on-accent: #ffffff;
   --ok: #16a34a;
-  --warn: #ea580c;
-  --error: #dc2626;
+  --warn: #c2410c;
+  --error: #c81e1e;
   --header-bg: #0b1220;
   --header-text: #e5e7eb;
   --header-muted: #94a3b8;
@@ -448,7 +448,7 @@ input[type="range"] {
 }
 
 .job-succeeded {
-  color: var(--ok);
+  color: var(--ui-ok-text);
 }
 
 .job-failed,
@@ -984,6 +984,25 @@ fieldset.field {
 
 .header-icon[aria-pressed="false"] {
   opacity: 0.6;
+}
+
+/* A link in words among the title bar's buttons: the start page's Docs (M24.29). */
+.header-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--header-muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.header-link:hover {
+  background: var(--header-hover);
+  color: var(--header-text);
 }
 
 /* The workspace switcher (SPEC 13.2, M19.2a): the four workspaces in the title bar, the one

@@ -1,0 +1,1 @@
+Plane wall, 40 mm thick, 540 W heat flow into one face, the other held at 20 °C. Linear temperature profile, heat flux and heat flow through both faces.

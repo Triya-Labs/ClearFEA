@@ -1,0 +1,1 @@
+NAFEMS FV52: simply supported steel plate, 10 × 10 × 1 m. First four bending frequencies against the published targets, 45.897 to 167.89 Hz.

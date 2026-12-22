@@ -31,6 +31,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { capabilities } from "../api/capabilities";
 import { fetchSession, SIGN_IN_PROVIDERS, type SignInProvider } from "../api/session";
+import { DOCS_PATH } from "../docs/address";
 import { Logo } from "../layout/AppHeader";
 import { useTheme } from "../layout/theme";
 import { SIGN_IN_PATH, WORKBENCH_PATH } from "../pages";
@@ -38,7 +39,6 @@ import { type Access, accessLine, OPEN_DEFAULT_ACCESS, providerButton, wayIn } f
 import {
   REPOSITORY_URL,
   SELF_HOSTING_URL,
-  USER_GUIDE_URL,
   VERIFICATION_RESULTS_URL,
   VERIFICATION_ROWS,
   VERIFICATION_SUMMARY,
@@ -204,7 +204,10 @@ function Section({
   );
 }
 
-/** A screenshot of the workbench in a window frame; the dark one shows in the dark theme. */
+/**
+ * A screenshot of the workbench in a window frame; the dark one shows in the dark theme. The files
+ * are public/landing/, written by e2e/frontPagePictures.e2e.ts, whose size in pixels this gives.
+ */
 function Screenshot({ light, dark, alt, hero = false }: { light: string; dark?: string; alt: string; hero?: boolean }) {
   return (
     <figure className={hero ? "landing-window landing-hero-shot" : "landing-window"}>
@@ -215,8 +218,8 @@ function Screenshot({ light, dark, alt, hero = false }: { light: string; dark?: 
         {/* The server this page is served from, so a server's own copy shows its own address. */}
         <p>{window.location.host}/app</p>
       </div>
-      <img className={dark ? "landing-shot landing-shot-light" : "landing-shot"} src={light} alt={alt} width={1600} height={900} />
-      {dark && <img className="landing-shot landing-shot-dark" src={dark} alt="" width={1600} height={900} loading="lazy" />}
+      <img className={dark ? "landing-shot landing-shot-light" : "landing-shot"} src={light} alt={alt} width={2160} height={1350} />
+      {dark && <img className="landing-shot landing-shot-dark" src={dark} alt="" width={2160} height={1350} loading="lazy" />}
     </figure>
   );
 }
@@ -229,7 +232,7 @@ const STEPS = [
   },
   {
     icon: SlidersHorizontal,
-    title: "Set it up in the browser",
+    title: "Model setup",
     text: "Pick faces in the 3D view for supports and loads, choose materials from the library or your own, and type every value in the unit you think in.",
   },
   {
@@ -297,9 +300,9 @@ export function LandingPage() {
   const visitor = useVisitor();
   const way = useWayIn();
   const names = providerNames(way.providers);
-  // The landing page follows the device as the workbench does, and a chosen theme stands on both
-  // (SPEC 13.11, ADR-348 item 9); it is light where a browser cannot say what its device asks for.
-  const [theme, setTheme] = useTheme("light");
+  // The landing page opens light, as the workbench does, and a chosen theme stands on both
+  // (SPEC 13.11, ADR-392).
+  const [theme, setTheme] = useTheme();
   const summary = VERIFICATION_SUMMARY;
 
   return (
@@ -318,6 +321,7 @@ export function LandingPage() {
             <a href="#analyses">Analyses</a>
             <a href="#verification">Verification</a>
             <a href="#open">Open source</a>
+            <a href={DOCS_PATH}>Docs</a>
           </nav>
           <div className="landing-nav-actions">
             <button
@@ -343,11 +347,11 @@ export function LandingPage() {
               Open source, AGPL v3
             </p>
             <h1 id="hero-title" className="landing-h1">
-              Finite element analysis, <span className="landing-h1-accent">in your browser</span>
+              Cloud-based finite element analysis, <span className="landing-h1-accent">built in the open</span>
             </h1>
             <p className="landing-hero-lead">
-              Upload a STEP model, set up the analysis, mesh and solve it with CalculiX on a cloud machine, and take away a
-              full report. Nothing to install, and every number traceable to the solver input that produced it.
+              A cloud-based FEA workbench for structural and thermal analysis of 3D solid models, solved with CalculiX.
+              Nothing to install.
             </p>
             <div className="landing-hero-actions">
               <SignInLink visitor={visitor} way={way} size="large" />
@@ -364,7 +368,7 @@ export function LandingPage() {
               hero
               light="/landing/results-light.webp"
               dark="/landing/results-dark.webp"
-              alt="The ClearFEA workbench showing the von Mises stress on a cylindrical shell with a nozzle and reinforcing pad, with the model tree on the left and the run settings on the right."
+              alt="The ClearFEA workbench showing the von Mises stress on a cylindrical shell with a nozzle, largest where the two meet, with the model tree on the left and the run's result summary on the right."
             />
           </div>
         </section>
@@ -396,7 +400,7 @@ export function LandingPage() {
           id="how"
           eyebrow="How it works"
           title="From CAD file to report in four steps"
-          lead="The whole workflow happens in one browser tab. The heavy work runs on a machine that starts when you need it and stops when you are done."
+          lead="The whole workflow in one cloud-based workbench. The heavy work runs on a machine that starts when you need it and stops when you are done."
         >
           <ol className="landing-steps">
             {STEPS.map((step, index) => (
@@ -457,7 +461,7 @@ export function LandingPage() {
             </ul>
             <Screenshot
               light="/landing/mesh-light.webp"
-              alt="The mesh of the shell and nozzle model with its element and node counts and the mesh settings panel."
+              alt="The mesh of the shell and nozzle model, finer on the nozzle, with its element and node counts and the mesh settings panel."
             />
           </div>
         </Section>
@@ -565,9 +569,9 @@ export function LandingPage() {
                 <BookOpen size={22} aria-hidden="true" />
               </span>
               <h3 className="landing-h3">Learn the workflow</h3>
-              <p>The user guide walks through a first model, from upload to report, with screenshots of each step.</p>
-              <a className="landing-card-link" href={USER_GUIDE_URL}>
-                Read the user guide
+              <p>The documentation covers every command and setting with screenshots, and starts with a tutorial from the geometry to the report.</p>
+              <a className="landing-card-link" href={DOCS_PATH}>
+                Read the documentation
                 <ArrowRight size={14} aria-hidden="true" />
               </a>
             </article>
@@ -588,7 +592,7 @@ export function LandingPage() {
                 <ul className="landing-checks">
                   <li>
                     <Check size={16} aria-hidden="true" />
-                    {names === null ? "Nothing to install: a browser is all it takes" : `Nothing to install: a browser and your ${names} account`}
+                    {names === null ? "Cloud-based, with nothing to install" : `Cloud-based, with nothing to install: all you need is your ${names} account`}
                   </li>
                   <li>
                     <Check size={16} aria-hidden="true" />
@@ -623,7 +627,7 @@ export function LandingPage() {
           </div>
           <nav className="landing-footer-links" aria-label="Links">
             <a href={REPOSITORY_URL}>Source code (AGPL v3)</a>
-            <a href={USER_GUIDE_URL}>User guide</a>
+            <a href={DOCS_PATH}>Documentation</a>
             <a href={VERIFICATION_RESULTS_URL}>Verification results</a>
             <a href={SELF_HOSTING_URL}>Self-hosting</a>
           </nav>

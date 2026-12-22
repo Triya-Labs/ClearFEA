@@ -1,0 +1,1 @@
+Tube, bore radius 40 mm, outer radius 60 mm, fixed at one end, 10 MPa internal pressure. Stresses, shear strain and radial displacement against Lamé's thick-cylinder solution.

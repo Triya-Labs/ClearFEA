@@ -2,22 +2,25 @@
 // The start page's Examples and Verification tabs (SPEC 13.4, 19.6 Where; M19.6b, ADR-195), shared
 // by a signed-in user's start page and a visitor's (ADR-173 reading 9). Both read GET
 // /api/examples once. Examples: a card per example with its picture, one line on what it shows,
-// its analysis type and how long it takes to solve. Verification: a row per compared check of each
-// verification case the server holds, with its reference value, ClearFEA's result and the
-// difference, as numbers and never a verdict (SPEC 1.6 item 4). Choosing one shows its details;
-// opening an example goes to the read-only workbench at /app/s/<id> (M19.7b), and a case to its
-// page at /app/verification/<id> (M21.6, CasePage.tsx), which opens it there too. For a new user the tutorial's
-// card is marked "start here" (SPEC 13.9, M19.14a): its Start here copies it into their projects and
-// opens the copy with the guided overlay, the one open of an example that is not read-only.
+// its analysis type and how long it takes to solve; choosing one shows its details, and opening it
+// goes to the read-only workbench at /app/s/<id> (M19.7b). Verification: the same card per
+// verification case the server holds (M25.12, ADR-389), a link that opens the case's page at
+// /app/verification/<id> (M21.6, CasePage.tsx) in a new browser tab, where its checks stand with
+// their reference values, ClearFEA's results and the differences, as numbers and never a verdict
+// (SPEC 1.6 item 4). For a new user the tutorial's card is marked "start here" (SPEC 13.9, M19.14a):
+// its Start here copies it into their projects and opens the copy with the guided overlay, the one
+// open of an example that is not read-only.
 
 import { analysisKinds, type AnalysisType, type Example, type ExampleCheckResult } from "@clearfea/spec";
-import { Box, ClipboardList, ExternalLink, FileText, GraduationCap, LibraryBig } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Box, ClipboardList, ExternalLink, GraduationCap, LibraryBig } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { fetchExamples } from "../api/examples";
 import { duration } from "../billing/estimate";
+import { casePath } from "../pages";
 import { useHeld } from "../session/held";
 import { Button } from "../ui";
 import { Loading } from "../ui/Loading";
+import { casePictureUrl, caseSummary } from "./caseTexts";
 import { manifestPlace, pictureUrl } from "./pictures";
 
 export type LibraryTab = "examples" | "verification";
@@ -55,7 +58,7 @@ export function examplesOf(library: Library): Example[] {
     : [];
 }
 
-/** The verification cases of a library, by id (V-01, V-02, …, then the acceptance cases). */
+/** The verification cases of a library, by id (the acceptance cases A and B, then V-01, V-02, …). */
 export function casesOf(library: Library): Example[] {
   return library.kind === "ok"
     ? library.examples
@@ -75,13 +78,6 @@ export function comparedChecks(example: Example): ExampleCheckResult[] {
   return compared.length > 0 ? compared : example.checks;
 }
 
-/** How many of a case's checks compare a value with its reference, for its details. */
-export function checksLine(example: Example): string {
-  const compared = example.checks.filter((check) => check.error !== "").length;
-  if (compared === 0) return "None compares a value with a reference";
-  return compared === 1 ? "1 compared with a reference, in the table" : `${compared} compared with a reference, in the table`;
-}
-
 /** An analysis type by its name in the workbench. */
 export function analysisName(analysis: string): string {
   return analysisKinds[analysis as AnalysisType] ?? analysis;
@@ -99,6 +95,26 @@ export function cardLine(example: Example): string {
   return time === null ? analysisName(example.analysis) : `${analysisName(example.analysis)} · ${time}`;
 }
 
+/**
+ * One line under a verification case's card: its analysis type, how many of its checks compare a
+ * value with its reference (its page has them) and how long it takes to solve.
+ */
+export function caseLine(example: Example): string {
+  const compared = example.checks.filter((check) => check.error !== "").length;
+  return [
+    analysisName(example.analysis),
+    ...(compared === 0 ? [] : [compared === 1 ? "1 check" : `${compared} checks`]),
+    solveTime(example),
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+}
+
+/** What a verification case is, on its card and its page: the repository's words, else the server's. */
+export function caseDescription(example: Example): string {
+  return caseSummary(example.id) ?? example.summary;
+}
+
 function day(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
@@ -114,9 +130,9 @@ function Frame({ tab, library, empty, children }: { tab: LibraryTab; library: Li
       </div>
       {tab === "verification" && library.kind === "ok" && !empty && (
         <p className="home-note">
-          Each verification case is a model with a known answer. The table gives each check's reference value, ClearFEA's
-          result on the case's stored run and the difference between them. Open a case for its page: what it checks, where
-          its reference values come from and its results on finer meshes.
+          Each case compares ClearFEA's results with reference values: closed-form solutions, published benchmark targets or
+          a refined mesh. A case opens in a new tab, with its checks, where its reference values come from and its results as
+          the mesh is refined.
         </p>
       )}
       {library.kind === "loading" && <Loading label={tab === "examples" ? "Loading the examples…" : "Loading the verification cases…"} />}
@@ -136,7 +152,7 @@ function Frame({ tab, library, empty, children }: { tab: LibraryTab; library: Li
           <p className="home-empty-more">
             {tab === "examples"
               ? "Ready-made models appear here once the site's administrator loads them, each with a picture, what it shows, its analysis type and how long it takes to solve."
-              : "Each verification case and the two acceptance cases appear here once the site's administrator loads them, with its reference value, ClearFEA's result and the difference between them."}
+              : "The verification cases and the two acceptance cases appear here once the site's administrator loads them, each with a picture of its result and what it compares with reference values."}
           </p>
         </div>
       )}
@@ -145,9 +161,9 @@ function Frame({ tab, library, empty, children }: { tab: LibraryTab; library: Li
   );
 }
 
-/** An example's picture, or an icon when it has none. */
+/** The picture of an example or a verification case, or an icon when it has none. */
 export function ExamplePicture({ example }: { example: Example }) {
-  const url = pictureUrl(example.id);
+  const url = example.kind === "verification" ? casePictureUrl(example.id) : pictureUrl(example.id);
   const [failed, setFailed] = useState(false);
   if (url !== null && !failed) {
     return <img className="home-card-picture" src={url} alt="" loading="lazy" onError={() => setFailed(true)} />;
@@ -253,95 +269,45 @@ export function ExamplesTab({
   );
 }
 
-/** The Verification tab: a row per check of each case, the case's name on its first row. */
-export function VerificationTab({
-  library,
-  selectedId,
-  onSelect,
-  onOpen,
-}: {
-  library: Library;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  onOpen: (id: string) => void;
-}) {
+/**
+ * The Verification tab: a card per case, as the Examples tab's (M25.12, ADR-389). A card is a link
+ * to the case's page, which opens in a new browser tab, so the list stays where it was.
+ */
+export function VerificationTab({ library }: { library: Library }) {
   const cases = casesOf(library);
   return (
     <Frame tab="verification" library={library} empty={cases.length === 0}>
-      <div className="home-table-scroll">
-      <table className="home-list home-cases" aria-label="Verification cases">
-        <thead>
-          <tr>
-            <th scope="col">Case</th>
-            <th scope="col">Check</th>
-            <th scope="col" className="home-number">
-              Reference value
-            </th>
-            <th scope="col" className="home-number">
-              ClearFEA's result
-            </th>
-            <th scope="col" className="home-number">
-              Difference
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {cases.map((c) => (
-            <Fragment key={c.id}>
-              {comparedChecks(c).map((check, index, checks) => (
-                <tr
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a case's checks are a fixed list, in its own order
-                  key={index}
-                  aria-selected={c.id === selectedId}
-                  className={index === 0 ? "home-case-first" : undefined}
-                >
-                  {index === 0 && (
-                    <th scope="rowgroup" rowSpan={checks.length} className="home-case">
-                      <button
-                        type="button"
-                        className="home-row"
-                        aria-pressed={c.id === selectedId}
-                        title={`${c.title}: double-click for its page`}
-                        onClick={() => onSelect(c.id)}
-                        onDoubleClick={() => onOpen(c.id)}
-                      >
-                        <ClipboardList size={16} aria-hidden="true" />
-                        <span>
-                          {c.id} <span className="home-case-title">{c.title}</span>
-                        </span>
-                      </button>
-                    </th>
-                  )}
-                  <td className="home-case-check">{check.name}</td>
-                  <td className="home-number">{check.expected}</td>
-                  <td className="home-number">{check.found}</td>
-                  <td className="home-number">{check.error === "" ? "–" : check.error}</td>
-                </tr>
-              ))}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
-      </div>
+      <ul className="home-grid home-cases" aria-label="Verification cases, as a grid">
+        {cases.map((c) => (
+          <li key={c.id}>
+            <a className="home-card home-example home-case" href={casePath(c.id)} target="_blank" rel="noopener">
+              <ExamplePicture example={c} />
+              <span className="home-card-name">
+                <span>
+                  <span className="home-case-id">{c.id}</span> {c.title}
+                </span>
+                <ExternalLink size={14} aria-hidden="true" />
+              </span>
+              <span className="home-example-summary">{caseDescription(c)}</span>
+              <span className="home-card-meta">{caseLine(c)}</span>
+              <span className="visually-hidden">Opens in a new tab</span>
+            </a>
+          </li>
+        ))}
+      </ul>
     </Frame>
   );
 }
 
-/**
- * The details panel of a chosen example or verification case, with Open; a case also has its page
- * (M21.6), which comes first.
- */
-export function LibraryDetails({ example, onOpen, onOpenCase }: { example: Example; onOpen: () => void; onOpenCase?: () => void }) {
-  const verification = example.kind === "verification";
+/** The details panel of a chosen example, with Open. */
+export function LibraryDetails({ example, onOpen }: { example: Example; onOpen: () => void }) {
   return (
     <section className="home-details" aria-label={`Details of ${example.title}`}>
-      <h2 className="pane-title">{verification ? "Verification case" : "Example"}</h2>
-      {!verification && (
-        <div className="home-details-picture">
-          <ExamplePicture example={example} />
-        </div>
-      )}
-      <p className="home-details-name">{verification ? `${example.id} ${example.title}` : example.title}</p>
+      <h2 className="pane-title">Example</h2>
+      <div className="home-details-picture">
+        <ExamplePicture example={example} />
+      </div>
+      <p className="home-details-name">{example.title}</p>
       <p className="home-details-summary">{example.summary}</p>
       <dl className="geometry-facts">
         <dt>Analysis</dt>
@@ -360,74 +326,28 @@ export function LibraryDetails({ example, onOpen, onOpenCase }: { example: Examp
         )}
         <dt>Result stored</dt>
         <dd>{day(example.loadedAt)}</dd>
-        {verification && (
-          <>
-            <dt>Checks</dt>
-            <dd>{checksLine(example)}</dd>
-          </>
-        )}
       </dl>
       <p className="home-note">
-        {verification && onOpenCase !== undefined
-          ? "Its page says what it checks, where its reference values come from and how its results change on finer meshes. In the workbench it opens read-only: look at its setup, mesh and results."
-          : "It opens read-only: look at its setup, mesh and results. Copy it to your projects to change it or run it."}
+        It opens read-only: look at its setup, mesh and results. Copy it to your projects to change it or run it.
       </p>
       <div className="home-actions">
-        {verification && onOpenCase !== undefined && (
-          <Button kind="main" onClick={onOpenCase} icon={<FileText size={16} aria-hidden="true" />}>
-            Case page
-          </Button>
-        )}
-        <Button
-          kind={verification && onOpenCase !== undefined ? "plain" : "main"}
-          onClick={onOpen}
-          icon={<ExternalLink size={16} aria-hidden="true" />}
-        >
-          {verification && onOpenCase !== undefined ? "Open in the workbench" : "Open"}
+        <Button kind="main" onClick={onOpen} icon={<ExternalLink size={16} aria-hidden="true" />}>
+          Open
         </Button>
       </div>
     </section>
   );
 }
 
-/** The details panel while nothing is chosen on the tab. */
-export function LibraryDetailsEmpty({ tab }: { tab: LibraryTab }) {
-  return (
-    <>
-      <h2 className="pane-title">Details</h2>
-      <p className="pane-empty">
-        {tab === "examples"
-          ? "Choose an example to see what it shows and how long it takes to solve. Double-click it to open it."
-          : "Choose a verification case to see its checks. Double-click it for its page."}
-      </p>
-    </>
-  );
-}
-
-/** The details panel on the Examples and Verification tabs: the chosen one, or what to do. */
-export function LibraryChoice({
-  library,
-  tab,
-  chosen,
-  onOpen,
-  onOpenCase,
-}: {
-  library: Library;
-  tab: LibraryTab;
-  chosen: string | null;
-  onOpen: (id: string) => void;
-  /** Opens a verification case's page (M21.6). */
-  onOpenCase?: (id: string) => void;
-}) {
+/** The details panel on the Examples tab: the chosen example, or what to do while none is chosen. */
+export function LibraryChoice({ library, chosen, onOpen }: { library: Library; chosen: string | null; onOpen: (id: string) => void }) {
   const example = library.kind === "ok" ? library.examples.find((e) => e.id === chosen) : undefined;
   return example === undefined ? (
-    <LibraryDetailsEmpty tab={tab} />
+    <>
+      <h2 className="pane-title">Details</h2>
+      <p className="pane-empty">Choose an example to see what it shows and how long it takes to solve. Double-click it to open it.</p>
+    </>
   ) : (
-    <LibraryDetails
-      key={example.id}
-      example={example}
-      onOpen={() => onOpen(example.id)}
-      onOpenCase={onOpenCase === undefined ? undefined : () => onOpenCase(example.id)}
-    />
+    <LibraryDetails key={example.id} example={example} onOpen={() => onOpen(example.id)} />
   );
 }

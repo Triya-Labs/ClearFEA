@@ -1,0 +1,1 @@
+Two bonded concentric tube layers, k = 50 and 15 W/(m·K), bore at 200 °C, outside at 50 °C. Temperatures, heat flux and heat flow against conduction through two layers in series.

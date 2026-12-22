@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The frame of a page that reads on a phone (M25.13, M25.16): a verification case's page
+   (../home/case.css has the rest of it) and the note that stands in the workbench's place on a
+   phone (SmallScreenPage.tsx, ADR-395). The Profile and Usage pages are drawn over either and take
+   its width. The sign-in screen, which has no title bar, has its own rules (../session/signin.css).
+   From 1024 px, the smallest width of every page's frame, no rule here applies. */
+
+@media (max-width: 1023px) {
+  /* The page scrolls as a page, not inside the frame, so a phone's browser can fold its own bars
+     away; the status bar is its last line. */
+  .project-shell.phone-page {
+    position: relative;
+    grid-template-rows: 44px auto 1fr auto;
+    height: auto;
+    min-width: 0;
+    min-height: 100dvh;
+  }
+
+  .phone-page > .project-main {
+    overflow: visible;
+    padding: var(--ui-space-3) var(--ui-space-4) var(--ui-space-5);
+  }
+
+  .phone-page > .pane-status {
+    flex-wrap: wrap;
+    gap: var(--ui-space-2) var(--ui-space-4);
+    padding: var(--ui-space-3) var(--ui-space-4);
+    white-space: normal;
+  }
+
+  /* A server's links and the running line take a second line where one is too short for them. */
+  .phone-page > .pane-status > .status-site {
+    flex: 1 1 200px;
+    flex-wrap: wrap;
+    row-gap: var(--ui-space-2);
+    min-width: 0;
+  }
+
+  /* What the status bar says of a server that does not answer is read whole. */
+  .phone-page > .pane-status > .status-problem {
+    flex: 0 1 auto;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  /* The note in the workbench's place: one card, its button as tall as a finger. */
+  .phone-page .small-screen-note {
+    align-items: flex-start;
+    gap: var(--ui-space-4);
+    max-width: 520px;
+    line-height: var(--ui-line-height);
+  }
+
+  .phone-page .small-screen-note p {
+    margin: 0;
+  }
+
+  .phone-page .small-screen-note > .ui-button {
+    height: 44px;
+  }
+
+  /* The Profile and Usage pages: a table wider than its card scrolls in it. */
+  .phone-page > .screen-sheet .screen-card {
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The bar has no room for the page's name beside its buttons; the page's heading says it below. */
+  .phone-page > .app-header .app-document {
+    display: none;
+  }
+
+  /* The bell's and the user's menus open from the page's edge, not from their button, which on a
+     screen of 360 px would put the wider one past the other edge. */
+  .phone-page > .app-header {
+    position: relative;
+  }
+
+  .phone-page > .app-header .menu {
+    position: static;
+  }
+
+  .phone-page > .app-header .menu-list {
+    top: 100%;
+    right: var(--ui-space-4);
+  }
+
+  .phone-page > .screen-sheet .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

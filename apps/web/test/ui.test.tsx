@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The pieces of src/ui: the loading skeleton, the empty state and the toasts (M17.4), and, since
-// M25.2, the shared controls and the theme that follows the device (M25.2, ADR-348 items 1, 2 and 9;
+// M25.2, the shared controls and the theme (M25.2, ADR-348 items 1 and 2; M25.11, ADR-392;
 // SPEC 13.7, 13.11): each control's keys and the names a screen reader gets, the ? mark's text
 // reached without a pointer, the fields of src/ui held report for report to what their twins of
 // src/setup/fields.tsx did (recorded before M25.10b deleted that file), the settings panel's Enter and Esc through the new fields as
-// panelContract.test.tsx holds them through the old, and the theme followed, changed with the
-// device, and a stored choice kept.
+// panelContract.test.tsx holds them through the old, and the theme light on every device until one
+// is chosen, and a stored choice kept.
 /// <reference types="node" />
 
 import type { Quantity, SimulationSpec } from "@clearfea/spec";
@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsPanel } from "../src/layout/SettingsPanel";
-import { chosenTheme, DEFAULT_THEME, deviceTheme, storedTheme, THEME_KEY, useTheme } from "../src/layout/theme";
+import { chosenTheme, DEFAULT_THEME, storedTheme, THEME_KEY, useTheme } from "../src/layout/theme";
 import { helpUrl } from "../src/setup/help";
 import { FIX_FIRST_TEXT, UNSAVED_TEXT } from "../src/setup/panelContract";
 import { EmptyState } from "../src/ui/EmptyState";
@@ -132,92 +132,70 @@ function device(asks: "light" | "dark") {
   };
 }
 
-describe("the theme follows the device (SPEC 13.11, ADR-348 item 9)", () => {
+describe("every page opens light until a theme is chosen (SPEC 13.11, ADR-392)", () => {
   beforeEach(() => {
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
   });
 
-  it.each(["light", "dark"] as const)("opens %s on a device that asks for it, in the workbench and on the landing page, and stores nothing", (asks) => {
-    device(asks);
-    expect(deviceTheme()).toBe(asks);
-    expect(storedTheme()).toBe(asks);
-    // The workbench's own default is dark and the landing page's light; the device wins over both.
-    expect(renderHook(() => useTheme()).result.current[0]).toBe(asks);
-    expect(document.documentElement.dataset.theme).toBe(asks);
-    expect(renderHook(() => useTheme("light")).result.current[0]).toBe(asks);
-    expect(window.localStorage.getItem(THEME_KEY)).toBeNull();
-  });
-
-  it("changes when the device's setting changes, while no theme is chosen", () => {
-    const d = device("light");
+  it.each(["light", "dark"] as const)("opens light on a device that asks for %s, and stores nothing", (asks) => {
+    const d = device(asks);
+    expect(DEFAULT_THEME).toBe("light");
+    expect(chosenTheme()).toBeNull();
+    expect(storedTheme()).toBe("light");
     const { result } = renderHook(() => useTheme());
     expect(result.current[0]).toBe("light");
-    d.ask("dark");
-    expect(result.current[0]).toBe("dark");
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    d.ask("light");
-    expect(result.current[0]).toBe("light");
     expect(document.documentElement.dataset.theme).toBe("light");
+    // The device is not listened to, so a change of its setting changes nothing.
+    expect(d.listeners.size).toBe(0);
+    d.ask(asks === "dark" ? "light" : "dark");
+    expect(result.current[0]).toBe("light");
     expect(window.localStorage.getItem(THEME_KEY)).toBeNull();
   });
 
   it.each([
     ["light", "dark"],
     ["dark", "light"],
-  ] as const)("keeps a stored %s theme on a device that asks for %s, and when the device changes", (stored, asks) => {
+  ] as const)("keeps a stored %s theme on a device that asks for %s", (stored, asks) => {
     window.localStorage.setItem(THEME_KEY, stored);
-    const d = device(asks);
+    device(asks);
     expect(chosenTheme()).toBe(stored);
-    const { result } = renderHook(() => useTheme());
-    expect(result.current[0]).toBe(stored);
-    expect(renderHook(() => useTheme("light")).result.current[0]).toBe(stored);
-    // A chosen theme is not listening to the device at all.
-    expect(d.listeners.size).toBe(0);
-    d.ask(stored);
-    d.ask(asks);
-    expect(result.current[0]).toBe(stored);
+    expect(renderHook(() => useTheme()).result.current[0]).toBe(stored);
     expect(document.documentElement.dataset.theme).toBe(stored);
     expect(window.localStorage.getItem(THEME_KEY)).toBe(stored);
   });
 
-  it("stores a theme only when one is chosen, under ADR-203's key, and then stops following the device", () => {
-    const d = device("dark");
-    const { result } = renderHook(() => useTheme());
-    expect(result.current[0]).toBe("dark");
-    expect(d.listeners.size).toBe(1);
-    act(() => result.current[1]("light"));
-    expect(result.current[0]).toBe("light");
-    expect(window.localStorage.getItem("clearfea.theme")).toBe("light");
-    expect(d.listeners.size).toBe(0);
-    d.ask("light");
-    d.ask("dark");
-    expect(result.current[0]).toBe("light");
-    // The next visit reads the choice, whatever the device asks for.
-    expect(renderHook(() => useTheme()).result.current[0]).toBe("light");
-  });
-
-  it("stops listening to the device when the page goes", () => {
-    const d = device("dark");
-    const { unmount } = renderHook(() => useTheme());
-    expect(d.listeners.size).toBe(1);
+  it.each(["dark", "light"] as const)("stores %s when it is chosen, under ADR-203's key, and the next page opens in it", (next) => {
+    const { result, unmount } = renderHook(() => useTheme());
+    act(() => result.current[1](next));
+    expect(result.current[0]).toBe(next);
+    expect(document.documentElement.dataset.theme).toBe(next);
+    expect(window.localStorage.getItem("clearfea.theme")).toBe(next);
     unmount();
-    expect(d.listeners.size).toBe(0);
+    expect(renderHook(() => useTheme()).result.current[0]).toBe(next);
   });
 
-  it("shows the page's own default where a browser cannot say what its device asks for", () => {
-    // No matchMedia at all (this test's own browser), and one that does not know the question.
-    expect(deviceTheme()).toBeNull();
-    expect(DEFAULT_THEME).toBe("dark");
-    expect(renderHook(() => useTheme()).result.current[0]).toBe("dark");
-    expect(renderHook(() => useTheme("light")).result.current[0]).toBe("light");
-    vi.stubGlobal("matchMedia", () => ({ media: "not all", matches: false, addEventListener() {}, removeEventListener() {} }));
-    expect(deviceTheme()).toBeNull();
-    expect(renderHook(() => useTheme()).result.current[0]).toBe("dark");
-    // Anything else in the browser's store is no choice.
+  it("takes anything else in the browser's store for no choice", () => {
     window.localStorage.setItem(THEME_KEY, "sepia");
     expect(chosenTheme()).toBeNull();
-    expect(storedTheme("light")).toBe("light");
+    expect(storedTheme()).toBe("light");
+  });
+
+  it("shows a chosen theme until the page is closed in a browser that keeps nothing", () => {
+    vi.stubGlobal("localStorage", {
+      getItem() {
+        throw new Error("denied");
+      },
+      setItem() {
+        throw new Error("denied");
+      },
+      clear() {},
+    });
+    const { result } = renderHook(() => useTheme());
+    expect(result.current[0]).toBe("light");
+    act(() => result.current[1]("dark"));
+    expect(result.current[0]).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
   });
 });
 
@@ -238,6 +216,30 @@ describe("ui.css (ADR-348 item 1)", () => {
     const dark = new Set(tokens(block(':root[data-theme="dark"]')).map(([name]) => name));
     expect(light.length).toBeGreaterThan(20);
     expect(light.map(([name]) => name).filter((name) => !dark.has(name))).toEqual([]);
+  });
+
+  it("draws every text of the light theme 4.5:1 or more on a card, a field and its own soft fill (WCAG 2.1 AA, SPEC 13.11)", () => {
+    const light = new Map(tokens(block(":root")));
+    const channel = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    const luminance = (name: string) => {
+      const [r, g, b] = [1, 3, 5].map((at) => channel(Number.parseInt((light.get(name) as string).slice(at, at + 2), 16) / 255)) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (text: string, ground: string) => {
+      const [low, high] = [luminance(text), luminance(ground)].sort((a, b) => a - b) as [number, number];
+      return (high + 0.05) / (low + 0.05);
+    };
+    const texts = ["--ui-text", "--ui-text-2", "--ui-text-3", "--ui-accent-text", "--ui-ok-text", "--ui-warn", "--ui-error"];
+    const pairs = [
+      ...texts.flatMap((text) => ["--ui-card", "--ui-field"].map((ground) => [text, ground] as const)),
+      ["--ui-text-3", "--ui-accent-soft"] as const,
+      ["--ui-accent-text", "--ui-accent-soft"] as const,
+      ["--ui-warn", "--ui-warn-soft"] as const,
+      ["--ui-error", "--ui-error-soft"] as const,
+      // The status bar's labels stand on the darkest part of the canvas.
+      ["--ui-text-2", "--ui-canvas-bottom"] as const,
+    ];
+    expect(pairs.filter(([text, ground]) => contrast(text, ground) < 4.5)).toEqual([]);
   });
 
   it("has one spacing scale, one type scale and Inter, and uses them", () => {
@@ -384,8 +386,8 @@ describe("the property row and its ? mark", () => {
     // The text is on the page once, and still the field's description.
     expect(screen.getAllByText(HINT)).toHaveLength(1);
     expect(description(screen.getByLabelText("X component"))).toBe(HINT);
-    const link = within(card).getByRole("link", { name: "User guide: X component" }) as HTMLAnchorElement;
-    expect(link.href).toBe(helpUrl("load"));
+    const link = within(card).getByRole("link", { name: "Documentation: X component" }) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe(helpUrl("load"));
     expect(link.target).toBe("_blank");
     expect(link.dataset.help).toBe("load");
     // The keys are on the link: Enter follows it, with no pointer.
@@ -442,7 +444,7 @@ describe("the property row and its ? mark", () => {
     expect(document.activeElement).toBe(screen.getByRole("dialog"));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Help on Topic only" }));
-    expect((within(screen.getByRole("dialog")).getByRole("link") as HTMLAnchorElement).href).toBe(helpUrl("mesh"));
+    expect(within(screen.getByRole("dialog")).getByRole("link").getAttribute("href")).toBe(helpUrl("mesh"));
     expect(screen.queryByRole("button", { name: "Help on Neither" })).toBeNull();
     // A row without a field is a group named by its name, with its value inside.
     expect(within(screen.getByRole("group", { name: "Neither" })).getByText("3").className).toContain("ui-figures");
@@ -1112,7 +1114,7 @@ describe("where a field of src/ui draws what its twin printed under it", () => {
       fireEvent.click(mark);
       const card = screen.getByRole("dialog", { name: `Help on ${label}` });
       expect(within(card).getByText(hint).tagName).toBe("P");
-      expect((within(card).getByRole("link") as HTMLAnchorElement).href).toBe(helpUrl(topic as never));
+      expect(within(card).getByRole("link").getAttribute("href")).toBe(helpUrl(topic as never));
       fireEvent.keyDown(card, { key: "Escape" });
       expect(document.activeElement).toBe(mark);
     }

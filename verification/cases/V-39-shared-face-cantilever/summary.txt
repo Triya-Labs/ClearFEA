@@ -1,0 +1,1 @@
+The cantilever of V-02 in two bodies made one across a shared face, with common nodes and no bond. Tip deflection and bending stress at the shared face against beam theory.

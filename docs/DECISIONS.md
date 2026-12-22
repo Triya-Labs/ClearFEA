@@ -6966,7 +6966,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 8. *Simple and Advanced stay; the switch lives in the user menu.* The switch and its note leave the head of the settings panel. The title bar's user menu holds the person's mode and, while a simulation is open, the choice "for this simulation only" with the way back to the person's default, which are the two things ADR-183 item 3 stores; the Profile page keeps its choice. What each mode shows, and the "advanced settings changed" badge, are unchanged.
 
-9. *The theme follows the device.* A browser that has stored no theme opens the workbench, and the landing page at `/` with it, in the theme its device asks for (`prefers-color-scheme`), and follows a change of it; a theme the person chose stands on both, as ADR-203 item 1 stores it. Light and dark are designed together, and each task shows both.
+9. *The theme follows the device.* (Replaced by ADR-392: every page opens light until a theme is chosen.) A browser that has stored no theme opens the workbench, and the landing page at `/` with it, in the theme its device asks for (`prefers-color-scheme`), and follows a change of it; a theme the person chose stands on both, as ADR-203 item 1 stores it. Light and dark are designed together, and each task shows both.
 
 10. *The tree stays alive.* Every item keeps a mark: green when complete, amber when it needs attention (an input missing, or a Warning that points at it), red on an error, and the marks SPEC 13.6 lists for the other states. The workspace switcher keeps the worst mark of each workspace (SPEC 13.2 rule 3). The rows are denser, so that the tutorial's tree fits a 720 px window without scrolling. The review first proposed to mark only what needs attention; the maintainer chose to keep the green marks after the first mock-ups, and that choice stands.
 
@@ -7833,6 +7833,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **Known limits.** The rows are a container's, on one machine and at most 145,000 nodes; no solver host has measured a bonded stack yet. A thermal stress run on a small solid block of hexahedra is at 0.90 of its peak, inside the margin.
 
+<<<<<<< HEAD
 ### ADR-388: M23's first exit item is met for the beta by the maintainer's word: the estimate's variations as measured are accepted, and the estimate is not tuned further before the launch
 
 2026-12-22 · Written by the session that records M23's close, from the maintainer's message of 2026-12-22 02:35 UTC in the project's thread. Documents only: no code, schema, migration, seam, ledger or estimator change. It reads ADR-321 reading 6 for the beta and leaves the reading's text as it is.
@@ -7844,3 +7845,163 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **Not changed.** ADR-321 reading 6's text, the estimator, its margin and the lanes' settings. A later refit (a host of another size, the next host benchmark's rows) is held to reading 6 again.
 
 **What it changes.** `docs/PLAN.md` (M23's exit), `docs/PROGRESS.md`, `docs/DECISIONS.md`.
+=======
+### ADR-389: The Verification tab is a grid of cards, each with a picture of the case's result and a line on what it is; a card opens the case's page in a new browser tab, where the numbers are
+
+2026-12-22 · Asked for by the maintainer that day, from the suggestions of colleagues who tried the workbench ("Redesign verification examples, similar to examples": picture on top, title and a small description under it, a click opens the case's page in a new tab with its details and a button to open it in the workbench). Written by the session that built M25.12. Changes SPEC 13.4 and 19.6 where they put each case's reference value, result and difference on the start page's tab, and ADR-362 item 4 for that tab. Web app, and two new files beside each case. No route, schema, migration, ledger, seam or physics-critical module; no case's definition, check or tolerance.
+
+**Context.** Since M19.6b (ADR-195) the tab was one table: a row per check of each case, over 400 rows for 58 cases. It was written when a case had no page of its own. Since M21.6 (ADR-301) `/app/verification/<id>` gives the same rows and more: what is checked, where each reference value comes from, the convergence table and the versions of the stored run. The table was hard to scan and said nothing of what a case looks like.
+
+**Decision.**
+
+1. *A card per case*, drawn as an example's: picture, id and title, a description, then the analysis type, how many checks compare a value with its reference, and the solve time. The two acceptance cases come first, then the others in the order of their numbers, as before.
+2. *The numbers are on the case's page only.* No check, difference or count of differences is on the card, and no verdict anywhere (SPEC 1.6 item 4).
+3. *A card is a link*, `target="_blank"`, to the case's page. The list stays as it was, several cases can be open side by side, and the browser's own ways with a link (middle click, copy its address) work. The page names its browser tab after the case.
+4. *No Details card on this tab*: nothing is chosen there any more, so the cards take its width, for a visitor and for a signed-in user. The Examples tab keeps its own (ADR-362 item 4).
+5. *The picture* is `picture.png` in the case's folder, in the light theme at 8 : 5 like the examples', drawn from the stored result by `apps/web/e2e/casePictures.e2e.ts` when asked, looked at and committed. It is not in a case's fingerprint, so a new picture solves nothing again.
+6. *The description* is `summary.txt` in the case's folder: one paragraph of at most 200 characters (the examples' limit) in engineering terms: the model, its dimensions, loads and supports, and what is compared with which reference. It is on the case's page too, in place of the server's line, which is made from a list of features ("Checks fixed support, pressure against reference values").
+7. *A case without them has a card all the same*, with an icon and the server's line, so a case added by another task, or loaded by a server from a later version, needs nothing here.
+
+**Not chosen.** *The description in `case.yaml`*: it would change every case's fingerprint, and every server would solve all of them again for a sentence. *The server's own picture of each stored run*: a route and a stored file for what the repository can carry, and 11.9's pictures drawn on the server are after the launch. *The page in the same tab*: the maintainer asked for a new one. *The table kept as a second view*: two lists of the same cases to keep alike.
+
+**Known limits.** A picture shows the result on the case's coarse mesh when it was drawn; a change that moves a case's result visibly needs its picture drawn again by hand (`verification/README.md`, "A case"). The web app carries the pictures, about 3 MB in all, each loaded only when its card comes into view.
+
+**Verification.** `apps/web/test/library.test.tsx`, `casePage.test.tsx`, `words.test.ts`; E-19.
+
+### ADR-390: Two natural frequency cases more: a short round cantilever against closed forms, and NAFEMS FV16 held to the converged thin plate theory rather than to the benchmark's early Ritz sums; no tuning fork
+
+2026-12-22 · Written by the session that built M24.30, a task added that day at the maintainer's request (modal examples on the Verification list: a cantilever beam, another well-known one, a tuning fork if possible). Cases, tests and documents only: no source, schema, migration, seam, ledger or physics-critical module.
+
+**Context.** The list had six modal cases. V-20 and V-35 are a long flat cantilever's bending modes, V-21 and V-22 the same bar clamped at both ends and free, V-43 and V-44 a thick plate's two families. No case had a mode that twists or stretches, a round part, or a thin plate that bends with free edges. A second cantilever like V-20 would have added a row and checked nothing new.
+
+**Decision.**
+
+1. *V-58 is a cantilever that does what V-20's does not*: 500 mm long and 20 mm round, so that its first twisting mode is its seventh and its first stretching mode its tenth, with four bending pairs around them. Bending is held to Timoshenko's beam (Huang's frequency equation), twisting and stretching to the wave speeds. Thin beam theory, V-20's reference, would be up to 2.7 percent high here.
+2. *The shear coefficient is Hutchinson's (2001), 6(1+ν)²/(7+12ν+4ν²)*, not Cowper's older 6(1+ν)/(7+6ν). It was not chosen by which is nearer to ClearFEA's result: the exact three-dimensional solution for bending waves in a round bar, worked out apart from any finite element run, agrees with Hutchinson's to within 0.0006 percent at these modes' wavelengths and with Cowper's to within 0.07. The two differ by at most 0.083 percent in this case, so either would leave every check inside its tolerance.
+3. *V-59 is NAFEMS FV16*, since it is among the most repeated published modal benchmarks (Abaqus and OptiStruct publish their results for it) and it is what the list lacked: a thin plate, bending and twisting, with free edges.
+4. *Its references are thin plate theory's converged values, not the benchmark's.* The benchmark's six numbers are Ritz sums of 18 terms (Young, 1950, modes 1 to 5) and 36 terms (Leissa, 1973, mode 6), made of beams' shapes that do not fit a plate's free edges; such a sum can only be too high, and these are: by 0.47 to 0.95 percent. The project's own sum of 28 terms each way and a series of another kind published in 2016 agree with each other to five figures. Holding the case to the benchmark's numbers would need a tolerance of 1 percent that hides the difference, and would mark a finer mesh as worse. Each check's name gives the benchmark's value, as V-41's and V-42's do where a benchmark's number is not the exact answer.
+5. *One hexahedron through V-59's thickness*, where the platform's default is two. The plate is 200 times as wide as it is thick, one quadratic element follows its bending, and two pass the size a modal run may have on the finer meshes of the table. The coarse mesh is 0.35 m, whose run is estimated at 48 s: SPEC 19.6 opens each case on a mesh that fits the quick lane (ADR-321 reading 7), and 0.25 m, estimated at 79 s, goes to the standard lane, where the loader refuses it as the stored run. `make verify` does not show this, since `infra/stack.sh` widens the quick lane.
+6. *No tuning fork.* A case needs a shape that can be drawn whole, a material with its modulus and density, and a frequency found by someone else. Looked at: COMSOL's and MathWorks' tutorials (each its own program's result, on a shape of its own), Rossing, Russell and Brown, *American Journal of Physics* 60 (1992), Russell in *Acoustics Today* (2020), Camargo and others at DAGA 2022, and Vibrationdata's measurement of a 440 Hz fork. Each lacks at least one of the three. The usual hand estimate takes a prong as a cantilever, which leaves out the yoke; it depends on where the prong is said to begin, and COMSOL's own model differs from it by 4 percent. A reference made here from it would check the estimate, not ClearFEA.
+
+**Tolerances.** 0.5 percent coarse and 0.3 percent full in both, V-20's. V-58 settles 0.14 to 0.17 percent above beam theory in bending and 0.11 in stretching because a fixed support also stops the clamped face from contracting; with the root held along the bar only, the same mesh gives the stretching mode to 0.002 percent. V-59 moves down through the theory's values as its mesh is refined and ends 0.08 percent above to 0.15 percent below them; a solid is softer in twist than thin plate theory, by about 0.16 percent in frequency at this width and thickness (Saint-Venant's torsion of a strip), and a three-dimensional solution made apart from ClearFEA puts the six modes 0.00 to 0.20 percent below the theory.
+
+**Not chosen.** *A round bar on V-20's proportions*: its twisting mode would be far above any mode checked. *NAFEMS FV12 or FV32*: a free thin plate, whose rigid-body modes V-22 and V-44 have, and a tapered membrane, whose modes lie in its plane as V-44's do. *Checking both members of each bending pair*: the later modes' numbers already fix them.
+
+**What it changes.** `verification/cases/V-58-round-cantilever-frequencies/`, `verification/cases/V-59-thin-cantilever-plate/`, `verification/case-checks.json`; `verification/harness/tests/test_harness.py`, `test_convergence.py`, `test_examples.py`; `worker/tests/test_import_through_the_engine.py` (the count of models); `CLAUDE.md`, `CHANGELOG.md`, `docs/VERIFICATION.md`, `docs/SPEC-STATUS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`.
+
+### ADR-391: The documentation is a page of the workbench at /app/docs, drawn from the user guide, the known limitations and the command registry
+
+2026-12-22 · Written by the session that built M24.29, added to M24 on the maintainer's word of that day: their colleagues tried the workbench and asked for a detailed page for engineers, with the pictures and guidance needed to use every feature and tool, linked from the workbench. Adds to ADR-207. ADR-388 to ADR-390 are other tasks' numbers. Web app, its tests and documents only: no route, schema, migration, seam, ledger or physics-critical module.
+
+**Context.** The user guide was one file of some 19,000 words, opened from Help on the repository's site. It had nineteen pictures, nearly all of the tutorial, and one long page to scroll; most tools of M20 to M22 had a paragraph and no picture. The known limitations and the list of commands were elsewhere or nowhere. The maintainer gave the form wanted: chapters at the side, sections, pictures, a search.
+
+**Decision.**
+
+1. *A page of the web app, at `/app/docs`, each chapter at `/app/docs/<chapter>` and each section at its anchor.* It is under `/app`, so every server that serves the workbench serves it, of the version it runs, and a site of its own beside the workbench can link it or any section of it. It needs no session and asks the API nothing, so it opens the same for a visitor, on any server, and while the API does not respond. It is loaded only when it is opened (`main.tsx`).
+2. *One source.* `docs/USER_GUIDE.md` stays the guide, read on the repository's site as before; the page cuts it at its numbered headings (`docs/book.ts`). `docs/LIMITATIONS.md` is a chapter, whole. No sentence is written twice.
+3. *What can be listed is listed from the record that holds it.* The command reference is drawn from the command registry, with each command's place, words, mode and key; the examples from their manifest; the verification cases from `verification/case-checks.json` and each case's own summary (ADR-389). A command, an example or a case added there appears with nothing to write. `docs/commandGuide.ts` names the section that describes each command, and a test fails on a built command without one, so a new command brings its section.
+4. *The guide is written again, in 22 chapters*, in the order of the work, each control with what it does, its default and its limit, read against the screens. Its words follow the maintainer's rule of 2026-12-19 for engineering text: the terms of the field, short introductions, no advice on the design.
+5. *Every picture is still a screen of E-15* (ADR-207 item 2). The tutorial's walk keeps its nineteen; a second file, `e15-guide-tools.e2e.ts`, uses each tool on an example or a small model of the test's own and takes 54 more, at 1280 by 800. The one list of `guidePictures.ts` holds the guide, the folder and both files in step. Each picture's size is recorded (`docs/pictureSizes.json`, held to the files by a test), so the page does not move as pictures load.
+6. *The links.* Help's User guide and Known limitations, the ribbon's User guide, every field's ? mark, the start page's title bar ("Docs", for a visitor too) and the landing page open it. A ? mark names its chapter and section, held to the guide by a test.
+7. *The Markdown stays the small subset* the workbench's own reader draws (`home/markdown.tsx`), which gains pictures, notes and links inside the page; what it does not know it prints as text, and it never takes HTML.
+
+**Not chosen.** *A documentation generator (a static site beside the web app)*: a second build, a second look and a second deployment for each server, and links from the workbench that point at another version. *The page at `/docs`*: what stands beside `/app` at a server's root is that server's own. *A separate file for each chapter*: the guide reads whole on the repository's site, and its links and contents already hold. *Pictures drawn at build time*: they need a server with solved models.
+
+**Known limits.** The pictures add about 13 MB to the build's files, each loaded only when its place is reached. The page's text is in English only. A picture shows one theme, the light one, in both themes of the page.
+
+**What it changes.** `apps/web/src/docs/` (new), `src/home/markdown.tsx`, `src/pages.ts`, `src/main.tsx`, `src/setup/help.tsx`, `src/commands/tools.tsx`, `src/layout/HeaderMenus.tsx`, `src/home/HomePage.tsx`, `VisitorHome.tsx`, `src/landing/`, `src/ui/controls.tsx`, `src/styles.css`; `docs/USER_GUIDE.md`, `docs/images/guide/`; `apps/web/e2e/e15-guide-tools.e2e.ts`, `guidePicture.ts` (new), `e15-user-guide.e2e.ts`, `guidePictures.ts`; `apps/web/test/docsBook.test.ts`, `docsPage.test.tsx`, `docsCommands.test.ts` (new) and the tests that name a help link; `test/records/ribbon.txt` (the User guide command's tooltip).
+
+**Verification.** `make test`; E-15, both files. The page at 1440, 1024 and 390 px in both themes.
+
+### ADR-392: Every page opens in the light theme until a person chooses one; the device's setting is no longer read
+
+2026-12-22 · Built by the session of M25.11 on the maintainer's word of that day: "white theme by default for first load - gives very polished look for first impression - users can change it later as their likings". Takes the place of ADR-348 item 9 and of ADR-350 item 8's reason, and changes the clause of SPEC 13.11 that ADR-348 wrote. Web app only: no route, schema, migration, policy, ledger, seam, worker or solver input.
+
+**Context.** Since M25.2 a browser that had stored no theme opened in the theme its device asked for (`prefers-color-scheme`), so a person whose computer is set to dark met a dark landing page and a dark workbench first. The approved drawings, the user guide's pictures and the examples' pictures are light.
+
+**Decision.**
+
+1. *Light, on every page.* With no stored choice, the landing page, the start page, the sign-in screen, the workbench, an example, a verification case's page, a shared run's page and the page for an address that is not found open light, whatever the device asks for. The device's setting is not read or followed (`apps/web/src/layout/theme.ts`).
+2. *A choice stands, as before.* The switch in the title bar and on the landing page stores the theme under the same key (ADR-203); a stored theme, dark or light, opens every page from then on. A person who never chose and saw dark because of their device now sees light, and one press brings dark back for good.
+3. *The browser's own parts are the browser's.* The tab's icon keeps its two versions, since it stands on the browser's own bar, which follows the device.
+4. *The browser tests pin no theme.* `playwright.config.ts` set `colorScheme: "light"` because pages followed the device; it changes nothing now and is taken out. The tests, the user guide's pictures and the examples' pictures stay light. A first test of E-14 runs on a device that asks for dark.
+5. *The light theme's texts are made easier to read.* Every text on forty screens of the light theme was measured against what is behind it. The palest grey (`--ui-text-3`: the ribbon's group names, units, a value's place, table heads) was 3.9:1 on a card and 3.0:1 in the status bar, where WCAG 2.1 AA, SPEC 13.11's target, asks for 4.5:1. It is one shade darker (`#616b82`, 5.3:1), and the status bar's labels take the second grey. The error red, the old warning orange and the word for a finished run, as text, are darkened the same way (`--ui-error` and `--error` `#c81e1e`, `--warn` `#c2410c`, `--ui-ok-text` `#047857`). The green and amber marks, the buttons and the dark theme keep their colours. A test holds the light theme's text colours to 4.5:1.
+
+**Not chosen.** *A third choice, "as my device"*: not asked for, and a third state on a switch of two. *Light on the landing page only*: the workbench would turn dark one press later, on the same first visit. *Drawing the guide's pictures again for the darker grey*: the screens are the same but for a shade of small labels; the next task that writes them takes it along.
+
+**Known limits.** A page draws light until its script has read a stored dark choice, as before. The landing page's three pictures of the workbench are still those of before M19 (parked in `PROGRESS.md`).
+
+### ADR-393: The fast tier's tests start the engine's child processes warm, from one process that has their libraries loaded; the tests of sameness, and every other tier, start them as the worker does
+
+2026-12-22 · Made by the session of M24.31, a task the coordinator added under the maintainer's word to drive the plan. Tests, one flag of the `Makefile`'s `test-py` target, one line of the API's test configuration and documents only: no workflow, source file, dependency, physics-critical module, schema, migration, ledger or seam. Adds to ADR-257.
+
+**Context.** ADR-257 left the Python half of `make test` at 5 to 6 minutes on GitHub's runner, stopped at 20, and said to shorten it near 15. On `main` it had grown to 12 to 18 minutes (18 min 22 s on 5b72e22 and 18 min 44 s on 8baea15, on slow runners; 12 min 11 s on 74398f8, on a fast one). A pull request would soon have gone red for time alone.
+
+**Where the time went.** Not into a few new tests: the worker's tests went from 1,470 to 3,050 in nine days, in every area, and the estimator's and the benchmark's are not among the slow ones. In a session (4 processors, `main` caf6ced) the worker's pytest took 14 min 11 s, 3,253 s of tests on four processes, 86 percent of it in thirty files that import, prepare and mesh small models. Each job starts two to five child processes (`prep/child.py`). On an idle machine an import of two blocks took 4.7 s and its mesh 3.2 s; a child took 0.9 to 1.8 s, and for most of that it loaded OpenCASCADE's bindings (0.7 to 0.9 s), Gmsh, numpy and the schemas, and at its end walked every object it had loaded (0.35 s). The harness's tests took 51 to 56 s for 18 s of work on each process: twelve tests of 3 to 6 s landed unevenly.
+
+**Decision.**
+
+1. *A test process keeps one template* (`worker/tests/warm_children.py`), a Python that has loaded those libraries and opened no model. A child is a fork of it, 6 ms, given the job's folder, environment, arguments and standard streams, which runs the module as `__main__`. It is still a process of its own per job, with its own files, event lines, exit status or signal, killed when the job is stopped. The template runs one thread, the only kind of process that is safe to fork (OpenBLAS is held to one there), and leaves what it loaded out of its children's garbage collection. The same import takes 0.9 s and the same mesh 1.0 s.
+2. *Only the tests do this.* `worker/tests/conftest.py` puts it in place of `subprocess` in `prep/child.py` for the length of a run. The worker starts its children as before, and nothing of it changed.
+3. *What a fork cannot show is tested cold.* The children of one template have the libraries at the same addresses and one seed for the order of sets, so two of them agree more easily than two of the worker's. The eight tests that a job gives the same file every time take the fixture `cold_children`, which starts each child as `python -P -m`: six as before, and two (a preparation and a shared topology, byte for byte) now hold a cold run to a warm one. A new test of that kind takes the fixture too.
+4. *The two ways are held to each other.* `worker/tests/test_warm_children.py` runs an import that imprints, a split, a mesh of the split model and an import that is refused, through all six modules, both ways: every file handed on is the same byte for byte, and so are the refusal's words. It also holds what a warm child is given, how each way of ending is told, that it has one thread, and that a module a job starts is one the template has loaded.
+5. *Every other tier starts them cold*: `make verify` and `make e2e` run the worker itself, the corpus tier and the generated families call the adapter outside pytest, and the import of all the cases (`CLEARFEA_IMPORT_ALL=1`, `make corpus` and the phase-end run) turns the template off. `CLEARFEA_COLD_CHILDREN=1` turns it off for any run, and so does any system but Linux.
+6. *The harness's tests are dealt out by `--dist worksteal`*: a process that has run out takes tests from one that has not. They share no fixture (ADR-257 item 2).
+7. *An API test may take 20 s, as a web app's test may* (`testTimeout` in `apps/api/vitest.config.ts`; vitest's own is 5 s). The TypeScript half was red for time as well: on `main` cf86526 two tests of the API ran out of 5 s, and two more of its tests and one of the shared package had in the days before. In the logs of fifteen runs on `main`, a test that takes 1 to 2 s on most of them takes three to five times that on a busy one, and two more, in the isolation suite, had come to 4.8 and 5.1 s. They check answers and not speed, so a limit for each test that has failed would only wait for the next. A test that hangs is told after 20 s in place of 5. Of the four named, two are cheaper as well, with what they prove kept: the log of 101 pieces writes the 99 in the middle straight to the table (1.5 s to 0.15 s) and now holds the whole text read back, and the round face of more points than a call takes arguments has 141,000 points in place of 201,000 (2.3 s to 1.8 s; it still fails on the code it was written against) and a limit of 20 s of its own, the shared package's others taking milliseconds. The two that failed on cf86526, two whole exports of the database and five runs from start to end, are work the check needs, and get the longer limit alone.
+
+**What it costs.** A child that uses a part of a library it never loads itself would pass warm, where the template has loaded it, and fail in the worker. Item 4 runs each module cold in every `make test`, and the tiers of item 5 run them on every part; a fault of that kind on a path only a warm test takes would show in the phase-end run, not on the pull request.
+
+**The exit test.**
+
+| | Before | After |
+| --- | --- | --- |
+| The worker's tests, session | 14 min 11 s (3,051 passed, 11 skipped) | 4 min 47 s (3,056 passed, 11 skipped) |
+| The harness's tests, session | 51 s (527) | 32 s (527) |
+| `make test-py`, session | 15 min | 5 min 23 s |
+| `make test-py` on GitHub | 11 min 44 s to 18 min 11 s on `main` since 2026-12-21 | 4 min 50 s on this pull request's first run, one runner (3,055 and 527 passed; `main` had 3,050 and 527) |
+
+The five more are the new tests; none is removed, skipped, moved or loosened.
+
+**Not chosen.** *Raising the limit, or a third job*: a workflow change, and the time would still grow with every test of a small model. *Moving slow tests to the corpus tier*: a pull request would no longer be stopped by them, and the slowest thirty hold a third of the time. *One child for several jobs*: the engine and Gmsh keep state, and a job of its own process is what the worker promises (SPEC 4.9). *The worker starting its own children warm*: it would save a second or two of a real job's minutes for a change to a physics-critical module. *Smaller models in the slowest tests*: their numbers are measured figures of earlier second readings; the slowest (`test_counting.py`, a mesh of 449,000 elements, 85 s) is worth 15 to 20 s of the half's time, and is in PROGRESS's parked ideas.
+
+### ADR-394: The run list compares every field of two runs' setups, so "Same setup" means that nothing solved or shown differs
+
+2026-12-22 · Built by the session of M24.32. Adds to ADR-136 item 4, whose list of compared parts was written before load cases, output requests, the frequency range and the sizing set existed. Web app only: no route, schema, migration, policy, ledger, seam, worker, solver input or stored hash.
+
+**Context.** The Runs panel lists under each run what changed from the run before it, and says "Same setup as Run 1." when the list is empty. The list was made by comparing chosen fields of the two runs' frozen setups one by one, in the browser (`runChanges`), and a field added to a setup after M15.3 was compared only where its task thought of it. So a second run that differed only in its load cases, its combinations, its output requests, its modal frequency range or the integration of its hexahedra was said to have the same setup, and a mesh whose fineness, method, repair, edge divisions, regions, gaps or body methods had changed was said to be "made again with the same settings". No stored hash takes part: the report's traceability block and the examples' fingerprints have their own, and neither is read or changed here. The line "The setup has changed since this run" is another comparison (`sameSpec`, the whole setup), was right, and is unchanged.
+
+**Decision.**
+
+1. *What the words mean.* "Same setup as Run n" is said only when nothing that is solved, and nothing the results or the report show of the setup, differs between the two runs' frozen setups. A new mesh of the same settings is still listed, as "made again with the same settings".
+2. *Every field has its place.* `PARTS` in `apps/web/src/setup/runChanges.ts` names every field of `SimulationSpec` with what tells its change, or none with the reason; `MESH_SETTINGS`, `SIZING_SETTINGS` and `HEXAHEDRA_SETTINGS` do the same for a mesh's settings. The tables are typed by the generated types' own keys, so a field added to the schema does not compile until someone decides how the run list tells it.
+3. *What is listed now that was not.* Load cases and combinations (added, removed, changed or renamed, by name, and their order, which is the order they are solved and shown in); the output requests, by what is left out; the frequency range; the preparation the run's mesh is of; every setting and item of the mesh, the integration of its hexahedra included; the bond detection tolerance where bodies are bonded; the names of bodies, which the report prints; and the order of any other items.
+4. *A field an analysis does not read is not a change.* A modal run keeps the load cases of the static setup it was made from without solving them. Fields only some analyses read are compared when the later run is one of those.
+5. *What is not a change.* The colour of a body, the saved selections and which of them an item was picked with (the item holds its faces itself, ADR-231), and values that mean the same: an item not suppressed, every output on, no bound on either side of a range. Painting a body was listed before as "Changed which material each body has".
+6. *What belongs to the run and not to its setup.* The versions of the software, the stop limit and the solver's threads stay in each run's own record and are not compared.
+
+**Not chosen.** *One comparison of the whole setup, with "something else changed" where no line says what*: true, but it tells the reader nothing to act on, and the tables make it unnecessary. *A hash of the setup stored with each run*: a migration and a second meaning beside the report's hashes, for something the two records already answer.
+
+**Known limits.** A changed load case, combination or mesh item is named, not its old and new content, as for supports and loads. A run of a copied example names the original's preparation, which the copy does not have, so a change of preparation from that run is told by its mesh line alone (parked in `PROGRESS.md`).
+
+**Verification.** `apps/web/test/runChanges.test.ts`: eight tests more, for each kind of change above and for what is not one. E-15 holds the whole list of a run that added two load cases and two combinations.
+
+### ADR-395: On a phone a short note stands in the workbench's place, asked of the screen and not of the window
+
+2026-12-22 · Built by the session of M25.16. Applies SPEC 13.11 (desktop-first; on a phone, run status only, after launch) to what a person meets today. Web app only: no route, schema, migration, policy, ledger, seam or worker.
+
+**Context.** Since M25.13 a verification case's page reads on a phone, and its "Sign in to copy and run it" is pressed there. The sign-in screen had the workbench's smallest width of 1,024 px, so its card was half beside the screen, and after it the start page, a project or an example opened at that width: a corner of a page made for a laptop, in which the lines that matter to a new account (waiting for access, set to be deleted, and how to keep it) ran past the edge.
+
+**Decision.**
+
+1. *Sign-in fits a phone, in every state it has*, by rules inside media queries below 1,024 px. The document scrolls, the buttons and fields are 44 px high, and a field's letters are 16 px, below which a phone zooms into the page when a field is chosen. A server's own check of 300 px fits on a screen of 360 px, and scrolls in its box on a narrower one.
+2. *On a phone a note stands in the place of every page laid out for a larger screen*: the signed-in start page, a project, its page, and an example for a visitor and a signed-in person alike. It says that the workbench needs a larger screen, how wide a window, and to open the address there. The account's own lines stand above it, and the bell, the theme, the user menu and the pages it opens (Profile, where a deletion is cancelled, and Usage) are there and fit.
+3. *It is asked of the screen, not of the window.* A phone is a screen whose shorter side is under 500 CSS pixels. A person who narrows a window on a desktop keeps the workbench and what they have not saved in it, and a phone on its side is still a phone. A browser that gives no size is not taken for one.
+4. *It can be passed, and does not come back.* Open it anyway draws the page as it was before this record, until the page is loaded again. The note also goes when the screen grows (a folding phone opened). It never comes over a workbench already shown.
+5. *Not behind the note:* a verification case's page, the documentation, the landing page and a shared run's page, which are addresses people send each other, and a visitor's own start page, whose cards and Sign in can be read there by scrolling.
+
+**Not chosen.** *A start page for phones, or run status alone*: SPEC 13.11's phone layout is after launch, and this record does not stand in its way: it would take the note's place. *The note by the width of the window*: it would take the workbench away from someone who puts two windows side by side. *A note with no way past it*: a person who only wants to see whether a run has finished can still look.
+
+**Known limits.** The admin dashboard, opened from the user menu, and a shared run's page are not fitted. A visitor's start page keeps its width of 1,024 px (parked in `PROGRESS.md`). The table of signed-in browsers on the Profile page scrolls in its card.
+
+**Verification.** `apps/web/test/smallScreen.test.tsx`; E-14 at 390, 320 and 844 px. Pictures of 21 states, light and dark, at 1,024 and 1,280 px, before and after: 84 pairs, none different.
+>>>>>>> origin/main

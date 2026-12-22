@@ -1,0 +1,1 @@
+Plane wall, 40 mm thick, k = 1.5 W/(m·K), between hot gas at 200 °C and room air at 20 °C. Surface temperatures and heat flux against three thermal resistances in series.

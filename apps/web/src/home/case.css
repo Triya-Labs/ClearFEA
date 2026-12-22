@@ -1,0 +1,122 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* A verification case's page on a phone or a tablet (M25.13). The page is reached from a card, on
+   any screen, and is there to be read, so it fits the window it is opened in; the workbench keeps
+   its smallest width (`.shell` in ../styles.css). Its title bar, its column and its status bar are
+   those of every page that reads on a phone (../layout/phone.css, M25.16). From 1024 px, the frame's
+   smallest width, no rule of either applies: the page is drawn by ../project/project.css, home.css
+   and screens.css alone. */
+
+@media (max-width: 1023px) {
+  /* The title is read whole, with its two buttons under it where they do not fit beside it. */
+  .case-page .project-title-row {
+    flex-wrap: wrap;
+  }
+
+  .case-page .project-title {
+    flex: 1 1 320px;
+    min-width: 0;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .case-page .case-actions {
+    justify-content: flex-start;
+  }
+
+  /* Only a table or a block of code scrolls sideways, each in its own box; a long word wraps. */
+  .case-page .project-section {
+    overflow-x: visible;
+  }
+
+  .case-page .case-checks td.home-case-check {
+    white-space: normal;
+  }
+
+  .case-page .markdown {
+    overflow-wrap: anywhere;
+  }
+
+  .case-page .markdown-table {
+    overflow-wrap: normal;
+  }
+
+  /* The convergence table's row names stay in sight while its meshes are scrolled. */
+  .case-page .markdown-table tbody th {
+    position: sticky;
+    left: 0;
+    background: var(--ui-card);
+  }
+}
+
+@media (max-width: 640px) {
+  .case-page .project-section {
+    padding: var(--ui-space-4);
+  }
+
+  .case-page .project-facts {
+    gap: var(--ui-space-4) var(--ui-space-5);
+    padding: var(--ui-space-4);
+  }
+
+  /* The two buttons are as wide as the page, one under the other. */
+  .case-page .case-actions {
+    flex: 1 1 100%;
+    flex-direction: column;
+  }
+
+  .case-page .case-actions > button {
+    justify-content: center;
+    min-height: 40px;
+  }
+
+  /* The write-up's tables: a row's name is not squeezed to a word a line, and a number's
+     difference goes under it, so that the convergence table's two meshes fit without scrolling. */
+  .case-page .markdown-table :is(th, td) {
+    padding-inline: 6px;
+  }
+
+  .case-page .markdown-table tbody th {
+    min-width: 110px;
+  }
+
+  .case-page .markdown-table .home-number {
+    min-width: 92px;
+    white-space: normal;
+  }
+
+  /* Each check is its name over its three numbers, as a run's comparison draws it, so that no
+     number is beside the screen. */
+  .case-page .case-checks,
+  .case-page .case-checks :is(thead, tbody) {
+    display: block;
+  }
+
+  .case-page .case-checks tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.75fr);
+    border-bottom: 1px solid var(--ui-line);
+  }
+
+  .case-page .case-checks tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .case-page .case-checks tr > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .case-page .case-checks.case-checks :is(th, td) {
+    min-width: 0;
+    padding: var(--ui-space-2);
+    border-bottom: none;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  /* A number that takes two lines breaks before what stands in its brackets, not inside them. */
+  .case-page :is(td, th).home-number {
+    text-wrap: balance;
+  }
+}

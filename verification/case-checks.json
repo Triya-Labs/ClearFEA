@@ -824,6 +824,33 @@
     {"name": "Stress along z at the cold face", "quantity": "stress.zz", "kind": "pressure", "reference": -42857143.0, "unit": "MPa", "face": "cold"},
     {"name": "Force on the cold face, p A", "quantity": "reaction.x", "kind": "force", "reference": 48000.0, "unit": "kN", "support": "cold-x"}
    ]
+  },
+  "V-58": {
+   "title": "Round cantilever, bending, twisting and stretching frequencies",
+   "faceSlack": 1e-05,
+   "faces": {"side": {"min": [0.0, -0.01, -0.01], "max": [0.5, 0.01, 0.01]}},
+   "checks": [
+    {"name": "Mode 1, first bending", "quantity": "frequency", "kind": "frequency", "reference": 56.441292, "unit": "Hz", "mode": 1},
+    {"name": "Mode 3, second bending", "quantity": "frequency", "kind": "frequency", "reference": 351.85953333333333, "unit": "cpm", "mode": 3},
+    {"name": "Mode 5, third bending", "quantity": "frequency", "kind": "frequency", "reference": 977.04381, "unit": "Hz", "mode": 5},
+    {"name": "Mode 7, first twisting", "quantity": "frequency", "kind": "frequency", "reference": 1565.1771999999999, "unit": "kHz", "mode": 7},
+    {"name": "Mode 8, fourth bending", "quantity": "frequency", "kind": "frequency", "reference": 1892.0352, "unit": "Hz", "mode": 8},
+    {"name": "Mode 10, first stretching", "quantity": "frequency", "kind": "frequency", "reference": 2523.7723, "unit": "kHz", "mode": 10},
+    {"name": "Mode 10, first stretching, shape at mid-length", "quantity": "modeShape.x", "kind": "ratio", "reference": 0.70710678, "unit": "1", "face": "side", "box": {"min": [0.246, -0.01, -0.01], "max": [0.254, 0.01, 0.01]}, "mode": 10}
+   ]
+  },
+  "V-59": {
+   "title": "NAFEMS FV16, cantilevered thin square plate",
+   "faceSlack": 0.01,
+   "faces": {},
+   "checks": [
+    {"name": "Mode 1, first bending (NAFEMS 0.421 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 0.41793, "unit": "Hz", "mode": 1},
+    {"name": "Mode 2, first twisting (NAFEMS 1.029 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 1.0242, "unit": "Hz", "mode": 2},
+    {"name": "Mode 3 (NAFEMS 2.582 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 2.5627, "unit": "Hz", "mode": 3},
+    {"name": "Mode 4 (NAFEMS 3.306 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 3.2749, "unit": "Hz", "mode": 4},
+    {"name": "Mode 5 (NAFEMS 3.753 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 3.7271, "unit": "Hz", "mode": 5},
+    {"name": "Mode 6 (NAFEMS 6.555 Hz)", "quantity": "frequency", "kind": "frequency", "reference": 6.5241, "unit": "Hz", "mode": 6}
+   ]
   }
  }
 }

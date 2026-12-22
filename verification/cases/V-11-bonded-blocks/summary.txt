@@ -1,0 +1,1 @@
+The cantilever of V-02 in two bonded blocks with non-matching meshes at the interface. Tip deflection, bending stress and root reaction against the one-piece beam's closed form.

@@ -1,0 +1,1 @@
+Square bar, 1 in × 1 in × 10 in, with forces on its end edge and four corners and 150 g axial acceleration. Combined bending and axial stress at mid-length and root reactions.

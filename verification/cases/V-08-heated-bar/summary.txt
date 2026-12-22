@@ -1,0 +1,1 @@
+Bar, 200 mm long, 20 × 10 mm section, both ends restrained axially, 50 K uniform temperature rise. Compressive stress −EαΔT, thermal and mechanical strains and end reaction.

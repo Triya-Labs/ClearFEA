@@ -1,0 +1,1 @@
+Quarter of a thick tube cut on the planes θ = 30° and 120°, on frictionless supports, 10 MPa internal pressure. Stresses, displacements and hoop forces against the full tube's Lamé solution.

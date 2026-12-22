@@ -4,7 +4,7 @@
 // ones on the verification results page.
 
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -58,7 +58,7 @@ describe("the landing page", () => {
   it("sends a signed-out visitor to the workbench's Google sign-in", async () => {
     serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
     render(<LandingPage />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Finite element analysis, in your browser");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Cloud-based finite element analysis, built in the open");
     const signIns = await screen.findAllByRole("link", { name: "Sign in with Google" });
     expect(signIns.length).toBe(2);
     for (const link of [...signIns, screen.getByRole("link", { name: "Sign in" })]) {
@@ -101,6 +101,53 @@ describe("the landing page", () => {
     serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
     const { container } = render(<LandingPage />);
     expect(container.textContent).not.toMatch(/\b(PASS|FAIL|passed|failed|compliant)\b/i);
+  });
+});
+
+describe("what ClearFEA is called", () => {
+  // ClearFEA is described as a cloud-based finite element analysis application, never as one "in
+  // your browser", which reads as a program that solves on the visitor's own machine (M25.14).
+  const inTheBrowser = /\b(in|inside) (your|the|a|one)( web)? browser\b|\bbrowser(-| )(based|tab|application)\b/i;
+
+  it("is cloud-based on the landing page", () => {
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
+    const { container } = render(<LandingPage />);
+    expect(container.textContent).toContain("A cloud-based FEA workbench for structural and thermal analysis of 3D solid models, solved with CalculiX.");
+    expect(container.textContent).not.toMatch(inTheBrowser);
+  });
+
+  it("is cloud-based in the tab's title and the page's description", () => {
+    const html = readFileSync(join(import.meta.dirname, "../index.html"), "utf8");
+    const head = new DOMParser().parseFromString(html, "text/html");
+    expect(head.title).toBe("ClearFEA: cloud-based finite element analysis");
+    const description = head.querySelector('meta[name="description"]')?.getAttribute("content") ?? "";
+    expect(description).toContain("cloud-based finite element analysis");
+    expect(description).not.toMatch(inTheBrowser);
+  });
+});
+
+describe("the landing page's pictures", () => {
+  const folder = join(import.meta.dirname, "../public/landing");
+
+  /** The width and height a WebP file gives in its header, the extended one Chromium writes: each less one, in three bytes. */
+  function sizeOf(file: string): { width: number; height: number } {
+    const bytes = readFileSync(join(folder, file));
+    expect(bytes.toString("latin1", 8, 16), `${file} is a WebP file with an extended header`).toBe("WEBPVP8X");
+    return { width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 };
+  }
+
+  it("are the files e2e/frontPagePictures.e2e.ts writes, at the size the page gives, and no other", () => {
+    serve({ "GET /api/session": signedOut, "GET /api/capabilities": google });
+    const { container } = render(<LandingPage />);
+    const shown = [...container.querySelectorAll<HTMLImageElement>("img.landing-shot")];
+    const names = shown.map((image) => (image.getAttribute("src") ?? "").replace(/^\/landing\//, ""));
+    expect([...names].sort()).toEqual(readdirSync(folder).sort());
+    const script = readFileSync(join(import.meta.dirname, "../e2e/frontPagePictures.e2e.ts"), "utf8");
+    for (const image of shown) {
+      const name = (image.getAttribute("src") ?? "").replace(/^\/landing\//, "");
+      expect(sizeOf(name), name).toEqual({ width: Number(image.getAttribute("width")), height: Number(image.getAttribute("height")) });
+      expect(script).toContain(`writeWebp(page, "${name.replace(/\.webp$/, "")}")`);
+    }
   });
 });
 

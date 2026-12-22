@@ -182,7 +182,7 @@ describe("the landing page's way in by access (M22.1a)", () => {
     const account = screen.getByRole("region", { name: WORDS[access].accountTitle });
     expect(within(account).getByText(WORDS[access].accountNote)).toBeTruthy();
     expect(
-      within(account).getByText(names === null ? "Nothing to install: a browser is all it takes" : `Nothing to install: a browser and your ${names} account`),
+      within(account).getByText(names === null ? "Cloud-based, with nothing to install" : `Cloud-based, with nothing to install: all you need is your ${names} account`),
     ).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/closed beta|invit/i);
     expect(account.textContent).not.toMatch(/server|operator/i);
