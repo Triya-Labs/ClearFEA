@@ -7833,6 +7833,19 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **Known limits.** The rows are a container's, on one machine and at most 145,000 nodes; no solver host has measured a bonded stack yet. A thermal stress run on a small solid block of hexahedra is at 0.90 of its peak, inside the margin.
 
+<<<<<<< HEAD
+### ADR-388: M23's first exit item is met for the beta by the maintainer's word: the estimate's variations as measured are accepted, and the estimate is not tuned further before the launch
+
+2026-12-22 · Written by the session that records M23's close, from the maintainer's message of 2026-12-22 02:35 UTC in the project's thread. Documents only: no code, schema, migration, seam, ledger or estimator change. It reads ADR-321 reading 6 for the beta and leaves the reading's text as it is.
+
+**Context.** M23's exit asks that "the estimate is within ±20% of measured on the benchmark set, as reading 6 reads it" (time within 20 percent for a run of 10 s or more and within 5 s below; memory within 20 percent; the short benchmark's models and the examples' and cases' runs on the same host). Checked on `main` 923306e (2026-12-21) it was not met for the real parts, and M23.3c (ADR-384) and M23.3d (ADR-387) since changed memory alone. With estimator version 12, `docs/VERIFICATION.md`: the block's 14 solves within in time and memory; the twelve examples meshed finer 7 of 12 in time and 2 of 12 in memory; the 69 stored runs of the system space 35 in time and 46 in memory. No memory row is under the floor (the block's lowest, 0.934 of its peak): every memory miss is over, the safe side of a slot's memory. The time misses are mostly over too; the bimetal strip meshed finer is under (22 s against 16.5 s), and V-49 and V-50 spend time after the solver that no law of the node count holds (Parked ideas).
+
+**Decision.** The maintainer, on 2026-12-22: "Don't spend too much time on getting everything in 20%, variations are accepted in beta. Since we are giving 3x compute budget of its estimation, nothing will fail. Let's focus on other things." Read as: the first exit item counts as met for the beta with the variations as measured above, and no further estimate tuning is done before the launch. The stop limit is three times the estimate and never under 30 s (M8.3), and the lanes' stop times stay SPEC 10.4's.
+
+**Not changed.** ADR-321 reading 6's text, the estimator, its margin and the lanes' settings. A later refit (a host of another size, the next host benchmark's rows) is held to reading 6 again.
+
+**What it changes.** `docs/PLAN.md` (M23's exit), `docs/PROGRESS.md`, `docs/DECISIONS.md`.
+=======
 ### ADR-389: The Verification tab is a grid of cards, each with a picture of the case's result and a line on what it is; a card opens the case's page in a new browser tab, where the numbers are
 
 2026-12-22 · Asked for by the maintainer that day, from the suggestions of colleagues who tried the workbench ("Redesign verification examples, similar to examples": picture on top, title and a small description under it, a click opens the case's page in a new tab with its details and a button to open it in the workbench). Written by the session that built M25.12. Changes SPEC 13.4 and 19.6 where they put each case's reference value, result and difference on the start page's tab, and ADR-362 item 4 for that tab. Web app, and two new files beside each case. No route, schema, migration, ledger, seam or physics-critical module; no case's definition, check or tolerance.
@@ -7991,3 +8004,4 @@ The five more are the new tests; none is removed, skipped, moved or loosened.
 **Known limits.** The admin dashboard, opened from the user menu, and a shared run's page are not fitted. A visitor's start page keeps its width of 1,024 px (parked in `PROGRESS.md`). The table of signed-in browsers on the Profile page scrolls in its card.
 
 **Verification.** `apps/web/test/smallScreen.test.tsx`; E-14 at 390, 320 and 844 px. Pictures of 21 states, light and dark, at 1,024 and 1,280 px, before and after: 84 pairs, none different.
+>>>>>>> origin/main
