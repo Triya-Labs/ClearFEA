@@ -90,8 +90,8 @@ export function defaultSolver(spec: Pick<SimulationSpec, "analysis" | "modes">):
   return runSolvers(specRunKind(spec))[0] ?? "pastix";
 }
 
-/** The output requests in words, for Simple mode's "advanced settings changed" (M21.9). */
-const OUTPUT_WORDS: Readonly<Record<keyof Outputs, string>> = {
+/** The output requests in words, for Simple mode's "advanced settings changed" and the run list (M21.9). */
+export const OUTPUT_WORDS: Readonly<Record<keyof Outputs, string>> = {
   stress: "stress",
   strain: "strain",
   reactions: "reactions",

@@ -7917,3 +7917,24 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 **Not chosen.** *A third choice, "as my device"*: not asked for, and a third state on a switch of two. *Light on the landing page only*: the workbench would turn dark one press later, on the same first visit. *Drawing the guide's pictures again for the darker grey*: the screens are the same but for a shade of small labels; the next task that writes them takes it along.
 
 **Known limits.** A page draws light until its script has read a stored dark choice, as before. The landing page's three pictures of the workbench are still those of before M19 (parked in `PROGRESS.md`).
+
+### ADR-393: The run list compares every field of two runs' setups, so "Same setup" means that nothing solved or shown differs
+
+2026-12-22 · Built by the session of M24.32. Adds to ADR-136 item 4, whose list of compared parts was written before load cases, output requests, the frequency range and the sizing set existed. Web app only: no route, schema, migration, policy, ledger, seam, worker, solver input or stored hash.
+
+**Context.** The Runs panel lists under each run what changed from the run before it, and says "Same setup as Run 1." when the list is empty. The list was made by comparing chosen fields of the two runs' frozen setups one by one, in the browser (`runChanges`), and a field added to a setup after M15.3 was compared only where its task thought of it. So a second run that differed only in its load cases, its combinations, its output requests, its modal frequency range or the integration of its hexahedra was said to have the same setup, and a mesh whose fineness, method, repair, edge divisions, regions, gaps or body methods had changed was said to be "made again with the same settings". No stored hash takes part: the report's traceability block and the examples' fingerprints have their own, and neither is read or changed here. The line "The setup has changed since this run" is another comparison (`sameSpec`, the whole setup), was right, and is unchanged.
+
+**Decision.**
+
+1. *What the words mean.* "Same setup as Run n" is said only when nothing that is solved, and nothing the results or the report show of the setup, differs between the two runs' frozen setups. A new mesh of the same settings is still listed, as "made again with the same settings".
+2. *Every field has its place.* `PARTS` in `apps/web/src/setup/runChanges.ts` names every field of `SimulationSpec` with what tells its change, or none with the reason; `MESH_SETTINGS`, `SIZING_SETTINGS` and `HEXAHEDRA_SETTINGS` do the same for a mesh's settings. The tables are typed by the generated types' own keys, so a field added to the schema does not compile until someone decides how the run list tells it.
+3. *What is listed now that was not.* Load cases and combinations (added, removed, changed or renamed, by name, and their order, which is the order they are solved and shown in); the output requests, by what is left out; the frequency range; the preparation the run's mesh is of; every setting and item of the mesh, the integration of its hexahedra included; the bond detection tolerance where bodies are bonded; the names of bodies, which the report prints; and the order of any other items.
+4. *A field an analysis does not read is not a change.* A modal run keeps the load cases of the static setup it was made from without solving them. Fields only some analyses read are compared when the later run is one of those.
+5. *What is not a change.* The colour of a body, the saved selections and which of them an item was picked with (the item holds its faces itself, ADR-231), and values that mean the same: an item not suppressed, every output on, no bound on either side of a range. Painting a body was listed before as "Changed which material each body has".
+6. *What belongs to the run and not to its setup.* The versions of the software, the stop limit and the solver's threads stay in each run's own record and are not compared.
+
+**Not chosen.** *One comparison of the whole setup, with "something else changed" where no line says what*: true, but it tells the reader nothing to act on, and the tables make it unnecessary. *A hash of the setup stored with each run*: a migration and a second meaning beside the report's hashes, for something the two records already answer.
+
+**Known limits.** A changed load case, combination or mesh item is named, not its old and new content, as for supports and loads. A run of a copied example names the original's preparation, which the copy does not have, so a change of preparation from that run is told by its mesh line alone (parked in `PROGRESS.md`).
+
+**Verification.** `apps/web/test/runChanges.test.ts`: eight tests more, for each kind of change above and for what is not one. E-15 holds the whole list of a run that added two load cases and two combinations.

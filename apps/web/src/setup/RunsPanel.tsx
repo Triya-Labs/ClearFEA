@@ -6,7 +6,7 @@
 import type { RunView } from "@clearfea/spec";
 import { Fragment } from "react";
 import type { ResultUnits } from "./displayUnits";
-import { runChanges, runMaxima } from "./runChanges";
+import { meshName, runChanges, runMaxima } from "./runChanges";
 import { utc } from "./RunPanel";
 import { EmptyState } from "../ui/EmptyState";
 import { Play } from "lucide-react";
@@ -27,12 +27,15 @@ export function runName(run: RunView): string {
 export function RunsPanel({
   runs,
   units,
+  preparation,
   onOpen,
   onControl,
 }: {
   /** The simulation's listed runs, newest first. */
   runs: readonly RunView[];
   units: ResultUnits;
+  /** What the workbench calls a preparation of the geometry, by its id; undefined for one it does not hold. */
+  preparation: (id: string) => string | undefined;
   onOpen: (runId: string) => void;
   /** Opens the simulation control, to run again. */
   onControl: () => void;
@@ -56,7 +59,7 @@ export function RunsPanel({
       <ol className="run-list">
         {runs.map((run, k) => {
           const previous = runs[k + 1];
-          const changes = previous === undefined ? null : runChanges(previous, run);
+          const changes = previous === undefined ? null : runChanges(previous, run, preparation);
           const maxima = runMaxima(run, units);
           return (
             <li key={run.id} className="run-list-item">
@@ -64,7 +67,7 @@ export function RunsPanel({
                 {runName(run)}
               </button>{" "}
               <span className="field-hint">
-                {STATES[run.status]}, {utc(run.createdAt)}; {run.spec.mesh.name ?? "Mesh 1"},{" "}
+                {STATES[run.status]}, {utc(run.createdAt)}; {meshName(run.spec)},{" "}
                 {(run.mesh.elementCount ?? 0).toLocaleString("en-US")} elements
               </span>
               {maxima.length > 0 && (
