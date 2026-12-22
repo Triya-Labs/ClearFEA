@@ -204,7 +204,10 @@ function Section({
   );
 }
 
-/** A screenshot of the workbench in a window frame; the dark one shows in the dark theme. */
+/**
+ * A screenshot of the workbench in a window frame; the dark one shows in the dark theme. The files
+ * are public/landing/, written by e2e/frontPagePictures.e2e.ts, whose size in pixels this gives.
+ */
 function Screenshot({ light, dark, alt, hero = false }: { light: string; dark?: string; alt: string; hero?: boolean }) {
   return (
     <figure className={hero ? "landing-window landing-hero-shot" : "landing-window"}>
@@ -215,8 +218,8 @@ function Screenshot({ light, dark, alt, hero = false }: { light: string; dark?: 
         {/* The server this page is served from, so a server's own copy shows its own address. */}
         <p>{window.location.host}/app</p>
       </div>
-      <img className={dark ? "landing-shot landing-shot-light" : "landing-shot"} src={light} alt={alt} width={1600} height={900} />
-      {dark && <img className="landing-shot landing-shot-dark" src={dark} alt="" width={1600} height={900} loading="lazy" />}
+      <img className={dark ? "landing-shot landing-shot-light" : "landing-shot"} src={light} alt={alt} width={2160} height={1350} />
+      {dark && <img className="landing-shot landing-shot-dark" src={dark} alt="" width={2160} height={1350} loading="lazy" />}
     </figure>
   );
 }
@@ -365,7 +368,7 @@ export function LandingPage() {
               hero
               light="/landing/results-light.webp"
               dark="/landing/results-dark.webp"
-              alt="The ClearFEA workbench showing the von Mises stress on a cylindrical shell with a nozzle and reinforcing pad, with the model tree on the left and the run settings on the right."
+              alt="The ClearFEA workbench showing the von Mises stress on a cylindrical shell with a nozzle, largest where the two meet, with the model tree on the left and the run's result summary on the right."
             />
           </div>
         </section>
@@ -458,7 +461,7 @@ export function LandingPage() {
             </ul>
             <Screenshot
               light="/landing/mesh-light.webp"
-              alt="The mesh of the shell and nozzle model with its element and node counts and the mesh settings panel."
+              alt="The mesh of the shell and nozzle model, finer on the nozzle, with its element and node counts and the mesh settings panel."
             />
           </div>
         </Section>
