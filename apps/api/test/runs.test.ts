@@ -460,9 +460,22 @@ describe("a solving run", () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
     const job = await claim("solve");
-    for (let i = 1; i <= LOG_CHUNKS_PER_READ + 1; i++) await heartbeat(job.id, `line ${i}\n`);
+    // The first and the last chunk come with heartbeats; those between are written straight to the
+    // table, since what is read back is the point here and a request for each took seconds.
+    await heartbeat(job.id, "line 1\n");
+    await env.DB.prepare(
+      `WITH RECURSIVE n (seq) AS (SELECT 2 UNION ALL SELECT seq + 1 FROM n WHERE seq < ?)
+       INSERT INTO job_logs (job_id, seq, text) SELECT ?, seq, 'line ' || seq || char(10) FROM n`,
+    )
+      .bind(LOG_CHUNKS_PER_READ, job.id)
+      .run();
+    await heartbeat(job.id, `line ${LOG_CHUNKS_PER_READ + 1}\n`);
     const first = await readLog(run.id, 0);
-    expect(first).toMatchObject({ next: LOG_CHUNKS_PER_READ, more: true });
+    expect(first).toEqual({
+      text: Array.from({ length: LOG_CHUNKS_PER_READ }, (_, i) => `line ${i + 1}\n`).join(""),
+      next: LOG_CHUNKS_PER_READ,
+      more: true,
+    });
     expect(await readLog(run.id, first.next)).toEqual({
       text: `line ${LOG_CHUNKS_PER_READ + 1}\n`,
       next: LOG_CHUNKS_PER_READ + 1,

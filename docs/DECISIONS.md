@@ -7899,7 +7899,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 ### ADR-393: The fast tier's tests start the engine's child processes warm, from one process that has their libraries loaded; the tests of sameness, and every other tier, start them as the worker does
 
-2026-12-22 · Made by the session of M24.31, a task the coordinator added under the maintainer's word to drive the plan. Tests, one flag of the `Makefile`'s `test-py` target and documents only: no workflow, source file of the worker, dependency, physics-critical module, schema, migration, ledger or seam. Adds to ADR-257.
+2026-12-22 · Made by the session of M24.31, a task the coordinator added under the maintainer's word to drive the plan. Tests, one flag of the `Makefile`'s `test-py` target, one line of the API's test configuration and documents only: no workflow, source file, dependency, physics-critical module, schema, migration, ledger or seam. Adds to ADR-257.
 
 **Context.** ADR-257 left the Python half of `make test` at 5 to 6 minutes on GitHub's runner, stopped at 20, and said to shorten it near 15. On `main` it had grown to 12 to 18 minutes (18 min 22 s on 5b72e22 and 18 min 44 s on 8baea15, on slow runners; 12 min 11 s on 74398f8, on a fast one). A pull request would soon have gone red for time alone.
 
@@ -7913,6 +7913,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 4. *The two ways are held to each other.* `worker/tests/test_warm_children.py` runs an import that imprints, a split, a mesh of the split model and an import that is refused, through all six modules, both ways: every file handed on is the same byte for byte, and so are the refusal's words. It also holds what a warm child is given, how each way of ending is told, that it has one thread, and that a module a job starts is one the template has loaded.
 5. *Every other tier starts them cold*: `make verify` and `make e2e` run the worker itself, the corpus tier and the generated families call the adapter outside pytest, and the import of all the cases (`CLEARFEA_IMPORT_ALL=1`, `make corpus` and the phase-end run) turns the template off. `CLEARFEA_COLD_CHILDREN=1` turns it off for any run, and so does any system but Linux.
 6. *The harness's tests are dealt out by `--dist worksteal`*: a process that has run out takes tests from one that has not. They share no fixture (ADR-257 item 2).
+7. *An API test may take 20 s, as a web app's test may* (`testTimeout` in `apps/api/vitest.config.ts`; vitest's own is 5 s). The TypeScript half was red for time as well: on `main` cf86526 two tests of the API ran out of 5 s, and two more of its tests and one of the shared package had in the days before. In the logs of fifteen runs on `main`, a test that takes 1 to 2 s on most of them takes three to five times that on a busy one, and two more, in the isolation suite, had come to 4.8 and 5.1 s. They check answers and not speed, so a limit for each test that has failed would only wait for the next. A test that hangs is told after 20 s in place of 5. Of the four named, two are cheaper as well, with what they prove kept: the log of 101 pieces writes the 99 in the middle straight to the table (1.5 s to 0.15 s) and now holds the whole text read back, and the round face of more points than a call takes arguments has 141,000 points in place of 201,000 (2.3 s to 1.8 s; it still fails on the code it was written against) and a limit of 20 s of its own, the shared package's others taking milliseconds. The two that failed on cf86526, two whole exports of the database and five runs from start to end, are work the check needs, and get the longer limit alone.
 
 **What it costs.** A child that uses a part of a library it never loads itself would pass warm, where the template has loaded it, and fail in the worker. Item 4 runs each module cold in every `make test`, and the tiers of item 5 run them on every part; a fault of that kind on a path only a warm test takes would show in the phase-end run, not on the pull request.
 
@@ -7923,7 +7924,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 | The worker's tests, session | 14 min 11 s (3,051 passed, 11 skipped) | 4 min 47 s (3,056 passed, 11 skipped) |
 | The harness's tests, session | 51 s (527) | 32 s (527) |
 | `make test-py`, session | 15 min | 5 min 23 s |
-| `make test-py` on GitHub | 11 min 44 s to 18 min 11 s on `main` since 2026-12-21 | GITHUB_AFTER |
+| `make test-py` on GitHub | 11 min 44 s to 18 min 11 s on `main` since 2026-12-21 | 4 min 50 s on this pull request's first run, one runner (3,055 and 527 passed; `main` had 3,050 and 527) |
 
 The five more are the new tests; none is removed, skipped, moved or loosened.
 
