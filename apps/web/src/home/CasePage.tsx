@@ -11,7 +11,8 @@
 // Copy to my projects (SPEC 19.6 "Copy and run", M21.6, ADR-320) copies the case, its stored run
 // included, into a signed-in user's projects through the copy route an example's is made by, and
 // opens the copy on that run, where its Run panel compares each run with the case's reference
-// values (setup/CaseComparison.tsx); a visitor is asked to sign in.
+// values (setup/CaseComparison.tsx); a visitor is asked to sign in. The Verification tab opens the
+// page in a new browser tab (M25.12, ADR-389), which is named after the case.
 
 import { type Example, type ExampleCopyResponse, type RunView, validateRunResponse } from "@clearfea/spec";
 import { ArrowLeft, ClipboardList, Copy, ExternalLink, House, LogIn, Moon, Sun } from "lucide-react";
@@ -26,7 +27,7 @@ import { useHeld } from "../session/held";
 import { Loading } from "../ui/Loading";
 import { Button } from "../ui";
 import { caseText, pageText } from "./caseTexts";
-import { analysisName, comparedChecks, useLibrary } from "./Library";
+import { analysisName, caseDescription, comparedChecks, useLibrary } from "./Library";
 import { Markdown } from "./markdown";
 import "../project/project.css";
 import "./home.css";
@@ -139,6 +140,17 @@ export function CasePage({
       current = false;
     };
   }, [caseId]);
+
+  // The page opens in a browser tab of its own (M25.12): the tab says which case it is.
+  const title = held === undefined ? null : `${held.id} ${held.title}`;
+  useEffect(() => {
+    if (title === null) return;
+    const before = document.title;
+    document.title = `${title} - ClearFEA`;
+    return () => {
+      document.title = before;
+    };
+  }, [title]);
 
   const runId = held?.runId;
   useEffect(() => {
@@ -273,7 +285,7 @@ function CaseContent({
             </Button>
           </div>
         </div>
-        <p className="project-description">{example.summary}</p>
+        <p className="project-description">{caseDescription(example)}</p>
         <dl className="project-facts screen-figures" aria-label="The stored run">
           <div>
             <dt>Analysis</dt>

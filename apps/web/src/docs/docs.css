@@ -553,6 +553,19 @@
   color: var(--ui-text-2);
 }
 
+.docs-cases .markdown-table tbody th {
+  white-space: nowrap;
+}
+
+.docs-cases .markdown-table td p {
+  margin: 2px 0 0;
+  color: var(--ui-text-2);
+}
+
+.docs-cases .docs-number {
+  text-align: right;
+}
+
 .docs-examples {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

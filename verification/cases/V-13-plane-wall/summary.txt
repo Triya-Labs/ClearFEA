@@ -1,0 +1,1 @@
+Plane wall, 40 mm thick, k = 45 W/(m·K), faces held at 300 °F and 20 °C, sides insulated. Linear temperature profile, heat flux and heat flow through both faces.

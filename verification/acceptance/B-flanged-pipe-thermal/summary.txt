@@ -1,0 +1,1 @@
+Flanged pipe, 100 mm bore radius, 50 mm wall, convection at 280 °C inside and 30 °C outside. Through-wall temperatures and thermal stresses against a thick-cylinder solution with E(T), α(T), k(T).

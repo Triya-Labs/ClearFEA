@@ -11,6 +11,7 @@ import checks from "../../../verification/case-checks.json";
 import { PARTS } from "../src/docs/book";
 import { DocsPage } from "../src/docs/DocsPage";
 import { caseRows } from "../src/docs/Library";
+import { caseSummary } from "../src/home/caseTexts";
 
 function open(address: string) {
   window.history.replaceState(null, "", address);
@@ -110,6 +111,7 @@ describe("the docs page", () => {
     const table = await screen.findByRole("table", { name: "Verification cases" });
     expect(within(table).getAllByRole("row")).toHaveLength(Object.keys(checks.cases).length + 1);
     expect(within(table).getByRole("link", { name: "V-01" }).getAttribute("href")).toBe("/app/verification/V-01");
+    expect(within(table).getByText(caseSummary("V-01") ?? "no summary")).toBeTruthy();
     cleanup();
     open("/app/docs/command-reference");
     expect(screen.getByRole("heading", { level: 2, name: "Prepare: Mesh" })).toBeTruthy();

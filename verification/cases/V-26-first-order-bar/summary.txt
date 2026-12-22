@@ -1,0 +1,1 @@
+Aluminium bar, 20 mm square, 200 mm long, in axial tension, meshed with four-node tetrahedra. Stress, elongation and lateral contraction against the closed form.

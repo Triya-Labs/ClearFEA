@@ -1,0 +1,1 @@
+Steel bar, 800 × 16 × 8 mm, clamped at one end. First five bending frequencies in both planes and the mode shapes at mid-span against Euler-Bernoulli beam theory.

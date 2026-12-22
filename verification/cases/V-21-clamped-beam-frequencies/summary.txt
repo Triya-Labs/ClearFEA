@@ -1,0 +1,1 @@
+Steel bar, 800 × 16 × 8 mm, clamped at both ends. First three bending frequencies in both planes against Euler-Bernoulli beam theory.

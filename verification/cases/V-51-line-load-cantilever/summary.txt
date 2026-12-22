@@ -1,0 +1,1 @@
+Square bar, 1 in × 1 in × 10 in, fixed at one end, 500 lbf/in line load along its end edge. Bending stress at mid-length and root reaction against beam theory.

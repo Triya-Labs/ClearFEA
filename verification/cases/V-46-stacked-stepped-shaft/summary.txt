@@ -1,0 +1,1 @@
+Shaft stepped from 40 to 24 mm diameter, 100 N·m torque, meshed by a stacked sweep of 20-node hexahedra. Surface shear stress in both lengths, twist and fixed-end moment against Saint-Venant torsion.

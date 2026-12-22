@@ -739,9 +739,9 @@
   color: var(--ui-text-2);
 }
 
-/* The Examples and Verification tabs (M19.6b, SPEC 13.4, 19.6): a card per example with its
-   picture and one line on what it shows; a row per check of each verification case, numbers set
-   to the right. A visitor's start page has no side bar. */
+/* The Examples and Verification tabs (M19.6b, SPEC 13.4, 19.6): a card per example and, since
+   M25.12 (ADR-389), per verification case, with its picture and one line on what it shows. A
+   visitor's start page has no side bar. */
 .home-shell-visitor {
   grid-template-columns: minmax(0, 1fr) 320px;
   grid-template-areas:
@@ -749,6 +749,25 @@
     "notice notice"
     "main info"
     "status status";
+}
+
+/* The Verification tab chooses nothing, so it has no details card and its cards take the width. */
+.home-shell-wide {
+  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-areas:
+    "header header"
+    "notice notice"
+    "nav main"
+    "status status";
+}
+
+.home-shell-visitor.home-shell-wide {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "header"
+    "notice"
+    "main"
+    "status";
 }
 
 .home-visitor-intro p {
@@ -787,58 +806,50 @@
   white-space: nowrap;
 }
 
-.home-list th.home-number {
-  text-align: right;
-}
-
 .home-table-scroll {
   overflow-x: auto;
 }
 
-.home-cases td,
-.home-cases th[scope="rowgroup"] {
-  vertical-align: top;
+/* A verification case's card is a link to its page, which opens in a new tab: its id before its
+   title, which wraps where an example's is cut, and the new tab's mark beside it. A column holds
+   the line of its analysis, checks and solve time. */
+.home-cases {
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
 }
 
-.home-case-check {
-  min-width: 200px;
+a.home-case.home-case {
+  /* Holds the hidden words of the new tab, which would lengthen the page from its bottom otherwise. */
+  position: relative;
+  height: 100%;
+  text-decoration: none;
 }
 
-.home-cases .home-number {
-  white-space: normal;
-  min-width: 90px;
+.home-case:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
 }
 
-.home-cases td.home-number:last-child {
-  white-space: nowrap;
-}
-
-.home-cases th[scope="rowgroup"] {
-  text-align: left;
-  font-weight: 400;
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--ui-line);
-  max-width: 280px;
-}
-
-.home-cases tr[aria-selected="true"] th[scope="rowgroup"] {
-  background: var(--ui-accent-soft);
-}
-
-.home-cases .home-row {
+.home-case .home-card-name {
+  display: flex;
   align-items: flex-start;
-  text-align: left;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  white-space: normal;
 }
 
-.home-cases .home-row svg {
+.home-case .home-card-name > svg {
   flex: none;
   margin-top: 2px;
+  color: var(--ui-text-3);
 }
 
-.home-case-title {
-  display: block;
-  font-weight: 400;
-  color: var(--ui-text-2);
+.home-case:hover .home-card-name > svg {
+  color: var(--ui-accent);
+}
+
+.home-case-id {
+  color: var(--ui-accent-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .home-details-summary {
@@ -936,10 +947,11 @@
 }
 
 .case-checks td.home-case-check {
+  min-width: 200px;
   color: var(--ui-text);
 }
 
-/* A long reading (an automatic row's three components) wraps, as on the Verification tab; the difference stays on one line. */
+/* A long reading (an automatic row's three components) wraps, and the difference stays on one line. */
 .case-checks .home-number {
   white-space: normal;
   min-width: 90px;
@@ -1052,28 +1064,4 @@
 .markdown-table .home-number {
   text-align: right;
   white-space: nowrap;
-}
-
-/* The verification table fits the main column at 1280 px: tighter cells, so the Difference column is in view (M25.10a). */
-.home-list.home-cases th,
-.home-list.home-cases td {
-  padding-left: var(--ui-space-2);
-  padding-right: var(--ui-space-2);
-}
-
-.home-list.home-cases th:first-child {
-  padding-left: var(--ui-space-4);
-}
-
-.home-list.home-cases th:last-child,
-.home-list.home-cases td:last-child {
-  padding-right: var(--ui-space-4);
-}
-
-.home-cases .home-case-check {
-  min-width: 150px;
-}
-
-.home-cases .home-number {
-  min-width: 76px;
 }

@@ -1,0 +1,1 @@
+The tank wall of V-05 with the water pressure entered as a formula in z. Bending stress, deflection at the top and base reaction against the hydrostatic closed form.

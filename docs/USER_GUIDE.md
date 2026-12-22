@@ -90,7 +90,7 @@ The **Projects** tab lists projects and folders, with **Recent** for those opene
 ### Examples and Verification tabs
 
 - **Examples**: twelve solved models covering each analysis type ([Examples](#17-examples)).
-- **Verification**: every check of the verification cases, with the reference value, ClearFEA's result and the difference between them ([Verification](#18-verification)).
+- **Verification**: a card for each verification case, which opens the case's page with its reference values and results ([Verification](#18-verification)).
 
 ## 3. Tutorial: plate with a hole
 
@@ -1217,13 +1217,13 @@ ClearFEA is verified on models with a known solution: closed-form solutions, NAF
 
 ### Verification tab
 
-The **Verification** tab of the start page lists every check of the verification cases with the reference value, ClearFEA's result and the difference between them.
+The **Verification** tab of the start page shows a card for each verification case: the result of its stored run, the model and the reference it is compared with, the analysis type, the number of checks and the solve time. A card opens the case's page in a new browser tab.
 
-![The Verification tab: reference values, results and differences](images/guide/verification-tab.jpg)
+![The Verification tab: a card for each case, with its result, reference and number of checks](images/guide/verification-tab.jpg)
 
 ### Case page
 
-Double-click a case, or choose **Case page** in its details. The page states what the case checks and the source of its reference values, gives the results of the stored run with its mesh, date and software versions, and tabulates the results over successively finer meshes. **Open in the workbench** opens the model read-only.
+The page gives each check's reference value, ClearFEA's result and the difference between them, with the mesh, date and software versions of the stored run. It states what the case checks and the source of its reference values, and tabulates the results over successively finer meshes. **Open in the workbench** opens the model read-only.
 
 ![The page of a verification case](images/guide/case-page.jpg)
 

@@ -1,0 +1,1 @@
+Plane wall, 400 °C to 20 °C over 40 mm, restrained laterally, with k, E, ν and α tabulated against temperature. Temperature profile, heat flux and lateral stress through the thickness.

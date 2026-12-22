@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { meshLine, versionsOf } from "../src/home/CasePage";
-import { caseFolder, caseText, pageText } from "../src/home/caseTexts";
+import { caseFolder, caseSummary, caseText, pageText } from "../src/home/caseTexts";
 import { casePath, drawnByApp, pageOf } from "../src/pages";
 
 const ROOT = join(__dirname, "../../..");
@@ -263,7 +263,9 @@ describe("a case's page", () => {
     open();
     const main = within(await screen.findByRole("main", { name: "Verification case" }));
     expect(await main.findByRole("heading", { level: 1, name: "V-01 Thick cylinder, internal pressure" })).toBeTruthy();
-    expect(main.getByText(V01.summary)).toBeTruthy();
+    // What the case is, in the words of its card (M25.12), and the browser tab named after it.
+    expect(main.getByText(caseSummary("V-01") ?? "")).toBeTruthy();
+    expect(document.title).toBe("V-01 Thick cylinder, internal pressure - ClearFEA");
 
     const table = main.getByRole("table", { name: "ClearFEA's result" });
     const rows = within(table)

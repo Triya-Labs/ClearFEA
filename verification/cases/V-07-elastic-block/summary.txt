@@ -1,0 +1,1 @@
+Block, 100 × 60 × 40 mm, E = 100 MPa, on an elastic foundation of 2,000 lbf/in³, 6 kN compression. Settlement, shortening and foundation reaction against the closed form.

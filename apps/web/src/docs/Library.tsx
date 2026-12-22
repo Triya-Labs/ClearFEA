@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The examples and the verification cases as the docs page lists them (M24.29, ADR-391): drawn
-// from the repository's own records, the examples' manifest and verification/case-checks.json, so
-// that an example or a case added there is listed here with nothing to write. What a server holds
+// from the repository's own records, the examples' manifest, verification/case-checks.json and each
+// case's own summary.txt (M25.12), so that an example or a case added there is listed here with
+// nothing to write. What a server holds
 // of them is for its start page to say; a link here opens the same read-only page.
 
 import { useEffect, useState } from "react";
 import manifest from "../../../../packages/spec/samples/manifest.json";
+import { caseSummary } from "../home/caseTexts";
 import { pictureUrl } from "../home/pictures";
 import { casePath } from "../pages";
 import { examplePath } from "../visit/address";
@@ -43,7 +45,7 @@ export function caseRows(file: { cases: Record<string, { title: string; checks: 
   return [...rows.filter(verification), ...rows.filter((row) => !verification(row))];
 }
 
-/** Every verification case with its number of checks, each opening its own page. */
+/** Every verification case with what it is and its number of checks, each opening its own page. */
 export function CaseTable() {
   const [rows, setRows] = useState<readonly CaseRow[] | null>(null);
   useEffect(() => {
@@ -57,14 +59,14 @@ export function CaseTable() {
   }, []);
   if (rows === null) return null;
   return (
-    <div className="markdown">
+    <div className="markdown docs-cases">
       <div className="markdown-table">
         <table aria-label="Verification cases">
           <thead>
             <tr>
               <th>Case</th>
-              <th>Title</th>
-              <th className="home-number">Checked values</th>
+              <th>Model and reference</th>
+              <th className="docs-number">Checks</th>
             </tr>
           </thead>
           <tbody>
@@ -73,8 +75,11 @@ export function CaseTable() {
                 <th scope="row">
                   <a href={casePath(row.id)}>{row.id}</a>
                 </th>
-                <td>{row.title}</td>
-                <td className="home-number">{row.checks}</td>
+                <td>
+                  <strong>{row.title}</strong>
+                  <p>{caseSummary(row.id)}</p>
+                </td>
+                <td className="docs-number">{row.checks}</td>
               </tr>
             ))}
           </tbody>

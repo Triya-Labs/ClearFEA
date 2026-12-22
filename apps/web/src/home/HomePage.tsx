@@ -4,8 +4,8 @@
 // greyed Create in Triya Solid (3.7). Below it three tabs: Projects, with Recent, My projects
 // with the folder tree and the Trash, folders and projects as a grid of thumbnails or a list,
 // sorted and searched, and an info panel for the chosen item with its actions; Examples and
-// Verification, the server's examples and verification cases (M19.6b, ADR-195, Library.tsx), each
-// opening read-only at /app/s/<id>. Usage sits under the side bar. A new project is made in the
+// Verification, the server's examples and verification cases (M19.6b, ADR-195, Library.tsx): an
+// example opens read-only at /app/s/<id>, a case at its page in a new tab (M25.12, ADR-389). Usage sits under the side bar. A new project is made in the
 // new-project dialog (13.8), from a STEP file or as a copy of an example. Every change goes to the
 // API and the home is read again from its one listing. A new user (13.9, M19.14a) finds the page
 // on the Examples tab, with the tutorial marked "start here".
@@ -137,7 +137,6 @@ export function HomePage({
   onUsage,
   openOn,
   onOpenExample,
-  onOpenCase,
   onCopiedExample,
   firstRun = "seen",
   onStartTutorial,
@@ -165,10 +164,8 @@ export function HomePage({
   onUsage?: () => void;
   /** The tab the page opens on, in place of the one it would choose: a case's page goes back to Verification (M21.6). */
   openOn?: "examples" | "verification";
-  /** Opens an example or verification case read-only at /app/s/<id> (M19.7b). */
+  /** Opens an example read-only at /app/s/<id> (M19.7b). */
   onOpenExample: (id: string) => void;
-  /** Opens a verification case's page at /app/verification/<id> (M21.6). */
-  onOpenCase: (id: string) => void;
   /** Opens the user's copy of an example on its copied run's results (M19.7c). */
   onCopiedExample: (copy: ExampleCopyResponse) => void;
   /** Whether the tutorial is marked "start here" (M19.14a). */
@@ -367,7 +364,8 @@ export function HomePage({
   };
 
   return (
-    <div className="home-shell screen">
+    // The Verification tab chooses nothing, so its cards take the width of the details card (M25.12).
+    <div className={`home-shell screen${tab === "verification" ? " home-shell-wide" : ""}`}>
       <header className="app-header">
         <div className="app-brand">
           <Logo />
@@ -467,7 +465,7 @@ export function HomePage({
           {tab === "examples" ? (
             <ExamplesTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} startHere={startHere} />
           ) : tab === "verification" ? (
-            <VerificationTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenCase} />
+            <VerificationTab library={library} />
           ) : (
             <>
               <div className="home-toolbar">
@@ -634,63 +632,65 @@ export function HomePage({
         )}
       </main>
 
-      <aside className="pane home-info" aria-label="Details">
-        {tab !== "projects" ? (
-          <LibraryChoice library={library} tab={tab} chosen={chosen} onOpen={onOpenExample} onOpenCase={onOpenCase} />
-        ) : home !== null && selected !== null ? (
-          <Info
-            key={itemId(selected)}
-            home={home}
-            item={selected}
-            inTrash={shown.kind === "trash"}
-            busy={busy}
-            held={held}
-            onOpen={() => open(selected)}
-            onProjectPage={selected.kind === "project" && onProjectPage ? () => onProjectPage(selected.project.id) : undefined}
-            onRename={(name) =>
-              act(() =>
-                selected.kind === "project"
-                  ? changeProject(selected.project.id, { name })
-                  : changeFolder(selected.folder.id, { name }),
-              )
-            }
-            onMove={(folderId) =>
-              act(() =>
-                selected.kind === "project"
-                  ? changeProject(selected.project.id, { folderId })
-                  : changeFolder(selected.folder.id, { parentId: folderId }),
-              )
-            }
-            onDuplicate={() =>
-              act(
-                () => (selected.kind === "project" ? projectAction(selected.project.id, "duplicate") : folderAction(selected.folder.id, "duplicate")),
-                (copy) => setSelectedId(copy.id),
-              )
-            }
-            onTrash={() =>
-              act(
-                () => (selected.kind === "project" ? projectAction(selected.project.id, "trash") : folderAction(selected.folder.id, "trash")),
-                () => setSelectedId(null),
-              )
-            }
-            onRestore={() =>
-              act(
-                () => (selected.kind === "project" ? projectAction(selected.project.id, "restore") : folderAction(selected.folder.id, "restore")),
-                () => setSelectedId(null),
-              )
-            }
-          />
-        ) : (
-          <>
-            <h2 className="pane-title">Details</h2>
-            <p className="pane-empty">
-              {shown.kind === "trash"
-                ? "Choose an item to see when it is removed for good, or to restore it."
-                : "Choose a project or folder to see its details. Double-click a project to open it."}
-            </p>
-          </>
-        )}
-      </aside>
+      {tab !== "verification" && (
+        <aside className="pane home-info" aria-label="Details">
+          {tab === "examples" ? (
+            <LibraryChoice library={library} chosen={chosen} onOpen={onOpenExample} />
+          ) : home !== null && selected !== null ? (
+            <Info
+              key={itemId(selected)}
+              home={home}
+              item={selected}
+              inTrash={shown.kind === "trash"}
+              busy={busy}
+              held={held}
+              onOpen={() => open(selected)}
+              onProjectPage={selected.kind === "project" && onProjectPage ? () => onProjectPage(selected.project.id) : undefined}
+              onRename={(name) =>
+                act(() =>
+                  selected.kind === "project"
+                    ? changeProject(selected.project.id, { name })
+                    : changeFolder(selected.folder.id, { name }),
+                )
+              }
+              onMove={(folderId) =>
+                act(() =>
+                  selected.kind === "project"
+                    ? changeProject(selected.project.id, { folderId })
+                    : changeFolder(selected.folder.id, { parentId: folderId }),
+                )
+              }
+              onDuplicate={() =>
+                act(
+                  () => (selected.kind === "project" ? projectAction(selected.project.id, "duplicate") : folderAction(selected.folder.id, "duplicate")),
+                  (copy) => setSelectedId(copy.id),
+                )
+              }
+              onTrash={() =>
+                act(
+                  () => (selected.kind === "project" ? projectAction(selected.project.id, "trash") : folderAction(selected.folder.id, "trash")),
+                  () => setSelectedId(null),
+                )
+              }
+              onRestore={() =>
+                act(
+                  () => (selected.kind === "project" ? projectAction(selected.project.id, "restore") : folderAction(selected.folder.id, "restore")),
+                  () => setSelectedId(null),
+                )
+              }
+            />
+          ) : (
+            <>
+              <h2 className="pane-title">Details</h2>
+              <p className="pane-empty">
+                {shown.kind === "trash"
+                  ? "Choose an item to see when it is removed for good, or to restore it."
+                  : "Choose a project or folder to see its details. Double-click a project to open it."}
+              </p>
+            </>
+          )}
+        </aside>
+      )}
       {overlays}
       {statusBar}
     </div>

@@ -284,7 +284,7 @@ describe("the start page", () => {
 
     fireEvent.click(tabs.getByRole("tab", { name: "Verification" }));
     expect(main().getByRole("tabpanel").textContent).toContain("This site holds no verification cases yet.");
-    expect(main().getByRole("tabpanel").textContent).toContain("reference value, ClearFEA's result and the difference");
+    expect(main().getByRole("tabpanel").textContent).toContain("what it compares with reference values");
 
     // A section of the side bar goes back to the Projects tab.
     fireEvent.click(sections().getByRole("button", { name: "My projects" }));

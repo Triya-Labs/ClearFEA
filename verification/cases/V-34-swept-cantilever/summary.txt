@@ -1,0 +1,1 @@
+Slender steel bar, 800 × 16 × 8 mm, 1 N end load, meshed with swept 20-node hexahedra. Tip deflection, bending stress and root reaction against beam theory.
