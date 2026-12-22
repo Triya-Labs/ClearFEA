@@ -36,6 +36,8 @@ cases/V-01-thick-cylinder/
 cd apps/web && CLEARFEA_WRITE_CASE_PICTURES=V-58 CLEARFEA_E2E_URL=http://localhost:5173 pnpm exec playwright test casePictures
 ```
 
+Where the result does not show from the direction the workbench opens on, as on the eighth of a sphere of V-56, give the case a view in the script's `TURNED`.
+
 A case without the two files has a card with an icon and the server's own line. Neither file is in the case's fingerprint, so adding or changing one solves nothing again.
 
 `reference.md` is read by the web app as it is (M21.6, ADR-301): its `# ` heading is left out, `## Model` says what is checked and `## Closed form` or `## Reference` where the reference values come from, and it is drawn by the page's own small Markdown reader (headings, paragraphs, lists, tables, code blocks; in a line code, bold, italic and https links), so it holds no HTML and no verdict word (pass, fail, good and the like, `apps/web/test/words.test.ts`).

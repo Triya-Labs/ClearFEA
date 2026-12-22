@@ -7851,6 +7851,6 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 **Not chosen.** *The description in `case.yaml`*: it would change every case's fingerprint, and every server would solve all of them again for a sentence. *The server's own picture of each stored run*: a route and a stored file for what the repository can carry, and 11.9's pictures drawn on the server are after the launch. *The page in the same tab*: the maintainer asked for a new one. *The table kept as a second view*: two lists of the same cases to keep alike.
 
-**Known limits.** A picture shows the result on the case's coarse mesh when it was drawn; a change that moves a case's result visibly needs its picture drawn again by hand (`verification/README.md`, "A case"). The web app carries the pictures, about FIXME MB, each loaded only when its card comes into view.
+**Known limits.** A picture shows the result on the case's coarse mesh when it was drawn; a change that moves a case's result visibly needs its picture drawn again by hand (`verification/README.md`, "A case"). The web app carries the pictures, about 3 MB in all, each loaded only when its card comes into view.
 
 **Verification.** `apps/web/test/library.test.tsx`, `casePage.test.tsx`, `words.test.ts`; E-19.

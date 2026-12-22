@@ -32,6 +32,15 @@ const only = asked === "" || asked === "1" ? null : new Set(asked.split(",").map
 const WIDTH = 720;
 const HEIGHT = 450;
 
+/**
+ * Cases whose result does not show from the direction the workbench opens on: the key of the
+ * view to look from first, and how far to drag the model then, in pixels.
+ */
+const TURNED: Record<string, { key: string; drag: [number, number] }> = {
+  // The eighth of a sphere shows its outside alone: from the back, the quarter rings it was cut along.
+  "V-56": { key: "Numpad9", drag: [-90, -70] },
+};
+
 // Twice the pixels, since a picture is cut to the model.
 test.use({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 });
 
@@ -78,23 +87,36 @@ async function cutToModel({ shot, width, height }: { shot: string; width: number
   return canvas.toDataURL("image/png");
 }
 
-for (const { id, folder } of cases) {
-  test(`picture of the case ${id}`, async ({ page, request }) => {
-    test.skip(asked === "", "Pictures are drawn only with CLEARFEA_WRITE_CASE_PICTURES set.");
-    test.skip(only !== null && !only.has(id), "Not asked for.");
+// Skipped where they are declared, so an ordinary run opens no browser page for them.
+const picture = asked === "" ? test.skip : test;
+for (const { id, folder } of cases.filter((c) => only === null || only.has(c.id))) {
+  picture(`picture of the case ${id}`, async ({ page, request }) => {
     test.skip((await request.get(`/api/visit/${id}/run`)).status() === 404, "The server does not hold this case.");
     await page.goto(`/app/s/${id}`);
     const results = page.getByRole("banner").getByRole("tablist", { name: "Workspaces", exact: true }).getByRole("tab", { name: /^Results(,|$)/ });
     await expect(results).toHaveAttribute("aria-selected", "true", { timeout: 60_000 });
     await expect(page.getByRole("region", { name: "Legend", exact: true })).toBeVisible({ timeout: 60_000 });
+    const viewer = page.getByRole("main", { name: "3D viewer" });
+    const turned = TURNED[id];
+    if (turned !== undefined) {
+      await page.keyboard.press(turned.key);
+      const box = await viewer.boundingBox();
+      if (box === null) throw new Error("The viewer is not on the page.");
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + turned.drag[0], y + turned.drag[1], { steps: 8 });
+      await page.mouse.up();
+      await page.mouse.move(box.x + 2, box.y + 2);
+    }
     // Only the drawing: the panels, the tools and the labels over it are hidden.
     await page.addStyleTag({
       content: "body, .pane-viewer > * { visibility: hidden !important; } .pane-viewer, .viewer-canvas > canvas { visibility: visible !important; }",
     });
     await page.waitForTimeout(1500);
-    const shot = await page.getByRole("main", { name: "3D viewer" }).screenshot();
+    const shot = await viewer.screenshot();
     const plain = await page.context().newPage();
-    const picture = await plain.evaluate(cutToModel, { shot: `data:image/png;base64,${shot.toString("base64")}`, width: WIDTH, height: HEIGHT });
-    writeFileSync(join(folder, "picture.png"), Buffer.from(picture.split(",")[1] ?? "", "base64"));
+    const cut = await plain.evaluate(cutToModel, { shot: `data:image/png;base64,${shot.toString("base64")}`, width: WIDTH, height: HEIGHT });
+    writeFileSync(join(folder, "picture.png"), Buffer.from(cut.split(",")[1] ?? "", "base64"));
   });
 }
