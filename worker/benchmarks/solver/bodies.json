@@ -1,0 +1,148 @@
+{
+ "description": "The largest body of each of the host benchmark's real parts of several bodies, from the same meshes made again (M23.3d, ADR-387). How they are made: bodies.py.",
+ "runs": [
+  {
+   "source": "stored",
+   "part": "bimetal-strip",
+   "nodes": 15761,
+   "elements": 7439,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 7881,
+    "elements": 3720
+   }
+  },
+  {
+   "source": "stored",
+   "part": "bonded-assembly",
+   "nodes": 11456,
+   "elements": 6469,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 6330,
+    "elements": 3725
+   }
+  },
+  {
+   "source": "stored",
+   "part": "saddle-vessel",
+   "nodes": 39765,
+   "elements": 20256,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 34556,
+    "elements": 17300
+   }
+  },
+  {
+   "source": "stored",
+   "part": "A",
+   "nodes": 160834,
+   "elements": 79882,
+   "bodies": 3,
+   "largestBody": {
+    "nodes": 145804,
+    "elements": 72577
+   }
+  },
+  {
+   "source": "stored",
+   "part": "V-11",
+   "nodes": 18828,
+   "elements": 11080,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 9908,
+    "elements": 5976
+   }
+  },
+  {
+   "source": "stored",
+   "part": "V-12",
+   "nodes": 3709,
+   "elements": 1851,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 2710,
+    "elements": 1417
+   }
+  },
+  {
+   "source": "stored",
+   "part": "V-27",
+   "nodes": 19563,
+   "elements": 11655,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 17933,
+    "elements": 10846
+   }
+  },
+  {
+   "source": "stored",
+   "part": "V-39",
+   "nodes": 13067,
+   "elements": 7549,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 6781,
+    "elements": 3853
+   }
+  },
+  {
+   "source": "stored",
+   "part": "V-41",
+   "nodes": 31952,
+   "elements": 20326,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 25408,
+    "elements": 16381
+   }
+  },
+  {
+   "source": "stored",
+   "part": "V-50",
+   "nodes": 12834,
+   "elements": 6586,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 6424,
+    "elements": 3301
+   }
+  },
+  {
+   "source": "finer",
+   "part": "saddle-vessel",
+   "nodes": 64740,
+   "elements": 33636,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 55368,
+    "elements": 28060
+   }
+  },
+  {
+   "source": "finer",
+   "part": "bimetal-strip",
+   "nodes": 26366,
+   "elements": 13230,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 13233,
+    "elements": 6651
+   }
+  },
+  {
+   "source": "finer",
+   "part": "bonded-assembly",
+   "nodes": 20190,
+   "elements": 11727,
+   "bodies": 2,
+   "largestBody": {
+    "nodes": 11628,
+    "elements": 7076
+   }
+  }
+ ]
+}

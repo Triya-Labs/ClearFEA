@@ -60,9 +60,26 @@ Since estimator version 9 the time laws are fitted on a host benchmark's rows (`
 Since estimator version 11 PaStiX's static model carries two terms read from `fit.TIME_BENCHMARK`'s real parts (`host/<id>/parts.json`) against its block solves (`real_part_terms`), each sharing the memory law's growing part (the law less its constant):
 
 - `steadyThermalMemoryShare`: a steady thermal run's share, the most any thermal part of the host, or steady thermal solve of the block itself (`steps.py --analysis steady_thermal --threads 2`, in `steps.json`), needs to stay at the block solves' lowest estimate over peak, never less than a ninth (one unknown a node where a structural run solves three; `thermal_share`), rounded up to a ten-thousandth.
-- `peakMemoryShape`: a run of one step on a mesh of ten-node tetrahedra alone with more nodes per element than `nodesPerElement` (the block solves' largest, rounded up) takes (nodes per element / `nodesPerElement`) ^ -`exponent`. The exponent is the largest, rounded down, that keeps every real part of one step, second order and tetrahedra alone at the block's lowest estimate over peak or above (`memory_shape`): an envelope over every row. A part is tetrahedra alone when its setup (the example's or case's `spec.json`) asks no body for hexahedra (`tetrahedral_only`); its row records no hexahedral nodes.
+- `peakMemoryShape`: a run of one step on a mesh of ten-node tetrahedra alone with more nodes per element than `nodesPerElement` (the block solves' largest, rounded up) takes (nodes per element / `nodesPerElement`) ^ -`exponent`. The exponent is the largest, rounded down, that keeps every mesh of one body, one step, second order and tetrahedra alone, the host's parts and the single plates of `plates.json`, at the block's lowest estimate over peak or above (`memory_shape`), a thermal stress solve after what that analysis adds to a solid block (`solid_thermal_stress`): an envelope over every row. A part is tetrahedra alone when its setup (the example's or case's `spec.json`) asks no body for hexahedra (`tetrahedral_only`); its row records no hexahedral nodes.
 
-`packages/spec/src/estimator.ts` applies them in `memoryShare`, `check.py` in `memory_share`. A mesh with hexahedra, a four-node mesh, a run of load cases and an estimate without the mesh's element count (`MeshNodes.elements`) take the law whole. Time laws and element limits are not changed by them.
+`packages/spec/src/estimator.ts` applies them in `memoryShare`, `check.py` in `memory_share`. A mesh with hexahedra, a four-node mesh, a run of load cases and an estimate without the mesh's bodies (`MeshNodes.largestBody`) take the law whole (since M23.3d a run of load cases more than it, below). Time laws and element limits are not changed by them.
+
+## Joined bodies', thermal stress and load case runs' memory (M23.3d, ADR-387)
+
+```
+cd worker && docker run --rm --user root --network none -v DIR:/out -v $PWD/benchmarks/solver:/bench \
+    --entrypoint python clearfea-worker /bench/plates.py --out /out --jobs 2 \
+    static:bonded-12x1x60:3.4 thermal_stress:shared-12x1x60:3.4 static:loose-12x1x60:3.4 \
+    static:bonded-tubes8x1x60:5 static10:bonded-12x1x60:5
+```
+
+`plates.py` solves stacks of thin plates, and thin tubes about each other, in one load case or several, in the worker image and keeps the solver's peak memory, the join and the mesh's largest body in `plates.json`; `bodies.py` makes the meshes of the host's real parts of several bodies again and keeps each one's largest body in `bodies.json`, since `parts.json` does not hold it. From them `real_part_terms` adds three terms to PaStiX's static model:
+
+- `joinedMemoryShare` (`joined_share`): with `m` of a mesh's `n` nodes in its largest body, whose shape term is `S`, a static run on ten-node tetrahedra alone takes `J - (J - S) (m / n) ^ e` of the law's growing part, `e` the law's exponent (`mesh_share`). `J` is the most any static solve of one step on several bodies, `plates.json`'s and the host's, needs to stay at the block's lowest estimate over peak, never less than 1.
+- `thermalStressMemoryShare` (`thermal_stress_share`): a thermal stress run's share is multiplied by it: the most any thermal stress solve needs, `plates.json`'s and the host's.
+- `loadCasesMemoryShare` (`load_cases_share`): the share of a static run of several load cases, its largest body on the law whole, is multiplied by it: the most any such solve of `plates.json` needs.
+
+A mesh of one body gives `S`, version 11's rule. `check.py --parts` prints every row of `plates.json` with its estimate over its peak.
 
 ## The engine's mesh job (M23.3b, ADR-381)
 

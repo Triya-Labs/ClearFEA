@@ -38,6 +38,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - Probe is a tool of the viewer, off until chosen.
 - The run estimate is measured on a solver host with every slot busy: it counts the time a run holds its slot, starting at about 10 s, with the direct solver on two threads. Estimates of large runs come down by half or more, and so does their stop limit; a run of several load cases counts the start once.
 - The memory estimate of a steady-state thermal run is about a sixth of a structural run's on the same mesh, as it solves one temperature a node, and a part whose elements lie near its surface (a thin wall, a slender part) is estimated lower than a solid block of the same nodes. Real parts that a solver host would have turned away for memory they did not need now run; no part is estimated lower against what it measured than the block the estimate was fitted on.
+- The memory estimate of a part made of several bodies, bonded or sharing faces, of a thermal stress run and of a run of several load cases is higher: a stack of thin bonded plates was estimated at about three quarters of the memory it needed, and at less with several load cases. A large run of these kinds that was accepted before may now be refused for memory on a small solver slot. A slender part of one body is estimated a little lower.
 
 ### Fixed
 

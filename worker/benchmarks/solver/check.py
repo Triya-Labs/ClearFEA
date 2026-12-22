@@ -32,7 +32,9 @@ With ``--parts`` it also prints ADR-321 reading 6's table (``reading6``): every 
 benchmark ran (``parts.json``: the stored runs of the system space and the examples on a finer
 mesh) and every block solve, its estimate against what it measured, time within 20 percent for a
 run of 10 s or more and within 5 s below that, memory within 20 percent. That table does not fail
-the script: a row outside its bounds is listed with its cause in docs/VERIFICATION.md.
+the script: a row outside its bounds is listed with its cause in docs/VERIFICATION.md. Under
+it stand the stacks of thin plates of ``plates.py``, each with its memory estimate over its peak
+(M23.3d).
 """
 
 import argparse
@@ -335,25 +337,28 @@ def mesh_report(checked: list[MeshRow], version: int) -> str:
 
 
 def memory_share(run: dict, model: dict, hexahedral: float, tetrahedral_only: bool) -> float:
-    """``memoryShare`` of packages/spec/src/estimator.ts (M23.3c, ADR-384): the share of a static
-    law's growing part a run is estimated at. A steady thermal run takes the model's
-    ``steadyThermalMemoryShare``; a run of one step on second-order tetrahedra alone with more
-    nodes per element than ``peakMemoryShape.nodesPerElement`` that power of the ratio; every
-    other run 1. ``tetrahedral_only`` says whether the part's setup asks for tetrahedra alone, as
-    the API knows from the mesh's bodies and a real part's row does not record."""
+    """``memoryShare`` of packages/spec/src/estimator.ts (M23.3c, ADR-384; M23.3d, ADR-387): the
+    share of a static law's growing part a run is estimated at. A steady thermal run takes the
+    model's ``steadyThermalMemoryShare``. A structural run on second-order tetrahedra alone takes
+    ``fit.mesh_share``: ``peakMemoryShape``'s on its largest body (not for several load cases) and
+    ``joinedMemoryShare`` on the others; every other run 1. A thermal stress run takes that times
+    ``thermalStressMemoryShare``, and one of several load cases that times
+    ``loadCasesMemoryShare``. ``tetrahedral_only`` says whether the part's setup asks for
+    tetrahedra alone, as the API knows from the mesh's bodies and a real part's row does not
+    record."""
     analysis = run.get("analysis", "linear_static")
     if analysis == "steady_thermal":
         return model.get("steadyThermalMemoryShare", 1)
-    shape = model.get("peakMemoryShape")
-    cases = run.get("loadCases") or 1
-    if shape is None or run["order"] != 2 or hexahedral > 0 or cases > 1 or not tetrahedral_only:
-        return 1
-    ratio = run["nodes"] / run["elements"]
-    return (
-        1
-        if ratio <= shape["nodesPerElement"]
-        else (ratio / shape["nodesPerElement"]) ** -shape["exponent"]
-    )
+    share = 1.0
+    several = (run.get("loadCases") or 1) > 1
+    if run["order"] == 2 and hexahedral == 0 and tetrahedral_only:
+        shape = None if several else model.get("peakMemoryShape")
+        share = fit.mesh_share(
+            model["peakMemoryBytes"], shape, model.get("joinedMemoryShare", 1), run
+        )
+    if several:
+        share *= model.get("loadCasesMemoryShare", 1)
+    return share * (model.get("thermalStressMemoryShare", 1) if analysis == "thermal_stress" else 1)
 
 
 def estimated_bytes(
@@ -472,6 +477,38 @@ def reading6_report(found: list[Part], version: int) -> str:
     return "\n".join(lines) + "\n"
 
 
+def plate_rows(plates: list[dict], estimator: dict) -> list[tuple[dict, float]]:
+    """Every solve of plates.py with its memory estimate over its peak (M23.3d, ADR-387)."""
+    return [
+        (row, estimated_bytes(row, estimator, row["nodes"], 0, True) / row["peakMemoryBytes"])
+        for row in plates
+    ]
+
+
+def plate_report(found: list[tuple[dict, float]], version: int) -> str:
+    lines = [
+        "",
+        f"Estimator version {version}'s memory on stacks of thin plates (plates.py).",
+        "",
+        "| Analysis | Plates or tubes | Joined | Size, mm | Mesh size, mm | Nodes | Peak GiB "
+        "| Estimate / peak |",
+        "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: |",
+    ]
+    for row, ratio in found:
+        width, thickness = row["widthMillimetres"], row["thicknessMillimetres"]
+        tubes = row.get("shape") == "tubes"
+        steps = f", {row['loadCases']} load cases" if "loadCases" in row else ""
+        plate = f"{width:g} x {width:g} x {thickness:g}"
+        size = f"{width:g} long, wall {thickness:g}" if tubes else plate
+        lines.append(
+            f"| {row['analysis']}{steps} | {row['plates']}{' tubes' if tubes else ''} "
+            f"| {'one body' if row['plates'] == 1 else row['join']} "
+            f"| {size} | {row['sizeMillimetres']:g} "
+            f"| {row['nodes']:,} | {row['peakMemoryBytes'] / 2**30:.2f} | {ratio:.2f} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, help="also write the table to this file")
@@ -494,6 +531,7 @@ def main() -> int:
             estimator,
         )
         text += "\n" + reading6_report(found, estimator["version"])
+        text += plate_report(plate_rows(fit.read_plates(), estimator), estimator["version"])
     print(text, end="")
     if args.out is not None:
         args.out.write_text(text)

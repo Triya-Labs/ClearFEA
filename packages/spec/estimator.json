@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "source": "worker/benchmarks/solver/steps.json, hexsteps.json, host/bench-20261221T0703Z-4354/threads.json, sizes.json and mesh.json, fitted by worker/benchmarks/solver/fit.py",
   "analyses": {
     "linear_static": {
@@ -58,10 +58,13 @@
         },
         "peakMemoryShape": {
           "nodesPerElement": 1.562,
-          "exponent": 0.708,
-          "parts": 49
+          "exponent": 1.047,
+          "parts": 68
         },
-        "steadyThermalMemoryShare": 0.1622
+        "steadyThermalMemoryShare": 0.1622,
+        "joinedMemoryShare": 1.2663,
+        "thermalStressMemoryShare": 1.1019,
+        "loadCasesMemoryShare": 1.2469
       },
       "spooles": {
         "solver": "SPOOLES on one thread (ADR-048), CalculiX 2.21",
