@@ -18,7 +18,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-import { USER_GUIDE_URL } from "../src/landing/content";
+import { DOCS_PATH } from "../src/docs/address";
+import { bookOf } from "../src/docs/book";
 import { HELP_TOPICS } from "../src/setup/help";
 import { FIX_FIRST_TEXT, panelKeyAction, sameSetup, UNSAVED_TEXT } from "../src/setup/panelContract";
 import { readFixture } from "./fixtures";
@@ -602,27 +603,15 @@ describe("panels with settings of their own (M19.12b)", () => {
 });
 
 describe("help links (SPEC 13.7)", () => {
-  /** The anchors GitHub gives the user guide's headings. */
-  function guideAnchors(): Set<string> {
-    const guide = readFileSync(join(import.meta.dirname, "../../../docs/USER_GUIDE.md"), "utf8");
-    const anchors = new Set<string>();
-    for (const line of guide.split("\n")) {
-      const heading = /^#{1,6}\s+(.*)$/.exec(line)?.[1];
-      if (heading === undefined) continue;
-      anchors.add(
-        heading
-          .trim()
-          .toLowerCase()
-          .replace(/[^\p{L}\p{N}\s-]/gu, "")
-          .replace(/\s/g, "-"),
-      );
+  it("points every topic at a heading of the chapter it names", () => {
+    const docs = (name: string) => readFileSync(join(import.meta.dirname, "../../../docs", name), "utf8");
+    const book = bookOf(docs("USER_GUIDE.md"), docs("LIMITATIONS.md"));
+    for (const [topic, place] of Object.entries(HELP_TOPICS)) {
+      const [id, anchor] = place.split("#");
+      const chapter = book.find((c) => c.id === id);
+      expect(chapter, `${topic}: ${place}`).toBeDefined();
+      if (anchor !== undefined) expect(chapter?.headings.map((h) => h.anchor), `${topic}: ${place}`).toContain(anchor);
     }
-    return anchors;
-  }
-
-  it("points every topic at a heading of the user guide", () => {
-    const anchors = guideAnchors();
-    for (const [topic, anchor] of Object.entries(HELP_TOPICS)) expect(anchors.has(anchor), `${topic}: #${anchor}`).toBe(true);
   });
 
   it.each([
@@ -657,7 +646,7 @@ describe("help links (SPEC 13.7)", () => {
       fireEvent.click(mark as HTMLElement);
       const link = document.querySelector<HTMLAnchorElement>("a[data-help]");
       expect(link, name).toBeTruthy();
-      expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
+      expect(link?.getAttribute("href")?.startsWith(`${DOCS_PATH}/`)).toBe(true);
       fireEvent.click(mark as HTMLElement);
       expect(document.querySelector("a[data-help]")).toBeNull();
     }
@@ -669,7 +658,7 @@ describe("help links (SPEC 13.7)", () => {
       const holder = f.closest(".field-help, .material-choice");
       const link = holder?.querySelector<HTMLAnchorElement>(":scope > .help-link");
       expect(link, `${row}: ${f.getAttribute("aria-label") ?? f.id}`).toBeTruthy();
-      expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
+      expect(link?.getAttribute("href")?.startsWith(`${DOCS_PATH}/`)).toBe(true);
       expect(link?.textContent).toMatch(/^Help on /);
       expect(link?.hasAttribute("aria-label")).toBe(false);
     }
@@ -694,6 +683,6 @@ describe("help links (SPEC 13.7)", () => {
     }
     fireEvent.click(settings().getByRole("button", { name: "Help on Preset" }));
     const link = document.querySelector<HTMLAnchorElement>(".ui-help-link");
-    expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
+    expect(link?.getAttribute("href")?.startsWith(`${DOCS_PATH}/`)).toBe(true);
   });
 });

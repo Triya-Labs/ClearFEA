@@ -8,6 +8,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { DocsLink } from "../docs/DocsLink";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
 import { useAccess, wayIn } from "../session/access";
@@ -62,6 +63,7 @@ export function VisitorHome({
           <span className="app-file">Examples and verification cases</span>
         </div>
         <div className="app-header-tools">
+          <DocsLink />
           <button
             type="button"
             className="header-icon"

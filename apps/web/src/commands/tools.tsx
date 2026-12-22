@@ -14,7 +14,7 @@
 // switches it on (M19.2b, ADR-178); the ribbon does not draw it until then (M25.3, ADR-348 item 5).
 
 import { Bookmark, BookOpen, Copy, Eye, FilePlus, FolderOpen, House, Info, Keyboard, LibraryBig, MessageSquare, Paintbrush, Scissors, Undo2 } from "lucide-react";
-import { USER_GUIDE_URL } from "../landing/content";
+import { DOCS_PATH } from "../docs/address";
 import { at, notYet } from "./greyed";
 import { afterSetup } from "./workbench";
 import type { ActionCommand, ControlCommand, WorkbenchCommand, WorkbenchContext } from "./types";
@@ -158,10 +158,10 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
   command({
     id: "tools.guide",
     name: "User guide",
-    tooltip: "Open the user guide in a new tab",
+    tooltip: "Open the documentation in a new tab: every command and setting, with pictures",
     icon: BookOpen,
     group: "Help",
-    run: () => void window.open(USER_GUIDE_URL, "_blank", "noopener,noreferrer"),
+    run: () => void window.open(DOCS_PATH, "_blank", "noopener,noreferrer"),
   }),
   command({
     id: "tools.keys",
