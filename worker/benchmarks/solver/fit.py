@@ -302,6 +302,8 @@ ROOT = HERE.parents[2]
 #: has about 1.45, a part whose elements lie near its surface more (2 for a thin wall). The term
 #: is held to second-order tetrahedra: a four-node mesh has about a fifth of a node an element.
 SHAPE_ORDER = 2
+#: The analyses that solve three unknowns a node on PaStiX's static law.
+STRUCTURAL = ("linear_static", "thermal_stress")
 #: A steady thermal run solves one unknown a node where a structural run solves three, so its
 #: matrix and factor have about a ninth of the entries (M23.3c, ADR-384): the share of the static
 #: law's growing part a thermal run is estimated at is never less than this, whatever the rows say.
@@ -387,24 +389,45 @@ def share_needed(memory: dict[str, float], nodes: float, peak: float, floor: flo
     return (floor * peak - memory["constant"]) / growing
 
 
+def solid_thermal_stress(memory: dict[str, float], block: list[dict], parts: list[dict]) -> float:
+    """What a thermal stress run needs over a static one on a mesh the shape term leaves alone: the
+    most any thermal stress solve of ``parts`` no more slender than the block needs, never less
+    than one (M23.3d, ADR-387)."""
+    reference, floor = shape_reference(block), memory_floor(memory, block)
+    needed = [
+        share_needed(memory, row["nodes"], row["peakMemoryBytes"], floor)
+        for row in parts
+        if row["analysis"] == "thermal_stress" and row["nodes"] / row["elements"] <= reference
+    ]
+    return max([1.0, *needed])
+
+
+def shape_reference(block: list[dict]) -> float:
+    """The most nodes an element of any block solve, rounded up: the shape term starts above it."""
+    return math.ceil(max(row["nodes"] / row["elements"] for row in block) * 1000) / 1000
+
+
 def memory_shape(memory: dict[str, float], block: list[dict], parts: list[dict]) -> dict | None:
     """The shape term of a static PaStiX run's memory (M23.3c, ADR-384): the law's growing part
     times (nodes per element / nodesPerElement) ** -exponent for a ten-node tetrahedral mesh with
     more nodes an element than any block solve; since M23.3d (ADR-387) the estimate takes it for a
-    mesh's largest body alone, and the parts of several bodies stay among the rows that hold it,
-    since nothing measured supports a steeper power. ``nodesPerElement`` is the block's largest,
-    rounded up, so no block solve changes. ``exponent`` is the largest, rounded down, that keeps
-    every real part of ``parts`` (one step, second order, tetrahedra alone) at the block's lowest
-    estimate over peak or above it: an envelope over every row, not a fit through them. None when
-    no part would change."""
-    reference = math.ceil(max(row["nodes"] / row["elements"] for row in block) * 1000) / 1000
-    floor = memory_floor(memory, block)
+    mesh's largest body alone, so ``parts`` are meshes of one body: what several bodies need
+    beside it is ``joined_share``'s. ``nodesPerElement`` is the block's largest, rounded up, so no
+    block solve changes. ``exponent`` is the largest, rounded down, that keeps every one of
+    ``parts`` (one step, second order, tetrahedra alone) at the block's lowest estimate over peak
+    or above it, a thermal stress solve after what that analysis adds to a solid block
+    (``solid_thermal_stress``): an envelope over every row, not a fit through them. None when no
+    part would change."""
+    reference, floor = shape_reference(block), memory_floor(memory, block)
+    stress = solid_thermal_stress(memory, block, parts)
     exponent = math.inf
     for row in parts:
         ratio = row["nodes"] / row["elements"]
         if ratio <= reference:
             continue
         needed = share_needed(memory, row["nodes"], row["peakMemoryBytes"], floor)
+        if row["analysis"] == "thermal_stress":
+            needed /= stress
         if needed > 0:
             exponent = min(exponent, -math.log(needed) / math.log(ratio / reference))
     if exponent == math.inf or exponent <= 0:
@@ -499,6 +522,22 @@ def thermal_stress_share(
     return math.ceil(factor * 10000) / 10000
 
 
+def load_cases_share(
+    memory: dict[str, float], joined: float, block: list[dict], rows: list[dict]
+) -> float:
+    """What the share of a static run of several load cases is multiplied by (M23.3d, ADR-387):
+    each load case is a step of its own, and CalculiX's peak over several steps is above one step's
+    on the same mesh. The most any solve of ``rows`` needs over its mesh's share, the shape term
+    left out as the estimate does for such a run, to stay at the block's lowest estimate over peak
+    or above it, never less than one, rounded up to a ten-thousandth."""
+    floor = memory_floor(memory, block)
+    factor = 1.0
+    for row in rows:
+        needed = share_needed(memory, row["nodes"], row["peakMemoryBytes"], floor)
+        factor = max(factor, needed / mesh_share(memory, None, joined, row))
+    return math.ceil(factor * 10000) / 10000
+
+
 #: A mesh of more nodes an element than this has 20-node hexahedra (check.py's
 #: HEXAHEDRAL_NODES_PER_ELEMENT): a real part's row records no hexahedral nodes.
 HEXAHEDRAL_NODES_PER_ELEMENT = 2.5
@@ -539,7 +578,7 @@ def real_part_terms(
     static = [
         row
         for row in solved
-        if row["analysis"] in ("linear_static", "thermal_stress")
+        if row["analysis"] in STRUCTURAL
         and row["order"] == SHAPE_ORDER
         and (row.get("loadCases") or 1) == 1
         and not part_hexahedral(row)
@@ -551,29 +590,33 @@ def real_part_terms(
     ]
     memory = model["peakMemoryBytes"]
     terms: dict[str, object] = {}
-    shape = memory_shape(memory, block, static)
+    stacks = [row for row in plates or [] if row["analysis"] in STRUCTURAL]
+    rows = [*static, *(row for row in stacks if (row.get("loadCases") or 1) == 1)]
+    # The shape term from meshes of one body, what is joined to the largest body from those of
+    # several, each solved in one step.
+    alone = [row for row in rows if part_bodies(row) == 1]
+    several = [row for row in rows if row["analysis"] == "linear_static" and part_bodies(row) > 1]
+    shape = memory_shape(memory, block, alone)
     if shape is not None:
         terms["peakMemoryShape"] = shape
     if thermal:
         terms["steadyThermalMemoryShare"] = thermal_share(
             memory, block, thermal, model["hexahedralNodes"]["memory"]
         )
-    # Several bodies and thermal stress (M23.3d, ADR-387), from the stacks of plates, and for
-    # thermal stress the real parts beside them.
+    # Several bodies, thermal stress and several load cases (M23.3d, ADR-387), from plates.json and
+    # the real parts beside it.
     if plates:
-        joined = joined_share(
-            memory,
-            shape,
-            block,
-            [row for row in plates if row["analysis"] == "linear_static" and part_bodies(row) > 1],
-        )
+        joined = joined_share(memory, shape, block, several)
         terms["joinedMemoryShare"] = joined
         terms["thermalStressMemoryShare"] = thermal_stress_share(
             memory,
             shape,
             joined,
             block,
-            [row for row in [*static, *plates] if row["analysis"] == "thermal_stress"],
+            [row for row in rows if row["analysis"] == "thermal_stress"],
+        )
+        terms["loadCasesMemoryShare"] = load_cases_share(
+            memory, joined, block, [row for row in stacks if (row.get("loadCases") or 1) > 1]
         )
     return terms
 

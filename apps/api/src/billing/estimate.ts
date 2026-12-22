@@ -33,8 +33,8 @@ export interface MachineSize {
  * ADR-292). The time is a Standard slot's on the host the benchmark ran on, on the threads the
  * slot gives the solver (ADR-379), the same for each size. The recommended size is the smallest
  * whose memory fits, conservatively (estimator.json's margin); null when none does. A run of
- * load cases solves one static step per case, each as long as one run and in the same memory
- * (M21.4, ADR-317). Throws when `solver` cannot solve a run of `kind`.
+ * load cases solves one static step per case, each as long as one run (M21.4, ADR-317), in
+ * somewhat more memory than one step's (`loadCasesMemoryShare`, M23.3d, ADR-387). Throws when `solver` cannot solve a run of `kind`.
  */
 export function estimateRun(
   nodes: number | MeshNodes,

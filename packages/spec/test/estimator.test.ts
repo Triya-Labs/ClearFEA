@@ -330,14 +330,14 @@ describe("the memory of a real part and of a thermal run (M23.3c, ADR-384)", () 
     expect(shaped.seconds).toBe(whole.seconds);
   });
 
-  it("leaves the block, a four-node mesh, hexahedra, load cases and a mesh of unknown bodies to the whole law", () => {
+  it("leaves the block, a four-node mesh, hexahedra and a mesh of unknown bodies to the whole law, and load cases to it times their own term", () => {
     const tetra = oneBody(54_949, 36_976); // the 50k block
     expect(memoryShare(model, tetra, 2, STATIC)).toBe(1);
     const slender = oneBody(20_000, 10_000);
     expect(memoryShare(model, slender, 2, STATIC)).toBeLessThan(1);
     expect(memoryShare(model, slender, 1, STATIC)).toBe(1);
     expect(memoryShare(model, { ...slender, hexahedralNodes: 5000 }, 2, STATIC)).toBe(1);
-    expect(memoryShare(model, slender, 2, { analysis: "linear_static", loadCases: 3 })).toBe(1);
+    expect(memoryShare(model, slender, 2, { analysis: "linear_static", loadCases: 3 })).toBe(model.loadCasesMemoryShare);
     expect(memoryShare(model, { nodes: 20_000, hexahedralNodes: 0 }, 2, STATIC)).toBe(1);
     expect(memoryShare(estimatorTable.analyses.linear_static.spooles, slender, 2, STATIC)).toBe(1);
   });
@@ -360,22 +360,25 @@ describe("the memory of a real part and of a thermal run (M23.3c, ADR-384)", () 
   });
 });
 
-describe("the memory of joined bodies and of a thermal stress run (M23.3d, ADR-387)", () => {
+describe("the memory of joined bodies, of a thermal stress run and of several load cases (M23.3d, ADR-387)", () => {
   const model = estimatorTable.analyses.linear_static.pastix;
   const joined = model.joinedMemoryShare ?? 0;
   const stress = model.thermalStressMemoryShare ?? 0;
+  const cases = model.loadCasesMemoryShare ?? 0;
   const STATIC: RunKind = { analysis: "linear_static" };
   const STRESS: RunKind = { analysis: "thermal_stress" };
   // Twelve bonded plates of 60 x 60 x 1 mm (plates.json): 59,463 nodes, 2.07 an element.
   const stack: MeshNodes = { nodes: 59_463, hexahedralNodes: 0, largestBody: { nodes: 5017, elements: 2432 } };
   const slender = memoryShare(model, oneBody(59_463, 28_772), 2, STATIC);
 
-  it("has both terms fitted for PaStiX alone, neither below the whole law", () => {
+  it("has the three terms fitted for PaStiX alone, none below the whole law", () => {
     expect(joined).toBeGreaterThan(1);
     expect(stress).toBeGreaterThan(1);
+    expect(cases).toBeGreaterThan(1);
     for (const solver of ["spooles", "iterative_cholesky", "iterative_scaling"] as const) {
       expect(estimatorTable.analyses.linear_static[solver].joinedMemoryShare).toBeUndefined();
       expect(estimatorTable.analyses.linear_static[solver].thermalStressMemoryShare).toBeUndefined();
+      expect(estimatorTable.analyses.linear_static[solver].loadCasesMemoryShare).toBeUndefined();
     }
   });
 
@@ -395,9 +398,19 @@ describe("the memory of joined bodies and of a thermal stress run (M23.3d, ADR-3
     expect(memoryShare(model, mesh(90_000), 2, STATIC)).toBeCloseTo(alone * part + joined * (1 - part), 12);
     expect(memoryShare(model, mesh(100_000), 2, STATIC)).toBeCloseTo(alone, 12);
     expect(memoryShare(model, mesh(0), 2, STATIC)).toBe(joined);
-    // A run of load cases takes the whole law on the largest body, never less.
-    const cases = memoryShare(model, mesh(90_000), 2, { analysis: "linear_static", loadCases: 3 });
-    expect(cases).toBeCloseTo(part + joined * (1 - part), 12);
+  });
+
+  it("estimates a run of several load cases on the whole law for the largest body, times their own term", () => {
+    const run = (loadCases: number): RunKind => ({ analysis: "linear_static", loadCases });
+    const mesh: MeshNodes = { nodes: 100_000, hexahedralNodes: 0, largestBody: { nodes: 90_000, elements: 45_000 } };
+    const part = 0.9 ** model.peakMemoryBytes.exponent;
+    for (const n of [2, 3, 10]) {
+      expect(memoryShare(model, mesh, 2, run(n))).toBeCloseTo(cases * (part + joined * (1 - part)), 12);
+      expect(memoryShare(model, oneBody(100_000, 50_000), 2, run(n))).toBeCloseTo(cases, 12);
+    }
+    expect(memoryShare(model, mesh, 2, run(1))).toBe(memoryShare(model, mesh, 2, STATIC));
+    // Twelve bonded plates in ten load cases, measured: 2.90 GiB.
+    expect(estimateMesh(stack, 2, "pastix", run(10)).memoryBytes).toBeGreaterThan(2.9 * 2 ** 30);
   });
 
   it("multiplies any thermal stress run's share, and leaves time and steady thermal runs as they were", () => {

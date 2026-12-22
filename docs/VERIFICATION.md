@@ -670,39 +670,54 @@ Memory now in: every steady thermal part but the heat sink (V-27 3.79 to 1.16 of
 
 Estimator version 11's shape term was fitted on parts of one body, or of one large body and small ones. A stack of bonded plates looks as slender to it as a single thin plate, but the solver's matrix joins them: the same mesh of twelve 1 mm plates peaks at 2.33 GiB bonded and at 1.02 GiB with its bonds removed. A review found the bonded stack at 0.78 of its measured peak for a static run and 0.72 for a thermal stress run, under the lowest block solve (0.934) and past the margin of 1.25.
 
-**The measurements** are a session's, not a solver host's: 109 solves by `plates.py` (`worker/benchmarks/solver/plates.json`) in the worker image in a cloud container of 4 processors (Intel Xeon, 2.10 GHz) and 15.7 GiB, CalculiX 2.21, PaStiX on two threads, two or three solves side by side, each solver's own peak. No time was kept. They cover 1 to 24 plates of 0.5 to 4 mm and 50 to 200 mm wide, 8,000 to 145,000 nodes; bonded, sharing their faces, and loose; static, thermal stress and steady thermal; and one solid block. A container's peaks were within about 2 percent of the host's where both were measured (M23.3c).
+**The measurements** are a session's, not a solver host's: 149 solves by `plates.py` (`worker/benchmarks/solver/plates.json`) in the worker image in cloud containers of 4 processors (Intel Xeon, 2.10 GHz) and 15.7 GiB, CalculiX 2.21, PaStiX on two threads, one to three solves side by side, each solver's own peak. No time was kept. They cover 1 to 24 plates of 0.5 to 50 mm and 40 to 200 mm wide and 4 and 8 tubes of 1 mm about each other, 2,000 to 145,000 nodes; bonded, sharing their faces, and loose; static in one load case and in 2 to 10, thermal stress and steady thermal. A container's peaks were within about 2 percent of the host's where both were measured (M23.3c), and a solve made again within about 3 percent of its own.
 
-Two terms are added to PaStiX's static model, each the least that keeps every one of these solves at the block's lowest estimate over peak or above:
+Three terms are added to PaStiX's static model and the shape term's exponent is fitted again, each the closest that keeps every one of these solves, and every part of the host's, at the block's lowest estimate over peak or above:
 
-- `joinedMemoryShare`, 1.1253: on a mesh of second-order tetrahedra alone, the shape term is taken by the mesh's largest body and only for its own part of the law; what the other bodies add takes this share of it. A mesh of one body is estimated as in version 11.
-- `thermalStressMemoryShare`, 1.117: a thermal stress run's share is multiplied by it. CalculiX solves temperatures and then stresses in one process, and peaked about a tenth higher than the static solve on the same mesh, on the solid block too (0.86 to 0.88 of its peak in version 11).
+- `peakMemoryShape`'s exponent, 1.047 (was 0.708): it is held by the meshes of one body alone, 68 of them. Version 11 held it to a bimetal strip, two bonded bodies read as one, which the next term now covers.
+- `joinedMemoryShare`, 1.2663: on a mesh of second-order tetrahedra alone, the shape term is taken by the mesh's largest body and only for its own part of the law; what the other bodies add takes this share of it. Eight bonded tubes about each other hold it: they close on themselves, and need more than the same walls cut open (eight half shells are at 1.27 of their peak) or laid flat.
+- `thermalStressMemoryShare`, 1.1019: a thermal stress run's share is multiplied by it. CalculiX solves temperatures and then stresses in one process, and peaked about a tenth higher than the static solve on the same mesh, on the solid block too (0.86 to 0.88 of its peak in version 11), which holds it.
+- `loadCasesMemoryShare`, 1.2469: the share of a static run of several load cases is multiplied by it, its largest body on the whole law as before. Each load case is a step of its own, and the peak rises mostly with the second and third step: by up to a sixth on the solid block and by a quarter to two fifths on bonded stacks.
 
-Of the 109 solves 61 were under 0.934 with version 11 and none is with version 12. Some of them (the full list is `check.py --parts`'s output):
+Of the 149 solves 78 were under 0.934 with version 11 and none is with version 12. Some of them (the full list is `check.py --parts`'s output; a tube's width is its length):
 
-  | Analysis | Plates | Joined | Width x thickness, mm | Mesh size, mm | Nodes | Peak GiB | v11 / peak | v12 / peak |
+  | Analysis | Bodies | Joined | Width x thickness, mm | Mesh size, mm | Nodes | Peak GiB | v11 / peak | v12 / peak |
   | --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
-  | linear static | 12 | bonded | 60 x 1 | 3.4 | 59,463 | 2.33 | 0.78 | 1.05 |
-  | thermal stress | 12 | bonded | 60 x 1 | 3.4 | 59,463 | 2.51 | 0.73 | 1.08 |
-  | thermal stress | 12 | bonded | 60 x 1 | 5 | 26,954 | 1.00 | 0.71 | 1.03 |
-  | linear static | 2 | bonded | 60 x 1 | 3.4 | 9,814 | 0.31 | 0.85 | 0.96 |
-  | thermal stress | 2 | bonded | 60 x 1 | 3.4 | 9,814 | 0.35 | 0.77 | 0.94 |
-  | linear static | 6 | bonded | 150 x 1 | 4 | 126,430 | 3.38 | 1.41 | 1.85 |
-  | thermal stress | 6 | bonded | 150 x 1 | 4 | 126,430 | 3.62 | 1.32 | 1.93 |
-  | linear static | 8 | shared | 60 x 1 | 5 | 12,718 | 0.44 | 0.88 | 0.93 |
-  | thermal stress | 12 | shared | 60 x 1 | 5 | 18,800 | 0.71 | 0.80 | 0.95 |
-  | thermal stress | 12 | shared | 60 x 1 | 3 | 50,174 | 2.12 | 0.84 | 1.03 |
-  | thermal stress | 14 | shared | 75 x 1 | 5 | 34,351 | 1.40 | 0.80 | 0.98 |
-  | linear static | 12 | loose | 60 x 1 | 3.4 | 59,463 | 1.02 | 1.78 | 2.38 |
-  | thermal stress | 1 | one body | 100 x 50 | 4 | 54,949 | 2.26 | 0.88 | 0.98 |
-  | linear static | 1 | one body | 60 x 1 | 1.2 | 37,177 | 0.75 | 1.39 | 1.39 |
+  | linear static | 12 | bonded | 60 x 1 | 3.4 | 59,463 | 2.33 | 0.78 | 1.17 |
+  | thermal stress | 12 | bonded | 60 x 1 | 3.4 | 59,463 | 2.51 | 0.73 | 1.19 |
+  | thermal stress | 12 | bonded | 60 x 1 | 5 | 26,954 | 1.00 | 0.71 | 1.13 |
+  | linear static | 2 | bonded | 60 x 1 | 3.4 | 9,814 | 0.31 | 0.85 | 1.00 |
+  | thermal stress | 2 | bonded | 60 x 1 | 3.4 | 9,814 | 0.35 | 0.77 | 0.97 |
+  | linear static | 6 | bonded | 150 x 1 | 4 | 126,430 | 3.38 | 1.41 | 2.05 |
+  | thermal stress | 6 | bonded | 150 x 1 | 4 | 126,430 | 3.62 | 1.32 | 2.11 |
+  | linear static | 8 | shared | 60 x 1 | 5 | 12,718 | 0.44 | 0.88 | 1.01 |
+  | thermal stress | 12 | shared | 60 x 1 | 5 | 18,800 | 0.71 | 0.80 | 1.03 |
+  | thermal stress | 12 | shared | 60 x 1 | 3 | 50,174 | 2.12 | 0.84 | 1.12 |
+  | thermal stress | 14 | shared | 75 x 1 | 5 | 34,351 | 1.40 | 0.80 | 1.07 |
+  | linear static | 12 | loose | 60 x 1 | 3.4 | 59,463 | 1.02 | 1.78 | 2.65 |
+  | linear static | 4 tubes | bonded | 60 x 1 | 4 | 31,003 | 1.18 | 0.71 | 0.98 |
+  | linear static | 8 tubes | bonded | 60 x 1 | 5 | 43,970 | 1.90 | 0.66 | 0.96 |
+  | linear static | 8 tubes | shared | 60 x 1 | 4 | 47,900 | 1.87 | 0.90 | 1.07 |
+  | thermal stress | 8 tubes | bonded | 60 x 1 | 5 | 43,970 | 2.05 | 0.62 | 0.98 |
+  | linear static, 3 cases | 12 | bonded | 60 x 1 | 5 | 26,954 | 1.19 | 0.71 | 1.07 |
+  | linear static, 10 cases | 12 | bonded | 60 x 1 | 5 | 26,954 | 1.24 | 0.69 | 1.03 |
+  | linear static, 10 cases | 8 tubes | bonded | 60 x 1 | 5 | 43,970 | 2.46 | 0.62 | 0.93 |
+  | linear static, 10 cases | 8 | shared | 60 x 1 | 5 | 12,718 | 0.51 | 0.76 | 1.06 |
+  | linear static, 3 cases | 1 | one body | 100 x 50 | 6 | 18,920 | 0.67 | 0.86 | 1.03 |
+  | linear static, 10 cases | 1 | one body | 100 x 50 | 6 | 18,920 | 0.68 | 0.85 | 1.02 |
+  | linear static, 3 cases | 1 | one body | 100 x 50 | 4 | 54,949 | 2.21 | 0.90 | 1.11 |
+  | linear static, 10 cases | 1 | one body | 100 x 5 | 5 | 6,578 | 0.22 | 1.01 | 1.15 |
+  | thermal stress | 1 | one body | 100 x 50 | 4 | 54,949 | 2.26 | 0.88 | 0.97 |
+  | thermal stress | 1 | one body | 100 x 5 | 5 | 6,578 | 0.22 | 0.93 | 0.93 |
+  | linear static | 1 | one body | 60 x 1 | 1.2 | 37,177 | 0.75 | 1.39 | 1.28 |
 
-The terms were fitted on 95 of the solves and then tried on the other 14, stacks of other counts, widths and thicknesses: version 12 was 0.95 to 1.38 of their peak where version 11 was 0.80 to 1.02. They were then added to the rows and changed neither term.
+Tried on 20 solves of shapes the fit has not seen, version 12 is at 0.99 to 2.16 of their peak where version 11 was 0.68 to 1.54: 64 bonded rods, 64 cubes bonded and sharing faces, 36 tiles on a plate, thick and thin plates in turn, plates of falling width whose meshes do not match, a solid boss on a thin plate, six plates on a solid slab, 16 tubes, half shells, and single bodies of crossed walls, of combs and of plates on posts, some of them in thermal stress.
 
-Reading 6's memory rows within 20 percent, version 11 against version 12: the block 14 and 14 of 14; the examples on a finer mesh 4 and 1 of 12; the stored runs 48 and 46 of 69. Every one that left is over, the safe side: the bimetal strip (1.14 to 1.33), the bonded assembly (1.19 to 1.31) and the flanged pipe's thermal stress run (1.10 to 1.22) meshed finer, and V-50 (1.17 to 1.32) and the bonded assembly (1.12 to 1.22) stored. No row went down, every static part of one body is unchanged, and so are all times.
+Reading 6's memory rows within 20 percent, version 11 against version 12: the block 14 and 14 of 14; the examples on a finer mesh 4 and 2 of 12; the stored runs 48 and 46 of 69. Every one that left is over, the safe side: the bimetal strip (1.14 to 1.40) and the bonded assembly (1.19 to 1.38) meshed finer, and V-50 (1.17 to 1.38), V-11 (1.09 to 1.26), V-39 (1.07 to 1.22) and the bonded assembly (1.12 to 1.27) stored; V-03 and the rotating disc came in. No row is under the floor. Slender static parts of one body are estimated up to a tenth lower than in version 11 (the finer nozzle 1.59 to 1.47 of its peak, the plate with a hole 1.39 to 1.34), and all times are unchanged.
 
-**What it changes for a run.** Fewer runs of several bodies, and fewer thermal stress runs, fit a slot. On a Standard slot of 8 GiB a static run on many small joined bodies is admitted up to about 111,000 nodes, whatever its nodes per element, a thermal stress run on them up to 102,000, and a thermal stress run on a solid block up to 112,000 (was 122,000). Acceptance case A (160,834 nodes, a shell with two smaller bodies) needs a slot of 9.97 GiB by the memory rule where it needed 9.6.
+**What it changes for a run.** Fewer runs of several bodies, of thermal stress and of several load cases fit a slot. On a Standard slot of 8 GiB a static run on many small joined bodies is admitted up to about 102,000 nodes, whatever its nodes per element, a thermal stress run on them up to 94,000, and a run on a solid block up to 113,000 for thermal stress and 103,000 for several load cases (was 122,000 for each). A slender part of one body is admitted up to about 149,000 (was 139,000). Acceptance case A (160,834 nodes, a shell with two smaller bodies) needs a slot of 9.48 GiB by the memory rule where it needed 9.57, and its full mesh (249,166 nodes) 16.7 where it needed 16.8, so the full tier still runs on a machine of 17 GiB.
 
-**Known limits.** Bodies that lie loose, with no bond, are estimated as joined (the twelve plates above at 2.38 of their peak): the mesh does not say whether the setup bonds them. A mesh whose record holds no nodes per body is estimated as if every body were small.
+**Known limits.** Bodies that lie loose, with no bond, are estimated as joined (the twelve plates above at 2.65 of their peak): the mesh does not say whether the setup bonds them. A mesh whose record holds no nodes per body is estimated as if every body were small. A thermal stress run on a small solid block of 20-node hexahedra (11,000 nodes) was measured at 0.90 of its peak, under the floor and inside the margin; one of 24,000 nodes at 0.97.
 
 ### The engine's mesh jobs estimated (M23.3b, ADR-381)
 

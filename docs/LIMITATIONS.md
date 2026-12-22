@@ -148,7 +148,7 @@ The largest model that can be solved, the time a job may run and the storage ava
 | SPOOLES | 169,000 | 143,000 |
 | Iterative Cholesky and iterative scaling | 461,000 | Not offered |
 
-A steady-state thermal run may use 4-node tetrahedra, up to 1,103,000 with PaStiX and 461,000 with the other solvers. A mesh with 20-node hexahedra is counted by the solver memory a node of a hexahedron needs against a node of a tetrahedron, and the refusal states the count. The limits keep the solver's peak memory, as fitted to the solver benchmark with a margin, within a machine of 17 GB. A solver host that gives a solve less memory than that can run out of memory on a model within these limits, and the run then fails.
+A steady-state thermal run may use 4-node tetrahedra, up to 1,103,000 with PaStiX and 461,000 with the other solvers. A mesh with 20-node hexahedra is counted by the solver memory a node of a hexahedron needs against a node of a tetrahedron, and the refusal states the count. The limits keep the solver's peak memory, as fitted to the solver benchmark with a margin, within a machine of 17 GB. A thermal stress run, a run of several load cases and a part made of several joined bodies need more memory for the same mesh, and can be refused for it below these limits. A solver host that gives a solve less memory than that can run out of memory on a model within these limits, and the run then fails.
 
 **Time.** A job that reaches its time limit is stopped, ends with words that name the limit, and is not tried again:
 

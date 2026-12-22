@@ -248,13 +248,15 @@ export function meshNodes(mesh: Pick<MeshCounts, "nodes" | "hexahedra" | "larges
  * The share of a static memory law's growing part a run of `kind` on `nodes` is estimated at
  * (M23.3c, ADR-384; M23.3d, ADR-387). A steady thermal run solves one unknown a node, so its matrix
  * is about a ninth of a structural run's, its memory somewhat more: the model's
- * `steadyThermalMemoryShare`. A structural run takes what its mesh needs (`meshShare`), and a
+ * `steadyThermalMemoryShare`. A structural run takes what its mesh needs (`meshShare`), a
  * thermal stress run, which solves its temperatures and its stresses in one process, that times
- * the model's `thermalStressMemoryShare`.
+ * the model's `thermalStressMemoryShare`, and a run of several load cases, each a step of its own,
+ * that times `loadCasesMemoryShare`.
  */
 export function memoryShare(model: AnalysisModel, nodes: MeshNodes, order: ElementOrder, kind: RunKind): number {
   if (kind.analysis === "steady_thermal") return model.steadyThermalMemoryShare ?? 1;
-  const share = meshShare(model, nodes, order, runSteps(kind));
+  const steps = runSteps(kind);
+  const share = meshShare(model, nodes, order, steps) * (steps > 1 ? (model.loadCasesMemoryShare ?? 1) : 1);
   return kind.analysis === "thermal_stress" ? share * (model.thermalStressMemoryShare ?? 1) : share;
 }
 

@@ -1093,16 +1093,18 @@ describe("a run of load cases (M21.4, ADR-317)", () => {
   ];
   const SET_FILES = ["fields-2.bin", "nodes-2.bin", "fields-3.bin", "nodes-3.bin"];
 
-  it("is estimated as one static step per load case, in one step's memory", async () => {
+  it("is estimated as one static step per load case, in somewhat more than one step's memory", async () => {
     const id = await withLoadCases();
     const response = await call("GET", `/api/simulations/${id}/estimate`, { cookie: alice });
     const body = validateEstimateResponse(await response.json());
     if (!body.ok) throw new Error(body.errors.join(" "));
     // A run of load cases takes the memory law whole, without the shape term (ADR-384: V-55's
-    // three cases needed more than one case on the same kind of mesh).
+    // three cases needed more than one case on the same kind of mesh), times what several steps add
+    // (M23.3d, ADR-387).
     const one = estimateMesh(7108, 2);
     const two = estimateMesh(7108, 2, "pastix", { analysis: "linear_static", loadCases: 2 });
-    expect(body.value.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds, memoryBytes: one.memoryBytes });
+    expect(body.value.estimate).toMatchObject({ loadCases: 2, seconds: two.seconds, memoryBytes: two.memoryBytes });
+    expect(two.memoryBytes).toBeGreaterThan(one.memoryBytes);
     // The slot's floor once, the part that grows with the mesh twice (ADR-379).
     expect(two.seconds).toBeGreaterThan(one.seconds);
     expect(two.seconds).toBeLessThan(2 * one.seconds);

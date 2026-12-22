@@ -97,13 +97,18 @@ describe("a run of load cases", () => {
     expect(resultSetNames(setup({ loadCases: [], combinations: [] }))).toEqual([]);
   });
 
-  it("is estimated at one solve per load case and the memory of one", () => {
+  it("is estimated at one solve per load case and somewhat more than the memory of one", () => {
     const kind = specRunKind(setup());
     expect(kind).toEqual({ analysis: "linear_static", loadCases: 3 });
     expect(runSteps(kind)).toBe(3);
     const one = estimateMesh(50_000, 2, "pastix");
     const three = estimateMesh(50_000, 2, "pastix", kind);
-    expect(three.memoryBytes).toBe(one.memoryBytes);
+    // The peak over several steps is above one step's (M23.3d, ADR-387), whatever their number.
+    const model = estimatorTable.analyses.linear_static.pastix;
+    const more = model.loadCasesMemoryShare ?? 0;
+    expect(more).toBeGreaterThan(1);
+    expect(three.memoryBytes / one.memoryBytes).toBeCloseTo(more, 1);
+    expect(estimateMesh(50_000, 2, "pastix", { ...kind, loadCases: 10 }).memoryBytes).toBe(three.memoryBytes);
     // The job's own start and end, the law's constant, once; the part that grows three times
     // (ADR-379).
     const law = estimatorTable.analyses.linear_static.pastix.jobSecondsByOrder.order2;

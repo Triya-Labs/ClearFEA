@@ -342,18 +342,22 @@ def memory_share(run: dict, model: dict, hexahedral: float, tetrahedral_only: bo
     model's ``steadyThermalMemoryShare``. A structural run on second-order tetrahedra alone takes
     ``fit.mesh_share``: ``peakMemoryShape``'s on its largest body (not for several load cases) and
     ``joinedMemoryShare`` on the others; every other run 1. A thermal stress run takes that times
-    ``thermalStressMemoryShare``. ``tetrahedral_only`` says whether the part's setup asks for
+    ``thermalStressMemoryShare``, and one of several load cases that times
+    ``loadCasesMemoryShare``. ``tetrahedral_only`` says whether the part's setup asks for
     tetrahedra alone, as the API knows from the mesh's bodies and a real part's row does not
     record."""
     analysis = run.get("analysis", "linear_static")
     if analysis == "steady_thermal":
         return model.get("steadyThermalMemoryShare", 1)
     share = 1.0
+    several = (run.get("loadCases") or 1) > 1
     if run["order"] == 2 and hexahedral == 0 and tetrahedral_only:
-        shape = model.get("peakMemoryShape") if (run.get("loadCases") or 1) == 1 else None
+        shape = None if several else model.get("peakMemoryShape")
         share = fit.mesh_share(
             model["peakMemoryBytes"], shape, model.get("joinedMemoryShare", 1), run
         )
+    if several:
+        share *= model.get("loadCasesMemoryShare", 1)
     return share * (model.get("thermalStressMemoryShare", 1) if analysis == "thermal_stress" else 1)
 
 
@@ -486,16 +490,20 @@ def plate_report(found: list[tuple[dict, float]], version: int) -> str:
         "",
         f"Estimator version {version}'s memory on stacks of thin plates (plates.py).",
         "",
-        "| Analysis | Plates | Joined | Plate, mm | Mesh size, mm | Nodes | Peak GiB "
+        "| Analysis | Plates or tubes | Joined | Size, mm | Mesh size, mm | Nodes | Peak GiB "
         "| Estimate / peak |",
         "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: |",
     ]
     for row, ratio in found:
         width, thickness = row["widthMillimetres"], row["thicknessMillimetres"]
+        tubes = row.get("shape") == "tubes"
+        steps = f", {row['loadCases']} load cases" if "loadCases" in row else ""
+        plate = f"{width:g} x {width:g} x {thickness:g}"
+        size = f"{width:g} long, wall {thickness:g}" if tubes else plate
         lines.append(
-            f"| {row['analysis']} | {row['plates']} "
+            f"| {row['analysis']}{steps} | {row['plates']}{' tubes' if tubes else ''} "
             f"| {'one body' if row['plates'] == 1 else row['join']} "
-            f"| {width:g} x {width:g} x {thickness:g} | {row['sizeMillimetres']:g} "
+            f"| {size} | {row['sizeMillimetres']:g} "
             f"| {row['nodes']:,} | {row['peakMemoryBytes'] / 2**30:.2f} | {ratio:.2f} |"
         )
     return "\n".join(lines) + "\n"

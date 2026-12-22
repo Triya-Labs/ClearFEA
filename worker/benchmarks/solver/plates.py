@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """M23.3d benchmark of stacked thin plates (ADR-387): the solver's peak memory on stacks of plates
-one element thick, bonded, sharing their faces or loose, for a linear static, a thermal stress or
-a steady thermal run, so that what joined bodies cost a direct solver beside a slender single one
-is measured.
+one element thick, and on nested tubes of the same thickness, bonded, sharing their faces or loose,
+for a linear static run of one or several load cases, a thermal stress or a steady thermal run, so
+that what joined bodies cost a direct solver beside a slender single one is measured.
 
 Script only, not part of the worker package or its tests. Each mesh is made through the mesh job's
 own path (``prep.meshing.mesh_preparation``) in a process of its own, and solved in another by
@@ -19,20 +19,25 @@ A case is ANALYSIS:JOIN-COUNTxTHICKNESSxWIDTH:SIZE, lengths in millimetres: COUN
 WIDTH and THICKNESS on each other, meshed with 10-node tetrahedra of SIZE, every plate held at
 x = 0 and pressed at x = WIDTH. JOIN is ``bonded`` (every pair tied, as the import finds them),
 ``shared`` (one share-topology group: common nodes and no bond) or ``loose`` (every bond removed,
-each plate on its own support). A thermal stress run adds a heat flux at x = WIDTH and convection
-at x = 0, and a steady thermal run has those two alone.
+each plate on its own support). ``tubesCOUNTxTHICKNESSxLENGTH`` in place of the plates is COUNT
+tubes about the x axis, each outside the one before from a bore of 20 mm radius, held and pressed at
+their ends. A thermal stress run adds a heat flux at x = WIDTH and convection at x = 0, and a steady
+thermal run has those two alone. ``staticN`` solves N load cases, 2 to 10: the pressure and two
+forces along y and z on the same faces, alone and together.
 
 Rows go to ``plates.json`` (``--results``), one per case, replacing a row of the same; ``fit.py``
-holds the memory terms of bonded and slender parts to them.
+holds the memory terms of bonded and slender parts and of several load cases to them.
 """
 
 import argparse
 import json
 import math
+import re
 import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -51,16 +56,74 @@ ANALYSES = {
     "steady_thermal": "steady_thermal",
 }
 JOINS = ("bonded", "shared", "loose")
+#: The inside radius of the innermost tube, mm.
+BORE = 20.0
+#: The loads of each load case of a ``staticN`` run, taken in turn: the pressure and the two forces.
+CASE_LOADS = (
+    ("pressure-1",),
+    ("force-y",),
+    ("force-z",),
+    ("pressure-1", "force-y"),
+    ("pressure-1", "force-z"),
+    ("force-y", "force-z"),
+    ("pressure-1", "force-y", "force-z"),
+)
 
 
-def parse(case: str) -> tuple[str, str, int, float, float, float]:
-    """(analysis, join, count, thickness, width, size) of a case."""
-    analysis, name, size = case.split(":")
-    join, stack = name.split("-")
-    count, thickness, width = stack.split("x")
-    if analysis not in ANALYSES or join not in JOINS:
+@dataclass(frozen=True)
+class Case:
+    """A case's name, read; lengths in millimetres."""
+
+    analysis: str
+    load_cases: int
+    join: str
+    shape: str
+    count: int
+    thickness: float
+    width: float
+    size: float
+
+    def solids(self) -> list[tuple[list[float], float]]:
+        """Each body's centre and volume, SI, in the order ``write_stack`` draws them."""
+        if self.shape == "tubes":
+            rings = [BORE + i * self.thickness for i in range(self.count)]
+            return [
+                (
+                    [self.width / 2000, 0.0, 0.0],
+                    math.pi * ((r + self.thickness) ** 2 - r**2) * self.width * 1e-9,
+                )
+                for r in rings
+            ]
+        return [
+            (
+                [self.width / 2000, self.width / 2000, (i + 0.5) * self.thickness / 1000],
+                self.width * self.width * self.thickness * 1e-9,
+            )
+            for i in range(self.count)
+        ]
+
+
+def parse(case: str) -> Case:
+    found = re.fullmatch(
+        r"(static|thermal_stress|steady_thermal)(\d*):(\w+)-(tubes)?(\d+)x([\d.]+)x([\d.]+):([\d.]+)",
+        case,
+    )
+    if found is None:
         raise SystemExit(f"no case called {case}")
-    return ANALYSES[analysis], join, int(count), float(thickness), float(width), float(size)
+    analysis, cases, join, tubes, count, thickness, width, size = found.groups()
+    load_cases = int(cases or 1)
+    if join not in JOINS or load_cases > 10 or (load_cases > 1 and analysis != "static"):
+        raise SystemExit(f"no case called {case}")
+    return Case(
+        ANALYSES[analysis],
+        load_cases,
+        join,
+        tubes or "plates",
+        int(count),
+        float(thickness),
+        float(width),
+        float(size),
+    )
 
 
 def mesh_folder(root: Path, case: str) -> Path:
@@ -70,33 +133,32 @@ def mesh_folder(root: Path, case: str) -> Path:
     return root / f"{'shared' if join == 'shared' else 'apart'}-{stack}-{size}"
 
 
-def write_stack(path: Path, count: int, thickness: float, width: float) -> None:
+def write_stack(path: Path, case: Case) -> None:
     import gmsh
 
     gmsh.initialize(readConfigFiles=False, interruptible=False)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
-        for i in range(count):
-            gmsh.model.occ.addBox(0, 0, i * thickness, width, width, thickness)
+        occ, t, w = gmsh.model.occ, case.thickness, case.width
+        for i in range(case.count):
+            if case.shape == "tubes":
+                inside = BORE + i * t
+                outer = occ.addCylinder(0, 0, 0, w, 0, 0, inside + t)
+                occ.cut([(3, outer)], [(3, occ.addCylinder(0, 0, 0, w, 0, 0, inside))])
+            else:
+                occ.addBox(0, 0, i * t, w, w, t)
         gmsh.model.occ.synchronize()
         gmsh.write(str(path))
     finally:
         gmsh.finalize()
 
 
-def share_recipe(count: int, thickness: float, width: float) -> dict[str, Any]:
-    """One share-topology group of every plate."""
+def share_recipe(case: Case) -> dict[str, Any]:
+    """One share-topology group of every body."""
     group = [
-        {
-            "tag": i + 1,
-            "fingerprint": {
-                "centre": [width / 2000, width / 2000, (i + 0.5) * thickness / 1000],
-                "size": width * width * thickness * 1e-9,
-                "type": "solid",
-            },
-        }
-        for i in range(count)
+        {"tag": tag, "fingerprint": {"centre": centre, "size": size, "type": "solid"}}
+        for tag, (centre, size) in enumerate(case.solids(), start=1)
     ]
     return {"version": 1, "steps": [{"id": "share-1", "kind": "share_topology", "groups": [group]}]}
 
@@ -107,15 +169,13 @@ def mesh_one(root: Path, case: str) -> None:
     from clearfea_worker.prep.meshing import mesh_preparation
     from clearfea_worker.spec.geometry_schema import Topology
 
-    _, join, count, thickness, width, size = parse(case)
+    stack = parse(case)
     folder = mesh_folder(root, case)
     folder.mkdir(parents=True, exist_ok=True)
     model = folder / "stack.step"
-    write_stack(model, count, thickness, width)
-    if join == "shared":
-        made = preparing.prepare_geometry(
-            model, folder / "model", None, share_recipe(count, thickness, width)
-        )
+    write_stack(model, stack)
+    if stack.join == "shared":
+        made = preparing.prepare_geometry(model, folder / "model", None, share_recipe(stack))
         assert made.model_path is not None
         model = made.model_path
     else:
@@ -125,30 +185,49 @@ def mesh_one(root: Path, case: str) -> None:
         model,
         topology,
         folder / "mesh",
-        prepared=join == "shared",
+        prepared=stack.join == "shared",
         scaling=topology.scaling,
-        size=size / 1000,
+        size=stack.size / 1000,
         unit="mm",
         order=2,
     )
 
 
-def stack_spec(topology: Any, analysis: str, join: str, width: float, size: float) -> Any:
+def stack_spec(topology: Any, case: Case) -> Any:
     from clearfea_worker.spec.simulation_schema import SimulationSpec
 
     def end(x: float) -> list[int]:
         return [f.tag for f in topology.faces if math.isclose(f.centroid[0], x, abs_tol=1e-9)]
 
-    held, pressed = end(0.0), end(width / 1000)
-    spec = bench.spec(held[0], pressed[0], size).model_dump(mode="json", by_alias=True)
+    analysis = case.analysis
+    held, pressed = end(0.0), end(case.width / 1000)
+    spec = bench.spec(held[0], pressed[0], case.size).model_dump(mode="json", by_alias=True)
     spec["supports"][0]["faces"] = held
     spec["loads"][0]["faces"] = pressed
     spec["bodies"] = [{"tag": b.tag, "material": "steel"} for b in topology.bodies]
-    status = "removed" if join == "loose" else "detected"
+    status = "removed" if case.join == "loose" else "detected"
     spec["bonds"] = [
         {"faces": [b.faces[0], b.faces[1]], "status": status} for b in topology.bonds or []
     ]
     spec["solver"] = "pastix"
+    if case.load_cases > 1:
+        newtons = [{"value": value, "unit": "N"} for value in (0, 500)]
+        for axis in ("y", "z"):
+            parts = {along: newtons[along == axis] for along in ("x", "y", "z")}
+            name = f"force-{axis}"
+            spec["loads"].append(
+                {"id": name, "type": "force", "name": name, "faces": pressed, **parts}
+            )
+        spec["loadCases"] = [
+            {
+                "id": f"case-{i + 1}",
+                "name": f"Case {i + 1}",
+                "loads": list(CASE_LOADS[i % len(CASE_LOADS)]),
+            }
+            for i in range(case.load_cases)
+        ]
+        if case.load_cases == 2:  # every load is in some case
+            spec["loadCases"][1]["loads"] = ["force-y", "force-z"]
     if analysis != "linear_static":
         spec["analysis"] = analysis
         spec["materials"][0]["thermalConductivity"] = {"value": 50, "unit": "W/(m·K)"}
@@ -187,11 +266,11 @@ def solve_one(root: Path, case: str) -> dict[str, object]:
     from clearfea_worker.spec.geometry_schema import Topology
     from clearfea_worker.versions import calculix_version
 
-    analysis, join, count, thickness, width, size = parse(case)
+    stack = parse(case)
     folder = mesh_folder(root, case)
     topology = Topology.model_validate_json((folder / "model" / "topology.json").read_bytes())
     mesh = read_volume_mesh(folder / "mesh" / "mesh.bin")
-    spec = stack_spec(topology, analysis, join, width, size)
+    spec = stack_spec(topology, stack)
     text = generate_deck(spec, mesh)
     work = root / f"solve-{case.replace(':', '-')}"
     work.mkdir(exist_ok=True)
@@ -207,12 +286,14 @@ def solve_one(root: Path, case: str) -> dict[str, object]:
     bonds = sum(bond.status != "removed" for bond in spec.bonds or [])
     row: dict[str, object] = {
         "case": case,
-        "analysis": analysis,
-        "join": join,
-        "plates": count,
-        "thicknessMillimetres": thickness,
-        "widthMillimetres": width,
-        "sizeMillimetres": size,
+        "analysis": stack.analysis,
+        **({"loadCases": stack.load_cases} if stack.load_cases > 1 else {}),
+        "join": stack.join,
+        **({"shape": stack.shape} if stack.shape != "plates" else {}),
+        "plates": stack.count,
+        "thicknessMillimetres": stack.thickness,
+        "widthMillimetres": stack.width,
+        "sizeMillimetres": stack.size,
         "solver": "pastix",
         "threads": THREADS,
         "order": 2,
@@ -250,7 +331,9 @@ def save_row(path: Path, row: dict[str, object]) -> None:
     data["runs"].sort(
         key=lambda r: (
             r["analysis"],
+            r.get("loadCases", 1),
             r["join"],
+            r.get("shape", "plates"),
             r["plates"],
             r["thicknessMillimetres"],
             r["widthMillimetres"],

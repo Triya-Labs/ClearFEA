@@ -58,12 +58,13 @@
         },
         "peakMemoryShape": {
           "nodesPerElement": 1.562,
-          "exponent": 0.708,
-          "parts": 49
+          "exponent": 1.047,
+          "parts": 68
         },
         "steadyThermalMemoryShare": 0.1622,
-        "joinedMemoryShare": 1.1253,
-        "thermalStressMemoryShare": 1.117
+        "joinedMemoryShare": 1.2663,
+        "thermalStressMemoryShare": 1.1019,
+        "loadCasesMemoryShare": 1.2469
       },
       "spooles": {
         "solver": "SPOOLES on one thread (ADR-048), CalculiX 2.21",
