@@ -38,7 +38,7 @@ ClearFEA reports numerical results for the model as it is set up and never state
 ### Requirements
 
 - A laptop or desktop with a current version of Chrome, Edge, Firefox or Safari, and a mouse or trackpad. Nothing is installed on it.
-- A window at least 1280 pixels wide for the workbench. The start page and this documentation also read on a phone.
+- A window at least 1280 pixels wide for the workbench. The start page, this documentation and the page of a verification case also read on a phone.
 - The part or assembly as a STEP file (`.step` or `.stp`) with solid bodies.
 
 ### Visitor access
@@ -1002,7 +1002,7 @@ A run still solving after three times its estimated time is stopped, and the tim
 
 ### Runs of a simulation
 
-Every **Run** makes a new run from the setup and mesh at that moment. Earlier runs keep their results. **Runs** lists each with its state, its largest values and what changed since the run before it.
+Every **Run** makes a new run from the setup and mesh at that moment. Earlier runs keep their results. **Runs** lists each with its state, its largest values and what changed since the run before it: every support, load, load case, combination, material, mesh setting and solution setting that differs, by name. **Same setup as Run 1** means that nothing solved or reported differs between the two setups.
 
 ![The runs of a simulation](images/guide/runs.jpg)
 

@@ -31,6 +31,10 @@ export default defineConfig({
   ],
   test: {
     setupFiles: ["./test/apply-migrations.ts"],
+    // The web app's limit too. These tests check answers, not speed: one that sends a hundred
+    // requests takes 1 to 3 seconds alone and up to five times that on a runner busy with the
+    // other suites, over vitest's own 5 seconds (M24.31, ADR-393).
+    testTimeout: 20_000,
     // Node's own modules stay imports, for the runtime to give, as they are without the bundle.
     deps: { optimizer: { ssr: { enabled: true, include: BUNDLED_AHEAD, rolldownOptions: { external: [/^node:/] } } } },
   },

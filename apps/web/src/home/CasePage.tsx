@@ -32,6 +32,7 @@ import { Markdown } from "./markdown";
 import "../project/project.css";
 import "./home.css";
 import "./screens.css";
+import "./case.css";
 
 /** The stored run of a case, as its read-only route serves it. */
 export async function fetchStoredRun(id: string) {
@@ -168,7 +169,7 @@ export function CasePage({
   }, [caseId, runId, onSignedOut]);
 
   return (
-    <div className="project-shell screen">
+    <div className="project-shell screen case-page">
       <header className="app-header">
         <div className="app-brand">
           <Logo />
