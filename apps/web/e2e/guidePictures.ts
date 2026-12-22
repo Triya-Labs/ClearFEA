@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The pictures of the user guide (SPEC 18.6, M19.14b, ADR-207): every picture docs/USER_GUIDE.md
-// shows, by name, in the order the guide shows them. E-15 (e15-user-guide.e2e.ts) takes each one
-// on every `make e2e`, into the run's folder under `guide/`, and over the committed one in
+// shows, by name, in the order the guide shows them. E-15 (e15-user-guide.e2e.ts, the walk through
+// the tutorial, and e15-guide-tools.e2e.ts, the other tools) takes each one on every
+// `make e2e`, into the run's folder under `guide/`, and over the committed one in
 // docs/images/guide/ when CLEARFEA_WRITE_GUIDE=1. apps/web/test/guidePictures.test.ts holds this
 // list, the guide's image links, the folder and the test's calls in step. Plain data: the unit
 // test reads it without Playwright.
 
 export const GUIDE_PICTURES = [
   "01-visitor-start-page",
+  "new-project",
+  "project-page",
   "02-start-here",
   "03-tour-geometry",
   "04-tour-material",
@@ -16,19 +19,71 @@ export const GUIDE_PICTURES = [
   "07-tour-result",
   "08-tour-report",
   "09-workbench",
+  "command-search",
+  "messages",
   "10-selection",
+  "see-through",
+  "section-view",
   "11-confirm-unit",
+  "bodies",
+  "check-geometry",
+  "measure",
+  "mass-properties",
+  "saved-selection",
+  "coordinate-system",
+  "preparation-history",
+  "mapping-report",
+  "split",
+  "share-topology",
+  "defeature",
+  "fix-interferences",
+  "mesh-settings",
   "12-mesh",
+  "local-size",
+  "sphere-of-influence",
+  "swept-mesh",
+  "sweepable-bodies",
+  "mesh-quality",
+  "mesh-export",
+  "thermal-analysis",
+  "temperature-formula",
+  "mode-shape",
+  "material-library",
+  "temperature-table",
+  "bonds",
+  "fixed-support",
+  "cylindrical-support",
+  "pressure-formula",
+  "hydrostatic-pressure",
+  "remote-load",
+  "bearing-load",
+  "load-cases",
+  "loads-worksheet",
+  "warnings-dialog",
+  "solver-panel",
+  "runs",
   "13-run-record",
+  "cylindrical-components",
+  "probe",
   "14-reactions",
   "15-safety-factor",
   "16-cut-plane",
+  "threshold",
+  "path-plot",
+  "linearisation",
+  "xy-plot",
   "17-share",
-  "18-usage",
+  "report-sections",
+  "report-download",
+  "example-open",
+  "verification-tab",
+  "case-page",
+  "compared-with-reference",
   "19-keyboard-map",
+  "18-usage",
 ] as const;
 
 export type GuidePicture = (typeof GUIDE_PICTURES)[number];
 
-/** The pictures' format: JPEG keeps the twenty screens of the guide small in the repository. */
+/** The pictures' format: JPEG keeps the guide's screens small in the repository. */
 export const GUIDE_PICTURE_TYPE = "jpg";

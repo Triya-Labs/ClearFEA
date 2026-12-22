@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { pageOf, projectPagePath, projectPath } from "../src/pages";
+import { LIMITATIONS_PATH } from "../src/docs/address";
+import { drawnByApp, pageOf, projectPagePath, projectPath } from "../src/pages";
 
 describe("pageOf", () => {
   it("opens the projects home at /app and a project's workbench at /app/p/<id> (M14.3)", () => {
@@ -20,6 +21,15 @@ describe("pageOf", () => {
     expect(pageOf(projectPagePath("a b"))).toEqual({ kind: "projectPage", id: "a b" });
     expect(pageOf("/app/p/0c6f/pages")).toEqual({ kind: "missing" });
     expect(pageOf("/app/p/%E0%A4%A/page")).toEqual({ kind: "missing" });
+  });
+
+  it("opens the documentation at /app/docs and each chapter under it (M24.29)", () => {
+    expect(pageOf("/app/docs")).toEqual({ kind: "docs", chapter: "" });
+    expect(pageOf("/app/docs/")).toEqual({ kind: "docs", chapter: "" });
+    expect(pageOf("/app/docs/mesh")).toEqual({ kind: "docs", chapter: "mesh" });
+    expect(pageOf(LIMITATIONS_PATH)).toEqual({ kind: "docs", chapter: "known-limitations" });
+    expect(pageOf("/app/docs/mesh/local-sizes")).toEqual({ kind: "missing" });
+    expect(drawnByApp(pageOf("/app/docs"))).toBe(false);
   });
 
   it("opens a share link's run", () => {

@@ -10,7 +10,8 @@ import { advancedChanges, defaultSolver, entryShown, ModeContext, modeOf } from 
 import { COMMANDS, command } from "../src/commands/registry";
 import type { WorkbenchContext } from "../src/commands/types";
 import { tabsOf, WORKSPACES } from "../src/commands/workspaces";
-import { LIMITATIONS_URL, ROADMAP_URL } from "../src/landing/content";
+import { LIMITATIONS_PATH } from "../src/docs/address";
+import { ROADMAP_URL } from "../src/landing/content";
 import { HelpMenu } from "../src/layout/HeaderMenus";
 import { UNIT_SYSTEMS } from "../src/units/system";
 import { STATES } from "./ribbonStates";
@@ -127,13 +128,13 @@ describe("the help menu in Simple and Advanced modes", () => {
     expect(items("simple")).toEqual(["User guide", "Keyboard map", "Feedback", "Known limitations", "Roadmap", "About ClearFEA"]);
   });
 
-  it("opens the known limitations page and the roadmap in a new tab, and the About box (M24.5, M24.11)", () => {
+  it("opens the known limitations and the roadmap in a new tab, and the About box (M24.5, M24.11, M24.29)", () => {
     const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     const about = vi.fn();
     render(<HelpMenu context={context} onAbout={about} />);
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(within(screen.getByRole("menu", { name: "Help" })).getByRole("menuitem", { name: "Known limitations" }));
-    expect(opened).toHaveBeenCalledWith(LIMITATIONS_URL, "_blank", "noopener,noreferrer");
+    expect(opened).toHaveBeenCalledWith(LIMITATIONS_PATH, "_blank", "noopener,noreferrer");
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(within(screen.getByRole("menu", { name: "Help" })).getByRole("menuitem", { name: "Roadmap" }));
     expect(opened).toHaveBeenLastCalledWith(ROADMAP_URL, "_blank", "noopener,noreferrer");

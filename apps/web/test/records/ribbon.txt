@@ -75,7 +75,7 @@ workspace Prepare
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Start the setup first." | icon lucide-bookmark | disabled
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
@@ -117,7 +117,7 @@ workspace Model
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Start the setup first." | icon lucide-bookmark | disabled
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
@@ -156,7 +156,7 @@ workspace Solve
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Start the setup first." | icon lucide-bookmark | disabled
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
@@ -189,7 +189,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Start the setup first." | icon lucide-bookmark | disabled
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -266,7 +266,7 @@ workspace Prepare
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
@@ -327,7 +327,7 @@ workspace Model
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
@@ -366,7 +366,7 @@ workspace Solve
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
@@ -400,7 +400,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -477,7 +477,7 @@ workspace Prepare
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
@@ -538,7 +538,7 @@ workspace Model
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
@@ -577,7 +577,7 @@ workspace Solve
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
@@ -611,7 +611,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -688,7 +688,7 @@ workspace Prepare
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
@@ -734,7 +734,7 @@ workspace Model
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
@@ -773,7 +773,7 @@ workspace Solve
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
@@ -807,7 +807,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -884,7 +884,7 @@ workspace Prepare
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
@@ -949,7 +949,7 @@ workspace Model
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
@@ -988,7 +988,7 @@ workspace Solve
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
@@ -1022,7 +1022,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -1099,7 +1099,7 @@ workspace Prepare
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
@@ -1157,7 +1157,7 @@ workspace Model
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
@@ -1196,7 +1196,7 @@ workspace Solve
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
@@ -1230,7 +1230,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -1307,7 +1307,7 @@ workspace Prepare
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Model
@@ -1353,7 +1353,7 @@ workspace Model
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Solve
@@ -1392,7 +1392,7 @@ workspace Solve
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 workspace Results
@@ -1426,7 +1426,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -1499,7 +1499,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -1574,7 +1574,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -1647,7 +1647,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -1720,7 +1720,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -1793,7 +1793,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -1866,7 +1866,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -1936,7 +1936,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -2000,7 +2000,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -2064,7 +2064,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -2138,7 +2138,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 
@@ -2207,7 +2207,7 @@ workspace Results
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "Help" (named "Help commands")
-      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "User guide" | tooltip "Open the documentation in a new tab: every command and setting, with pictures" | icon lucide-book-open
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Write a note about ClearFEA. The project and run identifiers and the browser details go with it, never the model" | icon lucide-message-square
 

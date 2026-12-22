@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { capabilities } from "./api/capabilities";
 import { App } from "./App";
@@ -9,6 +9,9 @@ import { drawnByApp, pageOf } from "./pages";
 import { SharedRunPage } from "./share/SharedRunPage";
 import "./styles.css";
 import { ToastProvider } from "./ui/Toasts";
+
+// The documentation's text and pictures are read by who opens it, and by nobody else (M24.29).
+const DocsPage = lazy(async () => ({ default: (await import("./docs/DocsPage")).DocsPage }));
 
 const root = document.getElementById("root");
 if (!root) {
@@ -34,6 +37,12 @@ createRoot(root).render(
       <ToastProvider>
         <SharedRunPage token={page.token} />
       </ToastProvider>
+    )}
+    {/* The documentation asks the server for nothing, so it needs no session (M24.29). */}
+    {page.kind === "docs" && (
+      <Suspense fallback={null}>
+        <DocsPage />
+      </Suspense>
     )}
     {page.kind === "missing" && <NotFoundPage />}
   </StrictMode>,

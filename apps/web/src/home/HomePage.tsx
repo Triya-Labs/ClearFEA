@@ -47,6 +47,7 @@ import {
   thumbnailUrl,
 } from "../api/projects";
 import type { ApiResult } from "../api/request";
+import { DocsLink } from "../docs/DocsLink";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
 import {
@@ -376,6 +377,7 @@ export function HomePage({
           <span className="app-file">Projects of {user.name}</span>
         </div>
         <div className="app-header-tools">
+          <DocsLink />
           <button
             type="button"
             className="header-icon"
