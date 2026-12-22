@@ -229,7 +229,7 @@ const STEPS = [
   },
   {
     icon: SlidersHorizontal,
-    title: "Set it up in the browser",
+    title: "Model setup",
     text: "Pick faces in the 3D view for supports and loads, choose materials from the library or your own, and type every value in the unit you think in.",
   },
   {
@@ -344,11 +344,11 @@ export function LandingPage() {
               Open source, AGPL v3
             </p>
             <h1 id="hero-title" className="landing-h1">
-              Finite element analysis, <span className="landing-h1-accent">in your browser</span>
+              Cloud-based finite element analysis, <span className="landing-h1-accent">built in the open</span>
             </h1>
             <p className="landing-hero-lead">
-              Upload a STEP model, set up the analysis, mesh and solve it with CalculiX on a cloud machine, and take away a
-              full report. Nothing to install, and every number traceable to the solver input that produced it.
+              A cloud-based FEA workbench for structural and thermal analysis of 3D solid models, solved with CalculiX.
+              Nothing to install.
             </p>
             <div className="landing-hero-actions">
               <SignInLink visitor={visitor} way={way} size="large" />
@@ -397,7 +397,7 @@ export function LandingPage() {
           id="how"
           eyebrow="How it works"
           title="From CAD file to report in four steps"
-          lead="The whole workflow happens in one browser tab. The heavy work runs on a machine that starts when you need it and stops when you are done."
+          lead="The whole workflow in one cloud-based workbench. The heavy work runs on a machine that starts when you need it and stops when you are done."
         >
           <ol className="landing-steps">
             {STEPS.map((step, index) => (
@@ -589,7 +589,7 @@ export function LandingPage() {
                 <ul className="landing-checks">
                   <li>
                     <Check size={16} aria-hidden="true" />
-                    {names === null ? "Nothing to install: a browser is all it takes" : `Nothing to install: a browser and your ${names} account`}
+                    {names === null ? "Cloud-based, with nothing to install" : `Cloud-based, with nothing to install: all you need is your ${names} account`}
                   </li>
                   <li>
                     <Check size={16} aria-hidden="true" />

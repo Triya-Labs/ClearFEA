@@ -277,14 +277,16 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 22%, transparent);
 }
 
+/* The size at which "Cloud-based finite element analysis," stays on one line from a tablet up. */
 .landing-h1 {
-  max-width: 880px;
+  max-width: 1112px;
   margin: 0;
   color: var(--l-heading);
-  font-size: clamp(38px, 6.4vw, 68px);
+  font-size: clamp(38px, 5vw, 62px);
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.035em;
+  text-wrap: balance;
 }
 
 .landing-h1-accent {
