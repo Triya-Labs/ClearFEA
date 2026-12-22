@@ -2,8 +2,8 @@
 // The start page of a visitor who is not signed in (ADR-173 reading 9, M19.6b, ADR-195): where the
 // server serves visitors (capability `visitorExamples`, SPEC 17.15), /app shows the Examples and
 // Verification tabs and Sign in, and nothing that needs an account: no projects, no New area, no
-// usage. Opening an example goes to the read-only workbench at /app/s/<id> (M19.7b), a
-// verification case to its page at /app/verification/<id> (M21.6), which opens it there in turn.
+// usage. Opening an example goes to the read-only workbench at /app/s/<id> (M19.7b); a
+// verification case's card opens its page at /app/verification/<id> in a new tab (M21.6, M25.12).
 // Where the server serves no visitors, /app is the sign-in screen as before.
 
 import { Moon, Sun } from "lucide-react";
@@ -25,7 +25,6 @@ export function VisitorHome({
   onTheme,
   openOn,
   onOpenExample,
-  onOpenCase,
   onSignedOut,
   signIn,
   statusBar,
@@ -35,8 +34,6 @@ export function VisitorHome({
   /** The tab the page opens on: a case's page goes back to Verification (M21.6). */
   openOn?: "examples" | "verification";
   onOpenExample: (id: string) => void;
-  /** Opens a verification case's page (M21.6). */
-  onOpenCase: (id: string) => void;
   /** The server asked for a session after all: the sign-in screen then. */
   onSignedOut: (problem: string) => void;
   /** The title bar's Sign in. */
@@ -50,7 +47,7 @@ export function VisitorHome({
   const access = useAccess();
 
   return (
-    <div className="home-shell home-shell-visitor screen">
+    <div className={`home-shell home-shell-visitor screen${tab === "verification" ? " home-shell-wide" : ""}`}>
       <header className="app-header">
         <div className="app-brand">
           <Logo />
@@ -105,14 +102,16 @@ export function VisitorHome({
           {tab === "examples" ? (
             <ExamplesTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} />
           ) : (
-            <VerificationTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenCase} />
+            <VerificationTab library={library} />
           )}
         </div>
       </main>
 
-      <aside className="pane home-info" aria-label="Details">
-        <LibraryChoice library={library} tab={tab} chosen={chosen} onOpen={onOpenExample} onOpenCase={onOpenCase} />
-      </aside>
+      {tab === "examples" && (
+        <aside className="pane home-info" aria-label="Details">
+          <LibraryChoice library={library} chosen={chosen} onOpen={onOpenExample} />
+        </aside>
+      )}
       {statusBar}
     </div>
   );

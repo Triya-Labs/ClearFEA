@@ -1,0 +1,1 @@
+Tube, radii 40 and 60 mm, with a chamfered end, 10 MPa internal pressure, meshed by a revolved sweep of 20-node hexahedra. Stresses and displacements against Lamé's solution.

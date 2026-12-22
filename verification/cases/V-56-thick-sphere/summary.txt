@@ -1,0 +1,1 @@
+Hollow sphere, radii 40 and 80 mm, 10 MPa internal pressure; one eighth modelled. Radial and hoop stresses through the wall and radial displacements against Lamé's solution.

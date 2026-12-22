@@ -1,0 +1,1 @@
+Half of a thick ring, 10 MPa internal pressure, its outside held radially by a cylindrical support. Stresses, displacements and support reaction against Lamé's solution.

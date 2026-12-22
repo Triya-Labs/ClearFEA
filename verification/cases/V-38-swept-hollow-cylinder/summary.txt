@@ -1,0 +1,1 @@
+Quarter of a tube, bore at 100 °C, outside cooled by convection at 500 W/(m²·K), swept 20-node hexahedra. Temperatures and heat flow against wall and film in series.

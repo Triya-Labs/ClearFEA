@@ -1,0 +1,1 @@
+L-bracket of 10 mm plate, 1 kN end load, meshed in two blocks of 20-node hexahedra. Deflection and bending stress against the same model in tetrahedra refined to 1.5 mm.

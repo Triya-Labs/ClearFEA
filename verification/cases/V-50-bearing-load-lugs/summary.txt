@@ -1,0 +1,1 @@
+Two half lugs on one pin axis, 20 mm hole, 1 kN bearing load with a cosine pressure distribution. Support reactions, moments and bending stress against statics.

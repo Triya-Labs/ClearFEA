@@ -1,0 +1,1 @@
+NAFEMS LE10: elliptic plate, 0.6 m thick, with an elliptic hole, 1 MPa on its upper face; quarter model. Hoop stress at point D against the published target, −5.38 MPa.

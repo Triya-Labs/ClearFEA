@@ -1,0 +1,1 @@
+Slab, 40 mm thick, with 10 MW/m³ internal heat generation, both faces held at 50 °C. Parabolic temperature profile, heat flux and heat flow through the faces.

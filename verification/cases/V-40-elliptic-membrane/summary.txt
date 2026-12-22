@@ -1,0 +1,1 @@
+NAFEMS LE1: elliptic membrane with an elliptic hole, 10 MPa outward pressure on its outer edge; quarter model. Hoop stress at point D against the published target, 92.7 MPa.

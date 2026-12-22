@@ -1,0 +1,1 @@
+Square bar, 1 in × 1 in × 10 in, fixed at one end, 500 lbf spread over the last inch of its top face. Tip deflection and bending stress against Timoshenko beam theory.

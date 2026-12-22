@@ -1,0 +1,1 @@
+Quarter of a tube, radii 40 and 60 mm, bore at 100 °C, outside at 20 °C. Logarithmic temperature profile, radial heat flux and heat flow against the closed form for a cylinder.

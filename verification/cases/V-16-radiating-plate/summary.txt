@@ -1,0 +1,1 @@
+Ceramic plate, 10 mm thick, heated by 4.73 kW/m² on its back face, radiating from its front face to a room at 70 °F, emissivity 0.85. Face temperatures against the Stefan-Boltzmann law.

@@ -1,0 +1,1 @@
+Thick tube, radii 40 and 60 mm, bore at 150 °C, outside at 30 °C, ends restrained axially. Hoop, axial and von Mises thermal stresses and radial displacement in plane strain.
