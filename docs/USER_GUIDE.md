@@ -1229,7 +1229,7 @@ Double-click a case, or choose **Case page** in its details. The page states wha
 
 ### Run a case
 
-After signing in, **Copy to my projects** on a case's page makes a project from it with its stored run. The panel of each of its runs shows **Compared with the reference**: each check's reference value, the run's value and its position, and the difference in percent, evaluated as in the verification suite. **Run it yourself** goes to the Solver panel. The comparison continues after the setup is changed; a check that the changed setup no longer has states so in its row.
+After signing in, **Copy to my projects** on a case's page makes a project from it with its stored run. The panel of each of its runs has a group **Compared with the case**: each check's reference value, the run's value and its position, and the difference in percent, evaluated as in the verification suite. **Run it yourself** goes to the Solver panel. The comparison continues after the setup is changed; a check that the changed setup no longer has states so in its row.
 
 ![A copied case with its run compared with the reference values](images/guide/compared-with-reference.jpg)
 

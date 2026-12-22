@@ -475,7 +475,10 @@ test("E-15 tools: a nozzle on a shell: a section, its loads, load cases, runs an
 
   const pressure = copy.spec.loads.filter((load) => load.type !== "remote").map((load) => load.id);
   const piping = copy.spec.loads.filter((load) => load.type === "remote").map((load) => load.id);
+  // The piping load is raised too, so that the list of runs has a change to say.
+  const kN = (value: number) => ({ value, unit: "kN" });
   await putSpec(page, copy, {
+    loads: copy.spec.loads.map((load) => (load.type === "remote" ? { ...load, force: { x: kN(3), y: kN(-4), z: kN(2) } } : load)),
     loadCases: [
       { id: "case-1", name: "Pressure", loads: pressure },
       { id: "case-2", name: "Piping", loads: piping },
@@ -520,7 +523,7 @@ test("E-15 tools: a nozzle on a shell: a section, its loads, load cases, runs an
   await page.getByRole("banner").getByRole("button", { name: "Settings panel" }).click();
 
   await treeRow(page, "Runs").click();
-  await expect(settings(page).getByRole("region", { name: "Runs", exact: true })).toContainText("Largest von Mises stress");
+  await expect(settings(page).getByRole("region", { name: "Runs", exact: true })).toContainText('Changed load "Piping load"');
   await picture(page, "runs");
   await treeRow(page, "Report").click();
   const report = settings(page).getByRole("region", { name: "Report", exact: true });
@@ -534,7 +537,7 @@ test("E-15 tools: a nozzle on a shell: a section, its loads, load cases, runs an
   await picture(page, "report-download");
 });
 
-test("E-15 tools: heat, temperatures by a formula, hoop stress and a mode shape", async ({ page }) => {
+test("E-15 tools: convection on a heat sink and the mode shapes of a cantilever", async ({ page }) => {
   await openCopy(page, "heat-sink");
   await treeRow(page, "Convection to air").click();
   await expect(settings(page).getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Convection to air");
