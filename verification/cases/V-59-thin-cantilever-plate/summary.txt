@@ -1,0 +1,1 @@
+Steel plate, 10 × 10 × 0.05 m, clamped along one edge (NAFEMS FV16). First six natural frequencies against converged thin plate theory, on a mesh of swept hexahedra.
