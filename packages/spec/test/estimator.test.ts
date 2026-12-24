@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import hexsteps from "../../../worker/benchmarks/solver/hexsteps.json";
 import steps from "../../../worker/benchmarks/solver/steps.json";
+import sizeTermCases from "../fixtures/mesh-size-terms.json";
 import type { EstimatorTable } from "../src/generated/estimator";
 import {
   actualRatio,
@@ -35,6 +36,7 @@ import {
   solidBlock,
   solverCeilingBytes,
   solverLimitProblem,
+  type SizeTerms,
   sizeLaw,
   sizeTerms,
   solveBands,
@@ -668,30 +670,34 @@ describe("the solver a crashed PaStiX run is solved again with (M12.2, ADR-108)"
   });
 });
 
-describe("the mesh-size model before Generate (M20.11, ADR-242)", () => {
+describe("the mesh-size model before Generate (M20.11, ADR-242; M24.39, ADR-412)", () => {
   // A table whose laws are easy to work by hand: tetrahedra 5 per volume term and 2 per area
   // term, hexahedra 1 per volume term; nodes 1.5 and 3 for tetrahedra, 4 and 1 for hexahedra.
-  const law = (v: number, a: number, hv: number, ha: number, range: [number, number]) => ({
+  const law = (v: number, a: number, hv: number, ha: number, range: [number, number], hexahedraRange: [number, number]) => ({
     tetrahedraVolume: v,
     tetrahedraArea: a,
     hexahedraVolume: hv,
     hexahedraArea: ha,
     range,
+    rangeWithoutGaps: [range[0] / 2, range[1] * 2] as [number, number],
+    hexahedraRange,
   });
   const table: EstimatorTable = {
     ...estimatorTable,
     meshSize: {
       source: "a test",
-      share: 0.8,
+      share: 0.95,
+      zones: { nearGap: 1, rim: 0, curveSlope: 0.25 },
+      bodyElementLimit: 1_000_000,
       order1: {
-        elements: law(5, 2, 0, 0, [0.5, 2]),
-        nodes: law(1, 0.5, 0, 0, [0.8, 1.25]),
+        elements: law(5, 2, 0, 0, [0.5, 2], [1, 1]),
+        nodes: law(1, 0.5, 0, 0, [0.8, 1.25], [1, 1]),
         meshes: 10,
         fittedElements: [100, 1_000_000],
       },
       order2: {
-        elements: law(5, 2, 1, 0, [0.5, 2]),
-        nodes: law(1.5, 3, 4, 1, [0.8, 1.25]),
+        elements: law(5, 2, 1, 0, [0.5, 2], [0.4, 3]),
+        nodes: law(1.5, 3, 4, 1, [0.8, 1.25], [0.5, 2]),
         meshes: 10,
         fittedElements: [100, 1_000_000],
       },
@@ -701,79 +707,163 @@ describe("the mesh-size model before Generate (M20.11, ADR-242)", () => {
   // A 100 mm cube as six 0.01 m^2 faces: at h = 10 mm, V/h^3 = 1000 and A/h^2 = 600.
   const cube = { tag: 1, volume: 1e-3, area: 0.06, swept: false };
   const cubeFaces = Array.from({ length: 6 }, () => ({ area: 0.01, bodies: [1] }));
+  /** One body's terms. */
+  const one = (...args: Parameters<typeof sizeTerms>) => {
+    const [body] = sizeTerms(...args);
+    if (body === undefined) throw new Error("no body");
+    return body;
+  };
+  /** A body of tetrahedra whose terms are given. */
+  const tetrahedral = (tetrahedraVolume: number, tetrahedraArea: number, tag = 1) => ({
+    tag,
+    terms: { tetrahedraVolume, tetrahedraArea, hexahedraVolume: 0, hexahedraArea: 0 },
+    withoutGaps: null,
+  });
+  const sweptBody = { tag: 2, terms: { tetrahedraVolume: 0, tetrahedraArea: 0, hexahedraVolume: 1000, hexahedraArea: 600 }, withoutGaps: null };
 
-  it("has a body's volume and its faces' areas over its element size", () => {
-    expect(sizeTerms([cube], cubeFaces, 0.01, 2, off)).toEqual({
+  it("has a body's volume and its faces' areas over its element size where nothing refines it", () => {
+    expect(one([cube], cubeFaces, 0.01, 2, off).terms).toEqual({
       tetrahedraVolume: expect.closeTo(1000, 9),
       tetrahedraArea: expect.closeTo(600, 9),
       hexahedraVolume: 0,
       hexahedraArea: 0,
     });
     // Swept, at second order only.
-    expect(sizeTerms([{ ...cube, swept: true }], cubeFaces, 0.01, 2, off).hexahedraVolume).toBeCloseTo(1000, 9);
-    expect(sizeTerms([{ ...cube, swept: true }], cubeFaces, 0.01, 1, off).tetrahedraVolume).toBeCloseTo(1000, 9);
+    expect(one([{ ...cube, swept: true }], cubeFaces, 0.01, 2, off).terms.hexahedraVolume).toBeCloseTo(1000, 9);
+    expect(one([{ ...cube, swept: true }], cubeFaces, 0.01, 1, off).terms.tetrahedraVolume).toBeCloseTo(1000, 9);
+    // A gap no narrower than the largest element refines nothing.
+    const wide = cubeFaces.map((face) => ({ ...face, gap: 0.01 }));
+    expect(one([cube], wide, 0.01, 2, { cellsAcross: 1, curvatureAngle: 36 })).toMatchObject({
+      terms: { tetrahedraVolume: expect.closeTo(1000, 9) },
+      withoutGaps: null,
+    });
+    expect(() => sizeTerms([cube], cubeFaces, 0, 2, off)).toThrow(/above zero/);
   });
 
-  it("takes a thin body's thickness, and a curved face's radius times the angle, where smaller", () => {
-    // A 100 x 100 x 1 mm plate, V 1e-5 m^3 and A 0.0204 m^2: thickness 2V/A = 0.980 mm.
+  it("meshes a face beside a narrow gap at the gap, and grows from it into the body", () => {
+    // Two 0.01 m^2 faces of the cube with a 1 mm gap beside them, h = 10 mm, growth 0.5: one gap deep
+    // at 1 mm, then the size grows by 0.5 per unit of depth to 10 mm at 18 mm further in. With no
+    // rim the volume meshed at a size of at most s is 0.02 (0.001 + 2 (s - 0.001)), so the cells are
+    // 0.02 x 0.001 / 1e-9 = 20,000, then the integral of 0.04 / s^3 from 1 to 10 mm, which is
+    // 0.02 (1e6 - 1e4) = 19,800, then the rest, 1e-3 - 0.02 x 0.019 = 6.2e-4 m^3, at 10 mm: 620.
+    const slotted = cubeFaces.map((face, k) => (k < 2 ? { ...face, gap: 0.001 } : face));
+    const body = one([cube], slotted, 0.01, 2, { cellsAcross: 1, curvatureAngle: null }, true, table);
+    expect(body.terms.tetrahedraVolume / (20_000 + 19_800 + 620)).toBeCloseTo(1, 2);
+    expect(body.terms.tetrahedraArea).toBeCloseTo(0.02 / 0.001 ** 2 + 0.04 / 0.01 ** 2, 6);
+    // Once the mesh job has left the gaps out the body is as without them.
+    expect(body.withoutGaps).toEqual(one([cube], cubeFaces, 0.01, 2, off).terms);
+    // Two across: half the gap; no smaller than the minimum size; and not at all without proximity.
+    const area = (capture: Parameters<typeof sizeTerms>[4]) => one([cube], slotted, 0.01, 2, capture, true, table).terms.tetrahedraArea;
+    expect(area({ cellsAcross: 2, curvatureAngle: null })).toBeCloseTo(0.02 / 0.0005 ** 2 + 400, 6);
+    expect(area({ cellsAcross: 1, curvatureAngle: null, minSize: 0.002 })).toBeCloseTo(0.02 / 0.002 ** 2 + 400, 6);
+    expect(area(off)).toBeCloseTo(600, 9);
+    // A slower growth reaches farther: more elements.
+    const slow = one([cube], slotted, 0.01, 2, { cellsAcross: 1, curvatureAngle: null, growthSlope: 0.2 }, true, table);
+    expect(slow.terms.tetrahedraVolume).toBeGreaterThan(body.terms.tetrahedraVolume);
+  });
+
+  it("never meshes more than the body's own volume", () => {
+    // A 100 x 100 x 1 mm plate, its two large faces 1 mm apart: V / gap^3 = 10,000 cells.
+    const plate = { tag: 1, volume: 1e-5, area: 0.0204, swept: false };
+    const faces = [{ area: 0.01, gap: 0.001, bodies: [1] }, { area: 0.01, gap: 0.001, bodies: [1] }, { area: 0.0004, bodies: [1] }];
+    expect(one([plate], faces, 0.005, 2, { cellsAcross: 1, curvatureAngle: null }, true, table).terms.tetrahedraVolume).toBeCloseTo(10_000, 6);
+    // Swept, it is divided at the largest element: proximity does not reach a sweep.
+    expect(one([{ ...plate, swept: true }], faces, 0.005, 2, { cellsAcross: 1, curvatureAngle: 36 }).terms.hexahedraVolume).toBeCloseTo(1e-5 / 0.005 ** 3, 9);
+  });
+
+  it("meshes a curved face at its radius times the angle, swept or not", () => {
+    // A 2 mm hole's side at 36 degrees: 1.257 mm.
+    const own = (0.002 * 36 * Math.PI) / 180;
+    const faces = [...cubeFaces, { area: 0.0004, radius: 0.002, bodies: [1] }];
+    const capture = { cellsAcross: null, curvatureAngle: 36 };
+    const tetrahedra = one([cube], faces, 0.01, 2, capture).terms;
+    expect(tetrahedra.tetrahedraArea).toBeCloseTo(600 + 0.0004 / own ** 2, 6);
+    expect(tetrahedra.tetrahedraVolume).toBeGreaterThan(1000);
+    expect(one([{ ...cube, swept: true }], faces, 0.01, 2, capture).terms.hexahedraArea).toBeCloseTo(600 + 0.0004 / own ** 2, 6);
+  });
+
+  it("takes each face at its body's thickness where the import recorded no gaps", () => {
+    // Twice the plate's volume over its area: 0.980 mm.
     const plate = { tag: 1, volume: 1e-5, area: 0.0204, swept: false };
     const t = (2 * 1e-5) / 0.0204;
-    const faces = [{ area: 0.02, bodies: [1] }, { area: 0.0004, radius: 0.002, bodies: [1] }];
-    const curved = Math.min(t, (0.002 * 36 * Math.PI) / 180);
-    const terms = sizeTerms([plate], faces, 0.005, 2, { cellsAcross: 1, curvatureAngle: 36 });
-    expect(terms.tetrahedraVolume).toBeCloseTo(1e-5 / t ** 3, 6);
-    expect(terms.tetrahedraArea).toBeCloseTo(0.02 / t ** 2 + 0.0004 / curved ** 2, 6);
-    // Two across: half the thickness.
-    expect(sizeTerms([plate], faces, 0.005, 2, { cellsAcross: 2, curvatureAngle: null }).tetrahedraVolume).toBeCloseTo(1e-5 / (t / 2) ** 3, 3);
-    // Without proximity and curvature capture, the largest element alone.
-    expect(sizeTerms([plate], faces, 0.005, 2, off).tetrahedraVolume).toBeCloseTo(1e-5 / 0.005 ** 3, 9);
-    // A swept plate is divided at the largest element: proximity does not reach a sweep, but
-    // curvature still sizes its curved face.
-    const sweptPlate = sizeTerms([{ ...plate, swept: true }], faces, 0.005, 2, { cellsAcross: 1, curvatureAngle: 36 });
-    expect(sweptPlate.hexahedraVolume).toBeCloseTo(1e-5 / 0.005 ** 3, 9);
-    expect(sweptPlate.hexahedraArea).toBeCloseTo(0.02 / 0.005 ** 2 + 0.0004 / ((0.002 * 36 * Math.PI) / 180) ** 2, 6);
-    expect(() => sizeTerms([plate], faces, 0, 2, off)).toThrow(/above zero/);
+    const faces = [{ area: 0.0204, bodies: [1] }];
+    const capture = { cellsAcross: 1, curvatureAngle: 36 };
+    expect(one([plate], faces, 0.005, 2, capture, false).terms.tetrahedraVolume).toBeCloseTo(1e-5 / t ** 3, 6);
+    expect(one([plate], faces, 0.005, 2, capture, true).terms.tetrahedraVolume).toBeCloseTo(1e-5 / 0.005 ** 3, 9);
+  });
+
+  it("works out the terms fit.py fitted the laws on", () => {
+    // Written by worker/tests/test_estimator.py from fit.py's size_features.
+    for (const { name, bodies, faces, settings, gaps, terms } of sizeTermCases.cases) {
+      const found = sizeTerms(bodies, faces, settings.maxSize, 2, settings, gaps);
+      const total = (term: keyof SizeTerms) => found.reduce((sum, body) => sum + body.terms[term], 0);
+      for (const term of ["tetrahedraVolume", "tetrahedraArea", "hexahedraVolume", "hexahedraArea"] as const) {
+        expect(total(term), `${name}: ${term}`).toBeCloseTo(terms[term], 6);
+      }
+    }
   });
 
   it("counts elements and nodes by the law's coefficients, times the range", () => {
     // elements 5 x 1000 + 2 x 600 = 6200: 3100 to 12400; nodes 1.5 x 1000 + 3 x 600 = 3300:
     // 2640 to 4125, written to two figures.
-    const terms = { tetrahedraVolume: 1000, tetrahedraArea: 600, hexahedraVolume: 0, hexahedraArea: 0 };
-    expect(estimateMeshSize(terms, 2, table)).toEqual({
+    const body = tetrahedral(1000, 600);
+    expect(estimateMeshSize([body], 2, {}, table)).toEqual({
       elements: { low: 3100, high: 12_000 },
       nodes: { low: 2600, high: 4100 },
       hexahedra: { elements: { low: 0, high: 0 }, nodes: { low: 0, high: 0 } },
+      middle: { elements: 6200, nodes: 3300, hexahedra: { elements: 0, nodes: 0 } },
       extrapolated: false,
     });
-    // Swept: elements 1 x 1000 = 1000, 500 to 2000; nodes 4 x 1000 + 1 x 600 = 4600, 3680 to 5750.
-    const swept = { tetrahedraVolume: 0, tetrahedraArea: 0, hexahedraVolume: 1000, hexahedraArea: 600 };
-    expect(estimateMeshSize(swept, 2, table)).toEqual({
-      elements: { low: 500, high: 2000 },
-      nodes: { low: 3700, high: 5800 },
-      hexahedra: { elements: { low: 500, high: 2000 }, nodes: { low: 3700, high: 5800 } },
+    // Swept, by its own range: elements 1 x 1000, 400 to 3000; nodes 4 x 1000 + 600, 2300 to 9200.
+    expect(estimateMeshSize([sweptBody], 2, {}, table)).toEqual({
+      elements: { low: 400, high: 3000 },
+      nodes: { low: 2300, high: 9200 },
+      hexahedra: { elements: { low: 400, high: 3000 }, nodes: { low: 2300, high: 9200 } },
+      middle: { elements: 1000, nodes: 4600, hexahedra: { elements: 1000, nodes: 4600 } },
       extrapolated: false,
     });
-    // Both (M20.50): the hexahedra are the hexahedral terms' share of each end.
-    const both = estimateMeshSize({ ...terms, hexahedraVolume: 1000, hexahedraArea: 600 }, 2, table);
-    expect(both.hexahedra).toEqual({ elements: { low: 500, high: 2000 }, nodes: { low: 3700, high: 5800 } });
-    expect(both.nodes).toEqual({ low: 6300, high: 9900 });
+    // Both (M20.50): each by its own range, 3100 + 400 to 12400 + 3000.
+    const both = estimateMeshSize([body, sweptBody], 2, {}, table);
+    expect(both.elements).toEqual({ low: 3500, high: 15_000 });
+    expect(both.nodes).toEqual({ low: 4900, high: 13_000 });
     // First order: nodes 1 x 1000 + 0.5 x 600 = 1300, 1040 to 1625.
-    expect(estimateMeshSize(terms, 1, table).nodes).toEqual({ low: 1000, high: 1600 });
-    expect(sizeLaw(table.meshSize.order2.elements, terms)).toBe(6200);
+    expect(estimateMeshSize([body], 1, {}, table).nodes).toEqual({ low: 1000, high: 1600 });
+    expect(sizeLaw(table.meshSize.order2.elements, body.terms)).toBe(6200);
+    // What local sizes and regions add: 200 cells more, 7200.
+    expect(estimateMeshSize([body], 2, { cells: 200 }, table).middle.elements).toBe(7200);
+    // Without the import's gaps the range is the wider one.
+    expect(estimateMeshSize([body], 2, { gapsKnown: false }, table).elements).toEqual({ low: 1600, high: 25_000 });
+  });
+
+  it("holds a body to what the engine makes in one, its gaps left out past it", () => {
+    const near = { tetrahedraVolume: 140_000, tetrahedraArea: 0, hexahedraVolume: 0, hexahedraArea: 0 };
+    const bare = { ...near, tetrahedraVolume: 20_000 };
+    // 700,000 expected, 1,400,000 at the high end: the gaps may be left out, which gives 100,000.
+    // So 50,000 to 1,000,000 with 700,000 in the middle, which still has them.
+    const may = estimateMeshSize([{ tag: 1, terms: near, withoutGaps: bare }], 2, {}, table);
+    expect(may.elements).toEqual({ low: 50_000, high: 1_000_000 });
+    expect(may.middle.elements).toBe(700_000);
+    // The nodes of the high end are of the same share: 1.5 x 140,000 x 1.25 x 1,000,000 / 1,400,000.
+    expect(may.nodes.high).toBe(roughCount((1.5 * 140_000 * 1.25) / 1.4));
+    // 2,000,000 expected: they will be.
+    const will = estimateMeshSize([{ tag: 1, terms: { ...near, tetrahedraVolume: 400_000 }, withoutGaps: bare }], 2, {}, table);
+    expect(will.elements).toEqual({ low: 50_000, high: 1_000_000 });
+    expect(will.middle.elements).toBe(100_000);
+    // A body with no gaps is not made at all past the limit, and is counted whole.
+    expect(estimateMeshSize([tetrahedral(400_000, 0)], 2, {}, table).elements).toEqual({ low: 1_000_000, high: 4_000_000 });
   });
 
   it("says when the count is outside what the model was fitted on", () => {
-    const huge = { tetrahedraVolume: 8e6, tetrahedraArea: 0, hexahedraVolume: 0, hexahedraArea: 0 };
-    expect(estimateMeshSize(huge, 2, table).extrapolated).toBe(true);
+    expect(estimateMeshSize([tetrahedral(8e6, 0)], 2, {}, table).extrapolated).toBe(true);
   });
 
   it("is the estimator file's own model by default", () => {
     const { order2 } = estimatorTable.meshSize;
-    const terms = { tetrahedraVolume: 1000, tetrahedraArea: 600, hexahedraVolume: 0, hexahedraArea: 0 };
     const fitted = order2.elements.tetrahedraVolume * 1000 + order2.elements.tetrahedraArea * 600;
-    const estimate = estimateMeshSize(terms, 2);
+    const estimate = estimateMeshSize([tetrahedral(1000, 600)], 2);
     expect(estimate.elements.low).toBe(roughCount(fitted * order2.elements.range[0]));
     expect(estimate.elements.high).toBe(roughCount(fitted * order2.elements.range[1]));
+    expect(estimate.middle.elements).toBeCloseTo(fitted, 9);
     expect(estimatorTable.meshSize.share).toBeGreaterThan(0.5);
   });
 

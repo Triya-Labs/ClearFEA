@@ -99,6 +99,7 @@ export {
 } from "./simulation";
 export {
   actualRatio,
+  type BodySizeTerms,
   type CountRange,
   checkEstimatorTable,
   DEFAULT_SOLVER,
@@ -118,6 +119,7 @@ export {
   type MeshCounts,
   type MeshEstimate,
   type MeshNodes,
+  type MeshSizeCounts,
   type MeshSizeEstimate,
   meshCounts,
   meshNodes,
@@ -251,7 +253,15 @@ export {
   sizingSetMissing,
 } from "./meshSizing";
 export {
+  type CoarserMesh,
+  coarserMesh,
+  countsBefore,
+  type RunAsked,
+  runFits,
+} from "./meshFit";
+export {
   estimateMeshJob,
+  gapsKnown,
   gradedZone,
   growthSlope,
   type MeshBeforeGenerate,

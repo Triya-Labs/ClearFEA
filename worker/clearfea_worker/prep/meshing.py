@@ -340,7 +340,7 @@ def _engine_failure(
         return importing.PlatformFault(
             "engine_crashed",
             f"The meshing engine stopped without a result (exit code {outcome.returncode}). "
-            "This is a fault in ClearFEA; the mesh uses no solver time. Try again later.",
+            f"This is a fault in ClearFEA; the mesh uses no solver time. {evidence.ANOTHER_MESH}",
         )
     if text.split(":", 1)[0] in _CODE_ERRORS:
         return importing.PlatformFault("engine_error", f"The meshing engine failed: {text}")

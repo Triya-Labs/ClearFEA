@@ -24,6 +24,7 @@ import {
   type RunEstimate,
   type RunKind,
   type RunLanes,
+  type RunRoom,
   runSteps,
   SOLVER_LABELS,
   type SlotThreads,
@@ -181,6 +182,14 @@ export function standardSeconds(
   estimator: EstimatorTable = estimatorTable,
 ): number {
   return slots.standardThreads === "standard" ? estimate.seconds : oneThreadSeconds(estimate, model, estimator);
+}
+
+/**
+ * What the largest run this server takes now may use (M24.39, ADR-412): the standard lane's time,
+ * its slot's memory and the threads a run there is held to (standardSeconds).
+ */
+export function runRoom(settings: LaneSettings, slots: LaneSlots): RunRoom {
+  return { seconds: settings.standardAdmit, memoryBytes: laneMemory("standard", slots), threads: slots.standardThreads };
 }
 
 /** Each lane's limits as they are set now, with about how large a model like this one fits it. */

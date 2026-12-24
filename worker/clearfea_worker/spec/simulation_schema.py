@@ -2176,6 +2176,41 @@ class RunEstimate(BaseModel):
     """
 
 
+class RunRoom(BaseModel):
+    """
+    What the largest run this server takes now may use (SPEC 4.6, 10.4; M24.39, ADR-412), whatever its model: the standard lane's limits, by which the estimate before Generate says whether a run on the mesh would be taken.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    seconds: Annotated[int, Field(ge=1)]
+    """
+    The longest estimated solve time the standard lane takes.
+    """
+    memory_bytes: Annotated[int, Field(alias="memoryBytes", ge=0)]
+    """
+    The memory of the largest Standard slot, which an estimate must fit by the estimator's margin within its usable share.
+    """
+    threads: Literal["standard", "one"]
+    """
+    The threads the estimate's time is worked out on: a Standard slot's, or one where a Standard slot has one.
+    """
+
+
+class RunRoomResponse(BaseModel):
+    """
+    Answer to GET /api/jobs/room.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    room: RunRoom
+
+
 class LaneLimit(BaseModel):
     """
     One lane's limits as they are set now (SPEC 10.4; M23.2a, ADR-368): the longest estimated solve time it takes, the time it stops a run at, the memory of the slot an estimate must fit (by the estimator's margin within its usable share), and about how large a model of this mesh's own proportions fits both for this analysis and solver, never past the largest the solver was measured to solve, in degrees of freedom and in elements (M24.34, ADR-398), rounded down to two significant figures but never under a mesh that fits; 0 when none does.

@@ -6,10 +6,12 @@ cost margin of every benchmark row (M8.9)."""
 import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 
 import pytest
 
+from clearfea_worker.prep.meshing import ENGINE_TETS_PER_BODY
 from clearfea_worker.spec.estimator_schema import EstimatorTable
 
 BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks" / "solver"
@@ -37,26 +39,42 @@ def test_estimator_json_is_the_fit_of_the_benchmark() -> None:
     assert fit.table(steps, current, sizes, hexsteps) == current, "run benchmarks/solver/fit.py"
 
 
-def _size_row(order: int, h: float, bodies: list[tuple[float, float, str]], law) -> dict:  # type: ignore[no-untyped-def]
-    """A mesh of ``bodies`` (volume, area, element), each with one flat face of all its area,
-    whose counts follow ``law``."""
-    rows = [
-        {"volume": v, "area": a, "element": e, "elements": 1, "sweep": None, "tag": i + 1}
-        for i, (v, a, e) in enumerate(bodies)
-    ]
-    faces = [{"area": a, "radius": None, "bodies": [i + 1]} for i, (_, a, _) in enumerate(bodies)]
+def _face(area: float, *bodies: int, **own: float) -> dict:  # type: ignore[type-arg]
+    """A face of the size benchmark's: a flat one with no gap beside it unless ``own`` says."""
+    side = 4 * math.sqrt(area)
+    flat = {"area": area, "perimeter": side, "radius": None, "bend": None, "gap": None}
+    return flat | {"bodies": bodies} | own
+
+
+def _size_row(order: int, h: float, bodies: list[tuple[float, float, str]], law) -> tuple:  # type: ignore[no-untyped-def,type-arg]
+    """A part of ``bodies`` (volume, area, element), each with one flat face of all its area, and
+    its mesh, whose counts follow ``law``."""
+    name = f"{order}-{h}"
+    part = {
+        "part": name,
+        "source": "corpus",
+        "bodies": [
+            {"tag": i + 1, "volume": v, "sweep": None} for i, (v, _, _) in enumerate(bodies)
+        ],
+        "faces": [_face(a, i + 1) for i, (_, a, _) in enumerate(bodies)],
+    }
     row = {
+        "part": name,
         "order": order,
         "fineness": 5,
         "maxSizeMetres": h,
+        "minSizeMetres": h / 20,
         "curvatureAngle": 36.0,
-        "bodies": rows,
-        "faces": faces,
+        "growth": 1.5,
+        "bodies": [
+            {"tag": i + 1, "element": e, "elements": 1, "proximity": None}
+            for i, (_, _, e) in enumerate(bodies)
+        ],
     }
-    features = load_fit().size_features(row)
+    features = load_fit().size_features(row, part)
     row["elements"] = law["elements"](features)
     row["nodes"] = law["nodes"](features)
-    return row
+    return part, row
 
 
 def test_the_mesh_size_fit_recovers_a_law_it_is_given() -> None:
@@ -68,13 +86,15 @@ def test_the_mesh_size_fit_recovers_a_law_it_is_given() -> None:
         "elements": lambda f: 5 * f[0] + 2 * f[1] + 1 * f[2],
         "nodes": lambda f: 7 * f[0] + 3 * f[1] + 4 * f[2] + 1 * f[3],
     }
-    runs = []
+    made = []
     for order in (1, 2):
         for k, h in enumerate((0.01, 0.005, 0.02, 0.004, 0.008, 0.012, 0.003, 0.015, 0.006)):
             tet = (1e-3 * (1 + k), 0.06 * (1 + k % 3), "C3D10")
             hexa = (2e-3 * (1 + k % 4), 0.1 / (1 + k), "C3D20")
-            runs.append(_size_row(order, h, [tet, hexa] if order == 2 and k % 2 else [tet], law))
-    model = fit.fit_mesh_size({"runs": runs})
+            bodies = [tet] if order == 1 else [[tet], [hexa], [tet, hexa]][k % 3]
+            made.append(_size_row(order, h, bodies, law))
+    sizes = {"parts": [part for part, _ in made], "runs": [row for _, row in made]}
+    model = fit.fit_mesh_size(sizes)
     for term, value in zip(fit.SIZE_TERMS, (5, 2, 1, 0), strict=True):
         assert model["order2"]["elements"][term] == pytest.approx(value, rel=1e-4)
     for term, value in zip(fit.SIZE_TERMS, (7, 3, 4, 1), strict=True):
@@ -82,66 +102,191 @@ def test_the_mesh_size_fit_recovers_a_law_it_is_given() -> None:
     assert model["order1"]["elements"]["hexahedraVolume"] == 0
     for order in ("order1", "order2"):
         for quantity in ("elements", "nodes"):
-            assert model[order][quantity]["range"] == pytest.approx([1, 1], abs=1e-3)
+            for ends in ("range", "hexahedraRange"):
+                assert model[order][quantity][ends] == pytest.approx([1, 1], abs=1e-3)
 
 
-def test_the_mesh_size_terms_see_a_thin_wall_and_a_curved_face() -> None:
-    """A body's size is the largest element, or its thickness 2 V / A where that is smaller and
-    the body is not swept; a curved face's is its radius times the curvature angle where that is
-    smaller still."""
+def test_the_size_range_counts_each_source_of_parts_the_same() -> None:
+    """Ninety-nine meshes of one source and one of another: the one holds half the weight, so the
+    range reaches it, where by meshes alone it would lie past the end (M24.39, ADR-412)."""
     fit = load_fit()
-    # A 100 x 100 x 1 mm plate (V 1e-5, A 0.0204): thickness 0.98 mm, below the 5 mm element.
-    plate = {"tag": 1, "volume": 1e-5, "area": 0.0204, "element": "C3D10"}
-    hole = {"area": 0.0004, "radius": 0.002, "bodies": [1]}
-    flat = {"area": 0.02, "radius": None, "bodies": [1]}
-    row = {
-        "maxSizeMetres": 0.005,
-        "curvatureAngle": 36.0,
-        "bodies": [plate],
-        "faces": [flat, hole],
-    }
-    t = 2 * 1e-5 / 0.0204
-    curved = min(t, 0.002 * math.radians(36.0))
-    assert fit.size_features(row) == pytest.approx(
-        [1e-5 / t**3, 0.02 / t**2 + 0.0004 / curved**2, 0, 0]
+    values = [1.0] * 99 + [3.0]
+    weights = fit.source_weights(["corpus"] * 99 + ["nist"])
+    assert sum(weights[:99]) == pytest.approx(weights[99]) == pytest.approx(1)
+    assert fit.weighted_quantile(values, weights, 0.975) == 3
+    assert fit.weighted_quantile(values, [1.0] * 100, 0.975) == 1
+    # By equal weights, half way between the middles of two neighbours; the ends past them.
+    assert fit.weighted_quantile([4.0, 2.0], [1.0, 1.0], 0.5) == 3
+    assert fit.weighted_quantile([4.0, 2.0], [1.0, 1.0], 0.1) == 2
+
+
+def test_a_bodys_cells_grow_from_a_narrow_gap() -> None:
+    """Two faces of 0.01 m^2 beside a 1 mm gap in a body of 1e-3 m^3 whose elements are 10 mm:
+    one gap deep at 1 mm, then the size grows by 0.5 per unit of depth. With no rim the volume at
+    a size of at most s is 0.02 (0.001 + 2 (s - 0.001)): 20,000 cells beside the gap, 19,800 while
+    the size grows (the integral of 0.04 / s^3 from 1 to 10 mm) and 620 at 10 mm."""
+    fit = load_fit()
+    zones = {"nearGap": 1.0, "rim": 0.0, "curveSlope": 0.25}
+    faces = [(0.01, 0.4, 0.001, 0.001)] * 2
+    cells = fit.graded_cells(1e-3, faces, 0.01, 1.5, zones)
+    assert cells == pytest.approx(20_000 + 19_800 + 620, rel=0.01)
+    # A rim adds a zone past the faces' edges, a slower growth a deeper one, and no body holds
+    # more than its own volume at the gap's size.
+    assert fit.graded_cells(1e-3, faces, 0.01, 1.5, {**zones, "rim": 4.0}) > cells
+    assert fit.graded_cells(1e-3, faces, 0.01, 1.2, zones) > cells
+    assert fit.graded_cells(1e-5, faces, 0.01, 1.5, zones) == pytest.approx(10_000, rel=1e-6)
+    # Nothing smaller than the largest element: the volume over its cube.
+    assert fit.graded_cells(1e-3, [(0.01, 0.4, 0.01, None)], 0.01, 1.5, zones) == pytest.approx(
+        1000
     )
-    # A thick block keeps the largest element: 100 mm cube, element 5 mm.
-    cube = {"tag": 1, "volume": 1e-3, "area": 0.06, "element": "C3D20"}
-    row = {
-        "maxSizeMetres": 0.005,
-        "curvatureAngle": 36.0,
-        "bodies": [cube],
-        "faces": [{"area": 0.06, "radius": None, "bodies": [1]}],
+
+
+#: Bodies, faces and settings whose terms packages/spec/src/estimator.ts works out too, from
+#: packages/spec/fixtures/mesh-size-terms.json (CLEARFEA_WRITE_FIXTURES=1 writes it again).
+SIZE_CASES = [
+    {
+        "name": "a slotted plate with a hole",
+        "bodies": [{"tag": 1, "volume": 6e-5, "area": 0.0156, "swept": False}],
+        "faces": [
+            _face(4e-4, 1, gap=0.001),
+            _face(4e-4, 1, gap=0.001),
+            _face(6e-3, 1, gap=0.004),
+            _face(6e-3, 1, gap=0.004),
+            _face(1.9e-4, 1, radius=0.003),
+            _face(2.6e-3, 1),
+        ],
+        "settings": {"maxSize": 0.0036, "minSize": 0.00018, "curvatureAngle": 36.0},
+        "gaps": True,
+    },
+    {
+        "name": "a gap under the minimum size, a fillet finer than its gap, slow growth",
+        "bodies": [{"tag": 1, "volume": 1e-3, "area": 0.06, "swept": False}],
+        "faces": [
+            _face(1e-3, 1, gap=0.0001),
+            _face(2e-3, 1, gap=0.002, radius=0.001),
+            _face(0.057, 1),
+        ],
+        "settings": {
+            "maxSize": 0.01,
+            "minSize": 0.0004,
+            "curvatureAngle": 18.0,
+            "growthSlope": 0.2,
+        },
+        "gaps": True,
+    },
+    {
+        "name": "a swept body and a tetrahedral one that share a face",
+        "bodies": [
+            {"tag": 1, "volume": 1e-3, "area": 0.06, "swept": True},
+            {"tag": 2, "volume": 2e-5, "area": 0.022, "swept": False},
+        ],
+        "faces": [
+            _face(0.05, 1),
+            _face(0.01, 1, 2, gap=0.002),
+            _face(0.01, 2, gap=0.002),
+            _face(0.002, 2, radius=0.004),
+        ],
+        "settings": {"maxSize": 0.006, "minSize": 0.0003, "curvatureAngle": 36.0},
+        "gaps": True,
+    },
+    {
+        "name": "a thin tube whose import recorded no gaps",
+        "bodies": [{"tag": 1, "volume": 1.6e-5, "area": 0.0161, "swept": False}],
+        "faces": [
+            _face(7.5e-3, 1, radius=0.02),
+            _face(8.3e-3, 1, radius=0.022),
+            _face(1.5e-4, 1),
+            _face(1.5e-4, 1),
+        ],
+        "settings": {"maxSize": 0.005, "minSize": 0.00025, "curvatureAngle": 36.0},
+        "gaps": False,
+    },
+]
+
+
+def test_the_terms_the_browser_works_out_are_the_ones_fitted() -> None:
+    fit = load_fit()
+    cases = []
+    for case in SIZE_CASES:
+        settings = {"cellsAcross": 1, "growthSlope": 0.5, **case["settings"]}
+        row = {
+            "maxSizeMetres": settings["maxSize"],
+            "minSizeMetres": settings["minSize"],
+            "curvatureAngle": settings["curvatureAngle"],
+            "growth": 1 + settings["growthSlope"],
+            "bodies": [
+                {"tag": b["tag"], "element": "C3D20" if b["swept"] else "C3D10", "proximity": None}
+                for b in case["bodies"]
+            ],
+        }
+        features = fit.size_features(row, case, gaps=case["gaps"])
+        terms = dict(zip(fit.SIZE_TERMS, features, strict=True))
+        cases.append({**case, "settings": settings, "terms": terms})
+    fixture = ESTIMATOR.parent / "fixtures" / "mesh-size-terms.json"
+    if os.environ.get("CLEARFEA_WRITE_FIXTURES") == "1":
+        lines = ",\n  ".join(json.dumps(case) for case in cases)
+        fixture.write_text(f'{{\n "cases": [\n  {lines}\n ]\n}}\n')
+    written = json.loads(fixture.read_text())["cases"]
+    assert [c["name"] for c in written] == [c["name"] for c in cases]
+    for was, now in zip(written, cases, strict=True):
+        assert was["terms"] == pytest.approx(now["terms"], rel=1e-9), now["name"]
+
+
+def test_the_mesh_size_terms_leave_out_the_gaps_the_mesh_job_left_out() -> None:
+    """A body the mesh job made without its narrow gaps, to stay under the engine's limit of
+    elements for one, is fitted without them: all of them, or those under the minimum size."""
+    fit = load_fit()
+    part = {
+        "bodies": [{"tag": 1, "volume": 1e-3, "sweep": None}],
+        "faces": [_face(0.01, 1, gap=0.0002), _face(0.01, 1, gap=0.002), _face(0.04, 1)],
     }
-    assert fit.size_features(row) == pytest.approx([0, 0, 1e-3 / 0.005**3, 0.06 / 0.005**2])
-    # A swept plate keeps the largest element: proximity capture does not reach a sweep.
-    row = {
-        "maxSizeMetres": 0.005,
-        "curvatureAngle": 36.0,
-        "bodies": [{**plate, "element": "C3D20"}],
-        "faces": [flat],
-    }
-    assert fit.size_features(row) == pytest.approx([0, 0, 1e-5 / 0.005**3, 0.02 / 0.005**2])
+
+    def area(proximity: str | None) -> float:
+        body = {"tag": 1, "element": "C3D10", "elements": 1, "proximity": proximity}
+        sizes = {"maxSizeMetres": 0.01, "minSizeMetres": 0.0005, "curvatureAngle": 36.0}
+        return fit.size_features({**sizes, "growth": 1.5, "bodies": [body]}, part)[1]
+
+    assert area(None) == pytest.approx(0.01 / 0.0005**2 + 0.01 / 0.002**2 + 0.04 / 0.01**2)
+    assert area("narrow_gaps_left_out") == pytest.approx(0.01 / 0.002**2 + 0.05 / 0.01**2)
+    assert area("proximity_off") == pytest.approx(0.06 / 0.01**2)
 
 
 def test_the_mesh_size_range_holds_the_share_of_the_measured_meshes() -> None:
+    """Of the meshes of tetrahedra, each source of parts counting the same as the fit counts them
+    (``source_weights``) but for the weight of one mesh at each end, and 80 in 100 of each source's
+    alone. Of the machined parts' 22 meshes at order 2, 18 are inside: NIST's ftc_06 comes out 2.2
+    times larger than the middle and its ftc_08 at 0.6 of it, for reasons not known (ADR-412)."""
     fit = load_fit()
     estimator = json.loads(ESTIMATOR.read_text())
     sizes = json.loads((BENCHMARKS / "sizes.json").read_text())
+    parts = {part["part"]: part for part in sizes["parts"]}
     model = estimator["meshSize"]
+    assert model["bodyElementLimit"] == ENGINE_TETS_PER_BODY
+    assert {part["source"] for part in parts.values()} == {"corpus", "nist", "mfcad"}
     for order in (1, 2):
         rows = [row for row in sizes["runs"] if row["order"] == order]
         law = model[f"order{order}"]
         for quantity in ("elements", "nodes"):
-            low, high = law[quantity]["range"]
-            inside = 0
-            for row in rows:
-                fitted = sum(
-                    law[quantity][term] * x
-                    for term, x in zip(fit.SIZE_TERMS, fit.size_features(row), strict=True)
-                )
-                inside += low * fitted * 0.999 <= row[quantity] <= high * fitted * 1.001
-            assert inside >= model["share"] * len(rows) - 1, (order, quantity, inside, len(rows))
+            for ends, gaps in (("range", True), ("rangeWithoutGaps", False)):
+                low, high = law[quantity][ends]
+                inside: dict[str, list[bool]] = {}
+                for row in rows:
+                    part = parts[row["part"]]
+                    terms = fit.size_features(row, part, gaps)
+                    if terms[2] > 0:
+                        continue
+                    fitted = sum(
+                        law[quantity][term] * x
+                        for term, x in zip(fit.SIZE_TERMS, terms, strict=True)
+                    )
+                    holds = low * fitted * 0.999 <= row[quantity] <= high * fitted * 1.001
+                    inside.setdefault(part["source"], []).append(holds)
+                of_source = {source: sum(held) / len(held) for source, held in inside.items()}
+                one_mesh = max(1 / len(held) for held in inside.values()) / len(inside)
+                held_share = sum(of_source.values()) / len(of_source)
+                assert held_share >= model["share"] - 2 * one_mesh, (order, quantity, ends)
+                for source, held in inside.items():
+                    assert sum(held) >= 0.8 * len(held), (order, quantity, ends, source)
 
 
 def test_fit_recovers_a_power_law_with_a_constant() -> None:

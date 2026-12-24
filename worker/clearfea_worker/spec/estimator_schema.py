@@ -8,6 +8,26 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
+
+class MeshSizeZones(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    near_gap: Annotated[float, Field(alias="nearGap", ge=0.0)]
+    """
+    The depth beside a narrow gap meshed at the gap's own size, in gaps.
+    """
+    rim: Annotated[float, Field(ge=0.0)]
+    """
+    How much of a zone lies past its face's edges: its volume is depth times area plus this times perimeter times half the depth squared.
+    """
+    curve_slope: Annotated[float, Field(alias="curveSlope", gt=0.0)]
+    """
+    The growth of the element size per unit of distance from a curved face.
+    """
+
+
 type FittedElement = Annotated[int, Field(ge=0)]
 
 
@@ -33,9 +53,15 @@ class FittedElements(BaseModel):
 type RangeItem = Annotated[float, Field(gt=0.0)]
 
 
+type RangeWithoutGap = Annotated[float, Field(gt=0.0)]
+
+
+type HexahedraRangeItem = Annotated[float, Field(gt=0.0)]
+
+
 class MeshSizeLaw(BaseModel):
     """
-    A count as the sum over the bodies of a coefficient times the body's volume over its element size cubed and one times each of its faces' areas over the face's element size squared, with coefficients for bodies of tetrahedra and for bodies swept into hexahedra. A body's element size is the largest element, or its thickness (twice its volume over its area) over the cells across a gap where proximity capture is on, the body is not swept and that is smaller; a curved face's is its radius times curvature capture's angle where that is smaller still (worker/benchmarks/solver/fit.py, size_features; packages/spec/src/estimator.ts, sizeTerms).
+    A count as the sum over the bodies of a coefficient times the cells the body's volume holds and one times each of its faces' areas over the face's element size squared, with coefficients for bodies of tetrahedra and for bodies swept into hexahedra. A face of a body of tetrahedra is meshed at the largest element, at its narrow gap over the cells across it where proximity capture is on, or at its radius times curvature capture's angle, whichever is smallest, and the sizes grow from there into the body; a swept body's volume is at the largest element (worker/benchmarks/solver/fit.py, size_features; packages/spec/src/estimator.ts, sizeTerms).
     """
 
     model_config = ConfigDict(
@@ -44,7 +70,7 @@ class MeshSizeLaw(BaseModel):
     )
     tetrahedra_volume: Annotated[float, Field(alias="tetrahedraVolume", ge=0.0)]
     """
-    Per volume over the element size cubed, for a body of tetrahedra.
+    Per cell of a body of tetrahedra: its volume over the element size cubed, summed over the sizes in it.
     """
     tetrahedra_area: Annotated[float, Field(alias="tetrahedraArea", ge=0.0)]
     """
@@ -60,7 +86,21 @@ class MeshSizeLaw(BaseModel):
     """
     range: Annotated[list[RangeItem], Field(max_length=2, min_length=2)]
     """
-    The ratios of measured to fitted at the low and the high end of the share.
+    The ratios of measured to fitted at the low and the high end of the share, for bodies of tetrahedra.
+    """
+    range_without_gaps: Annotated[
+        list[RangeWithoutGap],
+        Field(alias="rangeWithoutGaps", max_length=2, min_length=2),
+    ]
+    """
+    The same for a geometry whose import recorded neither the faces' gaps nor their bends (from before M24.39), each face taken at its body's thickness, twice its volume over its area.
+    """
+    hexahedra_range: Annotated[
+        list[HexahedraRangeItem],
+        Field(alias="hexahedraRange", max_length=2, min_length=2),
+    ]
+    """
+    The same for swept bodies; 1 and 1 for first-order meshes, which are never swept.
     """
 
 
@@ -259,7 +299,15 @@ class MeshSizeModel(BaseModel):
     """
     share: Annotated[float, Field(gt=0.0, le=1.0)]
     """
-    The share of the corpus's meshes whose ratio of measured to fitted lies inside each range.
+    The share of the benchmark's meshes whose ratio of measured to fitted lies inside each range; of the meshes of tetrahedra the parts of the corpus, the generated parts and the machined parts count as a third each, however many meshes each has.
+    """
+    zones: MeshSizeZones
+    """
+    How far small elements reach from a face sized below the largest element (M24.39, ADR-412).
+    """
+    body_element_limit: Annotated[int, Field(alias="bodyElementLimit", ge=1)]
+    """
+    The tetrahedra the engine makes in one body at most: over it the mesh job leaves the body's narrow gaps out and meshes it again.
     """
     order1: MeshSizeOrder
     """

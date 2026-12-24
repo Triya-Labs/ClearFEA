@@ -27,6 +27,7 @@ import {
   warnedBodies,
   preRunProblems,
   sameMeshSettings,
+  runSolverProblem,
   specRunKind,
   solverLimitProblem,
   specSolver,
@@ -163,7 +164,8 @@ import {
 } from "./setup/RunPanel";
 import { KeywordStrip, keywordTarget, useKeywordStripOpen } from "./setup/KeywordStrip";
 import { runName, RunsPanel } from "./setup/RunsPanel";
-import { type BeforeGenerate, beforeGenerate, useEstimate } from "./setup/useEstimate";
+import { coarserName, coarserWords, type RoomJudgement, roomAfter } from "./setup/meshRoom";
+import { type BeforeGenerate, useBeforeGenerate, useEstimate, useRunRoom } from "./setup/useEstimate";
 import {
   addLoad,
   addCoordinateSystem,
@@ -1297,6 +1299,9 @@ function Workbench({
     spec === null ? null : specRunKind(spec).modes ?? null,
     signedOut,
   );
+  // The largest run this server takes, which a mesh is held to before it is made and after (M24.39).
+  const room = useRunRoom(setup.kind === "open" && !readOnly, mesh?.status === "ready" ? mesh.id : null);
+  const beforeGenerate = useBeforeGenerate();
   const { run } = runs;
   // The keyword strip at the settings panel's foot (M22.10): Advanced mode, an item of the setup.
   const [keywordsOpen, setKeywordsOpen] = useKeywordStripOpen();
@@ -1329,7 +1334,17 @@ function Workbench({
   /** The estimate card before Generate for mesh settings, on the simulation's preparation (M20.11). */
   const settingsEstimate = (settings: MeshSettings | undefined): BeforeGenerate | null =>
     setup.kind === "open" && spec !== null && settings !== undefined
-      ? beforeGenerate(settings, setup.topology, solver, specRunKind(spec))
+      ? beforeGenerate(settings, setup.topology, solver, specRunKind(spec), room)
+      : null;
+  /** That a mesh made with `settings` is too large for a run on this server, and the coarser one that fits (M24.39). */
+  const madeRoom = (settings: MeshSettings, made: MeshView | null): RoomJudgement | null =>
+    setup.kind === "open" && spec !== null && made?.status === "ready" && made.elementCount !== null && made.nodeCount !== null &&
+    runSolverProblem(solver, specRunKind(spec)) === null
+      ? roomAfter(meshCounts({ ...made, elementCount: made.elementCount, nodeCount: made.nodeCount }), settings, setup.topology, {
+          solver,
+          kind: specRunKind(spec),
+          room,
+        })
       : null;
   // An example opens on its stored run's results (SPEC 13.4), once, as its view "Example" shows
   // them (ADR-181); the person moves about from there. So does a copy of one just made (M19.7c),
@@ -1573,6 +1588,23 @@ function Workbench({
     return result;
   }, [setup, ownMeshes, staleMeshes, meshWait, runs.latest, run]);
 
+  /** The coarser mesh that would fit in place of one too large to run, for the run blocker (M24.39). */
+  function coarserOffer(from: SimulationSpec, made: MeshView): Pick<RunBlocker, "offer"> {
+    const named = namedMeshes(from).find((m) => m.id === chosenMeshId(from));
+    const coarser = named === undefined ? null : (madeRoom(meshView(from, named).mesh, made)?.coarser ?? null);
+    if (named === undefined || coarser === null) return {};
+    return {
+      offer: {
+        words: coarserWords(coarser),
+        button: `Use ${coarserName(coarser)}`,
+        onUse: () => {
+          edit(updateNamedMesh(from, named.id, coarser.mesh));
+          select("mesh");
+        },
+      },
+    };
+  }
+
   /**
    * What stops the setup from being run now, in plain language (M1.12, ADR-034): the pre-run
    * problems of the saved spec, which the API checks too, then the save and the mesh.
@@ -1611,11 +1643,11 @@ function Workbench({
           // words from the estimate, which refuses the same run before it is queued. They come first,
           // as in the API: their size is the one this server takes, never more than the solver's.
           if (estimate.kind === "loaded" && estimate.lanes?.lane === null && estimate.lanes.refusal !== null) {
-            blockers.push({ message: estimate.lanes.refusal, item: "mesh" });
+            blockers.push({ message: estimate.lanes.refusal, item: "mesh", ...coarserOffer(setup.spec, mesh) });
           }
           // The API refuses the same run whatever the lane: more degrees of freedom than the solver
           // takes for this analysis (M24.34, ADR-398).
-          else if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
+          else if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh", ...coarserOffer(setup.spec, mesh) });
         }
         // SPEC 10.5 row 11 (M20.9a): the API refuses the same run. A warned mesh the run waits for
         // is not an Error: Run asks for it in its dialog (runWaits, M25.6).
@@ -2542,6 +2574,7 @@ function Workbench({
           modelSize={setup.kind === "open" ? setup.topology.size : null}
           onShowSweepable={() => select("sweepable")}
           estimate={settingsEstimate(meshView(spec, named).mesh)}
+          madeRoom={meshIsCurrent(meshView(spec, named), shown) ? madeRoom(meshView(spec, named).mesh, shown) : null}
           onQualityReport={() => {
             setDockTab("quality");
             setDockOpen(true);

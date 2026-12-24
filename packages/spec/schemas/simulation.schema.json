@@ -2478,6 +2478,24 @@
         "limits": { "type": "array", "items": { "$ref": "#/$defs/LaneLimit" } }
       }
     },
+    "RunRoom": {
+      "description": "What the largest run this server takes now may use (SPEC 4.6, 10.4; M24.39, ADR-412), whatever its model: the standard lane's limits, by which the estimate before Generate says whether a run on the mesh would be taken.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seconds", "memoryBytes", "threads"],
+      "properties": {
+        "seconds": { "description": "The longest estimated solve time the standard lane takes.", "type": "integer", "minimum": 1 },
+        "memoryBytes": { "description": "The memory of the largest Standard slot, which an estimate must fit by the estimator's margin within its usable share.", "type": "integer", "minimum": 0 },
+        "threads": { "description": "The threads the estimate's time is worked out on: a Standard slot's, or one where a Standard slot has one.", "enum": ["standard", "one"] }
+      }
+    },
+    "RunRoomResponse": {
+      "description": "Answer to GET /api/jobs/room.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["room"],
+      "properties": { "room": { "$ref": "#/$defs/RunRoom" } }
+    },
     "LaneLimit": {
       "description": "One lane's limits as they are set now (SPEC 10.4; M23.2a, ADR-368): the longest estimated solve time it takes, the time it stops a run at, the memory of the slot an estimate must fit (by the estimator's margin within its usable share), and about how large a model of this mesh's own proportions fits both for this analysis and solver, never past the largest the solver was measured to solve, in degrees of freedom and in elements (M24.34, ADR-398), rounded down to two significant figures but never under a mesh that fits; 0 when none does.",
       "type": "object",

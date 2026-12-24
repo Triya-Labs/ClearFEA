@@ -506,6 +506,8 @@ const ROUTES: Record<string, Route> = {
 
   "POST /api/jobs": { area: "account" },
   "GET /api/jobs": { area: "account" },
+  // The server's own limits for a run, the same for every account (M24.39, lanes.test.ts).
+  "GET /api/jobs/room": { area: "account" },
   "GET /api/jobs/:id": { area: "owned", owned: (i) => ({ path: `/api/jobs/${i.jobId}` }) },
 
   "GET /api/project": { area: "account" },
@@ -742,6 +744,7 @@ const ROUTES: Record<string, Route> = {
 const ACCOUNT_CALLS: Record<string, Request> = {
   "POST /api/jobs": { path: "/api/jobs", json: { type: "noop" } },
   "GET /api/jobs": { path: "/api/jobs" },
+  "GET /api/jobs/room": { path: "/api/jobs/room" },
   "GET /api/project": { path: "/api/project" },
   "PATCH /api/project": { path: "/api/project", json: { unitSystem: "si" } },
   "GET /api/projects": { path: "/api/projects" },

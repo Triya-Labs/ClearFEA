@@ -254,6 +254,8 @@ export interface RunBlocker {
   item: string | null;
   /** What stopped the mesh, where the mesh's elements fail the quality gate (SPEC 4.5, M20.9d). */
   evidence?: FailureEvidence;
+  /** A mesh too large to run: what would fit, and the button that sets it (M24.39, ADR-412). */
+  offer?: { words: string; button: string; onUse: () => void };
 }
 
 /**
@@ -350,7 +352,18 @@ function Blockers({ blockers, onOpen }: { blockers: readonly RunBlocker[]; onOpe
     <ul className="solve-blockers">
       {blockers.map((blocker) => (
         <li key={blocker.message}>
-          <Notice kind="error" role="note">
+          <Notice
+            kind="error"
+            role="note"
+            actionBelow
+            action={
+              blocker.offer !== undefined && (
+                <Button kind="quiet" onClick={blocker.offer.onUse}>
+                  {blocker.offer.button}
+                </Button>
+              )
+            }
+          >
             {blocker.item === null ? (
               blocker.message
             ) : (
@@ -358,6 +371,7 @@ function Blockers({ blockers, onOpen }: { blockers: readonly RunBlocker[]; onOpe
                 {blocker.message}
               </button>
             )}
+            {blocker.offer !== undefined && ` ${blocker.offer.words}`}
           </Notice>
         </li>
       ))}

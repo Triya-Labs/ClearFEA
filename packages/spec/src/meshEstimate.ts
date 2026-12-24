@@ -101,36 +101,67 @@ export function sizedBodies(mesh: MeshSettings, topology: Pick<Topology, "bodies
   });
 }
 
-/** Each face's area, radius (cylinders, spheres and tori) and bodies. */
-export function sizedFaces(topology: Pick<Topology, "faces">): SizedFace[] {
-  return topology.faces.map((face) => ({ area: face.area, radius: face.radius ?? null, bodies: face.bodies }));
+/** Each face's area, perimeter (its edges' lengths), radius (its own, or the one its bends stand for), narrowest gap and bodies. */
+export function sizedFaces(topology: Pick<Topology, "faces" | "edges">): SizedFace[] {
+  const perimeters = new Map<number, number>();
+  for (const edge of topology.edges ?? []) {
+    for (const tag of new Set(edge.faces)) perimeters.set(tag, (perimeters.get(tag) ?? 0) + edge.length);
+  }
+  return topology.faces.map((face) => {
+    const perimeter = perimeters.get(face.tag);
+    return {
+      area: face.area,
+      ...(perimeter === undefined ? {} : { perimeter }),
+      radius: face.radius ?? face.bendRadius ?? null,
+      gap: face.gap ?? null,
+      bodies: face.bodies,
+    };
+  });
+}
+
+/** Whether the import looked for the narrow gaps beside each face (M24.39, ADR-412): an earlier one did not. */
+export function gapsKnown(topology: Pick<Topology, "gapReach">): boolean {
+  return topology.gapReach !== undefined;
 }
 
 /** Curvature capture's angle at fineness 5, by element order, and its bounds (SPEC 4.1; the worker's prep/sizing.py). */
 const CURVATURE_BASE_ANGLE: Record<ElementOrder, number> = { 1: 18, 2: 36 };
 const CURVATURE_ANGLE_RANGE = [3, 90] as const;
 
+/** The minimum size's divisor of the largest element at fineness 5, and its floor as a share of the diagonal (the worker's prep/sizing.py). */
+const MIN_DIVISOR = 20;
+const SIZE_FLOOR = 1e-6;
+
 /**
- * What of the sizing set the mesh-size model follows, as the worker's prep/sizing.py gives it:
- * proximity capture's cells across a gap (off without the sizing set), and curvature capture's
- * angle: entered with the custom preset, else the order's angle scaled by fineness (unless the
- * largest element is entered) and by the preset, within 3 to 90 degrees.
+ * What of the sizing set the mesh-size model follows on a model of `topology`'s size with a
+ * largest element of `maxSize` metres, as the worker's prep/sizing.py gives it: proximity
+ * capture's cells across a gap (off without the sizing set); curvature capture's angle, entered
+ * with the custom preset, else the order's angle scaled by fineness (unless the largest element is
+ * entered) and by the preset, within 3 to 90 degrees; the minimum size, entered with the custom
+ * preset, else a twentieth of the largest scaled the same way; and the growth from a gap.
  */
-export function sizeCapture(mesh: Pick<MeshSettings, "sizing" | "size" | "order">): SizeCapture {
+export function sizeCapture(
+  mesh: Pick<MeshSettings, "sizing" | "size" | "order">,
+  topology: Pick<Topology, "size">,
+  maxSize: number,
+): SizeCapture {
   const sizing = mesh.sizing;
   if (sizing === undefined) return { cellsAcross: null, curvatureAngle: null };
+  const custom = sizing.preset === "custom";
+  const factor = mesh.size == null ? 2 ** (1 - (2 * sizing.fineness) / 10) : 1;
+  const preset = sizing.preset === "nonlinear" ? 0.5 : 1;
   const cellsAcross = sizing.proximity === false ? null : (sizing.cellsAcross ?? DEFAULT_CELLS_ACROSS);
   let curvatureAngle: number | null = null;
   if (sizing.curvature !== false) {
-    if (sizing.preset === "custom" && sizing.curvatureAngle != null) curvatureAngle = sizing.curvatureAngle;
-    else {
-      const factor = mesh.size == null ? 2 ** (1 - (2 * sizing.fineness) / 10) : 1;
-      const preset = sizing.preset === "nonlinear" ? 0.5 : 1;
-      const [low, high] = CURVATURE_ANGLE_RANGE;
-      curvatureAngle = Math.min(high, Math.max(low, CURVATURE_BASE_ANGLE[mesh.order ?? 2] * factor * preset));
-    }
+    const [low, high] = CURVATURE_ANGLE_RANGE;
+    curvatureAngle =
+      custom && sizing.curvatureAngle != null
+        ? sizing.curvatureAngle
+        : Math.min(high, Math.max(low, CURVATURE_BASE_ANGLE[mesh.order ?? 2] * factor * preset));
   }
-  return { cellsAcross, curvatureAngle };
+  const entered = custom ? metres(sizing.minSize) : null;
+  const minSize = Math.max(Math.min(entered ?? (maxSize / MIN_DIVISOR) * factor * preset, maxSize), topology.size * SIZE_FLOOR);
+  return { cellsAcross, curvatureAngle, minSize, growthSlope: growthSlope(mesh) };
 }
 
 /**
@@ -214,6 +245,8 @@ export interface MeshBeforeGenerate {
   maxSize: number;
   order: ElementOrder;
   size: MeshSizeEstimate;
+  /** Whether the import recorded the narrow gaps the range follows; without them the range is far wider. */
+  gapsKnown: boolean;
   /** Bodies the settings sweep into hexahedra. */
   swept: number;
   /** Settings the range does not count, in words, such as "2 edge divisions". */
@@ -231,12 +264,13 @@ export function meshBeforeGenerate(mesh: MeshSettings, topology: Topology): Mesh
   const order = mesh.order ?? 2;
   const bodies = sizedBodies(mesh, topology);
   const zones = zoneCells(mesh, topology, maxSize);
-  const terms = sizeTerms(bodies, sizedFaces(topology), maxSize, order, sizeCapture(mesh));
-  terms.tetrahedraVolume += zones.cells;
+  const known = gapsKnown(topology);
+  const terms = sizeTerms(bodies, sizedFaces(topology), maxSize, order, sizeCapture(mesh, topology, maxSize), known);
   return {
     maxSize,
     order,
-    size: estimateMeshSize(terms, order),
+    size: estimateMeshSize(terms, order, { cells: zones.cells, gapsKnown: known }),
+    gapsKnown: known,
     swept: bodies.filter((b) => b.swept).length,
     notCounted: zones.notCounted,
   };

@@ -4,7 +4,8 @@
 // tetrahedra, and the refusal only where even the range's low end needs more than the slot has.
 import { describe, expect, it } from "vitest";
 import { estimatorTable, type MeshSizeEstimate } from "../src/estimator";
-import { estimateMeshJob, meshJobBands, meshJobProblem } from "../src/meshEstimate";
+import type { Topology } from "../src/generated/geometry";
+import { estimateMeshJob, meshBeforeGenerate, meshJobBands, meshJobProblem, sizedFaces } from "../src/meshEstimate";
 
 const GIB = 2 ** 30;
 const { meshJob } = estimatorTable;
@@ -24,6 +25,7 @@ function range(low: number, high: number): MeshSizeEstimate {
     elements: { low, high },
     nodes: { low: Math.round(1.4 * low), high: Math.round(1.4 * high) },
     hexahedra: { elements: { low: 0, high: 0 }, nodes: { low: 0, high: 0 } },
+    middle: { elements: low, nodes: 1.4 * low, hexahedra: { elements: 0, nodes: 0 } },
     extrapolated: false,
   };
 }
@@ -110,5 +112,29 @@ describe("a mesh refused at its estimate (ADR-321 reading 9)", () => {
       hexahedra: { elements: { low: hexahedra, high: 2 * hexahedra }, nodes: { low: 4 * hexahedra, high: 8 * hexahedra } },
     };
     expect(meshJobProblem({ size: swept, order: 2 }, slot)).toContain(`${hexahedra.toLocaleString("en-US")} second-order elements`);
+  });
+});
+
+describe("the faces the size is estimated from", () => {
+  /** A block with one curved face, its import's facts beside the area. */
+  function block(curved: Partial<Topology["faces"][number]>): Topology {
+    const face = (tag: number, area: number, own = {}) => ({ tag, area, bodies: [1], ...own });
+    return {
+      size: 0.17,
+      gapReach: 0.017,
+      bodies: [{ tag: 1, volume: 1e-3 }],
+      faces: [face(1, 0.05), face(2, 0.01, curved)],
+      edges: [],
+    } as unknown as Topology;
+  }
+  const mesh = { size: null, order: 2, sizing: { preset: "mechanical", fineness: 5 } } as const;
+  const elements = (topology: Topology) => meshBeforeGenerate(mesh, topology)?.size.middle.elements ?? 0;
+
+  it("take a face's bends where it has no radius of its own (M24.39, ADR-412)", () => {
+    expect(sizedFaces(block({ bendRadius: 0.002 })).map((f) => f.radius)).toEqual([null, 0.002]);
+    expect(sizedFaces(block({ radius: 0.004 })).map((f) => f.radius)).toEqual([null, 0.004]);
+    // A cone that bends as sharply as a cylinder holds as many elements, and more than a flat face.
+    expect(elements(block({ bendRadius: 0.002 }))).toBe(elements(block({ radius: 0.002 })));
+    expect(elements(block({ bendRadius: 0.002 }))).toBeGreaterThan(1.5 * elements(block({})));
   });
 });

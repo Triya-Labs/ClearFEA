@@ -54,20 +54,39 @@
     "MeshSizeModel": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source", "share", "order1", "order2"],
+      "required": ["source", "share", "zones", "bodyElementLimit", "order1", "order2"],
       "properties": {
         "source": { "description": "What the model was fitted on, for people.", "type": "string" },
         "share": {
-          "description": "The share of the corpus's meshes whose ratio of measured to fitted lies inside each range.",
+          "description": "The share of the benchmark's meshes whose ratio of measured to fitted lies inside each range; of the meshes of tetrahedra the parts of the corpus, the generated parts and the machined parts count as a third each, however many meshes each has.",
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1
+        },
+        "zones": {
+          "description": "How far small elements reach from a face sized below the largest element (M24.39, ADR-412).",
+          "$ref": "#/$defs/MeshSizeZones"
+        },
+        "bodyElementLimit": {
+          "description": "The tetrahedra the engine makes in one body at most: over it the mesh job leaves the body's narrow gaps out and meshes it again.",
+          "type": "integer",
+          "minimum": 1
         },
         "order1": { "description": "Meshes of 4-node tetrahedra.", "$ref": "#/$defs/MeshSizeOrder" },
         "order2": {
           "description": "Second-order meshes: 10-node tetrahedra and, on swept bodies, 20-node hexahedra.",
           "$ref": "#/$defs/MeshSizeOrder"
         }
+      }
+    },
+    "MeshSizeZones": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nearGap", "rim", "curveSlope"],
+      "properties": {
+        "nearGap": { "description": "The depth beside a narrow gap meshed at the gap's own size, in gaps.", "type": "number", "minimum": 0 },
+        "rim": { "description": "How much of a zone lies past its face's edges: its volume is depth times area plus this times perimeter times half the depth squared.", "type": "number", "minimum": 0 },
+        "curveSlope": { "description": "The growth of the element size per unit of distance from a curved face.", "type": "number", "exclusiveMinimum": 0 }
       }
     },
     "MeshSizeOrder": {
@@ -128,12 +147,12 @@
       }
     },
     "MeshSizeLaw": {
-      "description": "A count as the sum over the bodies of a coefficient times the body's volume over its element size cubed and one times each of its faces' areas over the face's element size squared, with coefficients for bodies of tetrahedra and for bodies swept into hexahedra. A body's element size is the largest element, or its thickness (twice its volume over its area) over the cells across a gap where proximity capture is on, the body is not swept and that is smaller; a curved face's is its radius times curvature capture's angle where that is smaller still (worker/benchmarks/solver/fit.py, size_features; packages/spec/src/estimator.ts, sizeTerms).",
+      "description": "A count as the sum over the bodies of a coefficient times the cells the body's volume holds and one times each of its faces' areas over the face's element size squared, with coefficients for bodies of tetrahedra and for bodies swept into hexahedra. A face of a body of tetrahedra is meshed at the largest element, at its narrow gap over the cells across it where proximity capture is on, or at its radius times curvature capture's angle, whichever is smallest, and the sizes grow from there into the body; a swept body's volume is at the largest element (worker/benchmarks/solver/fit.py, size_features; packages/spec/src/estimator.ts, sizeTerms).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["tetrahedraVolume", "tetrahedraArea", "hexahedraVolume", "hexahedraArea", "range"],
+      "required": ["tetrahedraVolume", "tetrahedraArea", "hexahedraVolume", "hexahedraArea", "range", "rangeWithoutGaps", "hexahedraRange"],
       "properties": {
-        "tetrahedraVolume": { "description": "Per volume over the element size cubed, for a body of tetrahedra.", "type": "number", "minimum": 0 },
+        "tetrahedraVolume": { "description": "Per cell of a body of tetrahedra: its volume over the element size cubed, summed over the sizes in it.", "type": "number", "minimum": 0 },
         "tetrahedraArea": { "description": "Per face area over the element size squared, for a body of tetrahedra.", "type": "number", "minimum": 0 },
         "hexahedraVolume": {
           "description": "Per volume over the element size cubed, for a swept body; 0 for first-order meshes, which are never swept.",
@@ -142,7 +161,21 @@
         },
         "hexahedraArea": { "description": "Per face area over the element size squared, for a swept body.", "type": "number", "minimum": 0 },
         "range": {
-          "description": "The ratios of measured to fitted at the low and the high end of the share.",
+          "description": "The ratios of measured to fitted at the low and the high end of the share, for bodies of tetrahedra.",
+          "type": "array",
+          "items": { "type": "number", "exclusiveMinimum": 0 },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "rangeWithoutGaps": {
+          "description": "The same for a geometry whose import recorded neither the faces' gaps nor their bends (from before M24.39), each face taken at its body's thickness, twice its volume over its area.",
+          "type": "array",
+          "items": { "type": "number", "exclusiveMinimum": 0 },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "hexahedraRange": {
+          "description": "The same for swept bodies; 1 and 1 for first-order meshes, which are never swept.",
           "type": "array",
           "items": { "type": "number", "exclusiveMinimum": 0 },
           "minItems": 2,

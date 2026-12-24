@@ -7,8 +7,9 @@ way the engine read it (the engine's own route, as its mesh jobs do), every enti
 is verified against it (`handover.py`), and then:
 
 - ``topology.json``: ClearFEA's topology of the model (`geometry.importer.topology`, the function
-  the mesh job compares against), with the engine's names, each entity's fingerprint and each
-  face's radius, and the candidate bonds (M4.2) found on it;
+  the mesh job compares against), with the engine's names, each entity's fingerprint, each face's
+  radius, or how sharply it bends without one (`face_bends.py`), and the narrowest gap beside it
+  (`face_gaps.py`, both M24.39), and the candidate bonds (M4.2) found on it;
 - ``display.bin``: ClearFEA's display tessellation of the verified model, the one it drew before
   the engine (``geometry.importer.tessellate``). The candidate bonds are measured on it, so a
   change of tessellation is a change of the bonds and is a task of its own (ADR-215).
@@ -58,6 +59,8 @@ from ..units import from_si
 from . import handover, kernel_facts, references, sharp_edges
 from . import report as checks
 from .child import emit
+from .face_bends import bend_radius
+from .face_gaps import WIDEST, FaceGaps, face_gaps
 from .fingerprint import body_names, fingerprints
 
 #: Names of the files the engine's geometry worker writes into its out_dir.
@@ -68,6 +71,9 @@ CLEARFEA_INPUT = "clearfea.json"
 _LEFT_OUT_WHEN_NONE = (
     "name",
     "radius",
+    "bendRadius",
+    "gap",
+    "gapReach",
     "fingerprint",
     "kernel",
     "bonds",
@@ -235,6 +241,29 @@ def folds_of(gmsh: ModuleType, edges: set[int]) -> tuple[list[sharp_edges.Fold],
     return found, reading.complete
 
 
+def gaps_of(gmsh: ModuleType, size: float) -> FaceGaps | None:
+    """The narrowest gap beside each face of the model loaded in Gmsh (M24.39, ADR-412), by the
+    model's own tags, for the estimate of a mesh before it is made. The search never fails the
+    job: where it cannot be made, the log says so and the topology says nothing of gaps."""
+    try:
+        started = time.monotonic()
+        found = face_gaps(gmsh, size)
+    except Exception as error:  # noqa: BLE001 - see above
+        emit("log", level="warning", text=f"The gaps between faces could not be read ({error!r})")
+        return None
+    emit(
+        "log",
+        level="info",
+        text=f"Gaps: {len(found.gaps)} faces have one, found in {time.monotonic() - started:.1f} s"
+        + (
+            ""
+            if found.reach >= WIDEST * size
+            else f" (the search's time ran out: every gap under {found.reach:.3g} m was found)"
+        ),
+    )
+    return found
+
+
 def finish(job_dir: Path) -> dict[str, Any]:
     import gmsh
 
@@ -325,6 +354,8 @@ def finish(job_dir: Path) -> dict[str, Any]:
         for face in topo.faces:
             face.fingerprint = prints["faces"].get(face.tag)
             face.radius = face_radius(gmsh, face.tag, face.gmsh_type)
+            if face.radius is None and face.gmsh_type != "Plane":
+                face.bend_radius = bend_radius(gmsh, face.tag, topo.size)
         for edge in topo.edges or []:
             edge.fingerprint = prints["edges"].get(edge.tag)
 
@@ -394,6 +425,11 @@ def finish(job_dir: Path) -> dict[str, Any]:
             folds_read=folds_read,
         )
         topo.small_features = checks.small_features(report, edge_tags)
+        gaps = gaps_of(gmsh, topo.size)
+        if gaps is not None:
+            topo.gap_reach = gaps.reach
+            for face in topo.faces:
+                face.gap = gaps.gaps.get(face.tag)
         # A recipe's model file (BREP) holds no names, so the engine reads none there and its
         # preparation lists none; a setup takes them from the import's (ADR-231). An import that
         # imprinted its model has them from the child that did (M20.26).

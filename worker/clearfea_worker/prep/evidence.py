@@ -111,6 +111,14 @@ CRASHES = frozenset(
         "volume_unmeasured",
     }
 )
+#: The crash no mesh setting changes: the model read for meshing is not the one its import read.
+#: Every other crash comes from the mesh asked for, so the same settings are likely to stop at the
+#: same place on the same machine (M24.39, ADR-412).
+WRONG_MODEL = "topology_mismatch"
+#: What such a crash's message says to do.
+ANOTHER_MESH = (
+    "The same settings are likely to stop there again; another fineness or method may not."
+)
 #: Causes that name a control of the mesh that does not fit the model.
 SETTINGS_CAUSES = frozenset({"sizing_refused", "local_size_too_large", "unknown_tags"})
 #: The cause of a body whose faces lie on each other (`meshing.FOLDED_CAUSE`, which a test holds
@@ -472,13 +480,15 @@ def of_cause(
 ) -> Evidence | None:
     """The evidence of a failure that names no entity, by its cause: a crash in the step the job
     was in, on the body, face or edge the mesher said it was on, a control of the mesh that does
-    not fit, a mesh too large as a whole."""
+    not fit, a mesh too large as a whole. A crash offers another size or volume algorithm, never
+    the same mesh again."""
     cause = str(getattr(failure, "cause", "") or "")
     if cause in CRASHES:
+        actions = (REPORT,) if cause == WRONG_MODEL else (MESH_SIZE, ALGORITHM, REPORT)
         if steps is None:
-            return Evidence(CRASH, actions=(RETRY, REPORT))
+            return Evidence(CRASH, actions=actions)
         bodies, faces, edges = steps.where(reference)
-        return Evidence(CRASH, bodies, faces, edges, actions=(RETRY, REPORT), step=steps.words())
+        return Evidence(CRASH, bodies, faces, edges, actions=actions, step=steps.words())
     if cause in SETTINGS_CAUSES:
         return Evidence(SETTINGS, actions=(MESH_SIZE,))
     if cause == "mesh_too_large":

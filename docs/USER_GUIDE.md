@@ -1023,11 +1023,17 @@ With Warnings present, **Run** opens a dialog that lists each with **Go to**. Ti
 
 The estimate states the size of a mesh or a run before it is made: elements, nodes, degrees of freedom, the solver's peak memory and the time.
 
-- **Before meshing**, in the mesh's panel, elements and nodes are a range, calculated from the bodies' volumes and areas and the element size. Nearly nine in ten of ClearFEA's own test meshes fall within it. A part with many small holes, fillets or steps can exceed the range, and a thin strip or a slender beam can fall below it. Local sizes and regions are included; edge divisions and gap refinements are not.
+- **Before meshing**, in the mesh's panel, elements and nodes are a range, calculated from the bodies' volumes, the areas of their faces and how sharply they curve, the thin walls and narrow slots beside them and the element sizes. The formula is fitted on meshes of ClearFEA's own test parts, about 95 in 100 of which fall within the range, and of public test models of machined parts, of which about 8 in 10 do. Local sizes and regions are included; edge divisions and gap refinements are not. A geometry imported before ClearFEA looked for narrow gaps has a wider range: import the file again for a closer one.
 - **After meshing** the estimate uses the mesh's own counts.
 - **After a run** the run's panel compares the estimate with the solver time and peak memory used.
 
 A mesh for which even the low end of the range needs more memory than the meshing machine has is not started. The estimate states the elements, the memory and what to change. If only the high end exceeds it, the mesh is started and stops itself when its actual count is too large.
+
+### A mesh too large to run
+
+A mesh can be made that no run on the server can take, and it uses solver time all the same. Above **Generate**, the mesh's panel states when the mesh is likely to be too large to run with the selected equation solver and analysis, how many degrees of freedom are expected and about how many the server takes for a model like it. **Use fineness** followed by a number, or **Use a global size of** with a value, sets the finest mesh that should fit; press **Generate** after it. The mesh can be generated as it is as well, for example to look at it. When only the high end of the range is too large, the estimate states that the mesh should be small enough but may come out too large.
+
+A finished mesh that is too large is stated in the same place and beside **Run**, with the same button. The offer then follows the finished mesh's own counts. Where no coarser size alone fits, small features hold most of the elements: remove them in Prepare, use fewer local sizes, or select another equation solver.
 
 > As a guide to the accuracy of a first mesh, before a refinement study: Ansys documents peak stresses within about 20%, displacements within 1 to 5% and frequencies within 5% for an unconverged quality mesh.
 
@@ -1392,7 +1398,9 @@ An administrator can schedule the deletion for a person who can no longer sign i
 | **Run**, **Generate** or a preparation step is refused | The reason is below the button. Where the server gives a time, the line states when to try again. The button stays active, and pressing it asks the server again. |
 | A panel states "Not saved" | A value is marked as an error. Correct it and press Enter, or press Esc to restore the saved values. |
 | A key has no effect | A field has the focus or a dialog is open. Click the viewer and press the key again. |
-| "The model has … degrees of freedom" and the solver takes fewer, or a run is estimated above the standard lane | Use a coarser mesh, fewer modes or load cases, first-order elements for a steady-state thermal run, or another equation solver. |
+| "The model has … degrees of freedom" and the solver takes fewer, or a run is estimated above the standard lane | Use a coarser mesh (the button beside the message sets one that should fit), fewer modes or load cases, first-order elements for a steady-state thermal run, or another equation solver. |
+| "This mesh is likely to be too large to run on this server" | Press the button beside it, which sets the finest mesh that should fit, then **Generate** ([A mesh too large to run](#a-mesh-too-large-to-run)). |
+| "Meshing stopped because of a fault in ClearFEA … The same settings are likely to stop it at the same place again" | Choose another fineness, or another method or volume algorithm, and generate the mesh. If that fails too, report it. |
 | "Linear (first-order) elements are too stiff for a structural analysis" | Set the element order to **Second order** in the mesh settings and generate the mesh again. |
 | The run failed | The run states the cause. Open **View solver.log** for the messages of CalculiX. A singular matrix indicates a model that is not held. |
 | The run was stopped at its stop limit | Raise the stop limit, or use a coarser mesh. |

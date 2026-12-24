@@ -9,12 +9,14 @@ import {
   type JobListResponse,
   type JobResponse,
   type JobView,
+  type RunRoomResponse,
   validateCreateJobRequest,
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { readBody } from "../body";
 import { onlineSlotTables } from "../db/hosts";
 import { createJob, failureEvidenceOf, getJob, type Job, listJobs } from "../db/jobs";
+import { laneContext, runRoom } from "../jobs/lanes";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
 import { requestMeta, seamOf } from "../seam";
@@ -78,6 +80,16 @@ jobs.get("/slots", async (c) => {
   const tokenAccounts: readonly string[] = Object.values(TOKEN_ACCOUNTS);
   if (!tokenAccounts.includes(c.var.userId)) return c.notFound();
   return c.json({ hosts: await onlineSlotTables(c.env.DB) } satisfies HostSlotTablesResponse);
+});
+
+/**
+ * What the largest run this server takes now may use (SPEC 4.6, 10.4; M24.39, ADR-412): the standard
+ * lane's limits, which the workbench holds the estimate of a mesh not made yet to. Any run may
+ * read them from its own estimate (GET /api/simulations/:id/estimate), which needs a mesh.
+ */
+jobs.get("/room", async (c) => {
+  const { settings, slots } = await laneContext(c.env.DB);
+  return c.json({ room: runRoom(settings, slots) } satisfies RunRoomResponse);
 });
 
 jobs.get("/:id", async (c) => {
