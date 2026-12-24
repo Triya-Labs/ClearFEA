@@ -323,6 +323,11 @@ def _holes(m: _Model, data: dict[int, dict[str, Any]], limit: float) -> list[dic
                     if j not in group and m.body[j] > 0 and m.neighbours(j) <= group:
                         group.add(j)
                         grew = True
+        # a bottom that closes in a point can be wider than the wall above it (a ball chamber behind a narrow neck)
+        diameter = max([diameter] + [2.0 * _reach(m, k, data[k], data[comp[0]]["axis"], diameter / 2.0) for k in group - set(comp)
+                                     if any(m.curve(e) is None for e in m.face_edges[k])])
+        if diameter > limit:
+            continue
         # rims: every boundary edge of the hole is on an inner loop of the face outside
         rim_faces: set[int] = set()
         ok = True
@@ -355,6 +360,17 @@ def _holes(m: _Model, data: dict[int, dict[str, Any]], limit: float) -> list[dic
         out.append({"kind": "holes", "size": diameter, "faces": faces, "volume_estimate": volume,
                     "detail": {"through": bool(through), "depth": float(sum(data[k]["height"] * data[k]["span"] for k in comp) / (2 * math.pi))}})
     return out
+
+
+def _reach(m: _Model, k: int, data: dict[str, Any], axis: tuple[np.ndarray, np.ndarray], r: float) -> float:
+    """How far a face that closes in a point reaches from the axis of a hole of radius r: r unless it bulges out."""
+    p, d = axis
+    u0, u1, v0, v1 = m.uv[k]
+    w = np.array([m.point(k, u, v) - p for u in np.linspace(u0, u1, 17) for v in np.linspace(v0, v1, 33)])
+    far = float(np.linalg.norm(w - np.outer(w @ d, d), axis=1).max())
+    if far <= 1.001 * r:
+        return r
+    return data["radius"] if m.type[k] == "Sphere" else far
 
 
 def _open_ends(m: _Model, walls: list[int], group: set[int]) -> int:

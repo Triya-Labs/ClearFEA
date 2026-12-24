@@ -192,6 +192,20 @@ def engraved(o: Any) -> None:
     o.cut([(3, block)], [(3, o.addBox(10, 6, 8, 12, 8, 3))])
 
 
+def chamber(o: Any) -> None:
+    # A 40 x 40 x 80 mm block with a 5 mm hole 50 mm deep that opens into a ball of 17 mm.
+    block = o.addBox(0, 0, 0, 40, 40, 80)
+    neck = (3, o.addCylinder(20, 20, 30, 0, 0, 51, 2.5))
+    o.cut([(3, block)], [neck, (3, o.addSphere(20, 20, 25, 8.5))])
+
+
+def pockets(o: Any) -> None:
+    # A 60 x 20 x 10 mm plate with three 10 x 10 mm pockets 3 mm deep in its top: 21 faces, of
+    # which the four sides and the bottom are the plate's own outside.
+    plate = o.addBox(0, 0, 0, 60, 20, 10)
+    o.cut([(3, plate)], [(3, o.addBox(x, 5, 7, 10, 10, 4)) for x in (5, 25, 45)])
+
+
 def split_at(body: dict[str, Any], x: float = 20 * MM) -> dict[str, Any]:
     return {
         "id": "split-1",
@@ -221,6 +235,8 @@ def imported(folder: Path) -> dict[str, Any]:
         "flanged": _write(folder / "flanged.step", flanged),
         "drilled": _write(folder / "drilled.step", drilled),
         "engraved": _write(folder / "engraved.step", engraved),
+        "chamber": _write(folder / "chamber.step", chamber),
+        "pockets": _write(folder / "pockets.step", pockets),
     }
     found: dict[str, Any] = {}
     for name, step in files.items():
@@ -247,6 +263,7 @@ def cases(imported: dict[str, Any]) -> dict[str, tuple[str, list[dict[str, Any]]
     walls = [face_target(imported["engraved"][1], centre) for centre in sides]
     floor = face_target(imported["engraved"][1], [16, 10, 8])
     wall = face_target(imported["drilled"][1], [12, 28, 24])
+    side = face_target(imported["pockets"][1], [30, 0, 5])
     return {
         "holes": ("g02", [HOLES], False),
         "preview:holes": ("g02", [HOLES], True),
@@ -274,6 +291,9 @@ def cases(imported: dict[str, Any]) -> dict[str, tuple[str, list[dict[str, Any]]
         "no-bottom": ("drilled", [feature("faces", None, faces=[wall])], True),
         "all-listed": ("g02", [feature("holes", 2 * MM, faces=[through, blind[0]])], True),
         "no-hole": ("engraved", [hole], True),
+        "neck": ("chamber", [feature("holes", 5 * MM)], True),
+        "neck-and-ball": ("chamber", [feature("holes", 17.001 * MM)], True),
+        "outside": ("pockets", [feature("faces", None, faces=[side])], True),
     }
 
 
@@ -737,6 +757,30 @@ def test_faces_picked_without_the_rest_of_their_feature_say_what_is_missing(
         n, _, were = missing.split()
         assert listed["reason"] == f"{n} of its {len(centres)} faces {were} not picked"
         assert step["removedFeatures"] == 0 and step["keptFeatures"] == 1
+
+
+def test_a_hole_is_as_wide_as_the_chamber_it_opens_into(
+    prepared: dict[str, dict[str, Any]],
+) -> None:
+    # A ball closes in a point as a drill's tip does, so the hole and the ball go as one feature:
+    # its size is the ball's, or "holes up to 5 mm" would fill a chamber of 17 mm.
+    assert "No hole of that size or smaller was found" in plain(outcome(prepared, "neck"))
+    step = outcome(prepared, "neck-and-ball")
+    assert step["status"] == "applied"
+    [hole] = step["features"]
+    assert hole["size"] == pytest.approx(17 * MM, rel=1e-9)
+    assert step["volumeAfter"] == pytest.approx(40 * 40 * 80 * MM3, rel=1e-9)
+
+
+def test_the_outside_of_a_body_is_not_offered_as_a_feature(
+    prepared: dict[str, dict[str, Any]],
+) -> None:
+    # The sides and the bottom of a plate hang together round its top, and are fewer than half of
+    # its faces where the top holds pockets. Offered to pick, they would take the plate away.
+    step = outcome(prepared, "outside")
+    assert "not picked" not in plain(step)
+    [listed] = step["features"]
+    assert len(listed["faces"]) == 1
 
 
 def test_a_step_that_removes_nothing_says_what_to_try(

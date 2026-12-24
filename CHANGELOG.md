@@ -99,7 +99,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - The mapping report calls a suppressed body by its name, where it said "Body 4".
 - Choosing a modal analysis selects the SPOOLES solver, the one that solves it, where the first run stopped with an error that asked for it. Changing the analysis type back selects PaStiX again, and a solver you selected yourself stays.
 - A simulation you have not named is called by its analysis type, "Modal" or "Thermal stress" for example, in the model tree, the list of jobs and the report, where it was called "Static structural" whatever it solved.
-- Defeature finds drilled blind holes. Holes up to a diameter found a blind hole only when its bottom was flat; one with a drill's tip or a ball end, countersunk or not, is now found too, and removing holes no longer stops with an error on some STEP files.
+- Defeature finds drilled blind holes. Holes up to a diameter found a blind hole only when its bottom was flat; one with a drill's tip or a ball end, countersunk or not, is now found too, and removing holes or splitting a face no longer stops with an error on some STEP files.
 - Defeature says in plain words why nothing was removed and what to try. When only some faces of a hole or a pocket were picked, it says how many are missing and gives you all of them to select, and Apply is off until a choice is changed.
 
 ## 0.10.0 - 2026-12-09

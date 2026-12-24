@@ -54,7 +54,7 @@ import os
 import sys
 import tempfile
 import traceback
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -723,7 +723,9 @@ def _whole_feature(gmsh: Any, picked: Sequence[int]) -> list[int]:
     """The faces of the hole, pocket or raised part that the picked faces, which touch each other,
     are part of: what hangs together with them once one face around them is taken away, where that
     is at most half of the body's faces (else it is the rest of the body); the smallest, over the
-    faces around. None where no one face surrounds them (a through hole's wall lies between two).
+    faces around. None where no one face surrounds them (a through hole's wall lies between two),
+    or where what hangs together is as wide as the body in two directions or more: that is the
+    body's own outside, which a plate with many pockets has fewer faces of than half.
     """
     beside: dict[int, set[int]] = {}
 
@@ -736,7 +738,14 @@ def _whole_feature(gmsh: Any, picked: Sequence[int]) -> list[int]:
     bodies = gmsh.model.getAdjacencies(2, picked[0])[0]
     if len(bodies) != 1:
         return []  # a face in no solid, or one that two share: no body to be a part of
-    most = len(gmsh.model.getAdjacencies(3, int(bodies[0]))[1]) // 2
+    own = [int(f) for f in gmsh.model.getAdjacencies(3, int(bodies[0]))[1]]
+    most = len(own) // 2
+
+    def widths(faces: Iterable[int]) -> list[float]:
+        boxes = [gmsh.model.getBoundingBox(2, f) for f in faces]
+        return [max(b[i + 3] for b in boxes) - min(b[i] for b in boxes) for i in range(3)]
+
+    across = widths(own)
     whole: set[int] = set()
     for around in sorted({n for f in picked for n in neighbours(f)} - set(picked)):
         found, todo = set(picked), list(picked)
@@ -744,7 +753,9 @@ def _whole_feature(gmsh: Any, picked: Sequence[int]) -> list[int]:
             new = neighbours(todo.pop()) - found - {around}
             found |= new
             todo += new
-        if len(found) <= most and (not whole or len(found) < len(whole)):
+        if len(found) > most or (whole and len(found) >= len(whole)):
+            continue
+        if sum(w >= 0.99 * b for w, b in zip(widths(found), across, strict=True)) < 2:
             whole = found
     return sorted(whole)
 

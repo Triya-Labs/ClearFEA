@@ -524,6 +524,8 @@ Holes, fillets and strip faces that are not relevant to the result still force s
 
 The search covers the ticked bodies, or every body. **Faces to keep** retains any feature that holds one of the listed faces, for example a bolt hole. Each feature is removed on its own, and kept, with the reason, where the body would not remain one closed solid. The preview lists each feature with its size and the share of the body's volume it changes, and the volume before and after. Press a feature's name to select its faces in the viewer.
 
+A step removes features for up to five minutes and lists the ones it did not reach. On a large part a second run can then remove a few more or fewer, so check the count after **Apply**, and remove the rest in a second step.
+
 A preview that finds nothing to remove says why and what to try, and **Apply** is off until a choice is changed:
 
 - **No hole, fillet or chamfer of that size was found.** Enter a larger size. A hole that another feature cuts into, such as one that ends in a bore, is not found by size: select its faces under **The faces picked**.
