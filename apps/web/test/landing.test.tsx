@@ -158,6 +158,9 @@ describe("the landing page's verification numbers", () => {
     const s = VERIFICATION_SUMMARY;
     expect(page).toContain(`${s.cases} cases, ${s.checksWithin} of ${s.checks} checks within tolerance`);
     expect(page).toContain(`${s.acceptanceCases} cases, ${s.acceptanceChecksWithin} of ${s.acceptanceChecks} checks within tolerance`);
+    // The repository's front page counts the same cases (M22.24).
+    const readme = readFileSync(join(import.meta.dirname, "../../../README.md"), "utf8");
+    expect(readme).toContain(`A verification suite of ${s.cases} cases`);
   });
 
   it.each(VERIFICATION_ROWS)("$caseName: $label is the results page's row", (row) => {

@@ -168,7 +168,7 @@
     {
       "id": "lifting-lug",
       "title": "Lifting lug on a pad",
-      "summary": "Lifting lug welded to a pad fixed on its underside, 40 kN pin load on the upper half of the hole. Peak von Mises stress at the hole edge on the net section; 31 MPa nominal tension below the hole.",
+      "summary": "Lifting lug welded to a pad fixed on its underside, 40 kN pin load as bearing pressure on the hole. Peak von Mises stress at the hole edge on the net section; 31 MPa nominal tension below the hole.",
       "folder": "lifting-lug",
       "step": "lifting-lug.step",
       "unit": "mm",
@@ -214,20 +214,23 @@
     {
       "id": "saddle-vessel",
       "title": "Saddle-supported vessel with contents",
-      "summary": "Horizontal vessel full of water on two saddles, under hydrostatic pressure and self-weight (quarter model). The saddle base reacts the whole weight; peak von Mises stress at the saddle horn.",
+      "summary": "Horizontal vessel full of water on two saddles, under hydrostatic pressure and self-weight (quarter model). The base reacts the whole weight; peak von Mises stress in the fillet at the saddle horn.",
       "folder": "saddle-vessel",
       "step": "saddle-vessel.step",
       "unit": "mm",
       "faces": {
         "vessel-outside": { "min": [0, -208, 0], "max": [416, 208, 208] },
         "head-outside": { "min": [416, -208, 0], "max": [416, 208, 208] },
-        "cut-lower": { "min": [0, -208, 0], "max": [416, 0, 0] },
-        "cut-upper": { "min": [0, 0, 0], "max": [416, 208, 0] },
+        "cut": { "min": [0, -260, 0], "max": [416, 208, 0] },
         "mid-length": { "min": [0, -208, 0], "max": [0, 208, 208] },
         "shell-inside": { "min": [0, -200, 0], "max": [400, 200, 200] },
         "head-inside": { "min": [400, -200, 0], "max": [400, 200, 200] },
-        "saddle-cut": { "min": [240, -260, 0], "max": [300, -208, 0] },
-        "saddle-base": { "min": [240, -260, 0], "max": [300, -260, 180.133] }
+        "saddle-base": { "min": [240, -260, 0], "max": [300, -260, 180.133] },
+        "fillet-front": { "min": [300, -239.945, 0], "max": [308, -139.591, 177.885] },
+        "horn-front": { "min": [280, -144.96, 154.202], "max": [308, -102.191, 181.165] },
+        "horn": { "min": [260, -106.122, 180.133], "max": [280, -102.191, 181.165] },
+        "horn-back": { "min": [232, -144.96, 154.202], "max": [260, -102.191, 181.165] },
+        "fillet-back": { "min": [226.32, -239.945, 0], "max": [240, -139.591, 177.885] }
       },
       "view": {
         "camera": { "position": [0.9285, 0.3342, 1.0646], "target": [0.208, -0.026, 0.104] },
@@ -245,16 +248,16 @@
           "name": "Vertical reaction at the saddle base",
           "quantity": "reaction.y",
           "support": "saddle-base",
-          "reference": { "value": 556.67, "unit": "N" },
+          "reference": { "value": 555.1, "unit": "N" },
           "tolerance": 0.002,
-          "why": "The quarter model holds a quarter of the water, π (200 mm)² × 200 mm = 25.133 L, 246.55 N at 9.81 m/s², and 3.1382 L of shell and head plus 0.8889 L of saddle in steel at 7850 kg/m³, 310.12 N; the symmetry planes carry no vertical force, so the saddle's base carries all 556.67 N."
+          "why": "The quarter model holds a quarter of the water, π (200 mm)² × 200 mm = 25.133 L, 246.55 N at 9.81 m/s², and, in steel at 7850 kg/m³, 3.1382 L of shell and head plus 0.8684 L of saddle, 308.54 N: its block less the shell's seat, 0.8889 L, less 0.0255 L where its two upright corners are rounded to 20 mm, and 0.0051 L of 8 mm fillet; the symmetry planes carry no vertical force, so the saddle's base carries all 555.10 N."
         }
       ]
     },
     {
       "id": "bracket",
       "title": "Bracket with bolt holes",
-      "summary": "Angle bracket fixed at four bolt holes in its base, 800 N lateral force on the top of the upright. Cantilever bending of the upright, 45 MPa at mid-height; peak stress at the bolt holes near the bend.",
+      "summary": "Angle bracket bolted to a rigid base at four holes; 800 N lateral force on the top of the upright. Cantilever bending of the upright, 45 MPa at mid-height; peak stress in the fillet of the bend.",
       "folder": "bracket",
       "step": "bracket.step",
       "unit": "mm",
@@ -262,6 +265,8 @@
         "upright-back": { "min": [0, 0, -40], "max": [0, 150, 40] },
         "upright-front": { "min": [10, 16, -40], "max": [10, 150, 40] },
         "top": { "min": [0, 150, -40], "max": [10, 150, 40] },
+        "underside": { "min": [0, 0, -40], "max": [120, 0, 40] },
+        "fillet": { "min": [10, 10, -40], "max": [16, 16, 40] },
         "hole-1": { "min": [44.5, 0, -25.5], "max": [55.5, 10, -14.5] },
         "hole-2": { "min": [44.5, 0, 14.5], "max": [55.5, 10, 25.5] },
         "hole-3": { "min": [94.5, 0, -25.5], "max": [105.5, 10, -14.5] },
@@ -471,7 +476,7 @@
     {
       "id": "bimetal-strip",
       "title": "Bimetal strip",
-      "summary": "Steel and brass strips, each 100 × 10 × 2 mm, bonded and fixed at one end, uniform 80 K temperature rise. Differential thermal expansion bends the strip towards the steel; tip deflection 1.0 mm.",
+      "summary": "Steel and brass strips, 100 × 10 × 2 mm each, bonded, fixed at one end. Differential expansion at +80 K deflects the tip 1.0 mm. No stress or strain output: both are singular at the bond's free edges.",
       "folder": "bimetal-strip",
       "step": "bimetal-strip.step",
       "unit": "mm",

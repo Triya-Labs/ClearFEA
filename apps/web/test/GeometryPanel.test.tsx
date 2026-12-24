@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GeometryPanel } from "../src/geometry/GeometryPanel";
 import { checkStep } from "../src/geometry/stepCheck";
 import type { StepWorkerReply } from "../src/geometry/stepWorker";
+import { ToastProvider } from "../src/ui/Toasts";
+import { drag } from "./drops";
 import { rowValue } from "./rows";
 
 // The browser's STEP reader runs in a web worker, which jsdom lacks; each test says what it read.
@@ -60,6 +62,45 @@ afterEach(() => {
 const ok = (g: GeometryView) => ({ status: 200, body: { geometry: g } });
 
 describe("geometry panel", () => {
+  it("uploads a STEP file dropped anywhere on the page as it does a chosen one, and says why it takes nothing else (M22.24)", async () => {
+    const fetchMock = serve({
+      "GET /api/geometries": { status: 200, body: { geometries: [] } },
+      "POST /api/geometries?name=my%20part.step": {
+        status: 201,
+        body: { geometry: geometry({ status: "importing", name: "my part.step" }) },
+      },
+    });
+    render(
+      <ToastProvider>
+        <GeometryPanel onSignedOut={() => {}} />
+      </ToastProvider>,
+    );
+    expect(await screen.findByText(/drop it anywhere on this page/)).toBeTruthy();
+    const file = new File(["ISO-10303-21;"], "my part.step");
+    drag([file, file]);
+    expect(screen.getByText("2 files were dropped. Drop one STEP file at a time.")).toBeTruthy();
+    expect(fetchMock.mock.calls).toHaveLength(1);
+    drag([file], true);
+    expect(screen.getByText("Drop the STEP file to import it")).toBeTruthy();
+    drag([file]);
+    expect(screen.getByText("my part.step received. It is being checked and uploaded.")).toBeTruthy();
+    expect(await screen.findByText("Importing")).toBeTruthy();
+    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(file);
+  });
+
+  it("leaves a file dropped over an open dialog alone (M22.24)", async () => {
+    const fetchMock = serve({ "GET /api/geometries": { status: 200, body: { geometries: [] } } });
+    render(
+      <>
+        <div role="dialog" aria-modal="true" />
+        <GeometryPanel onSignedOut={() => {}} />
+      </>,
+    );
+    await screen.findByText(/drop it anywhere on this page/);
+    drag([new File(["ISO-10303-21;"], "my part.step")]);
+    expect(fetchMock.mock.calls).toHaveLength(1);
+  });
+
   it("uploads the chosen file as the raw request body", async () => {
     const fetchMock = serve({
       "GET /api/geometries": { status: 200, body: { geometries: [] } },

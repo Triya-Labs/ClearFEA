@@ -27,6 +27,8 @@
 //   action inside a row is `quiet`.
 // - A question before the work goes on is a `Dialog`; a note beside a control is a `Popover`; what
 //   a right click offers is a `ContextMenu` (M22.18).
+// - A list too long to open and read is a `SearchList`, always open under its search; files dropped
+//   anywhere on a page are taken by a `FileDrop` (M22.24).
 //
 // ./Gallery.tsx draws every control once, and test/ui.test.tsx holds each to its keys and names.
 
@@ -72,4 +74,6 @@ export {
   TickField,
   UnitField,
 } from "./fields";
+export { FileDrop, FileDropNote } from "./FileDrop";
 export { Popover, popoverPlace } from "./Popover";
+export { type SearchGroup, SearchList, type SearchOption, searchFinds } from "./SearchList";

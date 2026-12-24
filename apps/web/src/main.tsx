@@ -11,6 +11,7 @@ import { pageFile } from "./layout/pageFile";
 import { drawnByApp, pageOf } from "./pages";
 import { SharedRunPage } from "./share/SharedRunPage";
 import "./styles.css";
+import { keepPageOnDrop } from "./ui/FileDrop";
 import { ToastProvider } from "./ui/Toasts";
 
 // The documentation's text and pictures are read by who opens it, and by nobody else (M24.29).
@@ -25,6 +26,9 @@ const page = pageOf(window.location.pathname);
 
 // A right click opens the tree's own menu and the model's, and nothing anywhere else (M22.18).
 turnOffBrowserMenu(window);
+
+// A file dropped where no page takes it does not open in ClearFEA's place (M22.24).
+keepPageOnDrop(window);
 
 // What this server offers is read once, as the page starts (SPEC 17.15); whatever follows it reads the same answer.
 void capabilities();

@@ -162,6 +162,8 @@ export type WorkbenchContext = {
   temperaturesByFormula?: boolean;
   multiBody: boolean;
   hasResults: boolean;
+  /** Whether the project shows a geometry, which Measure and Mass properties read (M22.24). */
+  geometryShown: boolean;
   onOpen: (item: string) => void;
   onAddMaterial: (material?: IsotropicMaterial) => void;
   onAddSupport: (type: SupportType) => void;

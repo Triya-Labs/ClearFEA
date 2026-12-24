@@ -332,7 +332,10 @@ const bodies = command({
 });
 
 // Measure and Mass properties open the viewer's own panels (M20.10e, ADR-222): they read what is
-// drawn and picked, so they need no setup.
+// drawn and picked, so they need no setup, and no geometry leaves them nothing to read (M22.24).
+const drawnGeometry: WorkbenchCommand["state"] = ({ geometryShown }) =>
+  geometryShown ? {} : { disabled: true, tooltip: "Upload a STEP file first." };
+
 const measure = command({
   id: "geometry.measure",
   name: "Measure",
@@ -342,6 +345,7 @@ const measure = command({
   workspace: "prepare",
   tab: "Geometry",
   group: "Inspect",
+  state: drawnGeometry,
   run: ({ tools }) => tools.current?.measure(),
 });
 
@@ -354,6 +358,7 @@ const massProperties = command({
   workspace: "prepare",
   tab: "Geometry",
   group: "Inspect",
+  state: drawnGeometry,
   run: ({ tools }) => tools.current?.mass(),
 });
 
