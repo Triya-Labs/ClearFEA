@@ -3,6 +3,7 @@
 // to (M21.8, ADR-310).
 import { describe, expect, it } from "vitest";
 import rigidWords from "../fixtures/rigid-modes-words.json";
+import intersectionWords from "../fixtures/self-intersection-words.json";
 import fixture from "../fixtures/simulation-v1.json";
 import {
   acknowledgedWords,
@@ -16,6 +17,7 @@ import {
   type SimulationSpec,
   sanityChecks,
   scaleSetup,
+  selfIntersectionWarning,
   shortNumber,
   unacknowledged,
   validateSimulationSpec,
@@ -358,6 +360,58 @@ describe("the Warnings a run is held to (SPEC 1.4, M21.8)", () => {
       ...words(withMaterial(spec(), { youngsModulus: { value: 200, unit: "MPa" }, yieldStrength: { value: 350, unit: "MPa" }, tensileStrength: { value: 300, unit: "MPa" } })),
     ];
     for (const text of all) expect(text).not.toMatch(/\b(pass|passes|passed|fail|fails|failed|compliant|safe|unsafe|ok|good|bad|acceptable)\b/i);
+  });
+});
+
+describe("a body that intersects itself (M22.39, ADR-424)", () => {
+  const RISK = "Meshing may stop there, or give the body a wrong shape or volume there.";
+  const finding = (body: number, where = "at faces 3 and 7, which touch or cross where they should not.") => ({
+    bodies: [body],
+    value: null,
+    text: `Body ${body} intersects itself ${where} ${RISK}`,
+  });
+  const invalid = { bodies: [1], value: null, text: "Body 1 fails OpenCASCADE's validity check (BRepCheck: invalid 1 face). Meshing it may fail or give a wrong volume." };
+  const fold = { bodies: [1], value: null, text: "Body 1 folds back on itself: faces 3 and 4 lie on each other." };
+  type Item = { bodies: number[]; value: null; text: string };
+  /** The model with these findings on the invalid shape's row, which asks or, as an import of before M22.38 wrote it, does not say. */
+  const checked = (items: Item[], asks?: boolean): CheckTopology => ({
+    ...topology,
+    check: { checks: [{ check: "invalid_shape", value: null, items, ...(asks === undefined ? {} : { asks }) }, { check: "gaps", value: null, items: [] }] },
+  });
+  const mesh = { id: "m1", quality: null };
+  const warned = (t: CheckTopology, m: typeof mesh | null = mesh) => runChecks({ spec: spec(), topology: t, held: null, mesh: m });
+
+  it("says what the fault is, that what touches is not joined, and that results can be wrong everywhere", () => {
+    const labels = ["Body 1", "Body 1 (Ring)", "Body 3 (Pin)"];
+    const [one, two, unnamed] = intersectionWords;
+    expect(selfIntersectionWarning(checked([finding(1), finding(1, "at edge 9")], true), () => labels[0] ?? "")).toBe(one?.text);
+    expect(selfIntersectionWarning(checked([finding(3), finding(1)], true), (tag) => labels[tag === 1 ? 1 : 2] ?? "")).toBe(two?.text);
+    // A body of the file the healed model has no tag for is of the part.
+    const untagged = { bodies: [], value: null, text: `Body 2 of the file intersects itself at one place: parts of it cross where they should not. ${RISK}` };
+    expect(selfIntersectionWarning(checked([untagged], true), (tag) => `Body ${tag}`)).toBe(unnamed?.text);
+    for (const { text } of intersectionWords) expect(text).not.toMatch(/\b(pass|passes|passed|fail|fails|failed|compliant|safe|unsafe|ok|good|bad|acceptable)\b/i);
+  });
+
+  it("holds a run on the mesh until it is acknowledged, leads to Check geometry, and is recorded in its words", () => {
+    const checks = warned(checked([finding(1)], true));
+    expect(checks).toEqual([{ item: "check", id: "m1:intersects", severity: "warning", message: intersectionWords[0]?.text }]);
+    expect(unacknowledged(checks, ["m0:intersects"])).toEqual(checks);
+    expect(unacknowledged(checks, ["m1:intersects"])).toEqual([]);
+    expect(acknowledgedWords(checks)).toEqual([intersectionWords[0]?.text]);
+    // What touches is not joined in a mesh: with none to run on there is nothing to accept yet.
+    expect(warned(checked([finding(1)], true), null)).toEqual([]);
+  });
+
+  it("reads a geometry imported before the check said where, whose row does not say that it asks", () => {
+    const before = { bodies: [1], value: null, text: "Body 1 intersects itself. Meshing it may fail or give a wrong volume; heal it, or repair it in your CAD system and upload it again." };
+    expect(warned(checked([before])).map((c) => c.message)).toEqual([intersectionWords[0]?.text]);
+  });
+
+  it("is of no other fault of shape, and is said beside one that blocks a simulation in the workbench", () => {
+    expect(warned(checked([]))).toEqual([]);
+    expect(warned(checked([invalid, fold]))).toEqual([]);
+    expect(warned(checked([invalid, fold, finding(1)])).map((c) => c.id)).toEqual(["m1:intersects"]);
+    expect(warned({ ...topology, check: null })).toEqual([]);
   });
 });
 

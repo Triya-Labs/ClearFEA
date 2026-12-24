@@ -7,9 +7,10 @@
 // run at once (ADR-310): the supports' modal Warnings (heldMotions.ts), the sanity ranges and unit
 // pitfall guards below, a load on faces a support holds and a body held on every face (M22.21,
 // ADR-400), the bodies meshed without proximity capture (M20.29, ADR-254), the line
-// load on hexahedra with reduced integration (M21.3, ADR-296) and the bodies that cross each other
-// (M20.9d, ADR-304), whose words moved here from the web app so that the API says the same. The
-// quality gate's own acknowledgement (M20.35, M20.36) is apart and unchanged.
+// load on hexahedra with reduced integration (M21.3, ADR-296), the bodies that cross each other
+// (M20.9d, ADR-304), whose words moved here from the web app so that the API says the same, and a
+// body that intersects itself (M22.39, ADR-424). The quality gate's own acknowledgement (M20.35,
+// M20.36) is apart and unchanged.
 //
 // A sanity range is not a limit of the solver: a value outside it may be meant, so it is a Warning,
 // never an Error, and says which unit would bring the number inside the range where one does, the
@@ -53,7 +54,9 @@ export interface CheckTopology {
   /** The diagonal of the model's box, metres. */
   size?: number;
   bondTolerance?: number;
-  check?: { checks: readonly { check: string; value?: number | null; items: readonly { bodies: readonly number[]; value?: number | null }[] }[] } | null;
+  check?: {
+    checks: readonly { check: string; asks?: boolean; value?: number | null; items: readonly { bodies: readonly number[]; value?: number | null; text?: string }[] }[];
+  } | null;
   /** The preparation's records of its steps: a scale step's factor scales the model's tolerance (M22.12). */
   changes?: ToleranceTopology["changes"];
 }
@@ -1100,6 +1103,43 @@ export function crossingWords(
   return parts.length === 0 ? null : parts.join(" ");
 }
 
+// A body that intersects itself (SPEC 3.2; M22.38, ADR-423), which a person may set a simulation up
+// on after a question. Neither the quality gate nor a body's meshed volume shows a place that should
+// be one piece and is not joined, so the run says it too, and its report (M22.39, ADR-424).
+
+/**
+ * What a finding of the geometry check says of a body that intersects itself: the invalid shape's
+ * row holds other faults too, and a geometry imported before M22.38 has no other word for this one.
+ * `worker/tests/test_geometry_check.py` holds the import's findings to it.
+ */
+const INTERSECTS_ITSELF = /^Body \d+(?: of the file)? intersects itself\b/;
+
+/** Whether a finding of the geometry check says that a body intersects itself. */
+export function findsSelfIntersection(text: string): boolean {
+  return INTERSECTS_ITSELF.test(text);
+}
+
+/**
+ * The words of the Warning about a run on a body that intersects itself, or null when the check of
+ * the model found none: what the fault is, that what touches there is not joined, and that the
+ * results can then be wrong everywhere. A finding whose body the model does not name is of "the part".
+ */
+export function selfIntersectionWarning(topology: Pick<CheckTopology, "check">, bodyLabel: (tag: number) => string): string | null {
+  const found = (topology.check?.checks ?? [])
+    .filter((row) => row.check === "invalid_shape")
+    .flatMap((row) => row.items.filter((item) => row.asks === true || findsSelfIntersection(item.text ?? "")));
+  if (found.length === 0) return null;
+  const bodies = [...new Set(found.flatMap((item) => item.bodies))].sort((a, b) => a - b);
+  const many = bodies.length > 1;
+  const who = bodies.length === 0 ? "The part" : listedBodies(bodies.map(bodyLabel));
+  return (
+    `${who} ${many ? "intersect themselves" : "intersects itself"}: the geometry check found faces or edges of ${many ? "each" : "it"} that touch or cross where they should not. ` +
+    "Faces or edges that touch at such a place are not joined in the mesh, and carry no load or heat across it. " +
+    "Where the part should be one piece there, its results can be wrong everywhere, not only near the place, and the mesh's quality and its volume can look right all the same. " +
+    "Check geometry shows what was found. To be rid of the fault, repair the body in your CAD system and upload the file again."
+  );
+}
+
 /** A length in millimetres to four digits, as the API writes one (the browser writes the project's unit). */
 export function millimetres(metres: number): string {
   return `${Number((metres * 1000).toPrecision(4))} mm`;
@@ -1110,9 +1150,9 @@ export function millimetres(metres: number): string {
  * supports' (heldCheck's warnings and info, then the faces they hold, `heldFaceChecks`), the sanity ranges, the values a scale of the model
  * kept as typed (M20.55, ADR-311 item 6: `scaledSetupChecks`), then the mesh's (only for the mesh
  * the run would use; null leaves them out): bodies meshed without proximity capture, line loads on
- * hexahedra with reduced integration, bodies that cross each other, sizes under the model's
- * tolerance (M22.12, ADR-329). Ids name what is warned about,
- * and the mesh's carry its id, so an acknowledgement is of this mesh.
+ * hexahedra with reduced integration, bodies that cross each other, bodies that intersect
+ * themselves (M22.39, ADR-424), sizes under the model's tolerance (M22.12, ADR-329). Ids name what
+ * is warned about, and the mesh's carry its id, so an acknowledgement is of this mesh.
  */
 export function runChecks({
   spec,
@@ -1150,6 +1190,10 @@ export function runChecks({
     }
     const crossing = crossingWords(topology, label, length);
     if (crossing !== null) out.push({ item: "mesh", id: `${mesh.id}:crossing`, severity: "warning", message: crossing });
+    // The fault is the geometry's, so the Warning leads to Check geometry, but it is of a mesh:
+    // what touches is not joined in it, and the person can look at the place there first.
+    const intersects = selfIntersectionWarning(topology, label);
+    if (intersects !== null) out.push({ item: "check", id: `${mesh.id}:intersects`, severity: "warning", message: intersects });
     // The sizes the mesh asks for under the model's tolerance (SPEC 3.2; M22.12, ADR-329), read
     // from the setup's mesh settings: both callers pass only a mesh made with them (sameMeshSettings).
     const tolerance = toleranceWarning(spec.mesh, topology, length);
