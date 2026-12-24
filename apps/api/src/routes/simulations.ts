@@ -16,7 +16,6 @@ import {
   type CreateSimulationRequest,
   checkSimulationSpec,
   DEFAULT_STOP_MULTIPLIER,
-  elementLimitProblem,
   fallbackSolver,
   type EstimateResponse,
   type MeshCounts,
@@ -48,6 +47,7 @@ import {
   type SimulationSpec,
   type SimulationView,
   type Solver,
+  solverLimitProblem,
   SolverValues,
   specRunKind,
   specSolver,
@@ -768,11 +768,12 @@ simulations.get("/:id/estimate", async (c) => {
  * the body names, or on the recommended one, and keeps the estimate made now (M2.12, ADR-049).
  * The run's copy lists every bond of the geometry, so a spec saved before M4.2 is tied the way
  * the setup shows it (every candidate detected, ADR-059); the deck ties what the list says (M4.3).
- * A mesh with more elements than the spec's solver may solve in the 17 GB solve lane is refused
- * before any machine is used (ADR-063). Nothing is refused for solver time used: only a server's
- * own rule, through `entitlements.checkRun`, can refuse a run for that (SPEC 15.7 item 4,
- * ADR-169). The run is stopped if it is still solving at its stop
- * limit, a multiple of the estimated time that the body may set (M8.3, ADR-087).
+ * A model whose degrees of freedom need more memory or time, with its solver and analysis, than the
+ * standard lane takes is refused before anything is queued, and one over the solver's own ceiling
+ * whatever the lane (M23.2a, ADR-368; M24.34, ADR-398). Nothing is refused for solver time used:
+ * only a server's own rule, through `entitlements.checkRun`, can refuse a run for that (SPEC 15.7
+ * item 4, ADR-169). The run is stopped if it is still solving at its stop limit, a multiple of the
+ * estimated time that the body may set (M8.3, ADR-087).
  */
 simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), async (c) => {
   let request: CreateRunRequest = {};
@@ -847,8 +848,6 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   // Pre-run validation refuses a solver that cannot solve the analysis; this is a backstop.
   const cannot = runSolverProblem(solver, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
-  const tooLarge = elementLimitProblem(solver, readyCounts(mesh), kind);
-  if (tooLarge !== null) return c.json({ error: tooLarge }, 409);
   const estimated = await meshEstimate(c.env, mesh, solver, kind);
   const size = runSize(estimated, request.machineSize);
   if (size === undefined) {
@@ -863,6 +862,10 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   // 10.5 row 12; M23.2a, ADR-368), before anything is queued.
   const sorted = await sortRun(c.env.DB, estimated, laneModel(mesh, solver, kind));
   if ("error" in sorted) return c.json({ error: sorted.error }, 409);
+  // What the solver takes whatever the machine holds (M24.34, ADR-398), after the lane: the size the
+  // lane's words give is the one a run on this server is held to, never more than the solver's.
+  const tooLarge = solverLimitProblem(solver, readyCounts(mesh), kind);
+  if (tooLarge !== null) return c.json({ error: tooLarge }, 409);
   // The run's estimate is the time it is held to in its lane: a quick run's on one thread where a
   // Quick slot may take it (M23.3a, ADR-379), so its stop limit fits either slot.
   const estimate = { ...estimated, seconds: sorted.seconds };

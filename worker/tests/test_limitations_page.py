@@ -104,27 +104,14 @@ def test_the_bond_tolerance() -> None:
     _on_page(f"a tolerance of {_percent(TOLERANCE_LIMIT)} of the model's diagonal or more")
 
 
-def test_the_element_limits() -> None:
-    def limits(analysis: str, order: str) -> dict[str, int]:
-        models = ESTIMATOR["analyses"][analysis]
-        return {solver: model["maxElements"][order] for solver, model in models.items()}
-
-    static = limits("linear_static", "order2")
-    modal = limits("modal", "order2")
+def test_the_largest_mesh_and_the_machine_of_the_sizes() -> None:
+    # The sizes themselves are what the estimator's own functions give, which
+    # apps/web/test/limitationsPage.test.ts holds the page to (M24.34, ADR-398).
     _on_page(f"would exceed {MAX_ELEMENTS:,} elements")
-    _on_page(f"| PaStiX (the default) | {static['pastix']:,} | Not offered |")
-    _on_page(f"| SPOOLES | {static['spooles']:,} | {modal['spooles']:,} |")
-    cholesky = static["iterative_cholesky"]
-    assert static["iterative_scaling"] == cholesky, "the iterative solvers share one row"
-    assert set(modal) == {"spooles"}, "the page says only SPOOLES solves a modal analysis"
-    _on_page(f"| Iterative Cholesky and iterative scaling | {cholesky:,} | Not offered |")
-    order1 = limits("linear_static", "order1")
-    others = {limit for solver, limit in order1.items() if solver != "pastix"}
-    assert len(others) == 1, "the page gives one 4-node limit for every solver but PaStiX"
-    _on_page(f"up to {order1['pastix']:,} with PaStiX and {others.pop():,} with the other solvers")
-    max_modes = _ts_number("packages/spec/src/estimator.ts", "MAX_MODES")
-    _on_page(f"Modal, up to {_number(max_modes)} modes")
-    _on_page(f"within a machine of {round(ESTIMATOR['limitMemoryBytes'] / 2**30)} GB")
+    assert set(ESTIMATOR["analyses"]["modal"]) == {"spooles"}, (
+        "only SPOOLES solves a modal analysis"
+    )
+    _on_page(f"a solver slot of {round(ESTIMATOR['limitMemoryBytes'] / 2**30)} GB")
 
 
 def test_the_default_time_limits_and_storage() -> None:

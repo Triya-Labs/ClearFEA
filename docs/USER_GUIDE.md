@@ -991,17 +991,17 @@ A mesh for which even the low end of the range needs more memory than the meshin
 | **SPOOLES** | A direct solver; used by every modal run |
 | **Iterative Cholesky**, **Iterative scaling** | Iterative solvers for larger meshes in less memory. Both stop at a fixed tolerance and differed by up to about 0.5% on the verification cases, against 0.1% for the direct solvers. |
 
-Each has an element limit ([Self-hosting, model size limits](SELF_HOSTING.md#model-size-limits)), and a mesh above it is refused before the run. **Threads** shows the number of threads, which the server sets.
+A run is accepted or refused by its degrees of freedom, not by its element count: the memory and time the unknowns of its own mesh need with the selected solver and the analysis. A node has 3 degrees of freedom, or 1 in a steady-state thermal analysis, so a thermal model may have several times the elements of a structural one. The **?** mark of **Equation solver** gives the approximate size each solver takes. **Threads** shows the number of threads, which the server sets.
 
 ### Lanes
 
-Every run is assigned to a lane by its estimate: **Quick**, by default up to 1 minute of estimated solving, or **Standard**, up to 5 minutes. **Starts** states when the run would start if it were queued now. The **?** mark of **Lane** gives the times and the approximate number of elements that fit each lane.
+Every run is assigned to a lane by its estimate: **Quick**, by default up to 1 minute of estimated solving, or **Standard**, up to 5 minutes. **Starts** states when the run would start if it were queued now. The **?** mark of **Lane** gives the times and, for a model like the one open, the approximate number of degrees of freedom and elements that fit each lane.
 
 A run estimated above the standard lane, in time or in memory, is refused before it is queued, with the limit, the amount by which it is exceeded and what to change: a coarser mesh, fewer modes or load cases, or another equation solver.
 
 ### Stop limit
 
-A run still solving after three times its estimated time is stopped, and the time it used counts. The multiple can be set from 0.25 to 20. A run is never given longer than its lane's stop time, by default 2 minutes for Quick and 7 minutes 30 seconds for Standard. A run stopped by its lane counts no solver time, since its estimate was too low.
+A run still solving after three times its estimated time is stopped, and the time it used counts. The multiple can be set from 0.25 to 20. No run is stopped sooner than 1 minute after it starts solving, however short its estimate. A run is never given longer than its lane's stop time, by default 2 minutes for Quick and 7 minutes 30 seconds for Standard. A run stopped by its lane counts no solver time, since its estimate was too low.
 
 ![The Solver panel: checks, estimate, lane and stop limit](images/guide/solver-panel.jpg)
 
@@ -1336,7 +1336,7 @@ An administrator can schedule the deletion for a person who can no longer sign i
 | **Run**, **Generate** or a preparation step is refused | The reason is below the button. Where the server gives a time, the line states when to try again. The button stays active, and pressing it asks the server again. |
 | A panel states "Not saved" | A value is marked as an error. Correct it and press Enter, or press Esc to restore the saved values. |
 | A key has no effect | A field has the focus or a dialog is open. Click the viewer and press the key again. |
-| "The mesh has … elements, more than … can solve" | Use a coarser mesh, first-order elements for a steady-state thermal run, or an equation solver with a higher limit. |
+| "The model has … degrees of freedom" and the solver takes fewer, or a run is estimated above the standard lane | Use a coarser mesh, fewer modes or load cases, first-order elements for a steady-state thermal run, or another equation solver. |
 | "Linear (first-order) elements are too stiff for a structural analysis" | Set the element order to **Second order** in the mesh settings and generate the mesh again. |
 | The run failed | The run states the cause. Open **View solver.log** for the messages of CalculiX. A singular matrix indicates a model that is not held. |
 | The run was stopped at its stop limit | Raise the stop limit, or use a coarser mesh. |
