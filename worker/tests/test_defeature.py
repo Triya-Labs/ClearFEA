@@ -540,6 +540,7 @@ def test_a_trimmed_surface_given_its_basis_keeps_its_edges_curves() -> None:
     )
     from OCP.gp import gp_Ax3
     from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_FORWARD, TopAbs_REVERSED
 
     from clearfea_worker.prep.apply import _untrimmed
     from mesh0_mesher.geometry_kernel import _ocp as K
@@ -555,15 +556,21 @@ def test_a_trimmed_surface_given_its_basis_keeps_its_edges_curves() -> None:
         (Geom_CylindricalSurface(gp_Ax3(), 0.01), (0.0, 2 * math.pi, 0.0, 0.05)),
         (Geom_SphericalSurface(gp_Ax3(), 0.01), (0.0, 2 * math.pi, 0.5, math.pi / 2)),
     ):
-        trimmed = Geom_RectangularTrimmedSurface(surface, *box)
-        face = BRepBuilderAPI_MakeFace(trimmed, 1e-7).Face()
-        before = area(face)
-        assert _untrimmed(face) >= 1
-        assert BRep_Tool.Surface_s(face).DynamicType().Name() != "Geom_RectangularTrimmedSurface"
-        for edge in shapes.subshapes(face, "edge"):
-            assert BRep_Tool.CurveOnSurface_s(K.as_edge(edge), face, 0.0, 0.0) is not None
-        assert BRepCheck_Analyzer(face).IsValid()
-        assert area(face) == pytest.approx(before, rel=1e-12)
+        # As a pin's wall lies, and turned over, as a hole's does (M24.41): a whole turn's seam kept
+        # its two sides only on the first, and a hole's wall came out inside out, its area negative.
+        for side in (TopAbs_FORWARD, TopAbs_REVERSED):
+            trimmed = Geom_RectangularTrimmedSurface(surface, *box)
+            made = BRepBuilderAPI_MakeFace(trimmed, 1e-7).Face()
+            face = K.as_face(made.Oriented(side))
+            before = area(face)
+            assert before > 0
+            assert _untrimmed(face) >= 1
+            kind = BRep_Tool.Surface_s(face).DynamicType().Name()
+            assert kind != "Geom_RectangularTrimmedSurface"
+            for edge in shapes.subshapes(face, "edge"):
+                assert BRep_Tool.CurveOnSurface_s(K.as_edge(edge), face, 0.0, 0.0) is not None
+            assert BRepCheck_Analyzer(face).IsValid()
+            assert area(face) == pytest.approx(before, rel=1e-12)
 
 
 def test_a_defeature_states_each_body_s_volume_and_each_feature_s_part_of_it(

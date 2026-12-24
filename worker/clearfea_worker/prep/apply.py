@@ -648,16 +648,19 @@ def _untrimmed(shape: Any) -> int:
         # An edge's curve on a face is kept against the face's surface itself, so each one is
         # given to the basis too (the same parameters): otherwise every edge of a face that is not
         # a plane would lose it, and the face would no longer be valid (OpenCASCADE makes a
-        # plane's on the fly). A seam has two, one for each side.
+        # plane's on the fly). A seam has two, one for each side: read on the face as it lies on
+        # its surface, since on a face turned over the kernel answers with the other side's, and
+        # the face would come out inside out (M24.41, ADR-420).
+        lying = K.as_face(face.Oriented(TopAbs_FORWARD))
         curves = []
         for e in shapes.subshapes(face, "edge"):
             edge = K.as_edge(e)
             sides = (
                 tuple(K.as_edge(edge.Oriented(o)) for o in (TopAbs_FORWARD, TopAbs_REVERSED))
-                if BRep_Tool.IsClosed_s(edge, face)
+                if BRep_Tool.IsClosed_s(edge, lying)
                 else (edge,)
             )
-            pair = tuple(BRep_Tool.CurveOnSurface_s(side, face, 0.0, 0.0) for side in sides)
+            pair = tuple(BRep_Tool.CurveOnSurface_s(side, lying, 0.0, 0.0) for side in sides)
             if any(c is None for c in pair):
                 raise RuntimeError("An edge of a face the defeaturing extended has no curve on it.")
             first, last = BRep_Tool.Range_s(edge, face)
