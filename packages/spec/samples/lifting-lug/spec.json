@@ -10,16 +10,17 @@
       "model": "isotropic_elastic",
       "youngsModulus": { "value": 200, "unit": "GPa" },
       "poissonsRatio": 0.3,
-      "density": { "value": 7850, "unit": "kg/m³" }
+      "density": { "value": 7850, "unit": "kg/m³" },
+      "yieldStrength": { "value": 350, "unit": "MPa" }
     }
   ],
   "supports": [{ "id": "pad-bottom", "type": "fixed", "name": "Pad's underside", "faces": ["pad-bottom"] }],
   "loads": [
     {
       "id": "pin",
-      "type": "force",
+      "type": "bearing",
       "name": "Pin load",
-      "faces": ["hole-upper"],
+      "faces": ["hole-upper", "hole-lower"],
       "x": { "value": 0, "unit": "kN" },
       "y": { "value": 40, "unit": "kN" },
       "z": { "value": 0, "unit": "kN" }
@@ -34,7 +35,7 @@
         "name": "Hole",
         "scope": "faces",
         "tags": ["hole-upper", "hole-lower"],
-        "size": { "value": 2.5, "unit": "mm" }
+        "size": { "value": 2, "unit": "mm" }
       }
     ]
   }

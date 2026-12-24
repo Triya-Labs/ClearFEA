@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { NO_EXAMPLES_YET } from "../src/home/NewProjectDialog";
 import { localMonthStart, usedSince } from "../src/home/usage";
+import { ToastProvider } from "../src/ui/Toasts";
+import { drag } from "./drops";
 
 const T0 = "2026-10-14T12:00:00.000Z";
 
@@ -337,6 +339,49 @@ describe("the new-project dialog", () => {
     expect(await screen.findByRole("navigation", { name: "Simulation tree" })).toBeTruthy();
     expect(window.location.pathname).toBe("/app/p/p9");
     expect(sent(fetchMock, "POST /api/projects")).toEqual([{ name: "Valve body", folderId: null, description: "Cast body", unitSystem: "si" }]);
+  });
+
+  it("starts a project from a STEP file dropped anywhere on the page, and uploads it as the project opens (M22.24)", async () => {
+    const made = project("p9", "Pump support", { unitSystem: "us-in" });
+    const fetchMock = serve({
+      "POST /api/projects": { status: 201, body: { project: made } },
+      ...workbench(made),
+      "POST /api/geometries?name=Pump%20support.step&projectId=p9": { status: 500, body: { error: "Out of room." } },
+    });
+    render(
+      <ToastProvider>
+        <App />
+      </ToastProvider>,
+    );
+    await loaded();
+    drag([new File(["solid"], "Pump support.stl")]);
+    expect(screen.getByText("Pump support.stl is not a STEP file. Drop a .step or .stp file, which every CAD program can export.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const file = new File(["ISO-10303-21;"], "Pump support.step");
+    drag([file], true);
+    expect(screen.getByText("Drop the STEP file to start a project from it")).toBeTruthy();
+    drag([file]);
+    // The dialog says what will be uploaded and takes the project's title from the file's name.
+    expect((dialog().getByLabelText("Title") as HTMLInputElement).value).toBe("Pump support");
+    expect(dialog().getByText("Pump support.step is uploaded as the project opens.")).toBeTruthy();
+    await waitFor(() => expect((dialog().getByLabelText("Default unit system") as HTMLSelectElement).value).toBe("us-in"));
+    fireEvent.click(dialog().getByRole("button", { name: "Create and open" }));
+    expect(await screen.findByRole("navigation", { name: "Simulation tree" })).toBeTruthy();
+    const uploads = () => fetchMock.mock.calls.filter(([url, init]) => init?.method === "POST" && String(url).startsWith("/api/geometries?"));
+    await waitFor(() => expect(uploads()).toHaveLength(1));
+    expect(uploads()[0]?.[1]?.body).toBe(file);
+  });
+
+  it("forgets a dropped file once its dialog is cancelled (M22.24)", async () => {
+    serve({});
+    render(<App />);
+    await loaded();
+    drag([new File(["ISO-10303-21;"], "Pump support.step")]);
+    fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
+    fireEvent.click(main().getByRole("button", { name: "New project" }));
+    expect((dialog().getByLabelText("Title") as HTMLInputElement).value).toBe("New project");
+    expect(dialog().queryByText(/is uploaded as the project opens/)).toBeNull();
   });
 
   it("sends the profile's unit system when it is kept, and no description when none is given", async () => {

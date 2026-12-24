@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A project's thumbnail for the home page (M14.3, ADR-114): its geometry drawn by a ModelView off
 // screen, the same renderer the user looks at, from the isometric view, and stored on the project.
+// Its ground is clear, so a card draws the theme's own behind it (M22.24).
 
 import type { ProjectView } from "@clearfea/spec";
 import { fetchDisplayMesh } from "../api/geometries";
@@ -37,7 +38,7 @@ export async function storeThumbnail(projectId: string, geometryId: string): Pro
   document.body.appendChild(host);
   let image: Blob;
   try {
-    const view = new ModelView(host, { onHover: () => {}, onPick: () => {} }, { pixelRatio: 1, background: "#eef1f5" });
+    const view = new ModelView(host, { onHover: () => {}, onPick: () => {} }, { pixelRatio: 1, background: "transparent" });
     try {
       view.setMesh(mesh, "outlines", false);
       image = await pngOf(view.snapshot().image);

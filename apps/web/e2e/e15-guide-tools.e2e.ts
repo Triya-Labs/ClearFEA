@@ -195,6 +195,8 @@ test("E-15 tools: a bracket: measuring, its bolt holes selected, held, refined, 
   const copy = await openCopy(page, "bracket");
   const holes = copy.spec.supports[0]?.faces ?? [];
   expect(holes).toHaveLength(4);
+  // The example lets its bolts turn and slide in their holes; the guide shows holes held outright.
+  await putSpec(page, copy, { supports: [{ id: "bolts", type: "fixed", name: "Bolts", faces: holes }] });
   await treeRow(page, "Bolts").click();
   await expect(settings(page).getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Bolts");
   await picture(page, "fixed-support");
@@ -260,8 +262,6 @@ test("E-15 tools: a lifting lug: a coordinate system, a bearing load and a thres
   await pointerAway(page);
   await picture(page, "coordinate-system");
 
-  const pin = copy.spec.loads[0];
-  await putSpec(page, copy, { loads: [{ ...pin, id: "pin", type: "bearing", name: "Pin load", faces: hole }] });
   await treeRow(page, "Pin load").click();
   await expect(settings(page).getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Pin load");
   await picture(page, "bearing-load");

@@ -713,6 +713,8 @@ A body that no support holds has six rigid-body modes at or near zero frequency.
 
 **Output requests** (Advanced mode) selects the results that a linear static or thermal stress run keeps: **Stress**, **Strain**, **Reactions** and **Error estimate**, all on by default. The displacement is always kept. A result that is left out is not written by the solver, which makes the run's files smaller, and is absent from the results and the report: without the stress there is no equivalent or principal stress and no safety factor; without the reactions there is no load balance. The error estimate requires the stress.
 
+Leave out the stress and the strain where the model makes them singular, since their largest values then grow with every finer mesh and do not converge. The bimetal strip on the Examples tab does so: where the bond between its two materials meets a free edge, the linear elastic stress and strain are unbounded, while the deflection and the reactions converge.
+
 ## 10. Materials
 
 ### Material library

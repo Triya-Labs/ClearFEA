@@ -329,7 +329,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await overlay.getByRole("button", { name: "Show the load" }).click();
     await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Pull");
     await next.click();
-    await expect(overlay.getByRole("heading", { name: "Press Run" })).toBeVisible();
+    await expect(overlay.getByRole("heading", { name: "Press Run again" })).toBeVisible();
     await expect(switcherTab(page, "Solve")).toHaveAttribute("aria-selected", "true");
     await expect(next).toBeDisabled();
     await page.screenshot({ path: `${OUT}/e14-overlay-run.png` });
