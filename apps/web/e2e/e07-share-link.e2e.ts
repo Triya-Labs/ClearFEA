@@ -2,13 +2,13 @@
 // E-07 (docs/VERIFICATION.md): a second user cannot open the first user's project, and a revoked
 // share link opens nothing (M8.7, ADR-083). Alice sets up and solves a block as in E-01 and makes a
 // read-only link to the run. A browser that is not signed in opens the link and sees the results,
-// and nothing to change. Bob, signed in, finds none of alice's geometry, simulation or run through
+// and nothing to change, on a phone and a tablet too (M22.23). Bob, signed in, finds none of alice's geometry, simulation or run through
 // the API. Alice revokes the link, and the same browser is told it does not work. The exhaustive
 // route-by-route isolation tests are M8.8's.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, saveWithEnter, unfold } from "./home";
+import { besideTheScreen, FITS, newProject, saveWithEnter, unfold } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -195,6 +195,60 @@ test("E-07: a second user cannot open the first user's project, and a revoked sh
     // The link opens the run's results, not the owner's routes.
     expect((await visitor.request.get(`/api/runs/${ids.runId}`)).status()).toBe(401);
     await visitor.screenshot({ path: `${OUT}/e07-shared.png` });
+  });
+
+  await test.step("read it on a phone and on a tablet (M22.23, ADR-403)", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const phone = await context.newPage();
+    const model = phone.locator(".viewer-canvas canvas");
+    const legend = phone.getByRole("region", { name: "Legend", exact: true });
+    const tools = phone.getByRole("toolbar", { name: "View tools" });
+    const results = phone.getByRole("complementary", { name: "Results" });
+    const boxOf = async (part: Locator) => {
+      const box = await part.boundingBox();
+      if (box === null) throw new Error("The part is not on the page.");
+      return { ...box, bottom: box.y + box.height };
+    };
+
+    await phone.goto(link);
+    await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
+    // Upright, at 320 px, the smallest phones, and on its side: the model as wide as the page and
+    // nothing over it, then its tools, the legend and the results.
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 320, height: 568 },
+      { width: 844, height: 390 },
+    ]) {
+      const at = `${size.width} by ${size.height}`;
+      await phone.setViewportSize(size);
+      await expect.poll(async () => (await boxOf(model)).width, at).toBe(size.width);
+      expect(await besideTheScreen(phone), at).toEqual(FITS);
+      const [drawn, strip, card, answers] = [await boxOf(model), await boxOf(tools), await boxOf(legend), await boxOf(results)];
+      expect(drawn.bottom, `the whole model on the first screen, ${at}`).toBeLessThan(size.height);
+      expect(strip.y, at).toBeGreaterThanOrEqual(drawn.bottom);
+      expect(card.y, at).toBeGreaterThanOrEqual(strip.bottom);
+      expect(answers.y, at).toBeGreaterThanOrEqual(card.bottom);
+    }
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.screenshot({ path: `${OUT}/e07-phone.png`, fullPage: true });
+
+    // A tool's card opens under the model, which stays in sight; a quantity is chosen as on a desktop.
+    await tools.getByRole("checkbox", { name: "Cut plane", exact: true }).check();
+    const cut = phone.getByRole("region", { name: "Cut plane" });
+    await expect(cut).toBeVisible();
+    expect((await boxOf(cut)).y).toBeGreaterThanOrEqual((await boxOf(tools)).bottom);
+    expect(await besideTheScreen(phone), "with a tool's card").toEqual(FITS);
+    await cut.getByRole("button", { name: "Remove the cut plane" }).click();
+    await results.getByLabel("Quantity", { exact: true }).selectOption({ label: "Displacement magnitude" });
+    await expect(legend).toContainText("Displacement");
+
+    // A tablet held upright: the page fits it, and the legend stands over the model as on a desktop.
+    await phone.setViewportSize({ width: 820, height: 1180 });
+    await expect.poll(async () => (await boxOf(model)).width).toBe(820);
+    expect(await besideTheScreen(phone), "on a tablet").toEqual(FITS);
+    expect((await boxOf(legend)).bottom).toBeLessThan((await boxOf(model)).bottom);
+    await phone.screenshot({ path: `${OUT}/e07-tablet.png`, fullPage: true });
+    await context.close();
   });
 
   await test.step("bob cannot open alice's project", async () => {

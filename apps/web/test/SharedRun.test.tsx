@@ -4,6 +4,8 @@
 
 import type { SharedRunResponse, SimulationSpec } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shareTokenOf } from "../src/api/shareLinks";
 import { SharedRunPage } from "../src/share/SharedRunPage";
@@ -177,6 +179,46 @@ describe("a shared run's page", () => {
     render(<SharedRunPage token={TOKEN} />);
     expect((await screen.findByRole("alert")).textContent).toContain("This share link does not work");
     expect(screen.queryByRole("navigation", { name: "Shared run" })).toBeNull();
+  });
+});
+
+// jsdom lays nothing out: that the page fits a phone and a tablet is held by E-07, in a browser.
+describe("a shared run on a phone or a tablet (M22.23, ADR-403)", () => {
+  it("changes nothing from 1024 px, the frame's smallest width, and nothing on another page", () => {
+    const css = readFileSync(join(__dirname, "../src/share/share.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const [desktop, ...queries] = css.split(/^@media /m) as [string, ...string[]];
+    // What a larger screen gets is what it had: the record's card and the title bar's chip alone.
+    expect([...desktop.matchAll(/^([^\s{}][^{}]*?)\s*\{$/gm)].map((m) => m[1])).toEqual([
+      ".shared-shell > .pane-tree",
+      ".shared-shell .shared-title",
+      ".shared-shell .shared-name",
+      ".shared-shell > .app-header .app-save",
+    ]);
+    expect(queries.length).toBeGreaterThan(1);
+    for (const query of queries) {
+      // Every alternative of a query ends below 1024 px.
+      for (const alternative of (query.split("{")[0] as string).split(",")) {
+        expect(Number(/\(max-width: (\d+)px\)/.exec(alternative)?.[1]), alternative).toBeLessThan(1024);
+      }
+      const selectors = [...query.matchAll(/^ {2}([^\s{}][^{}]*?)\s*\{$/gm)].flatMap((m) => (m[1] as string).split(/,\s*\n/));
+      expect(selectors.length).toBeGreaterThan(0);
+      expect(selectors.filter((selector) => !/^\s*\.shared-shell\b/.test(selector))).toEqual([]);
+    }
+  });
+
+  it("is a page that reads on a phone, whose title bar keeps the run's name there", async () => {
+    serve({
+      "GET /api/health": HEALTH,
+      [`GET /api/shared/${TOKEN}`]: { status: 200, json: shared },
+      [`GET /api/shared/${TOKEN}/topology`]: { status: 200, json: topology },
+      [`GET /api/shared/${TOKEN}/surface`]: { status: 200, bytes: readFixture("display-two-faces.bin") },
+      [`GET /api/shared/${TOKEN}/fields`]: { status: 200, bytes: twoFacesFields() },
+    });
+    render(<SharedRunPage token={TOKEN} />);
+    const bar = await screen.findByRole("banner");
+    expect(bar.parentElement?.classList.contains("phone-page")).toBe(true);
+    expect(within(bar).getByText("Bracket under pressure")).toBeTruthy();
+    expect(within(bar).getByText("Read-only shared run")).toBeTruthy();
   });
 });
 

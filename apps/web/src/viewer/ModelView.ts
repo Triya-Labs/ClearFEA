@@ -90,7 +90,7 @@ import {
 } from "./boxSelect";
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
-import { AutoFraming, type Covered, clearOfCover, keepsFraming } from "./framing";
+import { AutoFraming, type Covered, clearOfCover, keepsFraming, labelAside } from "./framing";
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
@@ -590,9 +590,12 @@ export class ModelView {
 
   /** Frames the model again as reset view does, only while the camera stands where the viewer
    * last framed it by itself: the viewer calls it when the results legend first appears, so a
-   * model framed before the legend took its place is framed clear of it (M25.7b follow-up). */
+   * model framed before the legend took its place is framed clear of it (M25.7b follow-up). The
+   * panels opened with the results may have changed the canvas's size since the last frame drawn,
+   * and the browser says so only after this: the fit is to the size it has now (M22.23). */
   refitIfUntouched(): void {
     if (!this.autoFraming.mayFrameAgain) return;
+    this.fitCanvas();
     this.resetView();
     this.autoFraming.framed();
   }
@@ -1820,7 +1823,8 @@ export class ModelView {
 
   /** Moves each marker's element over its vertex as drawn now; hides it behind the camera.
    * A label that would overlap one placed before it moves below or above its dot instead, so
-   * the minimum and maximum stay readable where they lie close together. */
+   * the minimum and maximum stay readable where they lie close together, and one that would be
+   * cut at the right of the picture stands at the left of its dot. */
   private placeMarkers(): void {
     const placed: { left: number; top: number; right: number; bottom: number }[] = [];
     for (const { marker, element } of this.markers) {
@@ -1833,18 +1837,20 @@ export class ModelView {
       if (!(label instanceof HTMLElement)) continue;
       const width = label.offsetWidth;
       const height = label.offsetHeight;
+      const aside = labelAside(at.x, width, this.container.clientWidth);
       const offsets = [-24, 8, -24 - (height + 4), 8 + height + 4];
       let top = offsets[0] ?? -24;
       for (const offset of offsets) {
-        const box = { left: at.x + 9, top: at.y + offset, right: at.x + 9 + width, bottom: at.y + offset + height };
+        const box = { left: at.x + aside, top: at.y + offset, right: at.x + aside + width, bottom: at.y + offset + height };
         const clash = placed.some(
           (other) => box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom,
         );
         top = offset;
         if (!clash) break;
       }
+      label.style.left = `${aside}px`;
       label.style.top = `${top}px`;
-      placed.push({ left: at.x + 9, top: at.y + top, right: at.x + 9 + width, bottom: at.y + top + height });
+      placed.push({ left: at.x + aside, top: at.y + top, right: at.x + aside + width, bottom: at.y + top + height });
     }
   }
 
