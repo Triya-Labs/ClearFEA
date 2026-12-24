@@ -101,7 +101,7 @@ describe("every key of SPEC 13.10 on one entry (M19.12a)", () => {
     const keys = everyKey();
     const twice = keys.filter(({ key }, index) => keys.findIndex((other) => other.key === key) !== index);
     expect(twice).toEqual([]);
-    for (const { key } of keys) expect(key, key).toMatch(/^(Ctrl\+)?(Shift\+)?([A-Z0-9]|F\d{1,2}|Esc|Enter|Numpad \d)$/);
+    for (const { key } of keys) expect(key, key).toMatch(/^((Ctrl\+)?(Shift\+)?([A-Z0-9]|F\d{1,2}|Esc|Enter|Tab|Numpad \d)|Alt\+Down)$/);
   });
 
   it("puts a ribbon command's key on its registry entry: g generates the mesh and x cuts the model", () => {

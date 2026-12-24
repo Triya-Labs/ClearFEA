@@ -17,6 +17,9 @@
 // ../units/parse.ts (physics-critical) and nothing here converts. What is reported is the panel's
 // draft until Enter saves it (ADR-204). While its text is refused a field gives back the value it
 // held when the edit began, and says so if it goes from the screen like that (M24.35, ADR-402).
+//
+// Tab goes from value to value (M22.32, ADR-416): a value's unit list is reached with Alt+Down from
+// the value and the row's ? mark with F1. A click into a number field marks its number.
 
 import {
   type BodyAssignment,
@@ -35,6 +38,7 @@ import { useEditedValue } from "../units/edited";
 import { readNumber, readQuantity } from "../units/parse";
 import { type QuantityKind, useSystemUnit } from "../units/system";
 import { Button, PropertyRow, RowText, Tick } from "./controls";
+import { useMarkedOnClick } from "./fieldKeys";
 import { useRefusedOnLeaving } from "./refusedOnLeaving";
 import "./ui.css";
 
@@ -139,6 +143,8 @@ export function QuantityField({
     if ("converted" in checked && checked.converted !== undefined) setText(checked.converted);
   };
   const reason = problem ?? converting;
+  const marked = useMarkedOnClick();
+  const unitList = useRef<HTMLSelectElement>(null);
   useRefusedOnLeaving(label, text, problem, value === null ? "" : String(value.value), value?.unit);
   return (
     <PropertyRow
@@ -160,12 +166,21 @@ export function QuantityField({
           placeholder={empty && value !== null ? String(value.value) : undefined}
           aria-invalid={problem !== undefined}
           aria-describedby={described(reason !== undefined && `${id}-reason`, hint !== undefined && `${id}-hint`)}
+          aria-keyshortcuts="Alt+ArrowDown"
           onChange={(event) => {
             setText(event.target.value);
             commit(event.target.value, unit);
           }}
-          onFocus={begin}
+          {...marked.mouse}
+          onFocus={() => {
+            begin();
+            marked.entered();
+          }}
           onKeyDown={(event) => {
+            if (event.key === "ArrowDown" && event.altKey) {
+              event.preventDefault();
+              unitList.current?.focus();
+            }
             if (event.key !== "Enter") return;
             showConverted();
             // Enter stores what the field holds, so the next refusal gives back this value.
@@ -173,9 +188,13 @@ export function QuantityField({
           }}
           onBlur={showConverted}
         />
+        {/* Not a stop of Tab, which goes on to the next value; Alt+Down in the value comes here. */}
         <select
+          ref={unitList}
           className="ui-quantity-unit"
           aria-label={`${label} unit`}
+          title="Unit (Alt+Down in the value)"
+          tabIndex={-1}
           value={unit}
           onChange={(event) => {
             setPicked(event.target.value);
@@ -272,6 +291,7 @@ export function NumberField({
   const reason = problem ?? (plain === undefined ? undefined : `= ${plain}`);
   const id = useId();
   const edited = useEditedValue(value, onChange);
+  const marked = useMarkedOnClick();
   const showPlain = () => {
     if (plain !== undefined) setText(plain);
   };
@@ -301,7 +321,11 @@ export function NumberField({
           if ("value" in next) edited.report(next.value);
           else edited.giveBack();
         }}
-        onFocus={edited.begin}
+        {...marked.mouse}
+        onFocus={() => {
+          edited.begin();
+          marked.entered();
+        }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || problem !== undefined) return;
           showPlain();

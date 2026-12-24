@@ -92,6 +92,10 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - The estimate of a run follows load cases added to the setup, or taken out of it, at once.
 - A load that acts only where a support holds every direction, and a body held on every face, are Warnings before a run. So is a load that acts only in the direction its faces are held in, such as a pressure on a symmetry face, a bearing load on a hole held radially or a force along a direction a prescribed displacement holds: all of it goes into the reactions.
 - Enter after a ribbon command saves the new item instead of adding a second one.
+- Tab in a settings panel goes from value to value, so a force typed as 200, Tab, 0, Tab, -500, Enter is stored so. Before, Tab went to the unit list and the ? mark, and the second and third value were lost without a word. In a value, Alt+Down goes to its unit list and F1 opens its ? mark.
+- Enter saves a panel's changes after a click in the model too, as the panel says.
+- A click in a number field marks the number, so that what is typed replaces it.
+- The notice that a value was not saved goes once the value is put right.
 - A force, a line load, a bearing load, gravity, an acceleration and a remote load no longer ask for a zero in each empty component: an empty component is 0 once another has a value.
 - A force on edges or vertices takes the edges or vertices selected, where the button before took faces alone.
 - A classification line that ends on a face bonded to another body is read in the wall it runs through. Its last point was read in the body beyond the bond, and the line warned of crossing two bodies.
