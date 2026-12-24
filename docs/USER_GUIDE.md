@@ -347,7 +347,7 @@ In the Model and Solve workspaces every support and load is drawn on the model w
 
 1. The browser reads the file first. A file that is not STEP, cannot be read or holds no solid is refused before it is uploaded. A readable file is drawn at once with its bodies, faces, size and volume while the server imports it.
 2. Compare the size shown with the part. ClearFEA reads the length unit from the file; if the part was drawn in another unit, select that unit and the file is imported again in it.
-3. Press **Confirm unit**, then **Start setup**.
+3. Press **Confirm unit**, then **Start setup**. It opens the analysis settings, where the [analysis type](#9-analysis-types) is selected.
 
 While the server imports the file, the Geometry panel gives its place in the queue or **Importing**. **Cancel the import** stops it; the file must then be uploaded again to be used. If a change of the length unit is cancelled, the file keeps the unit it was last imported in, unless the import had finished by then: the panel states the unit that applies. An import counts no solver time.
 
@@ -444,8 +444,10 @@ A preparation is the model as a simulation uses it. The first, **Preparation 1 �
 The steps are in the Geometry tab's Prepare and Heal groups. **Fix interferences** opens from Check geometry and from Messages, where a pair of bodies overlaps, and **Scale** from **Model units** on the Geometry panel. Each opens a panel with the same three actions:
 
 1. **Preview** computes the step and reports the bodies, faces and edges before and after it, with **Show** for what it changes.
-2. **Apply** makes a new preparation from the one shown in the viewer, and opens the mapping report of the open simulation.
+2. **Apply** makes a new preparation from the one shown in the viewer, and opens the mapping report of the open simulation. Before a simulation is started it opens the new preparation, which the viewer then shows.
 3. **Go back to** the earlier preparation undoes the step.
+
+A step's buttons, such as **Use the selected faces**, take what is selected in the viewer. A step opens with the entities you selected yourself for no other tool, or with those a **Show** button, a body or a saved selection opened from the tree displays, and never with the faces another item holds. What is selected while it is open is not taken by the support, load or mesh size added next.
 
 **Cancel** stops a preview or a step that is waiting or being computed. The model is then as it was. A step that finishes within a few seconds may be applied before it can be stopped; **Go back to** undoes it. A preparation counts no solver time.
 
@@ -613,7 +615,7 @@ A mesh is reused while its settings and the geometry are unchanged. A right clic
 
 ### Local sizes
 
-Select the entities, then choose the control in the Mesh tab's Size group. Elements grow from a local size to the global size.
+Select the entities, then choose the control in the Mesh tab's Size group. Or choose the control first: while a size, edge divisions or a gap holds nothing, each entity clicked in the viewer is added to it, and a second click takes it out. As for a [support](#12-supports), only what you selected yourself for no other tool is taken. Elements grow from a local size to the global size.
 
 | Control | Effect | Mode |
 | --- | --- | --- |
@@ -841,7 +843,7 @@ Stresses within a few millimetres of a bonded face can differ by up to about 13%
 
 Select the entities in the viewer, then choose the support on the Supports tab. Or choose the support first: while it holds nothing, each face or edge clicked in the viewer is added to it, and a second click takes it out. The model shows each support where it acts ([Load and support symbols](#load-and-support-symbols)).
 
-A new support takes only what you selected yourself since the last item was added. Faces that are highlighted because a body or another item is open are not taken. To change the scope later, select other entities and press **Pick** on the scope row; **×** removes them all.
+A new support takes only what you selected yourself since the last item was added. Faces that are highlighted because a body or another item is open are not taken, nor are faces selected for a mesh size, a saved selection or a preparation step. To change the scope later, select other entities and press **Pick** on the scope row; **×** removes them all.
 
 | Support | Holds | Scope | Mode |
 | --- | --- | --- | --- |
@@ -934,7 +936,16 @@ A force and a moment at a reference point, transferred to the attached faces as 
 
 ### Bearing load
 
-The force of a pin or shaft on a bore, or of a bearing on a shaft: a pressure p0 cos θ on the half of the faces towards which the force acts, largest in its direction and zero at the sides, scaled so that it adds up to the force. The axis is determined from the mesh, and the force must be at right angles to it. Select every face of the bore, since a bore often consists of two half faces; faces that do not cover the loaded half are refused.
+The force of a pin or shaft on a bore, or of a bearing on a shaft: a pressure p0 cos θ on the half of the faces towards which the force acts, largest in its direction and zero at the sides, scaled so that it adds up to the force. The axis is determined from the mesh, and the force must be at right angles to it. Select every face of the bore, since a bore often consists of two half faces.
+
+A load that the faces cannot carry is an Error as soon as it is entered, and its message states what to use instead:
+
+| The load | What to use |
+| --- | --- |
+| Acts along the axis, or has an axial part | A **Force** for the axial part, on the same faces or on the shoulder that takes it |
+| Acts across a notch, a slot or a hole in the seat, so that the pressure would also push sideways | A **Force** on the same faces |
+| Is on one of the two half faces of a bore | The other half added, which the message names |
+| Is on faces of two cylinders | A bearing load for each bore or shaft |
 
 ![A bearing load on the hole of a lifting lug](images/guide/bearing-load.jpg)
 
@@ -999,7 +1010,7 @@ The setup is checked continuously, without using solver time. **Check model** op
 
 | Kind | Examples | Effect |
 | --- | --- | --- |
-| **Error** | A body without a material; a load without faces or without a value; a body free to move; two supports that prescribe different displacements at one point; a mesh beyond a limit that stops a run; a run over the standard lane | The run is refused |
+| **Error** | A body without a material; a load without faces or without a value; a bearing load that its faces cannot carry; a body free to move; two supports that prescribe different displacements at one point; a mesh beyond a limit that stops a run; a run over the standard lane | The run is refused |
 | **Warning** | A value far outside the usual range; a load on faces that a support holds in every direction, or in the direction of the load; a body held on every face; overlapping bodies; a model held only in part in a modal analysis; mesh elements beyond a warning limit above the permitted share | **Run** requires an acknowledgement |
 | **Note** | A support on a bonded face, where the support takes precedence; a pressure partly on held faces | None |
 

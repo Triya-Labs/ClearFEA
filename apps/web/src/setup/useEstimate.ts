@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The estimate before a run (M2.12, ADR-049): read from the API for the simulation's current
 // mesh whenever that mesh becomes ready, and again when it or the solver changes (ADR-063), or
-// the analysis or a modal run's modes (M6.3). Before Generate (M20.11, ADR-242), the element and
+// the analysis or a modal run's modes (M6.3), or the load cases stored (M22.31). Before Generate (M20.11, ADR-242), the element and
 // node range comes from the mesh settings and the preparation's bodies by the estimator file's
 // mesh-size model, worked out by @clearfea/spec's meshEstimate.ts (moved there by M23.3b so the
 // API refuses a mesh at its estimate by the same range): no request. Whether a run on such a mesh
@@ -55,7 +55,9 @@ export type EstimateState =
 
 /**
  * `meshId` is the id of the simulation's mesh while it is ready and current, and null
- * otherwise: there is nothing to estimate then.
+ * otherwise: there is nothing to estimate then. `storedCases` is how many load cases the stored
+ * setup solves, or null for one run without them: the server reads them from the setup it has, so
+ * a change of them asks again only once it is stored.
  */
 export function useEstimate(
   simulationId: string | null,
@@ -63,9 +65,11 @@ export function useEstimate(
   solver: Solver,
   analysis: AnalysisType,
   modes: number | null,
+  storedCases: number | null,
   onSignedOut: (problem: string) => void,
 ): EstimateState {
   const [state, setState] = useState<EstimateState>({ kind: "none" });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `storedCases` is what asks again.
   useEffect(() => {
     if (simulationId === null || meshId === null) {
       setState({ kind: "none" });
@@ -84,7 +88,7 @@ export function useEstimate(
     return () => {
       current = false;
     };
-  }, [simulationId, meshId, solver, analysis, modes, onSignedOut]);
+  }, [simulationId, meshId, solver, analysis, modes, storedCases, onSignedOut]);
   return state;
 }
 

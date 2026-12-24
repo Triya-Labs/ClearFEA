@@ -4,8 +4,23 @@
 import type { Load, SimulationSpec, Support } from "@clearfea/spec";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { heldBy, holdsNothing, pickedEntities, picksAfter, type ShownSelection, usePicks, vertexPoint, verticesAt, withPicks } from "../src/setup/picks";
-import { componentChanges, otherVector } from "../src/setup/spec";
+import {
+  heldBy,
+  holdsNothing,
+  pickedEntities,
+  picksAfter,
+  scopedItemOf,
+  type ShownSelection,
+  type Taker,
+  takenOf,
+  usePicks,
+  vertexPoint,
+  verticesAt,
+  waitsForButton,
+  withPicks,
+} from "../src/setup/picks";
+import { addControl } from "../src/setup/meshControls";
+import { addLocalSize, componentChanges, otherVector } from "../src/setup/spec";
 
 const none: ReadonlySet<number> = new Set();
 const fixed = (change: object = {}) => ({ id: "s", type: "fixed", name: "S", faces: [], ...change }) as Support;
@@ -36,15 +51,38 @@ describe("the picks made by hand", () => {
 
   it("go to one item only", () => {
     const { result, rerender } = renderHook((shown: ShownSelection) => usePicks(shown), {
-      initialProps: { faces: none, edges: none, vertices: none },
+      initialProps: { faces: none, edges: none, vertices: none, bodies: none },
     });
     const next = new Set([4, 2]);
     act(() => void result.current.picked("faces", next, [4, 2]));
-    rerender({ faces: next, edges: none, vertices: none });
+    rerender({ faces: next, edges: none, vertices: none, bodies: none });
     expect(result.current.free("faces")).toEqual([2, 4]);
     expect(result.current.free("edges")).toEqual([]);
     result.current.used();
     expect(result.current.free("faces")).toEqual([]);
+  });
+
+  it("start a panel whose picks wait for a button together with what the user had shown, which nothing else takes", () => {
+    const nothing: ShownSelection = { faces: none, edges: none, vertices: none, bodies: none };
+    const { result, rerender } = renderHook((shown: ShownSelection) => usePicks(shown), { initialProps: nothing });
+    // A body opened in the tree shows faces 1 to 3.
+    const body = new Set([1, 2, 3]);
+    result.current.pointAt("faces", body);
+    rerender({ ...nothing, faces: body });
+    expect(result.current.free("faces")).toEqual([]);
+    expect(result.current.start("faces")).toEqual([1, 2, 3]);
+    // Face 2 clicked away and face 9 clicked: the click alone is free.
+    const next = new Set([1, 3]);
+    result.current.picked("faces", next, [2]);
+    rerender({ ...nothing, faces: next });
+    const more = new Set([1, 3, 9]);
+    result.current.picked("faces", more, [9]);
+    rerender({ ...nothing, faces: more });
+    expect(result.current.free("faces")).toEqual([9]);
+    expect(result.current.start("faces")).toEqual([1, 3, 9]);
+    // Another item shows its own faces: neither is left.
+    rerender({ ...nothing, faces: new Set([1, 3, 9]) });
+    expect(result.current.start("faces")).toEqual([]);
   });
 });
 
@@ -80,6 +118,62 @@ describe("the items that take them", () => {
     expect(at.x).toEqual({ value: 123.457, unit: "mm" });
     const held = heldBy(withPicks(spec, "l", "vertices", [1], [at]).loads[0] as Load);
     expect(verticesAt(held.points, vertices, "mm")).toEqual([1]);
+  });
+
+  describe("of a mesh (M22.31)", () => {
+    const start = {
+      version: 1,
+      analysis: "linear_static",
+      geometryId: "g",
+      bodies: [1, 2].map((tag) => ({ tag, material: null })),
+      materials: [],
+      supports: [],
+      loads: [],
+      mesh: { size: null },
+    } as SimulationSpec;
+    const itemOf = (added: { spec: SimulationSpec; id: string }) => scopedItemOf(added.spec, added.id) as Taker;
+
+    it("take what their size, divisions or gap is of, and hold it", () => {
+      const at = vertexPoint([0.01, 0, 0], "mm");
+      for (const [added, entity] of [
+        [addLocalSize(start, "faces", []), "faces"],
+        [addLocalSize(start, "edges", []), "edges"],
+        [addControl(start, "vertices", {}), "vertices"],
+        [addControl(start, "divisions", {}), "edges"],
+        [addControl(start, "gap", {}), "faces"],
+      ] as const) {
+        expect(pickedEntities(itemOf(added))).toEqual([entity]);
+        expect(holdsNothing(itemOf(added))).toBe(true);
+        expect(waitsForButton(itemOf(added))).toBe(false);
+        const given = itemOf({ ...added, spec: withPicks(added.spec, added.id, entity, [7, 3], [at]) });
+        expect(holdsNothing(given)).toBe(false);
+        const held = heldBy(given);
+        expect(entity === "vertices" ? held.points : held[entity]).toEqual(entity === "vertices" ? [at] : [3, 7]);
+      }
+    });
+
+    it("take nothing where they act on bodies or a place; a region and one body's sweep wait for their buttons", () => {
+      const items = [
+        addLocalSize(start, "bodies", []),
+        addControl(start, "method", { bodies: [1] }),
+        addControl(start, "source", {}),
+        addControl(start, "source", { bodies: [1] }),
+        addControl(start, "sphere", {}),
+      ].map(itemOf);
+      expect(items.map(pickedEntities)).toEqual([[], [], [], [], []]);
+      expect(items.map(holdsNothing)).toEqual([false, false, false, false, false]);
+      expect(items.map(waitsForButton)).toEqual([false, false, false, true, true]);
+    });
+
+    it("keep a gap to two faces, the ones it has first", () => {
+      const gap = itemOf(addControl(start, "gap", {}));
+      expect(takenOf(gap, new Set([9, 4, 6]), new Set([9, 4, 6]), [])).toEqual([4, 6]);
+      expect(takenOf(gap, new Set([4, 6, 2]), new Set([2]), [4, 6])).toEqual([4, 6]);
+      expect(takenOf(gap, new Set([6, 2]), new Set([2]), [4, 6])).toEqual([2, 6]);
+      const size = itemOf(addLocalSize(start, "faces", []));
+      // Faces 1 and 2 were shown by the workbench: neither held nor picked.
+      expect(takenOf(size, new Set([1, 2, 9, 5]), new Set([5]), [9])).toEqual([5, 9]);
+    });
   });
 });
 

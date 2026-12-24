@@ -60,6 +60,7 @@ import {
 import type { HelpTopic } from "./help";
 import { AdvancedMethod, AdvancedSizing, MethodField, SizingFields } from "./MeshSettingsFields";
 import { hasGlobalSize, withSizing } from "./meshControls";
+import { holdsNothing } from "./picks";
 import { type ItemStatus, meshIsCurrent, removeItem, scopeItem, updateLocalSize } from "./spec";
 import type { RoomJudgement } from "./meshRoom";
 import type { BeforeGenerate } from "./useEstimate";
@@ -632,6 +633,8 @@ export function LocalSizePanel({
 }) {
   const set = (changes: Partial<LocalMeshSize>) => onChange(updateLocalSize(spec, { ...item, ...changes }));
   const scope = localScopes[item.scope];
+  // While it holds nothing it takes each click in the viewer, as a support does (M22.31, ADR-415).
+  const live = holdsNothing({ kind: "local", item });
   const advanced = levelShown(useMode(), 2);
   const behaviour: LocalSizeBehaviour = item.behaviour ?? "soft";
   // The faces, edges or bodies from a saved selection (M20.10d, ADR-231).
@@ -691,17 +694,17 @@ export function LocalSizePanel({
         )}
       </Group>
       <Group title="Scope">
-        {item.scope === "faces" && <FacesField faces={item.tags} selection={selection} onChange={(tags) => set({ tags })} scoping={scoping} />}
+        {item.scope === "faces" && <FacesField faces={item.tags} selection={selection} onChange={(tags) => set({ tags })} scoping={scoping} live={live} />}
         {item.scope === "edges" &&
           (edgesAvailable ? (
-            <TagsField tags={item.tags} selection={edgeSelection} onChange={(tags) => set({ tags })} noun={scope} scoping={scoping} />
+            <TagsField tags={item.tags} selection={edgeSelection} onChange={(tags) => set({ tags })} noun={scope} scoping={scoping} live={live} />
           ) : (
             <Notice kind="error" role="note">
               This geometry was imported before edges could be picked. Upload the STEP file again to size its edges.
             </Notice>
           ))}
         {item.scope === "bodies" && <BodiesField bodies={spec.bodies} tags={item.tags} onChange={(tags) => set({ tags })} scoping={scoping} />}
-        {item.scope === "vertices" && <VerticesField points={item.points ?? []} picked={pickedPoints} onChange={(points) => set({ points })} />}
+        {item.scope === "vertices" && <VerticesField points={item.points ?? []} picked={pickedPoints} onChange={(points) => set({ points })} live={live} />}
       </Group>
     </FloatingCard>
   );

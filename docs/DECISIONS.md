@@ -8133,7 +8133,7 @@ On 4-node elements, steady-state thermal only: 872,636 elements (151,600 nodes) 
 
 **Not chosen.** *Always start empty*: picking first and choosing the command after is how the guide teaches it, and it is one step fewer. *An Error in place of the Warnings*: such a setup can be meant (a contact face loaded to read its reaction, a thermal stress run of an enclosed body), and it solves. *Emptying the selection after every command*: it hides what the new item holds. *Every open item follows the clicks*: it is how a finished item loses its faces unseen.
 
-**Known limits.** The Warnings read faces, edges and vertices as they are listed: a load on a face whose edges alone are held is not one of them. A load on a face held by two supports of which each holds a part of the directions, and one that acts only in the direction its face is held in, were limits too until M22.30 (ADR-414). A size or a method of the mesh added from the Mesh tab still takes the whole selection (parked in `PROGRESS.md`): what it takes is listed beside it and changes no result by itself.
+**Known limits.** The Warnings read faces, edges and vertices as they are listed: a load on a face whose edges alone are held is not one of them. A load on a face held by two supports of which each holds a part of the directions, and one that acts only in the direction its face is held in, were limits too until M22.30 (ADR-414). A size or a method of the mesh added from the Mesh tab still took the whole selection, and what was picked for it went into the next load, until M22.31 (ADR-415).
 
 **Verification.** `packages/spec/test/runWarnings.test.ts` and `prerun.test.ts`; `apps/web/test/picks.test.ts` and `Setup.test.tsx` ("what a new support or load takes from the viewer"); `apps/api/test/runWarnings.test.ts`, which holds the refusal until the Warning is acknowledged. What the Warnings say was solved, on a steel block of 40 × 20 × 10 mm fixed at its end face with 1,000 N on its top face: with 5 MPa added on the fixed face the largest displacement (0.0251153 mm) and the largest von Mises stress (78.5602 MPa) are the same to the last digit and the reaction gains 1,000 N; with the 1,000 N put on the top and the fixed face together, of 800 and 200 mm², the Warning gives 20 % and the largest displacement is 0.800 of the first. None of the twelve examples and none of the verification and acceptance cases raises either Warning. E-02, E-09, E-11 and E-16 click the faces of an item added empty.
 
@@ -8532,6 +8532,67 @@ On a phone the cards stand under the model (ADR-403) and nothing here applies.
 | Force along an edge of a symmetry face; on a vertex of it, in its plane | 96 %; 88 % | 84 %; 93 % | none |
 
 `packages/spec/test/runWarnings.test.ts` ("held only in the direction the load acts in") holds each of these and the partial ones. None of the 73 setups of the twelve examples, the 59 verification cases and the two acceptance cases raises one: in none of them is a mechanical load on a face that a support is on.
+
+### ADR-415: What is picked for one tool is not taken by another
+
+2026-12-24 · Written by the session that built M22.31, five findings of a click by click check of the workbench on machined parts before the launch. Web app only: no route, schema, migration, policy, ledger, seam, worker, solver input or physics-critical module. Extends ADR-400, whose rule held for supports and loads alone.
+
+**Context.** ADR-400 has a new support or load take only what was picked by hand, once. The mesh sizes and the Prepare steps knew nothing of that rule. Faces picked for a mesh size, or for Defeature's **Use the selected faces**, still counted as picked for nothing, so the next pressure stood on them and was stored at once: a wrong model with no word about it. The other way round, a mesh size or a Prepare step took all the viewer showed, the faces of the support open before it included. Four findings lie in the same code. A mesh size stayed empty while faces were clicked, until **Pick** was pressed, unlike a load. A step applied before a simulation was started left an empty panel and the model as imported. **Start setup** left the panel of before open, so the analysis type was not seen. The estimate of a run did not follow load cases added to the setup.
+
+**Decision.**
+
+1. *A pick belongs to the tool it was made for.* What an item or a panel has taken, or was picked while a panel that keeps its picks was open, is taken by nothing added later. It stays drawn as selected; clicking it again picks it anew.
+2. *Mesh sizes behave as supports and loads do.* A local size on faces or edges, a vertex size, edge divisions and a gap take the picks made by hand that no tool has taken, and else start empty; while one is empty and open, each click goes into it. A gap keeps the first two faces.
+3. *An item that holds something stays open and takes no more clicks*, as in ADR-400: a click then is for what is added next, and **Pick** changes the scope.
+4. *A panel whose picks wait for a button of its own keeps every pick made while it is open*: the Prepare steps that take bodies or faces (Split by plane, Imprint, Share topology, Suppress body, Fix interferences, Defeature), a region's centre and the end faces of a sweep. It opens with the picks no tool has taken and with what the user asked to be shown: a body or a saved selection opened in the tree, a finding's or a stopped mesh's **Show**. It never opens with what another item holds. Merge faces, Collapse edges, Scale and Leave loose faces out take no picks, so a click there stays free.
+5. *A saved selection owns what was saved in it.* The next load does not take those faces; a Prepare step opened from the saved selection starts with them, since they are what is shown.
+6. *A method takes the bodies picked or shown*, and a region its centre from them: opening a body and then adding its method is the way both are used, and neither changes what a load acts on.
+7. *Nothing is taken from another preparation.* While the viewer draws a preparation the setup is not on, or an older run's, its face numbers name other faces of the setup's model, so no tool of the setup takes a click there.
+8. *Start setup opens Analysis settings*, in the Model workspace, whose first field is the analysis type.
+9. *A preparation made while no simulation is open opens in the step's place*, so the viewer draws it and its panel lists its steps.
+10. *The estimate is asked for again when the stored setup's number of load cases changes*, once the save is answered, since the server estimates what it has stored.
+
+**Not chosen.** *Clearing the selection whenever a panel opens*: selecting first and choosing the command after is the older way of working, and the guide teaches it. *Clearing it when an item has taken it*: the faces an open item holds are drawn as the selection, which is how they are seen. *A selection of its own for each panel*: the same rule with a state for each of some twenty panels, and each new panel would have to join it.
+
+**Known limits.** Body size with several bodies keeps its list of tick boxes and takes no click in the viewer. With no simulation open, a second Prepare step is added to the new preparation, but the viewer goes back to the model as imported while its panel is open, and the panel says so (M20.24): its bodies are chosen by name, and faces cannot be picked for it until the setup is started. The counts before and after a step are in its panel, which the new preparation's replaces; the preparation's own panel lists its bodies and faces.
+
+**Verification.** `apps/web/test/picks.test.ts` (the rule by itself), `Setup.test.tsx` ("a pick belongs to the tool it was made for", through the app: each direction between a mesh size, Defeature, a saved selection and a load; the click on another preparation; the preparation that opens; Start setup; the estimate), and the browser test E-20 with a real import, preparation and server, which reads the stored setup back.
+
+### ADR-418: A bearing load its faces cannot carry is told before the run, and what stops a run is an error everywhere
+
+2026-12-24 · Written by the session that built M22.34, from a click by click check of the workbench on real parts. `packages/spec` (the checks before a run), the run-start route's refusal, the web app's marks and messages, the words of two refusals in the physics-critical folder `worker/clearfea_worker/deck/loads/` (no deck changes) and documents: no schema, migration, policy, ledger or seam. Extends ADR-296 (the bearing load) and ADR-310 (the checks before a run); refines ADR-180 item 7. The numbers between 414 and 418 belong to tasks built beside this one.
+
+**Context.** The deck generator refuses a bearing load that its faces cannot carry (ADR-296): a force along the axis, a force across a notch in the seat, a force pointing off the faces, faces of two cylinders. It does so at the start of the solve job, so the setup was green, the load drawn as if it could be solved, and the run failed after a second with words that did not lead to the load and, for a notched seat, offered two remedies that did not apply. The same check found three places where what the workbench said disagreed with itself: supports that leave the part free were an error in the Solver panel and a warning in Messages, on an item the tree showed as complete; Messages said that a body "asked for hexahedra" where the mesh's method was Automatic; and a mesh made at the coarser fineness the workbench had offered, so that it could be solved, was then to be refined.
+
+**Decision.**
+
+1. *The generator's check of a bearing load runs before the run too*, on the preparation's display mesh as the supports' check does (ADR-310): `packages/spec/src/bearingCheck.ts`, applied by the browser as the load is entered and by the API, which refuses the run (409) in place of a job. Each load is read by itself, so its error is said while the setup still needs other things. The generator stays the last check.
+2. *It never holds a load that the generator takes.* Its limits are wider than the generator's: a part along the axis is refused above 1.5e-3 of the force and by how far the display mesh's points let the axis lean (the generator: 1e-3), a push across the force above 1.5 % (the generator: 1 %). A load between the two, a face shared by two bodies, a face whose cylinder cannot be told and a value not entered are left to the generator.
+3. *A face the CAD calls a cylinder may have its edges a little off it*, up to 0.5 % of its radius. Several NIST files write edges to about 0.01 mm: the display mesh draws them there, while the nodes of the analysis mesh are on the face. How far the axis can lean for it goes into the limit of item 2.
+4. *The words name the load, say why and say what works.* Along the axis: a Force on the same faces or on the shoulder that takes it. A notch, a slot or a hole on the loaded side: a Force on the same faces, which acts in the direction entered whatever their shape. One of a bore's two half faces: the other, by its number, offered only where adding it brings the push across the force under 0.5 %. The generator's refusals say the same, and beside it that a whole bore refused for a push across the force has too coarse a mesh, which only the analysis mesh shows.
+5. *What stops a run is an error everywhere it is shown.* An item that the setup's own marks find complete, and that a check of the model stops, gets the red mark with the check's words, and so does its group (`withStops`); Messages, which follows the marks (ADR-180 item 7), lists it under Errors. An item with an input still missing keeps the yellow mark of SPEC 13.6 and stays a warning there.
+6. *"Asked for hexahedra" is said only of a body whose own method is Swept.* Elsewhere the words are "Automatic meshed Body 1 with tetrahedra", with the reason.
+7. *The quality gate's advice is local.* In place of "refine the mesh where these are", which reads as undoing the coarser fineness: "set a smaller local size where these are and mesh again; the rest of the mesh can stay as it is".
+
+**Not chosen.** *Reading the analysis mesh before the run* (`mesh.bin` in the browser and the API): exact, but a file of up to tens of megabytes read on every edit, and nothing could be said before a mesh is made. *A Warning to acknowledge*: the run would fail all the same. *Carrying the load on a notched seat* with a pressure corrected for the missing part: another distribution than SPEC 9.1's, with no reference for it (parked). *The generator's own limits*: the two meshes are two samples of one face, and a load at the limit would be held on one and solved on the other.
+
+**Known limits.** Left to the generator, which refuses them after Run: a load between the two limits; a whole bore meshed so coarsely that its own facets push across the force by more than 1 % (24 element faces on a bore of 3 mm radius and 20 mm length; gone at half the element size); a face with material on both sides. Two faces whose radii or axes differ by less than about 0.5 % are read as one cylinder here and refused as two by the generator.
+
+**Verification.** The generator (`bearing_nodal_loads`) was given bearing loads on the analysis meshes of the parts below, in random directions round each axis and off it by 0.05 % to 100 % of the force, on single faces, on the faces of one bore and on faces of two; the check was given the same loads on the imports' display meshes.
+
+| Parts | Loads the generator takes | Of them held by the check | Loads the generator refuses | Of them told before the run |
+| --- | --- | --- | --- | --- |
+| 25 bored parts made for this (notches, oil holes, keyways, halves, steps, tilts) | 324 | 0 | 819 | 781 |
+| 30 parts of the engine corpus | 568 | 0 | 854 | 725 |
+| 22 machined parts published by NIST | 335 | 0 | 3,166 | 2,996 |
+| 20 verification cases | 99 | 0 | 531 | 524 |
+| 8 examples | 100 | 0 | 341 | 335 |
+| Acceptance case B | 0 | 0 | 45 | 45 |
+| Together | 1,426 | 0 | 5,756 | 5,406 |
+
+Of the 350 left, 135 push across the force and 115 along the axis by less than the check's limits or on a coarse mesh; the other 100 are on faces whose cylinder it cannot tell or that two bodies share.
+
+`packages/spec/fixtures/bearing-checks.json` (130 loads on rings made by hand, 44 of which run) holds the check to the generator in `make test`. The fitted axes of 1,885 cylindrical faces, 113 of them with edges off the cylinder, were compared with the kernel's: none leans by more than the check allows for. On a bearing block with a notched bore of 35 mm (48,074 elements), solved through the app: 2 kN across the notch is refused as a bearing load, before the run, for 0.458 kN sideways; as a Force on the same face it solves, with a reaction of 2,000 N against it and 2.5e-7 N across; 2 kN away from the notch solves as a bearing load as before. V-50 passes unchanged, and no deck snapshot changes.
 
 ### ADR-419: A point and an axis are read from the picked faces, and written into the fields
 
