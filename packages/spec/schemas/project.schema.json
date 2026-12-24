@@ -155,7 +155,7 @@
         "name": { "type": "string", "description": "The STEP file's name as uploaded." },
         "status": {
           "description": "The geometry's state, as GeometryStatus of geometry.schema.json names it.",
-          "enum": ["importing", "needs_unit", "unconfirmed", "ready", "failed"]
+          "enum": ["importing", "needs_unit", "unconfirmed", "ready", "failed", "cancelled"]
         },
         "sizeBytes": { "type": "integer", "minimum": 0 },
         "bodyCount": { "type": ["integer", "null"], "minimum": 0 },

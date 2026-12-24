@@ -20,7 +20,7 @@ import {
 import { Hono } from "hono";
 import { readBody } from "../body";
 import { type Geometry, getGeometry } from "../db/geometries";
-import { createJob, getJob, type Job } from "../db/jobs";
+import { cancelPrepareJob, createJob, getJob, type Job } from "../db/jobs";
 import { mappingSources } from "../db/mappings";
 import {
   makeCurrent,
@@ -106,6 +106,7 @@ export async function importHealing(files: R2Bucket, geometry: Geometry): Promis
 export function notPreparable(geometry: Geometry): string | null {
   if (geometry.status === "importing") return "The file is still being imported. Prepare it when the import has finished.";
   if (geometry.status === "failed") return "The import failed, so there is no geometry to prepare. Upload the file again.";
+  if (geometry.status === "cancelled") return "The import was cancelled, so there is no geometry to prepare. Upload the file again.";
   if (geometry.status !== "ready" || geometry.confirmedUnit === null) {
     return "Confirm the geometry's length unit before preparing it: a recipe is applied at that unit.";
   }
@@ -177,6 +178,21 @@ preparations.get("/:id/prepare-jobs/:jobId", async (c) => {
   const job = await getJob(c.env.DB, c.var.userId, c.req.param("jobId"));
   if (job === null || job.type !== "prepare" || job.targetId !== c.req.param("id")) return c.json({ error: NO_JOB }, 404);
   return c.json((await jobAnswer(c.env, c.var.userId, job)) satisfies PrepareJobResponse);
+});
+
+/**
+ * Cancels a prepare job (M24.36, ADR-404): a preview, an applied recipe or a Re-detect. One still
+ * queued ends at once; one a worker is on stops at the worker's next check-in. It changes nothing
+ * and counts no solver time. An applied recipe that finishes first keeps the preparation it made.
+ */
+preparations.post("/:id/prepare-jobs/:jobId/cancel", async (c) => {
+  const job = await getJob(c.env.DB, c.var.userId, c.req.param("jobId"));
+  if (job === null || job.type !== "prepare" || job.targetId !== c.req.param("id")) return c.json({ error: NO_JOB }, 404);
+  if (job.finishedAt !== null) return c.json({ error: "It has already finished, so there is nothing to cancel." }, 409);
+  await cancelPrepareJob(c.env.DB, c.var.userId, c.req.param("id"), job.id);
+  const now = await getJob(c.env.DB, c.var.userId, job.id);
+  if (now === null) return c.json({ error: NO_JOB }, 404);
+  return c.json((await jobAnswer(c.env, c.var.userId, now)) satisfies PrepareJobResponse);
 });
 
 preparations.put("/:id/preparations/current", refusesInTrash("geometry"), async (c) => {

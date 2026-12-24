@@ -15,7 +15,7 @@ import { type BondStatus, lengthQuantity, type Quantity, type SimulationSpec, sp
 import { Check, CircleDot, CircleX, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { useMode } from "../commands/modes";
-import { MachineStartNote } from "../jobs/MachineStartNote";
+import { JobNotice } from "../jobs/JobNotice";
 import { toSi } from "../units/convert";
 import { useSizeUnits } from "../units/sizes";
 import { useSystemUnit } from "../units/system";
@@ -401,14 +401,13 @@ function RedetectGroup({
           {redetect.running ? "Re-detecting…" : "Re-detect"}
         </Button>
       </div>
-      <MachineStartNote wait={redetect.running ? (redetect.answer?.wait ?? null) : null} />
       {redetect.running && (
-        <Notice kind="info">
-          Finding the bonds within {words}
-          {redetect.answer?.wait?.status === "queued" ? ": waiting for the solver host." : "…"}
-        </Notice>
+        <JobNotice wait={redetect.answer?.wait ?? null} asking={redetect.asking} onCancel={() => void redetect.cancel()}>
+          Finding the bonds within {words}…
+        </JobNotice>
       )}
       {redetect.problem !== undefined && <Notice kind="error">{redetect.problem}</Notice>}
+      {redetect.cancelled && <Notice kind="info">Re-detect was cancelled. The bonds are as they were.</Notice>}
       {redetect.outcome !== undefined && (
         <Notice kind="info" label="Re-detect found">
           {redetect.outcome}

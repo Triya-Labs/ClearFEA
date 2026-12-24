@@ -319,7 +319,7 @@ describe("viewer", () => {
   it("waits for the import before fetching anything", () => {
     const fetchMock = serve({});
     render(<Harness view={geometry({ status: "importing" })} />);
-    expect(screen.getByText(/Importing the file/)).toBeTruthy();
+    expect(screen.getByText("The model appears here once the file is imported.")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

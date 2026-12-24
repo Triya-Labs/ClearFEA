@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The signed-in user's geometries: STEP upload with its healing options (M20.2b), the import's
-// outputs, and unit confirmation (M1.2). Shapes: packages/spec/schemas/geometry.schema.json.
+// outputs, unit confirmation (M1.2) and cancelling an import (M24.36, ADR-404). Shapes:
+// packages/spec/schemas/geometry.schema.json.
 
 import {
   type GeometryListResponse,
@@ -14,6 +15,7 @@ import {
 import { Hono } from "hono";
 import { readBody } from "../body";
 import {
+  cancelImport,
   confirmUnit,
   UNIT_SETTABLE,
   unitNeedsImport,
@@ -26,7 +28,9 @@ import {
 } from "../db/geometries";
 import { scope } from "../db/policy";
 import { geometryFileKey } from "../db/storedFiles";
+import { getJob } from "../db/jobs";
 import { getProject, userProject } from "../db/projects";
+import { earlierImportKept } from "../jobs/files";
 import { launchesMachines, limitRefusal, queueRefusal, refused, seamRefusal, storageRefusal } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
 import { requestMeta, seamOf } from "../seam";
@@ -69,6 +73,12 @@ export function view(geometry: Geometry): GeometryView {
     bbox: geometry.bbox,
     createdAt: geometry.createdAt,
   };
+}
+
+/** The answer about one geometry: while its import has not finished, with how its job is getting on. */
+async function answer(env: SessionEnv["Bindings"], userId: string, geometry: Geometry): Promise<GeometryResponse> {
+  const wait = await jobWait(env, userId, geometry.status === "importing" ? geometry.importJobId : null);
+  return { geometry: view(geometry), ...(wait && { wait }) };
 }
 
 /** The file's own name without any folder part, or null if nothing usable is left. */
@@ -265,7 +275,7 @@ geometries.post("/", launchesMachines, async (c) => {
     if (later === null) await removal;
     else later(removal);
   }
-  return c.json({ geometry: view(geometry) } satisfies GeometryResponse, 201);
+  return c.json(await answer(c.env, c.var.userId, geometry), 201);
 });
 
 geometries.get("/", async (c) => {
@@ -277,8 +287,24 @@ geometries.get("/:id", async (c) => {
   const geometry = await getGeometry(c.env.DB, c.var.userId, c.req.param("id"));
   // Another user's geometry answers exactly like a missing one, so ids reveal nothing.
   if (geometry === null) return c.json({ error: NOT_FOUND }, 404);
-  const wait = await jobWait(c.env, c.var.userId, geometry.status === "importing" ? geometry.importJobId : null);
-  return c.json({ geometry: view(geometry), ...(wait && { wait }) } satisfies GeometryResponse);
+  return c.json(await answer(c.env, c.var.userId, geometry));
+});
+
+/**
+ * Cancels the import a geometry waits for (M24.36, ADR-404), as a run is cancelled: one still
+ * queued ends at once, one a worker is on stops at the worker's next check-in; neither counts
+ * solver time. A cancelled change of unit leaves the geometry as its import before had it, with
+ * its unit to confirm. Answers the geometry as it is now; cancelling twice changes nothing.
+ */
+geometries.post("/:id/cancel", async (c) => {
+  const geometry = await getGeometry(c.env.DB, c.var.userId, c.req.param("id"));
+  if (geometry === null) return c.json({ error: NOT_FOUND }, 404);
+  const job = geometry.status === "importing" && geometry.importJobId !== null ? await getJob(c.env.DB, c.var.userId, geometry.importJobId) : null;
+  if (job === null) return c.json({ error: "The file is no longer being imported, so there is nothing to cancel." }, 409);
+  await cancelImport(c.env.DB, c.var.userId, geometry, await earlierImportKept(c.env, job));
+  const now = await getGeometry(c.env.DB, c.var.userId, geometry.id);
+  if (now === null) return c.json({ error: NOT_FOUND }, 404);
+  return c.json(await answer(c.env, c.var.userId, now));
 });
 
 async function output(
@@ -293,7 +319,7 @@ async function output(
     const why =
       geometry.status === "importing"
         ? "The file is still being imported. Try again when the import has finished."
-        : "The import failed, so there is nothing to show. Upload the file again.";
+        : `The import ${geometry.status === "cancelled" ? "was cancelled" : "failed"}, so there is nothing to show. Upload the file again.`;
     return Response.json({ error: why }, { status: 409 });
   }
   const object = await c.env.FILES.get(geometryFileKey(geometry, file));
@@ -346,7 +372,7 @@ geometries.post("/:id/unit", launchesMachines, refusesInTrash("geometry"), async
     const why =
       geometry.status === "importing"
         ? "The file is still being imported. Choose the unit when the import has finished."
-        : "The import failed, so there is no geometry to set a unit on. Upload the file again.";
+        : `The import ${geometry.status === "cancelled" ? "was cancelled" : "failed"}, so there is no geometry to set a unit on. Upload the file again.`;
     return c.json({ error: why }, 409);
   }
   if (change.kind === "locked") {
@@ -357,7 +383,7 @@ geometries.post("/:id/unit", launchesMachines, refusesInTrash("geometry"), async
       409,
     );
   }
-  return c.json({ geometry: view(change.geometry) } satisfies GeometryResponse);
+  return c.json(await answer(c.env, c.var.userId, change.geometry));
 });
 
 // A geometry's preparations (M20.3c, ADR-224), behind the one sign-in check above.

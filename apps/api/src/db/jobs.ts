@@ -717,6 +717,58 @@ export async function claimJob(
   return null;
 }
 
+/** What cancelling a job did (M8.2). */
+export type CancelOutcome = "ended" | "asked" | "finished";
+
+/**
+ * The statements that cancel one of the user's jobs (M8.2, ADR-085; any type since M24.36,
+ * ADR-404), for a batch that writes the record the job works on between them: `ended` ends it at
+ * once while it is still queued, counting nothing; `asked` marks it to stop while a worker has
+ * it, which the worker's next heartbeat tells it, and the time it used counts, for a job whose
+ * time counts, when it reports. `job` is the SQL of the job's id, with what it binds.
+ */
+export function cancelJobStatements(
+  db: D1Database,
+  userId: string,
+  job: { sql: string; binds: readonly string[] },
+): { ended: D1PreparedStatement; asked: D1PreparedStatement } {
+  const space = scope(userId, "write");
+  return {
+    ended: db
+      .prepare(
+        `UPDATE jobs
+            SET status = 'cancelled', stop_requested = 'cancelled', stop_requested_at = ${NOW},
+                finished_at = ${NOW}, billable_ms = 0,
+                billed_seconds = CASE WHEN machine_size IS NULL THEN NULL ELSE 0 END
+          WHERE id = ${job.sql} AND space_id = ? AND status = 'queued'`,
+      )
+      .bind(...job.binds, space),
+    asked: db
+      .prepare(
+        `UPDATE jobs SET stop_requested = 'cancelled', stop_requested_at = ${NOW}
+          WHERE id = ${job.sql} AND space_id = ? AND status IN ('claimed', 'running') AND stop_requested IS NULL`,
+      )
+      .bind(...job.binds, space),
+  };
+}
+
+/** What a batch with the statements of `cancelJobStatements` did, from their two results. */
+export function cancelOutcome(ended: D1Result | undefined, asked: D1Result | undefined): CancelOutcome {
+  if ((ended?.meta.changes ?? 0) > 0) return "ended";
+  if ((asked?.meta.changes ?? 0) > 0) return "asked";
+  return "finished";
+}
+
+/** Cancels one of the user's prepare jobs (M24.36, ADR-404), a preview, an applied recipe or a Re-detect: it has no record beside itself. */
+export async function cancelPrepareJob(db: D1Database, userId: string, geometryId: string, jobId: string): Promise<CancelOutcome> {
+  const { ended, asked } = cancelJobStatements(db, userId, {
+    sql: "(SELECT id FROM jobs WHERE id = ? AND target_id = ? AND type = 'prepare')",
+    binds: [jobId, geometryId],
+  });
+  const [first, second] = await db.batch([ended, asked]);
+  return cancelOutcome(first, second);
+}
+
 /** A job not yet asked to stop whose time since it was claimed has reached its limit: a solve's stop limit (M8.3), or its type's time limit (M24.17). */
 const AT_LIMIT = `stop_requested IS NULL AND stop_after_seconds IS NOT NULL AND claimed_at IS NOT NULL
                   AND (julianday('now') - julianday(claimed_at)) * 86400 >= stop_after_seconds`;
