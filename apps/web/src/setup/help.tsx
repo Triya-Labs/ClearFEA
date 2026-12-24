@@ -33,6 +33,7 @@ export const HELP_TOPICS = {
   outputs: "analysis-types#output-requests",
   estimate: "solve#the-estimate-card",
   report: "report",
+  linearisation: "results#stress-linearisation",
   thermal: "analysis-types#steady-state-thermal",
   thermalStress: "analysis-types#thermal-stress",
   modal: "analysis-types#modal",

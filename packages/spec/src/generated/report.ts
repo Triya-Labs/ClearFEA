@@ -48,7 +48,7 @@ export type ReportText = string;
  */
 export type ReportLongText = string;
 /**
- * What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results) or, under an item that begins with auto-, one of the plots drawn of the run's main quantities when the report picks no saved view (M25.9, ADR-356; automaticPlots in packages/spec/src/reportOptions.ts), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286).
+ * What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results) or, under an item that begins with auto-, one of the plots drawn of the run's main quantities when the report picks no saved view (M25.9, ADR-356; automaticPlots in packages/spec/src/reportOptions.ts), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286) or, under the item auto-locations, all of the setup's classification lines drawn on the model where they are (M22.19, ADR-399).
  *
  * This interface was referenced by `Report`'s JSON-Schema
  * via the `definition` "ReportFigureKind".
@@ -381,7 +381,7 @@ export interface ReportPreparation {
   steps: string[];
 }
 /**
- * A classification line of the simulation's setup as the report prints it (SPEC 11.4, 12.2 section 17; M21.1, ADR-286), made in the browser. The definition (ends in m, method, the frame's coordinate system, categories, strengths in Pa) is the setup's; the results (frame axes in global axes, thickness, rows, ratios, warnings) are the browser's linearisation of the run's nodal-averaged stress, present when it read the line; problem says why it could not.
+ * A classification line of the simulation's setup as the report prints it (SPEC 11.4, 12.2 section 17; M21.1, ADR-286), made in the browser. The definition (ends in m, method, the frame's coordinate system, categories, strengths in Pa) is the setup's; the results (frame axes in global axes, thickness, rows, ratios, warnings) are the browser's linearisation of the run's nodal-averaged stress, present when it read the line; problem says why it could not. On a run of load cases (M22.19, ADR-399) sets holds the line read on every load case and combination, and set names the one the results are of, the one with the largest membrane plus bending stress; both are absent for a run of one result, and in a request made before them, whose results are of the first load case.
  *
  * This interface was referenced by `Report`'s JSON-Schema
  * via the `definition` "ReportLine".
@@ -585,6 +585,14 @@ export interface ReportLine {
         string,
         string
       ];
+  /**
+   * The result set the frame, thickness, rows, ratios and warnings are of, from 1.
+   */
+  set?: number;
+  /**
+   * One to a load case or combination of the run, each at most once (the API holds them to the run's).
+   */
+  sets?: ReportLineSet[];
 }
 /**
  * One row of a line's table: σx, σy, σz, τxy, τyz, τzx in the line's frame, then von Mises and Tresca from that tensor, in Pa.
@@ -612,6 +620,26 @@ export interface ReportLineRatio {
   value: number;
   limitValue: number;
   ratio: number;
+}
+/**
+ * A classification line read on one load case or combination of a run of load cases (M22.19, ADR-399): set is its number among the run's result sets, from 1. The membrane stress and the membrane plus bending stress at the line's start and end are the equivalent stress its method's limits read (von Mises for asme, Tresca for en), in Pa, with the ratios to the limits entered; all four are absent, and problem says why, where the line could not be read on it.
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportLineSet".
+ */
+export interface ReportLineSet {
+  set: number;
+  membrane?: number;
+  membraneBendingStart?: number;
+  membraneBendingEnd?: number;
+  /**
+   * @maxItems 2
+   */
+  ratios?: [] | [ReportLineRatio] | [ReportLineRatio, ReportLineRatio];
+  /**
+   * Why the line could not be read on this load case or combination; null when it was.
+   */
+  problem: string | null;
 }
 /**
  * The author's own text from the report options (M21.12, ADR-305). Absent in jobs queued before M21.12 and for options that hold none.
@@ -727,6 +755,7 @@ export const ReportLineRowNameValues = ["membrane", "bendingStart", "bendingEnd"
 export const validateReportLineRowName = validator<ReportLineRowName>(schema, "ReportLineRowName");
 export const validateReportLineRow = validator<ReportLineRow>(schema, "ReportLineRow");
 export const validateReportLineRatio = validator<ReportLineRatio>(schema, "ReportLineRatio");
+export const validateReportLineSet = validator<ReportLineSet>(schema, "ReportLineSet");
 export const validateReportVector = validator<ReportVector>(schema, "ReportVector");
 export const validateReportLine = validator<ReportLine>(schema, "ReportLine");
 export const validateReportRequest = validator<ReportRequest>(schema, "ReportRequest");

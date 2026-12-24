@@ -21,7 +21,7 @@
 // figures only: the tool never says whether a limit is met.
 
 import { type Axes, cross, rotateTensor, type Vector3 } from "@clearfea/spec";
-import { PathError, type PathSamples, type Point3, samplePath } from "./path";
+import { PathError, type PathSamples, type Point3, pathLength, samplePath } from "./path";
 import type { VolumeMesh } from "./section";
 
 /** The samples a new line takes (SPEC 11.4: an odd number, 47 by default), and the fewest and most. */
@@ -385,10 +385,37 @@ export type LineSamples = { samples: PathSamples; moved: [number, number] };
  * through path.ts's sampling. An end that lies outside the mesh but within END_REACH of the line's
  * length of it is moved along the line onto the mesh's surface first (snap to surface, SPEC 11.4),
  * so the line spans the wall as meshed. Throws PathError with a user-facing message.
+ *
+ * A line through one body may end on a face bonded to another (a shell's outside under a
+ * reinforcing pad): both bodies hold that point, each with nodes and stresses of its own. The end
+ * is then the end of the wall the line runs through, so it is read in that wall's body, never in
+ * the one beyond (M22.19, ADR-399). A line that ends on the far side of a thin second body, a
+ * lining or a cladding, runs through both and is read in both.
  */
 export function sampleLine(mesh: VolumeMesh, start: Point3, end: Point3, count: number): LineSamples {
   const problem = sampleCountProblem(count);
   if (problem !== null) throw new PathError(problem);
+  const sampled = sampleOnto(mesh, start, end, count);
+  const wall = wallBody(mesh, sampled.samples);
+  if (wall === null) return sampled;
+  const own = sampleOnto(onlyBody(mesh, wall), start, end, count);
+  if (own.samples.outside > 0) return sampled;
+  // An end drawn back out of another body was on the bond only if that body goes on past it, at
+  // least as far as the end was drawn back; where it does not, the line ends on its far side.
+  const last = count - 1;
+  for (const [which, k, from, towards] of [[0, 0, start, end], [1, last, end, start]] as const) {
+    const back = own.moved[which];
+    if (back === 0 || (sampled.samples.element[k] ?? -1) < 0 || sampled.moved[which] > 0) continue;
+    const past = along(from, towards, -back / pathLength([start, end]));
+    if ((samplePath(mesh, [past, from], 2).element[0] ?? -1) < 0) return sampled;
+  }
+  const { element } = own.samples;
+  for (let k = 0; k < count; k++) element[k] = (element[k] ?? 0) + wall.firstElement;
+  return own;
+}
+
+/** The line's samples, each end outside the mesh but within reach of it moved onto it first. */
+function sampleOnto(mesh: VolumeMesh, start: Point3, end: Point3, count: number): LineSamples {
   const first = samplePath(mesh, [start, end], count);
   const moved: [number, number] = [0, 0];
   const ends: [Point3, Point3] = [start, end];
@@ -403,6 +430,43 @@ export function sampleLine(mesh: VolumeMesh, start: Point3, end: Point3, count: 
   });
   if (moved[0] === 0 && moved[1] === 0) return { samples: first, moved };
   return { samples: samplePath(mesh, ends, count), moved };
+}
+
+type Body = VolumeMesh["bodies"][number];
+
+/**
+ * The one body the line runs through, when an end or a sample beside it was read in another or in
+ * none; else null. On a curved bond the two bodies' meshes are faceted each its own way, so within
+ * END_REACH of an end a sample can fall in the other body, or in the hair between the two.
+ */
+function wallBody(mesh: VolumeMesh, samples: PathSamples): Body | null {
+  const bodyAt = (k: number) => {
+    const e = samples.element[k] ?? -1;
+    return e < 0 ? undefined : mesh.bodies.find((b) => e >= b.firstElement && e < b.firstElement + b.elementCount);
+  };
+  const last = samples.count - 1;
+  const wall = bodyAt(last / 2);
+  if (wall === undefined) return null;
+  let elsewhere = false;
+  for (let k = 0; k <= last; k++) {
+    if (bodyAt(k) === wall) continue;
+    if (Math.min(k, last - k) > END_REACH * last) return null;
+    elsewhere = true;
+  }
+  return elsewhere ? wall : null;
+}
+
+/** The mesh with one body's elements only (a body's elements follow one another); every node stays. */
+function onlyBody(mesh: VolumeMesh, body: Body): VolumeMesh {
+  return {
+    order: mesh.order,
+    nodeCount: mesh.nodeCount,
+    elementCount: body.elementCount,
+    positions: mesh.positions,
+    elements: mesh.elements,
+    start: mesh.start.subarray(body.firstElement, body.firstElement + body.elementCount + 1),
+    bodies: [{ ...body, firstElement: 0 }],
+  };
 }
 
 const along = (p: Point3, q: Point3, t: number): Point3 => [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]), p[2] + t * (q[2] - p[2])];

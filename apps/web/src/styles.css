@@ -3169,108 +3169,9 @@ details > summary {
   margin-right: 2px;
 }
 
-/* Linearize (M21.1): a classification line's setup, its table of linearised stresses in the
-   line's frame, the ratios to the limits entered, the warnings and the graph. The panel is wider
-   than the path plot's, so that the table's eight columns, the equivalent stresses last, show
-   whole; they scroll sideways when the viewer is narrower. The line is drawn in violet on the
-   model; membrane plus bending is drawn in the same colour. */
-.viewer-linearise {
-  max-width: 640px;
-}
-
-.viewer-linearise-setup {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.viewer-linearise-setup input[type="text"][aria-label="Line name"] {
-  width: 180px;
-}
-
-.viewer-linearise-ends tbody th {
-  color: #7048e8;
-}
-
-.viewer-linearise-help summary {
-  cursor: pointer;
-  color: var(--muted);
-}
-
-.viewer-linearise-help p {
-  margin: 4px 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
-.viewer-linearise-categories {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.viewer-linearise-categories label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  color: var(--muted);
-}
-
-.viewer-linearise-table,
-.viewer-linearise-ratios {
-  overflow-x: auto;
-}
-
-.viewer-linearise-table table,
-.viewer-linearise-ratios table {
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-  font-size: var(--text-xs);
-  width: 100%;
-}
-
-.viewer-linearise-table th,
-.viewer-linearise-table td,
-.viewer-linearise-ratios th,
-.viewer-linearise-ratios td {
-  padding: 1px 6px 1px 0;
-  text-align: right;
-  white-space: nowrap;
-  font-weight: normal;
-}
-
-.viewer-linearise-table thead th,
-.viewer-linearise-ratios thead th {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  border-bottom: 1px solid var(--border);
-}
-
-.viewer-linearise-table tbody th,
-.viewer-linearise-ratios tbody th {
-  text-align: left;
-}
-
-.viewer-linearise-table .viewer-linearise-equivalent {
-  color: var(--text);
-  font-weight: 650;
-}
-
-.viewer-linearise-table tbody td:nth-last-child(2),
-.viewer-linearise-table tbody td:last-child {
-  border-left: 1px solid var(--border);
-}
-
-.viewer-linearise-warnings {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--warn);
-}
-
+/* The graph of a classification line (M21.1), in the Linearize card and in nothing else: the total,
+   membrane plus bending in the violet the line is drawn in on the model, and membrane. The card
+   itself is layout/viewer.css's. */
 .line-graph-membrane,
 .line-graph-bending {
   fill: none;
@@ -3318,6 +3219,11 @@ details > summary {
 .viewer-marker-path::before,
 .viewer-marker-path span {
   background: #d6336c;
+}
+
+.viewer-marker-line::before,
+.viewer-marker-line span {
+  background: #7048e8;
 }
 
 /* Loading skeletons, empty states and toasts (M17.4, ADR-144), shared by every page. */
