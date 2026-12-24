@@ -64,8 +64,8 @@ import {
   SelectField,
   TagsField,
   TextField,
-  Tick,
   TickField,
+  TickList,
   UnitField,
 } from "../ui";
 import { EmptyState } from "../ui/EmptyState";
@@ -717,23 +717,21 @@ export function MaterialPanel({
   // A table whose rows are out of order is a check that fails: its group opens on it.
   const tableProblem = tables.some((table) => notRising(table.rows) !== null);
   const bodyTicks = (className: string | undefined) => (
-    // biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame round ticks that have none.
-    <div className={className} role="group" aria-label="Bodies made of this material">
-      {spec.bodies.map((body) => {
+    <TickList
+      label="Bodies made of this material"
+      className={className}
+      rows={spec.bodies.map((body) => {
         const other = body.material !== null && body.material !== material.id;
         const otherName = spec.materials.find((m) => m.id === body.material)?.name;
-        return (
-          <Tick
-            key={body.tag}
-            checked={body.material === material.id}
-            onChange={(event) => onChange(assignMaterial(spec, body.tag, event.target.checked ? material.id : null))}
-          >
-            {bodyLabels?.get(body.tag) ?? `Body ${body.tag}`}
-            {other && otherName !== undefined && <span className="ui-row-muted"> (now {otherName})</span>}
-          </Tick>
-        );
+        return {
+          key: body.tag,
+          label: bodyLabels?.get(body.tag) ?? `Body ${body.tag}`,
+          note: other && otherName !== undefined && <span className="ui-row-muted"> (now {otherName})</span>,
+          checked: body.material === material.id,
+        };
       })}
-    </div>
+      onChange={(tags, checked) => onChange(tags.reduce((was, tag) => assignMaterial(was, tag, checked ? material.id : null), spec))}
+    />
   );
   return (
     <FloatingCard

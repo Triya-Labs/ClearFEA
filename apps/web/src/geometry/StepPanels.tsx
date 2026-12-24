@@ -14,7 +14,7 @@ import { useMode } from "../commands/modes";
 import type { HelpTopic } from "../setup/help";
 import { SUPPRESSED_NOTE } from "../setup/spec";
 import { Discarding } from "../ui/refusedOnLeaving";
-import { Button, FloatingCard, Group, Notice, NumberField, PaneFoot, PropertyRow, QuantityField, ReadRow, SelectField, Tick } from "../ui";
+import { Button, FloatingCard, Group, Notice, NumberField, PaneFoot, PLAIN_TICKS, PropertyRow, QuantityField, ReadRow, RowText, SelectField, TickList } from "../ui";
 import { fromSi, toSi } from "../units/convert";
 import { useSizeUnits } from "../units/sizes";
 import { useSystemUnit } from "../units/system";
@@ -297,33 +297,42 @@ function BodiesChoice({
   const label = labelOf(labels);
   const usable = picked.filter((tag) => topology.bodies.some((b) => b.tag === tag));
   const same = usable.length === value.length && usable.every((tag) => value.includes(tag));
+  const ticks = (
+    <TickList
+      inRow
+      label={legend}
+      rows={topology.bodies.map((body) => ({ key: body.tag, label: label(body.tag), checked: value.includes(body.tag) }))}
+      onChange={(tags, checked) =>
+        onChange(checked ? [...value, ...tags].sort((a, b) => a - b) : value.filter((tag) => !tags.includes(tag)))
+      }
+    />
+  );
+  // Few bodies are ticked in the row itself; an assembly's have the panel's width under it.
+  const long = topology.bodies.length > PLAIN_TICKS;
   return (
     <PropertyRow
       name={legend}
       help={help}
       hint={hint}
       under={
-        <div className="ui-row-under">
-          <Button kind="quiet" disabled={usable.length === 0 || same} onClick={() => onChange([...usable].sort((a, b) => a - b))}>
-            {usable.length < 2 ? "Use the selected body" : `Use the ${usable.length} selected bodies`}
-          </Button>
-          {children}
-        </div>
+        <>
+          {long && ticks}
+          <div className="ui-row-under">
+            <Button kind="quiet" disabled={usable.length === 0 || same} onClick={() => onChange([...usable].sort((a, b) => a - b))}>
+              {usable.length < 2 ? "Use the selected body" : `Use the ${usable.length} selected bodies`}
+            </Button>
+            {children}
+          </div>
+        </>
       }
     >
-      <div className="prepare-ticks">
-        {topology.bodies.map((body) => (
-          <Tick
-            key={body.tag}
-            checked={value.includes(body.tag)}
-            onChange={(event) =>
-              onChange(event.target.checked ? [...value, body.tag].sort((a, b) => a - b) : value.filter((tag) => tag !== body.tag))
-            }
-          >
-            {label(body.tag)}
-          </Tick>
-        ))}
-      </div>
+      {long ? (
+        <RowText figures muted={value.length === 0}>
+          {value.length} of {topology.bodies.length}
+        </RowText>
+      ) : (
+        ticks
+      )}
     </PropertyRow>
   );
 }
@@ -1110,10 +1119,20 @@ export function ScalePanel({
 }
 
 /** Suppress body (SPEC 3.3): bodies taken out of the model, so no mesh, bond or run holds them. */
-export function SuppressPanel(props: StepPanelProps) {
+export function SuppressPanel({
+  asked = null,
+  ...props
+}: StepPanelProps & {
+  /** The body Suppress body was asked for on (M22.36): it is ticked beside those ticked already. */
+  asked?: { body: number } | null;
+}) {
   const { topology, base, labels, picked, elsewhere = null } = props;
   const initial = useMemo(() => picked.filter((tag) => topology.bodies.some((b) => b.tag === tag)).sort((a, b) => a - b), [picked, topology]);
   const [bodies, setBodies] = useState<number[]>(initial);
+  useEffect(() => {
+    if (asked === null || !topology.bodies.some((b) => b.tag === asked.body)) return;
+    setBodies((was) => (was.includes(asked.body) ? was : [...was, asked.body].sort((a, b) => a - b)));
+  }, [asked, topology]);
   const problem = suppressProblem(bodies, topology);
   const step = suppressStep(bodies, topology);
   return (

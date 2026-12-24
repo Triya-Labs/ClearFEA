@@ -502,6 +502,32 @@ describe("the tick, the table, the card and the pane's foot", () => {
     expect(changed).toHaveBeenCalledWith(true);
   });
 
+  it("ticks a list one by one, and a long one with All and None in a box of its own (M22.36)", () => {
+    const changed = vi.fn();
+    const rows = (count: number, on: readonly number[]) =>
+      Array.from({ length: count }, (_, k) => ({ key: k + 1, label: `Bolt ${k + 1}`, checked: on.includes(k + 1), note: k === 0 ? " (now Steel)" : undefined }));
+    const { rerender } = render(<ui.TickList label="Bodies" rows={rows(ui.PLAIN_TICKS, [2])} onChange={changed} />);
+    const list = within(screen.getByRole("group", { name: "Bodies" }));
+    fireEvent.click(list.getByRole("checkbox", { name: "Bolt 1 (now Steel)" }));
+    fireEvent.click(list.getByRole("checkbox", { name: "Bolt 2" }));
+    expect(changed.mock.calls).toEqual([[[1], true], [[2], false]]);
+    // Few enough to read at once: no more than the ticks.
+    expect(list.queryByRole("button")).toBeNull();
+    expect(document.querySelector(".ui-tick-list-box")).toBeNull();
+    changed.mockClear();
+    const many = ui.PLAIN_TICKS + 1;
+    rerender(<ui.TickList label="Bodies" rows={rows(many, [2, 4])} onChange={changed} />);
+    expect(document.querySelector(".ui-tick-list-box")).not.toBeNull();
+    // All and None report the rows that change, and are greyed where none would.
+    fireEvent.click(list.getByRole("button", { name: "All: Bodies" }));
+    fireEvent.click(list.getByRole("button", { name: "None: Bodies" }));
+    expect(changed.mock.calls).toEqual([[[1, 3, 5, 6, 7], true], [[2, 4], false]]);
+    rerender(<ui.TickList label="Bodies" rows={rows(many, [])} onChange={changed} />);
+    expect(list.getByRole<HTMLButtonElement>("button", { name: "None: Bodies" }).disabled).toBe(true);
+    rerender(<ui.TickList label="Bodies" rows={rows(many, [1, 2, 3, 4, 5, 6, 7])} onChange={changed} />);
+    expect(list.getByRole<HTMLButtonElement>("button", { name: "All: Bodies" }).disabled).toBe(true);
+  });
+
   it("draws values that are only read as a table a screen reader can walk, numbers to the right", () => {
     render(
       <ui.ValueTable

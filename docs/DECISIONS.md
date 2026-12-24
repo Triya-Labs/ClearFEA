@@ -8553,3 +8553,27 @@ On a phone the cards stand under the model (ADR-403) and nothing here applies.
 **Known limits.** The cards over the model view (a path's points, the classification lines, the load cases' factors) have tables of their own, whose cells this does not change. The notice about an item that is deleted afterwards stays until it is closed. On a Mac, Alt+Down is Option+Down, and F1 needs the Fn key on some keyboards; the ? mark can be clicked in either case.
 
 **Verification.** `apps/web/test/fieldKeys.test.tsx`, `panelContract.test.tsx` ("Enter and the notice after the panel is left"), `ui.test.tsx`, `keyboardMap.test.tsx`; E-20, which fails on the code before at its first load.
+
+### ADR-421: The model tree folds, a long list of bodies by itself, and long lists of tick boxes have All and None
+
+2026-12-24 · Built by the session of M22.36, from a click by click check of the workflow with an assembly of 35 bodies. Web app only: no route, schema, migration, policy, ledger, seam or physics-critical module. The numbers between 414 and 421 belong to tasks built beside this one.
+
+**Context.** The tree showed every row at all times. With 35 bodies, at 1280 by 720, it ended at the eighteenth, and Mesh, Supports, Loads and Runs were reached by scrolling past the rest, after each step of the setup. A right click on a body offered nothing, though it is the row a person clicks to leave a bolt out. The panels had the same fault: 35 tick boxes for Suppress body without all or none, "Select all" under 45 bonds, and 35 tick boxes above a material's values. Some texts were wider than the settings panel and cut at its edge, and the mapping report wrote "Body 4 · was body 4" of a washer it had the name of.
+
+**Decision.**
+
+1. *Every row with items under it folds*, by the arrow in front of it, or by the left and right arrow keys on the row. Choosing a row still opens its panel and folds nothing.
+2. *More than ten bodies stand in a row of their own, "Bodies", with their number, folded until it is opened* (`LONG_LIST`, `layout/treeFold.ts`). Coordinate systems stays beside it. Up to ten bodies are listed under Geometry as before, so nothing changes for a part or a small assembly. More than ten suppressed bodies stand in a row "Suppressed" the same way.
+3. *A folded row hides nothing that needs attention.* It carries the worst mark, the orange frame and the "outdated" arrows of the rows inside it. The row whose panel is open, and the rows Find has found, are listed under a folded row all the same, alone.
+4. *What was folded is remembered* in the browser, for each project, the last forty projects (`localStorage`, `clearfea.tree`). It is how one person looks at a project on one screen, so it is not in the setup and not on the server.
+5. *A right click on a body offers Suppress body*, which opens the Suppress body step with that body ticked, for the person to preview and apply. It suppresses nothing by itself, since the step makes a new preparation and a mapping report. It is greyed, with the reason, on the only body left. The same is a button of the body's panel. A right click on every other row does what it did.
+6. *A list of more than six tick boxes has All and None above it and scrolls in a box of its own*, eight and a half rows high (`ui/TickList.tsx`), so that the fields after it stay in reach. A shorter one is drawn as before. It is a shared control, used for the bodies of a preparation step and of a material.
+7. *The bulk actions on bonds stand above the list* and stay at the panel's top while it scrolls.
+8. *Texts take the room they need.* The Bodies table has each body's name on a line of its own, over its material, volume and mass, and "Go back to" a preparation wraps. A name that ends in its number, "Hex bolt M10x40 (3)", is cut before the number in the tree, since the number is all that tells one bolt from the next, and the whole name is the row's tooltip.
+9. *The mapping report names each body as the setup does.*
+
+**Not chosen.** *Folding when a row is chosen*: a click on Mesh opens its panel, and would take its meshes away at the same time. *A search or groups by name in the tree* (all bolts in one row): Find is there, and a file's names are not always made for it. *Suppressing at once from the menu*: the change is a new preparation, which every other way to it lets a person preview. *All and None on every list*: with three bodies they are longer than the list.
+
+**Known limits.** What was folded does not follow a person to another browser. Several bodies cannot be chosen in the tree and suppressed together; the step's own list does that. The user guide's pictures show the tree without its arrows until they are next taken.
+
+**Verification.** `apps/web/test/treeFold.test.tsx`, `tree.test.tsx`, `treeDelete.test.tsx`, `prepareSteps.test.tsx`, `preparations.test.tsx`, `bondReview.test.tsx`, `ui.test.tsx`; looked at in Chromium at 1280 by 720, light and dark, with a bolted flange pair of 35 bodies and 82 bonds.

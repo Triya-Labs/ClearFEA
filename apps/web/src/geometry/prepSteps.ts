@@ -654,11 +654,16 @@ export function limitAbove(value: number, topology: Pick<Topology, "size">, marg
   return round < VIRTUAL_LIMIT * topology.size ? round : null;
 }
 
-/** What the small-feature list's action opens: a step panel with its width, length or faces filled in. */
+/**
+ * What the small-feature list's action opens: a step panel with its width, length or faces filled
+ * in; or Suppress body on a body of the preparation named, from the tree or the body's own panel
+ * (M22.36), since a tag names a body of one preparation alone.
+ */
 export type StepPreset =
   | { item: "merge"; maxWidth: number }
   | { item: "collapse"; maxLength: number }
-  | { item: "defeature"; faces: number[] };
+  | { item: "defeature"; faces: number[] }
+  | { item: "suppress"; body: number; preparation: string | null };
 
 /**
  * The actions a small feature offers (SPEC 4.5: merge faces, collapse edges, defeature, or accept):

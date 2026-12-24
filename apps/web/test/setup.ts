@@ -10,6 +10,9 @@ configure({ asyncUtilTimeout: 5000 });
 
 // A workbench taken away with changes that are not stored keeps them in the tab (M24.37), and the
 // next test's would put them back. This runs after a file's own afterEach, which takes it away.
+// So with the rows of the tree a test folded, which the browser remembers (M22.36).
 afterEach(() => {
-  if (typeof window !== "undefined") window.sessionStorage.clear();
+  if (typeof window === "undefined") return;
+  window.sessionStorage.clear();
+  window.localStorage.removeItem("clearfea.tree");
 });
