@@ -20,7 +20,7 @@
 // phone's screen, 390 px wide, a person signs in from an example with nothing of the page
 // beside the screen, and reads the note that stands in the workbench's place (M25.16, ADR-395).
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { besideTheScreen, FITS, readyToRun } from "./home";
+import { besideTheScreen, FITS, readyToRun, ribbonCommand, wordsAtTheEdge } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 
@@ -224,6 +224,13 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await prompt.getByRole("button", { name: "Keep looking" }).click();
     await expect(prompt).toHaveCount(0);
     await expect(settings.getByLabel("Young's modulus", { exact: true })).toHaveValue(before);
+  });
+
+  await test.step("a panel that is no card keeps the settings pane's margins (M22.20)", async () => {
+    await switcherTab(page, "Prepare").click();
+    await (await ribbonCommand(page, "Preparations")).click();
+    await expect(settings.getByRole("region", { name: "Preparations" })).toContainText("This example is set up on its model as imported.");
+    expect(await wordsAtTheEdge(page)).toEqual([]);
   });
 
   await test.step("Run opens the prompt; so do Generate and Copy", async () => {
