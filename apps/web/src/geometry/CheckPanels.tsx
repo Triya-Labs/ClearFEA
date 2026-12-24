@@ -12,9 +12,7 @@ import { Bandage, RefreshCw, ScanSearch, ZoomIn } from "lucide-react";
 import type { HealingOptions, Topology } from "@clearfea/spec";
 import { useEffect, useState } from "react";
 import { useMode } from "../commands/modes";
-import { MachineStartNote } from "../jobs/MachineStartNote";
-import { RefusalNote } from "../jobs/RefusalNote";
-import { type AppliedStep, countsText, MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
+import { type AppliedStep, countsText, MadePreparation, PrepareEnd, PrepareProgress, StepOutcome, usePrepareJob } from "./PrepareJob";
 import { featureActions, type StepPreset } from "./prepSteps";
 import { SeverityIcon } from "../layout/Dock";
 import { Button, FloatingCard, Group, HelpMark, Notice, PaneFoot, ReadRow, TickField } from "../ui";
@@ -574,12 +572,9 @@ export function ReimportPanel({
       foot={
         <>
           <Lines>
-            {running && <Notice kind="info">{asked?.preview ? "Previewing" : "Applying"} the healing options…</Notice>}
-            <MachineStartNote wait={running ? (job.answer?.wait ?? null) : null} />
-            {job.failed && <Notice kind="error">{job.answer?.job.failureMessage ?? "The healing options could not be applied."}</Notice>}
-            <RefusalNote refusal={job.problem} />
+            <PrepareEnd job={job} failed="The healing options could not be applied." />
           </Lines>
-          <PaneFoot>
+          <PaneFoot above={<PrepareProgress job={job} doing="the healing options" />}>
             <Button disabled={busy || running} onClick={() => void job.ask(healRecipe(options), true)}>
               Preview
             </Button>

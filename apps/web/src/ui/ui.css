@@ -964,6 +964,19 @@
   background: var(--ui-card);
 }
 
+/* A line over the buttons, in view with them: a job being waited for, with its Cancel (M24.36). */
+.ui-pane-foot-above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+.ui-pane-foot-above:empty {
+  display: none;
+}
+
 .ui-pane-foot-note {
   display: flex;
   align-items: center;

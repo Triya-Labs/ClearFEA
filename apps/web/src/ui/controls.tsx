@@ -164,9 +164,11 @@ export function FloatingCard({
 
 /**
  * The foot of a pane: what the panel has to say about its state on the left (Saved, the count of
- * Warnings) and its buttons on the right, the one main button last.
+ * Warnings) and its buttons on the right, the one main button last. What is given as `above`
+ * takes a line of its own over them and stays in view with them, whatever the pane is scrolled
+ * to: a job being waited for, with its Cancel (M24.36).
  */
-export function PaneFoot({ note, children }: { note?: ReactNode; children?: ReactNode }) {
+export function PaneFoot({ note, above, children }: { note?: ReactNode; above?: ReactNode; children?: ReactNode }) {
   // Pressing a button leaves the field being typed in, whose line below it ("= 1.5") then goes, and
   // the foot moves up from under the mouse: the press was lost (M24.38). So the field is left on the
   // click, not on the press; what it holds was reported while it was typed.
@@ -178,6 +180,7 @@ export function PaneFoot({ note, children }: { note?: ReactNode; children?: Reac
       onMouseDown={(event) => buttonOf(event) !== null && event.preventDefault()}
       onClickCapture={(event) => buttonOf(event)?.focus()}
     >
+      {above !== undefined && <div className="ui-pane-foot-above">{above}</div>}
       <div className="ui-pane-foot-note">{note}</div>
       {children}
     </div>

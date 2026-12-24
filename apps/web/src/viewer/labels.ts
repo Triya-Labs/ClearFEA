@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Where the label of a point on the model is written, so that labels of points close together do
 // not cover one another: over the viewer (ModelView.ts, since M3.3) and in a report figure
-// (figure.ts, M22.19, ADR-399), by the same rule.
+// (figure.ts, M22.19, ADR-399), by the same rule. The names of supports and loads (symbolLayer.ts,
+// M22.22) go along their arrows and not beside a dot, and share the boxes alone.
 
 /** The rectangle a label takes, in pixels from the picture's top left. */
 export type LabelBox = { left: number; top: number; right: number; bottom: number };
 
-const meets = (a: LabelBox, b: LabelBox) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+/** Whether two labels cover one another. */
+export const meets = (a: LabelBox, b: LabelBox) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 /** How many labels' heights a label may move away from its point, below it and above it. */
 const STEPS = 4;

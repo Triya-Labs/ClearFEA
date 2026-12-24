@@ -2,6 +2,7 @@
 import {
   emptySimulationSpec,
   type Load,
+  type JobWait,
   type MeshView,
   preRunProblems,
   type RunView,
@@ -344,6 +345,20 @@ describe("mesh mark", () => {
     expect(ok.mark).toBe("complete");
     expect(meshStatus(ok, sized, null).notes).toEqual(["Generate the mesh."]);
     expect(meshStatus(ok, sized, mesh({ status: "meshing" })).notes).toEqual(["The mesh is being made."]);
+    // While it is being made, its job says whether it waits or is being cancelled; a cancelled mesh
+    // is no mesh, whatever its settings were (M24.36).
+    const wait = (over: Partial<JobWait>): JobWait => ({ status: "running", queuePosition: null, machineStarting: false, retryAfter: 2, ...over });
+    const making = mesh({ status: "meshing" });
+    expect(meshStatus(ok, sized, making, wait({ status: "queued", queuePosition: 11 })).notes).toEqual(["The mesh is not started yet. Waiting to start, 11th in the queue."]);
+    expect(meshStatus(ok, sized, making, wait({})).notes).toEqual(["The mesh is being made."]);
+    expect(meshStatus(ok, sized, making, wait({ cancelling: true })).notes).toEqual(["The mesh is being cancelled."]);
+    expect(meshStatus(ok, sized, mesh({ status: "meshing", size: { value: 4, unit: "mm" } })).notes[0]).toMatch(/^The mesh settings changed after this mesh was started\./);
+    for (const value of [5, 4]) {
+      expect(meshStatus(ok, sized, mesh({ status: "cancelled", problem: "You cancelled the mesh.", size: { value, unit: "mm" } }))).toEqual({
+        mark: "incomplete",
+        notes: ["Generate the mesh."],
+      });
+    }
     expect(meshStatus(ok, sized, mesh({ status: "failed", problem: "Too fine." }))).toEqual({
       mark: "error",
       notes: ["Too fine."],

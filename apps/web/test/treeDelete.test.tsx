@@ -187,6 +187,7 @@ describe("what a right click offers on a row (M22.18)", () => {
     const has = (over: Partial<MeshView>) => new Map([[id, meshView(over)]]);
     expect(offered(id, { spec, meshes: has({}) })).toEqual([["Delete generated mesh", null]]);
     expect(offered(id, { spec, meshes: has({ status: "failed" }) })).toEqual([["Delete failed mesh", null]]);
+    expect(offered(id, { spec, meshes: has({ status: "cancelled" }) })).toEqual([["Delete cancelled mesh", null]]);
     const two = addNamedMesh(spec);
     expect(offered(id, { spec: two.spec, meshes: has({}) })).toEqual([["Delete generated mesh", null], ["Delete mesh and its settings", null]]);
     expect(offered(two.id, { spec: two.spec, meshes: has({}) })).toEqual([["Delete generated mesh", NO_MESH_YET], ["Delete mesh and its settings", null]]);
@@ -239,6 +240,10 @@ describe("the question before a deletion that cannot be undone", () => {
     expect(ask({}, [run("a"), run("b")]).lines[0]).toBe("The 2 runs solved on it keep their results.");
     expect(ask({ settings: true }, []).title).toBe("Delete Fine and its settings?");
     expect(ask({ mesh: meshView({ status: "failed" }) }, [])).toMatchObject({ title: "Delete the failed mesh of Fine?", lines: [] });
+    expect(ask({ mesh: meshView({ status: "cancelled" }) }, [])).toMatchObject({
+      title: "Delete the cancelled mesh of Fine?",
+      lines: ["The solver time the mesh used stays counted."],
+    });
   });
 });
 
@@ -623,7 +628,7 @@ describe("deleting from the tree in the workbench (M22.18)", () => {
   });
 
   it("keeps the settings when the server refuses the mesh, and says why in the dialog", async () => {
-    const refusal = "The mesh is still being made. Wait for it to finish, then delete it.";
+    const refusal = "The mesh is still being made. Wait for it to finish or cancel it, then delete it.";
     const server = serveProject({
       spec: addNamedMesh(plate).spec,
       refuse: { "DELETE /api/simulations/u-s1/meshes/mesh-1": { status: 409, json: { error: refusal } } },

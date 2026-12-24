@@ -293,6 +293,36 @@ Hidden faces are neither added nor crossed.
 
 ![A section through a hollow part, its inner faces selectable](images/guide/section-view.jpg)
 
+### Load and support symbols
+
+In the Model and Solve workspaces every support and load is drawn on the model where it acts, on the geometry or on its mesh, with its name and value. Supports are green, loads red and thermal loads orange, and the faces they act on take the same colour. **Loads and supports** on the viewer's tool strip shows or hides them; the browser keeps the choice.
+
+- Click a label to open the item. While an item is open its symbols stand out and the others are greyed.
+- Symbols are drawn in the direction in which the solver applies the item, in its own coordinate system. A symbol behind the model shows through faintly.
+- Suppressed items, and loads that the analysis type does not take, are not drawn. A dot labelled "no value yet" marks an item whose value is still to be entered.
+
+| Symbol | Item |
+| --- | --- |
+| Cone on hatched ground | Fixed support |
+| Cone on a plate, along each direction held | Displacement of 0; the held directions of a cylindrical support |
+| Ball under a plate | Frictionless support |
+| Two short parallel lines | Symmetry |
+| Spring | Elastic support |
+| One large arrow | Force, at the middle of its faces; faces that do not meet have an arrow each |
+| Rows of arrows square to the faces | Pressure, pressure by formula and hydrostatic pressure, into the body or away from it. Where the pressure varies, the length of the arrows follows it. |
+| Arrows on one half of a hole | Bearing load, longest in the direction of the force |
+| Arrows along an edge | Line load, or a force on edges |
+| Arrow and curved arrow at a point, with lines to the faces | Remote force and moment |
+| Arrow with a ball at its tail, beside the model | Gravity and acceleration |
+| Axis with a curved arrow | Rotational velocity |
+| Thermometer | Temperature, or a temperature change of the whole model |
+| Wavy arrows | Heat flux and heat flow, into the body or out of it |
+| Three waves; three rays; hatched cover; star | Convection; radiation; insulated face; heat generation |
+
+> The length of an arrow compares values within one load only. It does not compare one load with another.
+
+![The supports and loads of a nozzle drawn on the model](images/guide/load-symbols.jpg)
+
 ### Named views
 
 **Named views** saves the camera, the hidden bodies and, on results, the quantity, deformed shape, legend and cut plane under a name. A named view can be restored at any time and printed in the report as a figure ([Figures](#figures)).
@@ -306,6 +336,8 @@ Hidden faces are neither added nor crossed.
 1. The browser reads the file first. A file that is not STEP, cannot be read or holds no solid is refused before it is uploaded. A readable file is drawn at once with its bodies, faces, size and volume while the server imports it.
 2. Compare the size shown with the part. ClearFEA reads the length unit from the file; if the part was drawn in another unit, select that unit and the file is imported again in it.
 3. Press **Confirm unit**, then **Start setup**.
+
+While the server imports the file, the Geometry panel gives its place in the queue or **Importing**. **Cancel the import** stops it; the file must then be uploaded again to be used. If a change of the length unit is cancelled, the file keeps the unit it was last imported in, unless the import had finished by then: the panel states the unit that applies. An import counts no solver time.
 
 ![The length unit and the size read from the STEP file, before they are confirmed](images/guide/11-confirm-unit.jpg)
 
@@ -402,6 +434,8 @@ The steps are in the Geometry tab's Prepare and Heal groups. **Fix interferences
 1. **Preview** computes the step and reports the bodies, faces and edges before and after it, with **Show** for what it changes.
 2. **Apply** makes a new preparation from the one shown in the viewer, and opens the mapping report of the open simulation.
 3. **Go back to** the earlier preparation undoes the step.
+
+**Cancel** stops a preview or a step that is waiting or being computed. The model is then as it was. A step that finishes within a few seconds may be applied before it can be stopped; **Go back to** undoes it. A preparation counts no solver time.
 
 | Command | Purpose | Mode |
 | --- | --- | --- |
@@ -559,7 +593,9 @@ The mesh is then drawn in the viewer, and its panel gives the element and node c
 
 ![The tutorial's mesh, refined around the hole](images/guide/12-mesh.jpg)
 
-A mesh is reused while its settings and the geometry are unchanged. A right click on its row in the tree deletes the generated mesh: its settings stay, and the runs solved on it keep their results. **Add mesh** makes a second mesh with the same size and order, for example for a convergence study. One mesh is marked "used by runs"; **Use this mesh for runs** in another's panel moves the mark.
+While the mesh is made, its panel states its place in the queue, or the size it is meshed with. **Cancel the mesh** stops it: a mesh that is still waiting counts no solver time, and one that has started counts the time it used. If two simulations wait for the same mesh, it is cancelled for both.
+
+A mesh is reused while its settings and the geometry are unchanged. A right click on its row in the tree deletes the generated mesh: its settings stay, and the runs solved on it keep their results. **Add mesh** makes a second mesh with the same size and order, for example for a convergence study. One mesh is then marked "for runs", the one the next run uses; **Use this mesh for runs** in another's panel moves the mark.
 
 > **Sizes below the model's tolerance.** An element smaller than the tolerance of the file (the **Model tolerance** row of Check geometry) may not mesh the face it lies on. The Mesh panel names each such size above **Generate** with both values, and recommends a larger size or the healing options for small edges and faces. The mesh can still be generated; a run on it requires an acknowledgement.
 
@@ -787,7 +823,7 @@ Stresses within a few millimetres of a bonded face can differ by up to about 13%
 
 ## 12. Supports
 
-Select the entities in the viewer, then choose the support on the Supports tab. Or choose the support first: while it holds nothing, each face or edge clicked in the viewer is added to it, and a second click takes it out.
+Select the entities in the viewer, then choose the support on the Supports tab. Or choose the support first: while it holds nothing, each face or edge clicked in the viewer is added to it, and a second click takes it out. The model shows each support where it acts ([Load and support symbols](#load-and-support-symbols)).
 
 A new support takes only what you selected yourself since the last item was added. Faces that are highlighted because a body or another item is open are not taken. To change the scope later, select other entities and press **Pick** on the scope row; **×** removes them all.
 
@@ -830,7 +866,7 @@ The axis is determined from the nodes of the mesh. A flat or conical face, a str
 
 ## 13. Loads
 
-Select the entities in the viewer, then choose the load on the Loads tab, or choose the load first and click its entities, as for a [support](#12-supports). The tab offers the loads that the analysis type accepts. Each value has a unit of its own ([Units](#19-units)).
+Select the entities in the viewer, then choose the load on the Loads tab, or choose the load first and click its entities, as for a [support](#12-supports). The tab offers the loads that the analysis type accepts. Each value has a unit of its own ([Units](#19-units)). The model shows where each load acts and in which direction ([Load and support symbols](#load-and-support-symbols)).
 
 A load given by components needs at least one of them; a component left empty is 0 once another has a value.
 
