@@ -102,7 +102,7 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
     await page.getByRole("button", { name: "Add a fixed support" }).click();
     await clickFace(page, end);
     const support = page.getByRole("region", { name: "Fixed support", exact: true });
-    await support.getByRole("button", { name: "Pick the selected face" }).click();
+    await expect(support.getByTitle(`Faces ${end}`, { exact: true })).toBeVisible();
     await saved(page);
   });
 
@@ -142,11 +142,10 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
   await test.step("a force on the top face along the system's x axis", async () => {
     await treeRow(page, "Loads").click();
     await page.getByRole("button", { name: "Add a force" }).click();
-    // The end face picked for the support is still selected; start the force's pick afresh.
-    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    // The end face is the support's: the force starts with nothing and takes the click (M22.21).
     await clickFace(page, top);
     const force = page.getByRole("region", { name: "Force", exact: true });
-    await force.getByRole("button", { name: "Pick the selected face" }).click();
+    await expect(force.getByTitle(`Faces ${top}`, { exact: true })).toBeVisible();
     await force.getByLabel("Axes", { exact: true }).selectOption({ label: "Turned" });
     const components = force.getByRole("group", { name: "Force (the system's axes)" });
     for (const [axis, value] of [

@@ -5,7 +5,8 @@
 // SPEC 1.4: an Error stops the run, a Warning lets it go once the user has acknowledged it, and
 // Info is said and asks for nothing. M21.8 settles the acknowledgement for every Warning before a
 // run at once (ADR-310): the supports' modal Warnings (heldMotions.ts), the sanity ranges and unit
-// pitfall guards below, the bodies meshed without proximity capture (M20.29, ADR-254), the line
+// pitfall guards below, a load on faces a support holds and a body held on every face (M22.21,
+// ADR-400), the bodies meshed without proximity capture (M20.29, ADR-254), the line
 // load on hexahedra with reduced integration (M21.3, ADR-296) and the bodies that cross each other
 // (M20.9d, ADR-304), whose words moved here from the web app so that the API says the same. The
 // quality gate's own acknowledgement (M20.35, M20.36) is apart and unchanged.
@@ -14,13 +15,29 @@
 // never an Error, and says which unit would bring the number inside the range where one does, the
 // pitfall it guards against (a density typed in kg/m³ that was meant in t/mm³).
 
-import type { AxisPoint, IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec } from "./generated/simulation";
+import type { AxisPoint, IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec, Support } from "./generated/simulation";
 import { MAX_MODES } from "./estimator";
 import type { HeldCheck } from "./heldMotions";
 import { factorSum, hasLoadCases } from "./loadCases";
 import { type ToleranceTopology, toleranceWarning } from "./meshTolerance";
 import { scaledSetupChecks } from "./scaledSetup";
-import { bodyLabels, hasBodyLoad, isModal, loadsTaken, propertyTable, solvedSetup, solvesStress, solvesTemperature, staticTemperatures, supportKinds, temperaturesByFormula, usesTable } from "./simulation";
+import {
+  bodyLabels,
+  hasBodyLoad,
+  isModal,
+  loadHasFaces,
+  loadsTaken,
+  propertyTable,
+  solvedSetup,
+  solvesStress,
+  solvesTemperature,
+  staticTemperatures,
+  supportEdges,
+  supportKinds,
+  takesSupports,
+  temperaturesByFormula,
+  usesTable,
+} from "./simulation";
 import { unitsTable } from "./units";
 
 /** A Warning or a note before a run: ``item`` is the tree node it is about, ``id`` what an acknowledgement names. */
@@ -512,6 +529,121 @@ function displacementCombinationWarnings(solved: SimulationSpec): RunCheck[] {
   return out;
 }
 
+// The Warnings for supports and loads on the same faces (SPEC 10.5; M22.21, ADR-400). The nodal
+// forces of a load on a face are at that face's own nodes, so where a support holds those nodes in
+// every direction they go into the reactions and leave the displacements and the stresses as they
+// were: a load typed in full, on the wrong face, that does nothing. A load may be meant so (a
+// pressure on every wet face, one of them clamped), hence never an Error.
+
+/** The load types that give a total for all the faces, edges or vertices they act on: a held one takes its share of it. */
+const TOTALS: ReadonlySet<Load["type"]> = new Set(["force", "bearing", "remote"]);
+
+/** The load types that put forces on the nodes of faces, edges or vertices. */
+const MECHANICAL: ReadonlySet<Load["type"]> = new Set([...TOTALS, "pressure", "pressure_formula", "hydrostatic", "line"]);
+
+/** The supports that hold what they are on in every direction: fixed, or with no direction free. */
+function fullHolds(solved: SimulationSpec): Support[] {
+  return solved.supports.filter((s) => {
+    if (s.type === "fixed") return true;
+    if (s.type === "displacement") return (["x", "y", "z"] as const).every((axis) => s[axis] !== "free");
+    if (s.type === "cylindrical") return (["radial", "tangential", "axial"] as const).every((direction) => s[direction] === "fixed");
+    return false;
+  });
+}
+
+/** 'fixed support "A"', 'fixed support "A" and prescribed displacement "B"', and past three names 'and 2 more supports'. */
+function listedSupports(supports: readonly Support[]): string {
+  const names = supports.map((s) => `${supportKinds[s.type].toLowerCase()} "${s.name}"`);
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more supports`] : names;
+  return shown.length === 1 ? (shown[0] ?? "") : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}
+
+/** What a load acts on, each part with the supports that hold it in every direction. */
+function heldParts(load: Load, holds: readonly Support[], topology: CheckTopology): { one: string; many: string; parts: { tag: number; by: Support[] }[] } | null {
+  const edgeFaces = new Map((topology.edges ?? []).map((e) => [e.tag, e.faces ?? []]));
+  const onFace = (face: number) => holds.filter((s) => s.faces.includes(face));
+  // An edge's nodes are nodes of each face it bounds, and a vertex's node of each edge that ends at it.
+  const onEdges = (tags: readonly number[]) => {
+    const faces = tags.flatMap((edge) => edgeFaces.get(edge) ?? []);
+    return holds.filter((s) => tags.some((edge) => supportEdges(s).includes(edge)) || faces.some((face) => s.faces.includes(face)));
+  };
+  const edges = load.type === "line" ? load.edges : load.type === "force" ? load.edges : undefined;
+  if (edges !== undefined) return { one: "edge", many: "edges", parts: edges.map((tag) => ({ tag, by: onEdges([tag]) })) };
+  if (load.type === "force" && load.points !== undefined) {
+    return { one: "vertex", many: "vertices", parts: load.points.map((point, k) => ({ tag: k, by: onEdges(vertexEdges([point], topology)) })) };
+  }
+  return loadHasFaces(load) ? { one: "face", many: "faces", parts: load.faces.map((tag) => ({ tag, by: onFace(tag) })) } : null;
+}
+
+/** A load where supports hold every direction, wholly or in part. */
+function heldLoadChecks(solved: SimulationSpec, topology: CheckTopology): RunCheck[] {
+  const holds = fullHolds(solved);
+  if (holds.length === 0) return [];
+  const areas = new Map(topology.faces.map((f) => [f.tag, f.area]));
+  const out: RunCheck[] = [];
+  for (const load of solved.loads) {
+    if (!MECHANICAL.has(load.type)) continue;
+    const on = heldParts(load, holds, topology);
+    const held = on?.parts.filter((p) => p.by.length > 0) ?? [];
+    if (on === null || held.length === 0) continue;
+    const by = holds.filter((s) => held.some((p) => p.by.includes(s)));
+    const hold = `${listedSupports(by)} ${by.length === 1 ? "holds" : "hold"}`;
+    const add = (severity: RunCheck["severity"], message: string) => out.push({ item: load.id, id: `supports:held-load:${load.id}`, severity, message });
+    if (held.length === on.parts.length) {
+      add(
+        "warning",
+        `Load "${load.name}" acts only where ${hold} the part in every direction: all of it goes into the reactions, and it changes no displacement and no stress. Check which ${on.many} the load and the support are on.`,
+      );
+      continue;
+    }
+    const some = `${held.length} of the ${on.parts.length} ${on.many} it acts on`;
+    if (!TOTALS.has(load.type)) {
+      add("info", `Load "${load.name}": ${hold} ${some} in every direction. What acts there goes into the reactions and changes no displacement and no stress.`);
+      continue;
+    }
+    // A force on faces is a uniform traction, so the held faces take their share of the whole area.
+    const area = (parts: typeof held) => parts.reduce((sum, p) => sum + (areas.get(p.tag) ?? Number.NaN), 0);
+    const share = load.type === "force" && on.one === "face" ? area(held) / area(on.parts) : Number.NaN;
+    const what = Number.isFinite(share) ? `${shortNumber(share * 100)} % of the force, the share of ${held.length === 1 ? "that face" : "those faces"} by area,` : "The share of the load there";
+    add(
+      "warning",
+      `Load "${load.name}": ${hold} ${some} in every direction. ${what} goes into the reactions and does not load the part. Take ${held.length === 1 ? `that ${on.one}` : `those ${on.many}`} out of the load, unless this is meant.`,
+    );
+  }
+  return out;
+}
+
+/** Bodies with every face held in every direction. */
+function heldBodyChecks(spec: SimulationSpec, solved: SimulationSpec, topology: CheckTopology): RunCheck[] {
+  const holds = fullHolds(solved);
+  if (holds.length === 0) return [];
+  const labels = bodyLabels(topology, spec.bodies);
+  const out: RunCheck[] = [];
+  for (const { tag } of solved.bodies) {
+    const faces = topology.faces.filter((f) => f.bodies?.includes(tag)).map((f) => f.tag);
+    if (faces.length === 0 || !faces.every((face) => holds.some((s) => s.faces.includes(face)))) continue;
+    const by = holds.filter((s) => s.faces.some((face) => faces.includes(face)));
+    const words = listedSupports(by);
+    out.push({
+      item: by[by.length - 1]?.id ?? "supports",
+      id: `supports:held-body:${tag}`,
+      severity: "warning",
+      message:
+        `${words.charAt(0).toUpperCase()}${words.slice(1)} ${by.length === 1 ? "holds" : "hold"} every face of ${labels.get(tag) ?? `Body ${tag}`} in every direction, so its whole surface is held and ` +
+        `${isModal(spec) ? "only its inside vibrates" : "no load on its faces changes its displacements or its stresses"}. Take out the faces that should be free to move, unless this is meant.`,
+    });
+  }
+  return out;
+}
+
+/** The Warnings and notes for supports that hold what a load acts on, or every face of a body (M22.21). */
+export function heldFaceChecks(spec: SimulationSpec, topology: CheckTopology): RunCheck[] {
+  if (!takesSupports(spec)) return [];
+  // A suppressed support holds nothing and a suppressed load is not solved (M21.9, ADR-312).
+  const solved = solvedSetup(spec);
+  return [...heldBodyChecks(spec, solved, topology), ...(isModal(spec) ? [] : heldLoadChecks(solved, topology))];
+}
+
 /** The sanity ranges and unit pitfall guards of SPEC 6.4, 6.5 and 9.3 (10.5 rows 8 and 9). */
 export function sanityChecks(spec: SimulationSpec, topology: CheckTopology): RunCheck[] {
   if (solvesTemperature(spec) && !solvesStress(spec)) return [...materialWarnings(spec), ...loadWarnings(spec, topology)];
@@ -647,9 +779,10 @@ function vertexEdges(points: readonly AxisPoint[], topology: Pick<CheckTopology,
       [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0],
       [p[n - 3] ?? 0, p[n - 2] ?? 0, p[n - 1] ?? 0],
     ];
-    if (ends.some((end) => at.some((point) => Math.hypot(end[0] - point[0], end[1] - point[1], end[2] - point[2]) <= tolerance))) {
-      out.push(edge.tag);
-    }
+    // x alone first: most ends are far from the point, and a large part has thousands of edges.
+    const near = (end: [number, number, number], point: [number, number, number]) =>
+      Math.abs(end[0] - point[0]) <= tolerance && Math.hypot(end[0] - point[0], end[1] - point[1], end[2] - point[2]) <= tolerance;
+    if (ends.some((end) => at.some((point) => near(end, point)))) out.push(edge.tag);
   }
   return out;
 }
@@ -800,7 +933,7 @@ export function millimetres(metres: number): string {
 
 /**
  * Every Warning and note before a run of the setup, in the order the Solver panel lists them: the
- * supports' (heldCheck's warnings and info), the sanity ranges, the values a scale of the model
+ * supports' (heldCheck's warnings and info, then the faces they hold, `heldFaceChecks`), the sanity ranges, the values a scale of the model
  * kept as typed (M20.55, ADR-311 item 6: `scaledSetupChecks`), then the mesh's (only for the mesh
  * the run would use; null leaves them out): bodies meshed without proximity capture, line loads on
  * hexahedra with reduced integration, bodies that cross each other, sizes under the model's
@@ -831,6 +964,7 @@ export function runChecks({
   for (const m of held?.messages ?? []) {
     if (m.severity !== "error") out.push(setupCheck({ item: m.item, id: m.id, severity: m.severity, message: m.message }));
   }
+  out.push(...heldFaceChecks(spec, topology).map(setupCheck));
   out.push(...sanityChecks(spec, topology).map(setupCheck));
   // A suppressed item is not solved, so a value of it kept across a scale is not asked about (M21.9).
   out.push(...scaledSetupChecks(solvedSetup(spec)).map(setupCheck));

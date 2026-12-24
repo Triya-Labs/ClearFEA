@@ -114,7 +114,6 @@ test("E-09: a fixed support on edges picked in the viewer", async ({ page }) => 
     await expect(selection).toContainText("2 edges selected");
     // The pointer stays on the bottom edge, which is drawn hovered; the other is selected.
     await page.screenshot({ path: `${OUT}/e09-edges-picked.png` });
-    await support.getByRole("button", { name: "Pick the 2 selected edges" }).click();
     await expect(support.getByTitle(`Edges ${[bottom, upright].sort((a, b) => a - b).join(", ")}`, { exact: true })).toBeVisible();
     await saved(page);
     await expect(treeRow(page, "Fixed support 1")).toHaveAccessibleName(/complete/);
@@ -127,7 +126,7 @@ test("E-09: a fixed support on edges picked in the viewer", async ({ page }) => 
     await page.getByRole("button", { name: "Add a pressure", exact: true }).click();
     await clickItem(page, "Face", top);
     const pressure = page.getByRole("region", { name: "Pressure", exact: true });
-    await pressure.getByRole("button", { name: "Pick the selected face" }).click();
+    await expect(pressure.getByTitle(`Faces ${top}`, { exact: true })).toBeVisible();
     await pressure.getByLabel("Magnitude", { exact: true }).fill("1");
     await pressure.getByLabel("Magnitude unit").selectOption("MPa");
     await saved(page);
