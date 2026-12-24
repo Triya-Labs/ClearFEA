@@ -520,10 +520,24 @@ describe("admin page (M10.3)", () => {
     const form = within(page).getByRole("form", { name: "Grant time to Alice (test user)" });
     const yes = within(form).getByRole("button", { name: "Yes, grant" }) as HTMLButtonElement;
     expect(yes.disabled).toBe(true);
-    // Whole minutes from 1 to 60 000, and a reason: Yes waits for both.
-    fireEvent.change(within(form).getByLabelText("Solver time to give (min)"), { target: { value: "2.5" } });
-    expect(within(page).getByRole("alert").textContent).toContain("Give whole minutes");
-    fireEvent.change(within(form).getByLabelText("Solver time to give (min)"), { target: { value: "90" } });
+    // Whole minutes from 1 to 60 000, and a reason: Yes waits for both. A comma is read as in every
+    // other field (M24.38), where the browser's own number box made 1,5 into 15.
+    const time = within(form).getByLabelText("Solver time to give (min)") as HTMLInputElement;
+    expect(time.type).toBe("text");
+    for (const typed of ["2.5", "1,5", "0", "60001", "ninety"]) {
+      fireEvent.change(time, { target: { value: typed } });
+      expect(within(page).getByRole("alert").textContent).toBe("Give whole minutes, from 1 to 60000 (1000 h).");
+      expect(yes.disabled).toBe(true);
+    }
+    fireEvent.change(time, { target: { value: "1,250" } });
+    expect(within(page).getByRole("alert").textContent).toBe(
+      "1,250 can be read two ways. Type 1250 if the comma marks thousands, or 1.250 if it marks decimals.",
+    );
+    fireEvent.change(time, { target: { value: "1.000" } });
+    fireEvent.blur(time);
+    expect(time.value).toBe("1");
+    fireEvent.change(time, { target: { value: "90" } });
+    expect(within(page).queryByRole("alert")).toBeNull();
     expect(yes.disabled).toBe(true);
     fireEvent.change(within(form).getByLabelText("Reason for the grant to Alice (test user)"), { target: { value: " Pilot. " } });
     expect(yes.disabled).toBe(false);

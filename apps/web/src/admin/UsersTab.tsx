@@ -13,6 +13,7 @@ import { hours, storageSize, utc } from "./format";
 import { ReasonField, reasonOf } from "./Reason";
 import { useAdminView } from "./useAdminView";
 import { Loading } from "../ui/Loading";
+import { NOT_A_NUMBER, readNumber } from "../units/parse";
 
 /** The largest grant, as admin.schema.json's GrantTimeRequest allows: 1000 h. */
 export const MAX_GRANT_MINUTES = 60_000;
@@ -29,10 +30,19 @@ export function signInText(user: Pick<AdminUser, "signIn">): string {
   return user.signIn.length === 0 ? "–" : user.signIn.map((way) => SIGN_IN_NAMES[way] ?? way).join(", ");
 }
 
-/** Whole minutes typed in the grant's field, or undefined when they are not 1 to MAX_GRANT_MINUTES. */
-export function grantMinutes(text: string): number | undefined {
-  const minutes = Number(text.trim());
-  return text.trim() !== "" && Number.isInteger(minutes) && minutes >= 1 && minutes <= MAX_GRANT_MINUTES ? minutes : undefined;
+/**
+ * What is typed in the grant's field: whole minutes from 1 to MAX_GRANT_MINUTES, or why it is not
+ * that (null while nothing is typed). A comma is read by `readNumber`'s rule (M24.38, ADR-411), and
+ * `text` is how the field shows the minutes once it is left: 25.000 as the 25 it is read as.
+ */
+export function readGrantMinutes(text: string): { minutes: number; text: string } | { problem: string | null } {
+  const reading = readNumber(text);
+  if (reading.kind === "empty") return { problem: null };
+  if (reading.kind === "problem" && reading.problem !== NOT_A_NUMBER) return { problem: reading.problem };
+  if (reading.kind !== "value" || !Number.isInteger(reading.value) || reading.value < 1 || reading.value > MAX_GRANT_MINUTES) {
+    return { problem: `Give whole minutes, from 1 to ${MAX_GRANT_MINUTES} (1000 h).` };
+  }
+  return { minutes: reading.value, text: reading.text };
 }
 
 /** Minutes of solver time as the event log writes them: "45 min", "2 h", "1 h 30 min". */
@@ -116,14 +126,17 @@ export function UsersTab({ onSignedOut, selfId = null }: { onSignedOut: (notice?
     setDeletionReason("");
   }
 
+  const grantRead = readGrantMinutes(grantText);
+  const grantProblem = "problem" in grantRead ? grantRead.problem : null;
+
   function askToGrant(userId: string | null) {
     open(userId === null ? null : { kind: "grant", userId });
   }
 
   async function grant(user: AdminUser) {
-    const minutes = grantMinutes(grantText);
     const stated = reasonOf(grantReason);
-    if (minutes === undefined || stated === undefined || sending.current) return;
+    if (!("minutes" in grantRead) || stated === undefined || sending.current) return;
+    const { minutes } = grantRead;
     sending.current = true;
     try {
       if (await change(() => grantTime(user.id, minutes * 60, stated))) {
@@ -483,13 +496,12 @@ export function UsersTab({ onSignedOut, selfId = null }: { onSignedOut: (notice?
                         <span>Solver time to give (min)</span>
                         <input
                           name="minutes"
-                          type="number"
                           inputMode="numeric"
-                          min={1}
-                          max={MAX_GRANT_MINUTES}
-                          step={1}
+                          autoComplete="off"
                           value={grantText}
+                          aria-invalid={grantProblem !== null}
                           onChange={(event) => setGrantText(event.target.value)}
+                          onBlur={() => "text" in grantRead && setGrantText(grantRead.text)}
                           required
                         />
                       </label>
@@ -501,7 +513,7 @@ export function UsersTab({ onSignedOut, selfId = null }: { onSignedOut: (notice?
                       />
                       <button
                         type="submit"
-                        disabled={busy || grantMinutes(grantText) === undefined || reasonOf(grantReason) === undefined}
+                        disabled={busy || !("minutes" in grantRead) || reasonOf(grantReason) === undefined}
                       >
                         Yes, grant
                       </button>
@@ -514,9 +526,9 @@ export function UsersTab({ onSignedOut, selfId = null }: { onSignedOut: (notice?
                         {problem}
                       </p>
                     )}
-                    {grantText.trim() !== "" && grantMinutes(grantText) === undefined && (
+                    {grantProblem !== null && (
                       <p className="form-problem" role="alert">
-                        Give whole minutes, from 1 to {MAX_GRANT_MINUTES.toLocaleString("en-GB")} (1000 h).
+                        {grantProblem}
                       </p>
                     )}
                   </td>

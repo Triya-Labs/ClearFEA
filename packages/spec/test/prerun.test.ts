@@ -971,6 +971,10 @@ describe("pre-run validation of temperatures given by a formula (M21.14, ADR-293
     expect(messages(byFormula("20 + 2x"))).toEqual([
       'The temperature formula cannot be read. Expected an operator before "x" at character 7. Write * for a product. Correct it.',
     ]);
+    // A decimal comma inside max is never taken as the mark between two values (M24.38).
+    expect(messages(byFormula("max(20, 1,5*x)"))).toEqual([
+      'The temperature formula cannot be read. "1,5" at character 9 can be read two ways. Type 1.5 if the comma marks decimals, or 1, 5 with a space if it separates two values. Correct it.',
+    ]);
   });
 
   it("refuses units of the wrong kind when the setup is saved", () => {
