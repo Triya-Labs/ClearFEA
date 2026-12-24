@@ -2,8 +2,9 @@
 // A run's report figures (M7.2, ADR-011): PNGs the browser draws with the viewer, one per support
 // and load of the run's setup and one per saved view the report draws, and since M21.1 (ADR-286)
 // the graph of each classification line of the simulation's setup and, since M22.19 (ADR-399), one
-// of where those lines are on the model, stored for the report job (M7.3) to place. The browser captures a whole set at once: it clears the run's figures, then
-// sends each one. Shapes: packages/spec/schemas/report.schema.json.
+// of where those lines are on the model, stored for the report job (M7.3) to place. The browser
+// captures a whole set at once: it clears the run's figures, then sends each one. Shapes:
+// packages/spec/schemas/report.schema.json.
 
 import {
   isAutomaticPlot,
