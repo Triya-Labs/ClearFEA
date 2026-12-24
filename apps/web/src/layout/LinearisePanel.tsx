@@ -494,12 +494,12 @@ export function LinearisePanel({
   ];
   if (chosen !== null && picking !== null && !readOnly) {
     return (
-      <FloatingCard title="Linearize" className="viewer-card viewer-linearise" onClose={onClose} closeLabel="Close Linearize">
+      <FloatingCard title="Linearize" className="viewer-card viewer-linearise viewer-linearise-picking" onClose={onClose} closeLabel="Close Linearize">
         <p className="viewer-linearise-status" role="status">
           {picking === "start"
             ? placed("end")
               ? `Click the wall's surface where ${chosen.name} starts, or the section of a cut plane.`
-              : `Click the wall where ${chosen.name} is to be: the line runs from there straight through to the surface beyond. On a cut plane's section, click its start and then its end.`
+              : `Click the wall where ${chosen.name} is to be: the line runs straight through it from there. On a cut plane's section, click its start and then its end.`
             : `Click the surface, or the section of a cut plane, where ${chosen.name} ends.`}
         </p>
         <div className="viewer-path-buttons">

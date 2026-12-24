@@ -632,6 +632,13 @@
   left: var(--ui-space-3);
 }
 
+/* While a line is picked the card stands at the foot of the viewer, since on a laptop's window the
+   top is where the model is. */
+.viewer-panels:has(> .viewer-linearise-picking:only-child) {
+  top: auto;
+  bottom: var(--ui-space-3);
+}
+
 .viewer-linearise .path-graph {
   max-width: 340px;
 }
