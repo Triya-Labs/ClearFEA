@@ -2,15 +2,17 @@
 // The estimate card of SPEC 4.6 (M20.11, ADR-242; ADR-210 reading 11). Before Generate: the
 // element and node range from the mesh settings and the preparation's bodies, the degrees of
 // freedom, the memory band, the time band and the solver time expected; the mesh job's own time
-// from the estimator's mesh job laws (M23.3b, ADR-381). Before Run: the same from
+// from the estimator's mesh job laws (M23.3b, ADR-381), and whether a run on the mesh would be too
+// large for this server, with the coarser mesh that fits (M24.39, ADR-412). Before Run: the same from
 // the mesh's own counts, as the API estimates them. After a run: the estimate against what the
 // run used (SPEC 15.3). The lane line, and the refusal over the standard lane, arrive with M23.2.
 
-import { actualRatio, type CountRange, dofsPerNode, type ElementOrder, type RunEstimate, type RunView } from "@clearfea/spec";
+import { actualRatio, type CoarserMesh, type CountRange, dofsPerNode, type ElementOrder, type RunEstimate, type RunView } from "@clearfea/spec";
 import { duration, memory } from "../billing/estimate";
 import { Lines } from "../geometry/parts";
 import { developerView } from "../layout/developer";
-import { Group, Notice, ReadRow } from "../ui";
+import { Button, Group, Notice, ReadRow } from "../ui";
+import { coarserName, type RoomJudgement } from "./meshRoom";
 import type { BeforeGenerate } from "./useEstimate";
 
 const count = (n: number) => n.toLocaleString("en-US");
@@ -34,27 +36,56 @@ function rangeSource(estimate: BeforeGenerate): string {
   const swept =
     estimate.swept === 0
       ? ""
-      : ` ${estimate.swept === 1 ? "One body is" : `${estimate.swept} bodies are`} counted as swept into hexahedra; a body that gets tetrahedra instead has more elements.`;
+      : ` ${estimate.swept === 1 ? "One body is" : `${estimate.swept} bodies are`} counted as swept into hexahedra, whose range is wider and holds about 9 in 10; a body that gets tetrahedra instead has more elements, often many times more.`;
+  const older = estimate.gapsKnown
+    ? ""
+    : " The narrow gaps of this geometry are not known, so the range is less certain; if it was imported before ClearFEA looked for them, upload the file again for a closer one.";
   return (
-    `Estimated from the bodies' volumes and areas and the largest element of the settings, by a formula fitted on ClearFEA's test parts; ` +
-    `most of their meshes fall inside the range. Parts with many small holes, fillets or steps can mesh finer, and thin strips or slender beams coarser.${swept}`
+    "Estimated from the bodies' volumes, their faces' areas and curvature, the thin walls and narrow slots beside them and the sizes of the settings, " +
+    `by a formula fitted on meshes of ClearFEA's test parts and of public models of machined parts; about 95 in 100 of the first are inside the range, and about 8 in 10 of the second.${older}${swept}`
+  );
+}
+
+/** That a run on a mesh is, or may be, too large for this server, and a button for the coarser mesh that fits (M24.39). */
+export function RoomNotice({ judgement, onUse }: { judgement: RoomJudgement; onUse?: (coarser: CoarserMesh) => void }) {
+  const { coarser } = judgement;
+  return (
+    <Notice
+      kind="warn"
+      role="note"
+      label="Size for a run"
+      actionBelow
+      action={
+        coarser !== null &&
+        onUse !== undefined && (
+          <Button kind="quiet" onClick={() => onUse(coarser)}>
+            Use {coarserName(coarser)}
+          </Button>
+        )
+      }
+    >
+      {judgement.words}
+    </Notice>
   );
 }
 
 /**
  * The card before Generate. `mesh` is the mesh made with these settings, when there is one, so
- * the range can be read against it.
+ * the range can be read against it. `roomElsewhere`: the caller shows whether a run would fit where
+ * it is likely not to, beside its own button.
  */
 export function GenerateEstimate({
   estimate,
   mesh = null,
+  roomElsewhere = false,
 }: {
   estimate: BeforeGenerate;
   mesh?: { elements: number; nodes: number } | null;
+  roomElsewhere?: boolean;
 }) {
-  const { size, bands } = estimate;
+  const { size, bands, problem } = estimate;
   // Once the mesh is made its own count says whether the solver takes it.
-  const caution = estimate.problem ?? (mesh === null ? estimate.caution : null);
+  const room = mesh === null && (!roomElsewhere || estimate.room?.level === "may") ? estimate.room : null;
   return (
     <section className="prepare-contents" aria-label="Estimate before the mesh is made" data-testid="estimate-before-generate">
       <Group
@@ -104,11 +135,14 @@ export function GenerateEstimate({
         )}
       </Group>
       {/* What the estimate warns of stays in view while the figures are folded. */}
-      {caution !== null && (
+      {(problem !== null || room !== null) && (
         <Lines>
-          <Notice kind="warn" role="note">
-            {caution}
-          </Notice>
+          {problem !== null && (
+            <Notice kind="warn" role="note">
+              {problem}
+            </Notice>
+          )}
+          {room !== null && <RoomNotice judgement={room} />}
         </Lines>
       )}
     </section>

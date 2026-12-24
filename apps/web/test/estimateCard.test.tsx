@@ -8,7 +8,6 @@ import {
   emptySimulationSpec,
   estimateMesh,
   estimatorTable,
-  hexahedralNodeWeightText,
   memoryFits,
   meshJobBands,
   type MeshSettings,
@@ -49,6 +48,7 @@ const TOPOLOGY = {
   version: 1,
   size: 0.2,
   bbox: [0, 0, 0, 0.2, 0.1, 0.1],
+  gapReach: 0.02,
   bodies: [
     { tag: 1, volume: 1e-3, faces: [1, 2, 3, 4, 5, 6], sweep: { class: "one_to_one", analysed: true, summary: "one-to-one along Z", axis: [0, 0, 1], reason: null } },
     { tag: 2, volume: 5e-4, faces: [7, 8, 9, 10, 11, 12], sweep: { class: "none", analysed: true, summary: "not sweepable", axis: null, reason: null } },
@@ -115,25 +115,38 @@ describe("what the range is made from", () => {
     expect(sizedBodies(ends, as("stacked")).map((b) => b.swept)).toEqual([true, true]);
   });
 
-  it("follows proximity and curvature capture as the worker sets them", () => {
+  it("follows proximity and curvature capture, the minimum size and the growth as the worker sets them", () => {
+    const captured = (mesh: MeshSettings, maxSize = 0.008) => sizeCapture(mesh, TOPOLOGY, maxSize);
     // Without the sizing set: neither.
-    expect(sizeCapture(TEN_MM)).toEqual({ cellsAcross: null, curvatureAngle: null });
-    // Fineness 5, second order: one across, 36 x 2^(1 - 1) = 36 degrees; first order 18.
+    expect(captured(TEN_MM)).toEqual({ cellsAcross: null, curvatureAngle: null });
+    // Fineness 5, second order: one across, 36 x 2^(1 - 1) = 36 degrees; first order 18. The
+    // minimum is a twentieth of the largest, and the size grows by half its distance from a gap.
     const five: MeshSettings = { size: null, order: 2, local: [], sizing: { preset: "mechanical", fineness: 5 } };
-    expect(sizeCapture(five)).toEqual({ cellsAcross: 1, curvatureAngle: 36 });
-    expect(sizeCapture({ ...five, order: 1 })).toEqual({ cellsAcross: 1, curvatureAngle: 18 });
+    expect(captured(five)).toEqual({ cellsAcross: 1, curvatureAngle: 36, minSize: expect.closeTo(0.0004, 12), growthSlope: 0.5 });
+    expect(captured({ ...five, order: 1 }).curvatureAngle).toBe(18);
     // Fineness 10: 36 x 2^-1 = 18; Nonlinear halves it again; an entered maximum is not scaled.
-    expect(sizeCapture({ ...five, sizing: { preset: "mechanical", fineness: 10 } }).curvatureAngle).toBeCloseTo(18, 12);
-    expect(sizeCapture({ ...five, sizing: { preset: "nonlinear", fineness: 10 } }).curvatureAngle).toBeCloseTo(9, 12);
-    expect(sizeCapture({ ...five, size: mm(4), sizing: { preset: "mechanical", fineness: 10 } }).curvatureAngle).toBe(36);
-    // Fineness 1 on first order: 18 x 2^0.8 = 31.3; custom takes its own angle; off is off.
-    expect(sizeCapture({ ...five, order: 1, sizing: { preset: "mechanical", fineness: 1 } }).curvatureAngle).toBeCloseTo(18 * 2 ** 0.8, 12);
-    expect(sizeCapture({ ...five, sizing: { preset: "custom", fineness: 5, curvatureAngle: 12 } }).curvatureAngle).toBe(12);
-    expect(sizeCapture({ ...five, sizing: { preset: "mechanical", fineness: 5, curvature: false, proximity: false } })).toEqual({
+    const ten = captured({ ...five, sizing: { preset: "mechanical", fineness: 10 } });
+    expect(ten.curvatureAngle).toBeCloseTo(18, 12);
+    expect(ten.minSize).toBeCloseTo(0.0002, 12);
+    const nonlinear = captured({ ...five, sizing: { preset: "nonlinear", fineness: 10 } });
+    expect(nonlinear.curvatureAngle).toBeCloseTo(9, 12);
+    expect(nonlinear.minSize).toBeCloseTo(0.0001, 12);
+    expect(nonlinear.growthSlope).toBeCloseTo(0.2, 12);
+    const entered = captured({ ...five, size: mm(4), sizing: { preset: "mechanical", fineness: 10 } }, 0.004);
+    expect(entered.curvatureAngle).toBe(36);
+    expect(entered.minSize).toBeCloseTo(0.0002, 12);
+    // Fineness 1 on first order: 18 x 2^0.8 = 31.3; custom takes its own angle and minimum, no
+    // larger than the largest element and no smaller than a millionth of the model; off is off.
+    expect(captured({ ...five, order: 1, sizing: { preset: "mechanical", fineness: 1 } }).curvatureAngle).toBeCloseTo(18 * 2 ** 0.8, 12);
+    const custom = (minSize: number) => captured({ ...five, sizing: { preset: "custom", fineness: 5, curvatureAngle: 12, minSize: mm(minSize) } });
+    expect(custom(0.1)).toMatchObject({ curvatureAngle: 12, minSize: expect.closeTo(0.0001, 12) });
+    expect(custom(50).minSize).toBeCloseTo(0.008, 12);
+    expect(custom(1e-6).minSize).toBeCloseTo(0.2e-6, 12);
+    expect(captured({ ...five, sizing: { preset: "mechanical", fineness: 5, curvature: false, proximity: false } })).toMatchObject({
       cellsAcross: null,
       curvatureAngle: null,
     });
-    expect(sizeCapture({ ...five, sizing: { preset: "mechanical", fineness: 5, cellsAcross: 3 } }).cellsAcross).toBe(3);
+    expect(captured({ ...five, sizing: { preset: "mechanical", fineness: 5, cellsAcross: 3 } }).cellsAcross).toBe(3);
   });
 
   it("takes the largest element entered, else fineness's share of the diagonal", () => {
@@ -224,12 +237,11 @@ describe("the card before Generate", () => {
   it("counts a swept body by the hexahedra's coefficients and says so", () => {
     const estimate = beforeGenerate({ ...TEN_MM, method: "automatic" }, TOPOLOGY, "pastix", { analysis: "linear_static" });
     if (estimate === null) throw new Error("no estimate");
-    const elements =
-      order2.elements.tetrahedraVolume * 500 +
-      order2.elements.tetrahedraArea * 400 +
-      order2.elements.hexahedraVolume * 1000 +
-      order2.elements.hexahedraArea * 600;
-    expect(estimate.size.elements).toEqual(ends(elements, order2.elements.range));
+    // Each kind of element by its own range (M24.39).
+    const tetrahedra = order2.elements.tetrahedraVolume * 500 + order2.elements.tetrahedraArea * 400;
+    const hexahedra = order2.elements.hexahedraVolume * 1000 + order2.elements.hexahedraArea * 600;
+    const end = (k: 0 | 1) => roughCount(tetrahedra * order2.elements.range[k] + hexahedra * order2.elements.hexahedraRange[k]);
+    expect(estimate.size.elements).toEqual({ low: end(0), high: end(1) });
     expect(estimate.swept).toBe(1);
     render(<GenerateEstimate estimate={estimate} />);
     expect(screen.getByTestId("estimate-before-generate").textContent).toContain("One body is counted as swept into hexahedra");
@@ -240,7 +252,7 @@ describe("the card before Generate", () => {
     if (estimate === null) throw new Error("no estimate");
     // The cube is swept: the hexahedral terms alone, V/h^3 = 1000 and A/h^2 = 600.
     const hexNodes = order2.nodes.hexahedraVolume * 1000 + order2.nodes.hexahedraArea * 600;
-    const hexEnds = ends(hexNodes, order2.nodes.range);
+    const hexEnds = ends(hexNodes, order2.nodes.hexahedraRange);
     expect(estimate.size.hexahedra.nodes).toEqual(hexEnds);
     const low = estimateMesh({ nodes: estimate.size.nodes.low, hexahedralNodes: hexEnds.low }, 2, "pastix");
     const high = estimateMesh({ nodes: estimate.size.nodes.high, hexahedralNodes: hexEnds.high }, 2, "pastix");
@@ -249,20 +261,21 @@ describe("the card before Generate", () => {
 
     // Finer and finer until the low end of the swept mesh is more than PaStiX holds on the
     // estimator's machine, by what its hexahedral nodes need, while as many nodes of tetrahedra
-    // would not be: refused before Generate, in the run's words (M24.34, ADR-398).
+    // would not be: said before Generate to be too large to run.
     const { limitMemoryBytes } = estimatorTable;
     let refused: ReturnType<typeof beforeGenerate> = null;
     for (let size = 10; size > 0.3 && refused === null; size *= 0.97) {
       const swept = beforeGenerate({ ...TEN_MM, size: mm(size), method: "automatic" }, TOPOLOGY, "pastix", { analysis: "linear_static" });
-      if (swept !== null && swept.problem !== null) refused = swept;
+      if (swept !== null && swept.room?.level === "over") refused = swept;
     }
     if (refused === null) throw new Error("no size is refused");
     const { nodes, hexahedra } = refused.size;
     const fits = (hexahedralNodes: number) => memoryFits(estimateMesh({ nodes: nodes.low, hexahedralNodes }, 2, "pastix").memoryBytes, limitMemoryBytes);
     expect(fits(hexahedra.nodes.low)).toBe(false);
     expect(fits(0)).toBe(true);
-    expect(refused.problem).toMatch(/^The model would have about [\d,]+ degrees of freedom \([\d,]+ nodes, 3 each\)\. PaStiX takes up to about [\d,]+ for a model like this one on a 17 GB machine\. /);
-    expect(refused.problem).toContain(`about ${hexahedralNodeWeightText("pastix")} times the solver memory of a node of a tetrahedron`);
+    expect(refused.room?.words).toMatch(
+      /^This mesh would be too large to run on a 17 GB machine: at least about [\d,]+ degrees of freedom, where PaStiX takes about [\d,]+ for a model like this one\. /,
+    );
     expect(refused.bands).toBeNull();
   });
 
@@ -275,20 +288,25 @@ describe("the card before Generate", () => {
     expect(estimate.dofs).toEqual({ low: roughCount(nodeEnds.low), high: roughCount(nodeEnds.high) });
   });
 
-  it("says when the range is above what the solver takes, and when no solver band can be given", () => {
+  it("says when even the low end is too large to run, and when no solver band can be given", () => {
     // At 1 mm the cube and block have about a thousand times the elements of 10 mm.
     const fine = beforeGenerate({ ...TEN_MM, size: mm(1) }, TOPOLOGY, "pastix", { analysis: "linear_static" });
     if (fine === null) throw new Error("no estimate");
     expect(memoryFits(estimateMesh(fine.size.nodes.low, 2, "pastix").memoryBytes, estimatorTable.limitMemoryBytes)).toBe(false);
-    expect(fine.problem).toMatch(/^The model would have about [\d,]+ degrees of freedom \([\d,]+ nodes, 3 each\)\. PaStiX takes up to about 650,000 for a model like this one on a 17 GB machine\./);
+    expect(fine.problem).toBeNull();
+    // The server's largest run is not known here: the estimator's own machine, in its own words.
+    expect(fine.room?.level).toBe("over");
+    expect(fine.room?.words).toMatch(
+      /^This mesh would be too large to run on a 17 GB machine: at least about [\d,]+ degrees of freedom, where PaStiX takes about 650,000 for a model like this one\. A global size of [\d.]+ mm would give about [\d,]+ elements, which should fit\.$/,
+    );
     // A run that would be refused has no memory or time band.
     expect(fine.bands).toBeNull();
-    expect(fine.caution).toBeNull();
     const modal = beforeGenerate(TEN_MM, TOPOLOGY, "iterative_cholesky", { analysis: "modal", modes: 10 });
     expect(modal?.bands).toBeNull();
     expect(modal?.problem).toContain("cannot solve a modal analysis");
+    expect(modal?.room).toBeNull();
     render(<GenerateEstimate estimate={fine} />);
-    expect(screen.getByRole("note").textContent).toContain("Make the mesh coarser");
+    expect(screen.getByRole("note", { name: "Size for a run" }).textContent).toBe(fine.room?.words);
     // The meshing time stands without the solve's (M23.3b): the mesh is made whatever the solver.
     expect(screen.getByTestId("estimate-time").textContent).toBe(`meshing ${band(meshJobBands(fine.size, 2).seconds, duration)}`);
   });
@@ -318,11 +336,14 @@ describe("the card before Generate", () => {
     if (straddling === null) throw new Error("no size straddles the limit");
     expect(straddling.problem).toBeNull();
     expect(straddling.bands).not.toBeNull();
-    expect(straddling.caution).toBe(
-      "The high end of the range is above the about 650,000 degrees of freedom PaStiX takes for a model like this one on a 17 GB machine, so the mesh may be refused for this run. A coarser mesh makes that less likely.",
-    );
+    expect(straddling.room).toEqual({
+      level: "may",
+      words:
+        "This mesh should be small enough to run on a 17 GB machine, but it may come out too large: about 340,000 degrees of freedom expected, up to about 720,000, where PaStiX takes about 650,000 for a model like this one.",
+      coarser: null,
+    });
     const { unmount } = render(<GenerateEstimate estimate={straddling} />);
-    expect(screen.getByRole("note").textContent).toContain("may be refused");
+    expect(screen.getByRole("note").textContent).toContain("it may come out too large");
     unmount();
     render(<GenerateEstimate estimate={straddling} mesh={{ elements: 90_000, nodes: 130_000 }} />);
     expect(screen.queryByRole("note")).toBeNull();

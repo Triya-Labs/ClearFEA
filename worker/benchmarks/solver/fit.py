@@ -1083,46 +1083,112 @@ def fit_mesh_job(mesh: dict) -> dict:
     }
 
 
-#: The terms of the mesh-size model (M20.11, ADR-242), in the order the coefficients are fitted:
-#: per body, its volume over its element size cubed and its faces' areas over theirs squared, for
-#: tetrahedra and, by second-order meshes only, for 20-node hexahedra (``size_features``).
+#: The terms of the mesh-size model (M20.11, ADR-242; M24.39, ADR-412), in the order the
+#: coefficients are fitted: per body, the cells its volume holds and its faces' areas over their
+#: element sizes squared, for tetrahedra and, by second-order meshes only, for 20-node hexahedra
+#: (``size_features``).
 SIZE_TERMS = ("tetrahedraVolume", "tetrahedraArea", "hexahedraVolume", "hexahedraArea")
-#: The quantiles of measured over fitted at the two ends of the mesh-size model's range. The low
-#: tail is narrow: the terms over-count thin and slender bodies, and a mesh below the range reads as
-#: a surprise the card did not warn of; the high tail is wider, since parts with small features the
-#: terms do not see mesh much finer. The range holds the share between them.
-SIZE_RANGE_TAILS = (0.025, 0.9)
+#: The quantiles of measured over fitted at the two ends of the mesh-size model's ranges, which
+#: hold the share between them.
+SIZE_RANGE_TAILS = (0.025, 0.975)
 SIZE_RANGE_QUANTILE = SIZE_RANGE_TAILS[1] - SIZE_RANGE_TAILS[0]
+#: The same for swept bodies. A thin wall or a small feature of the section holds the elements of a
+#: coarse sweep down everywhere, which the model does not follow: the eight of the benchmark's 83
+#: meshes over this end are 4.7 to 20 times the middle, seven of them at fineness 1 and 3. An end
+#: that held them would say of every plain block that it may come out ten times larger.
+SWEPT_RANGE_TAILS = (0.025, 0.9)
+#: How far small elements reach from a face that is sized below the largest element (M24.39,
+#: ADR-412), chosen on the benchmark's meshes: ``nearGap``, the depth beside a narrow gap that is
+#: meshed at the gap's own size, in gaps; ``rim``, how much of the zone lies past the face's edges,
+#: against a quarter tube along them; ``curveSlope``, the size's growth per unit of distance from a
+#: curved face (from a gap it is the sizing set's own growth less one).
+SIZE_ZONES = {"nearGap": 1.5, "rim": 4.5, "curveSlope": 0.25}
+#: The tetrahedra the engine makes in one body at most (its own ENGINE_TETS_PER_BODY): over it the
+#: mesh job leaves the body's narrow gaps out and meshes again.
+BODY_ELEMENT_LIMIT = 1_000_000
+#: The sizes a body's graded volume is summed over, evenly on a log scale.
+SIZE_STEPS = 60
 
 
-def size_features(row: dict) -> list[float]:
-    """A mesh's four terms. A body's element size is the largest element, or its thickness (twice
-    its volume over its area) where that is smaller, as proximity capture puts one element across
-    a thin wall; a curved face's is its radius times the curvature angle where that is smaller
-    still, as curvature capture refines it. The terms are each body's volume over its size cubed
-    and each of its faces' areas over the face's size squared, summed by the element the body was
-    meshed with. packages/spec/src/estimator.ts works out the same terms from the mesh settings."""
+def graded_cells(
+    volume: float,
+    faces: list[tuple[float, float, float, float | None]],
+    h: float,
+    growth: float,
+    zones: dict[str, float] = SIZE_ZONES,
+) -> float:
+    """The cells a body of ``volume`` holds where its elements are ``h`` large but near ``faces``
+    smaller: each its area, its perimeter, the element size on it and, where that is a narrow
+    gap's, the gap. The volume meshed at a size of at most s is the sum over the faces of the
+    layer in which the size grows from the face's own to s, no more than the body; each size's
+    share of the volume over the size cubed is summed over ``SIZE_STEPS`` sizes.
+    packages/spec/src/estimator.ts (``gradedCells``) works out the same sum."""
+    lowest = min((size for _, _, size, _ in faces), default=h)
+    if lowest >= h:
+        return volume / h**3
+    ratio = (h / lowest) ** (1 / (SIZE_STEPS - 1))
+    cells = held = 0.0
+    before = lowest
+    for k in range(SIZE_STEPS):
+        size = lowest * ratio**k
+        within = 0.0
+        for area, perimeter, own, gap in faces:
+            if size < own * (1 - 1e-9):
+                continue
+            slope = zones["curveSlope"] if gap is None else growth - 1
+            depth = max(size - own, 0.0) / slope
+            if gap is not None:
+                depth += zones["nearGap"] * gap
+            within += depth * (area + zones["rim"] * perimeter * depth / 2)
+        within = min(max(within, held), volume)
+        cells += (within - held) / (before * size) ** 1.5
+        held, before = within, size
+    return cells + (volume - held) / h**3
+
+
+def size_features(row: dict, part: dict, gaps: bool = True) -> list[float]:
+    """A mesh's four terms (M24.39, ADR-412). A face of a body of tetrahedra is meshed at the
+    largest element, or at its narrow gap (proximity capture, one element across; no smaller than
+    the minimum), or at its radius times the curvature angle, whichever is smallest, and the sizes
+    grow from there into the body (``graded_cells``); a swept body's volume is at the largest
+    element. The terms are each body's cells and each of its faces' areas over the face's size
+    squared, summed by the element the body was meshed with. A body whose gaps the mesh job left
+    out to stay under the engine's limit is taken without them. ``gaps`` False: as for a geometry
+    whose import recorded neither gaps nor bends, every face at the body's thickness, twice its
+    volume over its area. packages/spec/src/estimator.ts works out the same terms from the mesh
+    settings."""
     h = row["maxSizeMetres"]
     angle = math.radians(row["curvatureAngle"])
     features = [0.0, 0.0, 0.0, 0.0]
-    sizes: dict[int, float] = {}
-    hexahedra: dict[int, bool] = {}
+    volumes = {body["tag"]: body["volume"] for body in part["bodies"]}
     for body in row["bodies"]:
         tag = body["tag"]
-        hexahedra[tag] = body["element"] == "C3D20"
-        thickness = 2 * body["volume"] / body["area"] if body["area"] > 0 else h
-        # A swept body's cross-section is meshed at the largest element and its length divided
-        # by it too: proximity capture does not reach it (elements through the thickness do).
-        sizes[tag] = h if hexahedra[tag] else min(h, thickness)
-        features[2 if hexahedra[tag] else 0] += body["volume"] / sizes[tag] ** 3
-    for face in row["faces"]:
-        for tag in face["bodies"]:
-            if tag not in sizes:
-                continue
-            size = sizes[tag]
-            if face["radius"] is not None:
-                size = min(size, face["radius"] * angle)
-            features[3 if hexahedra[tag] else 1] += face["area"] / size**2
+        faces = [face for face in part["faces"] if tag in face["bodies"]]
+        curved = [
+            min(h, (face["radius"] or (gaps and face["bend"]) or math.inf) * angle)
+            for face in faces
+        ]
+        if body["element"] == "C3D20":
+            features[2] += volumes[tag] / h**3
+            features[3] += sum(
+                face["area"] / size**2 for face, size in zip(faces, curved, strict=True)
+            )
+            continue
+        area = sum(face["area"] for face in faces)
+        thickness = 2 * volumes[tag] / area if area > 0 else math.inf
+        sized = []
+        for face, own in zip(faces, curved, strict=True):
+            gap = face["gap"] if gaps else thickness
+            if body["proximity"] == "proximity_off" or (
+                body["proximity"] is not None and gap is not None and gap < row["minSizeMetres"]
+            ):
+                gap = None
+            size = own if gap is None else max(gap, row["minSizeMetres"])
+            if size >= h or size > own:
+                size, gap = own, None
+            sized.append((face["area"], face["perimeter"], size, gap))
+            features[1] += face["area"] / size**2
+        features[0] += graded_cells(volumes[tag], sized, h, row["growth"])
     return features
 
 
@@ -1157,42 +1223,95 @@ def least_squares(rows: list[list[float]], targets: list[float]) -> list[float]:
         free = [k for k in free if k not in negative]
 
 
-def quantile(values: list[float], share: float) -> float:
-    """The value below which ``share`` of ``values`` lie, by linear interpolation."""
-    ordered = sorted(values)
-    at = share * (len(ordered) - 1)
-    low = math.floor(at)
-    high = min(low + 1, len(ordered) - 1)
-    return ordered[low] + (ordered[high] - ordered[low]) * (at - low)
+def weighted_quantile(values: list[float], weights: list[float], share: float) -> float:
+    """The value below which ``share`` of the weight of ``values`` lies, each value standing at the
+    middle of its own weight, by linear interpolation; the first or the last value past the ends."""
+    ordered = sorted(zip(values, weights, strict=True))
+    whole = sum(weights)
+    below = 0.0
+    last: tuple[float, float] | None = None
+    for value, weight in ordered:
+        at = (below + weight / 2) / whole
+        if share <= at:
+            if last is None:
+                return value
+            return last[1] + (value - last[1]) * (share - last[0]) / (at - last[0])
+        last = (at, value)
+        below += weight
+    return ordered[-1][0]
+
+
+def source_weights(sources: list[str]) -> list[float]:
+    """A weight for each mesh by where its part is from, so that every source counts as much as
+    any other however many meshes it has: the corpus and the generated parts are many and alike,
+    real machined parts few and each its own (M24.39, ADR-412)."""
+    return [1 / sources.count(source) for source in sources]
 
 
 def fit_mesh_size(sizes: dict) -> dict:
-    """The mesh-size model (M20.11, ADR-242): per element order, elements and nodes as a sum of
-    the four terms of ``size_features`` with fitted coefficients, and the range of measured over
-    fitted between the quantiles SIZE_RANGE_TAILS of the corpus's meshes."""
+    """The mesh-size model (M20.11, ADR-242; M24.39, ADR-412): per element order, elements and
+    nodes as a sum of the four terms of ``size_features`` with fitted coefficients, scaled so that
+    half the meshes come out larger, and the ranges of measured over fitted between the quantiles
+    SIZE_RANGE_TAILS: of the meshes of tetrahedra, of the same meshes worked out without their
+    gaps and bends, and, between SWEPT_RANGE_TAILS, of the meshes all swept. Of the meshes of
+    tetrahedra each source of parts counts the same (``source_weights``); those swept are the
+    corpus's but for a few."""
+    parts = {part["part"]: part for part in sizes["parts"]}
     model: dict[str, dict] = {}
     for order in (1, 2):
         rows = [row for row in sizes["runs"] if row["order"] == order]
         if len(rows) < 8:
             raise SystemExit(f"sizes.json needs at least eight meshes of order {order}.")
-        features = [size_features(row) for row in rows]
+        features = [size_features(row, parts[row["part"]]) for row in rows]
+        swept = [f[2] > 0 for f in features]
+        whole = [f[0] == 0 for f in features]
         fitted: dict[str, dict] = {}
         for quantity in ("elements", "nodes"):
             measured = [float(row[quantity]) for row in rows]
             coefficients = least_squares(features, measured)
-            ratios = [
-                y / sum(c * x for c, x in zip(coefficients, f, strict=True))
-                for f, y in zip(features, measured, strict=True)
-            ]
+
+            def ratios(
+                chosen: list[bool],
+                terms: list[list[float]] = features,
+                law: list[float] = coefficients,
+                counts: list[float] = measured,
+            ) -> list[float]:
+                return [
+                    y / sum(c * x for c, x in zip(law, f, strict=True))
+                    for f, y, keep in zip(terms, counts, chosen, strict=True)
+                    if keep
+                ]
+
+            tetrahedral = [not s for s in swept]
+            weights = {
+                "tetrahedra": source_weights(
+                    [
+                        parts[row["part"]]["source"]
+                        for row, keep in zip(rows, tetrahedral, strict=True)
+                        if keep
+                    ]
+                ),
+                "hexahedra": [1.0] * sum(whole),
+            }
+            for kinds, name, terms in (
+                (tetrahedral, "tetrahedra", (0, 1)),
+                (whole, "hexahedra", (2, 3)),
+            ):
+                if any(kinds):
+                    middle = weighted_quantile(ratios(kinds), weights[name], 0.5)
+                    for k in terms:
+                        coefficients[k] *= middle
+            blind = [size_features(row, parts[row["part"]], gaps=False) for row in rows]
             fitted[quantity] = {
                 **{
                     term: float(f"{c:.6g}")
                     for term, c in zip(SIZE_TERMS, coefficients, strict=True)
                 },
-                "range": [
-                    float(f"{quantile(ratios, SIZE_RANGE_TAILS[0]):.3g}"),
-                    float(f"{quantile(ratios, SIZE_RANGE_TAILS[1]):.3g}"),
-                ],
+                "range": _range(ratios(tetrahedral), weights["tetrahedra"]),
+                "rangeWithoutGaps": _range(ratios(tetrahedral, blind), weights["tetrahedra"]),
+                "hexahedraRange": _range(ratios(whole), weights["hexahedra"], SWEPT_RANGE_TAILS)
+                if any(whole)
+                else [1.0, 1.0],
             }
         elements = [row["elements"] for row in rows]
         model[f"order{order}"] = {
@@ -1206,12 +1325,23 @@ def fit_mesh_size(sizes: dict) -> dict:
         if len(finenesses) > 1
         else finenesses[0]
     )
+    outside = sum(part["source"] != "corpus" for part in parts.values())
     return {
-        "source": "worker/benchmarks/solver/sizes.json, the committed part corpus meshed at "
-        + f"finenesses {listed}",
+        "source": "worker/benchmarks/solver/sizes.json, the committed part corpus"
+        + (f" and {outside} parts from outside the project" if outside else "")
+        + f" meshed at finenesses {listed}",
         "share": SIZE_RANGE_QUANTILE,
+        "zones": SIZE_ZONES,
+        "bodyElementLimit": BODY_ELEMENT_LIMIT,
         **model,
     }
+
+
+def _range(
+    ratios: list[float], weights: list[float], tails: tuple[float, float] = SIZE_RANGE_TAILS
+) -> list[float]:
+    """The two ends ``tails`` of ``ratios`` by their weights, to three digits."""
+    return [float(f"{weighted_quantile(ratios, weights, tail):.3g}") for tail in tails]
 
 
 def table(

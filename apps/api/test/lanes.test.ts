@@ -18,10 +18,14 @@ import {
   type WorkerSoftware,
   estimateMesh,
   estimatorTable,
+  meshNodes,
+  runFits,
+  solverLimitProblem,
   stopLimitSeconds,
   validateClaimResponse,
   validateEstimateResponse,
   validateRunResponse,
+  validateRunRoomResponse,
   validateSimulationResponse,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
@@ -33,7 +37,7 @@ import { createJob, waitingJobs } from "../src/db/jobs";
 import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { userProject } from "../src/db/projects";
 import { repairSpaces } from "../src/db/spaces";
-import { durationWords, laneSlots, quickSeconds, sortIntoLane, standardSeconds } from "../src/jobs/lanes";
+import { durationWords, laneSlots, quickSeconds, runRoom, sortIntoLane, standardSeconds } from "../src/jobs/lanes";
 import { seedUsers } from "./spacesSeed";
 
 type Row = Record<string, unknown>;
@@ -311,6 +315,47 @@ describe("sorting a run into its lane (SPEC 10.4)", () => {
     await setting("lane_quick_admit_seconds", 1);
     expect((await estimateOf(id)).lanes).toMatchObject({ lane: null, expectedStartSeconds: null });
     expect((await estimateOf(id)).lanes?.refusal).toContain("the standard lane of this server takes");
+  });
+});
+
+describe("the largest run this server takes (M24.39, ADR-412)", () => {
+  const room = async (cookie = alice) => {
+    const response = await call("GET", "/api/jobs/room", { cookie });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const body = validateRunRoomResponse(await response.json());
+    if (!body.ok) throw new Error(body.errors.join(" "));
+    return body.value.room;
+  };
+
+  it("is the standard lane's time and its slot's memory and threads, and follows the settings and the hosts", async () => {
+    // No host checks in: one Standard slot of the estimator's machine.
+    expect(await room()).toEqual({ seconds: 300, memoryBytes: estimatorTable.limitMemoryBytes, threads: "standard" });
+    await setting("lane_standard_admit_seconds", 200);
+    await checkIn(WITH_QUICK);
+    expect(await room()).toEqual({ seconds: 200, memoryBytes: 8 * GIB, threads: "standard" });
+    await checkIn([{ slotClass: "standard", count: 1, cpus: 1, cpuSets: ["0"], memoryBytes: 6 * GIB, threads: 1 }]);
+    expect(await room()).toEqual({ seconds: 200, memoryBytes: 6 * GIB, threads: "one" });
+    expect((await call("GET", "/api/jobs/room")).status).toBe(401);
+  });
+
+  it("takes the same meshes as the lanes a run is sorted into", () => {
+    const settings = { quickAdmit: 60, quickStop: 120, standardAdmit: 300, standardStop: 450 };
+    const solve = { solver: "pastix" as const, kind: { analysis: "linear_static" as const } };
+    for (const threads of [1, 2]) {
+      const slots = laneSlots([{ slots: [{ slotClass: "standard", count: 1, cpus: 2, memoryBytes: 8 * GIB, threads }] }]);
+      const verdicts = new Set<boolean>();
+      for (let nodes = 20_000; nodes < 600_000; nodes = Math.round(nodes * 1.07)) {
+        const elements = Math.round(nodes / 1.45);
+        const mesh = { order: 2 as const, nodes, elements, largestBody: { nodes, elements } };
+        const model = { ...solve, order: 2 as const, elements, nodes: meshNodes(mesh) };
+        const estimate = estimateMesh(model.nodes, 2, "pastix", solve.kind);
+        const verdict = sortIntoLane(estimate, settings, slots, estimatorTable, quickSeconds(estimate, model, slots), standardSeconds(estimate, model, slots));
+        const refused = "over" in verdict || solverLimitProblem("pastix", mesh, solve.kind) !== null;
+        expect(runFits(mesh, { ...solve, room: runRoom(settings, slots) }), `${nodes} nodes, ${threads} threads`).toBe(!refused);
+        verdicts.add(refused);
+      }
+      expect(verdicts.size).toBe(2);
+    }
   });
 });
 

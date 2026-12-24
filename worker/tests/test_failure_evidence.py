@@ -402,8 +402,13 @@ def test_a_crash_is_reported_in_its_step_on_the_face_and_body_it_was_on(
     failure = crashed.value
     assert failure.cause == "engine_crashed"
     assert failure.evidence == Evidence(
-        "crash", (block,), (face,), actions=("retry", "report"), step="meshing the faces"
+        "crash",
+        (block,),
+        (face,),
+        actions=("mesh_size", "algorithm", "report"),
+        step="meshing the faces",
     )
+    assert str(failure).endswith(evidence.ANOTHER_MESH)
 
 
 def test_a_step_is_named_by_what_the_mesher_said_last(two_bodies: tuple[Path, Topology]) -> None:
@@ -433,7 +438,20 @@ def test_a_step_is_named_by_what_the_mesher_said_last(two_bodies: tuple[Path, To
     # Without a topology, nothing is named; without steps, the step is not said.
     assert steps.where(None) == ((), (), ())
     crash = MeshFailure("platform_fault", "handover_mismatch", "x")
-    assert evidence.of_cause(crash) == Evidence("crash", actions=("retry", "report"))
+    assert evidence.of_cause(crash) == Evidence(
+        "crash", actions=("mesh_size", "algorithm", "report")
+    )
+
+
+def test_no_crash_offers_the_same_mesh_again() -> None:
+    """The same settings are likely to stop at the same place again (M24.39, ADR-412), so a crash
+    asks for another mesh; a model read otherwise than at its import stops every mesh of it,
+    whatever its settings."""
+    for cause in sorted(evidence.CRASHES):
+        found = evidence.of_cause(MeshFailure("platform_fault", cause, "x"))
+        assert found is not None and evidence.RETRY not in found.actions, cause
+        assert found.actions[-1] == evidence.REPORT
+        assert (evidence.MESH_SIZE in found.actions) == (cause != evidence.WRONG_MODEL), cause
 
 
 # ---- row 7: a body whose mesh does not hold its volume ------------------------------------------

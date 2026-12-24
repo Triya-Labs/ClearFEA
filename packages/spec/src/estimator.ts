@@ -13,6 +13,7 @@ import {
   type AnalysisModel,
   type EstimatorTable,
   type MeshSizeLaw,
+  type MeshSizeZones,
   type ModalModel,
   type PowerLaw,
   validateEstimatorTable,
@@ -462,7 +463,14 @@ function factorKind(kind: RunKind): RunKind {
 }
 
 /** Whether a run of `kind` on `nodes` is within the solver's ceiling and the room it is given. */
-function withinRoom(nodes: MeshNodes, order: ElementOrder, solver: Solver, kind: RunKind, room: SolveRoom, estimator: EstimatorTable): boolean {
+export function withinRoom(
+  nodes: MeshNodes,
+  order: ElementOrder,
+  solver: Solver,
+  kind: RunKind,
+  room: SolveRoom,
+  estimator: EstimatorTable = estimatorTable,
+): boolean {
   const estimate = estimateMesh(nodes, order, solver, kind, estimator, room.threads);
   return (
     estimateMesh(nodes, order, solver, factorKind(kind), estimator).memoryBytes <= solverCeilingBytes(solver, kind, estimator) &&
@@ -651,10 +659,16 @@ export interface SizedBody {
   swept: boolean;
 }
 
-/** A face as the mesh-size model sees it: its area (square metres), its radius (metres) when it is a cylinder, sphere or torus, and its bodies. */
+/** A face as the mesh-size model sees it, in SI units. */
 export interface SizedFace {
+  /** Square metres. */
   area: number;
+  /** The summed length of its edges; without it, a square's of the same area. */
+  perimeter?: number;
+  /** Its radius: a cylinder's, sphere's or torus's, or the one that stands for its bends (TopologyFace.bendRadius). */
   radius?: number | null;
+  /** The narrowest thin wall or slot beside it (TopologyFace.gap); null when it has none. */
+  gap?: number | null;
   bodies: readonly number[];
 }
 
@@ -666,23 +680,80 @@ export interface SizeTerms {
   hexahedraArea: number;
 }
 
-/** What of the sizing set the terms follow: proximity capture's cells across a gap, and curvature capture's angle. */
+/** A body's terms, and those it has once the mesh job has left its narrow gaps out; null where it has none. */
+export interface BodySizeTerms {
+  tag: number;
+  terms: SizeTerms;
+  withoutGaps: SizeTerms | null;
+}
+
+/** What of the sizing set the terms follow: the minimum size and the growth, proximity capture's cells across a gap, and curvature capture's angle. */
 export interface SizeCapture {
   /** Elements across a thin wall when proximity capture is on; null when it is off. */
   cellsAcross: number | null;
   /** Curvature capture's angle in degrees; null when it is off. */
   curvatureAngle: number | null;
+  /** The smallest element of the sizing set, metres; none without it. */
+  minSize?: number;
+  /** How fast the element size grows from a narrow gap, per unit of distance; the mechanical preset's by default. */
+  growthSlope?: number;
+}
+
+/** The sizes gradedCells sums a body's volume over, evenly on a log scale (fit.py's SIZE_STEPS). */
+const SIZE_STEPS = 60;
+/** The growth between neighbouring elements less one, of the mechanical preset (SPEC 4.1). */
+const MECHANICAL_SLOPE = 0.5;
+
+/** A face near which a body's elements are smaller: the size on it, and the gap that gives it, if one does. */
+interface FineFace {
+  area: number;
+  perimeter: number;
+  size: number;
+  gap: number | null;
+}
+
+/**
+ * The cells a body of `volume` holds where its elements are `maxSize` large but near `faces`
+ * smaller (M24.39, ADR-412), as worker/benchmarks/solver/fit.py's `graded_cells` works them out:
+ * the volume meshed at a size of at most s is the sum over the faces of the layer in which the
+ * size grows from the face's own to s, no more than the body, and each size's share of the volume
+ * over the size cubed is summed over SIZE_STEPS sizes.
+ */
+function gradedCells(volume: number, faces: readonly FineFace[], maxSize: number, growthSlope: number, zones: MeshSizeZones): number {
+  const lowest = faces.reduce((least, face) => Math.min(least, face.size), maxSize);
+  if (lowest >= maxSize) return volume / maxSize ** 3;
+  const ratio = (maxSize / lowest) ** (1 / (SIZE_STEPS - 1));
+  let cells = 0;
+  let held = 0;
+  let before = lowest;
+  for (let k = 0; k < SIZE_STEPS; k += 1) {
+    const size = lowest * ratio ** k;
+    let within = 0;
+    for (const face of faces) {
+      if (size < face.size * (1 - 1e-9)) continue;
+      const slope = face.gap === null ? zones.curveSlope : growthSlope;
+      const depth = Math.max(size - face.size, 0) / slope + (face.gap === null ? 0 : zones.nearGap * face.gap);
+      within += depth * (face.area + (zones.rim * face.perimeter * depth) / 2);
+    }
+    within = Math.min(Math.max(within, held), volume);
+    cells += (within - held) / (before * size) ** 1.5;
+    held = within;
+    before = size;
+  }
+  return cells + (volume - held) / maxSize ** 3;
 }
 
 /**
  * The terms of the mesh-size model for `bodies` and their `faces` at a largest element of
- * `maxSize` metres (M20.11, ADR-242), as worker/benchmarks/solver/fit.py's `size_features` works
- * them out on the corpus: a body's element size is the largest element, or, with proximity
- * capture and unless the body is swept, its thickness (twice its volume over its area) over the
- * cells across where that is smaller; a curved face's is its radius times the curvature angle
- * where that is smaller still.
- * The terms are each body's volume over its size cubed and each of its faces' areas over the
- * face's size squared, by whether the body is swept (never in a first-order mesh).
+ * `maxSize` metres (M20.11, ADR-242; M24.39, ADR-412), a row a body, as
+ * worker/benchmarks/solver/fit.py's `size_features` works them out on the benchmark's meshes. A
+ * face of a body of tetrahedra is meshed at the largest element, at its narrow gap over the cells
+ * across it (proximity capture; no smaller than the minimum), or at its radius times the curvature
+ * angle, whichever is smallest, and the sizes grow from there into the body (gradedCells). A swept
+ * body's volume is at the largest element: proximity capture does not reach it (elements through
+ * the thickness do). The terms are each body's cells and each of its faces' areas over the face's
+ * size squared. A geometry whose import recorded no gaps (`gapsKnown` false) has each face taken
+ * at its body's thickness, twice its volume over its area.
  */
 export function sizeTerms(
   bodies: readonly SizedBody[],
@@ -690,33 +761,47 @@ export function sizeTerms(
   maxSize: number,
   order: ElementOrder,
   capture: SizeCapture,
-): SizeTerms {
+  gapsKnown = true,
+  estimator: EstimatorTable = estimatorTable,
+): BodySizeTerms[] {
   if (!(maxSize > 0)) throw new RangeError(`the largest element must be above zero, not ${maxSize}`);
-  const terms: SizeTerms = { tetrahedraVolume: 0, tetrahedraArea: 0, hexahedraVolume: 0, hexahedraArea: 0 };
-  const sizes = new Map<number, number>();
-  const swept = new Map<number, boolean>();
-  for (const body of bodies) {
-    const hexahedra = body.swept && order === 2;
-    let size = maxSize;
-    // A swept body's cross-section and length are divided at the largest element: proximity
-    // capture does not reach it (elements through the thickness do).
-    if (!hexahedra && capture.cellsAcross !== null && body.area > 0) {
-      size = Math.min(size, (2 * body.volume) / body.area / capture.cellsAcross);
-    }
-    sizes.set(body.tag, size);
-    swept.set(body.tag, hexahedra);
-    terms[hexahedra ? "hexahedraVolume" : "tetrahedraVolume"] += body.volume / size ** 3;
-  }
   const angle = capture.curvatureAngle === null ? null : (capture.curvatureAngle * Math.PI) / 180;
-  for (const face of faces) {
-    for (const tag of face.bodies) {
-      const bodySize = sizes.get(tag);
-      if (bodySize === undefined) continue;
-      const size = angle !== null && face.radius != null ? Math.min(bodySize, face.radius * angle) : bodySize;
-      terms[swept.get(tag) ? "hexahedraArea" : "tetrahedraArea"] += face.area / size ** 2;
+  const growthSlope = capture.growthSlope ?? MECHANICAL_SLOPE;
+  const { zones } = estimator.meshSize;
+  return bodies.map((body) => {
+    const own = faces.filter((face) => face.bodies.includes(body.tag));
+    const curved = (face: SizedFace) => (angle !== null && face.radius != null ? Math.min(maxSize, face.radius * angle) : maxSize);
+    if (body.swept && order === 2) {
+      const terms: SizeTerms = {
+        tetrahedraVolume: 0,
+        tetrahedraArea: 0,
+        hexahedraVolume: body.volume / maxSize ** 3,
+        hexahedraArea: own.reduce((sum, face) => sum + face.area / curved(face) ** 2, 0),
+      };
+      return { tag: body.tag, terms, withoutGaps: null };
     }
-  }
-  return terms;
+    const thickness = body.area > 0 ? (2 * body.volume) / body.area : null;
+    let narrow = false;
+    const termsOf = (cellsAcross: number | null): SizeTerms => {
+      const fine = own.map((face): FineFace => {
+        const at: FineFace = { area: face.area, perimeter: face.perimeter ?? 4 * Math.sqrt(face.area), size: curved(face), gap: null };
+        const gap = gapsKnown ? (face.gap ?? null) : thickness;
+        if (cellsAcross === null || gap === null) return at;
+        const size = Math.max(gap / cellsAcross, capture.minSize ?? 0);
+        if (size >= maxSize || size > at.size) return at;
+        narrow = true;
+        return { ...at, size, gap };
+      });
+      return {
+        tetrahedraVolume: gradedCells(body.volume, fine, maxSize, growthSlope, zones),
+        tetrahedraArea: fine.reduce((sum, face) => sum + face.area / face.size ** 2, 0),
+        hexahedraVolume: 0,
+        hexahedraArea: 0,
+      };
+    };
+    const terms = termsOf(capture.cellsAcross);
+    return { tag: body.tag, terms, withoutGaps: narrow ? termsOf(null) : null };
+  });
 }
 
 /** A count's range: the fitted count times each end of the model's range, rounded. */
@@ -725,11 +810,21 @@ export interface CountRange {
   high: number;
 }
 
+/** What a mesh of the fitted size has: half the benchmark's meshes came out larger, half smaller. */
+export interface MeshSizeCounts {
+  elements: number;
+  nodes: number;
+  /** The 20-node hexahedra among them and their bodies' nodes. */
+  hexahedra: { elements: number; nodes: number };
+}
+
 export interface MeshSizeEstimate {
   elements: CountRange;
   nodes: CountRange;
-  /** The 20-node hexahedra among them and their bodies' nodes (M20.50): the hexahedral terms' share of each end. */
+  /** The 20-node hexahedra among them and their bodies' nodes (M20.50): the swept bodies' share of each end. */
   hexahedra: { elements: CountRange; nodes: CountRange };
+  /** The fitted counts themselves, between the ends (M24.39). */
+  middle: MeshSizeCounts;
   /** The fitted count is outside the element counts the model was fitted on. */
   extrapolated: boolean;
 }
@@ -751,34 +846,81 @@ export function sizeLaw(law: MeshSizeLaw, terms: SizeTerms): number {
   );
 }
 
+/** What estimateMeshSize takes beside the bodies' terms. */
+export interface MeshSizeExtras {
+  /** What local sizes and regions add, as a volume over a size cubed. */
+  cells?: number;
+  /** False for a geometry whose import recorded no gaps (from before M24.39): the range is wider. */
+  gapsKnown?: boolean;
+}
+
 /**
  * How many elements and nodes a mesh will have before it is generated (SPEC 4.6, ADR-210
- * reading 11, ADR-242): the mesh-size model of the estimator's file for the element `order` at
- * `terms` (sizeTerms, with what local sizes and regions add in tetrahedraVolume), times each end
- * of the law's range.
+ * reading 11, ADR-242; M24.39, ADR-412): the mesh-size model of the estimator's file for the
+ * element `order` at the bodies' `terms` (sizeTerms), times each end of the law's range. The
+ * engine makes at most `bodyElementLimit` tetrahedra in one body: over it the mesh job leaves the
+ * body's narrow gaps out and meshes again, so a body that may come out over it is taken without
+ * them at the low end, and at the high end only up to the limit or what it has without them.
  */
 export function estimateMeshSize(
-  terms: SizeTerms,
+  terms: readonly BodySizeTerms[],
   order: ElementOrder,
+  extras: MeshSizeExtras = {},
   estimator: EstimatorTable = estimatorTable,
 ): MeshSizeEstimate {
+  const { bodyElementLimit } = estimator.meshSize;
   const model = order === 1 ? estimator.meshSize.order1 : estimator.meshSize.order2;
-  const range = (law: MeshSizeLaw): CountRange => {
-    const count = sizeLaw(law, terms);
-    const [low, high] = law.range;
-    return { low: roughCount(count * low), high: roughCount(count * high) };
+  const ends = (law: MeshSizeLaw) => (extras.gapsKnown === false ? law.rangeWithoutGaps : law.range);
+  const [, highest] = ends(model.elements);
+  const tetrahedra = { low: { elements: 0, nodes: 0 }, middle: { elements: 0, nodes: 0 }, high: { elements: 0, nodes: 0 } };
+  const hexahedra = { elements: 0, nodes: 0 };
+  for (const body of terms) {
+    hexahedra.elements += sizeLaw(model.elements, { ...body.terms, tetrahedraVolume: 0, tetrahedraArea: 0 });
+    hexahedra.nodes += sizeLaw(model.nodes, { ...body.terms, tetrahedraVolume: 0, tetrahedraArea: 0 });
+    const own: SizeTerms = { ...body.terms, hexahedraVolume: 0, hexahedraArea: 0 };
+    const whole = sizeLaw(model.elements, own);
+    const fewer = body.withoutGaps ?? own;
+    const mayDrop = whole * highest > bodyElementLimit;
+    // What the body has at most, against its own high end: 1 unless its gaps may be left out.
+    const most =
+      mayDrop && body.withoutGaps !== null
+        ? Math.min(1, Math.max(bodyElementLimit, sizeLaw(model.elements, fewer) * highest) / (whole * highest))
+        : 1;
+    for (const quantity of ["elements", "nodes"] as const) {
+      const law = model[quantity];
+      const [low, high] = ends(law);
+      tetrahedra.low[quantity] += low * sizeLaw(law, mayDrop ? fewer : own);
+      tetrahedra.middle[quantity] += sizeLaw(law, whole > bodyElementLimit ? fewer : own);
+      tetrahedra.high[quantity] += high * most * sizeLaw(law, own);
+    }
+  }
+  for (const quantity of ["elements", "nodes"] as const) {
+    const law = model[quantity];
+    const [low, high] = ends(law);
+    const zones = law.tetrahedraVolume * (extras.cells ?? 0);
+    tetrahedra.low[quantity] += low * zones;
+    tetrahedra.middle[quantity] += zones;
+    tetrahedra.high[quantity] += high * zones;
+  }
+  const swept = (quantity: "elements" | "nodes"): CountRange => {
+    const [low, high] = model[quantity].hexahedraRange;
+    return hexahedra[quantity] > 0
+      ? { low: roughCount(hexahedra[quantity] * low), high: roughCount(hexahedra[quantity] * high) }
+      : { low: 0, high: 0 };
   };
-  const elements = sizeLaw(model.elements, terms);
-  const swept: SizeTerms = { ...terms, tetrahedraVolume: 0, tetrahedraArea: 0 };
-  const sweptRange = (law: MeshSizeLaw): CountRange => {
-    const [low, high] = law.range;
-    const count = sizeLaw(law, swept);
-    return count > 0 ? { low: roughCount(count * low), high: roughCount(count * high) } : { low: 0, high: 0 };
+  const range = (quantity: "elements" | "nodes"): CountRange => {
+    const [low, high] = model[quantity].hexahedraRange;
+    return {
+      low: roughCount(tetrahedra.low[quantity] + hexahedra[quantity] * low),
+      high: roughCount(tetrahedra.high[quantity] + hexahedra[quantity] * high),
+    };
   };
+  const elements = tetrahedra.middle.elements + hexahedra.elements;
   return {
-    elements: range(model.elements),
-    nodes: range(model.nodes),
-    hexahedra: { elements: sweptRange(model.elements), nodes: sweptRange(model.nodes) },
+    elements: range("elements"),
+    nodes: range("nodes"),
+    hexahedra: { elements: swept("elements"), nodes: swept("nodes") },
+    middle: { elements, nodes: tetrahedra.middle.nodes + hexahedra.nodes, hexahedra },
     extrapolated: elements < model.fittedElements[0] || elements > model.fittedElements[1],
   };
 }

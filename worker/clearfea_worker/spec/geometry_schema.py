@@ -108,6 +108,14 @@ class TopologyFace(BaseModel):
     """
     Metres: the radius of a cylinder or a sphere, and the tube radius of a torus (the radius of a fillet that runs round a curved edge). Absent for every other surface type and for geometries imported before the engine (M20.2a).
     """
+    bend_radius: Annotated[float | None, Field(alias="bendRadius", gt=0.0)] = None
+    """
+    Metres, for a curved face that is no cylinder, sphere or torus: the radius whose elements by curvature would be as many as the face's own, one over the root mean square, over its area, of its larger principal curvature (M24.39, ADR-412). For the estimate of a mesh alone. Absent on a flat face, on one that has a radius, and for geometries imported before M24.39.
+    """
+    gap: Annotated[float | None, Field(gt=0.0)] = None
+    """
+    Metres: the narrowest gap between this face and another of the same body that faces it, through the body (a thin wall) or across an opening (a slot), as the mesh job's proximity capture finds it, which makes the elements on both faces about as small as the gap (M24.39, ADR-412). Absent where there is none under the topology's gapReach.
+    """
     fingerprint: Fingerprint | None = None
     """
     Absent for geometries imported before the engine (M20.2a).
@@ -714,6 +722,10 @@ class Topology(BaseModel):
     edges: list[TopologyEdge] | None = None
     """
     Every edge of the geometry (M2.8). Absent for geometries imported before M2.8, whose edges cannot be picked until the file is uploaded again.
+    """
+    gap_reach: Annotated[float | None, Field(alias="gapReach", ge=0.0)] = None
+    """
+    Metres: every face whose narrowest gap (TopologyFace.gap) is under this has it recorded; a wider gap may not be. Zero when the search ran out of its time before it had finished with the narrowest. Absent for geometries imported before M24.39, whose gaps were not looked for, and where the search ran out of its time before it found one.
     """
     healing: Healing | None = None
     """

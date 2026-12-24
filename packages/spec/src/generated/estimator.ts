@@ -311,11 +311,33 @@ export interface MeshSizeModel {
    */
   source: string;
   /**
-   * The share of the corpus's meshes whose ratio of measured to fitted lies inside each range.
+   * The share of the benchmark's meshes whose ratio of measured to fitted lies inside each range; of the meshes of tetrahedra the parts of the corpus, the generated parts and the machined parts count as a third each, however many meshes each has. Of the swept bodies' meshes the range holds fewer, about nine in ten: its high end leaves out those a thin wall or a small feature of the section holds down at a coarse size.
    */
   share: number;
+  zones: MeshSizeZones;
+  /**
+   * The tetrahedra the engine makes in one body at most: over it the mesh job leaves the body's narrow gaps out and meshes it again.
+   */
+  bodyElementLimit: number;
   order1: MeshSizeOrder;
   order2: MeshSizeOrder1;
+}
+/**
+ * How far small elements reach from a face sized below the largest element (M24.39, ADR-412).
+ */
+export interface MeshSizeZones {
+  /**
+   * The depth beside a narrow gap meshed at the gap's own size, in gaps.
+   */
+  nearGap: number;
+  /**
+   * How much of a zone lies past its face's edges: its volume is depth times area plus this times perimeter times half the depth squared.
+   */
+  rim: number;
+  /**
+   * The growth of the element size per unit of distance from a curved face.
+   */
+  curveSlope: number;
 }
 /**
  * Meshes of 4-node tetrahedra.
@@ -336,14 +358,14 @@ export interface MeshSizeOrder {
   fittedElements: [number, number];
 }
 /**
- * A count as the sum over the bodies of a coefficient times the body's volume over its element size cubed and one times each of its faces' areas over the face's element size squared, with coefficients for bodies of tetrahedra and for bodies swept into hexahedra. A body's element size is the largest element, or its thickness (twice its volume over its area) over the cells across a gap where proximity capture is on, the body is not swept and that is smaller; a curved face's is its radius times curvature capture's angle where that is smaller still (worker/benchmarks/solver/fit.py, size_features; packages/spec/src/estimator.ts, sizeTerms).
+ * A count as the sum over the bodies of a coefficient times the cells the body's volume holds and one times each of its faces' areas over the face's element size squared, with coefficients for bodies of tetrahedra and for bodies swept into hexahedra. A face of a body of tetrahedra is meshed at the largest element, at its narrow gap over the cells across it where proximity capture is on, or at its radius times curvature capture's angle, whichever is smallest, and the sizes grow from there into the body; a swept body's volume is at the largest element (worker/benchmarks/solver/fit.py, size_features; packages/spec/src/estimator.ts, sizeTerms).
  *
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
  * via the `definition` "MeshSizeLaw".
  */
 export interface MeshSizeLaw {
   /**
-   * Per volume over the element size cubed, for a body of tetrahedra.
+   * Per cell of a body of tetrahedra: its volume over the element size cubed, summed over the sizes in it.
    */
   tetrahedraVolume: number;
   /**
@@ -359,12 +381,26 @@ export interface MeshSizeLaw {
    */
   hexahedraArea: number;
   /**
-   * The ratios of measured to fitted at the low and the high end of the share.
+   * The ratios of measured to fitted at the low and the high end of the share, for bodies of tetrahedra.
    *
    * @minItems 2
    * @maxItems 2
    */
   range: [number, number];
+  /**
+   * The same for a geometry whose import recorded neither the faces' gaps nor their bends (from before M24.39), each face taken at its body's thickness, twice its volume over its area.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  rangeWithoutGaps: [number, number];
+  /**
+   * The same for swept bodies; 1 and 1 for first-order meshes, which are never swept.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  hexahedraRange: [number, number];
 }
 /**
  * Second-order meshes: 10-node tetrahedra and, on swept bodies, 20-node hexahedra.
@@ -449,11 +485,34 @@ export interface MeshSizeModel1 {
    */
   source: string;
   /**
-   * The share of the corpus's meshes whose ratio of measured to fitted lies inside each range.
+   * The share of the benchmark's meshes whose ratio of measured to fitted lies inside each range; of the meshes of tetrahedra the parts of the corpus, the generated parts and the machined parts count as a third each, however many meshes each has. Of the swept bodies' meshes the range holds fewer, about nine in ten: its high end leaves out those a thin wall or a small feature of the section holds down at a coarse size.
    */
   share: number;
+  zones: MeshSizeZones;
+  /**
+   * The tetrahedra the engine makes in one body at most: over it the mesh job leaves the body's narrow gaps out and meshes it again.
+   */
+  bodyElementLimit: number;
   order1: MeshSizeOrder;
   order2: MeshSizeOrder1;
+}
+/**
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "MeshSizeZones".
+ */
+export interface MeshSizeZones1 {
+  /**
+   * The depth beside a narrow gap meshed at the gap's own size, in gaps.
+   */
+  nearGap: number;
+  /**
+   * How much of a zone lies past its face's edges: its volume is depth times area plus this times perimeter times half the depth squared.
+   */
+  rim: number;
+  /**
+   * The growth of the element size per unit of distance from a curved face.
+   */
+  curveSlope: number;
 }
 /**
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
@@ -534,6 +593,7 @@ export interface JobSecondsByOrder2 {
 
 export const validateEstimatorTable = validator<EstimatorTable>(schema);
 export const validateMeshSizeModel = validator<MeshSizeModel>(schema, "MeshSizeModel");
+export const validateMeshSizeZones = validator<MeshSizeZones>(schema, "MeshSizeZones");
 export const validateMeshSizeOrder = validator<MeshSizeOrder>(schema, "MeshSizeOrder");
 export const validateMeshJobModel = validator<MeshJobModel>(schema, "MeshJobModel");
 export const validateMeshJobLaws = validator<MeshJobLaws>(schema, "MeshJobLaws");

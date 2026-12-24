@@ -57,6 +57,7 @@ from ..spec.simulation_schema import Software as MeshSoftware
 from . import repairing, sweeping, volumes
 from .child import emit
 from .curving import RECORD, empty_record
+from .evidence import ANOTHER_MESH
 from .mesh_engine import MESH_INPUT
 from .quality import element_file, gate, measure, metric_table, node_faults, warned_by_body
 
@@ -202,7 +203,7 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 "The engine's mesh does not hold the preparation's model as its topology "
                 f"describes it ({len(problems)} differences, first: {problems[0]}). This is a "
                 "fault in ClearFEA, not in your geometry or settings; the mesh uses no solver "
-                "time. Try again later.",
+                f"time. {ANOTHER_MESH}",
             )
         elements = mesh.element_count
         if elements > MAX_ELEMENTS:
@@ -264,7 +265,7 @@ def finish(job_dir: Path) -> dict[str, Any]:
             f"The volume of {'body' if len(unmeasured) == 1 else 'bodies'} "
             f"{', '.join(map(str, unmeasured))} could not be measured against the geometry's. "
             "This is a fault in ClearFEA, not in your geometry or settings; the mesh uses no "
-            "solver time. Try again later.",
+            f"solver time. {ANOTHER_MESH}",
         )
     summary = summary.model_copy(update={"bodies": [MeshBody.model_validate(b) for b in bodies]})
     if line := sweeping.summary_line(bodies):

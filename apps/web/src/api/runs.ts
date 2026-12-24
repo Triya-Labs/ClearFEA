@@ -8,6 +8,7 @@
 import {
   type RunEstimate,
   type RunLanes,
+  type RunRoom,
   type RunFileName,
   type RunKind,
   STATIC_RUN,
@@ -15,6 +16,7 @@ import {
   type RunView,
   type Solver,
   validateEstimateResponse,
+  validateRunRoomResponse,
   validateRunListResponse,
   validateRunLogResponse,
   validateRunResponse,
@@ -83,6 +85,12 @@ export async function getEstimate(
   const lanes = result.value.lanes;
   const laneStop = lanes?.limits.find((limit) => limit.lane === lanes.lane)?.stopSeconds ?? null;
   return { kind: "ok", value: { estimate: result.value.estimate, laneStop, lanes: lanes ?? null } };
+}
+
+/** What the largest run this server takes now may use (M24.39, ADR-412), whatever its mesh. */
+export async function getRunRoom(): Promise<ApiResult<RunRoom>> {
+  const result = await apiRequest("GET", "/api/jobs/room", validateRunRoomResponse);
+  return result.kind === "ok" ? { kind: "ok", value: result.value.room } : result;
 }
 
 /** The run and, while it solves, how its solve job is getting on (M11.2). */

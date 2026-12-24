@@ -293,6 +293,25 @@ const PREVIEW_CANCELLED = "You cancelled it before it finished. Nothing was chan
 const PREPARE_CANCELLED = "You cancelled it before it finished, so nothing was made from the recipe and the model is as it was.";
 const MESH_FAULT =
   "Meshing stopped because of a fault in ClearFEA, not in your setup ({cause}). Generate the mesh again; if it fails again, report it.";
+/**
+ * The worker's causes of a mesh that is likely to stop at the same place again with the same settings
+ * (M24.39, ADR-412): the advice is another mesh, never the same one again (`CRASHES` of the worker's
+ * prep/evidence.py).
+ */
+const REPEATING_MESH_FAULTS = ["engine_crashed", "engine_error", "adapter_error", "handover_mismatch", "volume_unmeasured"];
+const MESH_FAULT_REPEATS =
+  "Meshing stopped because of a fault in ClearFEA, not in your setup ({cause}). The same settings are likely to stop it at the same place again. " +
+  "Choose another fineness, or another method or volume algorithm, and generate the mesh; if that fails too, report it.";
+/** The model the mesher read is not the one the import read, which no mesh setting changes. */
+const MESH_MODEL_FAULT =
+  "Meshing stopped because of a fault in ClearFEA, not in your setup ({cause}): the model was not read as it was at its import. " +
+  "No mesh setting changes that. Upload the file again; if its mesh fails too, report it.";
+
+/** The words of a mesh that failed for a fault in ClearFEA, by its cause. */
+function meshFault(cause: string): string {
+  if (cause === "topology_mismatch") return MESH_MODEL_FAULT;
+  return REPEATING_MESH_FAULTS.includes(cause) ? MESH_FAULT_REPEATS : MESH_FAULT;
+}
 
 /**
  * What the owner is told about a mesh that ended without being made: theirs to cancel (M24.36,
@@ -300,7 +319,7 @@ const MESH_FAULT =
  * with words of its own (`atLimit`).
  */
 function meshProblem(completion: Exclude<Completion, { status: "succeeded" }>, use: JobUse | null): string {
-  if (completion.status === "failed") return problem(completion, MESH_FAULT);
+  if (completion.status === "failed") return problem(completion, meshFault(completion.failureCause));
   const time = use === null ? "" : ` after ${usedTime(use.billedSeconds)}`;
   const counted = use?.counted ? " The time it used counts as solver time used." : "";
   return `You cancelled the mesh${time}.${counted} Generate it again when you need it.`;

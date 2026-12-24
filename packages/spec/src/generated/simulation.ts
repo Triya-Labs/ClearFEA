@@ -3245,6 +3245,35 @@ export interface RunLanes1 {
   limits: LaneLimit[];
 }
 /**
+ * What the largest run this server takes now may use (SPEC 4.6, 10.4; M24.39, ADR-412), whatever its model: the standard lane's limits, by which the estimate before Generate says whether a run on the mesh would be taken.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "RunRoom".
+ */
+export interface RunRoom {
+  /**
+   * The longest estimated solve time the standard lane takes.
+   */
+  seconds: number;
+  /**
+   * The memory of the largest Standard slot, which an estimate must fit by the estimator's margin within its usable share.
+   */
+  memoryBytes: number;
+  /**
+   * The threads the estimate's time is worked out on: a Standard slot's, or one where a Standard slot has one.
+   */
+  threads: "standard" | "one";
+}
+/**
+ * Answer to GET /api/jobs/room.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "RunRoomResponse".
+ */
+export interface RunRoomResponse {
+  room: RunRoom;
+}
+/**
  * Body of POST /api/simulations/{id}/runs, which may also be sent empty. machineSize names the machine size to run on; without it the run takes the recommended size (the largest when none fits). stopMultiplier sets the run's stop limit as a multiple of its estimated time (M8.3); without it the run is stopped at 3 times the estimate.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -3837,6 +3866,8 @@ export const validateSizeEstimate = validator<SizeEstimate>(schema, "SizeEstimat
 export const validateRunEstimate = validator<RunEstimate>(schema, "RunEstimate");
 export const validateEstimateResponse = validator<EstimateResponse>(schema, "EstimateResponse");
 export const validateRunLanes = validator<RunLanes>(schema, "RunLanes");
+export const validateRunRoom = validator<RunRoom>(schema, "RunRoom");
+export const validateRunRoomResponse = validator<RunRoomResponse>(schema, "RunRoomResponse");
 export const validateLaneLimit = validator<LaneLimit>(schema, "LaneLimit");
 export const validateCreateRunRequest = validator<CreateRunRequest>(schema, "CreateRunRequest");
 export const validateRunRawOutput = validator<RunRawOutput>(schema, "RunRawOutput");

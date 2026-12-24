@@ -45,14 +45,17 @@ uv run python benchmarks/solver/fit.py                  # also fits estimator.js
 
 `meshjob.py` meshes the block through the mesh job's own path (the engine's mesh worker and ClearFEA's two children, `prep.meshing.mesh_preparation`) at a size in millimetres and an element order (`-hex` sweeps it into 20-node hexahedra), each in a fresh process, and adds a row keyed `engine` to `mesh.json` with the job's peak memory: its own process's and its largest child's. `fit.py` fits the mesh job's memory on these rows and its time on the host benchmark's mesh rows (`estimator.md`, "The engine's mesh job"). `mesh.py` below measures the mesher of before the engine and is kept for its rows.
 
-## Mesh sizes on the corpus (M20.11, ADR-242)
+## Mesh sizes on the corpus and on outside parts (M20.11, ADR-242; M24.39, ADR-412)
 
 ```
-cd worker && uv run python benchmarks/solver/sizes.py [--only A01 H03 ...] [--fineness 1 3 5 7 9] [--limit 300]
+cd worker && uv run python benchmarks/solver/sizes.py [--only A01 H03 ...] [--also FILE ...] [--orders 1 2] [--fineness 1 3 5 7 9] [--limit 300]
+uv run python benchmarks/solver/sizes.py --join SHARD ... --out benchmarks/solver/sizes.json
 uv run python benchmarks/solver/fit.py                  # also fits estimator.json's meshSize
 ```
 
-`sizes.py` meshes every STEP file of `verification/corpus` (tiers D, F and I and the second versions of E left out) through the mesh job's own path at each fineness, with tetrahedra at both orders and, where a body is one-to-one sweepable, with the Automatic method at order 2, and writes one row per mesh to `sizes.json`: the counts, the largest element and curvature angle, each body's volume, area, sweep class and element, and each face's area, radius and bodies. A mesh the engine refuses as too large, or that runs past `--limit` seconds, is left out. The whole corpus takes about two hours on four cores; the committed file was measured in shards (`--only`) and joined. `fit.py` fits the estimate card's element and node range from it.
+`sizes.py` meshes every STEP file of `verification/corpus` (tiers D, F and I and the second versions of E left out), and every file named with `--also`, through the mesh job's own path at each fineness, with tetrahedra at both orders and, where a body is one-to-one sweepable, with the Automatic method at order 2. `sizes.json` holds each part once (`parts`: its bodies' volumes and sweep classes, and each face's area, perimeter, radius or bend, and narrowest gap, as an import writes them) and one row per mesh (`runs`: the counts, the sizes the fineness gives, each body's element and count, and whether the mesh job left the body's narrow gaps out). A mesh the engine refuses as too large, or that runs past `--limit` seconds, is left out. `fit.py` fits the estimate card's element and node range from it (`estimator.md`, "The mesh-size model").
+
+The outside files are those of `verification/external` (`cd verification && uv run --project ../worker --locked python -m external` fetches them; none is committed): NIST's test models of machined parts and parts of the MFCAD set. The committed file was measured in shards side by side and joined with `--join`. The corpus rows are those of 2026-12-12 with the parts' gaps and bends read by an import of 2026-12-24; 99 of them, on nine parts, were measured again that day and came out the same to the element and the node.
 
 ## On the solver VPS (M12.6)
 

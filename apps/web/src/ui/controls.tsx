@@ -475,6 +475,7 @@ export function Notice({
   label,
   role,
   action,
+  actionBelow = false,
   children,
 }: {
   kind: NoticeKind;
@@ -483,16 +484,19 @@ export function Notice({
   role?: "alert" | "status" | "note";
   /** The way to the detail, at the end of the line. */
   action?: ReactNode;
+  /** The action under the words, for words of several lines, which a button beside them would squeeze. */
+  actionBelow?: boolean;
   children?: ReactNode;
 }) {
   const Icon = NOTICE_ICONS[kind];
   // Each of the three roles takes a name.
+  const below = actionBelow && action !== undefined && action !== null && action !== false;
   const said = { role: role ?? (kind === "error" ? "alert" : "status"), "aria-label": label };
   return (
-    <div className="ui-notice" data-kind={kind} {...said}>
+    <div className="ui-notice" data-kind={kind} data-below={below ? "" : undefined} {...said}>
       <Icon className="ui-notice-icon" size={14} aria-hidden="true" />
       <div className="ui-notice-text">{children}</div>
-      {action}
+      {below ? <div className="ui-notice-below">{action}</div> : action}
     </div>
   );
 }

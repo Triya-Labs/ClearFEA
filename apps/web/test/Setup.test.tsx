@@ -24,6 +24,7 @@ import {
   type RunView,
   runChecks,
   scaleSetup,
+  sizingParams,
   type SimulationSpec,
   type SimulationView,
   type Solver,
@@ -3130,9 +3131,12 @@ describe("run", () => {
     // The model is over the solver's own ceiling too: the lane's size is the one this server takes (M24.34).
     expect(settings().queryByText(/PaStiX takes up to about/)).toBeNull();
     expect(estimate.queryByTestId("estimate-start")).toBeNull();
-    await waitFor(() =>
-      expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([refusal]),
-    );
+    // The API's words, then the coarser mesh that fits, with its button (M24.39).
+    await waitFor(() => {
+      const items = within(settings().getByLabelText("Before running")).getAllByRole("listitem");
+      expect(items.map((item) => item.querySelector(".ui-notice-text button")?.textContent)).toEqual([refusal]);
+    });
+    expect(settings().getByRole("button", { name: /^Use a global size of [\d.]+ mm$/ })).toBeTruthy();
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
     expect(fetchMock.mock.calls.some(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST")).toBe(false);
   });
@@ -3331,6 +3335,39 @@ describe("run", () => {
     const problem = solverLimitProblem("pastix", { order: 2, elements: elementCount ?? 0, nodes }) ?? "none";
     expect(await settings().findByText(problem)).toBeTruthy();
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+  });
+
+  it("offers the fineness that fits beside a mesh too large to run, and sets it in the Mesh panel (M24.39)", async () => {
+    const nodes = estimatorTable.analyses.linear_static.pastix.fittedNodes[1] + 1;
+    const large = { nodeCount: nodes, elementCount: Math.round(nodes / 1.45) };
+    const spec: SimulationSpec = { ...supported, mesh: { size: null, order: 2, sizing: { preset: "mechanical", fineness: 5 } } };
+    const { sent, route } = saves();
+    serve(
+      routes([simulation(spec)], {
+        "PUT /api/simulations/s1/spec": route,
+        "GET /api/meshes/m1/display": { status: 200, bytes: display },
+        "GET /api/jobs/room": { status: 200, json: { room: { seconds: 300, memoryBytes: estimatorTable.limitMemoryBytes, threads: "standard" } } },
+        "GET /api/simulations/s1/meshes": {
+          status: 200,
+          json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ ...large, size: null, sizing: sizingParams({ preset: "mechanical", fineness: 5 }) }) }] },
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const problem = solverLimitProblem("pastix", { order: 2, elements: large.elementCount, nodes }) ?? "none";
+    const words = await settings().findByText(problem);
+    const note = words.closest<HTMLElement>("[role=note]");
+    if (note === null) throw new Error("no note");
+    const said = note.querySelector(".ui-notice-text")?.textContent ?? "";
+    expect(said).toMatch(/Fineness \d would give about [\d,]+ elements, which should fit\.$/);
+    const fits = /Fineness (\d) would give about ([\d,]+) elements, which should fit\.$/.exec(said);
+    expect(Number(fits?.[1])).toBeLessThan(5);
+    fireEvent.click(within(note).getByRole("button", { name: `Use fineness ${fits?.[1]}` }));
+    // The Mesh panel, with the fineness set: Generate is the next step there.
+    expect((await settings().findByLabelText("Fineness")) as HTMLInputElement).toHaveProperty("value", fits?.[1]);
+    pressEnter();
+    await waitFor(() => expect(sent.at(-1)?.mesh.sizing).toEqual({ preset: "mechanical", fineness: Number(fits?.[1]) }));
   });
 
   it("names the solver in the run record: SPOOLES for runs made before the choice", async () => {

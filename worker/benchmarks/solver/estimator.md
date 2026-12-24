@@ -81,6 +81,20 @@ cd worker && docker run --rm --user root --network none -v DIR:/out -v $PWD/benc
 
 A mesh of one body gives `S`, version 11's rule. `check.py --parts` prints every row of `plates.json` with its estimate over its peak.
 
+## The mesh-size model (M20.11, ADR-242; M24.39, ADR-412)
+
+Before Generate there is no mesh to count, so `meshSize` estimates one from the import's facts and the mesh settings. Per element order, elements and nodes are each a sum of four terms: for the bodies of tetrahedra the cells their volume holds and their faces' areas over the face's element size squared, and the same two for the bodies swept into 20-node hexahedra.
+
+**What a face's size is.** The largest element of the settings; on a curved face its radius times the curvature capture's angle, where smaller (a cone, a surface of revolution or a free-form face has no radius and counts by its `bend`, the radius that stands for its curvature over its area, `prep/face_bends.py`); beside a narrow gap (a thin wall or a slot; `TopologyFace.gap`, which the import writes since M24.39 by the mesher's own search) the gap over the elements across it, no smaller than the minimum size, where proximity capture is on. The mesher sizes the whole of both faces at the gap, and lets the size grow into the body from there.
+
+**The cells of a body** (`graded_cells`, `gradedCells`). From a face sized below the largest element the size grows by the growth less one per unit of distance beside a gap, and by `zones.curveSlope` beside a curved face; the first `zones.nearGap` gaps are at the gap's own size. The volume within a depth d of a face is d times its area plus `zones.rim` times its perimeter times d²/2. For sizes from the smallest to the largest, the volume meshed at that size or less is the sum over the faces, never more than the body's; each step's volume over its size cubed, summed, is the cells. A swept body's volume is at the largest element. The three constants were chosen on the rows by the spread they leave; they are written into the file, so that both readers use the same.
+
+**The fit.** The coefficients are a non-negative least squares of relative errors on the rows of `sizes.json`, then scaled so that half the meshes come out larger: the fitted count is the middle of the range. `range` is the 2.5th to 97.5th percentile of measured over fitted for tetrahedra, `hexahedraRange` the 2.5th to 90th for swept meshes (which come out larger where a body falls back to tetrahedra or the layers follow a small feature; the ten of 83 left out are nearly all coarse meshes of a thin wall or a small feature, up to 20 times the middle), and `rangeWithoutGaps` for a geometry imported before M24.39, whose faces have neither a gap nor a bend recorded and are taken at their body's thickness, as every estimate was before. For tetrahedra the middle and the percentiles count the corpus, the generated MFCAD parts and NIST's machined parts as a third each (`source_weights`): by meshes alone the range is the many simple parts' and leaves out a third of the machined parts' meshes. As it is, it holds 18 of the 22 rows of machined parts at order 2; `ftc_06` lies above it and `ftc_08` at its low end or below.
+
+**The limit of one body.** The engine makes at most `bodyElementLimit` tetrahedra in a body; over it the mesh job leaves the body's gaps out and meshes it again. A body whose middle is over the limit is therefore taken without its gaps, one whose high end is over it with that limit as the high end, and where the whole range is near it the low end is the mesh without gaps.
+
+`packages/spec/src/estimator.ts` and `fit.py` work out the same terms; `packages/spec/fixtures/mesh-size-terms.json` holds both to four worked parts (`CLEARFEA_WRITE_FIXTURES=1` writes it again from `fit.py`).
+
 ## The engine's mesh job (M23.3b, ADR-381)
 
 ```

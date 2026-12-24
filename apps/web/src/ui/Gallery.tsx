@@ -284,6 +284,9 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
         <Notice kind="warn" action={<Button kind="quiet">Quality report</Button>}>
           2 elements are outside the warning limits.
         </Notice>
+        <Notice kind="warn" actionBelow action={<Button kind="quiet">Use fineness 3</Button>}>
+          A notice of several lines has its action under the words, where beside them the button would leave the text a narrow column.
+        </Notice>
         <Notice kind="error">The mesh could not be made: a face is folded.</Notice>
         <Notice kind="info">Meshing with a size of 5 mm…</Notice>
         <SliderField label="Fineness" min={1} max={10} value={fineness} valueText={`${fineness} of 10`} onChange={setFineness} hint="1 is very coarse, 10 very fine." />

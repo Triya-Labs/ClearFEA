@@ -949,6 +949,22 @@
   margin: 0;
 }
 
+/* A notice of several lines, its action on a line of its own under the words. */
+.ui-notice[data-below] {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.ui-notice[data-below] > .ui-notice-icon {
+  margin-top: 2px;
+}
+
+.ui-notice-below {
+  flex-basis: 100%;
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* ---- The pane's foot: a panel's state and its one main button ---- */
 
 .ui-pane-foot {

@@ -629,6 +629,18 @@ describe("the notice, the slider and the texts of a group and of a card (M25.4)"
     expect(screen.getByRole("note").getAttribute("data-kind")).toBe("info");
   });
 
+  it("puts a notice's action on a line under words of several lines, and no line where there is no action (M24.39)", () => {
+    const action = <ui.Button kind="quiet">Use fineness 3</ui.Button>;
+    const { rerender } = render(<ui.Notice kind="warn" actionBelow action={action}>Too large to run.</ui.Notice>);
+    const under = () => screen.getByRole("status").querySelector(".ui-notice-below");
+    expect(within(under() as HTMLElement).getByRole("button", { name: "Use fineness 3" })).toBeTruthy();
+    rerender(<ui.Notice kind="warn" action={action}>Too large to run.</ui.Notice>);
+    expect(under()).toBeNull();
+    rerender(<ui.Notice kind="warn" actionBelow action={false}>Too large to run.</ui.Notice>);
+    expect(under()).toBeNull();
+    expect(screen.getByRole("status").hasAttribute("data-below")).toBe(false);
+  });
+
   it("moves the slider with its row's name and says its value in words", () => {
     const changed = vi.fn();
     render(<ui.SliderField label="Fineness" min={1} max={10} value={5} valueText="5 of 10" hint="1 is very coarse, 10 very fine." onChange={changed} />);

@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "source": "worker/benchmarks/solver/steps.json, hexsteps.json, host/bench-20261221T0703Z-4354/threads.json, sizes.json and mesh.json, fitted by worker/benchmarks/solver/fit.py",
   "analyses": {
     "linear_static": {
@@ -241,57 +241,95 @@
   "usableMemoryFraction": 0.85,
   "limitMemoryBytes": 18253611008,
   "meshSize": {
-    "source": "worker/benchmarks/solver/sizes.json, the committed part corpus meshed at finenesses 1, 3, 5, 7 and 9",
-    "share": 0.875,
+    "source": "worker/benchmarks/solver/sizes.json, the committed part corpus and 34 parts from outside the project meshed at finenesses 1, 2, 3, 5, 7, 8 and 9",
+    "share": 0.95,
+    "zones": {
+      "nearGap": 1.5,
+      "rim": 4.5,
+      "curveSlope": 0.25
+    },
+    "bodyElementLimit": 1000000,
     "order1": {
       "elements": {
-        "tetrahedraVolume": 4.24206,
-        "tetrahedraArea": 2.07151,
+        "tetrahedraVolume": 4.16372,
+        "tetrahedraArea": 2.18343,
         "hexahedraVolume": 0.0,
         "hexahedraArea": 0.0,
         "range": [
-          0.803,
-          5.21
+          0.565,
+          1.69
+        ],
+        "rangeWithoutGaps": [
+          0.708,
+          12.3
+        ],
+        "hexahedraRange": [
+          1.0,
+          1.0
         ]
       },
       "nodes": {
-        "tetrahedraVolume": 0.650112,
-        "tetrahedraArea": 1.14271,
+        "tetrahedraVolume": 0.691073,
+        "tetrahedraArea": 1.1183,
         "hexahedraVolume": 0.0,
         "hexahedraArea": 0.0,
         "range": [
-          0.779,
-          3.48
+          0.645,
+          1.64
+        ],
+        "rangeWithoutGaps": [
+          0.789,
+          11.8
+        ],
+        "hexahedraRange": [
+          1.0,
+          1.0
         ]
       },
-      "meshes": 170,
+      "meshes": 266,
       "fittedElements": [
         318,
-        744436
+        888584
       ]
     },
     "order2": {
       "elements": {
-        "tetrahedraVolume": 4.53344,
-        "tetrahedraArea": 1.59283,
-        "hexahedraVolume": 0.807269,
-        "hexahedraArea": 0.453985,
+        "tetrahedraVolume": 4.42731,
+        "tetrahedraArea": 1.67033,
+        "hexahedraVolume": 0.906226,
+        "hexahedraArea": 0.477918,
         "range": [
-          0.764,
-          5.64
+          0.657,
+          2.15
+        ],
+        "rangeWithoutGaps": [
+          0.893,
+          13.6
+        ],
+        "hexahedraRange": [
+          0.568,
+          4.49
         ]
       },
       "nodes": {
-        "tetrahedraVolume": 5.9066,
-        "tetrahedraArea": 5.05012,
-        "hexahedraVolume": 3.0352,
-        "hexahedraArea": 4.21972,
+        "tetrahedraVolume": 6.05124,
+        "tetrahedraArea": 5.00787,
+        "hexahedraVolume": 3.37615,
+        "hexahedraArea": 4.35579,
         "range": [
-          0.78,
-          4.67
+          0.735,
+          2.12
+        ],
+        "rangeWithoutGaps": [
+          0.863,
+          10.8
+        ],
+        "hexahedraRange": [
+          0.608,
+          3.23
         ]
       },
-      "meshes": 268,
+      "meshes": 386,
       "fittedElements": [
         60,
         982819

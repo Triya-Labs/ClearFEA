@@ -434,6 +434,25 @@ describe("a finished mesh job", () => {
     expect(mesh?.problem).toContain("fault in ClearFEA, not in your setup (outputs_missing)");
   });
 
+  it("advises another mesh, not the same one again, for a fault the same settings meet again (M24.39)", async () => {
+    const id = await simulation();
+    const failedWith = async (failureCause: string) => {
+      await requestMesh(id);
+      const job = await claim();
+      await complete(job.id, { status: "failed", failureCategory: "platform_fault", failureCause });
+      return (await currentMesh(id))?.problem;
+    };
+    for (const cause of ["handover_mismatch", "volume_unmeasured", "engine_crashed", "engine_error", "adapter_error"]) {
+      expect(await failedWith(cause)).toBe(
+        `Meshing stopped because of a fault in ClearFEA, not in your setup (${cause}). The same settings are likely to stop it at the same place again. ` +
+          "Choose another fineness, or another method or volume algorithm, and generate the mesh; if that fails too, report it.",
+      );
+    }
+    expect(await failedWith("topology_mismatch")).toMatch(/No mesh setting changes that\. Upload the file again/);
+    // A fault of another kind may not come back.
+    expect(await failedWith("crashed")).toMatch(/Generate the mesh again; if it fails again, report it\.$/);
+  });
+
   it("refuses a result that is not a mesh result", async () => {
     const id = await simulation();
     await requestMesh(id);

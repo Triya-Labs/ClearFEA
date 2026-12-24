@@ -37,7 +37,7 @@ import type { Refusal } from "../api/request";
 import { JobNotice } from "../jobs/JobNotice";
 import { RefusalNote } from "../jobs/RefusalNote";
 import { jobPhase, waitingText } from "../jobs/waitWords";
-import { GenerateEstimate } from "./EstimateCard";
+import { GenerateEstimate, RoomNotice } from "./EstimateCard";
 import { Lines, PanelNotes, useGroupsThatFit } from "../geometry/parts";
 import {
   BodiesField,
@@ -61,6 +61,7 @@ import type { HelpTopic } from "./help";
 import { AdvancedMethod, AdvancedSizing, MethodField, SizingFields } from "./MeshSettingsFields";
 import { hasGlobalSize, withSizing } from "./meshControls";
 import { type ItemStatus, meshIsCurrent, removeItem, scopeItem, updateLocalSize } from "./spec";
+import type { RoomJudgement } from "./meshRoom";
 import type { BeforeGenerate } from "./useEstimate";
 import { heldProps, useHeld } from "../session/held";
 
@@ -293,6 +294,7 @@ export function MeshPanel({
   modelSize = null,
   onShowSweepable,
   estimate = null,
+  madeRoom = null,
   onQualityReport,
   bodyLabels,
   toleranceWarning = null,
@@ -329,6 +331,8 @@ export function MeshPanel({
   onShowSweepable?: () => void;
   /** The estimate card for these settings (SPEC 4.6, M20.11); null while they give no size. */
   estimate?: BeforeGenerate | null;
+  /** That the mesh made with these settings is too large for a run on this server, and the coarser one that fits (M24.39); null when it is not. */
+  madeRoom?: RoomJudgement | null;
   /** Opens the dock's Quality tab on this mesh (M20.9c). */
   onQualityReport?: () => void;
   /** The bodies' names (bodyLabels), for the words of a body whose warnings hold a run (M20.36). */
@@ -363,6 +367,10 @@ export function MeshPanel({
   const sizing = spec.mesh.sizing;
   const locals = spec.mesh.local ?? [];
   const ready = mesh?.status === "ready";
+  // Whether a run would fit: the mesh made with these settings by its own counts, else what is
+  // expected of them, said beside Generate where it is likely not to (M24.39).
+  const expected = estimate !== null && estimate.room !== null && estimate.room.level !== "may" ? estimate.room : null;
+  const tooLarge = current && ready ? madeRoom : current && meshing ? null : expected;
   const gate = ready && mesh.quality !== null ? gateWords(mesh.quality.gate, { elementCount: mesh.elementCount, bodies: mesh.quality.bodies, labels: bodyLabels }) : null;
   return (
     <FloatingCard
@@ -411,6 +419,7 @@ export function MeshPanel({
                   )}
                 </div>
               )}
+              {tooLarge !== null && <RoomNotice judgement={tooLarge} onUse={(coarser) => onChange({ ...spec, mesh: coarser.mesh })} />}
               <RefusalNote refusal={requestProblem} />
             </Lines>
           <PaneFoot
@@ -554,6 +563,7 @@ export function MeshPanel({
       {estimate !== null && (
         <GenerateEstimate
           estimate={estimate}
+          roomElsewhere
           mesh={
             current && mesh?.status === "ready" && mesh.elementCount !== null && mesh.nodeCount !== null
               ? { elements: mesh.elementCount, nodes: mesh.nodeCount }
