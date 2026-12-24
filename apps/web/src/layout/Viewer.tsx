@@ -25,10 +25,10 @@
 // keys 1 to 4 say whether a click picks bodies, faces, edges or vertices, among what the open
 // panel takes; Ctrl+A selects all that is shown of the filter and I lists what is selected.
 // Box select (M19.11b, ADR-200), on the toolbar or `b`, makes a left drag draw a box: left to
-// right takes what is wholly inside, right to left what it touches; Shift adds, Ctrl removes, as
-// they do for a click. A right click offers Invert selection (in Advanced mode only, an L2 command
-// of SPEC 3.3; M20.10d) and Select other, which lists what lies under the pointer front to back,
-// so a face behind another can be picked.
+// right takes what is wholly inside, right to left what it touches; Shift adds, Ctrl removes. A
+// click toggles, with Ctrl too, and with Shift only adds (M22.37, ADR-422). A right click offers
+// Invert selection (in Advanced mode only, an L2 command of SPEC 3.3; M20.10d) and Select other,
+// which lists what lies under the pointer front to back, so a face behind another can be picked.
 // Expand selection (M19.11c, ADR-201), on the selection bar and the right click's menu in
 // Advanced mode, adds to the faces selected, under SPEC 3.3's names (M22.9, ADR-335), the faces
 // that meet them within an angle limit, one step (Extend to adjacent) or until none is left
@@ -386,6 +386,9 @@ const NO_LABELS: ReadonlyMap<number, string> = new Map();
 const NO_SYMBOLS: readonly ItemSymbols[] = [];
 /** How far the faces a support or load acts on take its colour (M22.22). */
 const SYMBOL_TINT = 0.38;
+/** What stands at the canvas's edges beside the legend, the tool strip and the cards, which a label
+ * on the model is not written under (M22.37). The view cube is its turned faces, wider than its box. */
+const AT_THE_EDGES = ".view-cube button, .axis-triad, .viewer-pick, .viewer-mesh, .viewer-hidden, .viewer-footer > *";
 /** The viewer's own grey for a body the setup gives no colour (ModelView's face colour). */
 const BODY_GREY = "#b8c0c8";
 /** How long the viewer says why a key to hide changed nothing. */
@@ -1797,8 +1800,8 @@ function FilterTools({
 
 /**
  * What is selected, entity by entity with its size, and the total (SPEC 3.5, 13.10: I; Ansys's
- * Selection Information): bodies with their volume and faces, faces with their type and area,
- * edges with their length, vertices with their position.
+ * Selection Information): bodies with their volume and faces, faces with their type, area and
+ * radius, edges with their length, vertices with their position.
  */
 function SelectionInformation({
   filter,
@@ -1839,16 +1842,19 @@ function SelectionInformation({
     }));
     total = `${shortNumber(volumeIn(records.reduce((sum, b) => sum + b.volume, 0), lengthUnit))} ${lengthUnit}³ in all`;
   } else if (filter === "faces") {
-    head = ["Face", "Type", `Area (${areaUnit})`, ...(multiBody ? ["Body"] : [])];
     const faces = tags.flatMap((tag) => {
       const face = model.faces.get(tag);
       return face === undefined ? [] : [face];
     });
+    // The kernel's radius of a cylinder, a sphere or a torus's tube, as Measure gives it (M22.37).
+    const round = faces.some((face) => face.radius !== undefined);
+    head = ["Face", "Type", ...(round ? [`Radius (${lengthUnit})`] : []), `Area (${areaUnit})`, ...(multiBody ? ["Body"] : [])];
     rows = faces.map((face) => ({
       key: face.tag,
       cells: [
         String(face.tag),
         faceTypes[face.type],
+        ...(round ? [face.radius === undefined ? "–" : length(face.radius)] : []),
         shortNumber(fromSi(face.area, areaUnit, "area")),
         ...(multiBody ? [face.bodies.map(bodyName).join(" and ")] : []),
       ],
@@ -2626,7 +2632,7 @@ export function Viewer({
     try {
       created = new ModelView(host, {
         onHover: setHovered,
-        // A click toggles; with Shift it adds and with Ctrl it removes (M19.11b).
+        // A click toggles, with Ctrl too; with Shift it only adds (M19.11b, M22.37).
         onPick: (tag, how) => {
           const now = latest.current;
           if (now.previewing || now.inForce === null) return;
@@ -2669,6 +2675,7 @@ export function Viewer({
             legend: legendCard.current && boxOf(legendCard.current),
             strip: toolStrip.current && boxOf(toolStrip.current),
             cards: [...(cardsHost.current?.children ?? [])].map(boxOf),
+            edges: [...(host.parentElement?.querySelectorAll(AT_THE_EDGES) ?? [])].map(boxOf),
           };
         },
       });

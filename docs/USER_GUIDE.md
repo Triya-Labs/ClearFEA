@@ -265,11 +265,11 @@ Hovering over a face shows its number, type and area.
 
 The filter at the viewer's top left sets what a click selects: **Body**, **Face**, **Edge** or **Vertex** (Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P, or 1 to 4). Only the filters that the open panel accepts are offered: a pressure takes faces, a fixed support faces or edges.
 
-- Click to select, click again to deselect. Shift adds, Ctrl removes.
+- Click to select, click again to deselect. Ctrl+click does the same, and Shift+click only adds.
 - Ctrl+A selects all visible entities of the filter.
-- **I**, or **Information** on the selection bar, lists the selection with its dimensions.
+- **I**, or **Information** on the selection bar, lists the selection with its dimensions: for a face its type, area and, on a cylinder, a sphere or a torus, its radius.
 - **Clear**, or Esc, empties the selection.
-- **B**, or **Box**, switches to box selection. A box drawn from left to right takes the entities wholly inside it; from right to left, every entity it touches. Only visible entities are taken.
+- **B**, or **Box**, switches to box selection. A box drawn from left to right takes the entities wholly inside it; from right to left, every entity it touches. Only visible entities are taken. A box replaces the selection; with Shift it adds to it, with Ctrl it removes from it.
 
 ### Select other and expand
 
@@ -312,6 +312,7 @@ In the Model and Solve workspaces every support and load is drawn on the model w
 
 - Click a label to open the item. While an item is open its symbols stand out and the others are greyed.
 - Symbols are drawn in the direction in which the solver applies the item, in its own coordinate system. A symbol behind the model shows through faintly.
+- A label keeps clear of the viewer's tools and cards. One with no free place is left out until the model is turned or zoomed, or the item is opened.
 - Suppressed items, and loads that the analysis type does not take, are not drawn. A dot labelled "no value yet" marks an item whose value is still to be entered.
 
 | Symbol | Item |

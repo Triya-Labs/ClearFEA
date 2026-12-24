@@ -2,6 +2,7 @@
 // Box select, invert and select other (SPEC 3.3, 3.5; M19.11b, ADR-200). A box dragged from left
 // to right takes what lies wholly inside it, one dragged from right to left what it touches; a
 // plain box replaces the selection, Shift adds to it and Ctrl (Command on a Mac) removes from it.
+// A click toggles what it picks, with Ctrl or without, and with Shift only adds (M22.37, ADR-422).
 // Only what can be seen is taken: a face hidden behind another, cut away or on a hidden body is
 // not, however it falls on screen.
 //
@@ -33,7 +34,7 @@ export type Rect = { left: number; top: number; right: number; bottom: number };
 /** Left to right: what lies wholly inside. Right to left: what the box touches. */
 export type BoxKind = "enclosed" | "touched";
 
-/** What a box or a click does to the selection: replace it, add to it or take from it. */
+/** What a box does to the selection: replace it, add to it or take from it. */
 export type SelectionChange = "replace" | "add" | "remove";
 
 /** The surface drawn: the display mesh's arrays and faces. */
@@ -62,11 +63,17 @@ export function boxOf(start: readonly [number, number], end: readonly [number, n
   };
 }
 
-/** Shift adds, Ctrl or Command removes (PrePoMax), otherwise the box replaces the selection. */
+/** For a box, Shift adds, Ctrl or Command removes (PrePoMax), otherwise it replaces the selection. */
 export function changeOf(press: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): SelectionChange {
   if (press.ctrlKey || press.metaKey) return "remove";
   if (press.shiftKey) return "add";
   return "replace";
+}
+
+/** Whether a click only adds: with Shift. Any other toggles what it picks, with Ctrl or Command as
+ * in CAD programs and without them alike (M22.37, ADR-422). */
+export function clickAdds(press: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): boolean {
+  return press.shiftKey && !press.ctrlKey && !press.metaKey;
 }
 
 /** The selection after a box or a click took `picked` with `how`. */
