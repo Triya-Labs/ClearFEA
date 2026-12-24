@@ -172,6 +172,12 @@ export function dropRun(userId: string, runId: string): void {
   change(userId, (was) => (was.watching.some((w) => w.runId === runId) ? { ...was, watching: was.watching.filter((w) => w.runId !== runId) } : was));
 }
 
+/** Forgets a run its owner deleted (M22.18), watched or ended, so that the bell opens nothing that is gone. */
+export function forgetRun(userId: string, runId: string): void {
+  const others = <T extends WatchedRun>(runs: T[]) => runs.filter((run) => run.runId !== runId);
+  change(userId, (was) => ({ ...was, watching: others(was.watching), ended: others(was.ended) }));
+}
+
 /**
  * Moves a watched run to the ended ones, newest first. `tell` says whether this tab would tell it
  * now (it saw the run before it ended). Returns the entry when this call is the one that tells it:

@@ -11,6 +11,7 @@
 // files and streams the archive (`archiveEntries`, packages/spec/src/zip.ts).
 
 import type { DataExport, ZipEntry } from "@clearfea/spec";
+import { deletedUpTo } from "../db/runNumber";
 import type { StoredNamedFile } from "../db/storedFiles";
 
 type Row = Record<string, unknown>;
@@ -93,11 +94,15 @@ function foldersOf(records: DataExport): Folders {
     mesh.set(id, `${(geometryId === null ? undefined : geometry.get(geometryId)) ?? OTHER}/meshes/Mesh (${id.slice(0, 8)})`);
   }
   const simulation = new Map<string, string>();
+  const deleted = new Map<string, unknown>();
   for (const row of rows(records.simulations)) {
     const id = text(row, "id");
-    if (id !== null) simulation.set(id, `${under(text(row, "project_id"))}/simulations/${recordFolder(text(row, "name"), id)}`);
+    if (id === null) continue;
+    deleted.set(id, row.deleted_runs);
+    simulation.set(id, `${under(text(row, "project_id"))}/simulations/${recordFolder(text(row, "name"), id)}`);
   }
-  // Runs are numbered within their simulation in the order they were made, as the workbench numbers them.
+  // Runs are numbered within their simulation in the order they were made, those deleted since
+  // counted too, as the workbench numbers them (db/runNumber.ts).
   const run = new Map<string, string>();
   const counted = new Map<string, number>();
   const runs = [...rows(records.runs)].sort((a, b) => {
@@ -108,8 +113,9 @@ function foldersOf(records: DataExport): Folders {
     const id = text(row, "id");
     const simulationId = text(row, "simulation_id");
     if (id === null) continue;
-    const number = (simulationId === null ? 0 : (counted.get(simulationId) ?? 0)) + 1;
-    if (simulationId !== null) counted.set(simulationId, number);
+    const kept = (simulationId === null ? 0 : (counted.get(simulationId) ?? 0)) + 1;
+    if (simulationId !== null) counted.set(simulationId, kept);
+    const number = kept + (simulationId === null ? 0 : deletedUpTo(deleted.get(simulationId), text(row, "created_at") ?? ""));
     const parent = (simulationId === null ? undefined : simulation.get(simulationId)) ?? OTHER;
     run.set(id, `${parent}/runs/Run ${number} (${id.slice(0, 8)})`);
   }
