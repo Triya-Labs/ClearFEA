@@ -993,9 +993,20 @@ function Workbench({
   const [filter, setFilter] = useState<SelectionFilter>("faces");
   // The tree item whose settings are shown: "geometry", a group, or a spec item's id.
   // The open item; "mesh" stands for the mesh runs use (M15.2), which `selected` below names.
-  const [picked, setSelected] = useState("geometry");
+  const [picked, setPicked] = useState("geometry");
   // The workspace shown (SPEC 13.2): it changes the ribbon and the viewer's mode, never the setup.
-  const [workspace, setWorkspace] = useState<Workspace>("prepare");
+  const [workspace, setShownWorkspace] = useState<Workspace>("prepare");
+  // How often an item or a workspace was opened, also the one already shown: the answer to Start
+  // setup opens its panel only when nothing was opened while it was waited for (M22.40, ADR-425).
+  const moves = useRef(0);
+  const setSelected = useCallback((item: string) => {
+    moves.current += 1;
+    setPicked(item);
+  }, []);
+  const setWorkspace = useCallback((next: Workspace) => {
+    moves.current += 1;
+    setShownWorkspace(next);
+  }, []);
   const [offer, setOffer] = useState<Offer | null>(null);
   const [geometryRefresh, setGeometryRefresh] = useState(0);
   // The side panels can be folded away to give the viewer the whole width.
@@ -2118,9 +2129,20 @@ function Workbench({
         ? { preparationId: newPreparationId, topology: newOnTopology }
         : undefined;
     if (newPreparationId !== null && newPreparationId !== firstPreparationId && on === undefined) return;
-    const created = await simulation.start(undefined, on);
-    if (created === null) return;
+    const before = moves.current;
+    const made = await simulation.start(undefined, on);
+    if (made === null) return;
+    const { created } = made;
+    // Another geometry or simulation was opened meanwhile: it stays, and the new one is listed (M22.40).
+    if (!made.open) {
+      putSimulation(created);
+      const its = geometries.find((g) => g.id === created.geometryId);
+      if (its !== undefined) putGeometry({ ...its, unitLocked: true });
+      return;
+    }
     opened(created);
+    // Whoever opened a workspace or a panel meanwhile stays there (M22.40).
+    if (moves.current !== before) return;
     // The setup's first choice, the analysis type, in place of the panel that was open (M22.31).
     openItem("analysis", created.spec);
     setSettingsShown(true);
@@ -3223,7 +3245,7 @@ function Workbench({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [setWorkspace]);
 
   // F2: the settings panel's name field of the item open takes the keys, its text selected.
   useEffect(() => {

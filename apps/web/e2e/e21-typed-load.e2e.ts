@@ -74,6 +74,9 @@ test("E-21: a force typed as 200, Tab, 0, Tab, -500, Enter, and what else the ke
     const made = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/simulations" && r.ok());
     await page.getByRole("button", { name: "Start setup" }).click();
     simulation = ((await (await made).json()) as { simulation: { id: string } }).simulation.id;
+    // The app opens the analysis type in the Model workspace once it has read that answer, so the
+    // ribbon's tabs are pressed only after it (M22.40).
+    await expect(settings.getByRole("region", { name: "Analysis settings", exact: true })).toBeVisible();
     await page.keyboard.press("Control+2");
   });
 
