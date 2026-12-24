@@ -25,7 +25,8 @@
 //   line, with the way to the detail as its `action`.
 // - A panel has one `main` button, in its `PaneFoot`; other actions are `plain`, and a small
 //   action inside a row is `quiet`.
-// - A question before the work goes on is a `Dialog`; a note beside a control is a `Popover`.
+// - A question before the work goes on is a `Dialog`; a note beside a control is a `Popover`; what
+//   a right click offers is a `ContextMenu` (M22.18).
 //
 // ./Gallery.tsx draws every control once, and test/ui.test.tsx holds each to its keys and names.
 
@@ -52,6 +53,7 @@ export {
   type ValueColumn,
   ValueTable,
 } from "./controls";
+export { ContextMenu, type ContextMenuItem, contextMenuPlace } from "./ContextMenu";
 export { Dialog, DialogItem } from "./Dialog";
 export {
   AxesField,

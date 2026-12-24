@@ -28,18 +28,29 @@ export async function latestReportJob(db: D1Database, userId: string, runId: str
   return row === null ? null : getJob(db, userId, row.id);
 }
 
-/** Queues a report job for one of the user's runs, which the caller has checked. */
+/**
+ * Queues a report job for one of the user's runs, which the caller has read. Returns null, with no
+ * job queued, when the run was deleted since (M22.18, ADR-397): the job and the question whether
+ * its run is still there are one batch, so a deletion comes wholly before it, and leaves no job for
+ * a run that is gone, or after it, and finds the run busy.
+ */
 export async function queueReport(
   db: D1Database,
   userId: string,
   runId: string,
   params: ReportJobParams,
-): Promise<Job> {
+): Promise<Job | null> {
   const job = newJob(db, userId, "report", runId, params as unknown as Record<string, unknown>);
-  await job.statement.run();
-  const queued = await getJob(db, userId, job.id);
-  if (queued === null) throw new Error("Inserting the report job returned no row.");
-  return queued;
+  await db.batch([
+    job.statement,
+    db
+      .prepare(
+        `DELETE FROM jobs WHERE id = ?1 AND space_id = ?2 AND status = 'queued'
+           AND NOT EXISTS (SELECT 1 FROM runs WHERE runs.id = ?3 AND runs.space_id = ?2)`,
+      )
+      .bind(job.id, scope(userId, "write"), runId),
+  ]);
+  return getJob(db, userId, job.id);
 }
 
 const STATUS: Record<Job["status"], ReportStatus> = {

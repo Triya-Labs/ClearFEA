@@ -4,11 +4,12 @@
 // mesh that is being made until it is ready or failed. Remembers the id of a mesh the last
 // request reused instead of making (M2.10), so the panel can say so. A mesh being made is checked
 // through the shared polling hook (M11.2, ADR-112); one mesh of a simulation is made at a time. A
-// refused request keeps the API's words and the time it gives to try again (M22.4).
+// refused request keeps the API's words and the time it gives to try again (M22.4). A generated
+// mesh can be deleted (M22.18, ADR-397).
 
 import type { JobWait, MeshView } from "@clearfea/spec";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { listSimulationMeshes, type NamedMeshState, requestMesh } from "../api/meshes";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { deleteGeneratedMesh, listSimulationMeshes, type NamedMeshState, requestMesh } from "../api/meshes";
 import { type ApiResult, type Refusal, refusalOf } from "../api/request";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 
@@ -31,6 +32,9 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
   const [requestProblem, setRequestProblem] = useState<{ meshId: string } & Refusal>();
   const [reusedId, setReusedId] = useState<string | null>(null);
   const [wait, setWait] = useState<JobWait | null>(null);
+  /** The simulation open now, for an answer that comes after another was opened. */
+  const openId = useRef(simulationId);
+  openId.current = simulationId;
 
   const failed = useCallback(
     (result: ApiResult<unknown>): string | null => {
@@ -103,11 +107,30 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
     [simulationId, failed],
   );
 
+  /**
+   * Deletes what was generated for a named mesh (M22.18); its settings stay in the setup. Gives why
+   * it could not be deleted, or null once it is gone.
+   */
+  const remove = useCallback(
+    async (meshId: string): Promise<string | null> => {
+      if (simulationId === null) return null;
+      const result = await deleteGeneratedMesh(simulationId, meshId);
+      const problem = failed(result);
+      // The named meshes of two simulations may have the same ids.
+      if (problem !== null || openId.current !== simulationId) return problem;
+      setRequestProblem((was) => (was?.meshId === meshId ? undefined : was));
+      setState((was) => (was.kind === "loaded" ? { kind: "loaded", meshes: new Map([...was.meshes].filter(([id]) => id !== meshId)) } : was));
+      return null;
+    },
+    [simulationId, failed],
+  );
+
   return {
     state,
     /** The latest mesh of each named mesh that has one. */
     meshes,
     generate,
+    remove,
     /** The named mesh a request is being sent for, or null. */
     requesting,
     requestProblem,

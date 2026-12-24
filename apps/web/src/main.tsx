@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { capabilities } from "./api/capabilities";
 import { App } from "./App";
 import { LandingPage } from "./landing/LandingPage";
+import { turnOffBrowserMenu } from "./layout/browserMenu";
 import { NotFoundPage } from "./layout/NotFoundPage";
 import { drawnByApp, pageOf } from "./pages";
 import { SharedRunPage } from "./share/SharedRunPage";
@@ -19,6 +20,9 @@ if (!root) {
 }
 
 const page = pageOf(window.location.pathname);
+
+// A right click opens the tree's own menu and the model's, and nothing anywhere else (M22.18).
+turnOffBrowserMenu(window);
 
 // What this server offers is read once, as the page starts (SPEC 17.15); whatever follows it reads the same answer.
 void capabilities();
