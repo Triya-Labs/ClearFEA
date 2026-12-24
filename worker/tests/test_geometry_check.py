@@ -151,6 +151,7 @@ MODELS: dict[str, Callable[[Any], None]] = {
 }
 CORPUS_MODELS = {
     "self-intersecting": CORPUS / "I" / "I02_overlapping_faces.step",
+    "crossing": CORPUS / "F" / "F01_self_intersecting.step",
 }
 
 
@@ -258,11 +259,13 @@ def test_a_body_that_cannot_be_swept_says_why_and_names_the_faces_in_the_way(
 def test_every_import_carries_the_eight_checks_in_the_specification_s_order(
     imported: dict[str, dict[str, Any]],
 ) -> None:
-    for topology in imported.values():
+    for name, topology in imported.items():
         checks = [r["check"] for r in topology["check"]["checks"]]
         assert checks == list(report.ORDER)
         severities = {r["check"]: r["severity"] for r in topology["check"]["checks"]}
-        assert severities == report.SEVERITY
+        # A body that only intersects itself asks, with a warning (M22.38, ADR-423).
+        asks = {"invalid_shape": "warning"} if name == "crossing" else {}
+        assert severities == report.SEVERITY | asks
 
 
 def test_a_clean_model_finds_nothing_and_blocks_nothing(
@@ -290,25 +293,57 @@ def test_a_clean_model_finds_nothing_and_blocks_nothing(
     )
 
 
-def test_a_self_intersecting_body_is_an_invalid_shape_and_blocks(
+def test_a_self_intersecting_body_that_folds_back_on_itself_is_an_invalid_shape_and_blocks(
     imported: dict[str, dict[str, Any]],
 ) -> None:
     """The kernel's self-intersection check names the three faces in the plane z = 10; the
     reading of folds (M20.51, ADR-295) names, besides, the two pairs of them that lie on each
-    other and the edges along which they do."""
+    other and the edges along which they do. A body that only intersects itself asks (M22.38,
+    ADR-423, below); one that also folds blocks as before."""
     topology = imported["self-intersecting"]
     invalid = row(topology, "invalid_shape")
     assert (invalid["severity"], invalid["count"], invalid["blocks"]) == ("error", 3, True)
     item, *folds = invalid["items"]
     assert item["bodies"] == [1]
     assert item["faces"] == [6, 7, 8]
-    assert "intersects itself" in item["text"]
+    assert "intersects itself at faces 6, 7 and 8" in item["text"]
+    assert "asks" not in invalid
     assert [(f["bodies"], f["faces"], f["edges"]) for f in folds] == [
         ([1], [6, 7], [13, 14, 15, 16]),
         ([1], [7, 8], [17, 18, 19, 20]),
     ]
     assert all(f["text"].startswith("Body 1 folds back on itself: faces ") for f in folds)
     assert topology["check"]["blocked"] is True
+
+
+def test_a_body_that_only_intersects_itself_asks_and_says_where(
+    imported: dict[str, dict[str, Any]],
+) -> None:
+    """The corpus's F01: two side faces pass through the bottom face. The shape is well formed
+    and folds nowhere, so the check asks in place of blocking (M22.38, ADR-423) and names the
+    faces and the edge that cross, with a point on the model, which every other finding lacks."""
+    topology = imported["crossing"]
+    invalid = row(topology, "invalid_shape")
+    assert (invalid["severity"], invalid["count"], invalid["blocks"]) == ("warning", 1, False)
+    assert invalid["asks"] is True
+    assert topology["check"]["blocked"] is False
+    (item,) = invalid["items"]
+    assert (item["bodies"], item["faces"], item["edges"]) == ([1], [1, 8, 9], [17])
+    assert item["text"] == (
+        "Body 1 intersects itself at faces 1, 8 and 9 and edge 17, which touch or cross where "
+        "they should not. Meshing may stop there, or give the body a wrong shape or volume there."
+    )
+    # On the edge the finding names, in metres.
+    edge = next(e for e in topology["edges"] if e["tag"] == 17)
+    ends = [edge["points"][:3], edge["points"][-3:]]
+    assert math.dist(ends[0], item["point"]) + math.dist(item["point"], ends[1]) == pytest.approx(
+        math.dist(*ends), abs=1e-9
+    )
+    assert all(
+        "asks" not in r and all("point" not in i for i in r["items"])
+        for r in topology["check"]["checks"]
+        if r["check"] != "invalid_shape"
+    )
 
 
 def test_a_face_that_belongs_to_no_solid_is_left_out_at_import_with_a_note(
@@ -551,6 +586,153 @@ def test_a_body_that_fails_the_validity_check_names_its_faces_while_the_tags_hol
     assert (healed.items[0].bodies, healed.items[0].faces) == ([], [])
     assert "Body 2 of the file" in healed.items[0].text
     assert healed.blocks
+
+
+def intersecting(index: int, **changes: Any) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "index": index,
+        "brepcheck": True,
+        "problems": {"counts": {}, "faces": [], "shells": []},
+        "self_intersecting": True,
+        "self_intersecting_faces": [],
+    }
+    return entry | changes
+
+
+def checked(*invalid: dict[str, Any], **heal: Any) -> CheckRow:
+    """The invalid-shape row of a report whose kernel check faults these bodies, on a model whose
+    topology holds the edges 1 to 23."""
+    document = engine_report(
+        kernel={**engine_report()["kernel"], "check": {"bodies": 2, "invalid": list(invalid)}}
+    )
+    healing = report.healing_record(
+        heal.get("options", report.NO_HEALING), document, heal.get("after", AFTER)
+    )
+    made = report.check_report(
+        document, FACTS, healing, edges=set(range(1, 24)), folds=heal.get("folds", ())
+    )
+    assert made.blocked is any(r.blocks for r in made.checks)
+    return made.checks[0]
+
+
+def test_each_place_a_body_intersects_itself_is_a_finding_of_its_own() -> None:
+    """M22.38: edges that touch within their tolerance name no face, and are shown all the same."""
+    found = checked(
+        intersecting(
+            2,
+            self_intersecting_faces=[9],
+            self_intersecting_places=5,
+            self_intersecting_at=[
+                {"faces": [], "edges": [12, 14, 15], "point": [0.1, 0.2, 0.3]},
+                {"faces": [9], "edges": [3], "point": None},
+                # An edge the topology leaves out is not named; the point still says where.
+                {"faces": [], "edges": [24], "point": [0.4, 0.5, 0.6]},
+                {"faces": [], "edges": list(range(1, 10)), "point": [0.0, 0.0, 0.0]},
+            ],
+        )
+    )
+    assert (found.severity, found.asks, found.blocks, found.count) == ("warning", True, False, 5)
+    assert all(i.bodies == [2] and i.value is None for i in found.items)
+    assert [(i.faces, i.edges, i.point) for i in found.items] == [
+        ([], [12, 14, 15], [0.1, 0.2, 0.3]),
+        ([9], [3], None),
+        ([], [], [0.4, 0.5, 0.6]),
+        ([], list(range(1, 10)), [0.0, 0.0, 0.0]),
+        ([], [], None),
+    ]
+    starts = [i.text.split(" where they should not")[0] for i in found.items]
+    assert starts == [
+        "Body 2 intersects itself at edges 12, 14 and 15, which touch or cross",
+        "Body 2 intersects itself at face 9 and edge 3, which touch or cross",
+        "Body 2 intersects itself at one place: parts of it cross",
+        "Body 2 intersects itself at edges 1, 2, 3, 4, 5, 6 and 3 more, which touch or cross",
+        "Body 2 intersects itself at 1 more place, not listed here.",
+    ]
+
+
+def test_corners_that_touch_within_their_tolerance_are_found_with_their_place() -> None:
+    """What the check finds in most real parts it faults: no face crosses another, two corners
+    lie on each other within their own tolerances. A block with a step of 0.005 mm, the corners
+    at its two ends given a tolerance of 0.004 mm: two places, 10 mm apart."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
+    from OCP.gp import gp_Pnt, gp_Vec
+    from OCP.ShapeFix import ShapeFix_ShapeTolerance
+    from OCP.TopoDS import TopoDS
+
+    from mesh0_mesher.geometry_kernel import check, shapes
+
+    outline = BRepBuilderAPI_MakePolygon()
+    for x, y in ((0, 0), (10, 0), (10, 10), (5, 10), (5, 9.995), (0, 9.995)):
+        outline.Add(gp_Pnt(x, y, 0))
+    outline.Close()
+    face = BRepBuilderAPI_MakeFace(outline.Wire()).Face()
+    block = BRepPrimAPI_MakePrism(face, gp_Vec(0, 0, 10)).Shape()
+    assert check.check_shape(block)["valid"]
+
+    def at(vertex: Any) -> tuple[float, float, float]:
+        p = BRep_Tool.Pnt_s(TopoDS.Vertex(vertex))
+        return p.X(), p.Y(), p.Z()
+
+    corners = [v for v in shapes.subshapes(block, "vertex") if at(v)[0] == 5]
+    assert len(corners) == 4
+    for vertex in corners:
+        ShapeFix_ShapeTolerance().SetTolerance(vertex, 0.004)
+    (found,) = check.check_shape(block)["invalid"]
+    assert found["brepcheck"] and found["self_intersecting"]
+    assert found["self_intersecting_faces"] == [] and found["self_intersecting_places"] == 2
+    places = found["self_intersecting_at"]
+    assert sorted(p["point"][2] for p in places) == [0.0, 10.0]
+    edges = shapes.subshapes(block, "edge")
+    for place in places:
+        x, y, z = place["point"]
+        assert x == 5 and y in (9.995, 10)
+        # The edges that end at either corner: two along the block, one along the step's depth,
+        # which the corners share, and one from each along the top.
+        near = {
+            n
+            for n, edge in enumerate(edges, start=1)
+            if any(math.dist(at(v), (x, y, z)) < 0.01 for v in shapes.subshapes(edge, "vertex"))
+        }
+        assert place["faces"] == [] and set(place["edges"]) == near and len(near) == 5
+
+
+def test_a_self_intersection_the_check_cannot_place_says_so_and_still_asks() -> None:
+    (nowhere,) = checked(intersecting(1)).items
+    assert (nowhere.bodies, nowhere.faces, nowhere.edges, nowhere.point) == ([1], [], [], None)
+    assert nowhere.text.startswith(
+        "Body 1 intersects itself. The check could not say where. Meshing it may stop"
+    )
+    # An engine report without the places (an older one) names its faces.
+    (faces,) = checked(intersecting(1, self_intersecting_faces=[3, 4])).items
+    assert faces.faces == [3, 4] and faces.text.startswith(
+        "Body 1 intersects itself at faces 3 and 4. Meshing it may stop"
+    )
+    # Healing gave the model other tags: nothing is named, and the point still holds.
+    place = {"faces": [3], "edges": [4], "point": [1.0, 2.0, 3.0]}
+    healed = checked(
+        intersecting(1, self_intersecting_places=1, self_intersecting_at=[place]),
+        options=SEW,
+        after=EntityCounts(bodies=2, faces=11, edges=22),
+    )
+    (item,) = healed.items
+    assert healed.asks and (item.bodies, item.faces, item.edges) == ([], [], [])
+    assert item.point == [1.0, 2.0, 3.0]
+    assert item.text.startswith("Body 1 of the file intersects itself at one place")
+
+
+def test_a_self_intersection_beside_a_shape_that_cannot_be_a_solid_s_still_blocks() -> None:
+    """ADR-423 lets a person go on past a self-intersection alone: not past a shape that fails
+    BRepCheck, in the same body or in another."""
+    broken = {"counts": {"face": 1}, "faces": [9], "shells": []}
+    for found in (
+        checked(intersecting(1), intersecting(2, brepcheck=False, problems=broken)),
+        checked(intersecting(2, brepcheck=False, problems=broken)),
+    ):
+        assert (found.severity, found.asks, found.blocks) == ("error", None, True)
+        assert "fails OpenCASCADE's validity check" in " ".join(i.text for i in found.items)
+        assert "intersects itself" in found.items[-1].text
 
 
 def test_a_body_whose_shell_is_not_closed_is_also_an_open_sheet() -> None:

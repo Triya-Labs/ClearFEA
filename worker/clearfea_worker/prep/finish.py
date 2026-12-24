@@ -82,6 +82,8 @@ _LEFT_OUT_WHEN_NONE = (
     "imprint",
     "leftFor",
     "changes",
+    "point",
+    "asks",
 )
 
 
@@ -440,9 +442,10 @@ def finish(job_dir: Path) -> dict[str, Any]:
             report if kept is None else {"cad_named_selections": kept}, topo
         )
         blocking = [row.check for row in topo.check.checks if row.blocks]
+        asking = any(row.asks for row in topo.check.checks)
         emit(
             "log",
-            level="warning" if blocking else "info",
+            level="warning" if blocking or asking else "info",
             text="Geometry check: "
             + ", ".join(f"{row.check} {row.count}" for row in topo.check.checks if row.count)
             + (f"; blocked by {', '.join(blocking)}" if blocking else "")

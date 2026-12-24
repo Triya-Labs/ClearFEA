@@ -212,7 +212,8 @@
         "faces": { "type": "array", "items": { "type": "integer" } },
         "edges": { "type": "array", "items": { "type": "integer" } },
         "value": { "description": "In SI units: a length (metres), an area (square metres), a volume (cubic metres), or a ratio; null when the finding has no number.", "oneOf": [{ "type": "number" }, { "type": "null" }] },
-        "text": { "type": "string", "minLength": 1 }
+        "text": { "type": "string", "minLength": 1 },
+        "point": { "description": "Metres: where the finding is on the model, for a body that intersects itself (M22.38, ADR-423). Absent where the check gives no point, for every other finding, and for geometries imported before M22.38.", "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
       }
     },
     "CheckRow": {
@@ -222,11 +223,12 @@
       "required": ["check", "severity", "status", "threshold", "count", "blocks", "value", "note", "items"],
       "properties": {
         "check": { "$ref": "#/$defs/CheckKind" },
-        "severity": { "description": "error for invalid_shape and open_sheet, info for gaps, warning for every other check.", "enum": ["error", "warning", "info"] },
+        "severity": { "description": "error for invalid_shape and open_sheet, info for gaps, warning for every other check; since M22.38 also warning for an invalid_shape whose findings are all bodies that intersect themselves (asks).", "enum": ["error", "warning", "info"] },
         "status": { "description": "checked: the whole model was checked; partial: some bodies were not (the note says which and why); not_applicable: there was nothing to check (a file that declares no validation properties).", "enum": ["checked", "partial", "not_applicable"] },
         "threshold": { "description": "In SI units: the small-edge length and the small-face area in metres and square metres, the gap distance in metres, the validation-property difference as a fraction; null where any finding counts.", "oneOf": [{ "type": "number" }, { "type": "null" }] },
         "count": { "description": "Findings, as many as items.", "type": "integer", "minimum": 0 },
         "blocks": { "description": "True for an error with a finding: the geometry cannot be used for a simulation until it is fixed.", "type": "boolean" },
+        "asks": { "description": "True for a warning a person accepts before a new simulation is set up on the geometry: bodies that intersect themselves and have no other fault of shape (M22.38, ADR-423). Absent otherwise, and for geometries imported before M22.38, whose row says error and blocks.", "type": "boolean" },
         "value": { "description": "The model tolerance (metres), the largest OpenCASCADE tolerance stored in the model; null for every other check.", "oneOf": [{ "type": "number" }, { "type": "null" }] },
         "note": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
         "items": { "type": "array", "items": { "$ref": "#/$defs/CheckItem" } }
