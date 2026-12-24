@@ -289,11 +289,14 @@ export function lineOf(points: readonly number[], tolerance = 1e-6): Point3 | nu
   return unit;
 }
 
+/** A circle in space; the normal is a unit vector along its axis, either way. */
+export type Circle = { centre: Point3; normal: Point3; radius: number };
+
 /**
- * The radius of a circular edge, from three of its points; null when the edge is not an arc
+ * The circle a circular edge lies on, from three of its points; null when the edge is not an arc
  * (its points do not all lie on that circle within `tolerance` of the radius).
  */
-export function radiusOfEdge(points: readonly number[], tolerance = 1e-4): number | null {
+export function circleOf(points: readonly number[], tolerance = 1e-4): Circle | null {
   const count = Math.floor(points.length / 3);
   if (count < 3) return null;
   const p = (k: number): Point3 => [points[k * 3] as number, points[k * 3 + 1] as number, points[k * 3 + 2] as number];
@@ -308,12 +311,17 @@ export function radiusOfEdge(points: readonly number[], tolerance = 1e-4): numbe
   // The circumcentre of abc.
   const centre = add(a, scale(add(scale(cross(n, ab), dot(ac, ac)), scale(cross(ac, n), dot(ab, ab))), 1 / (2 * n2)));
   const radius = norm(sub(a, centre));
-  const unitNormal = scale(n, 1 / Math.sqrt(n2));
+  const normal = scale(n, 1 / Math.sqrt(n2));
   for (let k = 0; k < count; k++) {
     const off = sub(p(k), centre);
-    if (Math.abs(norm(off) - radius) > tolerance * radius || Math.abs(dot(off, unitNormal)) > tolerance * radius) return null;
+    if (Math.abs(norm(off) - radius) > tolerance * radius || Math.abs(dot(off, normal)) > tolerance * radius) return null;
   }
-  return radius;
+  return { centre, normal, radius };
+}
+
+/** The radius of a circular edge; null when the edge is not an arc (`circleOf`). */
+export function radiusOfEdge(points: readonly number[], tolerance = 1e-4): number | null {
+  return circleOf(points, tolerance)?.radius ?? null;
 }
 
 /**

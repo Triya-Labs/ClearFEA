@@ -1337,7 +1337,7 @@ describe("setup tree", () => {
     ]);
   });
 
-  it("adds a force, gravity and a centrifugal load, and asks the material for a density (M2.3)", async () => {
+  it("adds a force, gravity and a rotational velocity, and asks the material for a density (M2.3)", async () => {
     const { sent, route } = saves();
     const spec: SimulationSpec = {
       ...emptySpec,
@@ -1391,26 +1391,26 @@ describe("setup tree", () => {
     expect(tree().getByRole("button", { name: "Gravity 1, complete" })).toBeTruthy();
     expect(tree().getByRole("button", { name: "Steel, incomplete" })).toBeTruthy();
     fireEvent.click(tree().getByRole("button", { name: "Steel, incomplete" }));
-    expect(settings().getByText("Enter the density; gravity and centrifugal loads need it.")).toBeTruthy();
+    expect(settings().getByText("Enter the density; gravity, an acceleration and a rotational velocity need it.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Density"), { target: { value: "7850" } });
     expect(tree().getByRole("button", { name: "Steel, complete" })).toBeTruthy();
 
     fireEvent.click(tree().getByRole("button", { name: "Loads, complete" }));
-    fireEvent.click(settings().getByRole("button", { name: "Add a centrifugal load" }));
-    expect(tree().getByRole("button", { name: "Centrifugal load 1, incomplete" })).toBeTruthy();
+    fireEvent.click(settings().getByRole("button", { name: "Add a rotational velocity" }));
+    expect(tree().getByRole("button", { name: "Rotational velocity 1, incomplete" })).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Angular velocity"), { target: { value: "100" } });
     const fields = settings().getAllByLabelText(/^[xyz]$/);
     // Point x, y, z, then direction x, y, z.
     for (const [k, value] of ["0", "0", "0", "0", "0", "1"].entries()) {
       fireEvent.change(fields[k] as HTMLElement, { target: { value } });
     }
-    expect(tree().getByRole("button", { name: "Centrifugal load 1, complete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Rotational velocity 1, complete" })).toBeTruthy();
     pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.loads[2]).toEqual({
         id: "centrifugal-1",
         type: "centrifugal",
-        name: "Centrifugal load 1",
+        name: "Rotational velocity 1",
         angularVelocity: { value: 100, unit: "rpm" },
         axisPoint: { x: { value: 0, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } },
         axisDirection: { x: 0, y: 0, z: 1 },
@@ -1454,6 +1454,27 @@ describe("setup tree", () => {
         },
       ]),
     );
+  });
+
+  it("takes a remote load's reference point from a face, which is then not the next support's (M22.35)", async () => {
+    const { sent, route } = saves();
+    serve(routes([simulation(emptySpec)], { "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    act(() => scene.events[0]?.onPick(3));
+    fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a remote force and moment" }));
+    // The load's own face stays selected beside the one clicked for the point, which alone counts.
+    expect(settings().getByRole("button", { name: "Centre of face 3" })).toBeTruthy();
+    act(() => scene.events[0]?.onPick(7));
+    fireEvent.click(settings().getByRole("button", { name: "Centre of face 7" }));
+    expect(settings().queryByText("Enter the reference point.")).toBeNull();
+    pressEnter();
+    const mm = (value: number) => ({ value, unit: "mm" });
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ faces: [3], point: { x: mm(50), y: mm(25), z: mm(0) } }));
+    fireEvent.click(tree().getByRole("button", { name: "Supports, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a fixed support" }));
+    expect(settings().getByText("Click the faces")).toBeTruthy();
   });
 
   it("adds a coordinate system and gives a force its axes (M16.1)", async () => {
