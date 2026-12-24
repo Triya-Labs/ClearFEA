@@ -429,6 +429,13 @@ export interface CheckItem {
    */
   value: number | null;
   text: string;
+  /**
+   * Metres: where the finding is on the model, for a body that intersects itself (M22.38, ADR-423). Absent where the check gives no point, for every other finding, and for geometries imported before M22.38.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  point?: [number, number, number];
 }
 /**
  * One check of the geometry check panel (SPEC 3.2) with its severity and the threshold it used (the engine's where it differs from the specification's starting value).
@@ -439,7 +446,7 @@ export interface CheckItem {
 export interface CheckRow {
   check: CheckKind;
   /**
-   * error for invalid_shape and open_sheet, info for gaps, warning for every other check.
+   * error for invalid_shape and open_sheet, info for gaps, warning for every other check; since M22.38 also warning for an invalid_shape whose findings are all bodies that intersect themselves (asks).
    */
   severity: "error" | "warning" | "info";
   /**
@@ -458,6 +465,10 @@ export interface CheckRow {
    * True for an error with a finding: the geometry cannot be used for a simulation until it is fixed.
    */
   blocks: boolean;
+  /**
+   * True for a warning a person accepts before a new simulation is set up on the geometry: bodies that intersect themselves and have no other fault of shape (M22.38, ADR-423). Absent otherwise, and for geometries imported before M22.38, whose row says error and blocks.
+   */
+  asks?: boolean;
   /**
    * The model tolerance (metres), the largest OpenCASCADE tolerance stored in the model; null for every other check.
    */

@@ -299,6 +299,10 @@ class CheckItem(BaseModel):
     In SI units: a length (metres), an area (square metres), a volume (cubic metres), or a ratio; null when the finding has no number.
     """
     text: Annotated[str, Field(min_length=1)]
+    point: Annotated[list[float] | None, Field(max_length=3, min_length=3)] = None
+    """
+    Metres: where the finding is on the model, for a body that intersects itself (M22.38, ADR-423). Absent where the check gives no point, for every other finding, and for geometries imported before M22.38.
+    """
 
 
 type Note = Annotated[str, Field(min_length=1)]
@@ -316,7 +320,7 @@ class CheckRow(BaseModel):
     check: CheckKind
     severity: Literal["error", "warning", "info"]
     """
-    error for invalid_shape and open_sheet, info for gaps, warning for every other check.
+    error for invalid_shape and open_sheet, info for gaps, warning for every other check; since M22.38 also warning for an invalid_shape whose findings are all bodies that intersect themselves (asks).
     """
     status: Literal["checked", "partial", "not_applicable"]
     """
@@ -333,6 +337,10 @@ class CheckRow(BaseModel):
     blocks: bool
     """
     True for an error with a finding: the geometry cannot be used for a simulation until it is fixed.
+    """
+    asks: bool | None = None
+    """
+    True for a warning a person accepts before a new simulation is set up on the geometry: bodies that intersect themselves and have no other fault of shape (M22.38, ADR-423). Absent otherwise, and for geometries imported before M22.38, whose row says error and blocks.
     """
     value: float | None
     """

@@ -331,7 +331,7 @@ export type PickedPoint = {
  * and shown wherever they lie. */
 export type Marker = {
   vertex: number;
-  kind: "min" | "max" | "probe" | "path" | "line";
+  kind: "min" | "max" | "probe" | "path" | "line" | "fault";
   text: string;
   onSection?: boolean;
   position?: readonly [number, number, number];
@@ -869,10 +869,17 @@ export class ModelView {
    * Points the camera at a sphere (centre and radius in metres), keeping the direction it looks
    * from: the mesh's quality views locate one element this way (SPEC 4.11, M20.9c). It stands in
    * the middle of the space the cards leave free, not under the card that named it (M22.29).
+   * `turned` gives another direction for the one the camera has, for a place that is not seen from
+   * there (M22.38).
    */
-  lookAt(centre: readonly [number, number, number], radius: number): void {
+  lookAt(
+    centre: readonly [number, number, number],
+    radius: number,
+    turned?: (from: readonly [number, number, number]) => readonly [number, number, number],
+  ): void {
     const from = this.camera.position.clone().sub(this.controls.target);
     if (from.lengthSq() === 0) from.set(...ISOMETRIC);
+    if (turned !== undefined) from.set(...lookingFrom(turned([from.x, from.y, from.z])).toArray());
     const fov = (this.camera.fov * Math.PI) / 180;
     const distance = (Math.max(radius, 1e-6) / Math.sin(fov / 2)) * 4;
     from.normalize();

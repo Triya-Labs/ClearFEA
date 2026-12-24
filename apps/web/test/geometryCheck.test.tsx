@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { uploadGeometry } from "../src/api/geometries";
 import { ModeContext } from "../src/commands/modes";
 import { placeOf } from "../src/commands/workspaces";
+import { AcceptFindingDialog } from "../src/geometry/AcceptFinding";
 import { GeometryCheckPanel, HealingOptionsPanel, ReimportPanel, SmallFeaturesPanel } from "../src/geometry/CheckPanels";
 import {
   actionsOf,
@@ -23,6 +24,7 @@ import {
   leftOutNote,
   NO_HEALING,
   poleEdges,
+  simulationAsk,
   simulationBlock,
   smallFeatures,
 } from "../src/geometry/check";
@@ -56,7 +58,10 @@ const SEVERITY: Record<CheckKind, CheckRow["severity"]> = {
   validation_properties: "warning",
 };
 
-const item = (text: string, over: Partial<{ bodies: number[]; faces: number[]; edges: number[]; value: number | null }> = {}) => ({
+const item = (
+  text: string,
+  over: Partial<{ bodies: number[]; faces: number[]; edges: number[]; value: number | null; point: [number, number, number] }> = {},
+) => ({
   bodies: [],
   faces: [],
   edges: [],
@@ -240,7 +245,7 @@ describe("the block on a new simulation (SPEC 3.2)", () => {
   });
 
   it("stops a simulation on an invalid shape or an open sheet, and names them", () => {
-    const one = topology({ check: report({ invalid_shape: [item("Body 2 intersects itself.", { bodies: [2] })] }) });
+    const one = topology({ check: report({ invalid_shape: [item("Body 2 fails the validity check.", { bodies: [2] })] }) });
     expect(simulationBlock(one)).toMatch(/^The geometry check found an error \(invalid shape\), which stops a simulation/);
     const two = topology({ check: report({ invalid_shape: [item("Body 2.", { bodies: [2] })], open_sheet: [item("2 faces belong to no solid.")] }) });
     expect(simulationBlock(two)).toMatch(/found errors \(invalid shape, open sheet or free edges\), which stop a simulation/);
@@ -256,11 +261,158 @@ describe("the block on a new simulation (SPEC 3.2)", () => {
   });
 });
 
+/** A body that only intersects itself, as the import has written it since M22.38: two places. */
+const PLACES = [
+  item("Body 2 intersects itself at edges 7 and 8, which touch or cross where they should not.", { bodies: [2], edges: [7, 8], point: [0.01, 0.02, 0.03] }),
+  item("Body 2 intersects itself at one place: parts of it cross where they should not.", { bodies: [2], point: [0.04, 0.05, 0.06] }),
+];
+function asking(items = PLACES, more: Parameters<typeof report>[0] = {}): Topology {
+  const written = report({ invalid_shape: items, ...more });
+  const checks = written.checks.map((row) => (row.check === "invalid_shape" ? { ...row, severity: "warning" as const, blocks: false, asks: true } : row));
+  return topology({ check: { ...written, blocked: false, checks: checks as typeof written.checks } });
+}
+
+describe("a body that intersects itself (SPEC 3.2, M22.38, ADR-423)", () => {
+  it("asks before a simulation in place of stopping it, a warning that names the place", () => {
+    const t = asking();
+    expect(simulationBlock(t)).toBeNull();
+    expect(simulationAsk(t)).toEqual([
+      { text: PLACES[0]?.text, target: { bodies: [], faces: [], edges: [7, 8], point: [0.01, 0.02, 0.03] } },
+      { text: PLACES[1]?.text, target: { bodies: [], faces: [], edges: [], point: [0.04, 0.05, 0.06] } },
+    ]);
+    const row = checkRows(t)?.find((r) => r.kind === "invalid_shape");
+    expect([row?.severity, row?.blocks, row?.asks, row?.count]).toEqual(["warning", false, true, 2]);
+    // The body is found by its own tag, though its findings' edges are shared with the other body.
+    expect(bodyRows(t, checkRows(t) ?? [])).toEqual([
+      { tag: 1, checks: [], findings: 0, worst: null, blocks: false },
+      { tag: 2, checks: ["invalid_shape"], findings: 2, worst: "warning", blocks: false },
+    ]);
+    expect(issuesOf(t).map((i) => [i.severity, i.target.edges])).toEqual([["warning", [7, 8]], ["warning", []]]);
+    expect(simulationAsk(topology())).toBeNull();
+    expect(simulationAsk(null)).toBeNull();
+  });
+
+  it("reads a geometry imported before M22.38, whose row says error, by its words", () => {
+    const words = "Body 2 intersects itself. Meshing it may fail or give a wrong volume; heal it, or repair it in your CAD system and upload it again.";
+    const before = topology({ check: report({ invalid_shape: [item(words, { bodies: [2] })] }) });
+    expect(before.check?.blocked).toBe(true);
+    expect(simulationBlock(before)).toBeNull();
+    // It names no place, so its body is shown.
+    expect(simulationAsk(before)).toEqual([{ text: words, target: { bodies: [2], faces: [], edges: [] } }]);
+    expect(checkRows(before)?.[0]?.severity).toBe("warning");
+    const healed = topology({ check: report({ invalid_shape: [item(words.replace("Body 2", "Body 2 of the file"))] }) });
+    expect(simulationAsk(healed)).toHaveLength(1);
+  });
+
+  it("still stops a simulation where the shape has another fault, before M22.38 and since", () => {
+    const fails = item("Body 2 fails OpenCASCADE's validity check (BRepCheck: invalid 1 face) and intersects itself. Meshing it may fail.", { bodies: [2] });
+    const folds = item("Body 2 folds back on itself: faces 4 and 5 lie on each other.", { bodies: [2] });
+    for (const items of [[fails], [folds], [...PLACES, fails], [...PLACES, folds]]) {
+      const t = topology({ check: report({ invalid_shape: items }) });
+      expect(simulationBlock(t)).toMatch(/found an error \(invalid shape\)/);
+      expect(simulationAsk(t)).toBeNull();
+    }
+    // An open sheet beside a self-intersection: the error first, with nothing yet to accept.
+    const both = asking(PLACES, { open_sheet: [item("2 faces belong to no solid.")] });
+    expect(simulationBlock(both)).toMatch(/\(open sheet or free edges\)/);
+    expect(simulationAsk(both)).toBeNull();
+  });
+
+  it("shows each place in Check geometry, with its point in the project's units and the edges alone", () => {
+    const onShow = vi.fn();
+    render(<GeometryCheckPanel topology={asking()} labels={new Map()} onShow={onShow} onAction={() => {}} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/found that the part intersects itself\. A simulation can be set up on it once you have read/);
+    const row = document.querySelector('[data-check="invalid_shape"]') as HTMLElement;
+    expect(within(row).getByRole("rowheader").textContent).toBe("Invalid shape to accept before a simulation");
+    const detail = document.querySelector('[data-check-detail="invalid_shape"]') as HTMLElement;
+    expect(detail.textContent).toContain("at 10, 20, 30 mm");
+    const shows = within(detail).getAllByRole("button", { name: "Show" });
+    expect(shows).toHaveLength(2);
+    fireEvent.click(shows[0] as HTMLElement);
+    expect(onShow).toHaveBeenCalledWith({ bodies: [], faces: [], edges: [7, 8], point: [0.01, 0.02, 0.03] });
+  });
+
+  it("is said of a current preparation shown nowhere else", () => {
+    const current = { name: "Preparation 2 · Split", shown: "Preparation 1 · As imported", block: null, asks: true, leavesLoose: false };
+    render(<GeometryCheckPanel topology={topology()} labels={new Map()} current={current} onShow={() => {}} onAction={() => {}} />);
+    expect(screen.getByRole("status").textContent).toMatch(/Preparation 2 · Split, the current preparation\. Its check found that a body intersects itself: a new simulation asks/);
+  });
+
+  it("is a question before Start setup: read, ticked, and only then on", () => {
+    const [onAccept, onCancel, onShow] = [vi.fn(), vi.fn(), vi.fn()];
+    const many = Array.from({ length: 6 }, (_, i) => ({ text: `Place ${i + 1}.`, target: { bodies: [], faces: [i + 1], edges: [] } }));
+    render(<AcceptFindingDialog findings={[...(simulationAsk(asking()) ?? []), ...many]} onShow={onShow} onCancel={onCancel} onAccept={onAccept} />);
+    const dialog = screen.getByRole("dialog", { name: "This part intersects itself" });
+    expect(dialog.textContent).toMatch(/at your own risk/);
+    expect(dialog.textContent).toMatch(/the stresses at such a place and close to it can be wrong/);
+    // What the mesh does there, which neither its quality nor its volume shows.
+    expect(dialog.textContent).toMatch(/edges that touch there are not joined in the mesh and carry no load across/);
+    expect(dialog.textContent).toMatch(/displacements and stresses can be wrong everywhere, and neither the mesh's quality nor its volume shows it/);
+    expect(dialog.textContent).toContain("At 10, 20, 30 mm");
+    // Four are listed and the others counted; the keys start on the list.
+    expect(dialog.textContent).toContain("And 4 more, which Check geometry lists.");
+    expect(document.activeElement).toBe(within(dialog).getByRole("list"));
+    const go = within(dialog).getByRole("button", { name: "Go on with this part" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.click(go);
+    expect(onAccept).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(go);
+    expect(onAccept).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Show" })[1] as HTMLElement);
+    expect(onShow).toHaveBeenCalledWith({ bodies: [], faces: [], edges: [], point: [0.04, 0.05, 0.06] });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalled();
+  });
+});
+
+describe("a long list of findings (M22.38)", () => {
+  const edges = Array.from({ length: 194 }, (_, i) => item(`Edge ${i + 10} is shorter than the small-edge length: it forces tiny elements nearby.`, { edges: [i + 10], value: 0.0001 * (i + 1) }));
+  const gaps = Array.from({ length: 7 }, (_, i) => item(`Gap ${i + 1}.`, { bodies: [1, 2] }));
+  const detail = (kind: CheckKind) => document.querySelector(`[data-check-detail="${kind}"]`) as HTMLElement;
+
+  it("opens folded: small edges as one line for all of them, other findings by their first three", () => {
+    const onShow = vi.fn();
+    render(<GeometryCheckPanel topology={topology({ check: report({ small_edges: edges, gaps }) })} labels={new Map()} onShow={onShow} onAction={() => {}} />);
+    const small = detail("small_edges");
+    expect(within(small).queryAllByRole("listitem")).toHaveLength(0);
+    expect(small.textContent).toContain("194 edges are shorter than the small-edge length: each forces tiny elements nearby.");
+    fireEvent.click(within(small).getByRole("button", { name: "Show all" }));
+    expect(onShow).toHaveBeenCalledWith({ bodies: [], faces: [], edges: edges.map((e) => e.edges[0]) });
+    expect(within(detail("gaps")).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Gap 1.Show", "Gap 2.Show", "Gap 3.Show"]);
+    // What the row offers to do stays in sight.
+    expect(within(small).getByRole("button", { name: "Drop small edges" })).toBeTruthy();
+  });
+
+  it("unfolds into short lines, one to an edge, and folds again", () => {
+    render(<GeometryCheckPanel topology={topology({ check: report({ small_edges: edges, gaps }) })} labels={new Map()} onShow={() => {}} onAction={() => {}} />);
+    const list = within(detail("small_edges")).getByRole("button", { name: "List all 194" });
+    expect(list.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(list);
+    const rows = within(detail("small_edges")).getAllByRole("listitem");
+    expect(rows).toHaveLength(194);
+    expect(rows[1]?.textContent).toBe("Edge 11: 0.2 mmShow");
+    fireEvent.click(within(detail("small_edges")).getByRole("button", { name: "Fold the list" }));
+    expect(within(detail("small_edges")).queryAllByRole("listitem")).toHaveLength(0);
+    fireEvent.click(within(detail("gaps")).getByRole("button", { name: "List all 7" }));
+    expect(within(detail("gaps")).getAllByRole("listitem")).toHaveLength(7);
+  });
+
+  it("lists five or fewer as they are", () => {
+    render(<GeometryCheckPanel topology={topology({ check: report({ small_edges: edges.slice(0, 5) }) })} labels={new Map()} onShow={() => {}} onAction={() => {}} />);
+    const small = detail("small_edges");
+    expect(within(small).getAllByRole("listitem")).toHaveLength(5);
+    expect(small.textContent).toContain("Edge 10 is shorter than the small-edge length");
+    expect(within(small).queryByRole("button", { name: /List all/ })).toBeNull();
+  });
+});
+
 describe("the rows by body", () => {
   it("gives each body its worst finding, found through its faces and edges too", () => {
     const t = topology({
       check: report({
-        invalid_shape: [item("Body 2 intersects itself.", { bodies: [2] })],
+        invalid_shape: [item("Body 2 fails the validity check.", { bodies: [2] })],
         small_faces: [item("Face 3 is a sliver.", { faces: [3] })],
         small_edges: [item("Edge 8 is short.", { edges: [8] })],
         open_sheet: [item("A loose face.")],
@@ -368,7 +520,7 @@ describe("the check panel", () => {
   const found = () =>
     topology({
       check: report({
-        invalid_shape: [item("Body 2 intersects itself.", { bodies: [2], faces: [5] })],
+        invalid_shape: [item("Body 2 fails the validity check.", { bodies: [2], faces: [5] })],
         small_edges: [item("Edge 8 is short.", { edges: [8], value: 0.0001 })],
         interferences: [item("Bodies 1 and 2 overlap.", { bodies: [1, 2] })],
       }),
@@ -397,7 +549,8 @@ describe("the check panel", () => {
     const onAction = vi.fn();
     render(<GeometryCheckPanel topology={found()} labels={new Map()} onShow={onShow} onAction={onAction} />);
     fireEvent.click(screen.getAllByRole("button", { name: "Show" })[0] as HTMLElement);
-    expect(onShow).toHaveBeenCalledWith({ bodies: [2], faces: [5], edges: [] });
+    // The face it names, not its whole body (M22.38).
+    expect(onShow).toHaveBeenCalledWith({ bodies: [], faces: [5], edges: [] });
     fireEvent.click(screen.getByRole("button", { name: "Heal" }));
     expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "heal", options: { fixDegenerated: true, fixSmallEdges: true, fixSmallFaces: true } }));
     fireEvent.click(screen.getByRole("button", { name: "Drop small edges" }));
@@ -511,6 +664,67 @@ describe("the block where a simulation is started", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "g1" } });
     await vi.waitFor(() => expect(create.disabled).toBe(false));
     expect(newOn).toHaveBeenCalledWith("g1");
+  });
+});
+
+describe("the question where a simulation is started (M22.38)", () => {
+  it("leaves Start setup on, with a word that it asks", () => {
+    const onStart = vi.fn();
+    render(
+      <SimulationTree
+        projectName="P"
+        geometries={[geometry()]}
+        geometry={geometry()}
+        simulations={[]}
+        openSimulationId={null}
+        setup={{ kind: "absent", topology: asking() }}
+        statuses={new Map()}
+        selected="geometry"
+        onSelect={() => {}}
+        onPickGeometry={() => {}}
+        onPickSimulation={() => {}}
+        onStart={onStart}
+        startAsks
+        starting={false}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toMatch(/found that the part intersects itself/);
+    fireEvent.click(screen.getByRole("button", { name: "Start setup" }));
+    expect(onStart).toHaveBeenCalled();
+  });
+
+  it("asks at Create simulation, and creates nothing until the finding is accepted", async () => {
+    const fetching = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ error: "Not here." }), { status: 500 }));
+    vi.stubGlobal("fetch", fetching);
+    const onShow = vi.fn();
+    render(
+      <SimulationsPanel
+        simulations={[]}
+        geometries={[geometry()]}
+        shownGeometryId="g1"
+        newOn={async () => ({ block: null, ask: simulationAsk(asking()), shown: true })}
+        onShowFinding={onShow}
+        onOpen={() => {}}
+        onCreated={() => {}}
+        onSignedOut={() => {}}
+      />,
+    );
+    expect((await screen.findByRole("status")).textContent).toMatch(/found that the part intersects itself/);
+    const create = screen.getByRole("button", { name: "Create simulation" });
+    fireEvent.click(create);
+    const dialog = await screen.findByRole("dialog", { name: "This part intersects itself" });
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Show" })[0] as HTMLElement);
+    expect(onShow).toHaveBeenCalledWith({ bodies: [], faces: [], edges: [7, 8], point: [0.01, 0.02, 0.03] });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetching).not.toHaveBeenCalled();
+    fireEvent.click(create);
+    const again = await screen.findByRole("dialog");
+    fireEvent.click(within(again).getByRole("checkbox"));
+    fireEvent.click(within(again).getByRole("button", { name: "Go on with this part" }));
+    await vi.waitFor(() => expect(fetching).toHaveBeenCalledTimes(1));
+    expect(fetching.mock.calls[0]?.[1]?.method).toBe("POST");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

@@ -11,9 +11,11 @@ validation properties a STEP file declares) come from `kernel_facts.py`, read in
 SPEC 3.2 gives eight checks with starting thresholds and says the engine's thresholds win where
 they differ; the threshold each row used is written in the row. Severities are the
 specification's: an invalid shape and an open sheet are errors and block, gaps are information,
-everything else is a warning. Open surfaces beside solids that were all read whole are no body of
-the file: they are left out at import with a note on the open sheet's row, which then blocks
-nothing (M20.38, ADR-268).
+everything else is a warning. A body that intersects itself and has no other fault of shape is a
+warning a person accepts before a simulation is set up on it, one finding for each place, with
+the faces and edges there and a point (M22.38, ADR-423). Open surfaces beside solids that were
+all read whole are no body of the file: they are left out at import with a note on the open
+sheet's row, which then blocks nothing (M20.38, ADR-268).
 
 Pure: no Gmsh, no engine import. Every length, area and volume is in metres, as the engine's
 report is (the import asks the engine for metres, ADR-215).
@@ -21,7 +23,7 @@ report is (the import asks the engine for metres, ADR-215).
 
 import math
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..spec.geometry_schema import (
@@ -249,6 +251,7 @@ def _item(
     faces: Sequence[int] = (),
     edges: Sequence[int] = (),
     value: float | None = None,
+    point: Sequence[float] | None = None,
 ) -> CheckItem:
     return CheckItem(
         bodies=sorted(set(bodies)),
@@ -256,6 +259,7 @@ def _item(
         edges=sorted(set(edges)),
         value=value,
         text=text,
+        point=None if point is None else [float(x) for x in point],
     )
 
 
@@ -267,8 +271,10 @@ def _row(
     status: str = "checked",
     value: float | None = None,
     note: str | None = None,
+    asks: bool = False,
 ) -> CheckRow:
-    severity = SEVERITY[check]
+    # A row that asks (M22.38) is the warning a person accepts in place of the check's error.
+    severity = "warning" if asks else SEVERITY[check]
     return CheckRow(
         check=check,
         severity=severity,  # type: ignore[arg-type]
@@ -276,6 +282,7 @@ def _row(
         threshold=threshold,
         count=len(items),
         blocks=severity == "error" and bool(items),
+        asks=True if asks else None,
         value=value,
         note=note,
         items=items,
@@ -299,6 +306,8 @@ class Model:
     bodies: frozenset[int]
     faces: frozenset[int]
     same_tags: bool
+    #: The tags of the edges the model's topology holds; None: not known, so no edge is named.
+    edges: frozenset[int] | None = None
 
     def body(self, index: int) -> list[int]:
         return [index] if self.same_tags and index in self.bodies else []
@@ -308,8 +317,13 @@ class Model:
             return []
         return [i for i in indices if i in self.faces]
 
+    def edge_list(self, indices: Sequence[int]) -> list[int]:
+        if not self.same_tags or self.edges is None:
+            return []
+        return [i for i in indices if i in self.edges]
 
-def model_of(report: Row, healing: Healing) -> Model:
+
+def model_of(report: Row, healing: Healing, edges: Collection[int] | None = None) -> Model:
     changed = (
         options_on(healing.options) and healing.before.model_dump() != healing.after.model_dump()
     )
@@ -317,6 +331,7 @@ def model_of(report: Row, healing: Healing) -> Model:
         bodies=frozenset(int(b["tag"]) for b in report["bodies"]),
         faces=frozenset(int(f["tag"]) for f in report["faces"]),
         same_tags=not changed,
+        edges=None if edges is None else frozenset(edges),
     )
 
 
@@ -344,6 +359,71 @@ FOLDS_NOT_READ = (
 )
 
 
+#: How many faces or edges of a place a finding's words name; the finding itself holds them all.
+NAMED = 6
+
+
+def _named(kind: str, tags: Sequence[int]) -> str:
+    """ "edge 3", "edges 3 and 7", "edges 1, 2, 3, 4, 5, 6 and 4 more"."""
+    said = [str(t) for t in tags[:NAMED]]
+    if len(tags) > NAMED:
+        said.append(f"{len(tags) - NAMED} more")
+    listed = said[0] if len(said) == 1 else f"{', '.join(said[:-1])} and {said[-1]}"
+    return f"{kind if len(tags) == 1 else kind + 's'} {listed}"
+
+
+def _self_intersections(entry: Row, who: str, model: Model) -> list[CheckItem]:
+    """One finding for each place at which a body intersects itself (M22.38, ADR-423), with the
+    faces and edges that touch or cross there and the point; one for the body where the kernel's
+    check named no place, or where healing gave the model other tags and it has no point either.
+    """
+    body = model.body(int(entry["index"]))
+    risk = "Meshing may stop there, or give the body a wrong shape or volume there."
+    items = []
+    for place in entry.get("self_intersecting_at") or []:
+        faces = model.face_list([int(f) for f in place.get("faces") or []])
+        edges = model.edge_list([int(e) for e in place.get("edges") or []])
+        point = place.get("point")
+        names = " and ".join(
+            _named(kind, tags) for kind, tags in (("face", faces), ("edge", edges)) if tags
+        )
+        if not names and point is None:
+            continue
+        at = f"at {names}, which touch or cross" if names else "at one place: parts of it cross"
+        items.append(
+            _item(
+                f"{who} intersects itself {at} where they should not. {risk}",
+                bodies=body,
+                faces=faces,
+                edges=edges,
+                point=point,
+            )
+        )
+    more = int(entry.get("self_intersecting_places") or 0) - len(
+        entry.get("self_intersecting_at") or []
+    )
+    if items and more > 0:
+        items.append(
+            _item(
+                f"{who} intersects itself at {_plural(more, 'more place')}, not listed here.",
+                bodies=body,
+            )
+        )
+    if items:
+        return items
+    faces = model.face_list([int(f) for f in entry.get("self_intersecting_faces") or []])
+    where = f" at {_named('face', faces)}" if faces else ""
+    unknown = "" if faces else " The check could not say where."
+    return [
+        _item(
+            f"{who} intersects itself{where}.{unknown} Meshing it may stop, or give it a wrong "
+            "shape or volume.",
+            bodies=body,
+            faces=faces,
+        )
+    ]
+
+
 def _invalid_shape(
     report: Row, model: Model, folds: Sequence[Fold] = (), folds_read: bool = True
 ) -> CheckRow:
@@ -356,37 +436,38 @@ def _invalid_shape(
             note="The kernel's validity check did not run on this import."
             + ("" if folds_read else " " + FOLDS_NOT_READ),
         )
-    items = []
+    # What cannot be a solid's shape, and a fold, which no mesh can fill, block; a body that only
+    # intersects itself is the person's to accept (ADR-423).
+    # What blocks is listed first, since a long list shows its first few items.
+    items: list[CheckItem] = []
+    asked: list[CheckItem] = []
+    folded = _folded(folds, len(model.bodies))
+    blocks = bool(folded)
     for entry in check.get("invalid") or []:
         index = int(entry["index"])
-        why = []
+        body = model.body(index)
+        who = f"Body {body[0]}" if body else f"Body {index} of the file"
         if not entry.get("brepcheck", True):
             problems = entry.get("problems") or {}
             kinds = ", ".join(
                 _plural(int(n), kind, "vertices" if kind == "vertex" else None)
                 for kind, n in (problems.get("counts") or {}).items()
             )
-            why.append(
-                "fails OpenCASCADE's validity check (BRepCheck"
-                + (f": invalid {kinds}" if kinds else "")
-                + ")"
+            items.append(
+                _item(
+                    f"{who} fails OpenCASCADE's validity check (BRepCheck"
+                    + (f": invalid {kinds}" if kinds else "")
+                    + "). Meshing it may fail or give a wrong volume; heal it, or repair it in "
+                    "your CAD system and upload it again.",
+                    bodies=body,
+                    faces=model.face_list([int(f) for f in problems.get("faces") or []]),
+                )
             )
+            blocks = True
         if entry.get("self_intersecting"):
-            why.append("intersects itself")
-        faces = list(entry.get("self_intersecting_faces") or []) + list(
-            (entry.get("problems") or {}).get("faces") or []
-        )
-        body = model.body(index)
-        who = f"Body {body[0]}" if body else f"Body {index} of the file"
-        items.append(
-            _item(
-                f"{who} {' and '.join(why)}. Meshing it may fail or give a wrong volume; heal it, "
-                "or repair it in your CAD system and upload it again.",
-                bodies=body,
-                faces=model.face_list([int(f) for f in faces if int(f) > 0]),
-            )
-        )
-    items.extend(_folded(folds, len(model.bodies)))
+            asked.extend(_self_intersections(entry, who, model))
+    items.extend(folded)
+    items.extend(asked)
     skipped = int(check.get("self_intersection_skipped") or 0)
     note = None
     if skipped:
@@ -402,6 +483,7 @@ def _invalid_shape(
         items,
         status="partial" if skipped or not folds_read else "checked",
         note=note,
+        asks=bool(items) and not blocks,
     )
 
 
@@ -792,14 +874,15 @@ def check_report(
     ``own_tags``: the report is of a prepared model (M20.3b), which the engine read with every
     index equal to the model's tag, whatever healing did before it was written. ``edges``: the
     tags of the edges the model's topology holds; a short edge it leaves out, one with which the
-    STEP reader closed a gap in a face's boundary (M20.45, ADR-281), is not named. ``folds``:
+    STEP reader closed a gap in a face's boundary (M20.45, ADR-281), is not named, nor is one at
+    a place where a body intersects itself. ``folds``:
     the faces of a body that lie on each other (`sharp_edges.folds`, M20.51, ADR-295), read on
     the model as loaded, by its own tags, which the invalid-shape row names and blocks on;
     ``folds_read``: whether that reading reached every body.
     """
-    model = model_of(report, healing)
+    model = model_of(report, healing, edges)
     if own_tags:
-        model = Model(bodies=model.bodies, faces=model.faces, same_tags=True)
+        model = replace(model, same_tags=True)
     rows = [
         _invalid_shape(report, model, folds, folds_read),
         _open_sheet(report, facts, healing, model),
