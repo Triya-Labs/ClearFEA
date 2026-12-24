@@ -182,6 +182,23 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await expect(page).toHaveURL(new RegExp(`/app/s/${EXAMPLE}$`));
   });
 
+  await test.step("a page file that is missing reloads the page once, then says so with Reload (M22.25)", async () => {
+    const docs = await page.context().newPage();
+    let asked = 0;
+    await docs.route("**/src/docs/DocsPage.tsx*", (route) => {
+      asked += 1;
+      return route.abort();
+    });
+    await docs.goto("/app/docs");
+    await expect(docs.getByRole("alert")).toHaveText(/^A file this page needs did not load\./);
+    expect(asked, "the page was reloaded by itself, once").toBe(2);
+    await docs.screenshot({ path: `${OUT}/e14-page-file-missing.png` });
+    await docs.unroute("**/src/docs/DocsPage.tsx*");
+    await docs.getByRole("button", { name: "Reload the page" }).click();
+    await expect(docs).toHaveTitle("ClearFEA documentation");
+    await docs.close();
+  });
+
   await test.step("open the example without signing in: the workbench opens read-only on its results", async () => {
     const banner = page.getByRole("banner");
     await expect(banner.getByText("Example, read-only")).toBeVisible();

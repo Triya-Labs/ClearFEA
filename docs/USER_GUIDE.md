@@ -1342,6 +1342,9 @@ An administrator can schedule the deletion for a person who can no longer sign i
 | The run was stopped at its stop limit | Raise the stop limit, or use a coarser mesh. |
 | An import, preparation, mesh or report "reached this site's time limit" | Each site sets a time for these jobs, and a longer one is stopped and not repeated. Upload a smaller file or one part of the assembly, apply fewer preparation steps at a time, or mesh with a larger size. The time of a stopped mesh counts. |
 | A face is difficult to select | Rotate the model until the face is visible, use **Select other** on a right-click, or hide what is in front with **H**. |
+| "This page stopped because of a fault in ClearFEA" | Press **Reload the page**. Saved values are kept, and meshes and runs continue on the server. If the page stops again, choose **Go to your projects** and report the text under **Details**. |
+| "A file this page needs did not load" | A new version of ClearFEA was installed while the page was open, or the connection dropped. Press **Reload the page**. |
+| "The browser reset its graphics and has not started them again" | The browser has taken back the graphics memory of the page, for example after the computer slept. The model normally returns by itself. If the message stays, reload the page. |
 | An example states "Sign in to copy and run this model" | Examples are read-only. Sign in, then choose **Copy to my projects**. |
 | The status bar states that a job is in the queue | Other jobs run first. The job starts by itself, also after the page is closed. |
 | "The solver is offline, so no new imports, meshes, runs or reports can start" | The solver has stopped responding, and the server's administrator restarts it. Queued work starts when it returns. |

@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The error screen (M22.25, ErrorScreen.tsx): the sign-in screen's card (session/signin.css), with a
+   second button of the main one's size and the fault itself folded under it. */
+
+.error-screen > .ui-button-plain {
+  justify-content: center;
+  height: 36px;
+}
+
+.error-details {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.error-details summary {
+  cursor: pointer;
+}
+
+.error-details code {
+  display: block;
+  max-height: 120px;
+  margin-top: var(--ui-space-2);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: var(--ui-text);
+}
