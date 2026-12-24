@@ -13,6 +13,20 @@
       "density": { "value": 7850, "unit": "kg/m³" }
     }
   ],
+  "coordinateSystems": [
+    {
+      "id": "nozzle-axis",
+      "type": "cartesian",
+      "name": "Nozzle axis",
+      "origin": {
+        "x": { "value": 0, "unit": "mm" },
+        "y": { "value": 0, "unit": "mm" },
+        "z": { "value": 0, "unit": "mm" }
+      },
+      "xDirection": { "x": 0, "y": 0, "z": 1 },
+      "xyDirection": { "x": 1, "y": 0, "z": 0 }
+    }
+  ],
   "supports": [{ "id": "held-end", "type": "fixed", "name": "Fixed end", "faces": ["held-end"] }],
   "loads": [
     {
@@ -53,10 +67,10 @@
       "force": {
         "x": { "value": 2, "unit": "kN" },
         "y": { "value": -3, "unit": "kN" },
-        "z": { "value": 1.5, "unit": "kN" }
+        "z": { "value": -1.5, "unit": "kN" }
       },
       "moment": {
-        "x": { "value": 0.8, "unit": "kN·m" },
+        "x": { "value": -0.8, "unit": "kN·m" },
         "y": { "value": 0.3, "unit": "kN·m" },
         "z": { "value": 0.5, "unit": "kN·m" }
       }
@@ -77,10 +91,10 @@
   },
   "classificationLines": [
     {
-      "id": "shell-junction",
-      "name": "Shell at the junction",
-      "start": { "x": { "value": 40, "unit": "mm" }, "y": { "value": 100, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
-      "end": { "x": { "value": 40, "unit": "mm" }, "y": { "value": 110, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "id": "shell-circumferential",
+      "name": "Shell, circumferential plane",
+      "start": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 90.8363, "unit": "mm" }, "z": { "value": 41.8182, "unit": "mm" } },
+      "end": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 99.92, "unit": "mm" }, "z": { "value": 46, "unit": "mm" } },
       "samples": 47,
       "method": "asme",
       "coordinateSystem": null,
@@ -91,16 +105,58 @@
       "yieldStrength": null
     },
     {
-      "id": "nozzle-junction",
-      "name": "Nozzle at the junction",
-      "start": { "x": { "value": 30, "unit": "mm" }, "y": { "value": 120, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
-      "end": { "x": { "value": 36, "unit": "mm" }, "y": { "value": 120, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "id": "shell-longitudinal",
+      "name": "Shell, longitudinal plane",
+      "start": { "x": { "value": 46, "unit": "mm" }, "y": { "value": 100, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "end": { "x": { "value": 46, "unit": "mm" }, "y": { "value": 110, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
       "samples": 47,
       "method": "asme",
       "coordinateSystem": null,
       "membrane": "PL",
       "bending": "Q",
       "peak": "F",
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    },
+    {
+      "id": "nozzle-circumferential",
+      "name": "Nozzle, circumferential plane",
+      "start": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 114, "unit": "mm" }, "z": { "value": 30, "unit": "mm" } },
+      "end": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 114, "unit": "mm" }, "z": { "value": 36, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": "nozzle-axis",
+      "membrane": "PL",
+      "bending": "Q",
+      "peak": "F",
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    },
+    {
+      "id": "nozzle-longitudinal",
+      "name": "Nozzle, longitudinal plane",
+      "start": { "x": { "value": 30, "unit": "mm" }, "y": { "value": 120, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "end": { "x": { "value": 36, "unit": "mm" }, "y": { "value": 120, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": "nozzle-axis",
+      "membrane": "PL",
+      "bending": "Q",
+      "peak": "F",
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    },
+    {
+      "id": "shell-away",
+      "name": "Shell, away from the nozzle",
+      "start": { "x": { "value": 130, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 100, "unit": "mm" } },
+      "end": { "x": { "value": 130, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 110, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": null,
+      "membrane": "Pm",
+      "bending": "Q",
+      "peak": null,
       "allowable": { "value": 150, "unit": "MPa" },
       "yieldStrength": null
     }
