@@ -336,6 +336,11 @@ const VIEWABLE: readonly GeometryStatus[] = ["needs_unit", "unconfirmed", "ready
 const NO_WEBGL =
   "This browser could not start WebGL, which the viewer needs. Turn on hardware acceleration in the browser settings, or try another browser.";
 
+/** Said once the browser has kept its graphics back for `GRAPHICS_WAIT`; it mostly gives them again within a second. */
+const GRAPHICS_LOST =
+  "The browser reset its graphics and has not started them again, so the model cannot be drawn. Reload the page to see it.";
+const GRAPHICS_WAIT = 3000;
+
 const faceTypes: Record<TopologyFace["type"], string> = {
   plane: "plane",
   cylinder: "cylinder",
@@ -2431,6 +2436,7 @@ export function Viewer({
   const toolStrip = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
   const [webgl, setWebgl] = useState(true);
+  const [graphicsLost, setGraphicsLost] = useState(false);
   const [load, setLoad] = useState<Load>({ kind: "none" });
   const [hovered, setHovered] = useState<number | null>(null);
   /** Probed surface vertices of the run shown, in the order they were placed. */
@@ -2512,6 +2518,7 @@ export function Viewer({
     const host = canvasHost.current;
     if (!host) return;
     let created: ModelView;
+    let waiting: number | undefined;
     try {
       created = new ModelView(host, {
         onHover: setHovered,
@@ -2539,6 +2546,11 @@ export function Viewer({
           setProbes((was) => (was.includes(vertex) ? was.filter((v) => v !== vertex) : [...was, vertex]));
         },
         onPoint: (point) => pointPicked.current(point),
+        onGraphics: (drawing) => {
+          window.clearTimeout(waiting);
+          if (drawing) setGraphicsLost(false);
+          else waiting = window.setTimeout(() => setGraphicsLost(true), GRAPHICS_WAIT);
+        },
       }, {
         // While the legend is shown, fit and reset view frame the model between it and the tool
         // strip: each card's far edge from the canvas's side, and the gap at its near side again.
@@ -2562,6 +2574,7 @@ export function Viewer({
     view.current = created;
     setSubscribe(() => (listener: Parameters<CameraSubscribe>[0]) => created.onCamera(listener));
     return () => {
+      window.clearTimeout(waiting);
       created.dispose();
       view.current = null;
       setSubscribe(null);
@@ -3932,6 +3945,7 @@ export function Viewer({
 
   let message: string | null = null;
   if (!webgl) message = NO_WEBGL;
+  else if (graphicsLost) message = GRAPHICS_LOST;
   else if (previewing) message = null;
   else if (geometry === null) message = "Upload a STEP file to see the model here.";
   else if (geometry.status === "importing") message = "Importing the file. The model appears here when it is done.";

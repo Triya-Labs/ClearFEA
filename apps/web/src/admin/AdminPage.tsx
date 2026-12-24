@@ -7,6 +7,7 @@
 // (ADMIN_EMAIL) sees it.
 
 import { useState } from "react";
+import { useTabTitle } from "../layout/tabTitle";
 import { MonthTab } from "./MonthTab";
 import { EventsTab } from "./EventsTab";
 import { ExportTab } from "./ExportTab";
@@ -38,6 +39,7 @@ export function AdminPage({
   selfId?: string | null;
 }) {
   const [tab, setTab] = useState<Tab>("overview");
+  useTabTitle("Admin", "sheet");
   return (
     <section className="pane sheet-page admin-page" aria-label="Admin">
       <header className="sheet-header">
