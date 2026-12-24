@@ -86,5 +86,77 @@
         "size": { "value": 15, "unit": "mm" }
       }
     ]
-  }
+  },
+  "classificationLines": [
+    {
+      "id": "far-field",
+      "name": "Shell, far from the nozzle",
+      "start": { "x": { "value": 450, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": -300, "unit": "mm" } },
+      "end": { "x": { "value": 450, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": -310, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": null,
+      "membrane": "Pm",
+      "bending": "Q",
+      "peak": null,
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    },
+    {
+      "id": "pad-edge-along",
+      "name": "Shell at the pad's edge, along the shell",
+      "start": { "x": { "value": 173, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 300, "unit": "mm" } },
+      "end": { "x": { "value": 173, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 310, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": null,
+      "membrane": "PL",
+      "bending": "Q",
+      "peak": "F",
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    },
+    {
+      "id": "pad-edge-around",
+      "name": "Shell at the pad's edge, round the shell",
+      "start": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 167.419, "unit": "mm" }, "z": { "value": 248.939, "unit": "mm" } },
+      "end": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 173, "unit": "mm" }, "z": { "value": 257.237, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": null,
+      "membrane": "PL",
+      "bending": "Q",
+      "peak": "F",
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    },
+    {
+      "id": "shell-at-nozzle",
+      "name": "Shell under the pad, at the nozzle",
+      "start": { "x": { "value": 91, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 300, "unit": "mm" } },
+      "end": { "x": { "value": 91, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 310, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": null,
+      "membrane": "PL",
+      "bending": "Q",
+      "peak": "F",
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    },
+    {
+      "id": "nozzle-wall",
+      "name": "Nozzle above the pad",
+      "start": { "x": { "value": 75, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 328, "unit": "mm" } },
+      "end": { "x": { "value": 83, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 328, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": null,
+      "membrane": "PL",
+      "bending": "Q",
+      "peak": "F",
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    }
+  ]
 }

@@ -30,6 +30,7 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { type LabelBox, meets } from "./labels";
 import { FAMILY_COLOURS, type Glyph, type GlyphShape, type ItemSymbols } from "./symbols";
 
 /** How long each mark is on screen, in CSS pixels. */
@@ -146,7 +147,8 @@ export type Shown = { hiddenFaces: ReadonlySet<number>; cutAway: (x: number, y: 
 
 type Placed = { glyph: Glyph; item: number; mesh: InstancedMesh; behind: InstancedMesh; index: number; colour: Color; open: boolean };
 type Label = { element: HTMLElement; item: number; size: { width: number; height: number } | null };
-type Box = { left: number; top: number; right: number; bottom: number };
+/** What is left free round a label, in CSS pixels. */
+const GAP = 2;
 
 const UP = new Vector3(0, 1, 0);
 const NONE = new Matrix4().makeScale(0, 0, 0);
@@ -368,7 +370,7 @@ export class SymbolLayer {
       .flatMap((mark) => this.onScreen(mark, camera, width, height) ?? [])
       .filter(({ outer: { x, y } }) => x >= 0 && x <= width && y >= 0 && y <= height);
     const points = drawn.flatMap(({ line }) => line);
-    const taken: Box[] = [];
+    const taken: LabelBox[] = [];
     for (const label of this.labels) {
       const places = drawn
         .filter(({ mark }) => mark.item === label.item)
@@ -399,21 +401,21 @@ export class SymbolLayer {
             [x + 8, y - h / 2],
             [x - w - 8, y - h / 2],
             [x - w / 2, y + 8],
-          ].map(([left = 0, top = 0]): Box => {
+          ].map(([left = 0, top = 0]): LabelBox => {
             const inLeft = Math.min(Math.max(left, 4), Math.max(width - w - 4, 4));
             const inTop = Math.min(Math.max(top, 4), Math.max(height - h - 4, 4));
             return { left: inLeft, top: inTop, right: inLeft + w, bottom: inTop + h };
           });
         })
-        .filter((b) => !taken.some((t) => b.left < t.right + 2 && t.left < b.right + 2 && b.top < t.bottom + 2 && t.top < b.bottom + 2));
-      let [best, fewest] = [null as Box | null, Infinity];
+        .filter((box) => !taken.some((other) => meets(box, other)));
+      let [best, fewest] = [null as LabelBox | null, Infinity];
       for (const box of free) {
         const covers = points.filter(({ x, y }) => x > box.left && x < box.right && y > box.top && y < box.bottom).length;
         if (covers < fewest) [best, fewest] = [box, covers];
       }
       element.hidden = best === null;
       if (best === null) continue;
-      taken.push(best);
+      taken.push({ left: best.left - GAP, top: best.top - GAP, right: best.right + GAP, bottom: best.bottom + GAP });
       element.style.transform = `translate(${Math.round(best.left)}px, ${Math.round(best.top)}px)`;
     }
   }

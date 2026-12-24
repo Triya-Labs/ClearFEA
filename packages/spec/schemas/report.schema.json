@@ -133,7 +133,7 @@
       "properties": { "branding": { "$ref": "#/$defs/ReportBranding" } }
     },
     "ReportFigureKind": {
-      "description": "What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results) or, under an item that begins with auto-, one of the plots drawn of the run's main quantities when the report picks no saved view (M25.9, ADR-356; automaticPlots in packages/spec/src/reportOptions.ts), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286).",
+      "description": "What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results) or, under an item that begins with auto-, one of the plots drawn of the run's main quantities when the report picks no saved view (M25.9, ADR-356; automaticPlots in packages/spec/src/reportOptions.ts), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286) or, under the item auto-locations, all of the setup's classification lines drawn on the model where they are (M22.19, ADR-399).",
       "enum": ["support", "load", "view", "line"]
     },
     "ReportFigure": {
@@ -269,9 +269,23 @@
         "ratio": { "type": "number" }
       }
     },
+    "ReportLineSet": {
+      "description": "A classification line read on one load case or combination of a run of load cases (M22.19, ADR-399): set is its number among the run's result sets, from 1. The membrane stress and the membrane plus bending stress at the line's start and end are the equivalent stress its method's limits read (von Mises for asme, Tresca for en), in Pa, with the ratios to the limits entered; all four are absent, and problem says why, where the line could not be read on it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["set", "problem"],
+      "properties": {
+        "set": { "type": "integer", "minimum": 1, "maximum": 20 },
+        "membrane": { "type": "number", "minimum": 0 },
+        "membraneBendingStart": { "type": "number", "minimum": 0 },
+        "membraneBendingEnd": { "type": "number", "minimum": 0 },
+        "ratios": { "type": "array", "items": { "$ref": "#/$defs/ReportLineRatio" }, "maxItems": 2 },
+        "problem": { "description": "Why the line could not be read on this load case or combination; null when it was.", "type": ["string", "null"], "maxLength": 1000 }
+      }
+    },
     "ReportVector": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
     "ReportLine": {
-      "description": "A classification line of the simulation's setup as the report prints it (SPEC 11.4, 12.2 section 17; M21.1, ADR-286), made in the browser. The definition (ends in m, method, the frame's coordinate system, categories, strengths in Pa) is the setup's; the results (frame axes in global axes, thickness, rows, ratios, warnings) are the browser's linearisation of the run's nodal-averaged stress, present when it read the line; problem says why it could not.",
+      "description": "A classification line of the simulation's setup as the report prints it (SPEC 11.4, 12.2 section 17; M21.1, ADR-286), made in the browser. The definition (ends in m, method, the frame's coordinate system, categories, strengths in Pa) is the setup's; the results (frame axes in global axes, thickness, rows, ratios, warnings) are the browser's linearisation of the run's nodal-averaged stress, present when it read the line; problem says why it could not. On a run of load cases (M22.19, ADR-399) sets holds the line read on every load case and combination, and set names the one the results are of, the one with the largest membrane plus bending stress; both are absent for a run of one result, and in a request made before them, whose results are of the first load case.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name", "method", "samples", "start", "end", "system", "membrane", "bending", "peak", "allowable", "yieldStrength", "problem"],
@@ -293,7 +307,9 @@
         "thickness": { "description": "The line's length through the wall, m.", "type": "number", "exclusiveMinimum": 0 },
         "rows": { "type": "array", "items": { "$ref": "#/$defs/ReportLineRow" }, "minItems": 10, "maxItems": 10 },
         "ratios": { "type": "array", "items": { "$ref": "#/$defs/ReportLineRatio" }, "maxItems": 2 },
-        "warnings": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "maxItems": 20 }
+        "warnings": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "maxItems": 20 },
+        "set": { "description": "The result set the frame, thickness, rows, ratios and warnings are of, from 1.", "type": "integer", "minimum": 1, "maximum": 20 },
+        "sets": { "description": "One to a load case or combination of the run, each at most once (the API holds them to the run's).", "type": "array", "items": { "$ref": "#/$defs/ReportLineSet" } }
       }
     },
     "ReportRequest": {

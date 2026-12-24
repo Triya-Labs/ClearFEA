@@ -91,6 +91,7 @@ import {
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
 import { AutoFraming, type Covered, clearOfCover, keepsFraming, labelAside } from "./framing";
+import { type LabelBox, placeLabel } from "./labels";
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
@@ -295,10 +296,11 @@ export type PickedPoint = {
 
 /** A labelled point on the model: the smallest or largest value, or a probe (M3.3). The vertex
  * is the model's, or with `onSection` the cut plane section's (M3.4). A path plot's point (M21.5)
- * is placed at `position` instead, on the shape drawn, and shown wherever it lies. */
+ * and a classification line's name (M22.19) are placed at `position` instead, on the shape drawn,
+ * and shown wherever they lie. */
 export type Marker = {
   vertex: number;
-  kind: "min" | "max" | "probe" | "path";
+  kind: "min" | "max" | "probe" | "path" | "line";
   text: string;
   onSection?: boolean;
   position?: readonly [number, number, number];
@@ -623,9 +625,15 @@ export class ModelView {
   /** Frames a report figure (M25.9 follow-up): from the direction given, as close as lets the
    * corners of the shown model's box fill `fill` of the picture's height or width, whichever is
    * reached first, with the model drawn `aside` of the width right of the middle as resetView
-   * does. A long, thin part fills its figure where the bounding sphere left it small. */
-  frameFigure(from: readonly [number, number, number], fill: number, aside = 0): void {
-    const box = this.shownBox();
+   * does. A long, thin part fills its figure where the bounding sphere left it small. With `region`
+   * (metres), that box is framed instead: a part of the model, such as its classification lines. */
+  frameFigure(
+    from: readonly [number, number, number],
+    fill: number,
+    aside = 0,
+    region?: { min: readonly [number, number, number]; max: readonly [number, number, number] },
+  ): void {
+    const box = region === undefined ? this.shownBox() : new Box3(new Vector3(...region.min), new Vector3(...region.max));
     if (box === null) return;
     const centre = box.getCenter(new Vector3());
     const direction = lookingFrom(from);
@@ -1822,35 +1830,30 @@ export class ModelView {
   }
 
   /** Moves each marker's element over its vertex as drawn now; hides it behind the camera.
-   * A label that would overlap one placed before it moves below or above its dot instead, so
-   * the minimum and maximum stay readable where they lie close together, and one that would be
-   * cut at the right of the picture stands at the left of its dot. */
+   * A label that would overlap one placed before it moves below or above its dot instead
+   * (./labels.ts), so the minimum and maximum stay readable where they lie close together, and one
+   * that would be cut at the right of the picture stands at the left of its dot. */
   private placeMarkers(): void {
-    const placed: { left: number; top: number; right: number; bottom: number }[] = [];
+    const shown: { element: HTMLElement; at: { x: number; y: number } }[] = [];
     for (const { marker, element } of this.markers) {
       const at = this.markerAt(marker);
       element.hidden = at === null;
       if (at === null) continue;
       element.style.left = `${at.x}px`;
       element.style.top = `${at.y}px`;
+      shown.push({ element, at });
+    }
+    const placed: LabelBox[] = [];
+    for (const { element, at } of shown.sort((a, b) => a.at.y - b.at.y)) {
       const label = element.firstElementChild;
       if (!(label instanceof HTMLElement)) continue;
       const width = label.offsetWidth;
       const height = label.offsetHeight;
       const aside = labelAside(at.x, width, this.container.clientWidth);
-      const offsets = [-24, 8, -24 - (height + 4), 8 + height + 4];
-      let top = offsets[0] ?? -24;
-      for (const offset of offsets) {
-        const box = { left: at.x + aside, top: at.y + offset, right: at.x + aside + width, bottom: at.y + offset + height };
-        const clash = placed.some(
-          (other) => box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom,
-        );
-        top = offset;
-        if (!clash) break;
-      }
+      const box = placeLabel(placed, at.x + aside, at.y, width, height, 24, 8, 4);
       label.style.left = `${aside}px`;
-      label.style.top = `${top}px`;
-      placed.push({ left: at.x + aside, top: at.y + top, right: at.x + aside + width, bottom: at.y + top + height });
+      label.style.top = `${box.top - at.y}px`;
+      placed.push(box);
     }
   }
 
