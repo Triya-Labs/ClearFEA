@@ -26,7 +26,7 @@ export type Reading =
   /**
    * A value in the field's unit: the number typed, or the number typed in `typed` converted.
    * `text` is how the field shows it on Enter or once it is left: what was typed, unless that had
-   * a unit or a decimal comma.
+   * a unit, a decimal comma or a point that could mark thousands (`asRead`).
    */
   | { kind: "value"; value: number; typed: string | null; text: string }
   /** Text that is not a value of this field, with what to do about it. */
@@ -67,6 +67,9 @@ const POINTS_BETWEEN = /^\d{1,3}(\.\d{3})+(,\d+)?$/;
  * One comma is the decimal mark unless it could mark thousands (`TWO_WAYS`), and then nothing is
  * read. Marks that can only be between thousands are not read either: the same text can be the
  * three numbers of a point (100,200,300), and typing it without them costs a moment.
+ *
+ * What a problem says to type keeps the exponent and the unit that were typed: 1250 for 1,250 psi
+ * would be 1250 of the field's own unit, and 1250 for 1,250e3 a thousandth of it.
  */
 function withPoint(text: string): { text: string } | { problem: string | null } {
   const [, sign = "", numeral = "", rest = ""] = NUMERAL.exec(text) ?? [];
@@ -74,9 +77,9 @@ function withPoint(text: string): { text: string } | { problem: string | null } 
   const points = numeral.split(".").length - 1;
   if (commas === 0 && points < 2) return { text };
   if (TWO_WAYS.test(numeral)) {
-    const thousands = `${sign}${numeral.replace(",", "")}`;
-    const decimals = `${sign}${numeral.replace(",", ".")}`;
-    return { problem: `${sign}${numeral} can be read two ways. Type ${thousands} if the comma marks thousands, or ${decimals} if it marks decimals.` };
+    const thousands = `${sign}${numeral.replace(",", "")}${rest}`;
+    const decimals = `${sign}${numeral.replace(",", ".")}${rest}`;
+    return { problem: `${text} can be read two ways. Type ${thousands} if the comma marks thousands, or ${decimals} if it marks decimals.` };
   }
   if (commas === 1 && points === 0) {
     const [whole, decimals] = numeral.split(",");
@@ -87,7 +90,19 @@ function withPoint(text: string): { text: string } | { problem: string | null } 
     : POINTS_BETWEEN.test(numeral)
       ? numeral.replaceAll(".", "").replace(",", ".")
       : null;
-  return { problem: plain === null ? null : `Leave out the marks between thousands: type ${sign}${plain}.` };
+  return { problem: plain === null ? null : `Leave out the marks between thousands: type ${sign}${plain}${rest}.` };
+}
+
+/** A number whose point could mark thousands, as round loads are written with one: 1.250, 25.000. */
+const POINT_LIKE_THOUSANDS = /^[+-]?[1-9]\d{0,2}\.\d{2}0$/;
+
+/**
+ * How a number is shown on Enter or once its field is left: as typed, but 1.250 as 1.25 and 25.000
+ * as 25, since to many who write 12,5 they are 1250 and 25000. The reading is the same; the row
+ * says it while it is typed ("= 1.25 MPa"), as for a decimal comma.
+ */
+function asRead(typed: string, value: number): string {
+  return POINT_LIKE_THOUSANDS.test(typed.trim()) ? shown(value) : typed;
 }
 
 /** Reads the text of a field without a unit: a number, by `withPoint`'s rule for a comma. */
@@ -98,7 +113,7 @@ export function readNumber(text: string): Reading {
   if ("problem" in marked) return { kind: "problem", problem: marked.problem ?? NOT_A_NUMBER };
   const value = Number(marked.text);
   if (!Number.isFinite(value)) return { kind: "problem", problem: NOT_A_NUMBER };
-  return { kind: "value", value, typed: null, text: marked.text === trimmed ? text : marked.text };
+  return { kind: "value", value, typed: null, text: asRead(marked.text === trimmed ? text : marked.text, value) };
 }
 
 /** The kind in words, from its id in the table ("heatTransferCoefficient" -> "heat transfer coefficient"). */
@@ -166,7 +181,7 @@ export function readQuantity(text: string, kind: string, unit: string, table: Un
   if ("problem" in marked) return { kind: "problem", problem: marked.problem ?? notANumber };
   const plain = marked.text;
   const bare = Number(plain);
-  if (Number.isFinite(bare)) return { kind: "value", value: bare, typed: null, text: plain === trimmed ? text : plain };
+  if (Number.isFinite(bare)) return { kind: "value", value: bare, typed: null, text: asRead(plain === trimmed ? text : plain, bare) };
   const match = WITH_UNIT.exec(plain);
   const number = Number(match?.[1]);
   const typed = (match?.[2] ?? "").trim();
@@ -188,7 +203,7 @@ export function readQuantity(text: string, kind: string, unit: string, table: Un
     return { kind: "problem", problem: `${typed} is not a unit of ${words}. ${use}` };
   }
   // The field's own unit: the number as typed, stored and shown alike.
-  if (named === unit) return { kind: "value", value: number, typed: named, text: match[1] as string };
+  if (named === unit) return { kind: "value", value: number, typed: named, text: asRead(match[1] as string, number) };
   if (!Object.hasOwn(table.kinds[kind]?.units ?? {}, unit)) {
     return { kind: "problem", problem: `This field's unit, ${unit}, is not in the units table. Choose a unit from the list first.` };
   }

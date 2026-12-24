@@ -331,9 +331,9 @@ describe("the Settings panel", () => {
     // Out of its range it is refused, and nothing is reported.
     onChange.mockClear();
     fireEvent.change(within(panel).getByLabelText("Growth"), { target: { value: "4" } });
-    // Refused: the panel holds the value of before the edit again, none (M24.35, ADR-402).
+    // Refused: the panel holds the value of before the edit again, none, and its preset (M24.35, ADR-402).
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange.mock.lastCall?.[0].mesh.sizing.growth).toBeNull();
+    expect(onChange.mock.lastCall?.[0].mesh.sizing).toEqual({ preset: "mechanical", fineness: 5 });
     expect(within(panel).getByText("Enter a value from 1.05 to 3.")).toBeTruthy();
     // Tetrahedra only.
     fireEvent.change(within(panel).getByLabelText("Method"), { target: { value: "tetrahedra" } });

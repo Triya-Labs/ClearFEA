@@ -348,27 +348,31 @@ describe("a comma in a number (M24.35, ADR-402)", () => {
   });
 
   // One to three digits, a comma, three digits: 1250 or 1.25, a thousand times apart.
-  const TWO_WAYS: [string, string, string, string][] = [
-    ["1,250", "1,250", "1250", "1.250"],
-    ["12,500", "12,500", "12500", "12.500"],
-    ["100,000", "100,000", "100000", "100.000"],
-    ["-1,250", "-1,250", "-1250", "-1.250"],
-    ["1,250 psi", "1,250", "1250", "1.250"],
-    ["1,250e3", "1,250", "1250", "1.250"],
+  const TWO_WAYS: [string, string, string, number][] = [
+    ["1,250", "1250", "1.250", 1.25],
+    ["12,500", "12500", "12.500", 12.5],
+    ["100,000", "100000", "100.000", 100],
+    ["-1,250", "-1250", "-1.250", -1.25],
+    // The unit and the exponent stay: 1250 for 1,250 kPa would be 1250 MPa in this field.
+    ["1,250 kPa", "1250 kPa", "1.250 kPa", 0.00125],
+    ["1,250kPa", "1250kPa", "1.250kPa", 0.00125],
+    ["1,250e3", "1250e3", "1.250e3", 1250],
   ];
 
-  it.each(TWO_WAYS)("refuses %s, which can be read two ways, and says what to type for each", (text, number, thousands, decimals) => {
-    const problem = `${number} can be read two ways. Type ${thousands} if the comma marks thousands, or ${decimals} if it marks decimals.`;
+  it.each(TWO_WAYS)("refuses %s, which can be read two ways, and says what to type for each", (text, thousands, decimals, value) => {
+    const problem = `${text} can be read two ways. Type ${thousands} if the comma marks thousands, or ${decimals} if it marks decimals.`;
     expect(problemOf(readQuantity(text, "pressure", "MPa"))).toBe(problem);
     expect(problemOf(readNumber(text))).toBe(problem);
     // What it says to type is read as what it says it is.
-    expect(readNumber(thousands)).toMatchObject({ kind: "value", value: 1000 * Number(decimals) });
+    expect(readQuantity(thousands, "pressure", "MPa")).toMatchObject({ kind: "value", value: 1000 * value });
+    expect(readQuantity(decimals, "pressure", "MPa")).toMatchObject({ kind: "value", value });
   });
 
   // Marks that can only be between thousands: English, India's lakhs, and points as in German.
   const MARKED: [string, string][] = [
     ["1,250,000", "1250000"],
-    ["29,000,000 psi", "29000000"],
+    ["29,000,000 psi", "29000000 psi"],
+    ["1,250.5e3", "1250.5e3"],
     ["1,250.5", "1250.5"],
     ["-1,250.50", "-1250.50"],
     ["12,50,000", "1250000"],
@@ -392,8 +396,18 @@ describe("a comma in a number (M24.35, ADR-402)", () => {
     }
   });
 
+  it("shows 1.250 as the 1.25 it is read as, which many who write 12,5 mean as 1250", () => {
+    for (const [text, value, shows] of [["1.250", 1.25, "1.25"], ["25.000", 25, "25"], ["-1.500", -1.5, "-1.5"], ["100.000", 100, "100"]] as const) {
+      expect(readNumber(text)).toEqual({ kind: "value", value, typed: null, text: shows });
+      expect(readQuantity(text, "force", "N")).toEqual({ kind: "value", value, typed: null, text: shows });
+      expect(readQuantity(`${text} N`, "force", "N")).toEqual({ kind: "value", value, typed: "N", text: shows });
+    }
+    // Nobody writes a thousand so.
+    for (const text of ["0.250", "1250.500", "1.25", "1.2500", "2.375"]) expect(readNumber(text)).toMatchObject({ text });
+  });
+
   it("changes nothing for a number without a comma", () => {
-    for (const text of ["1250", "1.250", "-0.5", ".5", "5.", "2.1e5", "1e-3", " 7 "]) {
+    for (const text of ["1250", "1.255", "-0.5", ".5", "5.", "2.1e5", "1e-3", " 7 "]) {
       expect(readNumber(text), text).toEqual({ kind: "value", value: Number(text), typed: null, text });
       expect(readQuantity(text, "length", "mm"), text).toEqual({ kind: "value", value: Number(text), typed: null, text });
     }

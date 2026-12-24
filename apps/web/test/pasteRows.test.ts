@@ -106,6 +106,13 @@ describe("rows pasted into a property table (M21.10)", () => {
       problem: "Pasted row 2: Leave out the marks between thousands: type 1250000.",
     });
     expect(pasteRows("Temperature\tValue\n20\t2,5", empty, 0, "temperature")).toMatchObject({ kind: "rows", count: 1 });
+    // Lines of a CSV file: 20 and 12, never a temperature of 20.12.
+    for (const text of ["20,12\n100,13", "Temperature,Alpha\n20,12\n100,13"]) {
+      expect(pasteRows(text, empty, 0, "temperature"), text).toMatchObject({ kind: "problem", problem: expect.stringContaining("one number with a decimal comma or two columns") });
+    }
+    // One column of decimals, where a line shows that the comma is no column's mark.
+    expect(pasteRows("20\n30,5", empty, 0, "temperature")).toMatchObject({ kind: "rows", count: 2 });
+    expect(pasteRows("20,5\n30,5", empty, 0, "value")).toMatchObject({ kind: "rows", count: 2 });
   });
 
   it("finds the first row not hotter than the row above it", () => {

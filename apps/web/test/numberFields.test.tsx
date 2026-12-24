@@ -2,10 +2,13 @@
 // A comma typed in each kind of number field, and what a refused text leaves behind (M24.35,
 // ADR-402). The reading itself is held by units.test.ts and the panels by panelContract.test.tsx.
 
-import type { PropertyTable, Quantity } from "@clearfea/spec";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { emptySimulationSpec, type MeshRegion, type PropertyTable, type Quantity, type SimulationSpec, type Topology } from "@clearfea/spec";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactNode, useRef, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { ModeContext } from "../src/commands/modes";
+import { RegionPanel } from "../src/setup/MeshControlPanels";
+import { MeshPanel } from "../src/setup/MeshPanel";
 import { PropertyTableField } from "../src/setup/PropertyTableField";
 import { NumberField, QuantityField } from "../src/ui";
 import { Discarding } from "../src/ui/refusedOnLeaving";
@@ -148,5 +151,79 @@ describe("a comma in a property table's cell", () => {
     expect(document.getElementById(field(CELL).getAttribute("aria-describedby") as string)?.textContent).toBe(TWO_WAYS);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(said()).toEqual([`“1,250” in ${CELL} was not saved. ${TWO_WAYS} ${CELL} is still 199.5.`]);
+  });
+});
+
+describe("a panel whose fields are drawn again by a value", () => {
+  const TOPOLOGY = { version: 1, size: 0.2, bbox: [0, 0, 0, 0.1, 0.1, 0.1], bodies: [{ tag: 1, volume: 1e-5, faces: [1, 2] }], faces: [] } as unknown as Topology;
+  const mm = (value: number) => ({ value, unit: "mm" });
+  const REGION = { id: "region-1", name: "Sphere 1", shape: "sphere", centre: { x: mm(10), y: mm(20), z: mm(30) }, radius: mm(5), size: mm(1) } as MeshRegion;
+  const start = (): SimulationSpec => {
+    const spec = emptySimulationSpec("00000000-0000-4000-8000-000000000001", TOPOLOGY);
+    return { ...spec, mesh: { ...spec.mesh, sizing: { preset: "nonlinear", fineness: 5 }, regions: [REGION] } };
+  };
+  const none = () => {};
+  const mesh = (spec: SimulationSpec, onChange: (next: SimulationSpec) => void) => (
+    <ModeContext.Provider value="advanced">
+      <MeshPanel spec={spec} status={undefined} mesh={null} storable requesting={false} modelSize={0.2} onChange={onChange} onGenerate={none} onAddLocal={none} onShowSweepable={none} />
+    </ModeContext.Provider>
+  );
+  const region = (spec: SimulationSpec, onChange: (next: SimulationSpec) => void) => (
+    <RegionPanel spec={spec} item={spec.mesh.regions?.[0] as MeshRegion} status={undefined} selectionCentre={null} onChange={onChange} onShape={none} />
+  );
+  /** As a keyboard does: each key goes to the field that has the focus, or nowhere. */
+  function press(label: string, text: string) {
+    for (const folded of document.querySelectorAll('button[aria-expanded="false"]')) fireEvent.click(folded);
+    act(() => field(label).focus());
+    for (let k = 1; k <= text.length; k++) {
+      expect(document.activeElement, `${label} before the key ${k} of ${text}`).toBe(field(label));
+      fireEvent.change(field(label), { target: { value: text.slice(0, k) } });
+    }
+  }
+
+  it.each([
+    ["Growth", "1.25", { growth: 1.25 }],
+    ["Growth", "1,25", { growth: 1.25 }],
+    ["Curvature angle (°)", "15", { curvatureAngle: 15 }],
+    ["Minimum size", "25", { minSize: mm(25) }],
+    ["Minimum size", "0,5", { minSize: mm(0.5) }],
+  ])("%s keeps the keyboard while %s is typed over a preset, which it makes Custom", (label, text, own) => {
+    const reports: SimulationSpec[] = [];
+    render(<Panel<SimulationSpec> initial={start()} reports={reports} shown draw={mesh} />);
+    press(label, text);
+    expect(reports.at(-1)?.mesh.sizing).toEqual({ preset: "custom", fineness: 5, ...own });
+    expect(said()).toEqual([]);
+  });
+
+  it.each(["Growth", "Minimum size"])("%s refused gives back the preset it was typed over too", (label) => {
+    const reports: SimulationSpec[] = [];
+    render(<Panel<SimulationSpec> initial={start()} reports={reports} shown draw={mesh} />);
+    press(label, "1,250");
+    expect(reports.map((r) => r.mesh.sizing?.preset)).toContain("custom");
+    expect(reports.at(-1)?.mesh.sizing).toEqual({ preset: "nonlinear", fineness: 5 });
+    expect(field(label).value).toBe("1,250");
+    expect(said()).toEqual([]);
+  });
+
+  it("a preset chosen in the list still clears what was typed", () => {
+    const reports: SimulationSpec[] = [];
+    render(<Panel<SimulationSpec> initial={start()} reports={reports} shown draw={mesh} />);
+    press("Growth", "1.25");
+    fireEvent.change(field("Preset"), { target: { value: "mechanical" } });
+    expect(reports.at(-1)?.mesh.sizing).toEqual({ preset: "mechanical", fineness: 5 });
+    expect(field("Growth").value).toBe("");
+  });
+
+  it.each([
+    ["12.5", 12.5],
+    ["12,5", 12.5],
+    ["-5", -5],
+    ["1,250", 10],
+  ])("a region's centre keeps the keyboard while %s is typed", (text, x) => {
+    const reports: SimulationSpec[] = [];
+    render(<Panel<SimulationSpec> initial={start()} reports={reports} shown draw={region} />);
+    press("Centre x", text);
+    expect(reports.at(-1)?.mesh.regions?.[0]?.centre).toEqual({ x: mm(x), y: mm(20), z: mm(30) });
+    expect(said()).toEqual([]);
   });
 });

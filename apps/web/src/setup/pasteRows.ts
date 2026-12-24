@@ -55,6 +55,15 @@ export function pasteRows(text: string, rows: readonly PropertyTableRow[], row: 
       problem: `The pasted text has ${width} columns. Copy two: the temperature and the value, in this table's units.`,
     };
   }
+  // The same principle as a cell's (ADR-402): a comma in every line and nothing else between the
+  // numbers is a decimal mark, or the mark between the two columns of a CSV file.
+  const [sample = ""] = grid[0] ?? [];
+  if (width === 1 && column === "temperature" && grid.every(([cell = ""]) => /^\s*[+-]?\d+,\d+\s*$/.test(cell))) {
+    return {
+      kind: "problem",
+      problem: `Every pasted line is like "${sample.trim()}", which can be one number with a decimal comma or two columns. Copy the cells from the spreadsheet itself, or put a semicolon between the columns.`,
+    };
+  }
   const two = width === 2;
   if (two && column === "value") {
     return {
