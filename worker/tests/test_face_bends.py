@@ -69,6 +69,8 @@ def test_an_import_records_the_bend_of_the_faces_without_a_radius(
     top = gmsh.model.occ.addCone(0, 0, 20, 0, 0, 50, 30, 10)
     gmsh.model.occ.fuse([(3, base)], [(3, top)])
     gmsh.model.occ.synchronize()
+    # The kernel writes in the unit an earlier test of the process left behind, unless it is told.
+    gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
     gmsh.write(str(tmp_path / "part.step"))
     import_geometry(tmp_path / "part.step", tmp_path / "out", "mm")
     text = (tmp_path / "out" / "topology.json").read_text()
