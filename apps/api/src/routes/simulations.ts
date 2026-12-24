@@ -789,12 +789,13 @@ simulations.get("/:id/estimate", async (c) => {
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
   const found = await runnableMesh(c.env.DB, c.var.userId, simulation);
   if ("error" in found) return c.json({ error: found.error }, 409);
-  const solver = (asked as Solver | undefined) ?? specSolver(simulation.spec);
   const kind = specRunKind({
     analysis: (askedAnalysis as AnalysisType | undefined) ?? simulation.spec.analysis,
     modes: modes ?? simulation.spec.modes,
     loadCases: simulation.spec.loadCases,
   });
+  // A setup that names no solver is solved with its analysis's own: the one asked about here.
+  const solver = (asked as Solver | undefined) ?? specSolver({ ...kind, solver: simulation.spec.solver });
   const cannot = runSolverProblem(solver, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
   const estimated = await meshEstimate(c.env, found.mesh, solver, kind);

@@ -314,6 +314,114 @@
     0
    ],
    "value": 3.141592653589793
+  },
+  {
+   "expression": "max(0, 1.5*x)",
+   "at": [
+    2,
+    0,
+    0
+   ],
+   "value": 3.0
+  },
+  {
+   "expression": "max(0,1.5*x)",
+   "at": [
+    2,
+    0,
+    0
+   ],
+   "value": 3.0
+  },
+  {
+   "expression": "max(0, 1, 5*x)",
+   "at": [
+    2,
+    0,
+    0
+   ],
+   "value": 10.0
+  },
+  {
+   "expression": "max(0 ,1)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 1.0
+  },
+  {
+   "expression": "max(1.5,2)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 2.0
+  },
+  {
+   "expression": "max(0.125,0.25,.5)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 0.5
+  },
+  {
+   "expression": "min(1e3,5)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 5.0
+  },
+  {
+   "expression": "max(10,1.5*x,2)",
+   "at": [
+    2,
+    0,
+    0
+   ],
+   "value": 10.0
+  },
+  {
+   "expression": "max(0,125.5)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 125.5
+  },
+  {
+   "expression": "max(x,5,y)",
+   "at": [
+    2,
+    7,
+    0
+   ],
+   "value": 7.0
+  },
+  {
+   "expression": "max((x),5)",
+   "at": [
+    2,
+    0,
+    0
+   ],
+   "value": 5.0
+  },
+  {
+   "expression": "atan2(1, 1)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 0.7853981633974483
   }
  ],
  "refused": [
@@ -486,6 +594,176 @@
    "expression": "2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2",
    "kind": "too_deep",
    "message": "The formula nests more than 50 levels deep at character 101."
+  },
+  {
+   "expression": "max(0, 1,5*x)",
+   "kind": "syntax",
+   "message": "\"1,5\" at character 8 can be read two ways. Type 1.5 if the comma marks decimals, or 1, 5 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0,1-x)",
+   "kind": "syntax",
+   "message": "\"0,1\" at character 5 can be read two ways. Type 0.1 if the comma marks decimals, or 0, 1 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0,1,5*x)",
+   "kind": "syntax",
+   "message": "\"0,1,5\" at character 5 can be read more than one way. Write decimals with a point, nothing between thousands, and a space after each comma that separates two values."
+  },
+  {
+   "expression": "min(2,5, x)",
+   "kind": "syntax",
+   "message": "\"2,5\" at character 5 can be read two ways. Type 2.5 if the comma marks decimals, or 2, 5 with a space if it separates two values."
+  },
+  {
+   "expression": "max(x, 2^1,5)",
+   "kind": "syntax",
+   "message": "\"1,5\" at character 10 can be read two ways. Type 1.5 if the comma marks decimals, or 1, 5 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0, 1,5e-3*x)",
+   "kind": "syntax",
+   "message": "\"1,5e-3\" at character 8 can be read two ways. Type 1.5e-3 if the comma marks decimals, or 1, 5e-3 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0, 1,250*x)",
+   "kind": "syntax",
+   "message": "\"1,250\" at character 8 can be read three ways. Type 1250 if the comma marks thousands, 1.250 if it marks decimals, or 1, 250 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0, 1,250e3)",
+   "kind": "syntax",
+   "message": "\"1,250e3\" at character 8 can be read three ways. Type 1250e3 if the comma marks thousands, 1.250e3 if it marks decimals, or 1, 250e3 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0, 0,125*x)",
+   "kind": "syntax",
+   "message": "\"0,125\" at character 8 can be read two ways. Type 0.125 if the comma marks decimals, or 0, 125 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0, 1250,5*x)",
+   "kind": "syntax",
+   "message": "\"1250,5\" at character 8 can be read two ways. Type 1250.5 if the comma marks decimals, or 1250, 5 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0, 1,250.5*x)",
+   "kind": "syntax",
+   "message": "\"1,250.5\" at character 8 can be read two ways. Type 1250.5 if the comma marks thousands, or 1, 250.5 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0, 1.250,5*x)",
+   "kind": "syntax",
+   "message": "\"1.250,5\" at character 8 can be read two ways. Type 1250.5 if the comma marks decimals, or 1.250, 5 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0, 1,250,000*x)",
+   "kind": "syntax",
+   "message": "\"1,250,000\" at character 8 can be read more than one way. Write decimals with a point, nothing between thousands, and a space after each comma that separates two values."
+  },
+  {
+   "expression": "max(1.5,2,5)",
+   "kind": "syntax",
+   "message": "\"2,5\" at character 9 can be read two ways. Type 2.5 if the comma marks decimals, or 2, 5 with a space if it separates two values."
+  },
+  {
+   "expression": "atan2(1,5, x)",
+   "kind": "syntax",
+   "message": "\"1,5\" at character 7 can be read two ways. Type 1.5 if the comma marks decimals, or 1, 5 with a space if it separates two values."
+  },
+  {
+   "expression": "atan2(y, 1,5)",
+   "kind": "syntax",
+   "message": "\"1,5\" at character 10 can be read two ways. Type 1.5 if the comma marks decimals, or 1, 5 with a space if it separates two values."
+  },
+  {
+   "expression": "max(0, sqrt(1,5))",
+   "kind": "syntax",
+   "message": "Write decimals with a point: type 1.5 for \"1,5\" at character 13."
+  },
+  {
+   "expression": "max(0, (1,5)*x)",
+   "kind": "syntax",
+   "message": "Write decimals with a point: type 1.5 for \"1,5\" at character 9."
+  },
+  {
+   "expression": "max(sqrt(4), 1,5)",
+   "kind": "syntax",
+   "message": "\"1,5\" at character 14 can be read two ways. Type 1.5 if the comma marks decimals, or 1, 5 with a space if it separates two values."
+  },
+  {
+   "expression": "sqrt(1,5*x)",
+   "kind": "syntax",
+   "message": "Write decimals with a point: type 1.5 for \"1,5\" at character 6."
+  },
+  {
+   "expression": "20 + 1,5*z",
+   "kind": "syntax",
+   "message": "Write decimals with a point: type 1.5 for \"1,5\" at character 6."
+  },
+  {
+   "expression": "(1,250 + x)",
+   "kind": "syntax",
+   "message": "\"1,250\" at character 2 can be read two ways. Type 1250 if the comma marks thousands, or 1.250 if it marks decimals."
+  },
+  {
+   "expression": "1,250.5*x",
+   "kind": "syntax",
+   "message": "Leave out the marks between thousands: type 1250.5 for \"1,250.5\" at character 1."
+  },
+  {
+   "expression": "1.250,5*x",
+   "kind": "syntax",
+   "message": "Write decimals with a point: type 1250.5 for \"1.250,5\" at character 1."
+  },
+  {
+   "expression": "1,250,000*x",
+   "kind": "syntax",
+   "message": "Leave out the marks between thousands: type 1250000 for \"1,250,000\" at character 1."
+  },
+  {
+   "expression": "12,50,000.5e2*x",
+   "kind": "syntax",
+   "message": "Leave out the marks between thousands: type 1250000.5e2 for \"12,50,000.5e2\" at character 1."
+  },
+  {
+   "expression": "1,5,2*x",
+   "kind": "syntax",
+   "message": "\"1,5,2\" at character 1 is not a number. Write decimals with a point, and nothing between thousands."
+  },
+  {
+   "expression": ",5*x",
+   "kind": "syntax",
+   "message": "Expected a number, x, y, z or \"(\" at character 1, not \",\". Type 0.5 if \",5\" is a decimal."
+  },
+  {
+   "expression": "max(0, ,5*x)",
+   "kind": "syntax",
+   "message": "Expected a number, x, y, z or \"(\" at character 8, not \",\". Type 0.5 if \",5\" is a decimal."
+  },
+  {
+   "expression": "max(0,,x)",
+   "kind": "syntax",
+   "message": "Expected a number, x, y, z or \"(\" at character 7, not \",\"."
+  },
+  {
+   "expression": "x,5",
+   "kind": "syntax",
+   "message": "Unexpected \",\" at character 2."
+  },
+  {
+   "expression": "1.250.000*x",
+   "kind": "syntax",
+   "message": "Leave out the marks between thousands: type 1250000 for \"1.250.000\" at character 1."
+  },
+  {
+   "expression": "max(0, 1.250.000.000e-3)",
+   "kind": "syntax",
+   "message": "Leave out the marks between thousands: type 1250000000e-3 for \"1.250.000.000e-3\" at character 8."
+  },
+  {
+   "expression": "max(0; 1)",
+   "kind": "syntax",
+   "message": "Unexpected \";\" at character 6. Separate two values with a comma and a space."
   }
  ],
  "notFinite": [

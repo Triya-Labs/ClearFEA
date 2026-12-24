@@ -712,6 +712,8 @@ Nodes are numbered as in the solver input, so a node of the file is the node of 
 | **Thermal stress** | Temperatures, and the displacements, stresses and reactions they cause together with structural loads | All of the above and thermal expansion |
 | **Modal** | Natural frequencies and mode shapes | Young's modulus, Poisson's ratio, density |
 
+A simulation that has not been renamed is named after its analysis type, and its name follows a change of the type. A name entered by hand is never changed.
+
 ### Linear static
 
 Small displacements of linear elastic bodies under supports and loads. The panel shows **Large deflection: Off**: the bodies keep their undeformed stiffness and shape. Large deflection is planned with the nonlinear analyses.
@@ -734,16 +736,18 @@ A steady-state thermal step followed by a static step on the temperatures it fin
 
 | Element | Accepted |
 | --- | --- |
-| Values | Numbers (`2.5`, `1e-3`), `x`, `y`, `z`, `pi` |
+| Values | Numbers (`2.5`, `1e-3`), `x`, `y`, `z`, `pi`. Decimals are written with a point. |
 | Operators | `+`, `-`, `*`, `/`, `^` or `**`, parentheses. Every product needs `*`: `2 * x`, not `2x`. `-x^2` is `-(x^2)`. |
-| Functions | `sqrt`, `abs`, `exp`, `ln`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sinh`, `cosh`, `tanh`, `min`, `max` |
+| Functions | `sqrt`, `abs`, `exp`, `ln`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sinh`, `cosh`, `tanh`, `min`, `max`. The values of `atan2`, `min` and `max` are separated by a comma and a space: `max(0, 1.5 * x)`. |
 | Angles | Radians |
+
+A comma between two digits without a space, as in `1,5` or `max(0,1)`, is refused where it can be a decimal comma or a mark between thousands. The message states what to type for each meaning.
 
 A formula that cannot be read is marked while it is typed, with the position of the fault. One that gives no number at a node, such as `sqrt(z)` at a negative z, or a temperature below absolute zero, is refused when the run starts, with the node and its position.
 
 ### Modal
 
-Natural frequencies and mode shapes of the bodies as the supports hold them, without loads. Enter the **Number of modes**, up to 100, counted from the lowest frequency. Modal runs use the SPOOLES solver.
+Natural frequencies and mode shapes of the bodies as the supports hold them, without loads. Enter the **Number of modes**, up to 100, counted from the lowest frequency. Modal runs use the SPOOLES solver, which is selected with the analysis type ([Equation solver](#equation-solver)).
 
 **Limit the search to a frequency range** (Advanced mode) keeps the modes between a **Lower bound** and an **Upper bound**. The run finds the lowest modes, as many as requested, and then discards those outside the range; request at least as many modes as lie below the upper bound. A run that may have missed modes in the range states so under the frequency table, and one that finds none fails with the reason.
 
@@ -1031,9 +1035,11 @@ A mesh for which even the low end of the range needs more memory than the meshin
 
 | Solver | Use |
 | --- | --- |
-| **PaStiX** (default) | The fastest direct solver |
-| **SPOOLES** | A direct solver; used by every modal run |
+| **PaStiX** (default, except in a modal analysis) | The fastest direct solver |
+| **SPOOLES** (default in a modal analysis) | A direct solver, and the only one that solves a modal analysis |
 | **Iterative Cholesky**, **Iterative scaling** | Iterative solvers for larger meshes in less memory. Both stop at a fixed tolerance and differed by up to about 0.5% on the verification cases, against 0.1% for the direct solvers. |
+
+The default follows the analysis type: changing it to Modal selects SPOOLES, and changing it back selects PaStiX. A solver selected by hand is kept.
 
 A run is accepted or refused by its degrees of freedom, not by its element count: the memory and time the unknowns of its own mesh need with the selected solver and the analysis. A node has 3 degrees of freedom, or 1 in a steady-state thermal analysis, so a thermal model may have several times the elements of a structural one. The **?** mark of **Equation solver** gives the approximate size each solver takes. **Threads** shows the number of threads, which the server sets.
 

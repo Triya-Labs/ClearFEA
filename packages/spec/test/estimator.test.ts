@@ -8,6 +8,7 @@ import type { EstimatorTable } from "../src/generated/estimator";
 import {
   actualRatio,
   checkEstimatorTable,
+  defaultSolver,
   dofsPerNode,
   estimateMeshSize,
   estimateMesh,
@@ -38,6 +39,7 @@ import {
   sizeTerms,
   solveBands,
   specRunKind,
+  specSolver,
 } from "../src/estimator";
 
 /** A mesh of tetrahedra only, as the limits count it. */
@@ -585,6 +587,26 @@ describe("a modal run (M6.3)", () => {
     expect(runSolvers(modal(10))).not.toContain("iterative_cholesky");
     expect(runSolverProblem("iterative_scaling", modal(10))).toContain("cannot solve a modal analysis");
     expect(runSolverProblem("iterative_scaling", STATIC_RUN)).toBeNull();
+  });
+
+  it("is solved with SPOOLES where the setup names no solver, and every other analysis with PaStiX (M22.28)", () => {
+    for (const analysis of ["linear_static", "steady_thermal", "thermal_stress"] as const) {
+      expect(defaultSolver({ analysis })).toBe("pastix");
+      expect(specSolver({ analysis })).toBe("pastix");
+    }
+    for (const modes of [undefined, null, 1, MAX_MODES]) {
+      expect(defaultSolver({ analysis: "modal", modes })).toBe("spooles");
+      expect(specSolver({ analysis: "modal", modes })).toBe("spooles");
+    }
+    // A solver the setup names is the one it gets, also where the checks before a run refuse it.
+    for (const solver of SOLVERS) {
+      expect(specSolver({ analysis: "modal", solver })).toBe(solver);
+      expect(specSolver({ analysis: "linear_static", solver })).toBe(solver);
+    }
+    // The solver a setup gets without asking is one its analysis can use.
+    for (const analysis of ["linear_static", "steady_thermal", "thermal_stress", "modal"] as const) {
+      expect(runSolverProblem(defaultSolver({ analysis }), specRunKind({ analysis }))).toBeNull();
+    }
   });
 
   it("costs more memory and time with more modes, and more than a static run", () => {

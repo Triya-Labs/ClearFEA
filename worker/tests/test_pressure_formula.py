@@ -230,6 +230,10 @@ def test_a_long_formula_is_wrapped_to_lines_calculix_reads() -> None:
             'Pressure by formula "P(x)": the formula cannot be read.',
         ),
         (
+            {"formula": {"expression": "max(0, 1,5*x)", "lengthUnit": "mm", "unit": "Pa"}},
+            '"1,5" at character 8 can be read two ways. Type 1.5 if the comma marks decimals',
+        ),
+        (
             {"formula": {"expression": "1", "lengthUnit": "mm", "unit": "N"}},
             "the unit of the formula: 'N' is not a pressure unit",
         ),

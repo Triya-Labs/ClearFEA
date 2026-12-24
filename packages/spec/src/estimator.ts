@@ -19,7 +19,7 @@ import {
 } from "./generated/estimator";
 import type { AnalysisType, ElementOrder, MeshBody, MeshQuality, SimulationSpec, Solver } from "./generated/simulation";
 
-/** The solver of a spec that names none: specs saved before ADR-063. */
+/** The solver of every analysis but a modal one (`defaultSolver`), where the setup names none. */
 export const DEFAULT_SOLVER: Solver = "pastix";
 
 /** Every solver a run can use, in the order the setup offers them. */
@@ -42,9 +42,21 @@ export function isIterative(solver: Solver): boolean {
 export const ITERATIVE_ACCURACY_NOTE =
   "Iterative solvers stop at a fixed relative residual of 1e-4 in CalculiX 2.21. On the verification cases their results were up to about 0.5 percent off, while PaStiX and SPOOLES are verified to 0.1 percent.";
 
-/** The solver a spec asks for. */
-export function specSolver(spec: SimulationSpec): Solver {
-  return spec.solver ?? DEFAULT_SOLVER;
+/**
+ * The equation solver a setup gets without asking (SPEC 10.1): the first its analysis may use,
+ * PaStiX for a static or thermal run and SPOOLES for a modal one, which PaStiX cannot be relied
+ * on for (ADR-072).
+ */
+export function defaultSolver(spec: Pick<SimulationSpec, "analysis" | "modes">): Solver {
+  return runSolvers(specRunKind(spec))[0] ?? DEFAULT_SOLVER;
+}
+
+/**
+ * The solver a setup is solved with: the one it names, or its analysis's own where it names none
+ * (M22.28, ADR-410). A run's frozen spec always names it.
+ */
+export function specSolver(spec: Pick<SimulationSpec, "analysis" | "modes" | "solver">): Solver {
+  return spec.solver ?? defaultSolver(spec);
 }
 
 /** What a run solves, as far as the estimate is concerned. */

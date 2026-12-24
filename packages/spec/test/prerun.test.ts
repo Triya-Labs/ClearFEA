@@ -18,6 +18,7 @@ import {
   redetectedBonds,
   type SimulationSpec,
   simulationSpecProblems,
+  specSolver,
   unheldBodies,
   validateSimulationSpec,
   WARNED_BODY_SHARE_ACKNOWLEDGED,
@@ -971,6 +972,10 @@ describe("pre-run validation of temperatures given by a formula (M21.14, ADR-293
     expect(messages(byFormula("20 + 2x"))).toEqual([
       'The temperature formula cannot be read. Expected an operator before "x" at character 7. Write * for a product. Correct it.',
     ]);
+    // A decimal comma inside max is never taken as the mark between two values (M24.38).
+    expect(messages(byFormula("max(20, 1,5*x)"))).toEqual([
+      'The temperature formula cannot be read. "1,5" at character 9 can be read two ways. Type 1.5 if the comma marks decimals, or 1, 5 with a space if it separates two values. Correct it.',
+    ]);
   });
 
   it("refuses units of the wrong kind when the setup is saved", () => {
@@ -1121,11 +1126,18 @@ describe("pre-run validation of a modal analysis (M6.1)", () => {
     expect(preRunProblems({ ...modal(), supports: [] }, topology)).toEqual([]);
   });
 
-  it("asks for SPOOLES instead of PaStiX, also the default one, held or not (ADR-072)", () => {
+  it("runs a modal setup that names no solver, which SPOOLES then solves (M22.28, ADR-410)", () => {
+    const { solver: _, ...unnamed } = modal();
+    expect(specSolver(unnamed)).toBe("spooles");
+    expect(preRunProblems(unnamed, topology)).toEqual([]);
+    expect(preRunProblems({ ...unnamed, supports: [] }, topology)).toEqual([]);
+  });
+
+  it("asks for SPOOLES instead of a PaStiX the setup names, held or not (ADR-072)", () => {
     const message =
       "PaStiX is not used for modal analysis: in ClearFEA's solver benchmark it stopped with a memory error on about one modal run in three. Choose SPOOLES as the equation solver.";
-    const { solver: _, ...unnamed } = modal();
-    for (const s of [{ ...modal(), solver: "pastix" as const }, unnamed, { ...unnamed, supports: [] }]) {
+    const named = { ...modal(), solver: "pastix" as const };
+    for (const s of [named, { ...named, supports: [] }]) {
       expect(preRunProblems(s, topology)).toEqual([{ item: "run", message }]);
     }
   });
