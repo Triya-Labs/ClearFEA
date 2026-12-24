@@ -145,7 +145,7 @@ export function PreparationsPanel({
                 </span>
                 {!row.current && !readOnly && (
                   <div className="prepare-actions">
-                    <Button kind="quiet" {...heldProps(held, busy)} onClick={() => onMakeCurrent(row.id)}>
+                    <Button kind="quiet" className="prepare-go-back" {...heldProps(held, busy)} onClick={() => onMakeCurrent(row.id)}>
                       Go back to {row.name}
                     </Button>
                   </div>
@@ -320,6 +320,7 @@ export function MappingReportPanel({
   onSignedOut,
   applied = null,
   scale = 1,
+  labels,
 }: {
   simulationId: string;
   simulationName: string;
@@ -345,6 +346,8 @@ export function MappingReportPanel({
    * accepting scales with the model, and what it keeps as typed (`carriedAcrossScale`, ADR-311).
    */
   scale?: number;
+  /** What each body of the simulation's preparation is called (M22.36): its name, or "Body <tag>". */
+  labels?: ReadonlyMap<number, string>;
 }) {
   // An account held to reading (M22.2): what writes here is greyed, with the reason.
   const held = useHeld();
@@ -427,7 +430,9 @@ export function MappingReportPanel({
   }
 
   const row = (item: MappingItem) => {
-    const { what, was } = itemTitle(item);
+    const { what: titled, was } = itemTitle(item);
+    // A body goes by its name, as in the tree; its number of before stays beside it.
+    const what = item.kind === "body" ? (labels?.get(item.tag ?? 0) ?? titled) : titled;
     const scopes = selectionScopes(spec, item);
     const chosen = choices.get(item.key);
     return (
@@ -549,7 +554,7 @@ export function MappingReportPanel({
                     </>
                   }
                   actions={
-                    <Button kind="quiet" {...heldProps(held, busy)} onClick={() => void goBack()}>
+                    <Button kind="quiet" className="prepare-go-back" {...heldProps(held, busy)} onClick={() => void goBack()}>
                       Go back to {applied.before}
                     </Button>
                   }
