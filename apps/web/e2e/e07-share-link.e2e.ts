@@ -233,13 +233,13 @@ test("E-07: a second user cannot open the first user's project, and a revoked sh
     await phone.screenshot({ path: `${OUT}/e07-phone.png`, fullPage: true });
 
     // A tool's card opens under the model, which stays in sight; a quantity is chosen as on a desktop.
-    await tools.getByText("Cut plane").click();
+    await tools.getByRole("checkbox", { name: "Cut plane", exact: true }).check();
     const cut = phone.getByRole("region", { name: "Cut plane" });
     await expect(cut).toBeVisible();
     expect((await boxOf(cut)).y).toBeGreaterThanOrEqual((await boxOf(tools)).bottom);
     expect(await besideTheScreen(phone), "with a tool's card").toEqual(FITS);
     await cut.getByRole("button", { name: "Remove the cut plane" }).click();
-    await results.getByLabel("Quantity", { exact: true }).selectOption({ label: "Displacement" });
+    await results.getByLabel("Quantity", { exact: true }).selectOption({ label: "Displacement magnitude" });
     await expect(legend).toContainText("Displacement");
 
     // A tablet held upright: the page fits it, and the legend stands over the model as on a desktop.
