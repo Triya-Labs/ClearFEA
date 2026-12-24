@@ -144,6 +144,15 @@ describe("the symbols in the scene", () => {
     expect(b?.length).toBeGreaterThan(a?.length ?? 0);
   });
 
+  it("leaves the others as they are, their names taking no press, while the open item has nothing drawn yet", () => {
+    const { view, host } = viewer();
+    view.setSymbols([thing("a")], new Set(["new"]));
+    scene();
+    expect(labels(host).map((l) => l.textContent)).toEqual(["Force a3 kN"]);
+    labels(host)[0]?.click();
+    expect(opened).toEqual([]);
+  });
+
   it("names an item still without a value first, so its label is not the one left out", () => {
     const { view, host } = viewer();
     view.setSymbols([thing("a"), thing("b", { value: "no value yet", glyphs: [arrow({ shape: "dot", end: undefined })] })], null);

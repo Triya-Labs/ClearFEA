@@ -429,10 +429,10 @@ export function itemAxes(spec: Pick<SimulationSpec, "coordinateSystems">, item: 
 const MISSING = "no value yet";
 const quantityWords = (q: Quantity | null): string => (q === null ? MISSING : `${short(q.value)} ${q.unit}`);
 
-/** The size of three components in the first one's unit ("30 kN"). */
+/** The size of three components, in the unit of the first that is not 0 ("30 kN"). */
 function sizeWords(three: Three, kind: string): string {
   const v = vectorOf(three, kind);
-  const as = three.x?.unit;
+  const as = ([three.x, three.y, three.z].find((c) => c !== null && c.value !== 0) ?? three.x)?.unit;
   return v === null || as === undefined ? MISSING : `${short(fromSi(lengthOf(v), as, kind))} ${as}`;
 }
 

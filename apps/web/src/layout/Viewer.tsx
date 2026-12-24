@@ -130,6 +130,7 @@ import {
   SELECTION_FILTERS,
   type SelectionFilter,
 } from "../commands/selection";
+import type { PickGesture } from "../setup/picks";
 import { levelShown, useMode } from "../commands/modes";
 import { type ViewAction, viewActionOf } from "../commands/view";
 import { inField, shellKeyOf } from "../commands/keys";
@@ -2382,7 +2383,7 @@ export function Viewer({
   result?: ResultDisplay | null;
   /** The faces selected. */
   selection: ReadonlySet<number>;
-  onSelectionChange: (next: Set<number>) => void;
+  onSelectionChange: (next: Set<number>, gesture?: PickGesture) => void;
   /**
    * What the open panel takes from the viewer (M19.11a): the filters it allows, or null when it
    * takes nothing in particular and every filter the model can pick applies.
@@ -2393,12 +2394,12 @@ export function Viewer({
   onFilterChange?: (next: SelectionFilter) => void;
   /** The geometry's edges selected (M2.8), picked while the filter is edges. */
   edgeSelection?: ReadonlySet<number>;
-  onEdgeSelectionChange?: (next: Set<number>) => void;
+  onEdgeSelectionChange?: (next: Set<number>, gesture?: PickGesture) => void;
   /** The bodies and vertices selected (M19.11a), picked while the filter is bodies or vertices. */
   bodySelection?: ReadonlySet<number>;
-  onBodySelectionChange?: (next: Set<number>) => void;
+  onBodySelectionChange?: (next: Set<number>, gesture?: PickGesture) => void;
   vertexSelection?: ReadonlySet<number>;
-  onVertexSelectionChange?: (next: Set<number>) => void;
+  onVertexSelectionChange?: (next: Set<number>, gesture?: PickGesture) => void;
   /** The open simulation, whose saved views the viewer lists (M3.6); null for none. */
   simulationId?: string | null;
   /** Shows another quantity, deformation or mode, when a saved view brings them back. */
@@ -2510,11 +2511,14 @@ export function Viewer({
   const previewing = preview !== null && webgl && (geometry === null || geometry.status === "importing");
 
   // The selection of each filter, and how to change it.
-  const selections: Record<SelectionFilter, { tags: ReadonlySet<number>; onChange: (next: Set<number>) => void }> = {
-    bodies: { tags: bodySelection, onChange: onBodySelectionChange },
-    faces: { tags: selection, onChange: onSelectionChange },
-    edges: { tags: edgeSelection, onChange: onEdgeSelectionChange },
-    vertices: { tags: vertexSelection, onChange: onVertexSelectionChange },
+  type Change = (next: Set<number>, gesture?: PickGesture) => void;
+  // Beside the new selection goes what the gesture named, and whether the picks are being measured (M22.21).
+  const told = (change: Change) => (next: Set<number>, named?: Iterable<number>) => change(next, { named, measuring: panel === "measure" });
+  const selections: Record<SelectionFilter, { tags: ReadonlySet<number>; onChange: (next: Set<number>, named?: Iterable<number>) => void }> = {
+    bodies: { tags: bodySelection, onChange: told(onBodySelectionChange) },
+    faces: { tags: selection, onChange: told(onSelectionChange) },
+    edges: { tags: edgeSelection, onChange: told(onEdgeSelectionChange) },
+    vertices: { tags: vertexSelection, onChange: told(onVertexSelectionChange) },
   };
   // The pick handler must see the latest selection without recreating the scene; the filter in
   // force is set below, once the model is known.
@@ -2551,13 +2555,13 @@ export function Viewer({
           const now = latest.current;
           if (now.previewing || now.inForce === null) return;
           const picked = now.selections[now.inForce];
-          picked.onChange(how === undefined ? toggleFace(picked.tags, tag) : changed(picked.tags, [tag], how));
+          picked.onChange(how === undefined ? toggleFace(picked.tags, tag) : changed(picked.tags, [tag], how), [tag]);
         },
         onBox: (tags, how) => {
           const now = latest.current;
           if (now.previewing || now.inForce === null) return;
           const picked = now.selections[now.inForce];
-          picked.onChange(changed(picked.tags, tags, how));
+          picked.onChange(changed(picked.tags, tags, how), tags);
         },
         onMenu: (opened) => {
           const now = latest.current;
@@ -2707,10 +2711,7 @@ export function Viewer({
     return items.length === 0 ? NO_SYMBOLS : items;
   }, [model, symbolSpec]);
   const openRow = symbols?.open ?? "";
-  const openSymbols = useMemo(() => {
-    const open = symbolSpec === null ? null : openItems(symbolSpec, openRow);
-    return open !== null && drawnSymbols.some((item) => open.has(item.id)) ? open : null;
-  }, [symbolSpec, openRow, drawnSymbols]);
+  const openSymbols = useMemo(() => (symbolSpec === null ? null : openItems(symbolSpec, openRow)), [symbolSpec, openRow]);
   useEffect(() => {
     if (model === null) return;
     const byFace = new Map<number, string>();
@@ -2719,8 +2720,8 @@ export function Viewer({
       if (colour !== undefined) byFace.set(face.tag, colour);
     }
     // The faces an item acts on take its colour, those of the open one alone while one is open.
-    for (const item of drawnSymbols) {
-      if (openSymbols !== null && !openSymbols.has(item.id)) continue;
+    const forward = drawnSymbols.filter((item) => openSymbols?.has(item.id) === true);
+    for (const item of forward.length > 0 ? forward : drawnSymbols) {
       for (const tag of item.faces) byFace.set(tag, tinted(byFace.get(tag) ?? BODY_GREY, FAMILY_COLOURS[item.family], SYMBOL_TINT));
     }
     view.current?.setFaceColours(byFace, selectedColours);
@@ -3791,7 +3792,7 @@ export function Viewer({
       const added = [...found].filter((tag) => !now.tags.has(tag));
       const after = added.length === 0 ? now.tags : changed(now.tags, added, "add");
       setExpanded({ outcome: { kind: "added", count: added.length, how }, selection: after });
-      if (added.length > 0) now.onChange(after as Set<number>);
+      if (added.length > 0) now.onChange(after as Set<number>, added);
     };
     const selected = latest.current.selections.faces.tags;
     if (how === "area") {
@@ -4559,7 +4560,7 @@ export function Viewer({
                 setMenu(null);
                 view.current?.showHover(null);
                 const picked = selections[inForce];
-                picked.onChange(toggleFace(picked.tags, tag));
+                picked.onChange(toggleFace(picked.tags, tag), [tag]);
               }}
               onHover={(tag) => view.current?.showHover(tag)}
               onClose={() => setMenu(null)}

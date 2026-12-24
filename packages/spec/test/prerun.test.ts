@@ -260,6 +260,19 @@ describe("pre-run validation", () => {
     expect(preRunProblems(s, topology)).toEqual([]);
   });
 
+  it("asks once for the value of a load that has no component yet (M22.21)", () => {
+    const empty = { x: null, y: null, z: null };
+    const of = (load: object) => preRunProblems({ ...spec(), loads: [load as SimulationSpec["loads"][0]] }, topology).filter((p) => p.item === "l").map((p) => p.message);
+    for (const type of ["force", "gravity", "acceleration", "bearing"]) {
+      expect(of({ id: "l", type, name: "Push", faces: [2], ...empty })).toEqual(['Load "Push" has no value. Enter at least one of its components.']);
+    }
+    expect(of({ id: "l", type: "line", name: "Push", edges: [], ...empty })[0]).toBe('Load "Push" has no value. Enter at least one of its components.');
+    const point = { x: { value: 0, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } };
+    expect(of({ id: "l", type: "remote", name: "Pipe", faces: [2], point, force: empty, moment: empty })).toEqual([
+      'Load "Pipe" has no force and no moment. Enter at least one component of either.',
+    ]);
+  });
+
   it("asks a remote load for faces, a reference point, a force and a moment (M2.4)", () => {
     const s = spec();
     const mm = (value: number) => ({ value, unit: "mm" });

@@ -93,6 +93,9 @@ describe("a force", () => {
     near(arrow.at, [0.1, 0.1, 0.02], 2);
     near(arrow.along, [0, -1, 0]);
     expect([value, family]).toEqual(["3 kN", "load"]);
+    // A component left empty is stored as 0 in the field's own unit (ADR-400): the label keeps the unit typed.
+    const typed = { x: q(0, "N"), y: q(-3, "kN"), z: q(0, "N") };
+    expect(loaded({ type: "force", faces: [4], ...typed }).value).toBe("3 kN");
   });
 
   it("pulls with its tail on the face, and slides along one it is level with", () => {

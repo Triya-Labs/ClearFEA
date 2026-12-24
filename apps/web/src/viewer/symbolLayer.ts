@@ -176,7 +176,9 @@ export class SymbolLayer {
 
   /**
    * Draws these items' symbols in place of any before; `open` names those the tree's open row is
-   * about, drawn a little larger while the others step back, or is null when it is about none.
+   * about, drawn a little larger while the others step back, or is null when it is about none. An
+   * open item with nothing to draw yet is waiting for its faces: the others stay as they are, and
+   * their labels take no press meant for a face.
    */
   set(items: readonly ItemSymbols[], open: ReadonlySet<string> | null): void {
     this.clear();
@@ -234,7 +236,7 @@ export class SymbolLayer {
     items.forEach((item, k) => {
       const isOpen = emphasis?.has(item.id) === true;
       if (emphasis !== null && !isOpen) return;
-      this.labels.push({ element: this.label(item, emphasis === null), item: k, size: null });
+      this.labels.push({ element: this.label(item, open === null), item: k, size: null });
     });
     const waits = ({ item }: Label) => items[item]?.glyphs.some((glyph) => glyph.shape === "dot") === true;
     this.labels.sort((a, b) => Number(waits(b)) - Number(waits(a)));
