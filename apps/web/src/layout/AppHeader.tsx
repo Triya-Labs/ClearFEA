@@ -17,6 +17,7 @@ import type { SaveState, Setup } from "../setup/useSimulation";
 import { LoadIndicator } from "./LoadIndicator";
 import { markLabels } from "./SimulationTree";
 import type { Theme } from "./theme";
+import { useWideFrame } from "./wideFrame";
 
 /** The corners of the mark's band of elements, outer arc first, then the inner arc back (48 by 48 box). */
 const MARK_NODES: [number, number][] = [
@@ -180,6 +181,7 @@ export function AppHeader({
   /** Commands of the title bar before help, such as an example's Copy to my projects (M19.7b). */
   actions?: ReactNode;
 }) {
+  useWideFrame();
   const problem = save.kind === "invalid" || save.kind === "failed";
   const SaveIcon =
     save.kind === "saving" ? LoaderCircle : problem ? CircleAlert : save.kind === "unsaved" ? CircleDot : CircleCheck;

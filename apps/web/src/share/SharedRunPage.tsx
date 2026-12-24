@@ -85,7 +85,7 @@ export function SharedRunPage({ token }: { token: string }) {
   const count = (n: number | null) => (n === null ? "?" : n.toLocaleString("en-US"));
   return (
     <UnitSystemProvider value={system}>
-      <div className="shell screen shared-shell">
+      <div className="shell screen shared-shell phone-page">
         <header className="app-header">
           <div className="app-brand">
             <Logo />

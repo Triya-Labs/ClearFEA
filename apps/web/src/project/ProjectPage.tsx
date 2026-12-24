@@ -22,6 +22,7 @@ import { reportFilePath } from "../api/reports";
 import { analysisName } from "../home/Library";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
+import { useWideFrame } from "../layout/wideFrame";
 import { clock } from "../setup/RunPanel";
 import { EmptyState } from "../ui/EmptyState";
 import { Loading } from "../ui/Loading";
@@ -145,6 +146,7 @@ export function ProjectPage({
   statusBar: ReactNode;
   overlays: ReactNode;
 }) {
+  useWideFrame();
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
 
   const load = useCallback(async () => {

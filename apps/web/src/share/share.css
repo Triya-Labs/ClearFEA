@@ -38,3 +38,267 @@
   color: var(--ui-text-2);
   font-size: var(--ui-text-sm);
 }
+
+/* On a phone or a tablet (M22.23, ADR-403): a share link is opened wherever it was sent to. Below
+   1024 px, the smallest width of every page's frame, the page takes the width of its window and
+   scrolls as a page: the model view as wide as the screen, then the results and the run's record.
+   The title bar's and the status bar's rules are those of every page that reads on a phone
+   (../layout/phone.css). From 1024 px no rule below applies. */
+@media (max-width: 1023px) {
+  .shared-shell.phone-page {
+    /* The model view leaves room under it to scroll the page by, since a finger on the model turns
+       the model. `svh`: it keeps its size while a phone's browser folds its bars away. */
+    --shared-view: clamp(300px, 60svh, 760px);
+    grid-template-areas:
+      "header header"
+      "viewer viewer"
+      "tree settings"
+      "status status";
+    grid-template-columns: var(--frame-tree) minmax(0, 1fr);
+    grid-template-rows: minmax(44px, auto) auto 1fr auto;
+    height: auto;
+    min-width: 0;
+    min-height: 100dvh;
+  }
+
+  .shared-shell.phone-page > .pane-viewer {
+    height: var(--shared-view);
+  }
+
+  /* The two cards are as tall as what they hold: the page scrolls, not a card. */
+  .shared-shell.phone-page > :is(.pane-tree, .pane-settings) {
+    max-height: none;
+    margin: var(--ui-space-3) var(--frame-edge);
+    overflow: visible;
+  }
+
+  .shared-shell.phone-page > .pane-tree {
+    margin-right: 0;
+  }
+
+  /* The run's name is read whole. */
+  .shared-shell.phone-page > .app-header .app-file {
+    display: block;
+    max-width: none;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .shared-shell.phone-page > .app-header .app-save {
+    flex: none;
+  }
+}
+
+/* A phone, held upright or on its side: what stands over the model on a larger screen stands under
+   it, so that the model has the whole width. First the tools in a row, then the card of the tool in
+   use and the probes, whose model stays in sight above them, then the legend. */
+@media (max-width: 640px), (max-width: 1023px) and (max-height: 500px) {
+  .shared-shell.phone-page {
+    --shared-view: clamp(260px, 52svh, 520px);
+  }
+
+  .shared-shell.phone-page > .pane-viewer {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: var(--ui-space-3);
+    height: auto;
+    overflow: visible;
+  }
+
+  .shared-shell .viewer-canvas {
+    position: relative;
+    flex: none;
+    height: var(--shared-view);
+    overflow: hidden;
+  }
+
+  .shared-shell .viewer-message {
+    display: grid;
+    place-content: center;
+    min-height: var(--shared-view);
+  }
+
+  .shared-shell .axis-triad {
+    top: calc(var(--shared-view) - 84px);
+    bottom: auto;
+  }
+
+  .shared-shell .viewer-toolbar {
+    position: static;
+    order: 1;
+    flex-direction: row;
+    justify-content: space-between;
+    margin: 0 var(--frame-edge);
+  }
+
+  .shared-shell .tool.tool {
+    flex: 0 1 48px;
+    height: 44px;
+  }
+
+  .shared-shell .tool-gap {
+    width: 1px;
+    height: auto;
+    margin: var(--ui-space-2) var(--ui-space-1);
+  }
+
+  .shared-shell :is(.viewer-panels, .viewer-footer, .viewer-chips) {
+    position: static;
+    max-width: none;
+    max-height: none;
+    margin: 0 var(--frame-edge);
+    overflow: visible;
+  }
+
+  .shared-shell .viewer-panels {
+    order: 2;
+    align-items: stretch;
+  }
+
+  .shared-shell .viewer-card.ui-card {
+    min-width: 0;
+    max-width: none;
+  }
+
+  .shared-shell .viewer-card label {
+    min-height: 32px;
+  }
+
+  .shared-shell .viewer-footer {
+    order: 3;
+  }
+
+  .shared-shell .viewer-chips {
+    order: 4;
+    align-items: stretch;
+  }
+
+  /* An empty part takes no gap of the column. */
+  .shared-shell :is(.viewer-panels, .viewer-footer):empty {
+    display: none;
+  }
+
+  /* The legend's bands on the left, what is said of them on the right. */
+  .shared-shell .viewer-legend {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: var(--ui-space-5);
+    align-content: start;
+    max-width: none;
+    margin: 0;
+  }
+
+  .shared-shell .viewer-legend-head {
+    grid-column: 1 / -1;
+  }
+
+  .shared-shell .viewer-legend > ol {
+    grid-row: 2 / span 12;
+  }
+
+  .shared-shell .viewer-legend > :not(.viewer-legend-head, ol) {
+    grid-column: 2;
+    margin-top: 0;
+    margin-bottom: var(--ui-space-3);
+  }
+}
+
+@media (max-width: 640px) {
+  .shared-shell.phone-page {
+    grid-template-areas:
+      "header"
+      "viewer"
+      "settings"
+      "tree"
+      "status";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr auto;
+  }
+
+  .shared-shell.phone-page > .pane-tree {
+    margin: 0 var(--frame-edge) var(--ui-space-3);
+  }
+
+  /* The title bar takes a second line for the run's name. */
+  .shared-shell.phone-page > .app-header {
+    flex-wrap: wrap;
+    row-gap: var(--ui-space-2);
+    padding-block: var(--ui-space-3);
+  }
+
+  .shared-shell.phone-page > .app-header .app-document {
+    display: contents;
+  }
+
+  .shared-shell.phone-page > .app-header .app-save {
+    margin-left: auto;
+  }
+
+  .shared-shell.phone-page > .app-header .app-file {
+    order: 1;
+    flex: 1 1 100%;
+    color: var(--ui-text);
+    font-weight: var(--ui-weight-strong);
+  }
+
+  /* The results take the card's width: a value, or a note in its place, has more of its row. */
+  .shared-shell .shared-results .ui-group {
+    padding-inline: 0;
+  }
+
+  .shared-shell .shared-results :not(.run-wide-value) > .ui-row {
+    grid-template-columns: minmax(0, 38%) 20px minmax(0, 1fr);
+    padding-left: 0;
+  }
+
+  .shared-shell .shared-results .ui-row-name {
+    white-space: normal;
+  }
+
+  /* A table of the results is each row's name over its figures, as a verification case's page draws
+     its checks: beside three figures a name has no room for a word. The frequencies' three narrow
+     columns stay a table. */
+  .shared-shell .shared-results .ui-table:not(.run-frequencies),
+  .shared-shell .shared-results .ui-table:not(.run-frequencies) :is(thead, tbody) {
+    display: block;
+  }
+
+  .shared-shell .shared-results .ui-table:not(.run-frequencies) tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  /* No figure is broken over two lines: three that do not fit side by side take a line more. */
+  .shared-shell .shared-results .ui-table:not(.run-frequencies) :is(th, td) {
+    flex: 1 1 0;
+    min-width: min-content;
+    padding-inline: 2px;
+    white-space: normal;
+  }
+
+  .shared-shell .shared-results .ui-table:not(.run-frequencies) tr > :first-child {
+    flex-basis: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .shared-shell .shared-results .ui-table:not(.run-frequencies) thead th:first-child:empty {
+    display: none;
+  }
+
+  /* Fields as tall as a finger, in letters a phone's browser does not zoom into (under 16 px it does). */
+  .shared-shell :is(.ui-select, .ui-input).ui-select,
+  .shared-shell .viewer-card.viewer-card :is(select, input:not([type="checkbox"], [type="radio"], [type="range"])) {
+    height: 40px;
+    font-size: 16px;
+  }
+}
+
+/* The narrowest phones: three small reactions, each with its sign and its zeros, on one line. */
+@media (max-width: 360px) {
+  .shared-shell .shared-results .ui-table:not(.run-frequencies) td {
+    font-size: var(--ui-text-sm);
+  }
+}

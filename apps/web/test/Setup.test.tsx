@@ -27,14 +27,16 @@ import {
   withFingerprints,
   wordsFingerprint,
 } from "@clearfea/spec";
-import { helpText, rowValue, tableColumns, tableRow, tile } from "./rows";
+import { helpText, rowLines, rowValue, tableColumns, tableRow, tile } from "./rows";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { App } from "../src/App";
 import { ROADMAP_PLANNED_URL } from "../src/landing/content";
+import { resultUnits } from "../src/setup/displayUnits";
 import { forgetKeywordReads } from "../src/setup/KeywordStrip";
 import { failureText } from "../src/setup/RunPanel";
+import { RunsPanel } from "../src/setup/RunsPanel";
 import { MODAL_NO_STRESS } from "../src/viewer/classificationLines";
 import type { ModelViewEvents } from "../src/viewer/ModelView";
 import { readFixture } from "./fixtures";
@@ -2175,10 +2177,18 @@ describe("many runs (M15.3)", () => {
       // Run 1 names no solver, so it was solved with SPOOLES (ADR-063).
       "Solver: SPOOLES, now PaStiX",
     ]);
-    const largest = within(list.getByLabelText("Run 1 largest values"));
-    expect(largest.getByText("Largest von Mises stress").nextElementSibling?.textContent).toBe("240 MPa");
+    expect(rowLines(list.getByRole("group", { name: "Run 1 largest values" }))).toContain("Largest von Mises stress: 240 MPa");
     expect(list.queryByLabelText("Run 2 largest values")).toBeNull();
     expect(list.queryByText(/pass|fail(?!ed)|complian/i)).toBeNull();
+    // Each run says how it ended beside its name, with the tree's mark (M22.20).
+    const items = [...(list.getByRole("button", { name: "Run 2" }).closest("ol") as HTMLElement).children];
+    expect(items.map((item) => item.querySelector(".runs-item-head")?.textContent)).toEqual(["Run 2failed", "Run 1succeeded"]);
+    expect(items.map((item) => item.querySelector(".mark")?.className)).toEqual(["mark mark-error", "mark mark-complete"]);
+    // What the list is for is behind its ? mark, and Solver, the way to run again, at the card's foot.
+    expect(helpText("Runs", settings().getByRole("region", { name: "Runs" }))).toBe(
+      "Each run keeps the setup it solved. Change anything and run again from Solver to compare.",
+    );
+    expect(list.getByRole("button", { name: "Solver" }).closest(".ui-pane-foot")).not.toBeNull();
 
     fireEvent.click(list.getByRole("button", { name: "Run 2" }));
     expect(await settings().findByRole("heading", { name: "Run 2" })).toBeTruthy();
@@ -2187,6 +2197,20 @@ describe("many runs (M15.3)", () => {
     fireEvent.click(tree().getByRole("button", { name: "Run 1, complete" }));
     expect(await settings().findByRole("heading", { name: "Run 1" })).toBeTruthy();
     expect(await screen.findByLabelText("Legend")).toBeTruthy();
+  });
+
+  it("says that earlier runs are left out of a full list, and not of one whose first run was deleted (M22.18, M22.20)", () => {
+    const listed = (numbers: number[]) => {
+      const runs = numbers.map((number) => run({ id: `r${number}`, number }));
+      const { unmount } = render(<RunsPanel runs={runs} units={resultUnits("metric-mm", {})} preparation={() => undefined} onOpen={() => {}} onControl={() => {}} />);
+      const note = screen.queryByText(/latest runs are listed/)?.textContent ?? null;
+      unmount();
+      return note;
+    };
+    const latest = Array.from({ length: 20 }, (_, k) => 21 - k);
+    expect(listed(latest)).toBe("The 20 latest runs are listed.");
+    expect(listed([3, 2])).toBeNull();
+    expect(listed(latest.map((number) => number - 1))).toBeNull();
   });
 });
 
