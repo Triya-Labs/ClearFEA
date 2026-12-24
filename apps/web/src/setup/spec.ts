@@ -601,7 +601,6 @@ function larger(a: Quantity, b: Quantity): boolean {
   }
 }
 
-/** What a load still needs before a run, as the tree item's notes. */
 /** How a load is named in "Pick the faces the … acts on." */
 const loadNoun: Record<LoadType, string> = {
   pressure: "pressure",
@@ -624,6 +623,61 @@ const loadNoun: Record<LoadType, string> = {
   insulated: "insulation",
 };
 
+/** The three components of a load along the axes, each a value or not entered yet. */
+export type Components = Record<(typeof displacementAxes)[number], Quantity | null>;
+
+const NONE_REFUSED: ReadonlySet<keyof Components> = new Set();
+
+/** Whether a component is entered and is not 0. */
+const acts = (q: Quantity | null) => q !== null && q.value !== 0;
+
+/**
+ * What entering one component of a vector changes (M22.21, ADR-400): the component, and, once one
+ * of the three has a value other than 0, every empty one, which is then 0 and is stored so: the
+ * solver's input is written from the setup alone. A component emptied while another has a value
+ * is 0 too. A 0 typed by itself fills in nothing, since it may be the first of three. `unit` is
+ * the unit of a component that never had one. A component of `refused` shows a text that is no
+ * value ("12,5"): it is not empty, so it stays without a value and the load incomplete.
+ */
+export function componentChanges(
+  values: Components,
+  axis: keyof Components,
+  value: Quantity | null,
+  unit: string,
+  refused: ReadonlySet<keyof Components> = NONE_REFUSED,
+): Partial<Components> {
+  const next: Components = { x: values.x, y: values.y, z: values.z, [axis]: value };
+  const changes: Partial<Components> = { [axis]: value };
+  if (!displacementAxes.some((a) => acts(next[a]))) return changes;
+  for (const a of displacementAxes) if (next[a] === null && !refused.has(a)) changes[a] = { value: 0, unit: values[a]?.unit ?? unit };
+  return changes;
+}
+
+/**
+ * The other of a remote load's two vectors once this one has a value (M22.21): a force entered
+ * alone has a moment of 0, and a moment a force of 0. Null where the other is entered already.
+ * A component of the other in `refused` stays without a value, as in `componentChanges`.
+ */
+export function otherVector(
+  changed: Components,
+  other: Components,
+  unit: string,
+  refused: ReadonlySet<keyof Components> = NONE_REFUSED,
+): Components | null {
+  if (!displacementAxes.some((a) => acts(changed[a])) || displacementAxes.some((a) => other[a] !== null)) return null;
+  const zero = (axis: keyof Components) => (refused.has(axis) ? null : { value: 0, unit });
+  return { x: zero("x"), y: zero("y"), z: zero("z") };
+}
+
+/** What a vector entered by components still needs, as one note; `what` names it ("the force"). */
+function componentsMissing(values: Components, what: string): string[] {
+  const missing = displacementAxes.filter((axis) => values[axis] === null);
+  if (missing.length === 0) return [];
+  if (missing.length === displacementAxes.length) return [`Enter ${what}: at least one component.`];
+  return [`Enter the ${missing.join(" and ")} ${missing.length === 1 ? "component" : "components"} (0 for none).`];
+}
+
+/** What a load still needs before a run, as the tree item's notes. */
 function loadMissing(load: Load): string[] {
   const missing: string[] = [];
   if (load.type === "fixed_temperature") {
@@ -646,13 +700,15 @@ function loadMissing(load: Load): string[] {
   if (load.type === "pressure") {
     if (load.magnitude === null) missing.push("Enter the pressure.");
   } else if (load.type === "force" || load.type === "gravity" || load.type === "acceleration") {
-    for (const axis of displacementAxes) {
-      if (load[axis] === null) missing.push(`Enter the ${axis} component (0 for none).`);
-    }
+    missing.push(...componentsMissing(load, load.type === "force" ? "the force" : "the acceleration"));
   } else if (load.type === "remote") {
     if (displacementAxes.some((axis) => load.point[axis] === null)) missing.push("Enter the reference point.");
-    if (displacementAxes.some((axis) => load.force[axis] === null)) missing.push("Enter the force (0 for none).");
-    if (displacementAxes.some((axis) => load.moment[axis] === null)) missing.push("Enter the moment (0 for none).");
+    if (displacementAxes.every((axis) => load.force[axis] === null && load.moment[axis] === null)) {
+      missing.push("Enter the force or the moment: at least one component.");
+    } else {
+      if (displacementAxes.some((axis) => load.force[axis] === null)) missing.push("Enter the force (0 for none).");
+      if (displacementAxes.some((axis) => load.moment[axis] === null)) missing.push("Enter the moment (0 for none).");
+    }
   } else if (load.type === "hydrostatic") {
     if (load.fluidDensity === null) missing.push("Enter the fluid density.");
     if (displacementAxes.some((axis) => load.gravity[axis] === null)) missing.push("Enter the gravity (0 for none).");
@@ -661,9 +717,7 @@ function loadMissing(load: Load): string[] {
     if (/^[ \t\n\r]*$/.test(load.formula.expression)) missing.push("Enter the pressure formula.");
   } else if (load.type === "bearing" || load.type === "line") {
     if (load.type === "line" && load.edges.length === 0) missing.push("Pick the edges the line load acts on.");
-    for (const axis of displacementAxes) {
-      if (load[axis] === null) missing.push(`Enter the ${axis} component (0 for none).`);
-    }
+    missing.push(...componentsMissing(load, load.type === "line" ? "the force per length" : "the force"));
   } else if (load.type === "temperature") {
     if (load.change === null) missing.push("Enter the temperature change (negative for cooling).");
   } else if (load.type === "heat_flux") {
@@ -807,25 +861,28 @@ export function addMaterial(spec: SimulationSpec, from?: IsotropicMaterial): { s
 /**
  * Adds a support of the given type. A prescribed displacement starts with every component
  * free, so the user gives a value only to the ones it holds; a cylindrical support starts
- * holding the radial direction only, as SPEC 8.1 sets.
+ * holding the radial direction only, as SPEC 8.1 sets. A fixed support and a prescribed
+ * displacement take the given edges too (ADR-105).
  */
 export function addSupport(
   spec: SimulationSpec,
   type: SupportType,
   faces: readonly number[],
+  edges: readonly number[] = [],
 ): { spec: SimulationSpec; id: string } {
   const n = nextNumber(spec, type);
   const base = { id: `${type}-${n}`, name: `${supportKinds[type]} ${n}`, faces: [...faces] };
+  const onEdges = edges.length === 0 ? {} : { edges: [...edges] };
   const support: Support =
     type === "displacement"
-      ? { ...base, type, x: "free", y: "free", z: "free" }
+      ? { ...base, ...onEdges, type, x: "free", y: "free", z: "free" }
       : type === "frictionless" || type === "symmetry"
         ? { ...base, type }
         : type === "elastic"
           ? { ...base, type, stiffness: null }
           : type === "cylindrical"
             ? { ...base, type, radial: "fixed", tangential: "free", axial: "free" }
-            : { ...base, type: "fixed" };
+            : { ...base, ...onEdges, type: "fixed" };
   return { id: support.id, spec: { ...spec, supports: [...spec.supports, support] } };
 }
 

@@ -185,6 +185,9 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     await expect(loads.getByRole("button", { name: "Add a temperature change" })).toHaveCount(0);
     await loads.getByRole("button", { name: "Add convection" }).click();
     const convection = page.getByRole("region", { name: "Convection", exact: true });
+    // The end face is the support's: the convection takes the next click (M22.21).
+    await clickFace(page, end);
+    await expect(convection.getByTitle(`Faces ${end}`, { exact: true })).toBeVisible();
     await convection.getByLabel("Name", { exact: true }).fill("Cooled end");
     await convection.getByLabel("Convection coefficient", { exact: true }).fill("1000");
     await convection.getByLabel("Convection coefficient unit").selectOption("W/(m²·K)");

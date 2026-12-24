@@ -1079,15 +1079,14 @@ describe("setup tree", () => {
     expect(tree().getByRole("button", { name: "Fixed support 1, complete" })).toBeTruthy();
     expect(settings().getByText("Faces 3.")).toBeTruthy();
 
-    // With the selection cleared, a new pressure has no faces until it is given face 7.
+    // The support has taken face 3, so a new pressure has no faces until face 7 is clicked (M22.21).
     fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
-    fireEvent.keyDown(window, { key: "Escape" });
     fireEvent.click(settings().getByRole("button", { name: "Add a pressure" }));
     expect(tree().getByRole("button", { name: "Pressure 1, incomplete" })).toBeTruthy();
-    // The row says it, and so does the text behind its ? mark.
-    expect(settings().getAllByText(/None yet/).length).toBeGreaterThan(0);
+    expect(scene.selections.at(-1)).toEqual([]);
+    expect(settings().getByText("Click the faces")).toBeTruthy();
     act(() => scene.events[0]?.onPick(7));
-    fireEvent.click(settings().getByRole("button", { name: "Pick the selected face" }));
+    expect(settings().getByText("Faces 7.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Magnitude"), { target: { value: "2.5" } });
     expect(tree().getByRole("button", { name: "Pressure 1, complete" })).toBeTruthy();
     pressEnter();
@@ -1114,9 +1113,9 @@ describe("setup tree", () => {
     choose("Viewer picks", "Edges");
     expect(scene.geometryEdges.at(-1)).toEqual([5, 6]);
     expect(await screen.findByText(/Click an edge to select it/)).toBeTruthy();
+    expect(settings().getByText("Click the edges")).toBeTruthy();
     act(() => scene.events[0]?.onPick(6));
     expect(scene.edgeSelections.at(-1)).toEqual([6]);
-    fireEvent.click(settings().getByRole("button", { name: "Pick the selected edge" }));
     expect(tree().getByRole("button", { name: "Fixed support 1, complete" })).toBeTruthy();
     pressEnter();
     await waitFor(() =>
@@ -1164,7 +1163,6 @@ describe("setup tree", () => {
     expect(scene.modes.at(-1)).toBe("faces");
     expect((filters().getByRole("button", { name: "Edge" }) as HTMLButtonElement).disabled).toBe(true);
     act(() => scene.events[0]?.onPick(7));
-    fireEvent.click(settings().getByRole("button", { name: "Pick the selected face" }));
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ faces: [7] }));
 
@@ -1212,6 +1210,7 @@ describe("setup tree", () => {
 
     fireEvent.click(tree().getByRole("button", { name: "Supports, complete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a frictionless support" }));
+    act(() => scene.events[0]?.onPick(3));
     expect(settings().getByRole("region", { name: "Frictionless support" })).toBeTruthy();
     expect(settings().getByText(/slide in its plane/)).toBeTruthy();
     pressEnter();
@@ -1349,10 +1348,11 @@ describe("setup tree", () => {
     fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add a force" }));
     expect(settings().getByRole("region", { name: "Force" })).toBeTruthy();
-    expect(settings().getByText("Enter the x component (0 for none).")).toBeTruthy();
-    for (const [axis, value] of [["x", "0"], ["y", "-2"], ["z", "0"]]) {
-      fireEvent.change(settings().getByLabelText(axis as string), { target: { value } });
-    }
+    // One note for the whole force; once y has a value the empty components are 0 (M22.21).
+    expect(settings().getByText("Enter the force: at least one component.")).toBeTruthy();
+    fireEvent.change(settings().getByLabelText("y"), { target: { value: "-2" } });
+    expect(settings().getByLabelText("x")).toMatchObject({ value: "", placeholder: "0" });
+    expect(settings().queryByText(/^Enter the/)).toBeNull();
     expect(tree().getByRole("button", { name: "Force 1, complete" })).toBeTruthy();
     pressEnter();
     await waitFor(() =>
@@ -1419,8 +1419,7 @@ describe("setup tree", () => {
     fireEvent.click(settings().getByRole("button", { name: "Add a remote force and moment" }));
     expect(settings().getByRole("region", { name: "Remote load" })).toBeTruthy();
     expect(settings().getByText("Enter the reference point.")).toBeTruthy();
-    expect(settings().getByText("Enter the force (0 for none).")).toBeTruthy();
-    expect(settings().getByText("Enter the moment (0 for none).")).toBeTruthy();
+    expect(settings().getByText("Enter the force or the moment: at least one component.")).toBeTruthy();
     const fields = settings().getAllByLabelText(/^[xyz]$/);
     // Point x, y, z, then force x, y, z, then moment x, y, z.
     for (const [k, value] of ["0", "0", "250", "0", "-500", "0", "1000", "0", "0"].entries()) {
@@ -4099,6 +4098,290 @@ describe("raw solver output (M8.6)", () => {
   });
 });
 
+// Findings 1, 2 and 20 of the launch check: a load that took faces nobody clicked, a second item
+// added by Enter, and warnings that stayed until zeros were typed.
+describe("what a new support or load takes from the viewer (M22.21, ADR-400)", () => {
+  const ribbon = () => within(screen.getByRole("toolbar", { name: "Ribbon" }));
+  const click = (tag: number) => act(() => scene.events[0]?.onPick(tag));
+  const row = (name: RegExp) => tree().getByRole("button", { name });
+  /** The Model workspace of a simulation, its viewer drawn. */
+  async function model(spec: SimulationSpec = emptySpec) {
+    const { sent, route } = saves();
+    serve(routes([simulation(spec)], { "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    fireEvent.click(row(/^Supports,/));
+    return sent;
+  }
+  const command = (tab: string, name: string) => {
+    fireEvent.click(ribbon().getByRole("tab", { name: tab }));
+    const button = ribbon().getByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+  };
+
+  it("never takes the faces that opening a body selected", async () => {
+    await model();
+    fireEvent.click(row(/^Body 1,/));
+    expect(scene.selections.at(-1)).toEqual([3, 7]);
+    fireEvent.click(row(/^Supports,/));
+    command("Supports", "Fixed");
+    expect(row(/^Fixed support 1,/).getAttribute("aria-label")).toContain("incomplete");
+    // What was selected is let go, so the next click is the support's.
+    expect(scene.selections.at(-1)).toEqual([]);
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    click(7);
+    expect(settings().getByText("Faces 7.")).toBeTruthy();
+  });
+
+  it("gives a load only the face clicked since the support took its own", async () => {
+    const sent = await model();
+    click(3);
+    command("Supports", "Fixed");
+    // The support is open and shows face 3; pressed now, Force takes nothing.
+    command("Loads", "Force");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    click(7);
+    // A second force: face 7 is the first one's.
+    command("Loads", "Pressure");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    fireEvent.click(row(/^Fixed support 1,/));
+    // With the support's face shown, a click adds face 7 to the selection, and the load takes it alone.
+    click(7);
+    expect(scene.selections.at(-1)).toEqual([3, 7]);
+    expect(settings().getByText("Faces 3.")).toBeTruthy();
+    command("Loads", "Force");
+    expect(scene.selections.at(-1)).toEqual([7]);
+    await waitFor(() => expect(sent.at(-1)?.loads.map((l) => ("faces" in l ? l.faces : null))).toEqual([[7], [], [7]]));
+    expect(sent.at(-1)?.supports).toMatchObject([{ faces: [3] }]);
+  });
+
+  it("puts each click into an open item that holds nothing, until it is saved", async () => {
+    const sent = await model();
+    command("Supports", "Fixed");
+    expect(settings().queryByRole("button", { name: /^Pick/ })).toBeNull();
+    click(3);
+    click(7);
+    expect(settings().getByText("Faces 3, 7.")).toBeTruthy();
+    // A second click takes the face out again.
+    click(3);
+    expect(settings().getByText("Faces 7.")).toBeTruthy();
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.supports).toMatchObject([{ faces: [7] }]));
+    // Saved, its scope is changed with Pick.
+    click(3);
+    expect(settings().getByText("Faces 7.")).toBeTruthy();
+    fireEvent.click(settings().getByRole("button", { name: "Pick the 2 selected faces" }));
+    expect(settings().getByText("Faces 3, 7.")).toBeTruthy();
+    // Emptied, it takes clicks again, and nothing stays selected.
+    fireEvent.click(settings().getByRole("button", { name: "Remove all faces" }));
+    expect(scene.selections.at(-1)).toEqual([]);
+    click(3);
+    click(7);
+    expect(settings().getByText("Faces 3, 7.")).toBeTruthy();
+    // Discarded, the stored faces are back, in the panel and in the viewer.
+    fireEvent.keyDown(pane(), { key: "Escape" });
+    expect(settings().getByText("Faces 7.")).toBeTruthy();
+    expect(scene.selections.at(-1)).toEqual([7]);
+  });
+
+  it("takes edges and vertices the same way, and a support the edges picked before it", async () => {
+    const sent = await model();
+    fireEvent.keyDown(window, { key: "e", code: "KeyE", ctrlKey: true });
+    click(6);
+    command("Supports", "Fixed");
+    expect(settings().getByText("Edges 6.")).toBeTruthy();
+    // Edges are still picked: the force acts on edges, and its own filter is in force.
+    command("Loads", "Force");
+    expect(settings().getByLabelText("Acts on")).toHaveProperty("value", "edges");
+    expect(settings().getByText("Click the edges")).toBeTruthy();
+    expect(scene.modes.at(-1)).toBe("edges");
+    click(5);
+    expect(settings().getByText("Edges 5.")).toBeTruthy();
+    choose("Acts on", "Vertices");
+    expect(settings().getByText("Click the vertices")).toBeTruthy();
+    expect(scene.modes.at(-1)).toBe("vertices");
+    const vertex = scene.vertices.at(-1)?.[0] ?? 0;
+    click(vertex);
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ type: "force", faces: [], points: [{ x: { unit: "mm" } }] }));
+    expect(sent.at(-1)?.supports).toMatchObject([{ faces: [], edges: [6] }]);
+  });
+
+  it("does not take what is being measured", async () => {
+    await model();
+    command("Supports", "Fixed");
+    const workspaces = within(screen.getByRole("tablist", { name: "Workspaces" }));
+    fireEvent.click(workspaces.getByRole("tab", { name: /^Prepare/ }));
+    command("Geometry", "Measure");
+    fireEvent.click(workspaces.getByRole("tab", { name: /^Model/ }));
+    fireEvent.click(row(/^Fixed support 1,/));
+    expect(screen.getByRole("region", { name: "Measure" })).toBeTruthy();
+    click(3);
+    expect(settings().getByRole("button", { name: "Pick the selected face" })).toBeTruthy();
+    // Nor does the next item, once the Measure panel is closed: its picks were never picks for an item.
+    fireEvent.click(workspaces.getByRole("tab", { name: /^Prepare/ }));
+    command("Geometry", "Measure");
+    expect(screen.queryByRole("region", { name: "Measure" })).toBeNull();
+    fireEvent.click(workspaces.getByRole("tab", { name: /^Model/ }));
+    command("Loads", "Pressure");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+  });
+
+  it("moves the keys from the ribbon to the panel, so that Enter saves and adds nothing", async () => {
+    const sent = await model();
+    click(3);
+    command("Supports", "Fixed");
+    expect(document.activeElement).toBe(pane());
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.supports).toHaveLength(1));
+    // A command that opens nothing leaves the keys where they are.
+    const tab = ribbon().getByRole("tab", { name: "Loads" });
+    tab.focus();
+    fireEvent.click(tab);
+    expect(document.activeElement).toBe(tab);
+  });
+
+  it("moves them from the list of a folded group too, and from a ribbon folded to its tabs", async () => {
+    // Fixed, pressed where the list or the tab it stands in closes with the press.
+    const pressed = (from: ParentNode) => {
+      const fixed = Array.from(from.querySelectorAll<HTMLElement>("button")).find((b) => b.textContent === "Fixed");
+      if (fixed === undefined) throw new Error("no Fixed command");
+      fixed.focus();
+      fireEvent.click(fixed);
+    };
+    await model();
+    fireEvent.keyDown(window, { key: "F1", code: "F1", ctrlKey: true });
+    fireEvent.click(ribbon().getByRole("tab", { name: "Supports" }));
+    pressed(screen.getByRole("toolbar", { name: "Ribbon" }));
+    expect(ribbon().queryByRole("button", { name: "Fixed" })).toBeNull();
+    expect(document.activeElement).toBe(pane());
+    cleanup();
+
+    // A window so narrow that the tab's groups are drawn folded.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(120);
+    try {
+      await model();
+      fireEvent.click(ribbon().getByRole("tab", { name: "Supports" }));
+      fireEvent.click(ribbon().getByRole("button", { name: /^Structural/ }));
+      pressed(screen.getByRole("dialog", { name: "Structural commands" }));
+      expect(screen.queryByRole("dialog", { name: "Structural commands" })).toBeNull();
+      expect(row(/^Fixed support 1,/)).toBeTruthy();
+      expect(document.activeElement).toBe(pane());
+    } finally {
+      width.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("asks at Run about a load on the support's own face", async () => {
+    const newton = (value: number) => ({ value, unit: "N" });
+    await model({
+      ...emptySpec,
+      supports: [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [3] }],
+      loads: [{ id: "force-1", type: "force", name: "Force 1", faces: [3], x: newton(0), y: newton(0), z: newton(-100) }],
+    });
+    fireEvent.click(row(/^Solver,/));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    fireEvent.click(screen.getByRole("button", { name: /^Messages: / }));
+    expect(screen.getByText(/^Load "Force 1" acts only where fixed support "Fixed support 1" holds the part in every direction/)).toBeTruthy();
+  });
+
+  it("counts the empty components of a force as 0 once one has a value, and stores them", async () => {
+    const sent = await model();
+    click(3);
+    command("Loads", "Force");
+    expect(settings().getByText("Enter the force: at least one component.")).toBeTruthy();
+    // A 0 alone may be the first of three: nothing is filled in yet.
+    fireEvent.change(settings().getByLabelText("x"), { target: { value: "0" } });
+    expect(settings().getByText("Enter the y and z components (0 for none).")).toBeTruthy();
+    fireEvent.change(settings().getByLabelText("z"), { target: { value: "-100" } });
+    expect(row(/^Force 1,/).getAttribute("aria-label")).toContain(", complete");
+    expect(settings().getByLabelText("y")).toMatchObject({ value: "", placeholder: "0" });
+    expect(settings().getByText("100 N")).toBeTruthy();
+    fireEvent.keyDown(settings().getByLabelText("z"), { key: "Enter" });
+    const newton = (value: number) => ({ value, unit: "N" });
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ x: newton(0), y: newton(0), z: newton(-100) }));
+    // Emptied again, the only value given, the force asks for it.
+    fireEvent.change(settings().getByLabelText("z"), { target: { value: "" } });
+    expect(settings().getByText("Enter the z component (0 for none).")).toBeTruthy();
+  });
+
+  it("never takes a text it refuses for an empty component, whichever is typed first", async () => {
+    const sent = await model();
+    click(3);
+    command("Loads", "Force");
+    const type = (axis: string, text: string) => {
+      const field = settings().getByLabelText(axis);
+      fireEvent.focus(field);
+      fireEvent.change(field, { target: { value: text } });
+    };
+    // Key by key: "12" is a value until the comma, which the field refuses.
+    type("x", "100");
+    for (const text of ["1", "12", "12,", "12,5"]) fireEvent.change(settings().getByLabelText("y"), { target: { value: text } });
+    expect(settings().getByLabelText("y").getAttribute("aria-invalid")).toBe("true");
+    expect(row(/^Force 1,/).getAttribute("aria-label")).toContain("incomplete");
+    // Another component entered since leaves it as it is, and so does coming back to the field.
+    type("x", "200");
+    type("y", "12,6");
+    type("z", "abc");
+    expect(settings().getByText("Enter the y and z components (0 for none).")).toBeTruthy();
+    fireEvent.click(row(/^Supports,/));
+    const newton = (value: number) => ({ value, unit: "N" });
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ x: newton(200), y: null, z: null }));
+    // Opened again its fields are empty, and a value in one of them makes the other 0.
+    fireEvent.click(row(/^Force 1,/));
+    type("y", "12.5");
+    expect(row(/^Force 1,/).getAttribute("aria-label")).toContain(", complete");
+    fireEvent.keyDown(settings().getByLabelText("y"), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ x: newton(200), y: newton(12.5), z: newton(0) }));
+  });
+
+  it("asks for a remote load's moment that was refused, before or after the force", async () => {
+    const sent = await model();
+    click(3);
+    command("Loads", "Remote force and moment");
+    const field = (at: number) => settings().getAllByLabelText(/^[xyz]$/)[at] as HTMLElement;
+    // The first three are the point, then the force, then the moment.
+    fireEvent.change(field(6), { target: { value: "1,250" } });
+    fireEvent.change(field(5), { target: { value: "-50" } });
+    fireEvent.click(row(/^Supports,/));
+    const newton = (value: number) => ({ value, unit: "N" });
+    const zero = { value: 0, unit: "N·mm" };
+    const force = { x: newton(0), y: newton(0), z: newton(-50) };
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ force, moment: { x: null, y: zero, z: zero } }));
+    // A second one, its moment typed after the force had made it 0.
+    command("Loads", "Remote force and moment");
+    fireEvent.change(field(5), { target: { value: "-50" } });
+    fireEvent.change(field(6), { target: { value: "1" } });
+    fireEvent.change(field(6), { target: { value: "1,250" } });
+    fireEvent.click(row(/^Supports,/));
+    await waitFor(() => expect(sent.at(-1)?.loads[1]).toMatchObject({ force, moment: { x: null, y: zero, z: zero } }));
+  });
+
+  it("gives a remote load entered as a force alone a moment of 0", async () => {
+    const sent = await model();
+    click(3);
+    command("Loads", "Remote force and moment");
+    expect(settings().getByText("Enter the force or the moment: at least one component.")).toBeTruthy();
+    const fields = settings().getAllByLabelText(/^[xyz]$/);
+    fireEvent.change(fields[5] as HTMLElement, { target: { value: "-50" } });
+    // A point has no such default: each of its coordinates is entered.
+    expect(settings().getByText("Enter the reference point.")).toBeTruthy();
+    fireEvent.keyDown(fields[5] as HTMLElement, { key: "Enter" });
+    const zero = { value: 0, unit: "N·mm" };
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ force: { x: { value: 0 }, z: { value: -50 } }, moment: { x: zero, y: zero, z: zero } }));
+  });
+});
+
 describe("steady-state thermal analysis (M5.1)", () => {
   /** A thermal setup with nothing missing but its fixed temperature. */
   const thermalSpec: SimulationSpec = {
@@ -4429,6 +4712,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
 
     fireEvent.click(tree().getByRole("button", { name: "Thermal conditions, complete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add radiation" }));
+    act(() => scene.events[0]?.onPick(7));
     fireEvent.change(settings().getByLabelText("Emissivity"), { target: { value: "1.5" } });
     expect(settings().getByText("Enter a value above 0 and at most 1.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Emissivity"), { target: { value: "1" } });
@@ -6424,10 +6708,15 @@ describe("hidden bodies (M19.11d)", () => {
     const assembly = {
       ...topology,
       bodies: [
-        { tag: 1, faces: [3], volume: 0.0001 },
-        { tag: 2, faces: [7], volume: 0.0001 },
+        { tag: 1, faces: [3, 4], volume: 0.0001 },
+        { tag: 2, faces: [7, 8], volume: 0.0001 },
       ],
-      faces: topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+      // Faces 4 and 8 are free, and the load is on 8: a body held on every face, or a load on a
+      // held face, asks for a tick before the run (M22.21).
+      faces: [...topology.faces, ...topology.faces.map((face) => ({ ...face, tag: face.tag + 1 }))].map((face) => ({
+        ...face,
+        bodies: [face.tag <= 4 ? 1 : 2],
+      })),
     };
     // Both bodies held, so the run's checks pass.
     const spec: SimulationSpec = {
@@ -6437,6 +6726,7 @@ describe("hidden bodies (M19.11d)", () => {
         { tag: 2, material: "material-1" },
       ],
       supports: [{ id: "fixed-1", type: "fixed", name: "Base", faces: [3, 7] }],
+      loads: [{ id: "pressure-1", type: "pressure", name: "Top", faces: [8], magnitude: { value: 1, unit: "MPa" } }],
     };
     const meshRequests: unknown[] = [];
     const runRequests: unknown[] = [];
@@ -6473,12 +6763,12 @@ describe("hidden bodies (M19.11d)", () => {
     fireEvent.keyDown(window, { key: "b", code: "KeyB", ctrlKey: true });
     act(() => scene.events.at(-1)?.onPick(2));
     fireEvent.keyDown(window, { key: "F9", code: "F9" });
-    expect(scene.hidden.at(-1)).toEqual([7]);
+    expect(scene.hidden.at(-1)).toEqual([7, 8]);
     expect(screen.getByRole("button", { name: "Bodies (1 of 2)" })).toBeTruthy();
     const switcher = within(screen.getByRole("tablist", { name: "Workspaces" }));
     for (const digit of ["2", "3", "4", "1"]) {
       fireEvent.keyDown(window, { key: digit, ctrlKey: true });
-      expect(scene.hidden.at(-1)).toEqual([7]);
+      expect(scene.hidden.at(-1)).toEqual([7, 8]);
       expect(screen.getByRole("button", { name: "Bodies (1 of 2)" })).toBeTruthy();
     }
     expect(switcher.getByRole("tab", { name: /^Prepare/ }).getAttribute("aria-selected")).toBe("true");
@@ -6488,7 +6778,7 @@ describe("hidden bodies (M19.11d)", () => {
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
     fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
     await waitFor(() => expect(meshRequests).toEqual([{ meshId: "mesh-1" }]));
-    expect(scene.hidden.at(-1)).toEqual([7]);
+    expect(scene.hidden.at(-1)).toEqual([7, 8]);
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     const start = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(start).toHaveProperty("disabled", false));
@@ -6497,7 +6787,7 @@ describe("hidden bodies (M19.11d)", () => {
     expect(runRequests).toHaveLength(1);
     expect(JSON.stringify(runRequests)).not.toMatch(/hidden|bod/i);
     expect(specSaves).toEqual([]);
-    expect(scene.hidden.at(-1)).toEqual([7]);
+    expect(scene.hidden.at(-1)).toEqual([7, 8]);
   });
 });
 
@@ -6506,10 +6796,15 @@ describe("a body's own see-through (M22.8)", () => {
     const assembly = {
       ...topology,
       bodies: [
-        { tag: 1, faces: [3], volume: 0.0001 },
-        { tag: 2, faces: [7], volume: 0.0001 },
+        { tag: 1, faces: [3, 4], volume: 0.0001 },
+        { tag: 2, faces: [7, 8], volume: 0.0001 },
       ],
-      faces: topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+      // Faces 4 and 8 are free, and the load is on 8: a body held on every face, or a load on a
+      // held face, asks for a tick before the run (M22.21).
+      faces: [...topology.faces, ...topology.faces.map((face) => ({ ...face, tag: face.tag + 1 }))].map((face) => ({
+        ...face,
+        bodies: [face.tag <= 4 ? 1 : 2],
+      })),
     };
     const spec: SimulationSpec = {
       ...supported,
@@ -6518,6 +6813,7 @@ describe("a body's own see-through (M22.8)", () => {
         { tag: 2, material: "material-1" },
       ],
       supports: [{ id: "fixed-1", type: "fixed", name: "Base", faces: [3, 7] }],
+      loads: [{ id: "pressure-1", type: "pressure", name: "Top", faces: [8], magnitude: { value: 1, unit: "MPa" } }],
     };
     const meshRequests: unknown[] = [];
     const runRequests: unknown[] = [];
@@ -6556,11 +6852,11 @@ describe("a body's own see-through (M22.8)", () => {
     fireEvent.click(tool);
     const clear = () => screen.getByRole("button", { name: "Draw Body 2 see-through" });
     fireEvent.click(clear());
-    await waitFor(() => expect(scene.seeThrough.at(-1)).toEqual([7]));
+    await waitFor(() => expect(scene.seeThrough.at(-1)).toEqual([7, 8]));
     const switcher = within(screen.getByRole("tablist", { name: "Workspaces" }));
     for (const digit of ["2", "3", "4", "1"]) {
       fireEvent.keyDown(window, { key: digit, ctrlKey: true });
-      expect(scene.seeThrough.at(-1)).toEqual([7]);
+      expect(scene.seeThrough.at(-1)).toEqual([7, 8]);
       expect(clear().getAttribute("aria-pressed")).toBe("true");
       // Nothing is hidden by it.
       expect(scene.hidden.at(-1) ?? []).toEqual([]);
@@ -6569,14 +6865,14 @@ describe("a body's own see-through (M22.8)", () => {
     // F6 moves the rest through the render modes; the body stays see-through.
     fireEvent.keyDown(window, { key: "F6", code: "F6" });
     expect(scene.styles.at(-1)).toBe("shaded");
-    expect(scene.seeThrough.at(-1)).toEqual([7]);
+    expect(scene.seeThrough.at(-1)).toEqual([7, 8]);
 
     // The mesh and the run are asked for as they would be with every body solid, and the
     // see-through body saved nothing to the setup.
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
     fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
     await waitFor(() => expect(meshRequests).toEqual([{ meshId: "mesh-1" }]));
-    expect(scene.seeThrough.at(-1)).toEqual([7]);
+    expect(scene.seeThrough.at(-1)).toEqual([7, 8]);
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     const start = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(start).toHaveProperty("disabled", false));
@@ -6586,7 +6882,7 @@ describe("a body's own see-through (M22.8)", () => {
     expect(JSON.stringify(runRequests)).not.toMatch(/see|through|clear|transparen|bod/i);
     expect(JSON.stringify(meshRequests)).not.toMatch(/see|through|clear|transparen|bod/i);
     expect(specSaves).toEqual([]);
-    expect(scene.seeThrough.at(-1)).toEqual([7]);
+    expect(scene.seeThrough.at(-1)).toEqual([7, 8]);
   });
 });
 
