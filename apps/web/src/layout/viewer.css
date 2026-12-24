@@ -632,10 +632,6 @@
   left: var(--ui-space-3);
 }
 
-.viewer-linearise-wide.viewer-linearise-wide .ui-table {
-  font-size: var(--ui-text-xs);
-}
-
 .viewer-linearise .path-graph {
   max-width: 340px;
 }
@@ -692,6 +688,10 @@
 
 .viewer-linearise .ui-table {
   font-size: var(--ui-text-sm);
+}
+
+.viewer-linearise-wide.viewer-linearise-wide .ui-table {
+  font-size: var(--ui-text-xs);
 }
 
 .viewer-linearise .ui-table th,

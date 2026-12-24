@@ -1746,11 +1746,23 @@ class _Builder:
             )
         ]
         first = (self.result.result_sets or [None])[0]
-        if first is not None:
-            # A run of load cases (M21.4, ADR-317): the browser reads the lines on the first set.
+        if first is not None and any(line.sets for line in params.lines):
+            # A run of load cases (M22.19, ADR-399): each line is read on every one of them.
+            blocks.append(
+                Paragraph(
+                    "Each line is read on every load case and combination of the run. A table "
+                    "lists them side by side; the table of components, the ratios, the notes and "
+                    "the graph are of the one with the line's largest membrane plus bending "
+                    "stress, named above them."
+                )
+            )
+        elif first is not None:
+            # Sent by a page from before M22.19, which read the first set alone.
             blocks.append(
                 Paragraph(f'The lines are read on the run\'s first load case, "{first.name}".')
             )
+        if ("line", LINE_LOCATIONS) in self.figures:
+            blocks += self.figure("line", LINE_LOCATIONS)
         for line in params.lines:
             blocks += self.line_blocks(line)
         return blocks
@@ -1808,6 +1820,7 @@ class _Builder:
         if line.problem is not None or line.rows is None:
             blocks.append(Paragraph(line.problem or "This line was not read on the run.", "note"))
             return blocks
+        blocks += self.line_sets(line)
         columns = ["", *[self.head(label, "pressure") for label in LINE_COLUMNS]]
         rows = [
             [LINE_ROWS[r.row], *[self.number(v, "pressure") for v in r.values]] for r in line.rows
@@ -1818,8 +1831,7 @@ class _Builder:
             )
         )
         if line.ratios:
-            # The equivalent stress each method's limits read (ADR-286): von Mises, or Tresca.
-            equivalent = "von Mises" if line.method == "asme" else "Tresca"
+            equivalent = LINE_EQUIVALENTS[line.method]
             blocks.append(
                 Table(
                     f"Ratios to the reference limits entered for “{line.name}”",
@@ -1847,6 +1859,64 @@ class _Builder:
             blocks.append(Paragraph(RATIO_FOOTNOTE, "note"))
         blocks += [Paragraph(w, "note") for w in line.warnings or []]
         blocks += self.figure("line", line.id) if ("line", line.id) in self.figures else []
+        return blocks
+
+    def line_sets(self, line: ReportLine) -> list[Block]:
+        """A line's membrane and membrane plus bending stress on each load case and combination of
+        the run, with the ratios to the limits entered, and which one the tables below it are of
+        (M22.19, ADR-399). The names are the run's own, found by the sets' numbers."""
+        if not line.sets:
+            return []
+        names = {
+            s.set: label
+            for s, (label, _) in zip(
+                self.result.result_sets or [], self.result_sets(), strict=False
+            )
+        }
+        equivalent = LINE_EQUIVALENTS[line.method]
+        # A ratio's column is its category's and limit's: the same in every set that was read, as
+        # both are the line's own.
+        limits = list(
+            dict.fromkeys((r.category, r.limit) for s in line.sets for r in s.ratios or [])
+        )
+        rows, notes = [], []
+        for s in line.sets:
+            name = names.get(s.set) or f"Result set {s.set}"
+            if (
+                s.membrane is None
+                or s.membrane_bending_start is None
+                or s.membrane_bending_end is None
+            ):
+                rows.append([name, *[NOT_GIVEN] * (3 + len(limits))])
+                notes.append(f"{name}: {s.problem or 'this line was not read on it.'}")
+                continue
+            ratios = {(r.category, r.limit): f"{r.ratio:.2f}" for r in s.ratios or []}
+            rows.append(
+                [
+                    name,
+                    self.number(s.membrane, "pressure"),
+                    self.number(s.membrane_bending_start, "pressure"),
+                    self.number(s.membrane_bending_end, "pressure"),
+                    *[ratios.get(limit, NOT_GIVEN) for limit in limits],
+                ]
+            )
+        blocks: list[Block] = [
+            Table(
+                f"“{line.name}” on each load case and combination, {equivalent} stress",
+                [
+                    "Load case or combination",
+                    self.head("Membrane", "pressure"),
+                    self.head("Membrane + bending, start", "pressure"),
+                    self.head("Membrane + bending, end", "pressure"),
+                    *[f"Ratio, {category} to {limit}" for category, limit in limits],
+                ],
+                rows,
+                [2, 1, 1.2, 1.2, *[1.2] * len(limits)],
+            )
+        ]
+        blocks += [Paragraph(note, "note") for note in notes]
+        if line.set is not None and line.set in names:
+            blocks.append(Paragraph(f"Below: {names[line.set]}."))
         return blocks
 
     def hourglass(self) -> list[str]:
@@ -2002,8 +2072,15 @@ RATIO_FOOTNOTE = (
     "Reference limits entered by the user; classification is the engineer's responsibility."
 )
 
+#: The item of the figure of all the classification lines on the model (M22.19, ADR-399);
+#: LINE_LOCATIONS of packages/spec/src/reportOptions.ts.
+LINE_LOCATIONS = "auto-locations"
+
 #: The linearisation methods (SPEC 11.4), as the report names them.
 LINE_METHODS = {"asme": "ASME VIII-2 Annex 5-A", "en": "EN 13445-3 Annex C"}
+
+#: The equivalent stress each method's limits read (ADR-286).
+LINE_EQUIVALENTS = {"asme": "von Mises", "en": "Tresca"}
 
 #: A line's table's columns, in the line's frame, then the equivalent stresses of each row.
 LINE_COLUMNS = ["σx", "σy", "σz", "τxy", "τyz", "τzx", "von Mises", "Tresca"]

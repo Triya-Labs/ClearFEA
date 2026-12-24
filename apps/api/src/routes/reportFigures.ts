@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A run's report figures (M7.2, ADR-011): PNGs the browser draws with the viewer, one per support
 // and load of the run's setup and one per saved view the report draws, and since M21.1 (ADR-286)
-// the graph of each classification line of the simulation's setup, stored for the report job
-// (M7.3) to place. The browser captures a whole set at once: it clears the run's figures, then
+// the graph of each classification line of the simulation's setup and, since M22.19 (ADR-399), one
+// of where those lines are on the model, stored for the report job (M7.3) to place. The browser captures a whole set at once: it clears the run's figures, then
 // sends each one. Shapes: packages/spec/schemas/report.schema.json.
 
 import {
   isAutomaticPlot,
+  LINE_LOCATIONS,
   type ReportFigureKind,
   ReportFigureKindValues,
   type ReportFigureListResponse,
@@ -69,7 +70,7 @@ reportFigures.delete("/:id/figures", refusesInTrash("run"), async (c) => {
  * load must be one of the run's frozen setup, a view one of the simulation's saved views or one of
  * the run's automatic plots (M25.9, ADR-356; automaticPlots of packages/spec), a line
  * one of the classification lines of the simulation's setup (which a run's frozen setup never
- * holds, ADR-286).
+ * holds, ADR-286) or, as LINE_LOCATIONS, all of them on the model while the setup has any.
  */
 reportFigures.put("/:id/figures/:kind/:item", refusesInTrash("run"), async (c) => {
   const kind = c.req.param("kind") as ReportFigureKind;
@@ -97,13 +98,14 @@ reportFigures.put("/:id/figures/:kind/:item", refusesInTrash("run"), async (c) =
   // body is read, since a run takes a figure per saved view, which have no number.
   const over = await storageRefusal(c.env, c.var.userId);
   if (over !== null) return refused(c, over);
+  const lines = kind === "line" ? ((await getSimulation(c.env.DB, c.var.userId, run.simulationId))?.spec.classificationLines ?? []) : [];
   const known =
     kind === "support"
       ? run.spec.supports.some((s) => s.id === item)
       : kind === "load"
         ? run.spec.loads.some((l) => l.id === item)
         : kind === "line"
-          ? ((await getSimulation(c.env.DB, c.var.userId, run.simulationId))?.spec.classificationLines ?? []).some((l) => l.id === item)
+          ? lines.some((l) => l.id === item || item === LINE_LOCATIONS)
           : // A plot of one of the run's main quantities, drawn where the report picks no saved
             // view (M25.9, ADR-356), or a saved view.
             isAutomaticPlot(run, item) || (await listViews(c.env.DB, c.var.userId, run.simulationId)).some((v) => v.id === item);

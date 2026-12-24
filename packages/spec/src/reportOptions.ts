@@ -105,6 +105,12 @@ export function printsItemFigures(sections: readonly ReportSection[]): boolean {
 /** What begins the id of a plot drawn without a saved view: no saved view's id (a UUID) does. */
 export const AUTOMATIC_PLOT = "auto-";
 
+/**
+ * The item of the one figure of kind line that is no line's graph (M22.19, ADR-399, SPEC 12.5): the
+ * model with every classification line of the setup drawn where it is, under its name.
+ */
+export const LINE_LOCATIONS = "auto-locations";
+
 /** A result plot drawn where the report picks no saved view (M25.9, ADR-348 item 7, ADR-356). */
 export interface AutomaticPlot {
   /** Its figure's item among the run's figures of kind view: "auto-vonMises", "auto-mode-2". */

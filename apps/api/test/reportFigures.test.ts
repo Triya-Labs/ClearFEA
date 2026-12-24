@@ -204,6 +204,13 @@ describe("report figures", () => {
     const missing = await call("PUT", figurePath("line", "line-2"), { bytes: png(10, 10), cookie: alice });
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({ error: "There is no classification line in this simulation's setup with the id line-2." });
+    // Where the lines are on the model, while the setup has any (M22.19, ADR-399).
+    const where = figurePath("line", "auto-locations", "The classification line on the model", 0);
+    expect((await call("PUT", where, { bytes: png(1600, 1000), cookie: alice })).status).toBe(200);
+    await env.DB.prepare("UPDATE simulations SET spec = ? WHERE id = ?")
+      .bind(JSON.stringify({ ...spec, classificationLines: [] }), simulationId)
+      .run();
+    expect((await call("PUT", where, { bytes: png(1600, 1000), cookie: alice })).status).toBe(404);
   });
 
   it("take a plot of one of the run's main quantities, drawn where the report picks no saved view (M25.9)", async () => {

@@ -4,7 +4,7 @@
 // quantities, the method, the frame's coordinate system, the categories and the strengths); this
 // reads it into metres and pascals, samples it in the run's volume mesh, linearises the run's
 // nodal-averaged stress tensor along it and adds the warnings and the ratios. The Linearize panel
-// and the report's section 17 both read a line through `lineOutcome`, so they agree number for
+// and the report's section 17 both read a line through `lineReader`, so they agree number for
 // number. The arithmetic itself is ./linearisation.ts.
 
 import { type ClassificationLine, type CoordinateSystem, type Quantity, systemAxes, type Vector3 } from "@clearfea/spec";
@@ -99,20 +99,20 @@ export type LineOutcome = {
 };
 
 /**
- * Reads a classification line on a run: `stress` is the run's nodal stress tensor (the `stress`
- * field, six components to a node, Pa), `surface` the model's surface as drawn, undeformed (for
- * the ends' checks), `bodyName` names a body. A message, in words for the user, when the line
- * cannot be read yet or at all.
+ * Makes ready to read a classification line on a run: places its samples in the mesh, once for
+ * every result set of the run (M22.19, ADR-399). Gives the reading of a stress field (the `stress`
+ * field, six components to a node, Pa), or a message, in words for the user, when the line cannot
+ * be read yet or at all. `surface` is the model's surface as drawn, undeformed (for the ends'
+ * checks), `bodyName` names a body.
  */
-export function lineOutcome(
+export function lineReader(
   line: ClassificationLine,
   systems: readonly CoordinateSystem[],
   mesh: VolumeMesh,
-  stress: ArrayLike<number>,
   surface: SurfaceMesh | null,
   bodyName: (tag: number) => string,
   extent: { extent: Vector3; size: number } = extentOf(mesh),
-): LineOutcome | string {
+): ((stress: ArrayLike<number>) => LineOutcome | string) | string {
   const start = pointOf(line.start);
   const end = pointOf(line.end);
   if (start === null || end === null) return "Enter x, y and z of both ends, or pick them on the model.";
@@ -129,15 +129,32 @@ export function lineOutcome(
     if (error instanceof PathError) return error.message;
     throw error;
   }
-  const linearisation = linearise(sampled.samples, stress, frame, line.method, mesh.bodies);
-  if (typeof linearisation === "string") return linearisation;
-  const ends = surface === null ? null : lineEnds(surface, linearisation.start, linearisation.end);
-  return {
-    linearisation,
-    warnings: lineWarnings(linearisation, ends, bodyName),
-    ratios: lineRatios(linearisation, classificationOf(line)),
-    moved: sampled.moved,
+  let ends: ReturnType<typeof lineEnds> | null = null;
+  return (stress) => {
+    const linearisation = linearise(sampled.samples, stress, frame, line.method, mesh.bodies);
+    if (typeof linearisation === "string") return linearisation;
+    if (surface !== null) ends ??= lineEnds(surface, linearisation.start, linearisation.end);
+    return {
+      linearisation,
+      warnings: lineWarnings(linearisation, ends, bodyName),
+      ratios: lineRatios(linearisation, classificationOf(line)),
+      moved: sampled.moved,
+    };
   };
+}
+
+/** Reads a classification line on one stress field of a run (`lineReader`). */
+export function lineOutcome(
+  line: ClassificationLine,
+  systems: readonly CoordinateSystem[],
+  mesh: VolumeMesh,
+  stress: ArrayLike<number>,
+  surface: SurfaceMesh | null,
+  bodyName: (tag: number) => string,
+  extent: { extent: Vector3; size: number } = extentOf(mesh),
+): LineOutcome | string {
+  const reader = lineReader(line, systems, mesh, surface, bodyName, extent);
+  return typeof reader === "string" ? reader : reader(stress);
 }
 
 /**

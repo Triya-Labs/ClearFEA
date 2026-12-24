@@ -610,9 +610,15 @@ export class ModelView {
   /** Frames a report figure (M25.9 follow-up): from the direction given, as close as lets the
    * corners of the shown model's box fill `fill` of the picture's height or width, whichever is
    * reached first, with the model drawn `aside` of the width right of the middle as resetView
-   * does. A long, thin part fills its figure where the bounding sphere left it small. */
-  frameFigure(from: readonly [number, number, number], fill: number, aside = 0): void {
-    const box = this.shownBox();
+   * does. A long, thin part fills its figure where the bounding sphere left it small. With `region`
+   * (metres), that box is framed instead: a part of the model, such as its classification lines. */
+  frameFigure(
+    from: readonly [number, number, number],
+    fill: number,
+    aside = 0,
+    region?: { min: readonly [number, number, number]; max: readonly [number, number, number] },
+  ): void {
+    const box = region === undefined ? this.shownBox() : new Box3(new Vector3(...region.min), new Vector3(...region.max));
     if (box === null) return;
     const centre = box.getCenter(new Vector3());
     const direction = lookingFrom(from);

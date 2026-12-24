@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Which figures a report needs and how a support's or load's figure is framed (M7.2).
 
-import type { Load, ReportOptions, RunView, SavedView, SimulationSpec, Topology } from "@clearfea/spec";
+import type { ClassificationLine, Load, ReportOptions, RunView, SavedView, SimulationSpec, Topology } from "@clearfea/spec";
 import { describe, expect, it } from "vitest";
-import { facingDirection, faceNormals, itemCaption, itemFaces, loadArrows, planFigures } from "../src/report/figures";
+import { facingDirection, faceNormals, itemCaption, itemFaces, linesView, loadArrows, planFigures } from "../src/report/figures";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
 
 const spec = {
@@ -154,5 +154,53 @@ describe("framing a support or load", () => {
     expect(near(arrow?.direction)).toEqual([1, 0, 0]);
     expect(near(arrow?.origin)).toEqual([-0.1, 0.5, 1]);
     expect(arrow?.length).toBeCloseTo(0.6, 12);
+  });
+});
+
+describe("the classification lines on the model (M22.19, ADR-399)", () => {
+  const at = (x: number, z: number | null) => ({
+    x: { value: x, unit: "mm" },
+    y: { value: 0, unit: "mm" },
+    z: z === null ? null : { value: z, unit: "mm" },
+  });
+  const line = (id: string, start: ClassificationLine["start"], end: ClassificationLine["end"]) =>
+    ({ id, name: `Line ${id}`, start, end, samples: 47, method: "asme" }) as unknown as ClassificationLine;
+  const lines = [line("a", at(0, 300), at(0, 310)), line("b", at(50, 300), at(50, null)), line("c", at(80, 300), at(80, 310))];
+
+  it("plans one figure of every line with both ends while the linearisation tables are printed", () => {
+    const planned = planFigures(run, options(["linearisation"], []), views, lines);
+    expect(planned).toHaveLength(1);
+    const [figure] = planned;
+    if (figure?.kind !== "line") throw new Error("not a figure of lines");
+    expect([figure.item, figure.caption]).toEqual(["auto-locations", "The classification lines on the model"]);
+    expect(figure.lines.map((l) => [l.name, near(l.start), near(l.end)])).toEqual([
+      ["Line a", [0, 0, 0.3], [0, 0, 0.31]],
+      ["Line c", [0.08, 0, 0.3], [0.08, 0, 0.31]],
+    ]);
+    expect(planFigures(run, options(["linearisation"], []), views, lines.slice(0, 2)).map((f) => f.caption)).toEqual([
+      "The classification line on the model",
+    ]);
+    // None while the tables are left out, with no whole line, or for a modal run (no stress).
+    expect(planFigures(run, options(["model"], []), views, lines).some((f) => f.kind === "line")).toBe(false);
+    expect(planFigures(run, options(["linearisation"], []), views, lines.slice(1, 2))).toEqual([]);
+    const modal = { spec: { ...spec, analysis: "modal" }, result: null } as unknown as Pick<RunView, "spec" | "result">;
+    expect(planFigures(modal, options(["linearisation"], []), views, lines)).toEqual([]);
+  });
+
+  it("looks from the side the lines end on, at them and a third of the model round them", () => {
+    const drawn = [
+      { name: "a", start: [0, 0, 0.3], end: [0, 0, 0.31] },
+      { name: "c", start: [0.08, 0, 0.3], end: [0.08, 0, 0.31] },
+    ] as const;
+    const { from, box } = linesView(drawn, 0.6);
+    expect(from[2]).toBeCloseTo(Math.cos((50 * Math.PI) / 180), 6);
+    expect(near(box.min)).toEqual([-0.06, -0.1, 0.205]);
+    expect(near(box.max)).toEqual([0.14, 0.1, 0.405]);
+    // Lines longer than that part of the model are framed whole.
+    expect(near(linesView([{ name: "long", start: [0, 0, 0], end: [0.5, 0, 0] }], 0.6).box.max)).toEqual([0.5, 0.1, 0.1]);
+    // Lines that end on opposite sides are seen as the viewer first shows a model.
+    const opposite = linesView([drawn[0], { name: "d", start: [0, 0, -0.3], end: [0, 0, -0.31] }], 0.6).from;
+    expect(near(opposite)?.every((x) => x !== 0)).toBe(true);
+    expect(Math.hypot(...opposite)).toBeCloseTo(1, 9);
   });
 });

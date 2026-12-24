@@ -14,6 +14,7 @@ import {
   defaultReportOptions,
   printsItemFigures,
   isUnitSystem,
+  LINE_LOCATIONS,
   type ReportJobParams,
   type ReportLine,
   type RunReportResponse,
@@ -77,12 +78,13 @@ async function reportParams(db: D1Database, userId: string, run: Run, sent: Repo
   const printed = new Set(options.sections);
   const lineIds = new Set((sent ?? []).map((l) => l.id));
   // Result plots are the figures of kind view the browser drew: of the saved views the options
-  // pick or, where they pick none, of the run's main quantities (M25.9, ADR-356).
+  // pick or, where they pick none, of the run's main quantities (M25.9, ADR-356). Of kind line
+  // are each printed line's graph and, with any line printed, where they are (M22.19, ADR-399).
   const shown = figures.filter((f) =>
     f.kind === "view"
       ? printed.has("results")
       : f.kind === "line"
-        ? printed.has("linearisation") && lineIds.has(f.item)
+        ? printed.has("linearisation") && (f.item === LINE_LOCATIONS ? lineIds.size > 0 : lineIds.has(f.item))
         : printsItemFigures(options.sections),
   );
   // The linearisation section prints the lines sent; without them, it names the setup's lines.
@@ -160,9 +162,21 @@ reports.get("/:id/report", async (c) => {
 });
 
 /**
+ * Whether the load cases and combinations a line was read on are the run's own, each once, and the
+ * one its results are of among them (M22.19, ADR-399). A line sent without them passes: its
+ * results are of the run, or of its first load case.
+ */
+function setsOfRun(line: ReportLine, run: Run): boolean {
+  const sets = (line.sets ?? []).map((s) => s.set);
+  const own = new Set((run.result?.resultSets ?? []).map((s) => s.set));
+  const among = line.set === undefined || sets.includes(line.set);
+  return among && new Set(sets).size === sets.length && sets.every((set) => own.has(set));
+}
+
+/**
  * Queues a report of a solved run, unless one is already being made. The body is optional: a
  * ReportRequest with the simulation's classification lines linearised in the browser (M21.1,
- * ADR-286), each a line of the simulation's setup.
+ * ADR-286), each a line of the simulation's setup, read on load cases the run has.
  */
 reports.post("/:id/report", launchesMachines, refusesInTrash("run"), async (c) => {
   let sent: ReportLine[] | null = null;
@@ -180,6 +194,13 @@ reports.post("/:id/report", launchesMachines, refusesInTrash("run"), async (c) =
     if (unknown !== undefined) {
       return c.json(
         { error: `"${unknown.name}" is not a classification line of this run's simulation now. Open the simulation again and make the report.` },
+        409,
+      );
+    }
+    const amiss = sent.find((l) => !setsOfRun(l, run));
+    if (amiss !== undefined) {
+      return c.json(
+        { error: `"${amiss.name}" was read on load cases that are not this run's. Open the run's results again and make the report.` },
         409,
       );
     }
