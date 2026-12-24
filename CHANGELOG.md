@@ -79,6 +79,11 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - A simulation open in two tabs or windows no longer loses edits silently: a change made on a setup that the other tab has changed since is not saved, and the settings pane says so with a button to reload the setup.
 - A sign-in that ends while a setup is being edited no longer loses the change. It is kept in the browser tab and put back, unsaved, when you sign in again there and open the project.
 - A new support or load takes only the faces, edges or vertices you picked yourself, and starts empty otherwise. Before, it took whatever was highlighted: a support added after opening a body held the whole body, and a load added after a support stood on the support's own face, which gives a wrong result that looks right. An item that is still empty now takes the faces you click.
+- Faces picked for one tool no longer go into the next one. A load added after a mesh size, a saved selection or a Prepare step such as Defeature took the faces picked for that tool, and a Prepare step opened with the faces of the support or load before it.
+- A new mesh size, edge division or gap takes each face, edge or vertex as you click it, as a new support or load does. Before, it stayed empty until Pick was pressed.
+- A Prepare step applied before a simulation is started is drawn: the new preparation opens in the viewer, which went on showing the model as imported.
+- Start setup opens the analysis settings, where the analysis type is selected. Before, the panel that was open stayed.
+- The estimate of a run follows load cases added to the setup, or taken out of it, at once.
 - A load that acts only where a support holds every direction, and a body held on every face, are Warnings before a run. So is a load that acts only in the direction its faces are held in, such as a pressure on a symmetry face, a bearing load on a hole held radially or a force along a direction a prescribed displacement holds: all of it goes into the reactions.
 - Enter after a ribbon command saves the new item instead of adding a second one.
 - A force, a line load, a bearing load, gravity, an acceleration and a remote load no longer ask for a zero in each empty component: an empty component is 0 once another has a value.
