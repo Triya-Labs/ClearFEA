@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E-20 (docs/VERIFICATION.md): loads and a support put in as an engineer does, from the keyboard
+// E-21 (docs/VERIFICATION.md): loads and a support put in as an engineer does, from the keyboard
 // (SPEC 13.7, 13.10; M22.32, ADR-416). The model is E-01's 40 × 20 × 10 mm block (e2e/block.py).
 // Every number is typed with the keys alone, into whatever has them after the last Tab, and what
 // the server stored is read back: a value that went anywhere else is missing from it.
@@ -36,7 +36,7 @@ async function clickAFace(page: Page): Promise<number> {
   throw new Error("No face was found under the pointer anywhere on the viewer.");
 }
 
-test("E-20: a force typed as 200, Tab, 0, Tab, -500, Enter, and what else the keys of a panel do", async ({ page }) => {
+test("E-21: a force typed as 200, Tab, 0, Tab, -500, Enter, and what else the keys of a panel do", async ({ page }) => {
   expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
   const settings = page.getByRole("complementary", { name: "Settings" });
   const unsaved = settings.getByRole("region", { name: "Unsaved changes" });
@@ -65,7 +65,7 @@ test("E-20: a force typed as 200, Tab, 0, Tab, -500, Enter, and what else the ke
     await page.getByLabel("Login").fill("alice");
     await page.getByLabel("Password").fill("alice-local");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await newProject(page, "E-20 typed loads");
+    await newProject(page, "E-21 typed loads");
     const geometry = page.getByRole("region", { name: "Geometry", exact: true });
     await geometry.locator('input[type="file"]').setInputFiles({ name: basename(MODEL), mimeType: "application/step", buffer: readFileSync(MODEL) });
     await expect(geometry.getByText("The file says its length unit is")).toBeVisible({ timeout: 120_000 });
@@ -86,7 +86,7 @@ test("E-20: a force typed as 200, Tab, 0, Tab, -500, Enter, and what else the ke
     await fields(/^Force \(/).first().click();
     await type("200", "0", "-500");
     expect((await stored()).loads[0]).toMatchObject(force(200, 0, -500));
-    await page.screenshot({ path: `${OUT}/e20-force.png` });
+    await page.screenshot({ path: `${OUT}/e21-force.png` });
   });
 
   await test.step("a click on the 0 marks it: -2 kN replaces it, and Alt+Down goes to the unit", async () => {
@@ -105,7 +105,7 @@ test("E-20: a force typed as 200, Tab, 0, Tab, -500, Enter, and what else the ke
     await x.click();
     await page.keyboard.press("F1");
     await expect(page.getByRole("dialog", { name: "Help on x" })).toBeVisible();
-    await page.screenshot({ path: `${OUT}/e20-help.png` });
+    await page.screenshot({ path: `${OUT}/e21-help.png` });
     await page.keyboard.press("Escape");
     await expect(x).toBeFocused();
   });

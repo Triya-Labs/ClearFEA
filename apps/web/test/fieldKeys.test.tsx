@@ -2,7 +2,7 @@
 // The keyboard and the mouse in a panel's fields (M22.32, ADR-416): Tab from value to value, the
 // keys of a value's unit list and of its ? mark, and the number a click marks. jsdom moves no focus
 // on Tab by itself, so `tab` does what the browser does with a press that nothing took: it goes to
-// the next stop of the page. The browser test of the same is e2e/e20-typed-load.e2e.ts.
+// the next stop of the page. The browser test of the same is e2e/e21-typed-load.e2e.ts.
 
 import type { PropertyTable, Quantity } from "@clearfea/spec";
 import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";

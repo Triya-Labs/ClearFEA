@@ -43,6 +43,7 @@ import type { RegionDrawn } from "../viewer/ModelView";
 import { useSizeUnits } from "../units/sizes";
 import { useSystemUnit } from "../units/system";
 import { sweptWords, updateControl } from "./meshControls";
+import { holdsNothing } from "./picks";
 import { type ItemStatus, removeItem } from "./spec";
 
 type Common = {
@@ -96,7 +97,13 @@ export function DivisionsPanel({
       </Group>
       <Group title="Scope">
         {edgesAvailable ? (
-          <TagsField tags={item.tags} selection={edgeSelection} onChange={(tags) => set({ tags })} noun={{ label: "Edges", one: "edge", many: "edges" }} />
+          <TagsField
+            tags={item.tags}
+            selection={edgeSelection}
+            onChange={(tags) => set({ tags })}
+            noun={{ label: "Edges", one: "edge", many: "edges" }}
+            live={holdsNothing({ kind: "divisions", item })}
+          />
         ) : (
           <Lines>
             <Notice kind="error">This geometry was imported before edges could be picked. Upload the STEP file again to divide its edges.</Notice>
@@ -286,6 +293,7 @@ export function GapPanel({ spec, item, status, selection, onChange }: Common & {
           faces={item.faces}
           selection={new Set(picked.slice(0, 2))}
           onChange={(faces) => set({ faces: faces.slice(0, 2) as GapRefinement["faces"] })}
+          live={holdsNothing({ kind: "gap", item })}
         />
         {picked.length > 2 && (
           <Lines>
