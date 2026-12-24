@@ -277,8 +277,8 @@ simulations.post("/", async (c) => {
   if (await inTrash(c.env.DB, c.var.userId, "project", geometry.projectId)) return c.json({ error: IN_TRASH }, 409);
   if (geometry.status !== "ready") {
     const why =
-      geometry.status === "failed"
-        ? "The geometry's import failed, so it cannot be simulated. Upload the file again."
+      geometry.status === "failed" || geometry.status === "cancelled"
+        ? `The geometry's import ${geometry.status === "failed" ? "failed" : "was cancelled"}, so it cannot be simulated. Upload the file again.`
         : "Confirm the geometry's length unit before creating a simulation on it.";
     return c.json({ error: why }, 409);
   }
@@ -545,7 +545,7 @@ simulations.delete("/:id/meshes/:meshId", refusesInTrash("simulation"), async (c
   seamOf(c).waitUntil?.(deletion.catch(() => undefined));
   const outcome = await deletion;
   if (outcome === "missing") return c.json({ error: "No mesh has been generated here, so there is nothing to delete." }, 404);
-  if (outcome === "busy") return c.json({ error: "The mesh is still being made. Wait for it to finish, then delete it." }, 409);
+  if (outcome === "busy") return c.json({ error: "The mesh is still being made. Wait for it to finish or cancel it, then delete it." }, 409);
   return c.body(null, 204);
 });
 
@@ -594,8 +594,13 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
     return c.json({ error: `${missing.message} Then generate the mesh.` }, 409);
   }
   const made = await simulationMeshes(c.env.DB, c.var.userId, simulation.id);
-  if ([...made.values()].some((m) => m.status === "meshing")) {
-    return c.json({ error: "A mesh of this simulation is already being made. Wait for it to finish, then try again." }, 409);
+  const making = [...made.values()].find((m) => m.status === "meshing");
+  if (making !== undefined) {
+    const error =
+      (await jobWait(c.env, c.var.userId, making.jobId))?.cancelling === true
+        ? "The mesh you cancelled is still being stopped, which takes a few seconds. Try again then."
+        : "A mesh of this simulation is already being made. Wait for it to finish or cancel it, then try again.";
+    return c.json({ error }, 409);
   }
   const current = made.get(key);
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
@@ -620,7 +625,8 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
     existing !== null &&
     (existing.id === current?.id || (await linkMesh(c.env.DB, c.var.userId, simulation.id, existing.id, key)));
   if (reuse) {
-    return c.json({ mesh: meshView(existing), reused: true } satisfies MeshResponse, 200);
+    const wait = await jobWait(c.env, c.var.userId, existing.status === "meshing" ? existing.jobId : null);
+    return c.json({ mesh: meshView(existing), reused: true, ...(wait && { wait }) } satisfies MeshResponse, 200);
   }
   // A mesh whose range's low end needs more memory than a Light slot holds is not queued (SPEC
   // 10.4, ADR-321 reading 9). A topology that does not read leaves it to the job, which says so.
@@ -641,7 +647,10 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   );
   if (full !== null) return refused(c, full);
   const { mesh } = await createMesh(c.env.DB, c.var.userId, { ...meshRequest, simulationId: simulation.id, hash, key });
-  return c.json({ mesh: meshView(mesh), reused: false } satisfies MeshResponse, 201);
+  // How its job is getting on from the first answer, so the screen never says it is being meshed
+  // while it waits in the queue (M24.36, ADR-404).
+  const wait = await jobWait(c.env, c.var.userId, mesh.jobId);
+  return c.json({ mesh: meshView(mesh), reused: false, ...(wait && { wait }) } satisfies MeshResponse, 201);
 });
 
 simulations.get("/:id/runs", async (c) => {
@@ -673,7 +682,7 @@ async function runnableMesh(
   simulation: Simulation,
 ): Promise<{ mesh: Mesh } | { error: string }> {
   const mesh = await simulationMesh(db, userId, simulation.id, chosenMeshId(simulation.spec));
-  if (mesh === null || mesh.status === "failed") {
+  if (mesh === null || mesh.status === "failed" || mesh.status === "cancelled") {
     return { error: "Generate the mesh in the Mesh settings, then run the simulation." };
   }
   if (mesh.status === "meshing") {

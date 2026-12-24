@@ -513,6 +513,40 @@ const panelProps = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+describe("a step's job, cancelled (M24.36)", () => {
+  it("says that it waits, cancels it, says so without a fault, and can be previewed again", async () => {
+    const words = "You cancelled it before it finished. Nothing was changed.";
+    const queued = { ...job(true, null), wait: { status: "queued", queuePosition: 2, machineStarting: false, retryAfter: 10 } };
+    const posted: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const key = `${init?.method ?? "GET"} ${String(input)}`;
+        posted.push(key);
+        const answers: Record<string, unknown> = {
+          "POST /api/geometries/g1/preparations/preview": { ...queued, job: { ...queued.job, status: "queued" } },
+          "POST /api/geometries/g1/prepare-jobs/jp/cancel": { ...job(true, null), job: { ...queued.job, status: "cancelled", failureMessage: words } },
+        };
+        if (answers[key] === undefined) throw new Error(`Unexpected request ${key}`);
+        return new Response(JSON.stringify(answers[key]), { status: 200 });
+      }),
+    );
+    render(<ImprintPanel {...panelProps()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(await screen.findByText("Waiting to start, 2nd in the queue.")).toBeTruthy();
+    expect(screen.queryByText(/Previewing/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Apply" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect((await screen.findByText(words)).closest(".ui-notice")?.getAttribute("data-kind")).toBe("info");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(posted).toEqual(["POST /api/geometries/g1/preparations/preview", "POST /api/geometries/g1/prepare-jobs/jp/cancel"]);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(await screen.findByText("Waiting to start, 2nd in the queue.")).toBeTruthy();
+    expect(screen.queryByText(words)).toBeNull();
+  });
+});
+
 describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts, then apply)", () => {
   it("Split by plane: draws the plane, previews the counts and what goes, and applies a new preparation", async () => {
     const removed = { bodies: [1], faces: [1, 2, 3, 4, 5, 6], edges: [] };

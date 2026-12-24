@@ -4,8 +4,8 @@
 // recordImportOutcome is called for a job the worker holds, and touches only that job's own
 // geometry, in the job's space.
 
-import type { BoundingBox, GeometryStatus, HealingOptions, ImportResult } from "@clearfea/spec";
-import { getJob, type Job, newJob } from "./jobs";
+import type { BoundingBox, GeometryStatus, HealingOptions, ImportResult, JobStatus } from "@clearfea/spec";
+import { cancelJobStatements, cancelOutcome, type CancelOutcome, getJob, type Job, newJob } from "./jobs";
 import { NO_SPACE, scope } from "./policy";
 import { firstPreparationStatements } from "./preparations";
 import { HELD_STEP_SQL } from "./storedFiles";
@@ -74,6 +74,17 @@ interface GeometryRow {
   step_key?: string | null;
   files_at?: string | null;
   created_at: string;
+  /** Its latest import job's status (`IMPORT_STATUS`); null for a copy, which has none. */
+  import_status: JobStatus | null;
+}
+
+/**
+ * A geometry's status as its owner sees it: the table keeps 'failed' for one that was not
+ * imported, and its import job says whether its owner cancelled it (M24.36, ADR-404), as a run's
+ * does (ADR-085).
+ */
+export function geometryStatusOf(status: GeometryStatus, importStatus: JobStatus | null): GeometryStatus {
+  return status === "failed" && importStatus === "cancelled" ? "cancelled" : status;
 }
 
 function toGeometry(row: GeometryRow): Geometry {
@@ -85,7 +96,7 @@ function toGeometry(row: GeometryRow): Geometry {
     name: row.name,
     sizeBytes: row.size_bytes,
     sha256: row.sha256,
-    status: row.status,
+    status: geometryStatusOf(row.status, row.import_status),
     problem: row.problem,
     declaredUnit: row.declared_unit,
     detectedUnit: row.detected_unit,
@@ -114,7 +125,9 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
  */
 export const USED = `(EXISTS (SELECT 1 FROM simulations s WHERE s.geometry_id = geometries.id)
   OR EXISTS (SELECT 1 FROM preparations p WHERE p.geometry_id = geometries.id AND p.number > 1))`;
-const SELECT = `SELECT geometries.*, ${USED} AS unit_locked FROM geometries`;
+/** The status of the latest import job of a geometry of the space the statement compares. */
+export const IMPORT_STATUS = "(SELECT import_job.status FROM jobs import_job WHERE import_job.id = geometries.import_job_id)";
+const SELECT = `SELECT geometries.*, ${USED} AS unit_locked, ${IMPORT_STATUS} AS import_status FROM geometries`;
 
 /** The files of a geometry in R2. */
 export type GeometryFile = "model.step" | "topology.json" | "display.bin";
@@ -302,9 +315,77 @@ export async function confirmUnit(
   return { kind: "confirmed", geometry: updated };
 }
 
+/** What the owner is told about a file whose import they cancelled. */
+export const IMPORT_CANCELLED = "You cancelled the import, so the file was not imported. Upload it again to use it.";
+
+/**
+ * The statements that write a cancelled import job to its geometry (M24.36, ADR-404); nothing
+ * while the job has not ended as cancelled, or is not the geometry's latest.
+ *
+ * An import at another unit replaces an import that had succeeded. Where that one's files are
+ * still as it stored them (`earlierKept`, jobs/files.ts), the geometry goes back to it: its unit
+ * is asked for again, or, where that import was itself made at a unit its owner chose, it is
+ * ready at that unit. So cancelling a change of unit never costs the uploaded file. A copy names
+ * no import job; its files were made at the file's own unit while its scaling is 1, and only then
+ * does it go back to them. Every other cancelled import leaves the geometry not imported, as a
+ * failed one does.
+ */
+function cancelledImportStatements(
+  db: D1Database,
+  job: { id: string; targetId: string; spaceId: string },
+  earlierKept: boolean,
+): D1PreparedStatement[] {
+  const own = `WHERE id = ?1 AND space_id = ?2 AND import_job_id = ?3 AND status = 'importing'
+                 AND EXISTS (SELECT 1 FROM jobs WHERE jobs.id = ?3 AND jobs.status = 'cancelled')`;
+  const earlier = (column: string) =>
+    `(SELECT ${column} FROM jobs earlier
+       WHERE earlier.target_id = geometries.id AND earlier.space_id = geometries.space_id
+         AND earlier.type = 'import' AND earlier.status = 'succeeded'
+       ORDER BY earlier.created_at DESC, earlier.id DESC LIMIT 1)`;
+  const unit = earlier("json_extract(earlier.params, '$.confirmedUnit')");
+  const back = db
+    .prepare(
+      `UPDATE geometries
+          SET status = CASE WHEN ${unit} IS NOT NULL THEN 'ready' WHEN detected_unit IS NULL THEN 'needs_unit' ELSE 'unconfirmed' END,
+              confirmed_unit = ${unit}, import_job_id = ${earlier("earlier.id")}, updated_at = ${NOW}
+        ${own}
+          AND (scaling = 1 OR (scaling IS NOT NULL AND ${earlier("earlier.id")} IS NOT NULL))`,
+    )
+    .bind(job.targetId, job.spaceId, job.id);
+  return [
+    ...(earlierKept ? [back] : []),
+    db
+      .prepare(`UPDATE geometries SET status = 'failed', problem = ?4, updated_at = ${NOW} ${own}`)
+      .bind(job.targetId, job.spaceId, job.id, IMPORT_CANCELLED),
+  ];
+}
+
+/**
+ * Cancels the import the user's geometry waits for (M24.36, ADR-404), in one batch as a run is
+ * (`cancelRun`, db/runs.ts): one whose job is still queued ends at once; one a worker has is
+ * asked to stop. An import counts no solver time either way. Returns which happened, or
+ * "finished" when the import had already ended.
+ */
+export async function cancelImport(db: D1Database, userId: string, geometry: Geometry, earlierKept: boolean): Promise<CancelOutcome> {
+  if (geometry.importJobId === null) return "finished";
+  const space = scope(userId, "write");
+  const { ended, asked } = cancelJobStatements(db, userId, {
+    sql: "(SELECT import_job_id FROM geometries WHERE id = ? AND space_id = ? AND import_job_id = ?)",
+    binds: [geometry.id, space, geometry.importJobId],
+  });
+  const written = cancelledImportStatements(db, { id: geometry.importJobId, targetId: geometry.id, spaceId: space }, earlierKept);
+  const results = await db.batch([ended, ...written, asked]);
+  const outcome = cancelOutcome(results[0], results[results.length - 1]);
+  // Only once the import has ended: while a worker has it, its first preparation is not known to be stale.
+  if (outcome === "ended") await db.batch(firstPreparationStatements(db, geometry.id, space));
+  return outcome;
+}
+
 export type ImportOutcome =
   | { status: "succeeded"; result: ImportResult }
-  | { status: "failed"; problem: string };
+  | { status: "failed"; problem: string }
+  /** Its owner cancelled it (M24.36); `earlierKept` as `cancelledImportStatements` reads it. */
+  | { status: "cancelled"; earlierKept: boolean };
 
 /**
  * Applies a finished import job to its geometry. Only the geometry's latest import job may
@@ -317,6 +398,13 @@ export async function recordImportOutcome(
   outcome: ImportOutcome,
 ): Promise<void> {
   if (job.targetId === null) return;
+  if (outcome.status === "cancelled") {
+    await db.batch([
+      ...cancelledImportStatements(db, { id: job.id, targetId: job.targetId, spaceId: job.spaceId }, outcome.earlierKept),
+      ...firstPreparationStatements(db, job.targetId, job.spaceId),
+    ]);
+    return;
+  }
   const own = "WHERE id = ? AND space_id = ? AND import_job_id = ?";
   // The geometry's first preparation follows its latest import, in the same batch (SPEC 3.8
   // rule 1, ADR-211): one made by an earlier import goes, and a succeeded import makes one.

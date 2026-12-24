@@ -4,11 +4,11 @@
 // finishes, and once it has succeeded the pairs it found are written into the setup, which opens
 // again as the API holds it. A Re-detect is written only while the simulation is still on the
 // preparation it was asked on: the browser holds the API's own check (counts and recipe) to the
-// preparation's id as well.
+// preparation's id as well. A Re-detect that has not finished can be cancelled (M24.36, ADR-404).
 
 import type { Bond, JobView, PrepareJobResponse, Quantity, SimulationView } from "@clearfea/spec";
 import { useEffect, useRef, useState } from "react";
-import { followPrepareJob } from "../api/preparations";
+import { cancelPrepareJob, followPrepareJob } from "../api/preparations";
 import type { ApiResult } from "../api/request";
 import { applyBondDetection, detectBonds } from "../api/simulations";
 import { usePolling, waitChanged } from "../jobs/usePolling";
@@ -123,9 +123,23 @@ export function useRedetect({
     setAnswer(queued);
   }
 
-  const failed = status !== undefined && FINISHED.includes(status) && status !== "succeeded";
+  /** Cancels the Re-detect (M24.36): one that waits ends with the answer, one a worker has is followed until it has stopped. */
+  async function cancel() {
+    if (asked === null || !running) return;
+    setBusy(true);
+    setProblem(undefined);
+    const answered = check(await cancelPrepareJob(geometryId, asked.jobId));
+    setBusy(false);
+    if (answered !== null) setAnswer((was) => (was?.job.id === answered.job.id ? answered : was));
+  }
+
+  const cancelled = status === "cancelled";
+  const failed = status !== undefined && FINISHED.includes(status) && status !== "succeeded" && !cancelled;
   return {
     ask,
+    cancel,
+    /** True while the setup is stored, a request is out or the bonds found are written. */
+    asking: busy,
     busy: busy || running,
     running,
     answer,
@@ -135,5 +149,7 @@ export function useRedetect({
         ? `Re-detect did not finish${answer?.job.failureMessage ? `: ${answer.job.failureMessage}` : "."} The bonds are as they were.`
         : undefined),
     outcome,
+    /** Its user cancelled it, so nothing was written (M24.36). */
+    cancelled,
   };
 }

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchProjectJobs } from "../api/projects";
 import type { ApiResult } from "../api/request";
 import { usePolling } from "../jobs/usePolling";
+import { ordinal } from "../jobs/waitWords";
 import { startWords } from "../setup/lanes";
 
 const TYPE_LABELS: Record<JobType, string> = {
@@ -26,13 +27,10 @@ const TYPE_LABELS: Record<JobType, string> = {
 /** How many jobs the strip shows; the rest are counted. */
 const SHOWN = 6;
 
-function ordinal(n: number): string {
-  const tens = n % 100;
-  return `${n}${tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
-}
-
 /** Where the job is, in a few words. */
 export function jobState(job: ProjectJob): string {
+  // Asked to stop, and its worker has not yet (M24.36).
+  if (job.wait?.cancelling === true) return "cancelling";
   switch (job.status) {
     case "queued": {
       const wait = job.wait;
@@ -69,7 +67,7 @@ const active = (job: ProjectJob) => job.finishedAt === null;
 
 /** A key that changes whenever a job's status or stage does. */
 function signature(jobs: readonly ProjectJob[]): string {
-  return jobs.map((j) => `${j.id}:${j.status}:${j.stage ?? ""}:${j.wait?.queuePosition ?? ""}:${j.wait?.expectedStartSeconds ?? ""}:${j.wait?.noSlotHolds ?? ""}`).join("|");
+  return jobs.map((j) => `${j.id}:${j.status}:${j.stage ?? ""}:${j.wait?.queuePosition ?? ""}:${j.wait?.expectedStartSeconds ?? ""}:${j.wait?.noSlotHolds ?? ""}:${j.wait?.cancelling ?? ""}`).join("|");
 }
 
 /**

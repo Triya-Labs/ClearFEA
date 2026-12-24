@@ -54,6 +54,7 @@ const GEOMETRY_STATES: Record<ProjectPageResponse["geometries"][number]["status"
   unconfirmed: "Unit to confirm",
   ready: "Ready",
   failed: "Import failed",
+  cancelled: "Import cancelled",
 };
 
 const REPORT_STATES: Record<ProjectPageReport["status"], string> = {

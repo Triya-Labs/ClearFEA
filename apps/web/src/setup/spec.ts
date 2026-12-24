@@ -40,6 +40,7 @@ import {
   loadKinds,
   localScopes,
   sizingSetMissing,
+  type JobWait,
   type MeshView,
   movesByDisplacement,
   chosenMeshId,
@@ -78,6 +79,7 @@ import {
   type LoadCase,
   type LoadCombination,
 } from "@clearfea/spec";
+import { type JobPhase, jobPhase, waitingText } from "../jobs/waitWords";
 import { toSi } from "../units/convert";
 import { controlsOf, freeNumber, hasGlobalSize, withoutControl } from "./meshControls";
 
@@ -689,6 +691,16 @@ function loadMissing(load: Load): string[] {
 export const EDGES_NOT_KEPT =
   "A support holds an edge or a line load acts on one, and this mesh was made before ClearFEA kept edges. Generate the mesh again.";
 
+/** What the Mesh item says of a mesh being made with other settings than the panel's (M24.36). */
+const CHANGED_WHILE_MESHING =
+  "The mesh settings changed after this mesh was started. Wait for it to finish or cancel it, then generate the mesh again.";
+
+const MAKING_NOTES: Record<JobPhase, (wait: JobWait | null) => string> = {
+  waiting: (wait) => `The mesh is not started yet. ${waitingText(wait)}.`,
+  working: () => "The mesh is being made.",
+  cancelling: () => "The mesh is being cancelled.",
+};
+
 /** True when the mesh was made with the spec's current mesh settings (size, order, local sizes). */
 export function meshIsCurrent(spec: SimulationSpec, mesh: MeshView | null): boolean {
   // A support on edges needs a mesh that keeps its edges (ADR-105); an older mesh is made again.
@@ -697,18 +709,21 @@ export function meshIsCurrent(spec: SimulationSpec, mesh: MeshView | null): bool
 
 /**
  * The Mesh item's mark once the simulation's mesh is known: its settings' mark from
- * setupStatus, then whether a mesh exists for those settings.
+ * setupStatus, then whether a mesh exists for those settings. While the mesh is being made, `wait`
+ * says whether it waits, is meshed or is being cancelled (M24.36).
  */
-export function meshStatus(settings: ItemStatus, spec: SimulationSpec, mesh: MeshView | null): ItemStatus {
+export function meshStatus(settings: ItemStatus, spec: SimulationSpec, mesh: MeshView | null, wait: JobWait | null = null): ItemStatus {
   if (settings.mark !== "complete") return settings;
-  if (mesh === null) return { mark: "incomplete", notes: ["Generate the mesh."] };
+  // A cancelled mesh is no mesh: what is left to do is to generate one.
+  if (mesh === null || mesh.status === "cancelled") return { mark: "incomplete", notes: ["Generate the mesh."] };
+  if (mesh.status === "meshing" && !meshIsCurrent(spec, mesh)) return { mark: "incomplete", notes: [CHANGED_WHILE_MESHING] };
   if (!sameMeshSettings(spec, mesh)) {
     return { mark: "incomplete", notes: ["The mesh settings changed after the mesh was made. Generate the mesh again."] };
   }
   if (!meshIsCurrent(spec, mesh)) {
     return { mark: "incomplete", notes: [EDGES_NOT_KEPT] };
   }
-  if (mesh.status === "meshing") return { mark: "incomplete", notes: ["The mesh is being made."] };
+  if (mesh.status === "meshing") return { mark: "incomplete", notes: [MAKING_NOTES[jobPhase(wait)](wait)] };
   if (mesh.status === "failed") return { mark: "error", notes: [mesh.problem ?? "Meshing failed."] };
   return settings;
 }

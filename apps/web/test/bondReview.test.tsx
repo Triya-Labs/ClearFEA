@@ -309,7 +309,18 @@ describe("the review list's facts", () => {
 
 /** A Re-detect that does nothing, for the panel's own tests. */
 function idle(over: Partial<Redetect> = {}): Redetect {
-  return { ask: vi.fn(async () => {}), busy: false, running: false, answer: null, problem: undefined, outcome: undefined, ...over };
+  return {
+    ask: vi.fn(async () => {}),
+    cancel: vi.fn(async () => {}),
+    asking: false,
+    busy: false,
+    running: false,
+    answer: null,
+    problem: undefined,
+    outcome: undefined,
+    cancelled: false,
+    ...over,
+  };
 }
 
 function panel(
@@ -598,11 +609,21 @@ describe("Re-detect in the panel", () => {
   });
 
   it("shows the job while it runs, a failure, and what it changed", () => {
-    const running = idle({ busy: true, running: true, answer: { job: { status: "queued" }, wait: { status: "queued", machineStarting: false } } as unknown as PrepareJobResponse });
+    const running = idle({ busy: true, running: true, answer: { job: { status: "queued" }, wait: { status: "queued", queuePosition: 1, machineStarting: false } } as unknown as PrepareJobResponse });
     const { view } = panel({ redetect: running });
     expect(group().getByRole("button", { name: "Re-detecting…" })).toHaveProperty("disabled", true);
-    expect(group().getByRole("status").textContent).toBe("Finding the bonds within 0.1 mm: waiting for the solver host.");
+    // It waits, and says only that; its Cancel is beside it (M24.36).
+    expect(group().getByText("Waiting to start, 1st in the queue.")).toBeTruthy();
+    fireEvent.click(group().getByRole("button", { name: "Cancel" }));
+    expect(running.cancel).toHaveBeenCalledTimes(1);
     view.unmount();
+    const { view: started } = panel({ redetect: idle({ ...running, answer: { job: { status: "running" }, wait: { status: "running", machineStarting: false } } as unknown as PrepareJobResponse }) });
+    expect(group().getByText("Finding the bonds within 0.1 mm…")).toBeTruthy();
+    started.unmount();
+    const { view: ended } = panel({ redetect: idle({ cancelled: true }) });
+    expect(group().getByRole("status").textContent).toBe("Re-detect was cancelled. The bonds are as they were.");
+    expect(group().queryByRole("alert")).toBeNull();
+    ended.unmount();
     const { view: second } = panel({ redetect: idle({ problem: "Re-detect did not finish: the solver host stopped. The bonds are as they were." }) });
     expect(group().getByRole("alert").textContent).toBe("Re-detect did not finish: the solver host stopped. The bonds are as they were.");
     second.unmount();
@@ -707,6 +728,24 @@ describe("Re-detect's job (useRedetect)", () => {
     await waitFor(() =>
       expect(result.current.problem).toBe("The simulation moved to another preparation while its bonds were found again. Re-detect them again."),
     );
+    expect(onApplied).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.startsWith("PUT"))).toBe(false);
+  });
+
+  it("cancels the job, writes nothing and says no fault of it (M24.36)", async () => {
+    const { calls } = serve({
+      "POST /api/simulations/s1/bonds/detect": { status: 201, json: job("queued") },
+      "POST /api/geometries/g1/prepare-jobs/j9/cancel": { status: 200, json: job("cancelled") },
+    });
+    const store = vi.fn(async () => true);
+    const onApplied = vi.fn();
+    const { result } = renderHook(() =>
+      useRedetect({ simulationId: "s1", geometryId: "g1", preparationId: "p1", onSignedOut: vi.fn(), store, onApplied }),
+    );
+    await act(() => result.current.ask({ value: 0.5, unit: "mm" }, "0.5 mm", []));
+    expect(result.current).toMatchObject({ running: true, cancelled: false });
+    await act(() => result.current.cancel());
+    expect(result.current).toMatchObject({ running: false, busy: false, cancelled: true, problem: undefined, outcome: undefined });
     expect(onApplied).not.toHaveBeenCalled();
     expect(calls.some((c) => c.startsWith("PUT"))).toBe(false);
   });

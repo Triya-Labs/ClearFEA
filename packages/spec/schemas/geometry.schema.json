@@ -415,8 +415,8 @@
       }
     },
     "GeometryStatus": {
-      "description": "importing: an import job is queued or running. needs_unit: the file declares no usable unit and the user must choose one. unconfirmed: a unit was detected and awaits the user's confirmation. ready: the unit is confirmed and topology.json is at that scale. failed: the import failed; problem says why.",
-      "enum": ["importing", "needs_unit", "unconfirmed", "ready", "failed"]
+      "description": "importing: an import job is queued or running. needs_unit: the file declares no usable unit and the user must choose one. unconfirmed: a unit was detected and awaits the user's confirmation. ready: the unit is confirmed and topology.json is at that scale. failed: the import failed; problem says why. cancelled: its owner cancelled the import, and no earlier import of the file is kept (M24.36, ADR-404); problem says so.",
+      "enum": ["importing", "needs_unit", "unconfirmed", "ready", "failed", "cancelled"]
     },
     "GeometryView": {
       "description": "A geometry as its owner sees it. Lengths in metres; the browser converts for display.",
@@ -453,13 +453,13 @@
       }
     },
     "GeometryResponse": {
-      "description": "Answer to POST /api/geometries (HTTP 201), GET /api/geometries/{id} and POST /api/geometries/{id}/unit.",
+      "description": "Answer to POST /api/geometries (HTTP 201), GET /api/geometries/{id}, POST /api/geometries/{id}/unit and POST /api/geometries/{id}/cancel (M24.36).",
       "type": "object",
       "additionalProperties": false,
       "required": ["geometry"],
       "properties": {
         "geometry": { "$ref": "#/$defs/GeometryView" },
-        "wait": { "description": "On GET while the import job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).", "type": "object" }
+        "wait": { "description": "While the import job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112; on the POSTs since M24.36).", "type": "object" }
       }
     },
     "GeometryListResponse": {

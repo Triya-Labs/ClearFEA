@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Client for a geometry's preparations (M20.3c, ADR-224): preview and apply a prep recipe, follow
-// the prepare job, list the preparations and make one current, name one (M20.10b, ADR-233), and
+// or cancel the prepare job, list the preparations and make one current, name one (M20.10b, ADR-233), and
 // read a preparation's own topology and display mesh. Shapes:
 // packages/spec/schemas/prep-recipe.schema.json and jobs.schema.json.
 
@@ -27,6 +27,14 @@ export function prepare(geometryId: string, recipe: PrepRecipe, preview: boolean
 
 export function followPrepareJob(geometryId: string, jobId: string): Promise<ApiResult<PrepareJobResponse>> {
   return apiRequest("GET", `${base(geometryId)}/prepare-jobs/${encodeURIComponent(jobId)}`, validatePrepareJobResponse);
+}
+
+/**
+ * Cancels a prepare job (M24.36, ADR-404): one still queued ends at once; one a worker has is asked
+ * to stop, and its wait then says so until it has.
+ */
+export function cancelPrepareJob(geometryId: string, jobId: string): Promise<ApiResult<PrepareJobResponse>> {
+  return apiRequest("POST", `${base(geometryId)}/prepare-jobs/${encodeURIComponent(jobId)}/cancel`, validatePrepareJobResponse);
 }
 
 export function listPreparations(geometryId: string): Promise<ApiResult<PreparationListResponse>> {
