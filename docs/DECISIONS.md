@@ -8299,6 +8299,37 @@ On 4-node elements, steady-state thermal only: 872,636 elements (151,600 nodes) 
 
 **Verification.** `apps/web/test/reportFigures.test.ts` (every kind of load that takes a coordinate system, turned and unturned, and one whose system is gone), `roundOff.test.ts` (the share is the report's own), `Setup.test.tsx`, `SharedRun.test.tsx`, `modelInfo.test.tsx`, `ui.test.tsx`, `legendScale.test.ts`; `packages/spec/test/elements.test.ts`, `reportOptions.test.ts`; `apps/api/test/reports.test.ts`; `worker/tests/test_report.py`, `test_package.py`. Screenshots and a sample report in the pull request.
 
+### ADR-409: The nozzle example carries its classification lines, and the examples loader prints their tables with the web app's own functions
+
+2026-12-24 · Built by the session of M22.27, at the maintainer's word. Follows ADR-286 (classification lines, item 9) and ADR-399 (acceptance case A's five lines). No physics-critical module, route, schema, migration, policy, ledger, seam or worker module is changed. The numbers between 406 and 409 belong to tasks built beside this one.
+
+**Context.** The nozzle on a cylindrical shell is the one example with a structural discontinuity under pressure and piping loads, which is what classification lines are for. It had two lines (M21.1), on the side of the nozzle away from its highest stress, and its ready-made report only named them: a line is read in the browser when a person asks for the report, and the examples loader has no browser. Both were parked by M21.1 and M22.19.
+
+**Decision.**
+
+1. *Five lines, as acceptance case A has.* Through the shell's wall and through the nozzle's in each of the nozzle's two planes of symmetry, the circumferential and the longitudinal (the names the local-stress methods for nozzles use), tagged PL, Q and F, and one through the shell away from the nozzle, tagged Pm and Q. S = 150 MPa is entered for the ratios, as in case A. The material's yield strength (350 MPa, M22.24) is not entered for the lines, so the limit on the primary plus secondary range is 3S, which is lower here than 2Sy.
+2. *The four junction lines stand 5 mm, half the shell's thickness, clear of the junction.* The model has no fillet or weld, so the junction is a sharp re-entrant corner where the stress grows with every refinement of the mesh, and a line at the corner itself would read that. Farther away the bending has already decayed: on the nozzle's circumferential plane membrane plus bending is 185 MPa at 5 mm and 109 MPa at 10 mm. At 4 mm the shell's circumferential line raises the Warning that σx is not monotonic through the wall; at 5 mm none does.
+3. *The nozzle's two lines take their hoop direction from a coordinate system on the nozzle's axis.* The automatic frame takes the meridional direction from the global axis most nearly square to the line, and on a tie the model's longest extent, which is the shell's axis: right for the shell, but on the nozzle's circumferential plane it names the nozzle's axis hoop. The ASME method's von Mises stresses are the same either way.
+4. *The piping load's force along z and its moment about x change sign.* The highest stress, 234.6 MPa, is then on the side of the nozzle that the viewer shows when the example opens, with the lines beside it, where it was behind the nozzle. The example's three checks and their hand values do not depend on either.
+5. *The loader works the lines out with the web app's own functions, in Node* (`apps/web/scripts/report-lines.ts`, started by `verification/harness/report_lines.py`): it downloads the run's files, runs the functions the Report tab runs, and sends their answer with the request for the report. `report/lines.ts` is split for this: what needs no browser is `report/lineTables.ts`. Node 22.6 or later runs the TypeScript sources as they are, without `pnpm install`; the script is given none of the loader's secrets. A line that cannot be read fails the load, as a report that cannot be made does.
+6. *Without Node the report is made as before,* naming the lines without their tables, and the loader says so under its table. A server's refresh does not stop for it.
+
+**Not chosen.** *The arithmetic written again in Python, in the report job*: a second copy of a physics-critical module, to be held equal to the first for good. *Reading the lines in the API's Worker*: its processor time is limited and the stress file of a large run is tens of megabytes. *A browser in the loader*: it could draw the graphs too, but the loader runs on machines that have none. *Node as a Python dependency of the worker's environment*: the worker image would carry it for nothing. *A fillet at the junction*: a different model, whose mesh would have to be finer. *Opening the Linearize card with the example*: every example opens on its result the same way.
+
+**Known limits.** The ready-made report has the tables, ratios and Warnings of each line but neither its graph nor the figure of where the lines are, which are drawn on a browser's canvas; a copy's report, made from the Report tab, has both. The four junction lines raise the Warning of large shear (12 to 40 % of the largest von Mises stress), which the piping load's force and torque put there; the line away from the nozzle raises none. The example's largest nodal stress, at the corner, is 9.5 % above the largest at the integration points, just inside the 10 % that raises a Warning; the same corner on seven other meshes gave 5 to 12 %, since no mesh settles the stress at a sharp corner.
+
+**Verification.** On the stored run (23,812 elements, 47,881 nodes, 16 of 16 of the loader's checks), at 47 points, von Mises of the linearised tensor:
+
+| Line | Membrane | Membrane + bending, start | Membrane + bending, end | Peak, start | Peak, end |
+| --- | --- | --- | --- | --- | --- |
+| Shell, circumferential plane | 41.6 | 82.3 | 145.3 | 20.3 | 20.0 |
+| Shell, longitudinal plane | 77.5 | 81.1 | 78.3 | 47.9 | 45.4 |
+| Nozzle, circumferential plane | 97.8 | 149.4 | 185.0 | 10.3 | 23.4 |
+| Nozzle, longitudinal plane | 69.5 | 85.6 | 60.5 | 4.5 | 4.8 |
+| Shell, away from the nozzle | 36.8 | 42.8 | 31.0 | 3.0 | 2.7 |
+
+The line away from the nozzle against Lamé's thick cylinder with closed ends: the mean hoop stress p ri / t = 40.0 MPa, read 40.6 (+1.5 %); the axial p ri² / (ro² − ri²) = 19.05 MPa, read 19.2 (+1.0 %). `apps/web/test/reportLinesScript.test.ts` holds the script's answer equal to the Report tab's, from a checkout with nothing installed too; `verification/harness/tests/test_examples.py` holds what the loader sends, what it does without Node and that no secret reaches the script.
+
 ### ADR-411: In a formula the point is the only decimal mark, and a comma that could be inside a number is refused with what to type
 
 2026-12-24 · Written by the session that built M24.38, a task added that day from the second reading of M24.35 (ADR-402), which found the fault on `main`. The rule was left to the session, on the condition of ADR-402: never guess silently. **Physics-critical:** `packages/spec/src/formula.ts` and `worker/clearfea_worker/deck/formula.py` (the reader; the evaluator is not changed). No route, schema, migration, seam or ledger. Amends ADR-293 (the grammar's words, not what it computes) and closes two of ADR-402's known limits.

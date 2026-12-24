@@ -16,10 +16,11 @@ from typing import Any
 
 import pytest
 from clearfea_worker.geometry.importer import import_geometry
+from clearfea_worker.spec.report_schema import ReportRequest
 from clearfea_worker.spec.simulation_schema import SimulationSpec
 from clearfea_worker.spec.view_schema import ViewSettings
 
-from harness import examples
+from harness import examples, report_lines
 from harness.__main__ import Outcome, Row
 from harness.cases import CaseError, build_spec, name_edges, name_faces
 from harness.client import ApiError
@@ -48,6 +49,7 @@ from harness.examples import (
     software_of,
     version_change,
 )
+from harness.report_lines import LinesError
 
 ROOT = Path(__file__).resolve().parents[3]
 #: SPEC 13.4's examples at launch, the tutorial first (M19.6a, M19.6c).
@@ -591,12 +593,14 @@ def test_a_report_already_made_is_kept_one_being_made_is_waited_for_a_failed_one
     assert [m for m, _, _ in old.sent] == ["GET", "POST", "WAIT"]
 
 
-def test_an_unchanged_definition_without_a_report_gets_one_and_nothing_else() -> None:
+def test_an_unchanged_definition_without_a_report_gets_one_and_nothing_else(
+    tmp_path: Path,
+) -> None:
     plate = read_manifest()[0]
     held = {"fingerprint": plate.fingerprint, "runId": "r1", "projectId": "p1"}
 
     api = FakeApi(report=None)
-    result = held_report(api, Result(plate, "unchanged", held), False, 60)  # type: ignore[arg-type]
+    result = held_report(api, Result(plate, "unchanged", held), False, 60, tmp_path)  # type: ignore[arg-type]
     assert result.status == "unchanged" and result.ok
     assert [(m, p) for m, p, _ in api.sent] == [
         ("GET", "/api/runs/r1/report"),
@@ -605,16 +609,127 @@ def test_an_unchanged_definition_without_a_report_gets_one_and_nothing_else() ->
     ]
 
     broken = FakeApi(report=None, made=FAILED)
-    result = held_report(broken, Result(plate, "unchanged", held), False, 60)  # type: ignore[arg-type]
+    result = held_report(broken, Result(plate, "unchanged", held), False, 60, tmp_path)  # type: ignore[arg-type]
     assert result.status == "failed" and not result.ok
 
     # --expect-unchanged makes nothing: a stored run without a report is refused instead.
     checked = FakeApi(report=None)
-    result = held_report(checked, Result(plate, "unchanged", held), True, 60)  # type: ignore[arg-type]
+    result = held_report(checked, Result(plate, "unchanged", held), True, 60, tmp_path)  # type: ignore[arg-type]
     assert result.status == "changed" and not result.ok
     assert [m for m, _, _ in checked.sent] == ["GET"]
-    fine = held_report(FakeApi(report=MADE), Result(plate, "unchanged", held), True, 60)  # type: ignore[arg-type]
+    fine = held_report(FakeApi(report=MADE), Result(plate, "unchanged", held), True, 60, tmp_path)  # type: ignore[arg-type]
     assert fine.status == "unchanged"
+
+
+def nozzle() -> Definition:
+    return next(d for d in read_manifest() if d.id == "nozzle-on-shell")
+
+
+def test_a_setup_s_classification_lines_go_with_the_report_it_asks_for(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # M22.27, ADR-409: the lines are read on the run before its report is asked for, and the
+    # request carries them; a line that was not read keeps the earlier stored run.
+    definition = nozzle()
+    lines = definition.case.spec["classificationLines"]
+    monkeypatch.setattr(examples, "run_case", lambda *args: outcome_of(definition, []))
+    monkeypatch.setattr(examples, "node", lambda: "/usr/bin/node")
+    request = {"lines": [{"name": line["name"], "problem": None} for line in lines]}
+    asked: list[tuple[str, Path, str]] = []
+
+    def lines_request(api, run_id, work, program):  # noqa: ANN001, ANN202
+        asked.append((run_id, work, program))
+        return request
+
+    monkeypatch.setattr(examples, "lines_request", lines_request)
+    api = FakeApi()
+    result = load(api, definition, None, tmp_path, 60)  # type: ignore[arg-type]
+    assert result.status == "loaded" and not result.lines_left_out
+    assert asked == [("run-1", tmp_path / "lines", "/usr/bin/node")]
+    assert ("POST", "/api/runs/run-1/report", request) in api.sent
+    [report] = [b for m, p, b in api.sent if p.endswith("/loads")]
+    row = next(c for c in report["checks"] if c["name"].startswith("The classification lines"))
+    assert row["ok"] and row["found"] == f"{len(lines)} of {len(lines)}"
+
+    request["lines"][0]["problem"] = "The line leaves the model."
+    api = FakeApi(stored=False)
+    assert load(api, definition, None, tmp_path, 60).status == "kept"  # type: ignore[arg-type]
+    [report] = [b for m, p, b in api.sent if p.endswith("/loads")]
+    row = next(c for c in report["checks"] if c["name"].startswith("The classification lines"))
+    assert not row["ok"] and "The line leaves the model." in row["found"]
+
+    def broken(*args: Any) -> dict[str, Any]:
+        raise LinesError("Error: no stress in stress.bin")
+
+    monkeypatch.setattr(examples, "lines_request", broken)
+    held = {"fingerprint": definition.fingerprint, "runId": "r1", "projectId": "p1"}
+    unchanged = Result(definition, "unchanged", held)
+    result = held_report(FakeApi(report=None), unchanged, False, 60, tmp_path)  # type: ignore[arg-type]
+    assert result.status == "failed" and "no stress in stress.bin" in (result.problem or "")
+    # A report already made is kept as it is: nothing is read for it.
+    result = held_report(  # type: ignore[arg-type]
+        FakeApi(report=MADE), Result(definition, "unchanged", held), False, 60, tmp_path
+    )
+    assert result.status == "unchanged"
+
+
+def test_without_node_the_report_names_the_lines_as_before_and_the_loader_notes_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    definition = nozzle()
+    monkeypatch.setattr(examples, "run_case", lambda *args: outcome_of(definition, []))
+    monkeypatch.setattr(examples, "node", lambda: None)
+    api = FakeApi()
+    result = load(api, definition, None, tmp_path, 60)  # type: ignore[arg-type]
+    assert result.status == "loaded" and result.lines_left_out
+    assert ("POST", "/api/runs/run-1/report", None) in api.sent
+
+
+def test_an_old_node_or_none_is_not_taken(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    program = tmp_path / "node"
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert report_lines.node() is None
+    for version, taken in (("v20.19.4", False), ("v22.5.1", False), ("v22.6.0", True)):
+        program.write_text(f"#!/bin/sh\necho {version}\n")
+        program.chmod(0o755)
+        assert (report_lines.node() is not None) is taken
+
+
+@pytest.mark.skipif(report_lines.node() is None, reason="needs Node 22.6 or later")
+def test_the_lines_are_worked_out_by_the_web_app_s_own_functions(tmp_path: Path) -> None:
+    # The whole way through Node, on a run with no result files to read: apps/web's own test,
+    # reportLinesScript.test.ts, holds the numbers of a run that has them.
+    lines = nozzle().case.spec["classificationLines"]
+    answers = {
+        "/api/runs/r1": {
+            "run": {
+                "simulationId": "s1",
+                "meshId": "m1",
+                "spec": {"analysis": "modal", "geometryId": "g1"},
+                "result": {},
+            }
+        },
+        "/api/simulations/s1": {"simulation": {"spec": {"classificationLines": lines}}},
+        "/api/meshes/m1": {"mesh": {"preparationId": "p1"}},
+        "/api/geometries/g1/preparations/p1/topology": {"bodies": [{"tag": 1}]},
+    }
+
+    class Answers:
+        def json(self, method: str, path: str, body: Any = None) -> Any:
+            return answers[path]
+
+    program = report_lines.node()
+    assert program is not None
+    request = report_lines.lines_request(Answers(), "r1", tmp_path / "lines", program)  # type: ignore[arg-type]
+    ReportRequest.model_validate(request)
+    assert [line["id"] for line in request["lines"]] == [line["id"] for line in lines]
+    assert all("no stress to linearise" in line["problem"] for line in request["lines"])
+
+    (tmp_path / "lines" / "run.json").unlink()
+    answers["/api/runs/r1"]["run"]["spec"]["analysis"] = "linear_static"
+    Answers.bytes = lambda self, path: b"not a mesh"  # type: ignore[attr-defined]
+    with pytest.raises(LinesError):
+        report_lines.lines_request(Answers(), "r1", tmp_path / "lines", program)  # type: ignore[arg-type]
 
 
 def test_each_stored_run_s_report_is_downloaded_from_the_example_s_page() -> None:

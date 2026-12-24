@@ -5648,7 +5648,8 @@ describe("report options (M7.1)", () => {
     expect(settings().getByText(/\(245 kB\)/)).toBeTruthy();
     expect(settings().getByText(/\(142 kB\)/)).toBeTruthy();
     expect(make.disabled).toBe(false);
-    expect(shown).toHaveBeenCalledTimes(2);
+    // Brought into view in an effect, which a busy machine runs after the links are found.
+    await waitFor(() => expect(shown).toHaveBeenCalledTimes(2));
     expect((shown.mock.contexts[1] as HTMLElement).contains(link)).toBe(true);
     expect(fetchMock.mock.calls.filter(([path]) => String(path).includes("/figures/")).length).toBe(0);
   });

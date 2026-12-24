@@ -12,6 +12,11 @@ every check is met the run becomes the definition's stored run, which the loader
 raw solver output is kept, and unpins the one it replaced; when one is not, the server keeps the
 stored run it had and the failure beside it, and raises an event for the admin (M24.9, ADR-338).
 
+A definition whose setup has classification lines gets its report with their linearisation tables
+(M22.27, ADR-409): the loader works them out on the run with the web app's own functions, in the
+Node on its PATH (22.6 or later; `pnpm install` is not needed). Where there is none the report
+names the lines without their tables, as it did before, and the loader says so under its table.
+
 A definition is loaded again when it changed (its fingerprint differs from the stored one), or
 when the server's workers no longer run the versions that made its stored run (ClearFEA's worker,
 the deck format, CalculiX and Gmsh): the loader learns those from a no-op job of the system
@@ -37,6 +42,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -47,6 +53,7 @@ from clearfea_worker.spec.examples_schema import ExampleManifest
 from .__main__ import ACCEPTANCE, CASES, Outcome, Row, run_case, table
 from .cases import TIERS, Case, CaseError, load_case, parse_case
 from .client import ApiError, Client
+from .report_lines import NODE, LinesError, lines_request, node
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = ROOT / "packages" / "spec" / "samples"
@@ -113,6 +120,8 @@ class Result:
     rows: list[Row] = field(default_factory=list)
     #: Why it was loaded: nothing stored, its definition changed, the versions changed, or forced.
     why: str | None = None
+    #: Its report was made without its lines' tables, since the loader found no Node (ADR-409).
+    lines_left_out: bool = False
 
     @property
     def ok(self) -> bool:
@@ -268,16 +277,49 @@ def report_made(report: dict[str, Any] | None) -> bool:
     )
 
 
-def make_report(api: Client, run_id: str, timeout: float) -> Row:
+def read_lines(
+    api: Client, result: Result, rows: list[Row], run_id: str, work: Path
+) -> dict[str, Any] | None:
+    """The request of a run's report with its setup's classification lines read on the run
+    (M22.27, ADR-409), adding to `rows` the one that says every line was; None for a setup
+    without lines, and where there is no Node to read them with, which the result notes."""
+    lines = result.definition.case.spec.get("classificationLines") or []
+    if not lines:
+        return None
+    program = node()
+    if program is None:
+        result.lines_left_out = True
+        return None
+    name, wanted = "The classification lines are read on the run", f"{len(lines)} of {len(lines)}"
+    try:
+        request = lines_request(api, run_id, work / "lines", program)
+    except (ApiError, LinesError) as error:
+        rows.append(Row(name, wanted, str(error).replace("\n", " "), "", "", False))
+        return None
+    unread = [line for line in request["lines"] if line["problem"] is not None]
+    problems = [f"{line['name']}: {line['problem']}" for line in unread]
+    read = f"{len(request['lines']) - len(unread)} of {len(lines)}"
+    rows.append(Row(name, wanted, "; ".join([read, *problems]), "", "", read == wanted))
+    return request
+
+
+def make_report(
+    api: Client,
+    run_id: str,
+    timeout: float,
+    request: Callable[[], dict[str, Any] | None] = lambda: None,
+) -> Row:
     """Makes the report of a run as the signed-in system account and waits for it (M19.6d,
     ADR-182 item 9, ADR-196): the file a visitor downloads from the example's page. A report that
-    is already made is kept; one that is being made is waited for; one that failed is made again."""
+    is already made is kept; one that is being made is waited for; one that failed is made again.
+    `request` gives what is sent for one, the run's classification lines (read_lines), and is
+    asked only when one is made."""
     name, wanted = "The report of the run is made", "Word and PDF"
     path = f"/api/runs/{run_id}/report"
     try:
         report = api.json("GET", path)["report"]
         if report is None or (report["status"] not in REPORT_BUSY and not report_made(report)):
-            report = api.json("POST", path)["report"]
+            report = api.json("POST", path, request())["report"]
         if report["status"] in REPORT_BUSY:
             report = api.wait(path, "report", REPORT_BUSY, timeout)
     except ApiError as error:
@@ -321,7 +363,11 @@ def load(
         return Result(definition, "failed", held, outcome, "The run made no record of its own.")
     # The report is made before the load is reported, so a run becomes the stored run only with
     # its report, and a report that could not be made keeps the earlier stored run.
-    outcome.rows.append(make_report(api, outcome.run_id, timeout))
+    result = Result(definition, "loaded", None, outcome)
+    run_id, rows = outcome.run_id, outcome.rows
+    rows.append(
+        make_report(api, run_id, timeout, lambda: read_lines(api, result, rows, run_id, work))
+    )
     report = {
         "kind": definition.kind,
         "title": definition.title,
@@ -336,7 +382,7 @@ def load(
         return Result(definition, "failed", held, outcome, str(error).replace("\n", " "))
     if not answer["stored"]:
         return Result(definition, "kept", answer["example"], outcome)
-    result = Result(definition, "loaded", answer["example"], outcome)
+    result.example = answer["example"]
     # The stored run keeps its raw solver output, which a copy of it takes along (ADR-184 item 8);
     # the one it replaced no longer needs to (M24.9, ADR-338).
     row = pin(api, outcome.run_id, True)
@@ -468,7 +514,9 @@ def reason(
     return "--force"
 
 
-def held_report(api: Client, result: Result, expect_unchanged: bool, timeout: float) -> Result:
+def held_report(
+    api: Client, result: Result, expect_unchanged: bool, timeout: float, work: Path
+) -> Result:
     """An unchanged definition whose stored run has no report yet, as on a server loaded before
     the loader made reports: the loader makes the report and nothing else. Under
     --expect-unchanged it makes nothing and refuses the definition instead."""
@@ -484,10 +532,15 @@ def held_report(api: Client, result: Result, expect_unchanged: bool, timeout: fl
             result.status = "changed"
             result.problem = result.problem or "Not loaded: its stored run has no report."
         return result
-    row = make_report(api, held["runId"], timeout)
-    result.rows.append(row)
-    if not row.ok:
-        result.status, result.problem = "failed", f"The stored run's report: {row.computed}"
+    run_id = held["runId"]
+    result.rows.append(
+        make_report(
+            api, run_id, timeout, lambda: read_lines(api, result, result.rows, run_id, work)
+        )
+    )
+    refused = [row.computed for row in result.rows if not row.ok]
+    if refused:
+        result.status, result.problem = "failed", f"The stored run's report: {'; '.join(refused)}"
     return result
 
 
@@ -725,7 +778,8 @@ def main() -> int:
                 continue
         result = decide(definition, entry, args.force, args.expect_unchanged, versions)
         if result is not None and result.status == "unchanged":
-            result = held_report(api, result, args.expect_unchanged, args.timeout)
+            work = out / definition.id
+            result = held_report(api, result, args.expect_unchanged, args.timeout, work)
             if stored is not None:
                 result = held_pin(api, result, stored, args.expect_unchanged)
         if result is None:
@@ -752,6 +806,13 @@ def main() -> int:
         text += f"\n\nThe server's workers run {now}."
     if workers.note is not None:
         text += f"\n\n{workers.note}"
+    left_out = [r.definition.id for r in results if r.lines_left_out]
+    if left_out:
+        text += (
+            f"\n\nThe reports of {', '.join(left_out)} name their classification lines without "
+            f"the linearisation tables: they are worked out in Node {NODE[0]}.{NODE[1]} or later, "
+            "which is not on this machine's PATH. Install it and load them again with --force."
+        )
     if ran:
         text += "\n\n" + table(ran, TIER)
     print("\n" + text)
