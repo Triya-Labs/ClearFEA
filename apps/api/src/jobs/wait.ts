@@ -45,6 +45,8 @@ export async function jobWait(env: Env, userId: string, jobId: string | null): P
     machineStarting: starting,
     retryAfter: retryAfter(job.status, queuePosition, starting),
     lane: job.lane,
+    // Its owner cancelled it and the worker has not stopped yet (M24.36, ADR-404).
+    ...(job.stopRequested === "cancelled" && { cancelling: true as const }),
   };
   if (job.status !== "queued" || job.lane === "light") return wait;
   if (!(await heldBySomeSlot(env.DB, userId, job.id))) return { ...wait, noSlotHolds: true };

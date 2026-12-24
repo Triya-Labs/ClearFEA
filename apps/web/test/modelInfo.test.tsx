@@ -150,6 +150,7 @@ describe("Model info (SPEC 13.3, M19.12d)", () => {
       [null, "No mesh yet: generate the mesh to count its nodes and elements."],
       [meshOf({ size: { value: 0.25, unit: "m" } }), "The mesh settings changed after the mesh was made: generate the mesh again to count it."],
       [meshOf({ status: "meshing", nodeCount: null, elementCount: null }), "The mesh is being made."],
+      [meshOf({ status: "cancelled", problem: "You cancelled the mesh.", nodeCount: null, elementCount: null }), "No mesh yet: generate the mesh to count its nodes and elements."],
       [meshOf({ status: "failed", problem: "Gmsh gave up.", nodeCount: null, elementCount: null }), "Meshing failed, so there is no mesh to count."],
     ];
     for (const [mesh, why] of cases) {

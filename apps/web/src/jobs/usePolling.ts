@@ -118,6 +118,7 @@ export function waitChanged(before: JobWait | null, after: JobWait | null): bool
     before?.status !== after?.status ||
     before?.queuePosition !== after?.queuePosition ||
     before?.machineStarting !== after?.machineStarting ||
-    before?.noSlotHolds !== after?.noSlotHolds
+    before?.noSlotHolds !== after?.noSlotHolds ||
+    before?.cancelling !== after?.cancelling
   );
 }

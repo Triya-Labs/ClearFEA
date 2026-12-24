@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The signed-in user's meshes and the files the viewer draws them from (M1.6, ADR-028). Meshes
-// are requested through POST /api/simulations/:id/mesh. Shapes: simulation.schema.json.
+// are requested through POST /api/simulations/:id/mesh, and one being made is cancelled here
+// (M24.36, ADR-404). Shapes: simulation.schema.json.
 
 import {
   estimatorTable,
@@ -14,8 +15,9 @@ import {
 } from "@clearfea/spec";
 import { type Context, Hono } from "hono";
 import { onlineSlotTables } from "../db/hosts";
-import { getMesh, type Mesh, type MeshFile } from "../db/meshes";
+import { cancelMesh, getMesh, type Mesh, type MeshFile } from "../db/meshes";
 import { meshFileKey } from "../db/storedFiles";
+import { jobWait } from "../jobs/wait";
 import { requireUser, type SessionEnv } from "../session";
 
 export const meshes = new Hono<SessionEnv>();
@@ -75,11 +77,32 @@ meshes.get("/:id", async (c) => {
   return c.json({ mesh: meshView(mesh) } satisfies MeshResponse);
 });
 
+/**
+ * Cancels a mesh while it is being made (M24.36, ADR-404), as a run is cancelled: one whose job is
+ * still queued ends at once and counts nothing; one a worker is on stops at the worker's next
+ * check-in, and the time it used counts when the worker reports it. Answers the mesh as it is now,
+ * with how its job is getting on while that has not ended; cancelling twice changes nothing.
+ */
+meshes.post("/:id/cancel", async (c) => {
+  const mesh = await getMesh(c.env.DB, c.var.userId, c.req.param("id"));
+  if (mesh === null) return c.json({ error: NOT_FOUND }, 404);
+  if (mesh.status !== "meshing") {
+    return c.json({ error: "The mesh is no longer being made, so there is nothing to cancel." }, 409);
+  }
+  await cancelMesh(c.env.DB, c.var.userId, mesh.id);
+  const now = await getMesh(c.env.DB, c.var.userId, mesh.id);
+  if (now === null) return c.json({ error: NOT_FOUND }, 404);
+  const wait = await jobWait(c.env, c.var.userId, now.status === "meshing" ? now.jobId : null);
+  return c.json({ mesh: meshView(now), ...(wait && { wait }) } satisfies MeshResponse);
+});
+
 /** Why a mesh that is not ready has no files to serve. */
 function notReady(mesh: Mesh): string {
   return mesh.status === "meshing"
     ? "The mesh is still being made. Try again when it has finished."
-    : "Meshing failed, so there is no mesh to show. Change the mesh size and generate it again.";
+    : mesh.status === "cancelled"
+      ? "The mesh was cancelled, so there is no mesh to show. Generate it again."
+      : "Meshing failed, so there is no mesh to show. Change the mesh size and generate it again.";
 }
 
 /** One of a ready mesh's files, or the answer that says why there is none. */

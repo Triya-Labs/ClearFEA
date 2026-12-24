@@ -192,7 +192,7 @@ export interface ProjectPageGeometry {
   /**
    * The geometry's state, as GeometryStatus of geometry.schema.json names it.
    */
-  status: "importing" | "needs_unit" | "unconfirmed" | "ready" | "failed";
+  status: "importing" | "needs_unit" | "unconfirmed" | "ready" | "failed" | "cancelled";
   sizeBytes: number;
   bodyCount: number | null;
   faceCount: number | null;

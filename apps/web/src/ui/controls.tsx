@@ -164,11 +164,14 @@ export function FloatingCard({
 
 /**
  * The foot of a pane: what the panel has to say about its state on the left (Saved, the count of
- * Warnings) and its buttons on the right, the one main button last.
+ * Warnings) and its buttons on the right, the one main button last. What is given as `above`
+ * takes a line of its own over them and stays in view with them, whatever the pane is scrolled
+ * to: a job being waited for, with its Cancel (M24.36).
  */
-export function PaneFoot({ note, children }: { note?: ReactNode; children?: ReactNode }) {
+export function PaneFoot({ note, above, children }: { note?: ReactNode; above?: ReactNode; children?: ReactNode }) {
   return (
     <div className="ui-pane-foot">
+      {above !== undefined && <div className="ui-pane-foot-above">{above}</div>}
       <div className="ui-pane-foot-note">{note}</div>
       {children}
     </div>

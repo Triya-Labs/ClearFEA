@@ -576,7 +576,7 @@ export interface JobResponse {
   wait?: JobWait;
 }
 /**
- * How a job that has not finished is getting on (M11.2, ADR-112). Sent as `wait` with the answers the screens poll while a job works on what they show: GET /api/jobs/{id}, /api/geometries/{id}, /api/simulations/{id}/mesh, /api/runs/{id} and /api/runs/{id}/report. Left out once the job has finished.
+ * How a job that has not finished is getting on (M11.2, ADR-112). Sent as `wait` with the answers the screens poll while a job works on what they show: GET /api/jobs/{id}, /api/geometries/{id}, /api/simulations/{id}/mesh, /api/runs/{id} and /api/runs/{id}/report, and with those that start or cancel an import or a mesh (M24.36). Left out once the job has finished.
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
  * via the `definition` "JobWait".
@@ -607,6 +607,10 @@ export interface JobWait {
    * True while a run is queued and no slot of the hosts checking in holds its estimated memory, by the rule the claim's idle-capacity check uses (M24.24, ADR-383): the run may wait until a host with a slot that holds it checks in, though a scheduler that does not weigh memory may still give it to a smaller slot. expectedStartSeconds is then absent. Absent otherwise, and from a server from before it.
    */
   noSlotHolds?: true;
+  /**
+   * True once the job's owner asked to cancel it while a worker has it, until the worker stops at its next check-in, within a few seconds (M24.36, ADR-404). Absent otherwise, and from a server from before it.
+   */
+  cancelling?: true;
 }
 /**
  * A prepare job as its owner sees it (M20.3c): the answer to POST /api/geometries/{id}/preparations and /preparations/preview (HTTP 201) and to GET /api/geometries/{id}/prepare-jobs/{jobId}. result is the job's PrepareResult (prep-recipe.schema.json) once it has succeeded, and null before; preparationId names the preparation an applied recipe made, once it is made, and is null for a preview.

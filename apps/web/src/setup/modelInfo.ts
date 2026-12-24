@@ -35,7 +35,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Why the mesh in use has no counts to give, or null when it has them. */
 function meshMissing(spec: SimulationSpec, mesh: MeshView | null): string | null {
-  if (mesh === null) return "No mesh yet: generate the mesh to count its nodes and elements.";
+  if (mesh === null || mesh.status === "cancelled") return "No mesh yet: generate the mesh to count its nodes and elements.";
   if (!meshIsCurrent(spec, mesh)) return "The mesh settings changed after the mesh was made: generate the mesh again to count it.";
   if (mesh.status === "meshing") return "The mesh is being made.";
   if (mesh.status === "failed") return "Meshing failed, so there is no mesh to count.";

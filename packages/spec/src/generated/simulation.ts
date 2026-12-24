@@ -265,12 +265,12 @@ export type MeshMetricName =
 export type MeshRepairOutcome =
   "off" | "no_tetrahedra" | "nothing_to_repair" | "repaired" | "improved" | "unchanged" | "not_kept";
 /**
- * meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why.
+ * meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why. cancelled: its owner cancelled it before it was made (M24.36, ADR-404); problem says so, with the time that counts.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshStatus".
  */
-export type MeshStatus = "meshing" | "ready" | "failed";
+export type MeshStatus = "meshing" | "ready" | "failed" | "cancelled";
 /**
  * x, y and z components.
  *
@@ -2433,7 +2433,7 @@ export interface MeshRepairParams2 {
   targetEdgeRatio?: number;
 }
 /**
- * Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.
+ * Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047), GET /api/meshes/{id} and POST /api/meshes/{id}/cancel (M24.36).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshResponse".
@@ -2444,6 +2444,10 @@ export interface MeshResponse {
    * Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.
    */
   reused?: boolean;
+  /**
+   * On both POSTs while the mesh job has not finished (M24.36, ADR-404): a JobWait (jobs.schema.json), checked against that schema by the browser, so that the first answer already says whether the mesh waits, is being made or is being cancelled.
+   */
+  wait?: {};
 }
 /**
  * Answer to GET /api/simulations/{id}/mesh: the latest mesh made or reused for the mesh a run of the saved setup uses, or null before the first one is requested.
@@ -3796,7 +3800,7 @@ export const validateMeshBodyBlocks = validator<MeshBodyBlocks>(schema, "MeshBod
 export const validateMeshBlock = validator<MeshBlock>(schema, "MeshBlock");
 export const validateMeshBody = validator<MeshBody>(schema, "MeshBody");
 export const validateMeshResult = validator<MeshResult>(schema, "MeshResult");
-export const MeshStatusValues = ["meshing", "ready", "failed"] as const satisfies readonly MeshStatus[];
+export const MeshStatusValues = ["meshing", "ready", "failed", "cancelled"] as const satisfies readonly MeshStatus[];
 export const validateMeshStatus = validator<MeshStatus>(schema, "MeshStatus");
 export const validateMeshView = validator<MeshView>(schema, "MeshView");
 export const validateMeshResponse = validator<MeshResponse>(schema, "MeshResponse");

@@ -4,12 +4,15 @@
 // the job followed until it finishes, the step's before and after counts and what it would take
 // away, and once applied the new preparation with its own check and the way back to the one before.
 // A refused Preview or Apply keeps the API's words and the time to try again where it gives one
-// (M22.4), which the panel shows with `RefusalNote`.
+// (M22.4), which the panel shows with `RefusalNote`. A job that has not finished can be cancelled
+// (M24.36, ADR-404); `PrepareProgress` and `PrepareEnd` draw what a panel says of its job.
 
 import type { JobView, PreparationView, PrepareJobResponse, PrepareResult, PrepFeature, PrepRecipe, PrepStepOutcome, Topology } from "@clearfea/spec";
 import { useEffect, useRef, useState } from "react";
-import { fetchPreparationTopology, followPrepareJob, listPreparations, makeCurrent, prepare, prepareResultOf } from "../api/preparations";
+import { cancelPrepareJob, fetchPreparationTopology, followPrepareJob, listPreparations, makeCurrent, prepare, prepareResultOf } from "../api/preparations";
 import { type ApiResult, type Refusal, refusalOf } from "../api/request";
+import { JobNotice } from "../jobs/JobNotice";
+import { RefusalNote } from "../jobs/RefusalNote";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 import { Button, Group, Notice, ReadRow } from "../ui";
 import { useSizeUnits } from "../units/sizes";
@@ -149,6 +152,15 @@ export function usePrepareJob(
     setAnswer(queued);
   }
 
+  /** Cancels the job (M24.36): one that waits ends with the answer, one a worker has is followed until it has stopped. */
+  async function cancel() {
+    if (asked === null || !running) return;
+    setBusy(true);
+    const answered = check(await cancelPrepareJob(geometryId, asked.jobId));
+    setBusy(false);
+    if (answered !== null) setAnswer((was) => (was?.job.id === answered.job.id ? answered : was));
+  }
+
   async function goBack() {
     if (before === null) return;
     setBusy(true);
@@ -170,6 +182,7 @@ export function usePrepareJob(
   const status = answer?.job.status;
   return {
     ask,
+    cancel,
     goBack,
     forget,
     busy,
@@ -182,9 +195,39 @@ export function usePrepareJob(
     wentBack,
     /** The job's result once it finished, checked against its schema. */
     result: answer === null ? null : prepareResultOf(answer),
-    /** The job stopped without a result: failed, cancelled or stopped. */
-    failed: status !== undefined && FINISHED.includes(status) && status !== "succeeded",
+    /** The job stopped without a result: failed or stopped. */
+    failed: status !== undefined && FINISHED.includes(status) && status !== "succeeded" && status !== "cancelled",
+    /** Its user cancelled the job (M24.36). */
+    cancelled: status === "cancelled",
   };
+}
+
+/**
+ * What a panel says of its prepare job while it runs, over its buttons: that it waits or what it
+ * does, with Cancel (M24.36). `doing` is "the split" of "Previewing the split…".
+ */
+export function PrepareProgress({ job, doing }: { job: ReturnType<typeof usePrepareJob>; doing: string }) {
+  if (!job.running) return null;
+  return (
+    <JobNotice wait={job.answer?.wait ?? null} asking={job.busy} onCancel={() => void job.cancel()}>
+      {job.asked?.preview ? "Previewing" : "Applying"} {doing}…
+    </JobNotice>
+  );
+}
+
+/**
+ * What a panel says of a prepare job that ended without a result, and why a Preview or an Apply
+ * was refused. `failed` is what is said of a job that failed without a reason.
+ */
+export function PrepareEnd({ job, failed }: { job: ReturnType<typeof usePrepareJob>; failed: string }) {
+  const words = job.answer?.job.failureMessage ?? null;
+  return (
+    <>
+      {job.failed && <Notice kind="error">{words ?? failed}</Notice>}
+      {job.cancelled && words !== null && <Notice kind="info">{words}</Notice>}
+      <RefusalNote refusal={job.problem} />
+    </>
+  );
 }
 
 /** The step a panel asked about: the one that failed, else the last, which is the step it added. */

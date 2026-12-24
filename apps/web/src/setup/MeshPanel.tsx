@@ -4,7 +4,9 @@
 // sizes on faces, edges or bodies (M2.8), a button that stores the panel's changes and meshes
 // the geometry with them (M19.12b), and what its latest mesh is with its quality summary. While a mesh's panel is open
 // the viewer draws that mesh; while a local size is open it shows the geometry to pick from. A
-// refused Generate shows the API's words and the time to try again where it gives one (M22.4).
+// refused Generate shows the API's words and the time to try again where it gives one (M22.4). A
+// mesh being made says one thing at a time, that it waits, that it is meshed or that it is being
+// cancelled, and has Cancel beside it (M24.36, ADR-404).
 //
 // Since M25.4 (ADR-348 item 2) each panel is a card of rows under folding groups: a name and its
 // value, the field's text behind its ? mark, word for word; the mesh's gate outcome and its
@@ -31,8 +33,9 @@ import { levelShown, ORDER_LEVEL, useMode } from "../commands/modes";
 import { QualityBadge } from "../layout/MeshQualityPanels";
 import { gateWords } from "../viewer/meshQuality";
 import type { Refusal } from "../api/request";
-import { MachineStartNote } from "../jobs/MachineStartNote";
+import { JobNotice } from "../jobs/JobNotice";
 import { RefusalNote } from "../jobs/RefusalNote";
+import { jobPhase, waitingText } from "../jobs/waitWords";
 import { GenerateEstimate } from "./EstimateCard";
 import { Lines, PanelNotes, useGroupsThatFit } from "../geometry/parts";
 import {
@@ -68,7 +71,29 @@ export type MeshListing = {
   chosen: boolean;
   status: ItemStatus | undefined;
   mesh: MeshView | null;
+  /** How the mesh job is getting on while the mesh is being made (M24.36). */
+  wait?: JobWait | null;
 };
+
+/** What the list says of a mesh being made: that it waits, is meshed or is being cancelled. */
+const MAKING_STATES = { working: "being made", cancelling: "being cancelled" } as const;
+
+function meshState({ mesh, wait = null }: MeshListing): string {
+  switch (mesh?.status) {
+    case undefined:
+      return "not generated";
+    case "ready":
+      return `${count(mesh?.elementCount ?? null)} elements`;
+    case "meshing": {
+      const phase = jobPhase(wait);
+      return phase === "waiting" ? waitingText(wait).toLowerCase() : MAKING_STATES[phase];
+    }
+    case "cancelled":
+      return "cancelled";
+    case "failed":
+      return "failed";
+  }
+}
 
 /** The simulation's named meshes (M15.2): which one runs use, and a button to add another. */
 
@@ -112,17 +137,8 @@ export function MeshesPanel({
                 {m.name}
               </Button>
             ),
-            values: [
-              `${m.chosen ? "used by runs; " : ""}${
-                m.mesh === null
-                  ? "not generated"
-                  : m.mesh.status === "ready"
-                    ? `${count(m.mesh.elementCount)} elements`
-                    : m.mesh.status === "meshing"
-                      ? "being made"
-                      : "failed"
-              }`,
-            ],
+            // Which mesh the next run takes is worth a word only where there are several (M24.36).
+            values: [`${m.chosen && meshes.length > 1 ? "for runs; " : ""}${meshState(m)}`],
           }))}
         />
       </Group>
@@ -267,6 +283,8 @@ export function MeshPanel({
   requestProblem,
   reused = false,
   wait = null,
+  cancelling = false,
+  onCancel,
   named,
   onChange,
   onGenerate,
@@ -294,6 +312,10 @@ export function MeshPanel({
   reused?: boolean;
   /** How the mesh job is getting on while the mesh is being made (M11.2). */
   wait?: JobWait | null;
+  /** True while the cancel is being asked for (M24.36). */
+  cancelling?: boolean;
+  /** Cancels the mesh being made (M24.36); absent where it cannot be. */
+  onCancel?: () => void;
   /** The mesh's name and its place among the simulation's meshes (M15.2). */
   named?: NamedMeshControls;
   onChange: (spec: SimulationSpec) => void;
@@ -345,7 +367,8 @@ export function MeshPanel({
       title={named?.name ?? "Mesh"}
       label="Mesh"
       icon={<Grid3x3 size={16} />}
-      tag={named === undefined ? undefined : named.chosen ? "Used by runs" : "Not used by runs"}
+      // Which mesh the next run takes: said only where there are several to tell apart (M24.36).
+      tag={named === undefined || !named.deletable ? undefined : named.chosen ? "For runs" : "Not for runs"}
       help="mesh"
       hint={named === undefined ? undefined : named.chosen ? "Runs use this mesh." : "Runs use another mesh of this simulation."}
       names="wrap"
@@ -357,7 +380,7 @@ export function MeshPanel({
                   <strong>Warning:</strong> {toleranceWarning}
                 </Notice>
               )}
-              {mesh !== null && mesh.status !== "failed" && (
+              {mesh !== null && mesh.status !== "failed" && (reused || mesh.status !== "meshing") && (
                 <div className="prepare-contents" role="status" aria-label="Latest mesh">
                   {reused && (
                     <Notice kind="info" role="note">
@@ -366,12 +389,7 @@ export function MeshPanel({
                         : "Reused the mesh made earlier with these settings. Nothing was meshed or counted again."}
                     </Notice>
                   )}
-                  {mesh.status === "meshing" && (
-                    <Notice kind="info" role="note">
-                      Meshing with a size of {meshSizeText(mesh)}
-                      {mesh.local.length > 0 ? ` and ${mesh.local.length === 1 ? "a local size" : `${mesh.local.length} local sizes`}` : ""}…
-                    </Notice>
-                  )}
+                  {mesh.status === "cancelled" && mesh.problem !== null && <Notice kind="info">{mesh.problem}</Notice>}
                   {gate !== null && mesh.quality !== null && (
                     <Notice
                       kind={gate.level === "failed" ? "error" : gate.level === "warned" ? "warn" : "info"}
@@ -391,16 +409,31 @@ export function MeshPanel({
                 </div>
               )}
               <RefusalNote refusal={requestProblem} />
-              <MachineStartNote wait={meshing ? wait : null} />
             </Lines>
           <PaneFoot
+            above={
+              mesh?.status === "meshing" ? (
+                <JobNotice
+                  wait={wait}
+                  cancelLabel="Cancel the mesh"
+                  cancelNote={
+                    jobPhase(wait) === "waiting"
+                      ? "Cancelled before it starts, the mesh counts no solver time."
+                      : "Cancelled, the time the mesh has used counts as solver time used."
+                  }
+                  asking={cancelling}
+                  onCancel={onCancel}
+                >
+                  Meshing with a size of {meshSizeText(mesh)}
+                  {mesh.local.length > 0 ? ` and ${mesh.local.length === 1 ? "a local size" : `${mesh.local.length} local sizes`}` : ""}…
+                </JobNotice>
+              ) : undefined
+            }
             note={
               ready && current ? (
                 <>
                   <Check size={14} aria-hidden="true" /> Up to date
                 </>
-              ) : meshing ? (
-                "Meshing…"
               ) : undefined
             }
           >
@@ -411,7 +444,8 @@ export function MeshPanel({
         </>
       }
     >
-      <PanelNotes status={status} />
+      {/* A mesh being made with these settings says how it is getting on at the foot, once. */}
+      <PanelNotes status={meshing && current ? undefined : status} />
       <Group title="Definition">
         {named !== undefined && <TextField help="mesh" label="Name" rename value={named.name} onChange={named.onRename} />}
         {named !== undefined && (!named.chosen || named.deletable) && (

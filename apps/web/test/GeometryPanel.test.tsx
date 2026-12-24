@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { GeometryView } from "@clearfea/spec";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GeometryPanel } from "../src/geometry/GeometryPanel";
 import { checkStep } from "../src/geometry/stepCheck";
@@ -148,6 +148,79 @@ describe("geometry panel", () => {
     expect(facts.textContent).toContain("Its header names mm as the length unit.");
     // The viewer is told from an effect, which runs after the facts are drawn.
     await vi.waitFor(() => expect(shown).toHaveBeenLastCalledWith(preview));
+  });
+
+  it("says that an import waits, that the file is read or that it is being cancelled, one at a time, and cancels it (M24.36)", async () => {
+    const importing = geometry({ status: "importing" });
+    const words = "You cancelled the import, so the file was not imported. Upload it again to use it.";
+    const wait = (over: object) => ({ status: "running", queuePosition: null, machineStarting: false, retryAfter: 1, ...over });
+    let now: unknown = { geometry: importing, wait: wait({}) };
+    serve({
+      "GET /api/geometries": { status: 200, body: { geometries: [] } },
+      "POST /api/geometries?name=part.step": { status: 201, body: { geometry: importing, wait: wait({ status: "queued", queuePosition: 3 }) } },
+      "GET /api/geometries/g1": () => ({ status: 200, body: now }),
+      "POST /api/geometries/g1/cancel": () => {
+        now = { geometry: importing, wait: wait({ cancelling: true }) };
+        return { status: 200, body: now };
+      },
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<GeometryPanel onSignedOut={() => {}} />);
+      await screen.findByText("Upload a STEP file to start.");
+      fireEvent.change(screen.getByLabelText("Upload a STEP file"), { target: { files: [new File(["ISO-10303-21;"], "part.step")] } });
+      // The upload's own answer says that it waits.
+      expect(await screen.findByText("Waiting to start, 3rd in the queue")).toBeTruthy();
+      expect(screen.queryByText("Importing")).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(screen.getByText("Importing")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel the import" }));
+      expect(await screen.findByText("Cancelling the import")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Cancel the import" })).toHaveProperty("disabled", true);
+      now = { geometry: { ...importing, status: "cancelled", problem: words } };
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByText("Import cancelled")).toBeTruthy();
+      expect(screen.getByText(words).closest(".ui-notice")?.getAttribute("data-kind")).toBe("info");
+      expect(screen.queryByRole("button", { name: "Cancel the import" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says so when a change of unit that was cancelled was applied, the import having finished first (M24.36)", async () => {
+    const wait = { status: "running", queuePosition: null, machineStarting: false, retryAfter: 1 };
+    const changing = geometry({ status: "importing", detectedUnit: "mm", confirmedUnit: "in" });
+    let ended: unknown = { geometry: geometry({ status: "ready", detectedUnit: "mm", confirmedUnit: "in" }) };
+    let now: unknown = { geometry: changing, wait };
+    serve({
+      "GET /api/geometries": { status: 200, body: { geometries: [changing] } },
+      "GET /api/geometries/g1": () => ({ status: 200, body: now }),
+      "POST /api/geometries/g1/cancel": () => ({ status: 200, body: { geometry: changing, wait: { ...wait, cancelling: true } } }),
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const words = "The import finished before it could be cancelled, so the length unit is now in and the part is 3.937 × 1.969 × 0.7874 in.";
+    try {
+      const { unmount } = render(<GeometryPanel onSignedOut={() => {}} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Cancel the import" }));
+      expect(await screen.findByText("Cancelling the import")).toBeTruthy();
+      now = ended;
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByText("Ready")).toBeTruthy();
+      expect(document.body.textContent).toContain(words);
+      unmount();
+      // Cancelled in time, the file is in the unit it had, and there is nothing to say.
+      ended = { geometry: geometry({ status: "ready", detectedUnit: "mm", confirmedUnit: "mm" }) };
+      now = { geometry: changing, wait };
+      render(<GeometryPanel onSignedOut={() => {}} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Cancel the import" }));
+      expect(await screen.findByText("Cancelling the import")).toBeTruthy();
+      now = ended;
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByText("Ready")).toBeTruthy();
+      expect(document.body.textContent).not.toContain("before it could be cancelled");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says a solver machine is starting while the import waits for one, from the import's own poll", async () => {

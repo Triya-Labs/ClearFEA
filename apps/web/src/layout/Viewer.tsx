@@ -4014,8 +4014,9 @@ export function Viewer({
   else if (graphicsLost) message = GRAPHICS_LOST;
   else if (previewing) message = null;
   else if (geometry === null) message = "Upload a STEP file to see the model here.";
-  else if (geometry.status === "importing") message = "Importing the file. The model appears here when it is done.";
+  else if (geometry.status === "importing") message = "The model appears here once the file is imported.";
   else if (geometry.status === "failed") message = "The import failed, so there is no model to show.";
+  else if (geometry.status === "cancelled") message = "The import was cancelled, so there is no model to show.";
   else if (load.kind === "loading")
     message = runId !== null ? "Loading the results…" : analysis === null ? "Loading the model…" : "Loading the mesh…";
   else if (load.kind === "failed") message = load.problem;

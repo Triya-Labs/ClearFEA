@@ -1591,9 +1591,9 @@ class Software(BaseModel):
     occt: str
 
 
-type MeshStatus = Literal["meshing", "ready", "failed"]
+type MeshStatus = Literal["meshing", "ready", "failed", "cancelled"]
 """
-meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why.
+meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why. cancelled: its owner cancelled it before it was made (M24.36, ADR-404); problem says so, with the time that counts.
 """
 
 
@@ -3437,7 +3437,7 @@ class MeshView(BaseModel):
 
 class MeshResponse(BaseModel):
     """
-    Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.
+    Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047), GET /api/meshes/{id} and POST /api/meshes/{id}/cancel (M24.36).
     """
 
     model_config = ConfigDict(
@@ -3448,6 +3448,10 @@ class MeshResponse(BaseModel):
     reused: bool | None = None
     """
     Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.
+    """
+    wait: dict[str, Any] | None = None
+    """
+    On both POSTs while the mesh job has not finished (M24.36, ADR-404): a JobWait (jobs.schema.json), checked against that schema by the browser, so that the first answer already says whether the mesh waits, is being made or is being cancelled.
     """
 
 
