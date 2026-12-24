@@ -209,6 +209,7 @@ export {
   COORDINATE_ITEM_TYPES,
   cross,
   GLOBAL_AXES,
+  itemAxes,
   itemsInSystem,
   PARALLEL,
   systemAxes,
