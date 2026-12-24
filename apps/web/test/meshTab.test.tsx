@@ -331,7 +331,9 @@ describe("the Settings panel", () => {
     // Out of its range it is refused, and nothing is reported.
     onChange.mockClear();
     fireEvent.change(within(panel).getByLabelText("Growth"), { target: { value: "4" } });
-    expect(onChange).not.toHaveBeenCalled();
+    // Refused: the panel holds the value of before the edit again, none, and its preset (M24.35, ADR-402).
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.lastCall?.[0].mesh.sizing).toEqual({ preset: "mechanical", fineness: 5 });
     expect(within(panel).getByText("Enter a value from 1.05 to 3.")).toBeTruthy();
     // Tetrahedra only.
     fireEvent.change(within(panel).getByLabelText("Method"), { target: { value: "tetrahedra" } });
@@ -432,7 +434,9 @@ describe("the Size group's panels", () => {
     expect(onChange.mock.lastCall?.[0].mesh.divisions[0].count).toBe(12);
     onChange.mockClear();
     fireEvent.change(screen.getByLabelText("Elements along each edge"), { target: { value: "2.5" } });
-    expect(onChange).not.toHaveBeenCalled();
+    // Refused: the count of before the edit is given back (M24.35, ADR-402).
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.lastCall?.[0].mesh.divisions[0].count).toBe(item.count);
   });
 
   it("a sphere is drawn in the viewer once its centre and radius are entered, in metres; it can be centred on the selection", () => {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Check, Undo2 } from "lucide-react";
+import { Check, RefreshCw, Undo2 } from "lucide-react";
 import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../ui";
+import { Discarding } from "../ui/refusedOnLeaving";
 import { FIX_FIRST_TEXT, fieldsWithProblems, panelKeyAction, UNSAVED_TEXT } from "../setup/panelContract";
 
 /**
@@ -44,7 +45,9 @@ export function useOwnSettings(own: OwnSettings | null): void {
  * node opens. Enter while a field shows a problem saves nothing and says so. An item opened from
  * the ribbon takes the keys with it, so that Enter does not press the command again and add a
  * second item (M22.21). In Advanced mode it
- * ends with the keyword strip (`strip`, M22.10): the lines of solver input the item wrote.
+ * ends with the keyword strip (`strip`, M22.10): the lines of solver input the item wrote. Where
+ * another tab has changed the setup (`changed`, M24.37), nothing can be saved: the strip says so
+ * and has the one way on, to reload the setup, which Esc takes too.
  */
 export function SettingsPanel({
   openItem,
@@ -52,6 +55,8 @@ export function SettingsPanel({
   unsaved = false,
   onSave,
   onDiscard,
+  changed,
+  onReload,
   strip,
   children,
 }: {
@@ -65,6 +70,10 @@ export function SettingsPanel({
   onSave?: () => void;
   /** Puts the stored setup back and draws the panel again from it. */
   onDiscard?: () => void;
+  /** The server's words when it refused to save because the setup was changed in another tab. */
+  changed?: string;
+  /** Opens the setup as it is stored now, without the draft. */
+  onReload?: () => void;
   /** The panel's foot in Advanced mode: the solver input's lines of the selected item (M22.10). */
   strip?: ReactNode;
   children?: ReactNode;
@@ -72,6 +81,7 @@ export function SettingsPanel({
   const panel = useRef<HTMLElement>(null);
   const [own, setOwn] = useState<OwnSettings | null>(null);
   const [refused, setRefused] = useState(false);
+  const discarding = useRef(false);
   const pending = unsaved || own?.unsaved === true;
   useEffect(() => {
     if (!pending) setRefused(false);
@@ -84,6 +94,13 @@ export function SettingsPanel({
   useEffect(() => {
     if (openItem !== undefined && opened.current?.fromRibbon) panel.current?.focus({ preventScroll: true });
   }, [openItem]);
+
+  // Where another tab changed the setup nothing typed here can be kept, which the strip says; what a
+  // refused field would say of its value may be out of date. Its reload clears `changed` and takes the
+  // fields away in one drawing, and a field that goes is asked before this runs.
+  useEffect(() => {
+    discarding.current = changed !== undefined;
+  }, [changed]);
 
   function save() {
     const root = panel.current;
@@ -100,10 +117,15 @@ export function SettingsPanel({
 
   function discard() {
     setRefused(false);
+    discarding.current = true;
     own?.discard?.();
-    onDiscard?.();
+    if (changed === undefined) onDiscard?.();
+    else onReload?.();
     // The panel is drawn again from the stored setup; the keys stay in it.
-    requestAnimationFrame(() => panel.current?.focus());
+    requestAnimationFrame(() => {
+      if (changed === undefined) discarding.current = false;
+      panel.current?.focus();
+    });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -125,10 +147,22 @@ export function SettingsPanel({
     <aside ref={panel} className="pane pane-settings" aria-label="Settings" tabIndex={-1} onKeyDown={onKeyDown}>
       <OwnSettingsContext.Provider value={setOwn}>
         {note}
-        {children}
+        <Discarding.Provider value={discarding}>{children}</Discarding.Provider>
       </OwnSettingsContext.Provider>
       {strip}
-      {(pending || refused) && (
+      {changed !== undefined && (
+        <section className="panel-draft" aria-label="Unsaved changes">
+          <p className="field-problem" role="alert">
+            {changed}
+          </p>
+          <div className="panel-draft-actions">
+            <Button kind="main" icon={<RefreshCw size={14} aria-hidden="true" />} onClick={onReload}>
+              Reload the setup
+            </Button>
+          </div>
+        </section>
+      )}
+      {changed === undefined && (pending || refused) && (
         <section className="panel-draft" aria-label="Unsaved changes">
           <p className={refused ? "field-problem" : "field-hint"} role={refused ? "alert" : "status"}>
             {refused ? FIX_FIRST_TEXT : UNSAVED_TEXT}
