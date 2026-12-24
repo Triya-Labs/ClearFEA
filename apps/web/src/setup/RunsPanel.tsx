@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The simulation's runs (M15.3, ADR-136): each run with its state, the mesh it was solved on, what
-// it changed from the run before it and its largest values. Selecting one opens its panel.
+// it changed from the run before it and its largest values. Selecting one opens its panel. A card
+// drawn from the shared controls since M22.20, its text behind the ? mark and Solver at its foot.
 // Numbers only: no verdict is drawn from them (CLAUDE.md).
 
 import type { RunView } from "@clearfea/spec";
-import { Fragment } from "react";
+import { Play } from "lucide-react";
+import { Button, FloatingCard, PaneFoot, ReadRow } from "../ui";
+import { EmptyState } from "../ui/EmptyState";
 import type { ResultUnits } from "./displayUnits";
 import { meshName, runChanges, runMaxima } from "./runChanges";
 import { utc } from "./RunPanel";
-import { EmptyState } from "../ui/EmptyState";
-import { Play } from "lucide-react";
+import { runStatus } from "./spec";
+import "./results.css";
 
 const STATES: Record<RunView["status"], string> = {
   solving: "solving",
@@ -18,6 +21,9 @@ const STATES: Record<RunView["status"], string> = {
   cancelled: "cancelled",
   stopped: "stopped at its limit",
 };
+
+/** As many runs as the API lists (`listRuns` of `apps/api/src/db/runs.ts`): a full list may leave earlier ones out. */
+const LISTED_AT_MOST = 20;
 
 /** A run's name in the tree and the list: "Run n". */
 export function runName(run: RunView): string {
@@ -42,60 +48,71 @@ export function RunsPanel({
 }) {
   const oldest = runs.at(-1);
   return (
-    <section className="setup-panel" aria-label="Runs">
-      <h2 className="pane-title">Runs</h2>
+    <FloatingCard
+      className="runs-card"
+      title="Runs"
+      icon={<Play size={16} />}
+      names="wrap"
+      hint={runs.length === 0 ? undefined : "Each run keeps the setup it solved. Change anything and run again from Solver to compare."}
+      foot={
+        <PaneFoot>
+          <Button kind="main" onClick={onControl}>
+            Solver
+          </Button>
+        </PaneFoot>
+      }
+    >
       {runs.length === 0 ? (
         <EmptyState icon={Play} title="No run yet." compact>
           Press Run under Solver in the tree to solve the simulation. Each run is listed here with the setup it solved.
         </EmptyState>
       ) : (
-        <p className="field-hint">
-          Each run keeps the setup it solved. Change anything and run again from Solver to compare.
-        </p>
+        <ol className="runs-list">
+          {runs.map((run, k) => {
+            const previous = runs[k + 1];
+            const changes = previous === undefined ? null : runChanges(previous, run, preparation);
+            const maxima = runMaxima(run, units);
+            return (
+              <li key={run.id} className="runs-item">
+                <div className="runs-item-head">
+                  <Button kind="quiet" onClick={() => onOpen(run.id)}>
+                    {runName(run)}
+                  </Button>
+                  <span className="runs-item-state">
+                    <span className={`mark mark-${runStatus(run).mark}`} aria-hidden="true" />
+                    {STATES[run.status]}
+                  </span>
+                </div>
+                <p className="runs-item-text">
+                  {utc(run.createdAt)}; {meshName(run.spec)}, {(run.mesh.elementCount ?? 0).toLocaleString("en-US")} elements
+                </p>
+                {maxima.length > 0 && (
+                  // biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame; the values are named so that a reader, and a test, finds a run's.
+                  <div role="group" aria-label={`${runName(run)} largest values`}>
+                    {maxima.map((m) => (
+                      <ReadRow key={m.label} name={m.label} figures>
+                        {m.value}
+                      </ReadRow>
+                    ))}
+                  </div>
+                )}
+                {changes !== null && (
+                  <ul className="runs-item-text runs-changes" aria-label={`${runName(run)} changes`}>
+                    {changes.length === 0 ? (
+                      <li>Same setup as {runName(previous as RunView)}.</li>
+                    ) : (
+                      changes.map((line) => <li key={line}>{line}</li>)
+                    )}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ol>
       )}
-      <button type="button" onClick={onControl}>
-        Solver
-      </button>
-      <ol className="run-list">
-        {runs.map((run, k) => {
-          const previous = runs[k + 1];
-          const changes = previous === undefined ? null : runChanges(previous, run, preparation);
-          const maxima = runMaxima(run, units);
-          return (
-            <li key={run.id} className="run-list-item">
-              <button type="button" className="link-button" onClick={() => onOpen(run.id)}>
-                {runName(run)}
-              </button>{" "}
-              <span className="field-hint">
-                {STATES[run.status]}, {utc(run.createdAt)}; {meshName(run.spec)},{" "}
-                {(run.mesh.elementCount ?? 0).toLocaleString("en-US")} elements
-              </span>
-              {maxima.length > 0 && (
-                <dl className="geometry-facts" aria-label={`${runName(run)} largest values`}>
-                  {maxima.map((m) => (
-                    <Fragment key={m.label}>
-                      <dt>{m.label}</dt>
-                      <dd>{m.value}</dd>
-                    </Fragment>
-                  ))}
-                </dl>
-              )}
-              {changes !== null && (
-                <ul className="run-changes" aria-label={`${runName(run)} changes`}>
-                  {changes.length === 0 ? (
-                    <li>Same setup as {runName(previous as RunView)}.</li>
-                  ) : (
-                    changes.map((line) => <li key={line}>{line}</li>)
-                  )}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      {oldest !== undefined && oldest.number !== undefined && oldest.number > 1 && (
-        <p className="field-hint">The {runs.length} latest runs are listed.</p>
+      {runs.length >= LISTED_AT_MOST && oldest?.number !== undefined && oldest.number > 1 && (
+        <p className="runs-note">The {runs.length} latest runs are listed.</p>
       )}
-    </section>
+    </FloatingCard>
   );
 }

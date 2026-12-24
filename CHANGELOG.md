@@ -39,6 +39,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - The words of the sign-in screen and the visitor prompt follow who may get an account on the server.
 - The front page, the browser tab's title and the user guide describe ClearFEA as a cloud-based finite element analysis workbench.
 - The front page's pictures show today's workbench.
+- The Runs panel keeps its text and values inside its margins, says how each run ended beside its name and has Solver at its foot; the short notes of a read-only example's Prepare panels and of an empty panel no longer touch the edge.
 - Probe is a tool of the viewer, off until chosen.
 - A finished import, preparation, mesh, run or report is shown within about 5 s, where it could take up to 30 s to appear, and the solver log of a run moves on as often. The notice that a run has ended comes sooner too.
 - The run estimate is measured on a solver host with every slot busy: it counts the time a run holds its slot, starting at about 10 s, with the direct solver on two threads. Estimates of large runs come down by half or more, and so does their stop limit; a run of several load cases counts the start once.
