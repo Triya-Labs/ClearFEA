@@ -140,12 +140,12 @@
   white-space: pre-line;
 }
 
-/* The drawing's foot: Make the report, then Share, from the left. */
-.run-card .ui-pane-foot {
+/* The drawing's foot: Make the report, then Share, from the left; the list of runs has Solver there. */
+:is(.run-card, .runs-card) .ui-pane-foot {
   justify-content: flex-start;
 }
 
-.run-card .ui-pane-foot-note {
+:is(.run-card, .runs-card) .ui-pane-foot-note {
   display: none;
 }
 
@@ -164,7 +164,7 @@
 }
 
 /* A row's name has the room the drawing gives it: the card's values are short. */
-:is(.run-card, .shared-results) .ui-row {
+:is(.run-card, .runs-card, .shared-results) .ui-row {
   grid-template-columns: minmax(0, 52%) 20px minmax(0, 1fr);
 }
 
@@ -201,4 +201,56 @@
 
 .run-figure {
   white-space: nowrap;
+}
+
+/* ---- The list of runs (M22.20): one run under another, newest first ---- */
+
+.runs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The run's name, its text and its values start on one line down the card. */
+.runs-item {
+  padding: var(--ui-space-3) var(--ui-space-5);
+}
+
+.runs-item + .runs-item {
+  border-top: 1px solid var(--ui-line);
+}
+
+.runs-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+}
+
+.runs-item-state {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding-right: var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.runs-item-text {
+  margin: 0;
+  padding: var(--ui-space-1) var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.runs-changes {
+  padding-left: var(--ui-space-6);
+  overflow-wrap: anywhere;
+}
+
+.runs-note {
+  margin: 0;
+  padding: 0 var(--ui-space-6) var(--ui-space-3);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
 }

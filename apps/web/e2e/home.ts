@@ -208,3 +208,27 @@ export async function besideTheScreen(page: Page, boxed?: string): Promise<{ pag
   }, boxed);
 }
 export const FITS = { page: 0, elements: [] as string[] };
+
+/**
+ * The words the settings panel draws nearer to its own left or right side than its margin (M22.20):
+ * a panel whose text touches the card's edge, or runs past it, gives those words; [] when it keeps
+ * its margins. Words that only a screen reader reads are left out.
+ */
+export async function wordsAtTheEdge(page: Page, margin = 12): Promise<string[]> {
+  return page.getByRole("complementary", { name: "Settings" }).evaluate((panel, least) => {
+    const side = panel.getBoundingClientRect();
+    const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+    const found: string[] = [];
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const words = node.textContent?.trim() ?? "";
+      if (words === "" || node.parentElement?.closest(".ui-vh, [hidden]") != null) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const near = [...range.getClientRects()].some(
+        (box) => box.width > 0 && (box.left < side.left + least || box.right > side.left + panel.clientLeft + panel.clientWidth - least),
+      );
+      if (near) found.push(words);
+    }
+    return found;
+  }, margin);
+}
