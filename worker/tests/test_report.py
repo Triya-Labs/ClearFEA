@@ -19,6 +19,7 @@ from clearfea_worker.report.content import (
     FigureRow,
     Paragraph,
     Table,
+    Tile,
     Tiles,
     build_report,
     report_date,
@@ -33,6 +34,7 @@ from clearfea_worker.report.labels import (
     SOLVER_LABELS,
     SUPPORT_KINDS,
 )
+from clearfea_worker.results.safety import CAP
 from clearfea_worker.spec.geometry_schema import Topology
 from clearfea_worker.spec.report_schema import ReportJobParams
 
@@ -210,7 +212,7 @@ def static_params(**changes: Any) -> dict[str, Any]:
                     "forceRatio": 1.2e-6,
                     "momentRatio": 3e-7,
                 },
-                "safetyFactor": {"min": {"value": 20.69, "node": 2, "position": [0, 0.02, 0]}},
+                "safetyFactor": {"min": {"value": 2.069, "node": 2, "position": [0, 0.02, 0]}},
                 "software": {"calculix": "2.21"},
             },
             "createdAt": "2026-10-17T04:00:00.000Z",
@@ -285,6 +287,11 @@ def texts(document: Any) -> str:
     return "\n".join(out)
 
 
+def key_tiles(document: Any) -> list[Tile]:
+    blocks = [block for section in document.sections for block in section.blocks]
+    return [tile for block in blocks if isinstance(block, Tiles) for tile in block.tiles]
+
+
 def test_sections_print_in_order_with_statements_around_them() -> None:
     document = build(static_params())
     titles = [s.title for s in document.sections]
@@ -333,7 +340,7 @@ def test_us_units() -> None:
 def test_balance_and_extremes_are_numbers_only() -> None:
     text = texts(build(static_params()))
     assert "Force out of balance, over the loads' size | 0.00012 %" in text
-    assert "Safety factor against yield | 20.69 |" in text
+    assert "Safety factor against yield | 2.069 |" in text
     for word in ("PASS", "FAIL", "compliant", "acceptable", "OK"):
         assert re.search(rf"\b{word}\b", text) is None, word
 
@@ -540,6 +547,62 @@ def test_a_modal_run_compares_its_rigid_body_modes() -> None:  # M21.8, ADR-310
     text = texts(build(params))
     assert "Rigid-body modes: 1 mode found at or near zero" in text
     assert "Bodies that no support holds have rigid-body modes" not in text
+
+
+def test_a_free_body_leads_with_its_first_mode_that_deforms_it() -> None:  # M22.33, ADR-417
+    params = static_params(sections=["keyResults", "extremes"])
+    params["run"]["spec"] |= {"analysis": "modal", "loads": [], "supports": [], "modes": 10}
+    rigid = [-0.009023, -0.004, 0.0011, 0.002, 0.0043, 0.0071]
+    params["run"]["result"] = {
+        "nodes": 1234,
+        "frequencies": [*rigid, 14630.0, 15210.0, 18800.0, 21000.0],
+        "rigidModes": {"expected": 6, "found": 6},
+        "software": {"calculix": "2.21"},
+    }
+
+    def tiles() -> list[tuple[str, str, str]]:
+        return [(t.label, t.value, t.note) for t in key_tiles(build(params))]
+
+    assert tiles() == [
+        ("Mode 7", "14630", "natural frequency"),
+        ("Mode 8", "15210", "natural frequency"),
+        ("Mode 9", "18800", "natural frequency"),
+        ("Modes found", "10", "6 rigid-body, at or near zero"),
+    ]
+    # The table keeps every mode as solved, those that only move the body named.
+    text = texts(build(params))
+    assert "1, rigid body | -0.009023" in text
+    assert "6, rigid body | 0.0071" in text
+    assert "7 | 14630" in text
+    # Without a mode above the rigid-body ones a run cannot count them, and starts at mode 1.
+    params["run"]["result"] |= {"frequencies": rigid, "rigidModes": {"expected": 6}}
+    assert [t[0] for t in tiles()] == ["Mode 1", "Mode 2", "Mode 3", "Modes found"]
+    assert "rigid body |" not in texts(build(params))
+
+
+def test_a_safety_factor_at_the_cap_prints_as_that_or_more() -> None:  # M22.33, ADR-417
+    params = static_params(sections=["keyResults", "extremes"])
+    params["run"]["result"]["safetyFactor"]["min"]["value"] = CAP
+    document = build(params)
+    lowest = [t.value for t in key_tiles(document) if t.label == "Safety factor, lowest"]
+    assert lowest == ["15 or more"]
+    text = texts(document)
+    assert "Safety factor against yield | 15 or more |" in text
+    assert "Factors above 15 are not told apart." in text
+    below = texts(build(static_params()))
+    assert "Safety factor against yield | 2.069 |" in below
+    assert "or more" not in below
+
+
+def test_a_coordinate_that_should_be_zero_prints_as_zero() -> None:  # M22.33, ADR-417
+    params = static_params(sections=["extremes"])
+    params["run"]["result"]["displacement"]["max"]["position"] = [-4.4e-17, 2e-17, 0.02]
+    text = texts(build(params))
+    assert "at (0, 0, 20) mm" in text
+    assert "e-1" not in text
+    # A coordinate a person can place stays, however small beside the others.
+    params["run"]["result"]["displacement"]["max"]["position"] = [1e-6, 0, 0.02]
+    assert "at (0.001, 0, 20) mm" in texts(build(params))
 
 
 def test_the_rigid_body_mode_words_are_the_run_panels() -> None:  # M21.8, ADR-310

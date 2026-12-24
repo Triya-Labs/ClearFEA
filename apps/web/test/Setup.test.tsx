@@ -82,6 +82,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     setMesh(_mesh: unknown, edges = "outlines") {
       scene.edges.push(edges);
     }
+    setSplitPlane() {}
     setSelection(tags: ReadonlySet<number>) {
       scene.selections.push([...tags].sort((a, b) => a - b));
     }
@@ -438,6 +439,19 @@ describe("setup tree", () => {
     expect(await screen.findByText(/is locked, because a simulation uses this geometry/)).toBeTruthy();
     const create = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url === "/api/simulations");
     expect(JSON.parse(String(create?.[1]?.body))).toEqual({ geometryId: "g1", name: "Static structural" });
+    // The setup's first choice opens, in place of the panel that was open (M22.31).
+    expect(settings().getByLabelText("Analysis type")).toHaveProperty("value", "linear_static");
+  });
+
+  it("opens the analysis type in place of a Prepare panel once the setup is started (M22.31)", async () => {
+    serve(routes([], { "POST /api/simulations": { status: 201, json: { simulation: simulation() } } }));
+    render(<App />);
+    await screen.findByRole("button", { name: "Start setup" });
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Ribbon" })).getByRole("button", { name: "Check geometry" }));
+    expect(await screen.findByRole("region", { name: "Check geometry" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start setup" }));
+    expect(await settings().findByLabelText("Analysis type")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Check geometry" })).toBeNull();
   });
 
   it("asks for the unit before setup can start", async () => {
@@ -3772,8 +3786,8 @@ describe("run", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     const record = within(settings().getByLabelText("Run record"));
     expect(settings().getByRole("note", { name: "Setup changed" }).textContent).toMatch(/The setup has changed since this run/);
-    expect(record.getByText("2026-10-15 12:00:00 UTC")).toBeTruthy();
-    expect(record.getByText("2026-10-15 12:01:00 UTC")).toBeTruthy();
+    expect(record.getByText("Oct 15, 2026, 12:00:00 PM UTC")).toBeTruthy();
+    expect(record.getByText("Oct 15, 2026, 12:01:00 PM UTC")).toBeTruthy();
     expect(record.getByText("5 mm, quadratic tetrahedra (10 nodes); 4,000 elements, 7,108 nodes")).toBeTruthy();
     expect(record.getByText("0.0.0+d9d394b")).toBeTruthy();
     expect(record.getByText("2.21")).toBeTruthy();
@@ -4199,10 +4213,30 @@ describe("share link (M8.7)", () => {
     // The panel's foot opens the Share group (M25.7a).
     fireEvent.click(await settings().findByRole("button", { name: "Share this run" }));
     const share = within(await settings().findByRole("region", { name: "Share" }));
-    expect(await share.findByText(/A read-only link made 2026-10-17 06:30:00 UTC is active/)).toBeTruthy();
+    expect(await share.findByText(/A read-only link made Oct 17, 2026, 6:30 AM is active/)).toBeTruthy();
     expect(share.queryByLabelText("Read-only link")).toBeNull();
     expect(share.getByRole("button", { name: "Make a new link" })).toBeTruthy();
     expect(share.getByRole("button", { name: "Revoke the link" })).toBeTruthy();
+  });
+
+  it("brings the Share group into view again once its buttons are drawn, and not when the fold is opened by hand (M22.33)", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    const foot = await settings().findByRole("button", { name: "Share this run" });
+    const seen: boolean[] = [];
+    // What each scroll had to show: whether the group's button was drawn by then.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.matches(".run-share-fold")) seen.push(this.textContent?.includes("Make a read-only link") === true);
+    };
+    fireEvent.click(foot);
+    // Two scrolls, in either order: the fold's on the next frame and the one once the link is read.
+    await waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen.at(-1)).toBe(true);
+    fireEvent.click(settings().getByRole("button", { name: "Share", expanded: true }));
+    fireEvent.click(settings().getByRole("button", { name: "Share", expanded: false }));
+    await within(await settings().findByRole("region", { name: "Share" })).findByRole("button", { name: "Make a read-only link" });
+    expect(seen).toHaveLength(2);
   });
 
   it("is not offered while a run solves", async () => {
@@ -4254,7 +4288,7 @@ describe("raw solver output (M8.6)", () => {
     await settings().findByLabelText("Run results");
     unfold("Raw solver output");
     const raw = within(await settings().findByRole("region", { name: "Raw solver output" }));
-    expect(raw.getByTestId("raw-output-state").textContent).toContain("Kept until 2026-11-14 UTC");
+    expect(raw.getByTestId("raw-output-state").textContent).toContain("Kept until Nov 14, 2026");
     expect(raw.getByRole("link", { name: "Download results.frd" }).getAttribute("href")).toBe(
       "/api/runs/r1/files/results.frd?download=1",
     );
@@ -4266,7 +4300,7 @@ describe("raw solver output (M8.6)", () => {
     const pinCall = fetchMock.mock.calls.find(([path]) => path === "/api/runs/r1/pin");
     expect(JSON.parse(String(pinCall?.[1]?.body))).toEqual({ pinned: true });
     fireEvent.click(raw.getByRole("button", { name: "Unpin" }));
-    expect(await raw.findByText(/Kept until 2026-11-14 UTC/)).toBeTruthy();
+    expect(await raw.findByText(/Kept until Nov 14, 2026/)).toBeTruthy();
   });
 
   it("says when the output was removed and runs the run's own setup again", async () => {
@@ -4285,7 +4319,7 @@ describe("raw solver output (M8.6)", () => {
     await settings().findByLabelText("Run results");
     unfold("Raw solver output");
     const raw = within(await settings().findByRole("region", { name: "Raw solver output" }));
-    expect(raw.getByTestId("raw-output-state").textContent).toContain("Removed on 2026-11-15 UTC");
+    expect(raw.getByTestId("raw-output-state").textContent).toContain("Removed on Nov 15, 2026");
     expect(raw.queryByRole("link", { name: /Download results/ })).toBeNull();
     expect(raw.queryByRole("button", { name: "Pin to keep" })).toBeNull();
     fireEvent.click(raw.getByRole("button", { name: "Run this setup again" }));
@@ -4589,6 +4623,231 @@ describe("what a new support or load takes from the viewer (M22.21, ADR-400)", (
     fireEvent.keyDown(fields[5] as HTMLElement, { key: "Enter" });
     const zero = { value: 0, unit: "N·mm" };
     await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ force: { x: { value: 0 }, z: { value: -50 } }, moment: { x: zero, y: zero, z: zero } }));
+  });
+});
+
+describe("a pick belongs to the tool it was made for (M22.31, ADR-415)", () => {
+  const ribbon = () => within(screen.getByRole("toolbar", { name: "Ribbon" }));
+  const click = (tag: number) => act(() => scene.events[0]?.onPick(tag));
+  const row = (name: RegExp) => tree().getByRole("button", { name });
+  const command = (workspace: string, tab: string, name: string) => {
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: new RegExp(`^${workspace}`) }));
+    fireEvent.click(ribbon().getByRole("tab", { name: tab }));
+    fireEvent.click(ribbon().getByRole("button", { name }));
+  };
+  const step = (name: string) => within(screen.getByRole("region", { name }));
+  const pressed = (button: HTMLElement) => !(button as HTMLButtonElement).disabled;
+  /** The workbench with this setup open, on a model of two bodies where a test asks for one. */
+  async function workbench(spec: SimulationSpec = emptySpec, model: object = topology, extra: Record<string, Route> = {}) {
+    const { sent, route } = saves();
+    serve(routes([simulation(spec)], { "GET /api/geometries/g1/topology": { status: 200, json: model }, "PUT /api/simulations/s1/spec": route, ...extra }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Supports,/ }));
+    await waitFor(() => expect(scene.events[0]).toBeDefined());
+    return sent;
+  }
+  // What a Prepare step needs of the model it is added to.
+  const print = (x: number) => ({ centre: [x, 0.025, 0.005], size: 1e-5, type: "solid", neighbours: [] });
+  const prepared = {
+    ...topology,
+    bodies: topology.bodies.map((body) => ({ ...body, fingerprint: print(0.05) })),
+    faces: topology.faces.map((face) => ({ ...face, fingerprint: { ...print(face.tag / 100), type: "plane" } })),
+  };
+  const twoBodies = {
+    ...prepared,
+    bodies: [
+      { tag: 1, faces: [3], volume: 0.0001, fingerprint: print(0.02) },
+      { tag: 2, faces: [7], volume: 0.0001, fingerprint: print(0.07) },
+    ],
+    faces: prepared.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+  };
+  const twoBodySpec: SimulationSpec = { ...emptySpec, bodies: [1, 2].map((tag) => ({ tag, material: null })) };
+
+  it("gives a face size each face clicked, and none of them to the load added next", async () => {
+    const sent = await workbench();
+    command("Prepare", "Mesh", "Face size");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    expect(settings().queryByRole("button", { name: /^Pick/ })).toBeNull();
+    click(3);
+    click(7);
+    expect(settings().getByText("Faces 3, 7.")).toBeTruthy();
+    fireEvent.change(settings().getByLabelText("Size"), { target: { value: "0.8" } });
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.mesh.local).toMatchObject([{ scope: "faces", tags: [3, 7] }]));
+    command("Model", "Loads", "Pressure");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    expect(scene.selections.at(-1)).toEqual([]);
+    click(7);
+    expect(settings().getByText("Faces 7.")).toBeTruthy();
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.loads).toMatchObject([{ type: "pressure", faces: [7] }]));
+    expect(sent.at(-1)?.mesh.local).toMatchObject([{ tags: [3, 7] }]);
+  });
+
+  it("gives a new size none of an open load's or support's faces, but a face picked by hand before it", async () => {
+    const sent = await workbench();
+    command("Model", "Loads", "Pressure");
+    click(3);
+    command("Prepare", "Mesh", "Face size");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    expect(scene.selections.at(-1)).toEqual([]);
+    // Left empty, it takes nothing of what the tree shows next; a face clicked there is for the next size.
+    fireEvent.click(row(/^Pressure 1,/));
+    expect(scene.selections.at(-1)).toEqual([3]);
+    click(7);
+    command("Prepare", "Mesh", "Face size");
+    expect(settings().getByText("Faces 7.")).toBeTruthy();
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.mesh.local?.map((l) => l.tags)).toEqual([[], [7]]));
+    expect(sent.at(-1)?.loads).toMatchObject([{ faces: [3] }]);
+  });
+
+  it("does the same for sizes and divisions on edges, sizes on vertices and a gap's two faces", async () => {
+    const sent = await workbench();
+    command("Prepare", "Mesh", "Edge size");
+    expect(settings().getByText("Click the edges")).toBeTruthy();
+    click(6);
+    command("Prepare", "Mesh", "Edge divisions");
+    expect(settings().getByText("Click the edges")).toBeTruthy();
+    click(5);
+    command("Prepare", "Mesh", "Vertex size");
+    expect(settings().getByText("Click the vertices")).toBeTruthy();
+    click(scene.vertices.at(-1)?.[0] ?? 0);
+    command("Prepare", "Mesh", "Gap refinement");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    click(7);
+    click(3);
+    expect(settings().getByText("Faces 3, 7.")).toBeTruthy();
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.mesh.gaps).toMatchObject([{ faces: [3, 7] }]));
+    expect(sent.at(-1)?.mesh.local).toMatchObject([
+      { scope: "edges", tags: [6] },
+      { scope: "vertices", tags: [], points: [{ x: { unit: "mm" } }] },
+    ]);
+    expect(sent.at(-1)?.mesh.divisions).toMatchObject([{ tags: [5] }]);
+    // Discarded, a change of a stored gap is taken back in the viewer too.
+    fireEvent.click(settings().getByRole("button", { name: "Remove all faces" }));
+    expect(scene.selections.at(-1)).toEqual([]);
+    fireEvent.keyDown(pane(), { key: "Escape" });
+    expect(scene.selections.at(-1)).toEqual([3, 7]);
+  });
+
+  it("keeps the faces picked for Defeature from the support added next", async () => {
+    const sent = await workbench(emptySpec, prepared);
+    command("Prepare", "Geometry", "Defeature");
+    fireEvent.change(step("Defeature").getByLabelText("Remove"), { target: { value: "faces" } });
+    click(3);
+    click(7);
+    fireEvent.click(step("Defeature").getByRole("button", { name: "Use the selected faces" }));
+    command("Model", "Supports", "Fixed");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    expect(scene.selections.at(-1)).toEqual([]);
+    click(7);
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.supports).toMatchObject([{ faces: [7] }]));
+  });
+
+  it("offers Defeature no face an open item holds, but those picked by hand before it", async () => {
+    await workbench({ ...emptySpec, supports: [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [3] }] }, prepared);
+    fireEvent.click(row(/^Fixed support 1,/));
+    expect(scene.selections.at(-1)).toEqual([3]);
+    command("Prepare", "Geometry", "Defeature");
+    expect(scene.selections.at(-1)).toEqual([]);
+    fireEvent.change(step("Defeature").getByLabelText("Remove"), { target: { value: "faces" } });
+    expect(pressed(step("Defeature").getByRole("button", { name: "Use the selected faces" }))).toBe(false);
+    // Left with nothing picked, a face clicked while the support is open is free for the step.
+    fireEvent.click(row(/^Fixed support 1,/));
+    click(7);
+    command("Prepare", "Geometry", "Defeature");
+    expect(scene.selections.at(-1)).toEqual([7]);
+    fireEvent.change(step("Defeature").getByLabelText("Remove"), { target: { value: "faces" } });
+    expect(pressed(step("Defeature").getByRole("button", { name: "Use the selected faces" }))).toBe(true);
+    // Another step does not take it from this one.
+    command("Prepare", "Geometry", "Split by plane");
+    expect(scene.selections.at(-1)).toEqual([]);
+  });
+
+  it("starts Suppress body with a body opened in the tree, and not with the body of a support's face", async () => {
+    await workbench({ ...twoBodySpec, supports: [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [3] }] }, twoBodies);
+    fireEvent.click(row(/^Fixed support 1,/));
+    command("Prepare", "Geometry", "Suppress body");
+    expect(step("Suppress body").getAllByRole("checkbox").map((box) => (box as HTMLInputElement).checked)).toEqual([false, false]);
+    fireEvent.click(row(/^Body 2,/));
+    command("Prepare", "Geometry", "Suppress body");
+    expect(step("Suppress body").getByRole("checkbox", { name: "Body 2" })).toHaveProperty("checked", true);
+    expect(step("Suppress body").getByRole("checkbox", { name: "Body 1" })).toHaveProperty("checked", false);
+    // The body shown there is the step's: a support added next takes none of its faces.
+    command("Model", "Supports", "Fixed");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    // Asked for on a body's own row, the step ticks that body and the viewer draws it selected.
+    fireEvent.contextMenu(row(/^Body 1,/), { clientX: 60, clientY: 200 });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Suppress body/ }));
+    expect(step("Suppress body").getByRole("checkbox", { name: "Body 1" })).toHaveProperty("checked", true);
+    expect(scene.bodySelections.at(-1)).toEqual([1]);
+  });
+
+  it("gives a method the bodies picked or shown, and a region their centre, never another item's", async () => {
+    const sent = await workbench({ ...twoBodySpec, supports: [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [3] }] }, twoBodies);
+    fireEvent.click(row(/^Fixed support 1,/));
+    command("Prepare", "Mesh", "Method per body");
+    fireEvent.click(row(/^Body 2,/));
+    command("Prepare", "Mesh", "Method per body");
+    fireEvent.click(row(/^Fixed support 1,/));
+    command("Prepare", "Mesh", "Sphere of influence");
+    expect(pressed(settings().getByRole("button", { name: "Centre on the selection" }))).toBe(false);
+    // Picked for the region's centre, a face is not the next load's.
+    click(7);
+    fireEvent.click(settings().getByRole("button", { name: "Centre on the selection" }));
+    command("Model", "Loads", "Pressure");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    await waitFor(() => expect(sent.at(-1)?.mesh.regions).toMatchObject([{ centre: { x: { value: 50 }, y: { value: 25 }, z: { value: 0 } } }]));
+    expect(sent.at(-1)?.mesh.bodyMethods?.map((m) => m.tags)).toEqual([[], [2]]);
+  });
+
+  it("gives what was saved as a selection to no load, and to a step opened from it", async () => {
+    await workbench();
+    click(3);
+    fireEvent.keyDown(window, { key: "n", code: "KeyN" });
+    expect(row(/^Selection 1/)).toBeTruthy();
+    command("Model", "Loads", "Pressure");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    fireEvent.click(row(/^Selection 1/));
+    expect(scene.selections.at(-1)).toEqual([3]);
+    command("Prepare", "Geometry", "Defeature");
+    expect(scene.selections.at(-1)).toEqual([3]);
+  });
+
+  it("asks for the estimate again once a change of the load cases is stored", async () => {
+    const newton = (value: number) => ({ value, unit: "N" });
+    const force = (n: number) => ({ id: `force-${n}`, type: "force" as const, name: `Force ${n}`, faces: [7], x: newton(0), y: newton(0), z: newton(-100 * n) });
+    const cased: SimulationSpec = {
+      ...emptySpec,
+      loads: [force(1), force(2)],
+      mesh: { size: { value: 5, unit: "mm" } },
+      loadCases: [{ id: "case-1", name: "Load case 1", loads: ["force-1", "force-2"] }],
+    };
+    let asked = 0;
+    const sent = await workbench(cased, topology, {
+      "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+      "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": () => {
+        asked += 1;
+        return { status: 200, json: { estimate: { ...ESTIMATE, seconds: asked === 1 ? 14 : 17 } } };
+      },
+    });
+    await waitFor(() => expect(asked).toBe(1));
+    fireEvent.click(row(/^Load cases/));
+    fireEvent.click(settings().getByRole("button", { name: /^Add( a)? load case/ }));
+    // Not before it is stored: the server estimates the setup it holds.
+    expect(asked).toBe(1);
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.loadCases).toHaveLength(2));
+    await waitFor(() => expect(asked).toBe(2));
+    // A change that keeps their number asks nothing.
+    fireEvent.click(row(/^Force 1,/));
+    fireEvent.change(settings().getByLabelText("z"), { target: { value: "-150" } });
+    fireEvent.keyDown(pane(), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ z: newton(-150) }));
+    expect(asked).toBe(2);
   });
 });
 
@@ -5525,6 +5784,33 @@ describe("modal analysis (M6.1)", () => {
     expect(differ.text).toMatch(/^Rigid-body modes: 2 modes found at or near zero .*, where the supports leave no motion free\. A part of the model moves/);
   });
 
+  it("opens a free body's run on the first mode that deforms it and names the ones before it rigid body (M22.33)", async () => {
+    window.localStorage.clear();
+    const frequencies = [-0.0021, 0, 0.0008, 0.001, 0.002, 0.004, 14632.4, 15210];
+    const result: SolveResult = { nodes: 7108, frequencies, rigidModes: { expected: 6, found: 6 }, software: { calculix: "2.21" } };
+    const free: SimulationSpec = { ...modalSpec, supports: [], modes: 8 };
+    serve(
+      routes([simulation(free)], {
+        "GET /api/simulations/s1/runs": {
+          status: 200,
+          json: { runs: [run({ spec: { ...free, solver: "spooles" }, status: "succeeded", stage: null, result, finishedAt: "2026-10-16T12:01:00.000Z" })] },
+        },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    const table = within(await screen.findByLabelText("Natural frequencies"));
+    const mode = (n: number) => table.getByRole("radio", { name: `Show mode ${n}` }) as HTMLInputElement;
+    expect(mode(7).checked).toBe(true);
+    expect(mode(6).closest("tr")?.cells[0]?.textContent).toBe("6 rigid body");
+    expect(mode(7).closest("tr")?.cells[0]?.textContent).toBe("7");
+    // A rigid-body mode can still be looked at.
+    fireEvent.click(mode(1));
+    expect(mode(1).checked).toBe(true);
+    window.localStorage.clear();
+  });
+
   it("shows a modal run's natural frequencies in display units and notes its rigid-body modes", async () => {
     window.localStorage.clear();
     const result: SolveResult = { nodes: 7108, frequencies: [-0.0021, 0.0008, 64.8335, 129.526], software: { calculix: "2.21" } };
@@ -5856,7 +6142,7 @@ describe("report options (M7.1)", () => {
     await waitFor(() => expect(make.disabled).toBe(false));
     // The report's state opens the panel and names the run it is made of (M22.26).
     expect(settings().getAllByRole("heading", { level: 3 })[0]?.textContent).toBe("Word and PDF report");
-    expect(settings().getByText(`Run 1, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
+    expect(settings().getByText(`Run 1, solved Oct 17, 2026, 1:00 AM`)).toBeTruthy();
     expect(settings().getByText("No report made of this run yet.")).toBeTruthy();
     expect(settings().queryByRole("note", { name: "Setup changed" })).toBeNull();
     const shown = vi.fn();
@@ -5879,6 +6165,50 @@ describe("report options (M7.1)", () => {
     expect(fetchMock.mock.calls.filter(([path]) => String(path).includes("/figures/")).length).toBe(0);
   });
 
+  it("saves the changed options and makes the report of them with one button, where the panel's foot is covered (M22.33)", async () => {
+    const calls: string[] = [];
+    let refuse = true;
+    serve(
+      routes([simulation(supported)], {
+        ...reportRoutes([solvedRun()]),
+        "GET /api/simulations/s1/report-options": {
+          status: 200,
+          json: { options: { ...defaults, sections: ["project", "extremes"] }, saved: true, updatedAt: null },
+        },
+        "PUT /api/simulations/s1/report-options": (init) => {
+          const options = JSON.parse(String(init?.body));
+          calls.push(`saved ${options.titleBlock.title}`);
+          if (refuse) return { status: 400, json: { error: "The title is too long." } };
+          return { status: 200, json: { options, saved: true, updatedAt: "2026-10-17T01:00:00.000Z" } };
+        },
+        "POST /api/runs/r1/report": () => {
+          calls.push("report asked for");
+          return {
+            status: 202,
+            json: { report: { id: "rep1", status: "queued", problem: null, sizeBytes: null, pdfSizeBytes: null, createdAt: "2026-10-17T04:00:00.000Z", finishedAt: null } },
+          };
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    const make = (await settings().findByRole("button", { name: "Make the report" })) as HTMLButtonElement;
+    await waitFor(() => expect(make.disabled).toBe(false));
+    // Nothing to save: the panel has its one main button, in the foot.
+    expect(settings().queryByRole("button", { name: "Save and make the report" })).toBeNull();
+    fireEvent.change(settings().getByLabelText("Report title"), { target: { value: "Bracket check" } });
+    const both = () => settings().getByRole("button", { name: "Save and make the report" });
+    // Options that were not stored make no report, and the reason is said.
+    fireEvent.click(both());
+    expect(await settings().findByText(/The title is too long\./)).toBeTruthy();
+    expect(calls).toEqual(["saved Bracket check"]);
+    refuse = false;
+    fireEvent.click(both());
+    expect(await settings().findByText("The report is waiting for the worker…")).toBeTruthy();
+    expect(calls).toEqual(["saved Bracket check", "saved Bracket check", "report asked for"]);
+    expect(settings().queryByRole("button", { name: "Save and make the report" })).toBeNull();
+  });
+
   /** The Report panel's routes for a simulation with these runs. */
   const reportRoutes = (runs: RunView[]) => ({
     "GET /api/simulations/s1/runs": { status: 200, json: { runs } },
@@ -5898,7 +6228,7 @@ describe("report options (M7.1)", () => {
     serve(routes([simulation(thicker)], reportRoutes([solvedRun({ number: 4 })])));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
-    expect(await settings().findByText(`Run 4, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
+    expect(await settings().findByText(`Run 4, solved Oct 17, 2026, 1:00 AM`)).toBeTruthy();
     const note = settings().getByRole("note", { name: "Setup changed" });
     expect(note.textContent).toContain("Setup changed since this run");
     expect(note.textContent).toContain("run again for the current setup");
@@ -7719,6 +8049,56 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect(steps[1]?.bodies.map((b) => b.fingerprint)).toEqual([expect.objectContaining({ centre: [0.07, 0.025, 0.005] })]);
   });
 
+  it("opens the preparation just made while no simulation is open, so that the viewer shows it (M22.31)", async () => {
+    const prep = (id: string, number: number, current: boolean, recipe: unknown) => ({
+      id, geometryId: "g1", number, recipe, jobId: `j-${id}`, current, bodyCount: 1, faceCount: 2, size: 0.1136,
+      bbox: [0, 0, 0, 0.1, 0.05, 0.02], createdAt: "2026-12-12T10:00:00.000Z",
+    });
+    const print = (x: number) => ({ centre: [x, 0.025, 0.005], size: 1e-5, type: "solid", neighbours: [] });
+    const two = {
+      ...checked(false),
+      bodies: [
+        { tag: 1, faces: [3], volume: 1e-5, fingerprint: print(0.02) },
+        { tag: 2, faces: [7], volume: 1e-5, fingerprint: print(0.07) },
+      ],
+      faces: checked(false).faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+    };
+    let made: { recipe: unknown } | null = null;
+    const fetchMock = serve(
+      routes([], {
+        "GET /api/geometries/g1/topology": { status: 200, json: two },
+        "GET /api/geometries/g1/preparations": () => ({
+          status: 200,
+          json:
+            made === null
+              ? { preparations: [prep("prep-1", 1, true, null)], currentPreparationId: "prep-1" }
+              : { preparations: [prep("prep-1", 1, false, null), prep("prep-2", 2, true, made.recipe)], currentPreparationId: "prep-2" },
+        }),
+        "GET /api/geometries/g1/preparations/prep-2/topology": { status: 200, json: { ...two, bodies: [two.bodies[0]] } },
+        "GET /api/geometries/g1/preparations/prep-2/display": { status: 200, bytes: display },
+        "GET /api/geometries/g1": { status: 200, json: { geometry: geometry({ unitLocked: true }) } },
+        "POST /api/geometries/g1/preparations": (init) => {
+          made = JSON.parse(String(init?.body)) as { recipe: unknown };
+          const job = {
+            id: "j9", type: "prepare", targetId: "g1", status: "succeeded", stage: null, failureCategory: null, failureCause: null,
+            failureMessage: null, createdAt: "2026-12-12T10:00:00.000Z", claimedAt: null, finishedAt: null,
+          };
+          return { status: 202, json: { job, preview: false, result: null, preparationId: "prep-2" } };
+        },
+      }),
+    );
+    render(<App />);
+    await screen.findByRole("button", { name: "Start setup" });
+    fireEvent.click(ribbon().getByRole("button", { name: "Suppress body" }));
+    const suppress = within(await screen.findByRole("region", { name: "Suppress body" }));
+    fireEvent.click(suppress.getByRole("checkbox", { name: "Body 2" }));
+    fireEvent.click(suppress.getByRole("button", { name: "Apply" }));
+    const opened = within(await screen.findByRole("region", { name: "Preparation" }));
+    expect(opened.getByText("Preparation 2 · Suppress body")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Suppress body" })).toBeNull();
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === "/api/geometries/g1/preparations/prep-2/display")).toBe(true));
+  });
+
   it("lists the small features and lets a clean geometry start its setup", async () => {
     serve(routes([], { "GET /api/geometries/g1/topology": { status: 200, json: checked(false) } }));
     render(<App />);
@@ -7751,6 +8131,34 @@ describe("preparations in the workbench (M20.10b)", () => {
     render(<App />);
     await waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
     expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/topology")).toBe(true);
+  });
+
+  it("gives a face clicked on another preparation to no support: its number is another face's (M22.31)", async () => {
+    const prep = (id: string, number: number, current: boolean) => ({
+      id, geometryId: "g1", number, recipe: null, jobId: `j-${id}`, current, bodyCount: 1, faceCount: 2, size: 0.1136,
+      bbox: [0, 0, 0, 0.1, 0.05, 0.02], createdAt: "2026-12-12T10:00:00.000Z",
+    });
+    const list = { preparations: [prep("prep-1", 1, false), prep("prep-2", 2, true)], currentPreparationId: "prep-2" };
+    serve({
+      ...prep2({ status: 200, json: list }),
+      "GET /api/geometries/g1/preparations/prep-1/display": { status: 200, bytes: display },
+      "GET /api/geometries/g1/preparations/prep-1/topology": { status: 200, json: topology },
+    });
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    const drawn = scene.geometryEdges.length;
+    fireEvent.click(await screen.findByRole("button", { name: /^Preparation 1/ }));
+    // The viewer draws preparation 1, whose picks count from then on.
+    await waitFor(() => expect(scene.geometryEdges.length).toBeGreaterThan(drawn));
+    await screen.findByText(/Click a face to select it/);
+    act(() => scene.events.at(-1)?.onPick(3));
+    expect(scene.selections.at(-1)).toEqual([3]);
+    const ribbon = within(screen.getByRole("toolbar", { name: "Ribbon" }));
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: /^Model/ }));
+    fireEvent.click(ribbon.getByRole("tab", { name: "Supports" }));
+    fireEvent.click(ribbon.getByRole("button", { name: "Fixed" }));
+    expect(settings().getByText("Click the faces")).toBeTruthy();
+    expect(tree().getByRole("button", { name: /^Fixed support 1,/ }).getAttribute("aria-label")).toContain("incomplete");
   });
 
   it("draws a simulation's own preparation when the list of preparations cannot be read", async () => {

@@ -3,7 +3,9 @@
 // taken) or failed, stacked at the bottom right over everything. A note goes after five seconds;
 // a problem stays until it is closed, since it says what to do. A note may carry one action (Undo,
 // M24.37): it stays longer, waits while the pointer or the keys are on it, and goes when the
-// action is taken or when its caller takes it away. One provider at the root; any component calls
+// action is taken or when its caller takes it away. A note may say what it is about: the next one
+// about it takes its place, and `settle` takes it away once it no longer holds (M22.32, ADR-416: a
+// refused value put right). One provider at the root; any component calls
 // `useToast()`. Without a provider (a component tested alone) toasts are dropped.
 
 import { CircleAlert, CircleCheck, X } from "lucide-react";
@@ -14,12 +16,16 @@ export type ToastKind = "done" | "problem";
 /** What a note offers to do: one button beside its words. */
 export type ToastAction = { label: string; icon?: ReactNode; onSelect: () => void };
 
-type Toast = { id: number; kind: ToastKind; text: string; action?: ToastAction };
+type Toast = { id: number; kind: ToastKind; text: string; action?: ToastAction; about?: string };
 
-/** `show` returns how to take the note away again before its time. */
-type Toaster = { show: (text: string, kind?: ToastKind, action?: ToastAction) => () => void };
+type Toaster = {
+  /** Returns how to take the note away again before its time. `about` names what `settle` settles. */
+  show: (text: string, kind?: ToastKind, action?: ToastAction, about?: string) => () => void;
+  /** Takes away the note about this, if one is still shown. */
+  settle: (about: string) => void;
+};
 
-const ToastContext = createContext<Toaster>({ show: () => () => {} });
+const ToastContext = createContext<Toaster>({ show: () => () => {}, settle: () => {} });
 
 /** How long a note that something was done stays, in milliseconds. */
 export const TOAST_MS = 5000;
@@ -36,15 +42,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const next = useRef(1);
   const close = useCallback((id: number) => setToasts((was) => was.filter((t) => t.id !== id)), []);
   const show = useCallback(
-    (text: string, kind: ToastKind = "done", action?: ToastAction) => {
+    (text: string, kind: ToastKind = "done", action?: ToastAction, about?: string) => {
       const id = next.current++;
-      // The same note twice in a row is shown once.
-      setToasts((was) => [...was.filter((t) => t.text !== text), { id, kind, text, action }].slice(-4));
+      // The same note twice in a row is shown once, and so are two about the same thing.
+      const stays = (t: Toast) => t.text !== text && (about === undefined || t.about !== about);
+      setToasts((was) => [...was.filter(stays), { id, kind, text, action, about }].slice(-4));
       return () => close(id);
     },
     [close],
   );
-  const toaster = useMemo(() => ({ show }), [show]);
+  const settle = useCallback(
+    (about: string) => setToasts((was) => (was.some((t) => t.about === about) ? was.filter((t) => t.about !== about) : was)),
+    [],
+  );
+  const toaster = useMemo(() => ({ show, settle }), [show, settle]);
   return (
     <ToastContext.Provider value={toaster}>
       {children}

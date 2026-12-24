@@ -11,6 +11,7 @@ import type { ResultComponents, ResultFrame, RunView, SolveResult } from "@clear
 import { fromSi } from "../units/convert";
 import { surfaceStatistics } from "./integrals";
 import { frameValues, isDirected, isModalRun, QUANTITIES, type Quantity, quantityValues, type ResultFields } from "./resultFields";
+import { placeWithoutRoundOff } from "./roundOff";
 
 /** At most this many curves on one plot: one for each colour of the plot's palette, never a ninth made up. */
 export const MAX_CURVES = 8;
@@ -131,7 +132,8 @@ export function curveLabel(curve: XyCurve, supportName: (id: string) => string, 
     const over = source.statistic === "max" || source.statistic === "min" ? "on" : "over";
     return `${curve.quantityLabel}, ${STATISTICS[source.statistic]} ${over} face ${source.face}`;
   }
-  const at = source.position.map((c) => String(Number(fromSi(c, lengthUnit, "length").toPrecision(4)))).join(", ");
+  const size = Math.max(...source.position.map(Math.abs));
+  const at = placeWithoutRoundOff(source.position, size).map((c) => String(Number(fromSi(c, lengthUnit, "length").toPrecision(4)))).join(", ");
   return `${curve.quantityLabel} at (${at}) ${lengthUnit}`;
 }
 
@@ -205,6 +207,27 @@ export function shownValue(curve: Pick<XyCurve, "source" | "quantity">, value: X
   // A kind the result units leave out is shown in SI, as stored.
   const shown = unit === "" ? value.value : fromSi(value.value, unit, base);
   return value.area === undefined ? shown : shown * value.area * fromSi(1, lengthUnit, "length") ** 2;
+}
+
+/**
+ * The size of a curve's values, in its display unit, under a millionth of which one is round-off and
+ * drawn as 0 (roundOff.ts; M22.33, ADR-417): for a reaction the largest force or moment scale of its
+ * points' balances, since a support that takes nothing along x has nothing but round-off there; for
+ * any other curve, and a run without a balance, its own largest value.
+ */
+export function curveScale(
+  curve: Pick<XyCurve, "source" | "quantity">,
+  values: readonly (number | null | undefined)[],
+  results: readonly (Pick<SolveResult, "balance"> | null)[],
+  units: Readonly<Record<string, string>>,
+): number {
+  const own = Math.max(0, ...values.map((v) => Math.abs(v ?? 0)));
+  if (curve.source.kind !== "reaction") return own;
+  const kind = curveKind(curve);
+  const scales = results.map((r) => (kind === "force" ? r?.balance?.forceScale : r?.balance?.momentScale) ?? 0);
+  const unit = units[kind] ?? "";
+  const largest = Math.max(0, ...scales);
+  return Math.max(own, unit === "" ? largest : fromSi(largest, unit, kind));
 }
 
 /** The fields.bin fields the curves at probes and over faces read, which each result set's file is read for. */

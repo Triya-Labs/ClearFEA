@@ -32,12 +32,10 @@ import {
   solverLimitProblem,
   specSolver,
   type InterfaceMode,
-  type Load,
   type SavedSelection,
   type SessionUser,
   type SimulationSpec,
   type SimulationView,
-  type Support,
   specBonds,
   temperaturesByFormula,
   toleranceWarning,
@@ -133,15 +131,18 @@ import { worksheetRows } from "./setup/worksheet";
 import { MaterialChooser } from "./setup/MaterialLibrary";
 import { sameSetup } from "./setup/panelContract";
 import {
+  type HandPicked,
   heldBy,
   holdsNothing,
-  type PickedEntity,
   type PickGesture,
   pickedEntities,
   scopedItemOf,
+  type Taker,
+  takenOf,
   usePicks,
   vertexPoint,
   verticesAt,
+  waitsForButton,
   withPicks,
 } from "./setup/picks";
 import { BodyMethodPanel, DivisionsPanel, GapPanel, RegionPanel, SweepableBodiesPanel } from "./setup/MeshControlPanels";
@@ -339,6 +340,15 @@ const NODE_NAMES: Readonly<Record<string, string>> = {
 const STEP_ITEMS = ["split", "imprint", "share", "suppress", "loose", "interferences", "defeature", "merge", "collapse", "scale"] as const;
 type StepItem = (typeof STEP_ITEMS)[number];
 const isStepItem = (item: string): item is StepItem => (STEP_ITEMS as readonly string[]).includes(item);
+/** The steps that take bodies or faces picked in the viewer, by a button or as what they start with. */
+const PICKING_STEPS: readonly string[] = ["split", "imprint", "share", "suppress", "interferences", "defeature"] satisfies readonly StepItem[];
+
+/** Whether an item's panel keeps what is picked while it is open for its own buttons (M22.31, ADR-415). */
+function keepsPicks(spec: SimulationSpec | null, item: string): boolean {
+  if (PICKING_STEPS.includes(item)) return true;
+  const scoped = scopedItemOf(spec, item);
+  return scoped !== null && waitsForButton(scoped);
+}
 
 /** The group a material, support or load belongs to, or null when the id names none. */
 function groupOf(spec: SimulationSpec, id: string): Group | null {
@@ -971,11 +981,11 @@ function Workbench({
   // Edges picked in the viewer while a local size on edges is open (M2.8), or a support picking
   // edges (ADR-105).
   const [edgeSelection, setEdgeSelection] = useState<ReadonlySet<number>>(new Set());
-  // Bodies and vertices picked in the viewer (M19.11a); no panel takes them yet.
+  // Bodies and vertices picked in the viewer (M19.11a).
   const [bodySelection, setBodySelection] = useState<ReadonlySet<number>>(new Set());
   const [vertexSelection, setVertexSelection] = useState<ReadonlySet<number>>(new Set());
-  // Which of them the user picked by hand, for the next support or load (M22.21, ADR-400).
-  const picks = usePicks({ faces: selection, edges: edgeSelection, vertices: vertexSelection });
+  // Which of them the user picked by hand, and for which tool (M22.21, ADR-400; M22.31, ADR-415).
+  const picks = usePicks({ faces: selection, edges: edgeSelection, vertices: vertexSelection, bodies: bodySelection });
   // The selection filter last chosen (M19.11a): the viewer picks with it where it applies. A
   // fixed support or prescribed displacement's Faces or Edges choice is the same choice.
   const [filter, setFilter] = useState<SelectionFilter>("faces");
@@ -1292,12 +1302,16 @@ function Workbench({
     });
   });
   const solver = spec === null ? DEFAULT_SOLVER : specSolver(spec);
+  // The server estimates the load cases it has stored, so theirs are the ones of the last save (M22.31).
+  const storedCases = useRef<number | null>(null);
+  if (spec !== null && simulation.save.kind === "saved") storedCases.current = specRunKind(spec).loadCases ?? null;
   const estimate = useEstimate(
     setup.kind === "open" ? setup.id : null,
     setup.kind === "open" && mesh?.status === "ready" && meshIsCurrent(setup.spec, mesh) ? mesh.id : null,
     solver,
     spec === null ? "linear_static" : spec.analysis,
     spec === null ? null : specRunKind(spec).modes ?? null,
+    storedCases.current,
     signedOut,
   );
   // The largest run this server takes, which a mesh is held to before it is made and after (M24.39).
@@ -1431,9 +1445,44 @@ function Workbench({
    * Results when it has results to read, and to Solve until then.
    */
   function openItem(item: string, inSpec: SimulationSpec | null = spec, runHasResults = run?.status === "succeeded") {
+    if (item !== selected && keepsPicks(inSpec, item)) startPicking();
     setSelected(item);
     const place = placeOf(item, inSpec, runHasResults);
     if (place !== null) setWorkspace(place.workspace);
+  }
+  /** Selects these in the viewer in place of everything selected. */
+  function selectOnly(next: Partial<Record<HandPicked, Iterable<number>>>) {
+    setSelection(new Set(next.faces));
+    setEdgeSelection(new Set(next.edges));
+    setVertexSelection(new Set(next.vertices));
+    setBodySelection(new Set(next.bodies));
+  }
+  /** Selects faces because the user asked to see them: a Prepare step opened next starts with them (M22.31, ADR-415). */
+  function pointAtFaces(faces: Iterable<number>) {
+    const shown = new Set(faces);
+    setSelection(shown);
+    picks.pointAt("faces", shown);
+  }
+  /**
+   * Whether the viewer draws the model the setup is on: a face's tag on another preparation (one
+   * opened in the tree, an older run's) names another face of this one, so no tool takes it.
+   */
+  const drawsSetup = () => !onAnotherPreparation(drawnPreparation, simulationPreparationId, firstPreparationId);
+  /** The picks of an entity no tool has taken, which the next support, load or mesh size takes. */
+  const freePicks = (entity: HandPicked) => (drawsSetup() ? picks.free(entity) : []);
+  /** What a panel whose picks wait for a button starts with, of each kind. */
+  const startingPicks = () => {
+    const start = (entity: HandPicked) => (drawsSetup() ? picks.start(entity) : []);
+    return { faces: start("faces"), edges: start("edges"), vertices: start("vertices"), bodies: start("bodies") };
+  };
+  /**
+   * A panel whose picks wait for a button opens (M22.31, ADR-415): it starts with what was picked by
+   * hand for no other tool and what the user had shown, never with what another item holds, and that
+   * is the panel's own from then on.
+   */
+  function startPicking() {
+    selectOnly(startingPicks());
+    picks.used();
   }
   // What the result view shows: the chosen quantity and shape, as far as the run has them (a
   // steady-state thermal run, M5.1, has the temperature alone, undeformed).
@@ -1727,9 +1776,8 @@ function Workbench({
   }
 
   /**
-   * Opens a tree item; a support, load or local size on faces also shows its faces as the viewer's
-   * selection, a local size on edges its edges, a body or a local size on bodies the faces of
-   * its bodies, and Bonds the faces of every tied bond.
+   * Opens a tree item; a support, a load and an item of a mesh also show what they hold as the
+   * viewer's selection, a body the faces it has, and Bonds the faces of every tied bond.
    */
   function select(id: string, runHasResults?: boolean) {
     // Before the first run, the run's place is the simulation control (M15.3).
@@ -1742,7 +1790,7 @@ function Workbench({
     }
     const body = bodyOf(id);
     if (body !== null && setup.kind === "open") {
-      setSelection(new Set(setup.topology.bodies.find((b) => b.tag === body)?.faces ?? []));
+      pointAtFaces(setup.topology.bodies.find((b) => b.tag === body)?.faces ?? []);
       return;
     }
     const saved = selectionOf(spec, id);
@@ -1751,36 +1799,28 @@ function Workbench({
       if (saved.entity !== "elements") showSaved(saved);
       return;
     }
-    const local = localSizeOf(spec, id);
-    if (local?.scope === "edges") setEdgeSelection(new Set(local.tags));
-    // The Size and Method groups' items (M20.10f) show what they hold.
-    const control = controlOf(spec, id);
-    if (control?.kind === "divisions") setEdgeSelection(new Set(control.item.tags));
-    else if (control?.kind === "gap") setSelection(new Set(control.item.faces));
-    else if (control?.kind === "method") {
-      const ends = [control.item.source, control.item.target].filter((f): f is number => f != null);
-      setSelection(new Set(ends.length > 0 ? ends : bodyFaces(control.item)));
-    }
-    else if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
-    if (local?.scope === "faces") setSelection(new Set(local.tags));
     const scoped = scopedItemOf(spec, id);
     if (scoped !== null) showHeld(scoped);
   }
 
   /**
-   * Shows what a support or load holds as the viewer's selection, in place of what was selected,
-   * and picks what it holds: a support on edges picks edges when it holds no faces (ADR-105), a
-   * line load edges (M21.3, ADR-296), a force what it acts on. An item that acts on whole bodies
-   * leaves the selection as it is.
+   * Shows what a support, a load or an item of a mesh holds as the viewer's selection, in place of
+   * what was selected; a mesh size or method on bodies shows their faces, and a sweep its end faces.
+   * A support or load also picks what it holds: a support on edges picks edges when it holds no
+   * faces (ADR-105), a line load edges (M21.3, ADR-296), a force what it acts on. A load on whole
+   * bodies and a region leave the selection as it is.
    */
-  function showHeld(item: Support | Load) {
+  function showHeld(item: Taker) {
+    if ("kind" in item && item.kind === "method") {
+      const ends = [item.item.source, item.item.target].filter((f): f is number => f != null);
+      return selectOnly({ faces: ends.length > 0 ? ends : bodyFaces(item.item) });
+    }
+    if ("kind" in item && item.kind === "local" && item.item.scope === "bodies") return selectOnly({ faces: bodyFaces(item.item) });
     const entities = pickedEntities(item);
     if (entities.length === 0) return;
     const held = heldBy(item);
-    setSelection(new Set(held.faces));
-    setEdgeSelection(new Set(held.edges));
-    setVertexSelection(new Set(verticesAt(held.points, setupVertices, systemUnit(unitSystem, "length"))));
-    setBodySelection(new Set());
+    selectOnly({ faces: held.faces, edges: held.edges, vertices: verticesAt(held.points, setupVertices, systemUnit(unitSystem, "length")) });
+    if ("kind" in item) return;
     const [only] = entities;
     if (entities.length > 1) {
       if (held.faces.length > 0) setFilter("faces");
@@ -1789,26 +1829,26 @@ function Workbench({
   }
 
   /**
-   * A gesture in the viewer changed the selection. The open support or load takes the picks as
-   * they are made while it holds nothing yet (M22.21, ADR-400). What is being measured is no pick:
-   * neither the open item takes it nor the next one added, after the Measure panel is closed.
+   * A gesture in the viewer changed the selection. A panel whose picks wait for a button of its own
+   * keeps them (M22.31, ADR-415); the open support, load or mesh size takes them as they are made
+   * while it holds nothing yet (M22.21, ADR-400). What is being measured is no pick: neither the
+   * open item takes it nor the next one added, after the Measure panel is closed.
    */
-  function pickByHand(entity: PickedEntity, next: Set<number>, gesture: PickGesture = {}) {
-    if (entity === "faces") setSelection(next);
-    else if (entity === "edges") setEdgeSelection(next);
-    else setVertexSelection(next);
-    if (gesture.measuring === true) return;
+  function pickByHand(entity: HandPicked, next: Set<number>, gesture: PickGesture = {}) {
+    const show = { faces: setSelection, edges: setEdgeSelection, vertices: setVertexSelection, bodies: setBodySelection };
+    show[entity](next);
+    if (gesture.measuring === true || (!showGeometry && keepsPicks(spec, selected))) return;
     const byHand = picks.picked(entity, next, gesture.named);
     const item = scopedItemOf(spec, selected);
-    if (spec === null || item === null || showGeometry || readOnly || heldWhy !== null) return;
+    if (spec === null || item === null || entity === "bodies" || showGeometry || readOnly || heldWhy !== null || !drawsSetup()) return;
     if (!pickedEntities(item).includes(entity) || !picks.goesInto(item)) return;
     const held = heldBy(item);
     const own = entity === "vertices" ? verticesAt(held.points, setupVertices, systemUnit(unitSystem, "length")) : held[entity];
-    const tags = [...next].filter((tag) => byHand.has(tag) || own.includes(tag));
-    if (tags.length === 0 && holdsNothing(item)) return;
+    const tags = takenOf(item, next, byHand, own);
+    if (tags.length === own.length && tags.every((tag) => own.includes(tag))) return;
     picks.follow(item);
     picks.used();
-    edit(withPicks(spec, item.id, entity, tags, entity === "vertices" ? pointsOf(new Set(tags)) : []));
+    edit(withPicks(spec, selected, entity, tags, entity === "vertices" ? pointsOf(new Set(tags)) : []));
   }
 
   /** Where the open item is no longer in the setup, opens its group (or the mesh) instead. */
@@ -1845,6 +1885,8 @@ function Workbench({
       if (undoes && !readOnly && heldWhy === null) offerUndo(spec, next);
       const local = localSizeOf(next, selected);
       if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
+      // What a saved selection was given is its own (M22.31).
+      if (selectionOf(spec, selected)?.tags !== selectionOf(next, selected)?.tags) picks.used();
       // What Pick gave the open item is its own, and an item emptied starts with nothing selected (M22.21).
       const [before, after] = [scopedItemOf(spec, selected), scopedItemOf(next, selected)];
       if (before !== null && after !== null && !sameSetup(heldBy(before), heldBy(after))) {
@@ -1876,34 +1918,35 @@ function Workbench({
   }
 
   /**
-   * Adds a local mesh size (M2.8): on faces it takes the faces selected in the viewer, on edges
-   * the selected edges, and on bodies the only body of a single-body geometry.
+   * Opens an item just added to a mesh and shows what it holds. What was picked for it is its own,
+   * and it starts with nothing selected where it took nothing (M22.31, ADR-415).
+   */
+  function openAdded(added: { spec: SimulationSpec; id: string }) {
+    edit(added.spec);
+    openItem(added.id, added.spec);
+    setSettingsShown(true);
+    const item = scopedItemOf(added.spec, added.id);
+    if (item !== null) showHeld(item);
+    picks.used();
+  }
+
+  /**
+   * Adds a local mesh size (M2.8): on faces or edges it takes the ones picked by hand that no other
+   * tool has taken, as a support does, and on bodies the only body of a single-body geometry.
    */
   function addLocal(scope: LocalMeshScope) {
     if (readOnly) return setPrompt("edit");
     if (spec === null) return;
-    const sorted = (tags: ReadonlySet<number>) => [...tags].sort((a, b) => a - b);
     const tags =
-      scope === "faces"
-        ? sorted(selection)
-        : scope === "edges"
-          ? sorted(edgeSelection)
-          : spec.bodies.length === 1
-            ? spec.bodies.map((b) => b.tag)
-            : [];
-    const added = addLocalSize(spec, scope, tags, openMesh?.id);
-    edit(added.spec);
-    openItem(added.id, added.spec);
-    const item = localSizeOf(added.spec, added.id);
-    if (item?.scope === "bodies") setSelection(new Set(bodyFaces(item)));
-    else if (item?.scope === "edges") setEdgeSelection(new Set(item.tags));
+      scope === "faces" || scope === "edges" ? freePicks(scope) : spec.bodies.length === 1 ? spec.bodies.map((b) => b.tag) : [];
+    openAdded(addLocalSize(spec, scope, tags, openMesh?.id));
   }
 
   /**
    * Adds an item of the Mesh tab's Size or Method group (M20.10f) to the mesh open, or the one runs
-   * use, with what the viewer has selected where it takes that: a vertex size the vertices, edge
-   * divisions the edges, a gap two faces, a method the bodies (of the faces selected, or the only
-   * body), a region its centre on the selection.
+   * use, with what was picked by hand for no other tool where it takes that: a vertex size the
+   * vertices, edge divisions the edges, a gap two faces. A method takes the bodies picked or shown
+   * (of their faces too, or the only body), and a region its centre on what is picked or shown.
    */
   function addMeshControl(kind: MeshControlAdd) {
     if (readOnly) return setPrompt("edit");
@@ -1912,28 +1955,24 @@ function Workbench({
     const unit = systemUnit(unitSystem, "length");
     const inUnit = (metres: number) => ({ value: Number(fromSi(metres, unit, "length").toPrecision(6)), unit });
     const point = (at: readonly number[]) => ({ x: inUnit(at[0] ?? 0), y: inUnit(at[1] ?? 0), z: inUnit(at[2] ?? 0) });
-    const bodies = new Set([...bodySelection, ...topology.faces.filter((f) => selection.has(f.tag)).flatMap((f) => f.bodies)]);
+    const start = startingPicks();
+    const bodies = new Set([...start.bodies, ...topology.faces.filter((f) => start.faces.includes(f.tag)).flatMap((f) => f.bodies)]);
     if (bodies.size === 0 && spec.bodies.length === 1) bodies.add(spec.bodies[0]?.tag ?? 0);
-    const centre = selectedCentre();
-    const added = addControl(
-      spec,
-      kind,
-      {
-        edges: edgeSelection,
-        faces: selection,
-        bodies,
-        points: pickedPoints(),
-        ...(centre === null ? {} : { centre: point(centre) }),
-      },
-      openMesh?.id,
+    const centre = centreOf(start);
+    openAdded(
+      addControl(
+        spec,
+        kind,
+        {
+          edges: freePicks("edges"),
+          faces: freePicks("faces"),
+          bodies,
+          points: pointsOf(new Set(freePicks("vertices"))),
+          ...(centre === null ? {} : { centre: point(centre) }),
+        },
+        openMesh?.id,
+      ),
     );
-    edit(added.spec);
-    openItem(added.id, added.spec);
-    if (kind === "source") {
-      // Its ends are picked from the body's faces.
-      const control = controlOf(added.spec, added.id);
-      if (control?.kind === "method") setSelection(new Set(bodyFaces(control.item)));
-    }
   }
 
   /** Where the vertices selected in the viewer are, in the project's length unit (vertex sizes, M20.10f). */
@@ -1947,20 +1986,23 @@ function Workbench({
     return setupVertices.filter((v) => tags.has(v.tag)).map((v) => vertexPoint(v.position, unit));
   }
 
-  /** The centre of what the viewer has selected, in metres, or null with nothing selected (M20.10f). */
-  function selectedCentre(): [number, number, number] | null {
+  /** The centre of these entities, in metres, or null with none (M20.10f). */
+  function centreOf(of: Record<HandPicked, Iterable<number>>): [number, number, number] | null {
     if (setup.kind !== "open") return null;
     const topology = setup.topology;
-    const faces = new Set([
-      ...selection,
-      ...topology.bodies.filter((b) => bodySelection.has(b.tag)).flatMap((b) => b.faces),
-    ]);
+    const [bodies, edges, vertices] = [new Set(of.bodies), new Set(of.edges), new Set(of.vertices)];
+    const faces = new Set([...of.faces, ...topology.bodies.filter((b) => bodies.has(b.tag)).flatMap((b) => b.faces)]);
     const boxes = [
       ...topology.faces.filter((f) => faces.has(f.tag)).map((f) => f.bbox),
-      ...(topology.edges ?? []).filter((e) => edgeSelection.has(e.tag)).map((e) => e.bbox),
+      ...(topology.edges ?? []).filter((e) => edges.has(e.tag)).map((e) => e.bbox),
     ];
-    const points = setupVertices.filter((v) => vertexSelection.has(v.tag)).map((v) => v.position);
+    const points = setupVertices.filter((v) => vertices.has(v.tag)).map((v) => v.position);
     return centreOfSelection(boxes, points);
+  }
+
+  /** The centre of what the viewer has selected, in metres, or null with nothing selected (M20.10f). */
+  function selectedCentre(): [number, number, number] | null {
+    return centreOf({ faces: selection, edges: edgeSelection, bodies: bodySelection, vertices: vertexSelection });
   }
 
   /** What Saved selection (N) would save of the viewer's selection (M20.10d). */
@@ -1982,6 +2024,10 @@ function Workbench({
     edit(added.spec);
     openItem(added.id, added.spec);
     setSettingsShown(true);
+    // What was saved is the saved selection's: the next support or load does not take it too (M22.31).
+    picks.used();
+    const saved = selectionOf(added.spec, added.id);
+    if (saved !== undefined) showSaved(saved);
   }
 
   /** From CAD names (M20.10d): the CAD file's NS_ names the setup has not yet, as saved selections. */
@@ -2008,6 +2054,7 @@ function Workbench({
     if (saved.entity === "faces") setSelection(tags);
     else if (saved.entity === "edges") setEdgeSelection(tags);
     else setBodySelection(tags);
+    picks.pointAt(saved.entity, tags);
     setFilter(saved.entity);
   }
 
@@ -2029,8 +2076,8 @@ function Workbench({
   function add(group: Group, type?: SupportType | LoadType) {
     if (readOnly) return setPrompt("edit");
     if (spec === null) return;
-    const faces = picks.free("faces");
-    const edges = picks.free("edges");
+    const faces = freePicks("faces");
+    const edges = freePicks("edges");
     // What a click picks now: the open panel's own kind where it does not take the one chosen.
     const taken = takesOf(spec, selected);
     const picking = taken === null || taken.includes(filter) ? filter : taken[0];
@@ -2042,7 +2089,7 @@ function Workbench({
           ? addSupport(spec, (type ?? "fixed") as SupportType, faces, edges)
           : addLoad(spec, (type ?? "pressure") as LoadType, faces, edges, units, {
               picking: picking === "edges" || picking === "vertices" ? picking : "faces",
-              points: pointsOf(new Set(picks.free("vertices"))),
+              points: pointsOf(new Set(freePicks("vertices"))),
             });
     edit(added.spec);
     openItem(added.id, added.spec);
@@ -2063,13 +2110,17 @@ function Workbench({
         : undefined;
     if (newPreparationId !== null && newPreparationId !== firstPreparationId && on === undefined) return;
     const created = await simulation.start(undefined, on);
-    if (created !== null) opened(created);
+    if (created === null) return;
+    opened(created);
+    // The setup's first choice, the analysis type, in place of the panel that was open (M22.31).
+    openItem("analysis", created.spec);
+    setSettingsShown(true);
   }
 
   /** Shows what a finding of the geometry check names (M20.10a): its faces, its bodies' faces and its edges. */
   function showTarget(target: Target) {
     if (geometryTopology === null) return;
-    setSelection(new Set(targetFaces(target, geometryTopology)));
+    pointAtFaces(targetFaces(target, geometryTopology));
     setEdgeSelection(new Set(target.edges));
   }
 
@@ -2134,7 +2185,12 @@ function Workbench({
     );
     const queue = found.flat().sort((a, b) => Number(b.simulationId === openSimulationId) - Number(a.simulationId === openSimulationId));
     const [first, ...rest] = queue;
-    if (first === undefined) return;
+    if (first === undefined) {
+      // With no simulation open the viewer shows the model as imported: the preparation just made
+      // opens in the step's place, so that the viewer shows what the step did (M22.31).
+      if (setup.kind !== "open") openItem(preparationItem(id));
+      return;
+    }
     setReviewQueue(rest);
     openReview(first);
   }
@@ -2425,10 +2481,8 @@ function Workbench({
             if (action.kind === "leaveLoose") return openItem("loose");
             if (action.kind === "fixInterferences") return openItem("interferences");
             if (action.kind === "suppressCopies") {
-              setSelection(new Set());
-              setEdgeSelection(new Set());
-              setBodySelection(new Set(action.bodies));
-              return openItem("suppress");
+              openItem("suppress");
+              return selectOnly({ bodies: action.bodies });
             }
             setReimportPreset(action.options);
             openItem("reimport");
@@ -2638,7 +2692,7 @@ function Workbench({
           topology={setup.kind === "open" ? setup.topology : { bodies: [] }}
           bodyLabels={bodyLabels}
           meshBodies={mesh?.status === "ready" ? (mesh.quality?.bodies ?? null) : null}
-          onShowFaces={(faces) => setSelection(new Set(faces))}
+          onShowFaces={pointAtFaces}
         />
       );
     }
@@ -2950,7 +3004,7 @@ function Workbench({
           onPickChange={setFilter}
           topology={setup.kind === "open" ? setup.topology : undefined}
           display={checkDisplay}
-          pickedFaces={picks.free("faces")}
+          pickedFaces={freePicks("faces")}
           onTaken={picks.used}
           onChange={change}
           save={simulation.save}
@@ -3474,7 +3528,7 @@ function Workbench({
     if (setup.kind !== "open") return;
     const bodies = new Set(evidence.bodies);
     const faces = evidence.faces.length > 0 ? evidence.faces : setup.topology.bodies.filter((b) => bodies.has(b.tag)).flatMap((b) => b.faces);
-    setSelection(new Set(faces));
+    pointAtFaces(faces);
     setEdgeSelection(new Set(evidence.edges));
   }
 
@@ -3537,22 +3591,20 @@ function Workbench({
     if (action === "merge_faces" || action === "collapse_edges" || action === "defeature") {
       const preset = stepPresetOf(action, evidence, setup.topology);
       if ("unavailable" in preset) return;
-      showStopped(evidence);
       setStepPreset(preset.preset);
       openItem(preset.preset.item);
+      showStopped(evidence);
       setSettingsShown(true);
       return;
     }
     if (action === "split" || action === "suppress" || action === "fix_interferences") {
-      setSelection(new Set());
-      setEdgeSelection(new Set());
       // Of a body that is in the model twice in the same place only the copies are picked to be
       // suppressed (M22.14, ADR-341), so that one of it is left; a pair that crosses otherwise is
       // picked whole, and the user chooses.
       const pairs = evidence.situation === "crossing" ? crossingPairs(setup.topology) : [];
       const copies = action === "suppress" && pairs.length > 0 && pairs.every((p) => p.copy) ? copiedBodies(setup.topology) : null;
-      setBodySelection(new Set(copies ?? evidence.bodies));
       openItem(action === "fix_interferences" ? "interferences" : action);
+      selectOnly({ bodies: copies ?? evidence.bodies });
       setSettingsShown(true);
       return;
     }
@@ -3609,11 +3661,9 @@ function Workbench({
   // the body ticked, beside those ticked already while the step is open.
   function suppressBody(body: number) {
     if (readOnly) return setPrompt("edit");
-    setSelection(new Set());
-    setEdgeSelection(new Set());
-    setBodySelection((was) => new Set(selected === "suppress" ? [...was, body] : [body]));
     setStepPreset({ item: "suppress", body, preparation: stepBase?.id ?? null });
     openItem("suppress");
+    selectOnly({ bodies: selected === "suppress" ? [...bodySelection, body] : [body] });
     setSettingsShown(true);
   }
 
@@ -4043,7 +4093,7 @@ function Workbench({
         edgeSelection={edgeSelection}
         onEdgeSelectionChange={(next, gesture) => pickByHand("edges", next, gesture)}
         bodySelection={bodySelection}
-        onBodySelectionChange={setBodySelection}
+        onBodySelectionChange={(next, gesture) => pickByHand("bodies", next, gesture)}
         vertexSelection={vertexSelection}
         onVertexSelectionChange={(next, gesture) => pickByHand("vertices", next, gesture)}
         simulationId={setup.kind === "open" ? setup.id : null}

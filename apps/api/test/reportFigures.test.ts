@@ -226,6 +226,17 @@ describe("report figures", () => {
     }
   });
 
+  it("take the shape of a free body's first modes that deform it, and of any mode it found (M22.33)", async () => {
+    const frequencies = [-0.009, 0, 0.001, 0.002, 0.004, 0.007, 14630, 15210, 18800, 21000];
+    const result = { nodes: 100, frequencies, rigidModes: { expected: 6, found: 6 } };
+    await env.DB.prepare("UPDATE runs SET result = ?, spec = json_set(spec, '$.analysis', 'modal') WHERE id = ?").bind(JSON.stringify(result), runId).run();
+    // auto-mode-1 is what a page opened before the modes drawn changed still sends.
+    for (const item of ["auto-mode-7", "auto-mode-8", "auto-mode-9", "auto-mode-1"]) {
+      expect((await call("PUT", figurePath("view", item, "Shape"), { bytes: png(16, 10), cookie: alice })).status).toBe(200);
+    }
+    expect((await call("PUT", figurePath("view", "auto-mode-11"), { bytes: png(16, 10), cookie: alice })).status).toBe(404);
+  });
+
   it("refuse items the run does not have", async () => {
     for (const [kind, item] of [
       ["support", "pressure-1"],

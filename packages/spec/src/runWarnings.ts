@@ -16,7 +16,7 @@
 // pitfall it guards against (a density typed in kg/m³ that was meant in t/mm³).
 
 import { cross, GLOBAL_AXES, itemAxes, type Vector3 } from "./coordinates";
-import type { AxisPoint, IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec, Support } from "./generated/simulation";
+import type { AxisPoint, IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec, SolveResult, Support } from "./generated/simulation";
 import { MAX_MODES } from "./estimator";
 import type { HeldCheck } from "./heldMotions";
 import { factorSum, hasLoadCases } from "./loadCases";
@@ -1189,6 +1189,18 @@ export function acknowledgedWords(checks: readonly RunCheck[]): string[] {
  */
 export const FREQUENCY_RANGE_NOT_COVERED =
   "The frequency range may hold more natural frequencies than these: the solver finds the lowest modes asked for and keeps those inside the range, and the highest it found lies below the range's upper bound. Ask for more modes to find them all.";
+
+/**
+ * How many of a modal run's modes are rigid-body modes, which come first (M22.33, ADR-417): those
+ * the run itself found at or near zero (`rigidModes.found`; M21.8, ADR-310), so that the results
+ * and the report can lead with the first mode that deforms the part, mode `rigidBodyModes() + 1`.
+ * 0 where the run cannot say: one solved before M21.8, one whose frequency range starts above
+ * zero, and one that solved no mode above the rigid-body ones. Those start at mode 1.
+ */
+export function rigidBodyModes(result: Pick<SolveResult, "frequencies" | "rigidModes"> | null | undefined): number {
+  const found = result?.rigidModes?.found ?? 0;
+  return found < (result?.frequencies?.length ?? 0) ? found : 0;
+}
 
 /**
  * What a modal run's rigid-body modes say (SPEC 2.2.2, 11.1; M21.8, ADR-310): the count the

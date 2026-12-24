@@ -110,10 +110,21 @@ describe("report options", () => {
       { id: "auto-mode-3", quantity: "modeShape", mode: 3 },
     ]);
     expect(ids("modal", { frequencies: [10] })).toEqual(["auto-mode-1"]);
+    // A free body's report draws the first modes that deform it, not its six motions (ADR-417).
+    const free = { frequencies: [-0.009, 0, 0.001, 0.002, 0.004, 0.007, 14630, 15210, 18800, 21000], rigidModes: { expected: 6, found: 6 } };
+    expect(ids("modal", free)).toEqual(["auto-mode-7", "auto-mode-8", "auto-mode-9"]);
+    expect(ids("modal", { ...free, frequencies: free.frequencies.slice(0, 7) })).toEqual(["auto-mode-7"]);
+    // With no mode above the rigid-body ones the run cannot count them, and starts at mode 1.
+    expect(ids("modal", { frequencies: free.frequencies.slice(0, 6), rigidModes: { expected: 6 } })).toEqual(["auto-mode-1", "auto-mode-2", "auto-mode-3"]);
     expect(ids("linear_static", null)).toEqual([]);
     expect(isAutomaticPlot(run("linear_static", stress), "auto-vonMises")).toBe(true);
     expect(isAutomaticPlot(run("linear_static", stress), "auto-temperature")).toBe(false);
     expect(isAutomaticPlot(run("linear_static", stress), "3f2c")).toBe(false);
+    // Any mode the run found, so a page opened before the modes drawn changed is not refused.
+    expect(isAutomaticPlot(run("modal", free), "auto-mode-7")).toBe(true);
+    expect(isAutomaticPlot(run("modal", free), "auto-mode-1")).toBe(true);
+    expect(isAutomaticPlot(run("modal", free), "auto-mode-11")).toBe(false);
+    expect(isAutomaticPlot(run("linear_static", stress), "auto-mode-1")).toBe(false);
   });
 
   it("read options saved before the author's text as holding none, and store them with none", () => {

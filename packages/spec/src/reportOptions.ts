@@ -14,6 +14,7 @@ import {
   type ReportSection,
   ReportSectionValues,
 } from "./generated/report";
+import { rigidBodyModes } from "./runWarnings";
 
 /**
  * What each section is called in the report options and as its heading. Listed in SPEC 12.2's
@@ -121,14 +122,18 @@ export interface AutomaticPlot {
   mode?: number;
 }
 
-/** How many of a modal run's first modes are drawn. */
+/** How many of a modal run's modes are drawn: the first after its rigid-body modes (ADR-417). */
 export const AUTOMATIC_MODES = 3;
+
+/** The plot of one mode's shape. */
+const modePlot = (mode: number): AutomaticPlot => ({ id: `${AUTOMATIC_PLOT}mode-${mode}`, quantity: "modeShape", mode });
 
 /**
  * The plots a report draws of a run's main quantities where its options pick no saved view, in
  * printing order: von Mises stress and displacement, and the safety factor where the run has one
- * (a yield strength is given); temperature and heat flux of a thermal run; a modal run's first
- * modes. Only quantities the run's result holds, so a run whose output requests left stress out
+ * (a yield strength is given); temperature and heat flux of a thermal run; the first modes of a
+ * modal run that deform the part, which come after its rigid-body modes (M22.33, ADR-417: a free
+ * body's are modes 7 to 9). Only quantities the run's result holds, so a run whose output requests left stress out
  * has no stress plot.
  */
 export function automaticPlots(run: { spec: Pick<SimulationSpec, "analysis">; result: SolveResult | null }): AutomaticPlot[] {
@@ -136,8 +141,9 @@ export function automaticPlots(run: { spec: Pick<SimulationSpec, "analysis">; re
   if (result === null) return [];
   const plot = (quantity: AutomaticPlot["quantity"]): AutomaticPlot => ({ id: `${AUTOMATIC_PLOT}${quantity}`, quantity });
   if (run.spec.analysis === "modal") {
-    const modes = Math.min(AUTOMATIC_MODES, result.frequencies?.length ?? 0);
-    return Array.from({ length: modes }, (_, i) => ({ id: `${AUTOMATIC_PLOT}mode-${i + 1}`, quantity: "modeShape" as const, mode: i + 1 }));
+    const rigid = rigidBodyModes(result);
+    const modes = Math.min(AUTOMATIC_MODES, (result.frequencies?.length ?? 0) - rigid);
+    return Array.from({ length: modes }, (_, i) => modePlot(rigid + i + 1));
   }
   // A run of load cases is drawn on its first load case, as a view saved without one is.
   const shown = result.resultSets?.[0]?.result ?? result;
@@ -150,9 +156,14 @@ export function automaticPlots(run: { spec: Pick<SimulationSpec, "analysis">; re
   return plots;
 }
 
-/** Whether `item` names an automatic plot of the run. */
+/**
+ * Whether `item` names an automatic plot of the run: one a report draws of it, or the shape of any
+ * mode it found, so that a page opened before the modes drawn changed (ADR-417) is not refused.
+ */
 export function isAutomaticPlot(run: Parameters<typeof automaticPlots>[0], item: string): boolean {
-  return item.startsWith(AUTOMATIC_PLOT) && automaticPlots(run).some((p) => p.id === item);
+  if (!item.startsWith(AUTOMATIC_PLOT)) return false;
+  const modes = run.spec.analysis === "modal" ? (run.result?.frequencies ?? []).map((_, i) => modePlot(i + 1)) : [];
+  return [...automaticPlots(run), ...modes].some((p) => p.id === item);
 }
 
 /** The longest title a report takes (TitleBlock.title). */

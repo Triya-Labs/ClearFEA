@@ -53,6 +53,17 @@
   font-weight: var(--ui-weight-medium);
 }
 
+/* A mode that moves the part without deforming it, said beside its number (ADR-417). */
+.run-mode-rigid {
+  color: var(--ui-text-3);
+  font-weight: 400;
+}
+
+/* The Share fold, brought into view by the foot's Share, stops above the foot, which would cover its buttons. */
+.run-share-fold {
+  scroll-margin-bottom: 64px;
+}
+
 /* The mode shown on the model. */
 .run-frequencies tr[data-shown="true"] > * {
   background: var(--ui-accent-soft);

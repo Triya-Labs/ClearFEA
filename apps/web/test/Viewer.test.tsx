@@ -488,12 +488,12 @@ const kept: { change: ((next: (was: ReadonlySet<ResultPanel>) => ReadonlySet<Res
 const pressProbe = () =>
   act(() => kept.change?.((was) => new Set(was.has("probe") ? [...was].filter((p) => p !== "probe") : [...was, "probe"])));
 
-function ResultHarness({ quantity, deformation }: { quantity: Quantity; deformation: Deformation }) {
+function ResultHarness({ quantity, deformation, run = succeeded }: { quantity: Quantity; deformation: Deformation; run?: RunView }) {
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
   return (
     <Viewer
       geometry={geometry()}
-      result={{ run: succeeded, quantity, deformation, units: UNITS, mode: 1, animate: false }}
+      result={{ run, quantity, deformation, units: UNITS, mode: 1, animate: false }}
       selection={selection}
       onSelectionChange={setSelection}
       onSignedOut={() => {}}
@@ -592,23 +592,57 @@ describe("result view", () => {
     const legend = await screen.findByLabelText("Legend");
     expect(legend.querySelector(".viewer-legend-title")?.textContent).toBe("Safety factor against yield");
     const rows = [...legend.querySelectorAll("li")];
-    expect(rows[0]?.textContent).toBe("13.64 to 15");
+    expect(rows[0]?.textContent).toBe("13.64 to 15 or more");
     expect(rows[8]?.textContent).toBe("2.778 to 4.136");
     // The smallest band (bottom row) is red, the largest blue.
     expect(rows[8]?.querySelector("span")?.getAttribute("style")).toContain("rgb(255, 0, 0)");
     expect(rows[0]?.querySelector("span")?.getAttribute("style")).toContain("rgb(0, 0, 255)");
-    expect(legend.textContent).toContain("Factors of 15 and more are shown as 15");
+    expect(legend.textContent).toContain("Factors of 15 and more are not told apart");
     expect(legend.textContent).not.toMatch(/pass|fail|complian|safe\b/i);
     const view = scene.instances[0];
     await vi.waitFor(() => expect(view?.markers.at(-1)).toHaveLength(2));
     expect(view?.markers.at(-1)).toEqual([
-      { vertex: 0, kind: "max", text: "Max 15" },
+      { vertex: 0, kind: "max", text: "Max 15 or more" },
       { vertex: 6, kind: "min", text: "Min 2.778" },
     ]);
     // Reversed bands: the smallest factor (vertex 6) sits at the red end, coordinate 1.
     const coordinates = [...(view?.bands.at(-1) ?? [])];
     expect(coordinates[6]).toBe(1);
     expect(coordinates[0]).toBe(0);
+  });
+
+  it("gives a part whose every factor is at the cap one row, 15 or more, in place of nine of 15 to 15 (M22.33)", async () => {
+    const all = encodeFields(7, [
+      { name: "safetyFactor", kind: "ratio", components: 1, values: new Array(7).fill(15) },
+      { name: "displacement", kind: "length", components: 3, values: new Array(21).fill(0) },
+    ]);
+    serve({ ...results, "/api/runs/r1/fields": { status: 200, bytes: all } });
+    render(<ResultHarness quantity="safetyFactor" deformation="undeformed" />);
+    const legend = await screen.findByLabelText("Legend");
+    expect([...legend.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["15 or more"]);
+    const view = scene.instances[0];
+    await vi.waitFor(() => expect(view?.markers.at(-1)).toHaveLength(2));
+    expect(view?.markers.at(-1)?.map((m) => m.text).sort()).toEqual(["Max 15 or more", "Min 15 or more"]);
+  });
+
+  it("says that the smallest drawn is the surface's where the whole part holds a smaller one, and gives both (M22.33)", async () => {
+    serve(results);
+    const end = (value: number) => ({ value, node: 1, position: [0, 0, 0] as [number, number, number] });
+    const withEnds = (min: number, max: number): RunView => ({
+      ...succeeded,
+      result: { nodes: 7, extremes: [{ quantity: "principal1", min: end(min), max: end(max) }], software: { calculix: "2.21" } } as unknown as RunView["result"],
+    });
+    const { rerender } = render(<ResultHarness quantity="principal1" deformation="undeformed" run={withEnds(-5e6, 60e6)} />);
+    const legend = await screen.findByLabelText("Legend");
+    const view = scene.instances[0];
+    const texts = () => view?.markers.at(-1)?.map((m) => m.text);
+    // Drawn 0 to 60 MPa; inside the part one node is at -5 MPa, which the run's panel gives.
+    await vi.waitFor(() => expect(texts()).toEqual(["Max 60 MPa", "Surface min 0 MPa"]));
+    expect(legend.textContent).toContain("Colours, min and max are of the part's surface; in the whole part values run from -5 MPa to 60 MPa");
+    // No word where the surface holds both ends, or where they differ in round-off alone.
+    rerender(<ResultHarness quantity="principal1" deformation="undeformed" run={withEnds(-1e-3, 60.0001e6)} />);
+    await vi.waitFor(() => expect(texts()).toEqual(["Max 60 MPa", "Min 0 MPa"]));
+    expect(legend.textContent).not.toContain("in the whole part");
   });
 
   it("says why a run has no safety factor", async () => {
@@ -3517,6 +3551,9 @@ describe("the model view's tools, legend and hints (M25.7b, ADR-348 item 11, ADR
       cap: null,
       capWhat: "Factors",
       fixed: null,
+      whole: null,
+      cut: null,
+      span: { min: 0, max: 2e6 },
       drawn: { min: 0, max: 2e6 },
       deformable: true,
       scale: 100,

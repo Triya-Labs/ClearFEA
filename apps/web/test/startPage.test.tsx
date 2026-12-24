@@ -8,6 +8,7 @@ import { App } from "../src/App";
 import { NO_EXAMPLES_YET } from "../src/home/NewProjectDialog";
 import { localMonthStart, usedSince } from "../src/home/usage";
 import { ToastProvider } from "../src/ui/Toasts";
+import { localDay } from "../src/units/time";
 import { drag } from "./drops";
 
 const T0 = "2026-10-14T12:00:00.000Z";
@@ -235,7 +236,7 @@ describe("the start page", () => {
       "Over the storage limit: new uploads and runs are refused until you free space.",
     );
     expect(screen.getByTestId("usage-raw-going").textContent).toBe(
-      `Raw solver output of 2 runs is removed after ${keptUntil(1).slice(0, 10)} UTC unless pinned.`,
+      `Raw solver output of 2 runs is removed after ${localDay(keptUntil(1))} unless pinned.`,
     );
   });
 

@@ -205,10 +205,12 @@ The panel at the right shows the open item: its name and description, its scope 
 
 A change is shown at once in the tree, the viewer and the messages, and is held as an unsaved change until it is saved:
 
-- **Enter** in a field, or **Save**, saves the panel.
+- **Enter** in a field or after a click in the model, or **Save**, saves the panel.
 - Opening another item or workspace, **Generate** and **Run** save first.
 - **Esc** or **Discard** restores the saved values.
 - A value marked as an error is never saved.
+
+**Tab** in a field goes to the next value, passing over the unit lists and the ? marks, so a force can be typed as `200`, Tab, `0`, Tab, `-500`, Enter. **Alt+Down** in a value goes to its unit list, where the arrow keys choose the unit, and **F1** in a field opens its ? mark. **Shift+Tab** goes back. A click in a number field marks the number, so that what is typed replaces it; a second click places the cursor.
 
 When the sign-in ends before a change is saved, the change is kept in the browser tab. After signing in again in the same tab, open the project: the change is back in the setup as an unsaved change, to save or discard. Closing the tab discards it.
 
@@ -346,7 +348,7 @@ In the Model and Solve workspaces every support and load is drawn on the model w
 
 1. The browser reads the file first. A file that is not STEP, cannot be read or holds no solid is refused before it is uploaded. A readable file is drawn at once with its bodies, faces, size and volume while the server imports it.
 2. Compare the size shown with the part. ClearFEA reads the length unit from the file; if the part was drawn in another unit, select that unit and the file is imported again in it.
-3. Press **Confirm unit**, then **Start setup**.
+3. Press **Confirm unit**, then **Start setup**. It opens the analysis settings, where the [analysis type](#9-analysis-types) is selected.
 
 While the server imports the file, the Geometry panel gives its place in the queue or **Importing**. **Cancel the import** stops it; the file must then be uploaded again to be used. If a change of the length unit is cancelled, the file keeps the unit it was last imported in, unless the import had finished by then: the panel states the unit that applies. An import counts no solver time.
 
@@ -443,8 +445,10 @@ A preparation is the model as a simulation uses it. The first, **Preparation 1 �
 The steps are in the Geometry tab's Prepare and Heal groups. **Fix interferences** opens from Check geometry and from Messages, where a pair of bodies overlaps, and **Scale** from **Model units** on the Geometry panel. Each opens a panel with the same three actions:
 
 1. **Preview** computes the step and reports the bodies, faces and edges before and after it, with **Show** for what it changes.
-2. **Apply** makes a new preparation from the one shown in the viewer, and opens the mapping report of the open simulation.
+2. **Apply** makes a new preparation from the one shown in the viewer, and opens the mapping report of the open simulation. Before a simulation is started it opens the new preparation, which the viewer then shows.
 3. **Go back to** the earlier preparation undoes the step.
+
+A step's buttons, such as **Use the selected faces**, take what is selected in the viewer. A step opens with the entities you selected yourself for no other tool, or with those a **Show** button, a body or a saved selection opened from the tree displays, and never with the faces another item holds. What is selected while it is open is not taken by the support, load or mesh size added next.
 
 **Cancel** stops a preview or a step that is waiting or being computed. The model is then as it was. A step that finishes within a few seconds may be applied before it can be stopped; **Go back to** undoes it. A preparation counts no solver time.
 
@@ -620,7 +624,7 @@ A mesh is reused while its settings and the geometry are unchanged. A right clic
 
 ### Local sizes
 
-Select the entities, then choose the control in the Mesh tab's Size group. Elements grow from a local size to the global size.
+Select the entities, then choose the control in the Mesh tab's Size group. Or choose the control first: while a size, edge divisions or a gap holds nothing, each entity clicked in the viewer is added to it, and a second click takes it out. As for a [support](#12-supports), only what you selected yourself for no other tool is taken. Elements grow from a local size to the global size.
 
 | Control | Effect | Mode |
 | --- | --- | --- |
@@ -766,6 +770,8 @@ Natural frequencies and mode shapes of the bodies as the supports hold them, wit
 
 A body that no support holds has six rigid-body modes at or near zero frequency. The run compares the number of near-zero modes found with the number the supports leave free, and marks a difference in orange. More than expected indicates a body that nothing holds, bodies joined only along a line or at a point, or an elastic support too soft to hold the part. Mode shapes are scaled to a largest displacement of 1.
 
+The results of such a run open on the first mode after the rigid-body modes, mode 7 for a body without supports. The rigid-body modes are marked in the frequency table and can still be selected.
+
 ![A modal analysis: the frequency table and a mode shape](images/guide/mode-shape.jpg)
 
 ### Output requests
@@ -848,7 +854,7 @@ Stresses within a few millimetres of a bonded face can differ by up to about 13%
 
 Select the entities in the viewer, then choose the support on the Supports tab. Or choose the support first: while it holds nothing, each face or edge clicked in the viewer is added to it, and a second click takes it out. The model shows each support where it acts ([Load and support symbols](#load-and-support-symbols)).
 
-A new support takes only what you selected yourself since the last item was added. Faces that are highlighted because a body or another item is open are not taken. To change the scope later, select other entities and press **Pick** on the scope row; **×** removes them all.
+A new support takes only what you selected yourself since the last item was added. Faces that are highlighted because a body or another item is open are not taken, nor are faces selected for a mesh size, a saved selection or a preparation step. To change the scope later, select other entities and press **Pick** on the scope row; **×** removes them all.
 
 | Support | Holds | Scope | Mode |
 | --- | --- | --- | --- |
@@ -1105,7 +1111,7 @@ Every **Run** makes a new run from the setup and mesh at that moment. Earlier ru
 
 To delete a run, right-click it in the tree. Its results, solver files, report and share link are deleted and cannot be brought back. The other runs keep their numbers, and the solver time the run used stays counted. A run that is still solving is cancelled first.
 
-The panel of a finished run shows the largest von Mises stress and displacement, the smallest safety factor and the error estimate at the peak, each with its position; then the largest Tresca stress and equivalent strain, the reactions and the load balance. Everything else is in groups that unfold.
+The panel of a finished run shows the largest von Mises stress and displacement, the smallest safety factor and the error estimate at the peak, each with its position; then the largest Tresca stress and equivalent strain, the reactions and the load balance. Everything else is in groups that unfold. Times are given in your own time zone.
 
 ### Run record and solver files
 
@@ -1149,7 +1155,7 @@ The Display group sets the **Colours**, the number of **Bands** (3 to 16) and th
 ### Probe, min and max and statistics
 
 - **Probe** reads the value at the node nearest to a click. Each probe is numbered, marked on the model and listed with its value and position. Press **Probe** again, or Esc, to stop. **Clear probes** removes them all; a second click on a probed node, with the tool on, removes that probe.
-- **Min and max** marks the smallest and the largest value on the model.
+- **Min and max** marks the smallest and the largest value on the model. The label reads **Surface min** or **Surface max** where the whole part holds a smaller or larger value inside it, which the run's panel gives, and **Drawn min** or **Drawn max** with a cut plane or a hidden body. The legend's **?** mark then gives the range of the whole part.
 - **Statistics** gives the smallest and largest value with their positions and the mean, over what is drawn or over one face or body, with the integral over it.
 
 ![Probes at the hole, with the largest value marked](images/guide/probe.jpg)
@@ -1162,7 +1168,7 @@ The Display group sets the **Colours**, the number of **Bands** (3 to 16) and th
 
 ### Safety factor
 
-**Safety factor** draws the ratio of a limit to a stress at each node, up to a value of 15. The panel selects the theory (von Mises, Tresca, maximum principal stress or Mohr-Coulomb), the limit (yield strength, ultimate tensile strength or a value entered) and the form shown (safety factor, safety margin or stress ratio). Maximum principal stress and Mohr-Coulomb are theories for brittle materials and can be unsafe for ductile ones. For the tutorial the smallest safety factor against yield is 1.35, at the hole.
+**Safety factor** draws the ratio of a limit to a stress at each node, up to a value of 15. A higher factor is shown as **15 or more**, on the model and in the report. The panel selects the theory (von Mises, Tresca, maximum principal stress or Mohr-Coulomb), the limit (yield strength, ultimate tensile strength or a value entered) and the form shown (safety factor, safety margin or stress ratio). Maximum principal stress and Mohr-Coulomb are theories for brittle materials and can be unsafe for ductile ones. For the tutorial the smallest safety factor against yield is 1.35, at the hole.
 
 ![The safety factor against yield](images/guide/15-safety-factor.jpg)
 
@@ -1287,11 +1293,11 @@ Title, document number, revision, and the names under prepared, checked and appr
 
 ### Figures
 
-Without a selection the report draws the main results of the run: von Mises stress, displacement and safety factor; temperature and heat flux; or the first three mode shapes. Select [named views](#named-views) under **Result plots** to print them instead, in the order selected.
+Without a selection the report draws the main results of the run: von Mises stress, displacement and safety factor; temperature and heat flux; or the first three mode shapes after the rigid-body modes. Select [named views](#named-views) under **Result plots** to print them instead, in the order selected.
 
 ### Word and PDF
 
-**Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. The top of the panel shows the step it is at, and then the two download links.
+**Open the report** at the foot of a run's panel, or **Report** in the model tree, opens the Report panel. **Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. While a change in the panel is not saved, use **Save and make the report** at its top. The top of the panel shows the step it is at, and then the two download links.
 
 ![The finished report with its download links](images/guide/report-download.jpg)
 
@@ -1347,12 +1353,12 @@ Every value has a unit list of its own and keeps the unit it was entered in, so 
 - **Decimals** are written with a point: `1.250` is 1.25, and the field shows it so. A decimal comma is accepted where it can mean nothing else: `12,5` is read as 12.5, and the line below the field shows it. `1,250` is not read, because it can be 1250 or 1.25; type the one that is meant. Leave out marks between thousands: type `1250000`, not `1,250,000`.
 - **Keyboard spellings** are accepted: `mm2` for mm², `kg/m3` for kg/m³, `N.m` or `lbf-in` for N·m and lbf·in, `degC` or `C` for °C, `ue` for µε. Capitals are significant: `mPa` is not `MPa`.
 - A unit of another quantity, such as `mm` in a pressure, is refused with the units that the field accepts.
-- A value that is refused is not saved. If the panel is left with one, a notice gives the text and the value that the field keeps.
+- A value that is refused is not saved. If the panel is left with one, a notice gives the text and the value that the field keeps; it closes when the value is put right.
 - **Units shown**, on results, changes the display without a new run. The report has a unit system of its own.
 
 ## 20. Keyboard shortcuts
 
-**Keyboard map**, in the Help menu and on the Tools tab, lists every key of the workbench. Keys are inactive while a field has the focus or a dialog is open.
+**Keyboard map**, in the Help menu and on the Tools tab, lists every key of the workbench. Except for those of the settings panel, keys are inactive while a field has the focus or a dialog is open.
 
 ![The keyboard map](images/guide/19-keyboard-map.jpg)
 
@@ -1363,6 +1369,7 @@ Every value has a unit list of its own and keeps the unit it was entered in, so 
 | Ctrl+F1, F11, Esc | Fold the ribbon; full-screen viewer; leave full screen or clear the selection |
 | F2, F3 | Rename the open item; find in the tree |
 | Enter, Esc | Save the panel; discard its changes |
+| Tab, Alt+Down, F1 | In a field: the next value; the value's unit list; what the ? mark says |
 | G, X | Generate the mesh; section view |
 | Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P (or 1 to 4) | Body, Face, Edge and Vertex filters |
 | Ctrl+A, B, I | Select all visible; box selection; selection information |

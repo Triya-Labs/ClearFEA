@@ -15,6 +15,7 @@ import {
   addProblem,
   curveKind,
   curveLabel,
+  curveScale,
   curveUnit,
   curveValue,
   fieldsWanted,
@@ -191,6 +192,19 @@ describe("units, names and what may share a plot", () => {
     expect(curveLabel(curve({ kind: "face", face: 7, statistic: "integral" }), name, "mm")).toBe("Von Mises stress, integral over face 7");
     expect(curveLabel(curve({ kind: "reaction", support: "clamp", part: "fx" }), name, "mm")).toBe("Fixed support 1, reaction force x");
     expect(curveLabel(curve({ kind: "reaction", support: "clamp", part: "m" }), name, "mm")).toBe("Fixed support 1, reaction moment magnitude");
+    // What the mesher left of a coordinate that should be 0 (M22.33).
+    expect(curveLabel(curve({ kind: "probe", vertex: 3, position: [0.04, 4.4e-17, 0] }), name, "mm")).toBe("Von Mises stress at (40, 0, 0) mm");
+  });
+
+  it("tells round-off in a reaction by the forces of the balance, and in any other curve by its largest value (M22.33)", () => {
+    const balance = (force: number, moment: number) => ({ balance: { forceScale: force, momentScale: moment } }) as unknown as SolveResult;
+    const fx = curve({ kind: "reaction", support: "clamp", part: "fx" });
+    // The support takes nothing along x: 1e-14 kN is round-off of a load of 2 kN.
+    expect(curveScale(fx, [1e-14, -3e-15], [balance(800, 1), balance(2000, 40)], UNITS)).toBeCloseTo(2, 12);
+    expect(curveScale(curve({ kind: "reaction", support: "clamp", part: "mx" }), [1e-12], [balance(800, 40)], UNITS)).toBeCloseTo(40, 9);
+    // A run from before the balance was kept, or a set without a result, leaves the curve's own values.
+    expect(curveScale(fx, [1.5, null, -3], [null, summary([0, 0, 0])], UNITS)).toBe(3);
+    expect(curveScale(curve({ kind: "face", face: 3, statistic: "max" }), [90, undefined, -20], [balance(2000, 40)], UNITS)).toBe(90);
   });
 
   it("keeps one value axis: a curve of another kind, the same curve twice or a ninth curve is refused", () => {

@@ -101,7 +101,7 @@ async function expectWorkspace(page: Page, workspace: Workspace, tab?: string): 
 test("E-13: the four workspaces by the switcher, the keys and the tree", async ({ page }) => {
   expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
 
-  await test.step("sign in, upload the block and start the setup: the workbench opens in Prepare", async () => {
+  await test.step("sign in, upload the block in Prepare and start the setup: its first panel opens in Model", async () => {
     await page.goto("/app?sign-in");
     await page.getByLabel("Login").fill("alice");
     await page.getByLabel("Password").fill("alice-local");
@@ -116,8 +116,15 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await expect(geometry.getByText("The file says its length unit is")).toBeVisible({ timeout: 120_000 });
     await geometry.getByRole("button", { name: "Confirm unit" }).click();
     await expect(geometry.getByText("40 × 20 × 10 mm")).toBeVisible();
+    await expectWorkspace(page, "Prepare", "Geometry");
     await page.getByRole("button", { name: "Start setup" }).click();
     await expect(treeRow(page, "Materials")).toBeVisible();
+    // The setup's first choice, the analysis type, is in view (M22.31, ADR-415).
+    await expectWorkspace(page, "Model", "Analysis");
+    await expect(page.getByRole("region", { name: "Analysis settings", exact: true }).getByLabel("Analysis type")).toBeVisible();
+    // Back to each workspace's first tab, where the steps below begin.
+    await page.getByRole("toolbar", { name: "Ribbon", exact: true }).getByRole("tab", { name: "Materials", exact: true }).click();
+    await switcherTab(page, "Prepare").click();
     await expectWorkspace(page, "Prepare", "Geometry");
     // The switcher lists the four in 13.2's order, each with its key in its tooltip.
     const switcher = page.getByRole("banner").getByRole("tablist", { name: "Workspaces", exact: true }).getByRole("tab");
