@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Figures and Word and PDF report parts of the Report panel. Figures (M7.2, ADR-011): draws the
-// report's figures for the latest solved run (one per support and load, one per view picked) from
-// the saved report options, stores them on the run, and shows what is stored. Word and PDF report
+// report's figures for the latest solved run (one per support and load, one per view picked, one of the
+// classification lines on the model) from the saved report options, stores them on the run, and shows what is stored. Word and PDF report
 // (M7.3, ADR-077; M7.4, ADR-078): draws the figures again, so they follow the saved options, then
 // asks the worker to make the report and offers its Word file and PDF for download once made.
 // With the linearisation section on (M21.1, ADR-286), the simulation's classification lines are
@@ -147,7 +147,7 @@ export function useReportMaking({
         <PropertyRow
           name="Figures"
           help="report"
-          hint="One figure for each support and load, and one for each view picked above or, with none picked, one for each main result, drawn from the latest solved run as the viewer shows it."
+          hint="One figure for each support and load, and one for each view picked above or, with none picked, one for each main result, drawn from the latest solved run as the viewer shows it. With classification lines, one more shows where they are."
         >
           <RowText muted>None yet</RowText>
         </PropertyRow>
@@ -162,7 +162,7 @@ export function useReportMaking({
   }
   const saved = options;
 
-  const planned = views === null ? null : planFigures(solved, saved, views);
+  const planned = views === null ? null : planFigures(solved, saved, views, lines.lines);
   const drawing = capture.kind === "drawing";
 
   /** Draws and stores the figures; true when it got as far as storing them. */
@@ -254,7 +254,7 @@ export function useReportMaking({
       <PropertyRow
         name="Figures"
         help="report"
-        hint="One figure for each support and load, and one for each view picked above or, with none picked, one for each main result, drawn from the latest solved run as the viewer shows it."
+        hint="One figure for each support and load, and one for each view picked above or, with none picked, one for each main result, drawn from the latest solved run as the viewer shows it. With classification lines, one more shows where they are."
       >
         <RowText figures muted={drawnCount === 0}>
           {stored.kind === "loading" ? "…" : drawnCount === 0 ? "None drawn" : `${drawnCount} drawn`}
