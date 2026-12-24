@@ -125,8 +125,24 @@ These are the means of 36 lines, one every 10° round the shell. One line alone 
 within 0.25 MPa, but not the bending: from line to line the hoop bending at the outside runs from
 −5.4 to 3.1 MPa, and on the case's own line under the axis it is 0.15 MPa. The open end lets the
 shell go out of round about its one-sided opening, mostly in the third harmonic (3.0 MPa), which
-bends the wall round the shell and leaves the mean at Lamé's value. This is where the 1.5 % left
-at the outside hoop stress in the table above comes from, and why no mesh removes it.
+bends the wall round the shell and leaves the mean at Lamé's value.
+
+The table of the section before is of all loads, and there the piping load, which also pushes the
+shell out of round (8.4 MPa of hoop bending in the second harmonic and 10.1 in the third), counts
+for more and has the other sign. On the case's own line, hoop stress, MPa (tet10; the swept mesh
+within 0.02):
+
+| Load | Inside | Outside | Against Lamé's 59.02 at the outside |
+| --- | --- | --- | --- |
+| Pressure | 59.80 | 60.09 | +1.8 % |
+| Piping load | 1.72 | −1.78 | −3.0 % |
+| All loads | 61.52 | 58.31 | −1.2 % |
+
+With all loads the mean of the 36 lines is still Lamé's: membrane 59.98 and bending −1.02 MPa on
+tet10, 60.00 and −1.00 on the swept mesh, while the bending runs from −26 to 20 MPa from line to
+line. This is where 1.2 of the 1.5 % left at the outside hoop stress comes from, and why no mesh
+removes it. The rest is the check's own band, |y| ≤ 25 mm, whose mean of σyy is 0.3 % under the hoop
+stress on the axis.
 
 **Against Bijlaard's method.** The piping load alone at the pad's edge, 8 mm out, against
 `../wrc_style.py`, whose stress at the outside and the inside is the membrane plus and minus the

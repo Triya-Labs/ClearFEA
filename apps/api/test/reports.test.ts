@@ -462,7 +462,7 @@ describe("a run's report", () => {
       ];
       const ask = (line: object) => call("POST", `/api/runs/${runId}/report`, { cookie: alice, json: { lines: [line] } });
       const refusal = {
-        error: '"Shell wall" was read on load cases that are not this run\'s. Open the run\'s results again and make the report.',
+        error: '"Shell wall" was not read on this run\'s load cases. Open the run\'s results again and make the report.',
       };
       // The run has one result: a line read on load cases is another run's.
       const other = await ask({ ...sentLine, set: 1, sets });
@@ -477,8 +477,9 @@ describe("a run's report", () => {
       await env.DB.prepare("UPDATE runs SET result = ? WHERE id = ?")
         .bind(JSON.stringify({ ...result, resultSets }), runId)
         .run();
-      // One of them twice, a third the run does not have, or tables of one the line was not read on.
-      for (const wrong of [{ sets: [sets[0], sets[0]] }, { sets: [...sets, { set: 3, problem: "x" }] }, { set: 2, sets: [sets[0]] }]) {
+      // One of them twice, a third the run does not have, tables of one the line was not read on, or
+      // the one of the two alone, which the report would print as every load case of the run.
+      for (const wrong of [{ sets: [sets[0], sets[0]] }, { sets: [...sets, { set: 3, problem: "x" }] }, { set: 2, sets: [sets[0]] }, { set: 1, sets: [sets[0]] }]) {
         expect((await ask({ ...sentLine, ...wrong })).status).toBe(409);
       }
       expect((await ask({ ...sentLine, set: 1, sets })).status).toBe(202);

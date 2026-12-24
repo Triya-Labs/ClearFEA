@@ -331,6 +331,51 @@ describe("a line that ends on a face bonded to another body (M22.19, ADR-399)", 
     near(hoop(lin.rows.totalEnd), 120 * MPA, 1e-4);
   });
 
+  it("reads both bodies of a line that ends on the far side of a thin lining, at any number of points", () => {
+    // 50 mm of wall and 1 mm of lining: the lining is less than a step of the line at 47 points.
+    const lined = parseVolumeMesh(
+      mixedMesh({
+        hex: { divisions: [4, 2, 2], size: [0.05, 0.05, 0.05] },
+        tet: { divisions: [1, 2, 2], size: [0.001, 0.05, 0.05], origin: [0.05, 0, 0] },
+      }),
+    );
+    for (const count of [11, 47, 101]) {
+      const { samples, moved } = sampleLine(lined, [0, 0.0131, 0.0142], [0.051, 0.0131, 0.0142], count);
+      expect(moved).toEqual([0, 0]);
+      expect(samples.length).toBeCloseTo(0.051, 9);
+      const lin = linearise(samples, new Float32Array(6 * lined.nodeCount), { axes: AXIS.axes, kind: "automatic" }, "asme", lined.bodies);
+      if (typeof lin === "string") throw new Error(lin);
+      expect(lin.bodies).toEqual([1, 2]);
+    }
+  });
+
+  it.each([
+    [101, 11],
+    [101, 30],
+    [101, 57],
+    [999, 57],
+  ])("reads the wall under a pad on a curved bond, whose facets are not the wall's own (%i points, %i°)", (count, degrees) => {
+    // A nozzle's wall (body 2, r 24 to 30 mm) under a pad (body 1, r 30 to 36 mm) of a finer mesh:
+    // near the end some points lie in the pad's elements, or between the two bodies' facets.
+    const place = ([u, v, w]: [number, number, number]): [number, number, number] => {
+      const r = 0.024 + 0.012 * u;
+      return [r * Math.cos((v * Math.PI) / 2), r * Math.sin((v * Math.PI) / 2), 0.01 * w];
+    };
+    const nozzle = parseVolumeMesh(
+      mixedMesh({ hex: { divisions: [1, 6, 1], size: [0.5, 1, 1], origin: [0.5, 0, 0] }, tet: { divisions: [1, 4, 1], size: [0.5, 1, 1] }, place }),
+    );
+    const [pad] = nozzle.bodies;
+    const inPad = new Set(nozzle.elements.subarray(0, nozzle.start[pad?.elementCount ?? 0]));
+    const values = Float32Array.from({ length: 6 * nozzle.nodeCount }, (_, i) => (i % 6 === 2 ? (inPad.has((i - 2) / 6) ? -40 : 100) * MPA : 0));
+    const at = (r: number): Point3 => [r * Math.cos((degrees * Math.PI) / 180), r * Math.sin((degrees * Math.PI) / 180), 0.0042];
+    const { samples, moved } = sampleLine(nozzle, at(0.024), at(0.03), count);
+    const lin = linearise(samples, values, { axes: AXIS.axes, kind: "automatic" }, "en", nozzle.bodies);
+    if (typeof lin === "string") throw new Error(lin);
+    expect(lin.bodies).toEqual([2]);
+    expect(moved[1]).toBeLessThan(0.05 * 0.006);
+    for (const row of ["membrane", "membraneBendingEnd", "totalEnd"] as const) near(lin.rows[row].tensor[2], 100 * MPA, 1e-6);
+  });
+
   it("still reads both bodies of a line through the two, and says so", () => {
     const { lin } = read([0, y, z], [0.02, y, z]);
     expect(lin.bodies).toEqual([1, 2]);

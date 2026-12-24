@@ -162,15 +162,16 @@ reports.get("/:id/report", async (c) => {
 });
 
 /**
- * Whether the load cases and combinations a line was read on are the run's own, each once, and the
- * one its results are of among them (M22.19, ADR-399). A line sent without them passes: its
- * results are of the run, or of its first load case.
+ * Whether the load cases and combinations a line was read on are the run's own, every one and each
+ * once, as the report says of them, and the one its results are of among them (M22.19, ADR-399). A
+ * line sent without them passes: its results are of the run, or of its first load case.
  */
 function setsOfRun(line: ReportLine, run: Run): boolean {
-  const sets = (line.sets ?? []).map((s) => s.set);
+  if (line.sets === undefined) return line.set === undefined;
+  const sets = line.sets.map((s) => s.set);
   const own = new Set((run.result?.resultSets ?? []).map((s) => s.set));
   const among = line.set === undefined || sets.includes(line.set);
-  return among && new Set(sets).size === sets.length && sets.every((set) => own.has(set));
+  return among && sets.length === own.size && new Set(sets).size === sets.length && sets.every((set) => own.has(set));
 }
 
 /**
@@ -200,7 +201,7 @@ reports.post("/:id/report", launchesMachines, refusesInTrash("run"), async (c) =
     const amiss = sent.find((l) => !setsOfRun(l, run));
     if (amiss !== undefined) {
       return c.json(
-        { error: `"${amiss.name}" was read on load cases that are not this run's. Open the run's results again and make the report.` },
+        { error: `"${amiss.name}" was not read on this run's load cases. Open the run's results again and make the report.` },
         409,
       );
     }

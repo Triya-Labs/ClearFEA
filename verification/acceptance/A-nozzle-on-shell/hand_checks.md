@@ -93,10 +93,12 @@ At x = 450 (285 mm past the pad's edge, five decay lengths √(R t) = 55 mm), un
 The hoop stress reads about 1 percent low at the outside and high at the inside; the two codes
 agree with each other within 0.2 percent, and the local size on the nozzle and pad does not change
 these values. (Corrected 2026-12-24, M22.19: this was put down to the one quadratic element
-through the wall. It is the shell going out of round about its opening. The mean of 36 lines round
-the shell gives Lamé's membrane and bending to 0.01 MPa, on the 15 mm tet10 mesh and on two
-hexahedra through the wall alike: `swept-shell/swept_shell.md`, "Classification lines at the
-junction".)
+through the wall. It is the shell going out of round, under the axis mostly from the piping load:
+the piping load alone puts −1.78 MPa of hoop stress on the outside there, and the pressure alone
+reads 1.07 MPa above Lamé's, the shell going out of round about its one-sided opening. The mean
+of 36 lines round the shell gives Lamé's membrane and bending within 0.02 MPa with all loads, on
+the 15 mm tet10 mesh and on two hexahedra through the wall alike: `swept-shell/swept_shell.md`,
+"Classification lines at the junction".)
 
 On the held side, the shell also carries the piping load to the held end as a beam. At x = −400
 the section's axial force is 565.487 + 4 = 569.487 kN, a mean axial stress of 29.72 over the wall's

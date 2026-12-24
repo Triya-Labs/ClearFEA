@@ -120,8 +120,8 @@ const component = (outcome: LineOutcome, key: LineRowKey, axis: readonly number[
   return s[i] ?? Number.NaN;
 };
 /** A component on each line round the shell, in the line's own directions, and the mean of them. */
-const roundTheShell = (mesh: 0 | 1, key: LineRowKey, axis: "hoop" | "axial" | "through") =>
-  (runs[mesh][0]?.slice(lines.length) ?? []).map((outcome) => component(outcome, key, shellAxis(outcome, axis)));
+const roundTheShell = (mesh: 0 | 1, key: LineRowKey, axis: "hoop" | "axial" | "through", load = 0) =>
+  (runs[mesh][load]?.slice(lines.length) ?? []).map((outcome) => component(outcome, key, shellAxis(outcome, axis)));
 const meanRound = (mesh: 0 | 1, key: LineRowKey, axis: "hoop" | "axial" | "through") =>
   roundTheShell(mesh, key, axis).reduce((sum, value) => sum + value, 0) / ROUND;
 console.log(`\n450 mm past the nozzle, pressure alone, mean of ${ROUND} lines round the shell, against Lamé with closed ends`);
@@ -144,6 +144,20 @@ for (const [mesh, name] of [[0, "Tet10"], [1, "Swept"]] as const) {
     `\n${name}: the hoop bending at the outside, line by line round the shell: ${Math.min(...values).toFixed(2)} to ${Math.max(...values).toFixed(2)}`,
   );
 }
+
+// The hoop stress on the case's own line there, load by load: the shell goes out of round under
+// both, the piping load the more, while the mean round the shell stays Lamé's.
+console.log("\nHoop stress on the line under the axis, and the mean of the lines round the shell, tet10 / swept");
+table(
+  ["Load", "Inside", "Outside", "Mean membrane", "Mean bending at the outside", "Bending from line to line"],
+  LOADS.map((load, k) => {
+    const both = (read: (mesh: 0 | 1) => number) => ([0, 1] as const).map((mesh) => (read(mesh) / 1e6).toFixed(2)).join(" / ");
+    const own = (key: LineRowKey) => both((mesh) => component(of(mesh, k, "far-field"), key, shellAxis(of(mesh, k, "far-field"), "hoop")));
+    const mean = (key: LineRowKey) => both((mesh) => roundTheShell(mesh, key, "hoop", k).reduce((sum, value) => sum + value, 0) / ROUND);
+    const bending = roundTheShell(0, "bendingEnd", "hoop", k).map((value) => value / 1e6);
+    return [load, own("totalStart"), own("totalEnd"), mean("membrane"), mean("bendingEnd"), `${Math.min(...bending).toFixed(1)} to ${Math.max(...bending).toFixed(1)}`];
+  }),
+);
 
 // The pad's edge, 8 mm out: the piping load alone against Bijlaard's method, membrane and bending.
 type Point = { total: { x_out: number; theta_out: number; x_in: number; theta_in: number } };
