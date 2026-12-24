@@ -29,6 +29,7 @@ import {
   type SimulationSpec,
 } from "@clearfea/spec";
 import { Check, Grid3x3, Plus, Ruler } from "lucide-react";
+import { useState } from "react";
 import { levelShown, ORDER_LEVEL, useMode } from "../commands/modes";
 import { QualityBadge } from "../layout/MeshQualityPanels";
 import { gateWords } from "../viewer/meshQuality";
@@ -341,6 +342,8 @@ export function MeshPanel({
 }) {
   const size = spec.mesh.size;
   const order = spec.mesh.order ?? 2;
+  // How many times a preset has been chosen in the list, which clears the values set by hand.
+  const [presetsChosen, setPresetsChosen] = useState(0);
   const meshing = mesh?.status === "meshing";
   const current = meshIsCurrent(spec, mesh);
   // The drawing's open groups, as many as fit one screen of the pane: local sizes, then statistics.
@@ -473,7 +476,15 @@ export function MeshPanel({
             onChange={(next) => setMesh({ size: next })}
           />
         ) : (
-          <SizingFields sizing={sizing} size={size} modelSize={modelSize} onChange={(next) => setMesh({ sizing: next })} />
+          <SizingFields
+            sizing={sizing}
+            size={size}
+            modelSize={modelSize}
+            onChange={(next) => {
+              if (next.preset !== sizing.preset) setPresetsChosen((n) => n + 1);
+              setMesh({ sizing: next });
+            }}
+          />
         )}
         <MethodField method={spec.mesh.method ?? "tetrahedra"} chosen={advanced} order={order} onChange={(method) => setMesh({ method })} />
       </Group>
@@ -536,7 +547,7 @@ export function MeshPanel({
             {orders.find((o) => o.order === order)?.label}
           </ReadRow>
         )}
-        {advanced && sizing !== undefined && <AdvancedSizing mesh={spec.mesh} sizing={sizing} onChange={setMesh} />}
+        {advanced && sizing !== undefined && <AdvancedSizing mesh={spec.mesh} sizing={sizing} chosen={presetsChosen} onChange={setMesh} />}
         {advanced && <AdvancedMethod mesh={spec.mesh} onChange={setMesh} />}
         <RepairField repair={spec.mesh.repair} onChange={(repair) => setMesh({ repair })} />
       </Group>

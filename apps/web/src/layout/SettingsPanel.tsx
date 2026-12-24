@@ -2,6 +2,7 @@
 import { Check, RefreshCw, Undo2 } from "lucide-react";
 import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../ui";
+import { Discarding } from "../ui/refusedOnLeaving";
 import { FIX_FIRST_TEXT, fieldsWithProblems, panelKeyAction, UNSAVED_TEXT } from "../setup/panelContract";
 
 /**
@@ -80,6 +81,7 @@ export function SettingsPanel({
   const panel = useRef<HTMLElement>(null);
   const [own, setOwn] = useState<OwnSettings | null>(null);
   const [refused, setRefused] = useState(false);
+  const discarding = useRef(false);
   const pending = unsaved || own?.unsaved === true;
   useEffect(() => {
     if (!pending) setRefused(false);
@@ -92,6 +94,13 @@ export function SettingsPanel({
   useEffect(() => {
     if (openItem !== undefined && opened.current?.fromRibbon) panel.current?.focus({ preventScroll: true });
   }, [openItem]);
+
+  // Where another tab changed the setup nothing typed here can be kept, which the strip says; what a
+  // refused field would say of its value may be out of date. Its reload clears `changed` and takes the
+  // fields away in one drawing, and a field that goes is asked before this runs.
+  useEffect(() => {
+    discarding.current = changed !== undefined;
+  }, [changed]);
 
   function save() {
     const root = panel.current;
@@ -108,11 +117,15 @@ export function SettingsPanel({
 
   function discard() {
     setRefused(false);
+    discarding.current = true;
     own?.discard?.();
     if (changed === undefined) onDiscard?.();
     else onReload?.();
     // The panel is drawn again from the stored setup; the keys stay in it.
-    requestAnimationFrame(() => panel.current?.focus());
+    requestAnimationFrame(() => {
+      if (changed === undefined) discarding.current = false;
+      panel.current?.focus();
+    });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -134,7 +147,7 @@ export function SettingsPanel({
     <aside ref={panel} className="pane pane-settings" aria-label="Settings" tabIndex={-1} onKeyDown={onKeyDown}>
       <OwnSettingsContext.Provider value={setOwn}>
         {note}
-        {children}
+        <Discarding.Provider value={discarding}>{children}</Discarding.Provider>
       </OwnSettingsContext.Provider>
       {strip}
       {changed !== undefined && (

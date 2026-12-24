@@ -22,6 +22,7 @@ import { DOCS_PATH } from "../src/docs/address";
 import { bookOf } from "../src/docs/book";
 import { HELP_TOPICS } from "../src/setup/help";
 import { FIX_FIRST_TEXT, panelKeyAction, sameSetup, UNSAVED_TEXT } from "../src/setup/panelContract";
+import { ToastProvider } from "../src/ui/Toasts";
 import { readFixture } from "./fixtures";
 
 vi.mock("../src/viewer/ModelView", () => ({
@@ -538,6 +539,98 @@ describe("a value typed with its unit in a panel (M19.12c, ADR-206)", () => {
     await settle();
     expect(sent.specs).toEqual([]);
     expect((state.spec.loads[0] as { magnitude: unknown }).magnitude).toEqual({ value: 1, unit: "MPa" });
+  });
+});
+
+describe("a comma typed in a panel, and a value put back (M24.35, ADR-402)", () => {
+  /** Types a text a key at a time, as a hand does: the field reports a value at every key. */
+  function typeOut(label: string, text: string) {
+    fireEvent.focus(field(label));
+    for (let k = 1; k <= text.length; k++) type(label, text.slice(0, k));
+  }
+  const workbench = () =>
+    render(
+      <ToastProvider>
+        <App />
+      </ToastProvider>,
+    );
+  const said = () => [...document.querySelectorAll(".toast-problem .toast-text")].map((el) => el.textContent);
+  const TWO_WAYS = "1,250 can be read two ways. Type 1250 if the comma marks thousands, or 1.250 if it marks decimals.";
+
+  it("stores 12,5 as 12.5 on Enter, and shows it with a point", async () => {
+    const { sent } = server();
+    workbench();
+    await open("Top");
+    typeOut("Magnitude", "12,5");
+    expect(settings().getByText("= 12.5 MPa")).toBeTruthy();
+    press("Magnitude", "Enter");
+    await waitFor(() => expect(sent.specs).toHaveLength(1));
+    expect((sent.specs[0] as SimulationSpec).loads[0]).toMatchObject({ magnitude: { value: 12.5, unit: "MPa" } });
+    expect(field("Magnitude").value).toBe("12.5");
+    expect(said()).toEqual([]);
+  });
+
+  it("stores 0,3 as 0.3 in a field without a unit, never the 0 it passes through", async () => {
+    const { sent } = server({ ...stored, materials: [{ ...stored.materials[0], poissonsRatio: 0.29 } as never] });
+    workbench();
+    await open("Steel");
+    typeOut("Poisson's ratio", "0,3");
+    expect(settings().getByText("= 0.3")).toBeTruthy();
+    await open("Supports");
+    await waitFor(() => expect(sent.specs).toHaveLength(1));
+    expect(sent.specs[0]?.materials[0]?.poissonsRatio).toBe(0.3);
+    expect(said()).toEqual([]);
+  });
+
+  it("stores nothing of 1,250, not the 1.25 it passes through either, and says so when another node opens", async () => {
+    const { sent, state } = server();
+    workbench();
+    await open("Top");
+    typeOut("Magnitude", "1,250");
+    expect(field("Magnitude").getAttribute("aria-invalid")).toBe("true");
+    expect(settings().getByText(TWO_WAYS)).toBeTruthy();
+    // While the field is in sight its own row says it.
+    expect(said()).toEqual([]);
+    await open("Supports");
+    await settle();
+    expect(sent.specs).toEqual([]);
+    expect((state.spec.loads[0] as { magnitude: unknown }).magnitude).toEqual({ value: 1, unit: "MPa" });
+    expect(said()).toEqual([`“1,250” in Magnitude was not saved. ${TWO_WAYS} Magnitude is still 1 MPa.`]);
+    await open("Top");
+    expect(field("Magnitude").value).toBe("1");
+  });
+
+  it("does the same in a field without a unit", async () => {
+    const modal: SimulationSpec = { ...stored, analysis: "modal", modes: 10, materials: [{ ...stored.materials[0], density: { value: 7850, unit: "kg/m³" } } as never], loads: [] };
+    const { sent, state } = server(modal);
+    workbench();
+    await open("Analysis settings");
+    typeOut("Number of modes", "20 modes");
+    await open("Supports");
+    await settle();
+    expect(sent.specs).toEqual([]);
+    expect(state.spec.modes).toBe(10);
+    expect(said()).toEqual(["“20 modes” in Number of modes was not saved. Enter a number, for example 210 or 2.1e5. Number of modes is still 10."]);
+  });
+
+  it("says nothing on Esc, which asks for the value of before, nor when no text was refused", async () => {
+    server();
+    workbench();
+    await open("Top");
+    typeOut("Magnitude", "1,250");
+    press("Magnitude", "Escape");
+    expect(field("Magnitude").value).toBe("1");
+    await settle();
+    expect(said()).toEqual([]);
+    typeOut("Magnitude", "2");
+    await open("Supports");
+    await settle();
+    expect(said()).toEqual([]);
+    // The panel after a discard speaks again.
+    await open("Top");
+    typeOut("Magnitude", "1,250");
+    await open("Supports");
+    expect(said()).toHaveLength(1);
   });
 });
 
