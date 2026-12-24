@@ -20,7 +20,6 @@ import {
   type MeshView,
   DEFAULT_SOLVER,
   DEFAULT_STOP_MULTIPLIER,
-  elementLimitProblem,
   keepAsTyped,
   meshCounts,
   gateRows,
@@ -30,6 +29,7 @@ import {
   preRunProblems,
   sameMeshSettings,
   specRunKind,
+  solverLimitProblem,
   specSolver,
   type InterfaceMode,
   type SavedSelection,
@@ -1559,11 +1559,11 @@ function Workbench({
       } else if (mesh.status === "meshing") {
         blockers.push({ message: "The mesh is still being made. Wait for it to finish.", item: "mesh" });
       } else if (mesh.elementCount !== null) {
-        // The API refuses the same run (ADR-063): it could run out of memory. A mesh with
-        // hexahedra is counted by what its hexahedral nodes need (M20.50, ADR-292).
+        // The API refuses the same run: more degrees of freedom than the solver was measured to
+        // take for this analysis (M24.34, ADR-398).
         if (mesh.nodeCount !== null) {
           const counts = meshCounts({ ...mesh, elementCount: mesh.elementCount, nodeCount: mesh.nodeCount });
-          const tooLarge = elementLimitProblem(solver, counts, specRunKind(setup.spec));
+          const tooLarge = solverLimitProblem(solver, counts, specRunKind(setup.spec));
           if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
           // Over the standard lane by time or memory (SPEC 10.4, 10.5 row 12; M23.2b): the API's own
           // words from the estimate, which refuses the same run before it is queued.

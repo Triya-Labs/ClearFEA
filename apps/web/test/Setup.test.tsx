@@ -10,19 +10,23 @@ import {
   type MeshQuality,
   type MeshView,
   type ProjectJob,
-  elementLimitProblem,
+  estimatorTable,
   FREQUENCY_RANGE_NOT_COVERED,
   ITERATIVE_ACCURACY_NOTE,
   materialLibrary,
-  maxElements,
+  largestModel,
+  solidBlock,
+  solverLimitProblem,
   type ProjectView,
   type RunEstimate,
+  type RunKind,
   type RunProgress,
   type RunView,
   runChecks,
   scaleSetup,
   type SimulationSpec,
   type SimulationView,
+  type Solver,
   type SolveResult,
   withFingerprints,
   wordsFingerprint,
@@ -227,6 +231,10 @@ function serve(routes: Record<string, Route>) {
 }
 
 const GiB = 2 ** 30;
+
+/** About how many degrees of freedom of a solid block a solver holds, as the Solver row's ? mark says it (M24.34). */
+const blockDofs = (solver: Solver, kind: RunKind = { analysis: "linear_static" }) =>
+  largestModel(solidBlock(solver, 2, kind), solver, kind, { memoryBytes: estimatorTable.limitMemoryBytes }).dofs.toLocaleString("en-US");
 
 /** An estimate for the test mesh's 7,108 nodes, in the API's shape. */
 const ESTIMATE: RunEstimate = {
@@ -2153,10 +2161,10 @@ describe("run", () => {
     expect(estimate.getByText("About 95 MiB at its peak.")).toBeTruthy();
     expect(estimate.getByTestId("estimate-solver-time").textContent).toBe("about 3 s");
     expect(settings().queryByRole("combobox", { name: "Machine size" })).toBeNull();
-    // The default stop limit: three times the estimate, but never under 30 s (M8.3).
+    // The default stop limit: three times the estimate, but never under a minute (M8.3, M24.34).
     expect((settings().getByRole("spinbutton", { name: "Stop limit" }) as HTMLInputElement).value).toBe("3");
     expect(settings().getByTestId("stop-limit-hint").textContent).toBe(
-      "The run is stopped if it is still solving after 30 s, and the time it used counts as solver time used.",
+      "The run is stopped if it is still solving after 1:00, and the time it used counts as solver time used.",
     );
     fireEvent.click(button);
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
@@ -2896,8 +2904,8 @@ describe("run", () => {
   it("shows the lane a run would go in, when it would start and the lane's stop (M23.2b)", async () => {
     const slow: RunEstimate = { ...ESTIMATE, seconds: 50 };
     const limits = [
-      { lane: "quick", admitSeconds: 60, stopSeconds: 120, memoryBytes: 6 * GiB, elements: 45_000 },
-      { lane: "standard", admitSeconds: 300, stopSeconds: 450, memoryBytes: 14 * GiB, elements: 140_000 },
+      { lane: "quick", admitSeconds: 60, stopSeconds: 120, memoryBytes: 6 * GiB, dofs: 190_000, elements: 45_000 },
+      { lane: "standard", admitSeconds: 300, stopSeconds: 450, memoryBytes: 14 * GiB, dofs: 590_000, elements: 140_000 },
     ];
     serve(
       routes([simulation(supported)], {
@@ -2926,7 +2934,7 @@ describe("run", () => {
 
   it("refuses a run over the standard lane before it is queued, in the API's words (M23.2b, SPEC 10.5 row 12)", async () => {
     const refusal =
-      "The run is estimated at about 9 min of solving, over the standard lane's 5 min by about 4 min. About 140,000 10-node elements fit the standard lane for this analysis with PaStiX; this mesh has 250,000. Make the mesh coarser, or choose another equation solver.";
+      "The run is estimated at about 9 min of solving, over the standard lane's 5 min by about 4 min. A model like this one may have about 590,000 degrees of freedom in the standard lane for this analysis with PaStiX, about 140,000 10-node elements; it has 1,065,000, in 250,000. Make the mesh coarser, or choose another equation solver.";
     const fetchMock = serve(
       routes([simulation(supported)], {
         "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
@@ -2938,7 +2946,7 @@ describe("run", () => {
               lane: null,
               refusal,
               expectedStartSeconds: null,
-              limits: [{ lane: "standard", admitSeconds: 300, stopSeconds: 450, memoryBytes: 14 * GiB, elements: 140_000 }],
+              limits: [{ lane: "standard", admitSeconds: 300, stopSeconds: 450, memoryBytes: 14 * GiB, dofs: 590_000, elements: 140_000 }],
             },
           },
         },
@@ -3119,7 +3127,11 @@ describe("run", () => {
     // The list names each solver and its kind; each one's limit is behind the row's ? mark (M25.6).
     expect(solver.options[0]?.text).toBe("PaStiX (direct)");
     expect(settings().getByTestId("solver-limits").querySelector('[data-solver-limit="pastix"]')?.textContent).toBe(
-      `PaStiX (direct, fastest), up to ${maxElements("pastix", 2).toLocaleString("en-US")} elements`,
+      `PaStiX (direct, fastest), up to about ${blockDofs("pastix")} degrees of freedom`,
+    );
+    // With the elements such a block has, and how a run is judged (M24.34, ADR-398).
+    expect(settings().getByTestId("solver-limits").textContent).toContain(
+      "The sizes are for a solid block of 10-node elements on a 17 GB machine: with PaStiX, about 150,000 elements. A run is accepted by the memory and time its own mesh's degrees of freedom need with the solver and the analysis, so a thin-walled part may have more. A node has 3 degrees of freedom.",
     );
     expect(settings().queryByText(/Iterative solvers stop at a fixed relative residual/)).toBeNull();
     fireEvent.change(solver, { target: { value: "iterative_cholesky" } });
@@ -3133,16 +3145,17 @@ describe("run", () => {
     );
   });
 
-  it("refuses a mesh above the solver's element limit before running", async () => {
-    const elements = maxElements("pastix", 2) + 1;
+  it("refuses a model of more degrees of freedom than the solver takes before running (M24.34)", async () => {
+    const nodes = estimatorTable.analyses.linear_static.pastix.fittedNodes[1] + 1;
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ elementCount: elements }) }] } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ nodeCount: nodes }) }] } },
       }),
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    const problem = elementLimitProblem("pastix", { order: 2, elements, nodes: 1 }) ?? "";
+    const { elementCount } = mesh();
+    const problem = solverLimitProblem("pastix", { order: 2, elements: elementCount ?? 0, nodes }) ?? "none";
     expect(await settings().findByText(problem)).toBeTruthy();
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
   });
@@ -4691,11 +4704,11 @@ describe("modal analysis (M6.1)", () => {
     expect([...solver.options].map((o) => o.text)).toEqual(["PaStiX (direct)", "SPOOLES (direct)", "Iterative Cholesky (iterative)", "Iterative scaling (iterative)"]);
     expect([...settings().getByTestId("solver-limits").querySelectorAll("[data-solver-limit]")].map((o) => o.textContent)).toEqual([
       "PaStiX (direct, fastest), not for modal analysis",
-      `SPOOLES (direct), up to ${maxElements("spooles", 2, modal).toLocaleString("en-US")} elements`,
+      `SPOOLES (direct), up to about ${blockDofs("spooles", modal)} degrees of freedom`,
       "Iterative Cholesky (iterative, least memory, less exact), not for modal analysis",
       "Iterative scaling (iterative, least memory, less exact), not for modal analysis",
     ]);
-    expect(settings().getByText(/in a modal analysis of up to 100 modes/)).toBeTruthy();
+    expect(settings().getByText(/on a 17 GB machine with 4 modes: with SPOOLES, about/)).toBeTruthy();
     expect(await settings().findByText(/and 4 modes from the/)).toBeTruthy();
     expect(fetchMock.mock.calls.some(([path]) => path === "/api/simulations/s1/estimate?solver=spooles&analysis=modal&modes=4")).toBe(true);
   });

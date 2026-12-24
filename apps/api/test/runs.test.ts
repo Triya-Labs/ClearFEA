@@ -9,10 +9,9 @@ import {
   type SolveResult,
   type Topology,
   type WorkerSoftware,
-  elementLimitProblem,
   estimateMesh,
   estimatorTable,
-  maxElements,
+  solverLimitProblem,
   meshCounts,
   validateClaimResponse,
   validateEstimateResponse,
@@ -817,11 +816,11 @@ describe("the stop limit (M8.3)", () => {
       .run();
   }
 
-  it("is three times the estimated time by default, and never under 30 s", async () => {
+  it("is three times the estimated time by default, and never under a minute (M24.34)", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
     const seconds = run.estimate?.seconds ?? Number.NaN;
-    expect(run.stopLimit).toEqual({ multiplier: 3, seconds: Math.max(30, Math.ceil(3 * seconds)) });
+    expect(run.stopLimit).toEqual({ multiplier: 3, seconds: Math.max(60, Math.ceil(3 * seconds)) });
   });
 
   it("takes the multiplier the owner sets, within its range", async () => {
@@ -829,7 +828,7 @@ describe("the stop limit (M8.3)", () => {
     const run = await runOf(await startRun(id, alice, { stopMultiplier: 12.5 }));
     const seconds = run.estimate?.seconds ?? Number.NaN;
     // Capped by the quick lane's stop time, 120 s (M23.2a, ADR-368).
-    expect(run.stopLimit).toEqual({ multiplier: 12.5, seconds: Math.min(120, Math.max(30, Math.ceil(12.5 * seconds))) });
+    expect(run.stopLimit).toEqual({ multiplier: 12.5, seconds: Math.min(120, Math.max(60, Math.ceil(12.5 * seconds))) });
     const job = await claim("solve");
     await upload(job, RUN_FILES);
     await complete(job.id, { status: "succeeded", result: SOLVED });
@@ -841,34 +840,34 @@ describe("the stop limit (M8.3)", () => {
   it("stops a run at its limit and charges the time it used", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id, alice, { stopMultiplier: 0.5 }));
-    expect(run.stopLimit?.seconds).toBe(30);
+    expect(run.stopLimit?.seconds).toBe(60);
     const job = await claim("solve");
-    await claimedAgo(job.id, 25);
+    await claimedAgo(job.id, 55);
     expect(await beat(job.id)).toEqual({ action: "continue" });
-    await claimedAgo(job.id, 31);
+    await claimedAgo(job.id, 61);
     expect(await beat(job.id)).toEqual({ action: "stop" });
     // The run reads as solving until the worker has stopped, and an owner's cancel then changes nothing.
     expect((await readRun(run.id)).status).toBe("solving");
     await call("POST", `/api/runs/${run.id}/cancel`, { cookie: alice });
     expect(await beat(job.id)).toEqual({ action: "stop" });
     await upload(job, ["deck.inp", "solver.log"]);
-    await complete(job.id, { status: "stopped", metering: { billableMs: 34_200 } });
+    await complete(job.id, { status: "stopped", metering: { billableMs: 64_200 } });
     const ended = await readRun(run.id);
     expect(ended).toMatchObject({ status: "stopped", progress: null, files: ["deck.inp", "solver.log"] });
     expect(ended.problem).toBe(
-      "The run reached its stop limit of 30 s (0.5 × the estimated time) and was stopped after 35 s. " +
+      "The run reached its stop limit of 60 s (the shortest a run may have) and was stopped after 65 s. " +
         "The time it used counts as solver time used. If it needs longer, raise the stop limit and run it again; " +
         "a coarser mesh or a faster solver also shortens it.",
     );
-    expect(ended.usage).toEqual({ seconds: 35, counted: true });
+    expect(ended.usage).toEqual({ seconds: 65, counted: true });
     expect((await charges(aliceId)).map((e) => [e.reason, e.seconds])).toEqual([
       ["mesh", 3],
-      ["solve", 35],
+      ["solve", 65],
     ]);
     expect(await getJob(env.DB, aliceId, job.id)).toMatchObject({ status: "stopped_at_limit", failureCategory: null });
     const usage = validateUsageResponse(await (await call("GET", "/api/usage/jobs", { cookie: alice })).json());
     if (!usage.ok) throw new Error(usage.errors.join(" "));
-    expect(usage.value.usage.jobs.find((j) => j.run?.id === run.id)).toMatchObject({ status: "stopped_at_limit", seconds: 35 });
+    expect(usage.value.usage.jobs.find((j) => j.run?.id === run.id)).toMatchObject({ status: "stopped_at_limit", seconds: 65 });
   });
 
   it("leaves a run its owner cancelled first as cancelled", async () => {
@@ -1431,17 +1430,56 @@ describe("the solver of a run (ADR-063)", () => {
     expect(started.estimate?.solver).toBe("pastix");
   });
 
-  it("refuses a mesh with more elements than the solver may solve on 17 GB", async () => {
+  it("refuses a model of more degrees of freedom than the solver was measured to solve (M24.34, ADR-398)", async () => {
     const id = await meshed();
-    const elements = maxElements("pastix", 2) + 1;
-    await env.DB.prepare("UPDATE meshes SET element_count = ?").bind(elements).run();
+    const nodes = estimatorTable.analyses.linear_static.pastix.fittedNodes[1] + 1;
+    await env.DB.prepare("UPDATE meshes SET node_count = ?").bind(nodes).run();
     const response = await startRun(id);
     expect(response.status).toBe(409);
-    expect(((await response.json()) as { error: string }).error).toBe(elementLimitProblem("pastix", { order: 2, elements, nodes: 7108 }));
+    const { error } = (await response.json()) as { error: string };
+    expect(error).toBe(solverLimitProblem("pastix", { order: 2, elements: 4000, nodes }));
+    expect(error).toContain(`The model has ${(3 * nodes).toLocaleString("en-US")} degrees of freedom (${nodes.toLocaleString("en-US")} nodes, 3 each).`);
   });
 
-  // M20.50 (ADR-292): the 40 mm shaft swept at 2 mm, whose 57,600 hexahedra are within PaStiX's
-  // element limit but whose 241,993 nodes ran PaStiX out of memory.
+  it("judges no run by its element count (M24.34, ADR-398)", async () => {
+    const id = await meshed();
+    // As many elements as a mesh may have, on the nodes of a small one: the size of a small model.
+    await env.DB.prepare("UPDATE meshes SET element_count = 2000000").run();
+    expect((await startRun(id)).status).toBe(201);
+  });
+
+  it("takes a steady-state thermal model of nodes it refuses in a structural one, one unknown each to three (M24.34, ADR-398)", async () => {
+    // Twice the elements a structural run was limited to before, on the nodes a solid block has for them.
+    const larger = () => env.DB.prepare("UPDATE meshes SET element_count = 296000, node_count = 420000").run();
+    const structural = await meshed();
+    await larger();
+    const refused = await startRun(structural);
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: string }).error).toContain("The model has 1,260,000 degrees of freedom (420,000 nodes, 3 each).");
+
+    const thermal = await simulation();
+    const view = validateSimulationResponse(await (await call("GET", `/api/simulations/${thermal}`, { cookie: alice })).json());
+    if (!view.ok) throw new Error(view.errors.join(" "));
+    const spec: SimulationSpec = {
+      ...view.value.simulation.spec,
+      analysis: "steady_thermal",
+      supports: [],
+      loads: [
+        { id: "t-1", type: "fixed_temperature", name: "Hot", faces: [1], temperature: { value: 100, unit: "°C" } },
+        { id: "t-2", type: "fixed_temperature", name: "Cold", faces: [2], temperature: { value: 20, unit: "°C" } },
+      ],
+      materials: view.value.simulation.spec.materials.map((m) => ({ ...m, thermalConductivity: { value: 50, unit: "W/(m·K)" } })),
+    };
+    expect((await call("PUT", `/api/simulations/${thermal}/spec`, { json: spec, cookie: alice })).status).toBe(200);
+    await requestMesh(thermal);
+    await runMesh();
+    await larger();
+    const taken = await startRun(thermal);
+    expect(taken.status, await taken.clone().text()).toBe(201);
+  });
+
+  // M20.50 (ADR-292): the 40 mm shaft swept at 2 mm, whose 57,600 hexahedra are few but whose
+  // 241,993 nodes ran PaStiX out of memory.
   const SWEPT_SHAFT: MeshResult = {
     ...RESULT,
     nodes: 241_993,
@@ -1449,17 +1487,16 @@ describe("the solver of a run (ADR-063)", () => {
     quality: { ...RESULT.quality, bodies: [{ tag: 1, element: "C3D20", elements: 57_600, nodes: 241_993 }] },
   };
 
-  it("refuses a mesh of hexahedra whose nodes need more memory than the solver's limit (M20.50)", async () => {
+  it("refuses a mesh of hexahedra whose nodes need more memory than the solver takes (M20.50)", async () => {
     const id = await simulation();
     await requestMesh(id);
     await runMesh(SWEPT_SHAFT);
-    expect(SWEPT_SHAFT.elements).toBeLessThan(maxElements("pastix", 2));
     const counts = meshCounts({ order: 2, elementCount: 57_600, nodeCount: 241_993, quality: SWEPT_SHAFT.quality });
     const response = await startRun(id);
     expect(response.status).toBe(409);
     const { error } = (await response.json()) as { error: string };
-    expect(error).toBe(elementLimitProblem("pastix", counts));
-    expect(error).toContain("The mesh has 57,600 20-node hexahedra.");
+    expect(error).toBe(solverLimitProblem("pastix", counts));
+    expect(error).toContain("The model has 725,979 degrees of freedom (241,993 nodes, 3 each).");
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM runs").first<{ n: number }>())?.n).toBe(0);
   });
 
@@ -1984,7 +2021,7 @@ describe("the admin's reclassify of a failure (M19.13a, SPEC 10.7, 16.2, ADR-189
   it("refuses a run stopped at its limit, which counted its time, writing nothing", async () => {
     const stoppedRun = await runOf(await startRun(await meshed(), alice, { stopMultiplier: 0.5 }));
     const stoppedJob = await claim("solve");
-    await claimedAgo(stoppedJob.id, 31);
+    await claimedAgo(stoppedJob.id, 61);
     expect(await beat(stoppedJob.id)).toEqual({ action: "stop" });
     await complete(stoppedJob.id, { status: "stopped" });
     expect((await readRun(stoppedRun.id)).status).toBe("stopped");

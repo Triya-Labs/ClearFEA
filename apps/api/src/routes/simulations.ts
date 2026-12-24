@@ -16,7 +16,6 @@ import {
   type CreateSimulationRequest,
   checkSimulationSpec,
   DEFAULT_STOP_MULTIPLIER,
-  elementLimitProblem,
   fallbackSolver,
   type EstimateResponse,
   type MeshCounts,
@@ -48,6 +47,7 @@ import {
   type SimulationSpec,
   type SimulationView,
   type Solver,
+  solverLimitProblem,
   SolverValues,
   specRunKind,
   specSolver,
@@ -829,7 +829,7 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   // Pre-run validation refuses a solver that cannot solve the analysis; this is a backstop.
   const cannot = runSolverProblem(solver, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
-  const tooLarge = elementLimitProblem(solver, readyCounts(mesh), kind);
+  const tooLarge = solverLimitProblem(solver, readyCounts(mesh), kind);
   if (tooLarge !== null) return c.json({ error: tooLarge }, 409);
   const estimated = await meshEstimate(c.env, mesh, solver, kind);
   const size = runSize(estimated, request.machineSize);

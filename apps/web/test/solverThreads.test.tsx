@@ -30,6 +30,7 @@ function estimated(lane: RunLanes["lane"], quick?: number, standard?: number): E
     admitSeconds: 60,
     stopSeconds: 120,
     memoryBytes: 2 ** 33,
+    dofs: 4300,
     elements: 1000,
     ...(threads === undefined ? {} : { threads }),
   });

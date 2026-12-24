@@ -8,7 +8,6 @@
 
 import {
   DEFAULT_STOP_MULTIPLIER,
-  elementLimitProblem,
   meshGateProblem,
   meshWarningsHeld,
   firstOrderProblem,
@@ -20,6 +19,7 @@ import {
   type RunResponse,
   type RunView,
   runSolverProblem,
+  solverLimitProblem,
   specRunKind,
   specSolver,
   stopLimitSeconds,
@@ -499,9 +499,10 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   if (linear !== null) return c.json({ error: linear }, 409);
   const solver = specSolver(run.spec);
   const kind = specRunKind(run.spec);
-  // A mesh with hexahedra is counted by what its hexahedral nodes need (M20.50, ADR-292).
+  // Its size is judged by its degrees of freedom with this solver and analysis (M24.34, ADR-398),
+  // a mesh with hexahedra by what its hexahedral nodes need (M20.50, ADR-292).
   const counts = meshCounts({ ...mesh, elementCount: mesh.elementCount, nodeCount: mesh.nodeCount });
-  const cannot = runSolverProblem(solver, kind) ?? elementLimitProblem(solver, counts, kind);
+  const cannot = runSolverProblem(solver, kind) ?? solverLimitProblem(solver, counts, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
   const estimated = estimateRun(meshNodes(counts), mesh.order, await listMachineSizes(c.env.DB, switchedSizesOnly(c.env)), solver, kind);
   const size = (run.machineSize === null ? undefined : runSize(estimated, run.machineSize)) ?? runSize(estimated);

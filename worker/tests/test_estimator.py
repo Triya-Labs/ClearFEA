@@ -309,16 +309,17 @@ def test_each_element_limit_stands_for_the_nodes_of_the_mesh_it_was_worked_out_f
 
 
 @pytest.mark.parametrize("solver", ["pastix", "spooles", "iterative_cholesky", "iterative_scaling"])
-def test_every_hexahedral_mesh_measured_is_held_by_its_counted_limit(solver: str) -> None:
-    """Every hexahedral and mixed mesh of hexsteps.json is counted as the limits count it
-    (`limitElements` in packages/spec/src/estimator.ts: its tetrahedra plus its hexahedral nodes
-    times their memory weight, over the nodes per element the limit stands for). One within its
-    counted limit solved and fits the lane with the margin; one that ran out of the session's
-    memory or crashed the solver is over it (M20.50, ADR-292)."""
+def test_every_hexahedral_mesh_measured_is_held_by_what_it_counts_as(solver: str) -> None:
+    """Every hexahedral and mixed mesh of hexsteps.json is judged as a run is
+    (`solverLimitProblem` in packages/spec/src/estimator.ts): by the memory of its other nodes plus
+    its hexahedral nodes times their weight, within the lane with the margin and never past the
+    largest model the solver was measured to solve (M20.50, ADR-292; M24.34, ADR-398). One within
+    both solved and fits the lane with the margin; one that ran out of the session's memory or
+    crashed the solver is over them."""
     table = EstimatorTable.model_validate_json(ESTIMATOR.read_text())
     model = getattr(table.analyses.linear_static, solver)
     usable = table.limit_memory_bytes * table.usable_memory_fraction
-    per_element = model.max_nodes.order2 / model.max_elements.order2
+    law = model.peak_memory_bytes
     rows = json.loads((BENCHMARKS / "hexsteps.json").read_text())["runs"]
     checked = 0
     for row in rows:
@@ -326,19 +327,20 @@ def test_every_hexahedral_mesh_measured_is_held_by_its_counted_limit(solver: str
             continue
         if row["hexahedra"] == 0:
             continue
-        tetrahedra = row["elements"] - row["hexahedra"]
-        counted = math.ceil(
-            tetrahedra + model.hexahedral_nodes.memory * row["hexahedralNodes"] / per_element
+        counted = (
+            row["nodes"]
+            - row["hexahedralNodes"]
+            + model.hexahedral_nodes.memory * row["hexahedralNodes"]
         )
-        within = counted <= model.max_elements.order2
+        memory = law.constant + law.coefficient * counted**law.exponent
+        within = counted <= model.fitted_nodes[1] and memory * table.memory_margin <= usable
         if row["status"] == "ok":
             if within:
                 assert row["peakMemoryBytes"] * table.memory_margin <= usable, row["case"]
         else:
             assert row["status"] in ("out_of_memory", "crashed"), row["case"]
-            assert not within, row["case"]
-            # Within the count it passed before M20.50, as elements.
-            assert row["elements"] <= model.max_elements.order2, row["case"]
+            # By the solver's own largest too, on a machine of any memory.
+            assert counted > model.fitted_nodes[1], row["case"]
         checked += 1
     assert checked >= 3
 

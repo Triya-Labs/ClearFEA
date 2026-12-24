@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The run estimator's coefficients (../estimator.json, ADR-049), checked against their
 // schema when first imported, and the memory and time they predict for a mesh with each
-// equation solver; and the element limits per solver and element order in the VPS's 17 GiB solve lane (M12.6)
-// (ADR-063). Since M6.3 a modal run has a model of its own, with a part per mode, for the
-// solvers that may solve it. Since M20.50 (ADR-292) a node of a body of 20-node hexahedra counts
-// as the tetrahedral nodes it was measured to need, in the estimate and in the limits. Pure: the
-// fit per machine size is the API's (apps/api/src/billing/estimate.ts).
+// equation solver; and the largest model each solver takes, by the memory its degrees of freedom
+// need with that solver and analysis (M24.34, ADR-398; ADR-063's element limits before it). Since
+// M6.3 a modal run has a model of its own, with a part per mode, for the solvers that may solve
+// it. Since M20.50 (ADR-292) a node of a body of 20-node hexahedra counts as the tetrahedral nodes
+// it was measured to need, in the estimate and in the limits. Pure: the fit per machine size is
+// the API's (apps/api/src/billing/estimate.ts).
 
 import table from "../estimator.json";
 import {
@@ -62,7 +63,7 @@ export interface RunKind {
 /** A linear static run: the estimate of a spec that says nothing else. */
 export const STATIC_RUN: RunKind = { analysis: "linear_static" };
 
-/** The most modes a modal setup may ask for (simulation.schema.json); modal limits are for it. */
+/** The most modes a modal setup may ask for (simulation.schema.json). */
 export const MAX_MODES = 100;
 
 /**
@@ -179,7 +180,7 @@ export interface BodyCounts {
   elements: number;
 }
 
-/** A mesh as the element limits count it (M20.50, ADR-292). */
+/** A mesh as the limits count it (M20.50, ADR-292). */
 export interface MeshCounts {
   order: ElementOrder;
   /** Every element, tetrahedra and 20-node hexahedra. */
@@ -379,24 +380,8 @@ export function memoryFits(peakBytes: number, memoryBytes: number, estimator: Es
 }
 
 /**
- * The most elements of `order` a run of `kind` with `solver` may have on the limits' machine
- * (ADR-063); a modal run's limit is for the most modes (M6.3). Throws when `solver` cannot
- * solve a run of `kind`.
- */
-export function maxElements(
-  solver: Solver,
-  order: ElementOrder,
-  kind: RunKind = STATIC_RUN,
-  estimator: EstimatorTable = estimatorTable,
-): number {
-  const limits = solvedBy(solver, kind, estimator).model.maxElements;
-  return order === 1 ? limits.order1 : limits.order2;
-}
-
-/**
  * What one node of a body of 20-node hexahedra counts as in nodes of tetrahedra with `solver`, in
- * solver memory: the figure the limits hold a mesh with hexahedra to (M20.50, ADR-292). Throws
- * when `solver` cannot solve a run of `kind`.
+ * solver memory (M20.50, ADR-292). Throws when `solver` cannot solve a run of `kind`.
  */
 export function hexahedralNodeWeight(
   solver: Solver,
@@ -407,39 +392,148 @@ export function hexahedralNodeWeight(
 }
 
 /**
- * The element count `mesh` is held to `solver`'s limit at (M20.50, ADR-292). A mesh of tetrahedra:
- * its elements, as since ADR-063. A mesh with 20-node hexahedra: its tetrahedra, plus its
- * hexahedral nodes times what one was measured to count as in memory, over the nodes per element
- * the limit stands for (maxNodes over maxElements, the measured mesh the limit was worked out
- * from), rounded up. The limits bound the solver's memory, which the fit gives by nodes (ADR-063
- * item 5); a hexahedral node needs more of it than a tetrahedral one, and a hexahedron has about
- * three times the nodes of a ten-node tetrahedron, so hexahedra counted as elements passed limits
- * their memory did not. Throws when `solver` cannot solve a run of `kind`.
+ * Unknowns per node in a run of `analysis` (SPEC 10.3): one temperature in a steady-state thermal
+ * run, three displacements otherwise. A thermal stress run solves its temperatures and then its
+ * displacements, so the larger of the two, three, is what it needs (the statistics count it so).
  */
-export function limitElements(
+export function dofsPerNode(analysis: AnalysisType): number {
+  return analysis === "steady_thermal" ? 1 : 3;
+}
+
+/**
+ * The most memory a run of `kind` may be estimated to need with `solver`, whatever the machine
+ * holds (M24.34, ADR-398): the fitted memory of the largest model the solver was measured to solve
+ * (`fittedNodes`), a modal run's with its own modes. The size a direct solver fails at is that of
+ * its factor, not of the mesh: PaStiX counts the factor's entries in 32-bit whole numbers, and it
+ * solved a solid block of 238,391 nodes and crashed on one of 331,000 with memory to spare
+ * (ADR-048). The memory follows the factor, so a slender part, whose factor is smaller, may have
+ * more degrees of freedom than a solid block, and a thermal run, with one unknown a node, several
+ * times the nodes. Throws when `solver` cannot solve a run of `kind`.
+ */
+export function solverCeilingBytes(
   solver: Solver,
-  mesh: MeshCounts,
   kind: RunKind = STATIC_RUN,
   estimator: EstimatorTable = estimatorTable,
 ): number {
-  const hexahedra = mesh.hexahedra;
-  if (hexahedra === undefined || hexahedra === null || hexahedra.elements === 0) return mesh.elements;
-  const { model } = solvedBy(solver, kind, estimator);
-  const key = mesh.order === 1 ? "order1" : "order2";
-  const nodesPerElement = model.maxNodes[key] / model.maxElements[key];
-  const tetrahedra = Math.max(mesh.elements - hexahedra.elements, 0);
-  return Math.ceil(tetrahedra + (model.hexahedralNodes.memory * hexahedra.nodes) / nodesPerElement);
+  const found = solvedBy(solver, kind, estimator);
+  const largest = found.model.fittedNodes[1];
+  const memory = powerLaw(found.model.peakMemoryBytes, largest);
+  return Math.ceil(found.kind === "static" ? memory : memory + found.modes * powerLaw(found.model.peakMemoryBytesPerMode, largest));
 }
 
-/** Whether `mesh` is within `solver`'s limit for a run of `kind` (ADR-063, M20.50). */
-function withinLimit(solver: Solver, mesh: MeshCounts, kind: RunKind, estimator: EstimatorTable): boolean {
-  return limitElements(solver, mesh, kind, estimator) <= maxElements(solver, mesh.order, kind, estimator);
+/** A mesh as a run's size is judged by: its nodes as the estimate takes them, and its elements. */
+export interface SolveMesh {
+  nodes: number | MeshNodes;
+  order: ElementOrder;
+  elements: number;
+}
+
+/** What a run may take beside the solver's own ceiling; each left out is not held. */
+export interface SolveRoom {
+  /** The most estimated solve time, seconds. */
+  seconds?: number;
+  /** The memory of the machine or slot (memoryFits). */
+  memoryBytes?: number;
+  /** The threads the time is estimated on. */
+  threads?: SlotThreads;
+}
+
+/**
+ * The run whose memory stands for the largest factor a run of `kind` makes, for the solver's
+ * ceiling: one static step for several load cases and for a thermal stress run, whose further memory
+ * is of the steps beside it and not of a larger matrix.
+ */
+function factorKind(kind: RunKind): RunKind {
+  return kind.analysis === "linear_static" || kind.analysis === "thermal_stress" ? STATIC_RUN : kind;
+}
+
+/** Whether a run of `kind` on `nodes` is within the solver's ceiling and the room it is given. */
+function withinRoom(nodes: MeshNodes, order: ElementOrder, solver: Solver, kind: RunKind, room: SolveRoom, estimator: EstimatorTable): boolean {
+  const estimate = estimateMesh(nodes, order, solver, kind, estimator, room.threads);
+  return (
+    estimateMesh(nodes, order, solver, factorKind(kind), estimator).memoryBytes <= solverCeilingBytes(solver, kind, estimator) &&
+    (room.seconds === undefined || estimate.seconds <= room.seconds) &&
+    (room.memoryBytes === undefined || memoryFits(estimate.memoryBytes, room.memoryBytes, estimator))
+  );
+}
+
+/** `mesh` with `nodes` nodes in its own proportions: its hexahedra's share and its largest body's. */
+function resized(mesh: MeshNodes, nodes: number): MeshNodes {
+  const part = (count: number) => Math.round((count * nodes) / mesh.nodes);
+  const body = mesh.largestBody;
+  return {
+    nodes,
+    hexahedralNodes: Math.min(part(mesh.hexahedralNodes), nodes),
+    ...(body === undefined ? {} : { largestBody: { nodes: Math.min(part(body.nodes), nodes), elements: part(body.elements) } }),
+  };
+}
+
+/** About how large a model may be, in words' figures: rounded down to two significant ones. */
+export interface ModelSize {
+  dofs: number;
+  elements: number;
+}
+
+/**
+ * About the largest model like `mesh` that a run of `kind` with `solver` may solve in `room` (SPEC
+ * 4.6, 10.4; M24.34, ADR-398): the most nodes in the mesh's own proportions (its nodes per element,
+ * its hexahedra's share, its largest body's) whose estimated memory is within the solver's ceiling
+ * and the room's memory and whose estimated time is within the room's, found by halving, as degrees
+ * of freedom and as elements. Rounded down to two significant figures, so that it never overstates
+ * what fits, and never under a mesh that fits: a mesh that does not fit always has more than this,
+ * and one that does never does. Zeros when not even a small mesh fits. Throws when `solver` cannot
+ * solve a run of `kind`.
+ */
+export function largestModel(
+  mesh: SolveMesh,
+  solver: Solver,
+  kind: RunKind = STATIC_RUN,
+  room: SolveRoom = {},
+  estimator: EstimatorTable = estimatorTable,
+): ModelSize {
+  const own = checkedNodes(mesh.nodes);
+  if (own.nodes === 0) return { dofs: 0, elements: 0 };
+  const fits = (nodes: MeshNodes) => withinRoom(nodes, mesh.order, solver, kind, room, estimator);
+  const ownFits = fits(own);
+  let low = ownFits ? own.nodes : 0;
+  let high = own.nodes;
+  while (low === high) {
+    high *= 2;
+    if (fits(resized(own, high))) low = high;
+  }
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(resized(own, middle))) low = middle;
+    else high = middle;
+  }
+  const perNode = dofsPerNode(kind.analysis);
+  const about = (largest: number, count: number) => Math.max(roughCountDown(largest), ownFits ? count : 0);
+  return {
+    dofs: about(low * perNode, own.nodes * perNode),
+    elements: about((mesh.elements * low) / own.nodes, mesh.elements),
+  };
+}
+
+/**
+ * A small mesh in the proportions of the stocky block of tetrahedra the solver's laws were measured
+ * on, in elements of `order`: what a size given without a mesh is for (largestModel). Throws when
+ * `solver` cannot solve a run of `kind`.
+ */
+export function solidBlock(
+  solver: Solver,
+  order: ElementOrder,
+  kind: RunKind = STATIC_RUN,
+  estimator: EstimatorTable = estimatorTable,
+): SolveMesh {
+  const { maxNodes, maxElements } = solvedBy(solver, kind, estimator).model;
+  const key = order === 1 ? "order1" : "order2";
+  return { nodes: Math.round(maxNodes[key] / 100), order, elements: Math.round(maxElements[key] / 100) };
 }
 
 /**
  * The solver a run is solved with again when its own crashes (M12.2, ADR-108): SPOOLES for a
- * PaStiX run whose mesh is within SPOOLES's element limit, counted as the limits count it
- * (M20.50), since both give the same answers (ADR-048); null for any other run.
+ * PaStiX run whose mesh SPOOLES takes on the limits' machine (`limitMemoryBytes`), since both give
+ * the same answers (ADR-048); null for any other run.
  */
 export function fallbackSolver(
   solver: Solver,
@@ -448,7 +542,8 @@ export function fallbackSolver(
   estimator: EstimatorTable = estimatorTable,
 ): Solver | null {
   if (solver !== "pastix" || runSolverProblem("spooles", kind, estimator) !== null) return null;
-  return withinLimit("spooles", mesh, kind, estimator) ? "spooles" : null;
+  const room = { memoryBytes: estimator.limitMemoryBytes };
+  return withinRoom(meshNodes(mesh), mesh.order, "spooles", kind, room, estimator) ? "spooles" : null;
 }
 
 /** A count rounded down to two significant figures: "about N" that never overstates what fits. */
@@ -458,50 +553,10 @@ export function roughCountDown(count: number): number {
   return Math.floor(count / step) * step;
 }
 
-/**
- * About how many elements of `order` a run of `kind` with `solver` may have to fit a lane (SPEC
- * 4.6, 10.4: "about N elements for this analysis"; M23.2a, ADR-368): the most tetrahedral nodes
- * whose estimate takes at most `admitSeconds` and whose memory fits `memoryBytes` (memoryFits),
- * found by halving, over the nodes per element of the measured mesh the solver's limit was worked
- * out from, never more than that limit, rounded down to two significant figures; 0 when not even
- * a small mesh fits. Throws when `solver` cannot solve a run of `kind`.
- */
-export function laneElements(
-  admitSeconds: number,
-  memoryBytes: number,
-  order: ElementOrder,
-  solver: Solver,
-  kind: RunKind = STATIC_RUN,
-  estimator: EstimatorTable = estimatorTable,
-  threads: SlotThreads = "standard",
-): number {
-  const { model } = solvedBy(solver, kind, estimator);
-  const key = order === 1 ? "order1" : "order2";
-  const nodesPerElement = model.maxNodes[key] / model.maxElements[key];
-  const fits = (nodes: number) => {
-    const estimate = estimateMesh(nodes, order, solver, kind, estimator, threads);
-    return estimate.seconds <= admitSeconds && memoryFits(estimate.memoryBytes, memoryBytes, estimator);
-  };
-  let low = 0;
-  let high = Math.ceil(model.maxNodes[key] * 4);
-  if (fits(high)) low = high;
-  else {
-    while (high - low > 1) {
-      const middle = Math.floor((low + high) / 2);
-      if (fits(middle)) low = middle;
-      else high = middle;
-    }
-  }
-  const elements = Math.min(Math.floor(low / nodesPerElement), model.maxElements[key]);
-  return roughCountDown(elements);
-}
-
 /** The limits' machine memory as people say it: "17 GB". */
 export function limitMemoryText(estimator: EstimatorTable = estimatorTable): string {
   return `${Math.round(estimator.limitMemoryBytes / 2 ** 30)} GB`;
 }
-
-const ORDER_WORDS: Record<ElementOrder, string> = { 1: "4-node", 2: "10-node" };
 
 /**
  * hexahedralNodeWeight as people read it (M20.50): one decimal, rounded up, so the words never
@@ -516,70 +571,57 @@ export function hexahedralNodeWeightText(
 }
 
 /**
- * Why `mesh` is too large for `solver`, in plain language with what to do; null when it is
- * within the solver's limit (ADR-063; a mesh with hexahedra counted as limitElements counts it,
- * M20.50), or when the solver cannot solve a run of `kind` at all (pre-run validation says so). A
- * run past the limit could run out of memory, so it is refused before any machine is used.
+ * Why `mesh` is too large for `solver` in a run of `kind`, in plain language with what to do; null
+ * when the solver takes it, or when it cannot solve a run of `kind` at all (pre-run validation says
+ * so). The size is the model's degrees of freedom, weighed by the memory they are estimated to need
+ * with the solver and the analysis (M24.34, ADR-398; the element count alone before it, ADR-063):
+ * at most the solver's ceiling, and, where `memoryBytes` is given, what a machine of that memory
+ * holds. A run also has to fit a lane of the server it runs on, by time and memory, which the
+ * server judges with the slots it has (SPEC 10.4).
  */
-export function elementLimitProblem(
+export function solverLimitProblem(
   solver: Solver,
   mesh: MeshCounts,
   kind: RunKind = STATIC_RUN,
+  memoryBytes?: number,
   estimator: EstimatorTable = estimatorTable,
 ): string | null {
   if (runSolverProblem(solver, kind, estimator) !== null) return null;
-  const { order, elements } = mesh;
-  const limit = maxElements(solver, order, kind, estimator);
-  const counted = limitElements(solver, mesh, kind, estimator);
-  if (counted <= limit) return null;
+  const room: SolveRoom = memoryBytes === undefined ? {} : { memoryBytes };
+  const model: SolveMesh = { nodes: meshNodes(mesh), order: mesh.order, elements: mesh.elements };
+  const takes = (other: Solver) => withinRoom(meshNodes(mesh), mesh.order, other, kind, room, estimator);
+  if (takes(solver)) return null;
   const count = (n: number) => n.toLocaleString("en-US");
-  const larger = runSolvers(kind, estimator)
-    .filter((other) => withinLimit(other, mesh, kind, estimator))
-    .map((other) => `${SOLVER_LABELS[other]} (up to ${count(maxElements(other, order, kind, estimator))})`);
-  const otherOrder: ElementOrder = order === 2 ? 1 : 2;
-  // 4-node elements only for a steady-state thermal run: a structural one refuses them (M20.13a).
-  const switchOrder =
-    order === 2 && kind.analysis === "steady_thermal" && maxElements(solver, otherOrder, kind, estimator) > limit
-      ? ", use 4-node elements"
-      : "";
-  const choose = larger.length > 0 ? `, or choose a solver that takes it: ${larger.join(", ")}` : "";
-  const modal = kind.analysis === "modal" ? ` in a modal analysis of up to ${MAX_MODES} modes` : "";
+  const about = (other: Solver) => `about ${count(largestModel(model, other, kind, room, estimator).dofs)}`;
+  const perNode = dofsPerNode(kind.analysis);
+  const others = runSolvers(kind, estimator).filter(takes);
   const hexahedra = mesh.hexahedra?.elements ?? 0;
-  if (hexahedra > 0) {
-    const tetrahedra = Math.max(elements - hexahedra, 0);
-    const also = tetrahedra > 0 ? ` and ${count(tetrahedra)} ${ORDER_WORDS[order]} elements` : "";
-    const weight = hexahedralNodeWeightText(solver, kind, estimator);
-    // A count made with a measured weight, so given to the thousand above: never at or under the limit.
-    const about = Math.ceil(counted / 1000) * 1000;
-    // A mixed mesh made before M20.50 has every node counted as a hexahedron's, its tetrahedra's
-    // too (meshCounts): the safe side, which meshing again makes exact.
-    const unrecorded = mesh.hexahedra?.recorded === false && tetrahedra > 0;
-    const before = unrecorded
-      ? ` The mesh was made before each body's nodes were recorded, so all its ${count(mesh.nodes)} nodes are ` +
-        "counted as a hexahedron's; generating it again counts it exactly."
+  const tetrahedra = Math.max(mesh.elements - hexahedra, 0);
+  // A mixed mesh made before M20.50 has every node counted as a hexahedron's, its tetrahedra's
+  // too (meshCounts): the safe side, which meshing again makes exact.
+  const unrecorded = mesh.hexahedra?.recorded === false && tetrahedra > 0;
+  const weight =
+    hexahedra > 0
+      ? ` A node of a hexahedron needs about ${hexahedralNodeWeightText(solver, kind, estimator)} times the solver memory of ` +
+        "a node of a tetrahedron, so a mesh with hexahedra may have fewer."
       : "";
-    const what = unrecorded ? "Generate the mesh again or make it coarser" : "Make the mesh coarser";
-    return (
-      `The mesh has ${count(hexahedra)} 20-node hexahedra${also}. A node of a hexahedron needs about ${weight} ` +
-      `times the solver memory of a node of a tetrahedron, so for ${SOLVER_LABELS[solver]} the mesh counts as about ` +
-      `${count(about)} ${ORDER_WORDS[order]} elements, more than the ${count(limit)} it can solve${modal} on a ` +
-      `${limitMemoryText(estimator)} machine.${before} ${what}${choose}.`
-    );
-  }
+  const before = unrecorded
+    ? ` The mesh was made before each body's nodes were recorded, so all its ${count(mesh.nodes)} nodes are ` +
+      "counted as a hexahedron's; generating it again counts it exactly."
+    : "";
+  const modal = kind.analysis === "modal";
+  const what = unrecorded ? "Generate the mesh again or make it coarser" : "Make the mesh coarser";
+  // 4-node elements only for a steady-state thermal run: a structural one refuses them (M20.13a).
+  const switchOrder = mesh.order === 2 && kind.analysis === "steady_thermal" && hexahedra === 0 ? ", use 4-node elements" : "";
+  const fewer = modal ? ", ask for fewer modes" : "";
+  const choose = others.length > 0 ? `, or choose a solver that takes it: ${others.map((s) => `${SOLVER_LABELS[s]} (up to ${about(s)})`).join(", ")}` : "";
   return (
-    `The mesh has ${count(elements)} ${ORDER_WORDS[order]} elements, more than the ${count(limit)} ` +
-    `${SOLVER_LABELS[solver]} can solve${modal} on a ${limitMemoryText(estimator)} machine. ` +
-    `Make the mesh coarser${switchOrder}${choose}.`
+    `The model has ${count(mesh.nodes * perNode)} degrees of freedom (${count(mesh.nodes)} nodes, ${perNode} each). ` +
+    `${SOLVER_LABELS[solver]} takes up to ${about(solver)} for a model like this one` +
+    `${modal ? ` with ${kind.modes ?? MAX_MODES} modes` : ""}` +
+    `${memoryBytes === undefined ? ", by the largest it was measured to solve" : ` on a ${Math.round(memoryBytes / 2 ** 30)} GB machine`}.` +
+    `${weight}${before} ${what}${switchOrder}${fewer}${choose}.`
   );
-}
-
-/**
- * Unknowns per node in a run of `analysis` (SPEC 10.3): one temperature in a steady-state thermal
- * run, three displacements otherwise. A thermal stress run solves its temperatures and then its
- * displacements, so the larger of the two, three, is what it needs (the statistics count it so).
- */
-export function dofsPerNode(analysis: AnalysisType): number {
-  return analysis === "steady_thermal" ? 1 : 3;
 }
 
 /** A body as the mesh-size model sees it (M20.11, ADR-242), in SI units. */

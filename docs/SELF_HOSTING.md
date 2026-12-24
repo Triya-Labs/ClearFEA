@@ -109,25 +109,26 @@ The certificate is handed to the build as a BuildKit secret and never copied int
 
 ### Usage
 
-Every mesh and run is metered in whole seconds of solver time and listed on the Usage page (**Usage** in the status bar, or the meter in the title bar), with a CSV download. Nothing is refused for the time used: there is no balance and no switch to set (ADR-169; the `SELF_HOSTED` variable of ADR-084 is gone). Element limits, the stop limit on each run, storage accounting and the free checks before a run work as everywhere.
+Every mesh and run is metered in whole seconds of solver time and listed on the Usage page (**Usage** in the status bar, or the meter in the title bar), with a CSV download. Nothing is refused for the time used: there is no balance and no switch to set (ADR-169; the `SELF_HOSTED` variable of ADR-084 is gone). The size limits, the stop limit on each run, storage accounting and the free checks before a run work as everywhere.
 
 `apps/api/.dev.vars` also holds the worker token and the secret that signs sign-in cookies. Both start with example values; for a machine you share with others, change `SESSION_SECRET` to a long random string (this signs everyone out) and change `WORKER_TOKEN` (`make dev` passes it to the worker for you).
 
 ### Model size limits
 
-Each equation solver has a largest mesh it may solve, measured on a 16 GB machine so that a run cannot run out of memory there (ADR-063). A run above its solver's limit is refused before it starts, with a message that says what to change. The limits are the same whatever machine you run on:
+A run is accepted by the degrees of freedom of its model and what they need with the equation solver and the analysis, not by its element count (ADR-398). Its estimated memory, with a margin, must fit the solver slot it runs in, 17 GB where no solver host reports another, and its estimated time the standard lane, 5 minutes unless you change it. Whatever the machine holds, no run is accepted past the memory of the largest model its solver was measured to solve. A run over either is refused before it starts, with how large a model like it may be and what to change. For a solid block of 10-node tetrahedra in a 17 GB slot, by memory alone, in degrees of freedom and about the elements such a block has:
 
-| Solver | 10-node elements (default) | 4-node elements |
+| Solver | Linear static | Steady-state thermal |
 | --- | --- | --- |
-| PaStiX (default; static, thermal and thermal stress) | 142,000 | 1,103,000 |
-| SPOOLES | 161,000 | 461,000 |
-| Iterative Cholesky | 461,000 | 461,000 |
-| Iterative scaling | 461,000 | 461,000 |
-| SPOOLES, modal analysis (the only solver for modal) | 136,000 | 461,000 |
+| PaStiX (default) | 650,000 (150,000) | 880,000 (620,000) |
+| SPOOLES | 740,000 (170,000) | 240,000 (170,000) |
+| Iterative Cholesky and iterative scaling | 1,900,000 (460,000) | 640,000 (460,000) |
+| SPOOLES, modal analysis (the only solver for modal) | 620,000 (140,000) | |
 
-The iterative solvers take the largest meshes and need the least memory, but they stop at a fixed tolerance and were up to about 0.5 percent off on the verification cases, where PaStiX and SPOOLES are within 0.1 percent; the app says so wherever one is picked. The figures come from `packages/spec/estimator.json`, which the app reads, so they change only with a new benchmark.
+In the standard lane's default 5 minutes several of these are smaller; the known limitations page (`docs/LIMITATIONS.md`, section 4) gives them.
 
-The machine sizes under Simulation control (small 8 GiB, medium 16 GiB, large 32 GiB, xlarge 64 GiB) are simulated on your machine (ADR-082): the worker holds the solver to the size's cores and stops it past 85 percent of the size's memory. A size larger than your machine is not really larger: your machine's memory is the ceiling, and a run that goes past it is stopped and reported as out of memory. On a 16 GB machine, use the size the app recommends (small or medium) and a mesh within the limits above.
+The iterative solvers take the largest models and need the least memory, but they stop at a fixed tolerance and were up to about 0.5 percent off on the verification cases, where PaStiX and SPOOLES are within 0.1 percent; the app says so wherever one is picked. The figures come from `packages/spec/estimator.json`, which the app reads, so they change only with a new benchmark.
+
+The machine sizes under Simulation control (small 8 GiB, medium 16 GiB, large 32 GiB, xlarge 64 GiB) are simulated on your machine (ADR-082): the worker holds the solver to the size's cores and stops it past 85 percent of the size's memory. A size larger than your machine is not really larger: your machine's memory is the ceiling, and a run that goes past it is stopped and reported as out of memory. On a 16 GB machine, use the size the app recommends (small or medium) and a model within the limits above.
 
 How long a run takes depends on the mesh. As a guide from the benchmark on the development machine: PaStiX solves a 97,000-element second-order mesh in about 3 minutes and needs about 7 GB; the estimate under Simulation control gives the expected time and peak memory for your mesh before you run.
 
