@@ -21,6 +21,7 @@ import { copyExample } from "../api/projects";
 import { apiRequest } from "../api/request";
 import { duration } from "../billing/estimate";
 import { Logo } from "../layout/AppHeader";
+import { useTabTitle } from "../layout/tabTitle";
 import type { Theme } from "../layout/theme";
 import { useAccess, wayIn } from "../session/access";
 import { useHeld } from "../session/held";
@@ -145,14 +146,7 @@ export function CasePage({
 
   // The page opens in a browser tab of its own (M25.12): the tab says which case it is.
   const title = held === undefined ? null : `${held.id} ${held.title}`;
-  useEffect(() => {
-    if (title === null) return;
-    const before = document.title;
-    document.title = `${title} - ClearFEA`;
-    return () => {
-      document.title = before;
-    };
-  }, [title]);
+  useTabTitle(title);
 
   const runId = held?.runId;
   useEffect(() => {
