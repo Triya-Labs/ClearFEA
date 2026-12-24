@@ -55,7 +55,7 @@
     {
       "id": "nozzle-on-shell",
       "title": "Nozzle on a cylindrical shell",
-      "summary": "Shell with a radial nozzle: 4 MPa internal pressure, piping force and moment on the nozzle. Peak von Mises stress at the nozzle-to-shell junction; stress classification lines through both walls there.",
+      "summary": "Shell with a radial nozzle: 4 MPa internal pressure, piping force and moment. Stress linearised at the nozzle-to-shell junction into membrane, bending and peak along five classification lines.",
       "folder": "nozzle-on-shell",
       "step": "nozzle-on-shell.step",
       "unit": "mm",

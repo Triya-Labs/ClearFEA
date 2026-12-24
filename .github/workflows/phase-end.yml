@@ -109,7 +109,10 @@ jobs:
     name: make e2e
     if: ${{ inputs.only != 'the families and the outside files' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # A stop for a hung job, not the tier's budget (M24.40). On 2026-12-24 the job needed about 50
+    # minutes on a slow runner: 15 before the first test (the worker image, then the examples) and
+    # 35 of tests; runners differ by a third and more. If it nears 75, shorten or split it.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

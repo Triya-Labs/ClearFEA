@@ -470,7 +470,7 @@ describe("a generated mesh, deleted", () => {
   it("is refused while it is being made and in the trash", async () => {
     await env.DB.prepare("UPDATE jobs SET status = 'running' WHERE target_id = ?").bind(meshId).run();
     const busy = await remove();
-    expect([busy.status, await busy.json()]).toEqual([409, { error: "The mesh is still being made. Wait for it to finish, then delete it." }]);
+    expect([busy.status, await busy.json()]).toEqual([409, { error: "The mesh is still being made. Wait for it to finish or cancel it, then delete it." }]);
     await env.DB.prepare("UPDATE jobs SET status = 'succeeded' WHERE target_id = ?").bind(meshId).run();
     await env.DB.prepare("UPDATE projects SET deleted_at = '2026-12-01T00:00:00.000Z' WHERE id = ?").bind(projectId).run();
     expect((await remove()).status).toBe(409);

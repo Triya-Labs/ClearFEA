@@ -8,6 +8,7 @@ import { ChevronDown, CircleAlert, CircleHelp, ExternalLink, Info, TriangleAlert
 import {
   type ButtonHTMLAttributes,
   type ChangeEvent,
+  type CSSProperties,
   type InputHTMLAttributes,
   type ReactNode,
   type Ref,
@@ -163,11 +164,14 @@ export function FloatingCard({
 
 /**
  * The foot of a pane: what the panel has to say about its state on the left (Saved, the count of
- * Warnings) and its buttons on the right, the one main button last.
+ * Warnings) and its buttons on the right, the one main button last. What is given as `above`
+ * takes a line of its own over them and stays in view with them, whatever the pane is scrolled
+ * to: a job being waited for, with its Cancel (M24.36).
  */
-export function PaneFoot({ note, children }: { note?: ReactNode; children?: ReactNode }) {
+export function PaneFoot({ note, above, children }: { note?: ReactNode; above?: ReactNode; children?: ReactNode }) {
   return (
     <div className="ui-pane-foot">
+      {above !== undefined && <div className="ui-pane-foot-above">{above}</div>}
       <div className="ui-pane-foot-note">{note}</div>
       {children}
     </div>
@@ -557,12 +561,15 @@ export type ValueColumn = {
 /**
  * Values that are only read (ADR-348 item 2): a row's name, then its numbers right-aligned with
  * figures of equal width, so that a vector is three columns. No rules are drawn. `caption` names
- * the table for a screen reader and is drawn above it unless `captionHidden`.
+ * the table for a screen reader and is drawn above it unless `captionHidden`. In a card too narrow
+ * for a name beside its numbers a table is `stacked` (M22.26): each name has the row's whole width,
+ * its numbers under it in columns of equal width.
  */
 export function ValueTable({
   caption,
   captionHidden = false,
   corner = "",
+  stacked = false,
   columns,
   rows,
 }: {
@@ -570,6 +577,8 @@ export function ValueTable({
   captionHidden?: boolean;
   /** The heading over the rows' names. */
   corner?: string;
+  /** Each row's name over its numbers, not beside them. */
+  stacked?: boolean;
   columns: readonly ValueColumn[];
   /**
    * `head` is drawn in place of the row's name where the name is more than words (a button that
@@ -578,7 +587,10 @@ export function ValueTable({
   rows: readonly { name: string; head?: ReactNode; state?: RowState; values: readonly ReactNode[] }[];
 }) {
   return (
-    <table className="ui-table">
+    <table
+      className={classes("ui-table", stacked && "ui-table-stacked")}
+      style={stacked ? ({ "--ui-table-columns": columns.length } as CSSProperties) : undefined}
+    >
       <caption className={captionHidden ? "ui-vh" : undefined}>{caption}</caption>
       <thead>
         <tr>

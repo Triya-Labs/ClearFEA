@@ -1835,8 +1835,8 @@
       }
     },
     "MeshStatus": {
-      "description": "meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why.",
-      "enum": ["meshing", "ready", "failed"]
+      "description": "meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why. cancelled: its owner cancelled it before it was made (M24.36, ADR-404); problem says so, with the time that counts.",
+      "enum": ["meshing", "ready", "failed", "cancelled"]
     },
     "MeshView": {
       "description": "A mesh as its owner sees it.",
@@ -1890,13 +1890,14 @@
       }
     },
     "MeshResponse": {
-      "description": "Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.",
+      "description": "Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047), GET /api/meshes/{id} and POST /api/meshes/{id}/cancel (M24.36).",
       "type": "object",
       "additionalProperties": false,
       "required": ["mesh"],
       "properties": {
         "mesh": { "$ref": "#/$defs/MeshView" },
-        "reused": { "description": "Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.", "type": "boolean" }
+        "reused": { "description": "Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.", "type": "boolean" },
+        "wait": { "description": "On both POSTs while the mesh job has not finished (M24.36, ADR-404): a JobWait (jobs.schema.json), checked against that schema by the browser, so that the first answer already says whether the mesh waits, is being made or is being cancelled.", "type": "object" }
       }
     },
     "SimulationMeshResponse": {
@@ -2310,6 +2311,13 @@
         "sizing": { "description": "The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.", "$ref": "#/$defs/MeshSizingParams" },
         "nodeCount": { "type": ["integer", "null"] },
         "elementCount": { "type": ["integer", "null"] },
+        "elementTypes": {
+          "description": "The element types the mesh holds, as its quality summary names each body's (MeshBody.element; M22.26). Absent for a mesh whose summary lists no bodies, which is all tetrahedra of its order.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["C3D4", "C3D10", "C3D20"] }
+        },
         "verdict": {
           "description": "The verdict of the mesh's quality gate (M20.9a); absent for a mesh made before it.",
           "$ref": "#/$defs/MeshVerdict"

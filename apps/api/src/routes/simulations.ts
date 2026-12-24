@@ -54,6 +54,7 @@ import {
   stopLimitSeconds,
   type ViewListResponse,
   defaultReportOptions,
+  defaultReportTitle,
   isUnitSystem,
   unitsTable,
   storedReportOptions,
@@ -63,6 +64,7 @@ import {
   type ViewResponse,
   holdsEdges,
   sameMeshSettings,
+  setupVersion,
   sizingSetMissing,
   frozenBonds,
   type Topology,
@@ -143,6 +145,10 @@ const NOT_FOUND = "There is no simulation with that id in your account.";
 /** A run that names its solver threads, from any account but the verification account (M23.4a, ADR-324). */
 export const THREADS_REFUSED =
   "A run's solver threads are set by the server, not by the run. Leave threads out of the request and run again.";
+
+/** A save from a setup that is no longer the stored one (HTTP 412; M24.37, ADR-407). */
+export const SETUP_CHANGED =
+  "This setup was changed in another tab or window after you opened it here, so your last change was not saved. Reload the setup, then make your change again.";
 
 export function view(simulation: Simulation): SimulationView {
   return {
@@ -277,8 +283,8 @@ simulations.post("/", async (c) => {
   if (await inTrash(c.env.DB, c.var.userId, "project", geometry.projectId)) return c.json({ error: IN_TRASH }, 409);
   if (geometry.status !== "ready") {
     const why =
-      geometry.status === "failed"
-        ? "The geometry's import failed, so it cannot be simulated. Upload the file again."
+      geometry.status === "failed" || geometry.status === "cancelled"
+        ? `The geometry's import ${geometry.status === "failed" ? "failed" : "was cancelled"}, so it cannot be simulated. Upload the file again.`
         : "Confirm the geometry's length unit before creating a simulation on it.";
     return c.json({ error: why }, 409);
   }
@@ -345,42 +351,71 @@ simulations.patch("/:id", refusesInTrash("simulation"), async (c) => {
   return c.json({ simulation: view(renamed) } satisfies SimulationResponse);
 });
 
+/** The versions an If-Match header names (RFC 9110, 13.1.1), or null without one, or with "*", which any setup meets. */
+function namedVersions(header: string | undefined): string[] | null {
+  if (header === undefined || header.trim() === "*") return null;
+  return header.split(",").map((tag) => tag.trim().replace(/^(?:W\/)?"(.*)"$/, "$1"));
+}
+
+/** How often a save is judged again because another was written while it was being read and checked. */
+const SAVE_TRIES = 4;
+
+/**
+ * Replaces the simulation's whole setup. `If-Match` names the versions of it the edit started from
+ * (`setupVersion`; several where the browser has had no answer to an earlier save of its own): with
+ * any other setup stored by now, the save is refused (412) and nothing changes, so that two tabs do
+ * not write over each other (M24.37, ADR-407). A setup stored already is taken again, whatever it
+ * is said to start from. Without the header, as scripts send it, the setup is replaced whatever is
+ * stored.
+ */
 simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   const body = await readBody(c.req.raw, validateSimulationSpec, "SimulationSpec", "simulation.schema.json");
   if ("error" in body) return c.json({ error: body.error }, 400);
   // Items scoped by a saved selection hold its tags, written again from it on every save (M20.10d, ADR-231).
   const spec = withSelections(body.value);
-  const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
-  if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
-  if (spec.geometryId !== simulation.geometryId) {
-    return c.json(
-      { error: "A simulation stays on the geometry it was created on; the spec's geometryId cannot change." },
-      400,
-    );
+  const from = namedVersions(c.req.header("If-Match"));
+  // A setup stored between the reading and the writing here is judged as any other is: another
+  // tab's refuses the save, and this tab's own earlier save, which the header names, does not.
+  for (let tries = 0; tries < SAVE_TRIES; tries++) {
+    const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
+    if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
+    if (spec.geometryId !== simulation.geometryId) {
+      return c.json(
+        { error: "A simulation stays on the geometry it was created on; the spec's geometryId cannot change." },
+        400,
+      );
+    }
+    const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
+    if (geometry === null) throw new Error("A simulation's geometry disappeared.");
+    const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
+    if ("error" in read) return c.json({ error: read.error }, 500);
+    // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
+    const setup = withFingerprints(spec, read.topology);
+    // Before the setup itself is judged: one from another preparation has tags this one may lack.
+    if (from !== null) {
+      const now = setupVersion(simulation.spec, simulation.preparationId);
+      if (!from.includes(now) && setupVersion(setup, simulation.preparationId) !== now) return c.json({ error: SETUP_CHANGED }, 412);
+    }
+    const problem = specProblem(spec, read.topology);
+    if (problem !== null) return c.json({ error: problem }, 400);
+    // Bonds found by Re-detect (M20.13a): only Re-detect writes them and their tolerance. A saved
+    // setup keeps them exactly as stored, the review of each pair excepted, so no tolerance and no
+    // pair reaches a run that Re-detect did not find (second read of M20.13a).
+    const detection = spec.bondDetection;
+    if (detection !== undefined && !sameDetection(spec, simulation.spec)) {
+      return c.json(
+        {
+          error:
+            "The setup's bonds and their detection tolerance are written by Re-detect only. Re-detect the bonds under Bonds, or leave bondDetection out to use the preparation's own.",
+        },
+        400,
+      );
+    }
+    const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, setup, from === null ? undefined : simulation);
+    if (saved === null) return c.json({ error: NOT_FOUND }, 404);
+    if (saved !== "changed") return c.json({ simulation: view(saved) } satisfies SimulationResponse);
   }
-  const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
-  if (geometry === null) throw new Error("A simulation's geometry disappeared.");
-  const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
-  if ("error" in read) return c.json({ error: read.error }, 500);
-  const problem = specProblem(spec, read.topology);
-  if (problem !== null) return c.json({ error: problem }, 400);
-  // Bonds found by Re-detect (M20.13a): only Re-detect writes them and their tolerance. A saved
-  // setup keeps them exactly as stored, the review of each pair excepted, so no tolerance and no
-  // pair reaches a run that Re-detect did not find (second read of M20.13a).
-  const detection = spec.bondDetection;
-  if (detection !== undefined && !sameDetection(spec, simulation.spec)) {
-    return c.json(
-      {
-        error:
-          "The setup's bonds and their detection tolerance are written by Re-detect only. Re-detect the bonds under Bonds, or leave bondDetection out to use the preparation's own.",
-      },
-      400,
-    );
-  }
-  // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
-  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, withFingerprints(spec, read.topology));
-  if (saved === null) return c.json({ error: NOT_FOUND }, 404);
-  return c.json({ simulation: view(saved) } satisfies SimulationResponse);
+  return c.json({ error: SETUP_CHANGED }, 412);
 });
 
 /**
@@ -503,8 +538,9 @@ simulations.put("/:id/bonds/detection", refusesInTrash("simulation"), async (c) 
   const spec = { ...simulation.spec, ...found };
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
-  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, withFingerprints(spec, read.topology));
+  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, withFingerprints(spec, read.topology), simulation);
   if (saved === null) return c.json({ error: NOT_FOUND }, 404);
+  if (saved === "changed") return c.json({ error: "The setup was changed while the bonds were being written into it. Re-detect them again." }, 409);
   return c.json({ simulation: view(saved) } satisfies SimulationResponse);
 });
 
@@ -545,7 +581,7 @@ simulations.delete("/:id/meshes/:meshId", refusesInTrash("simulation"), async (c
   seamOf(c).waitUntil?.(deletion.catch(() => undefined));
   const outcome = await deletion;
   if (outcome === "missing") return c.json({ error: "No mesh has been generated here, so there is nothing to delete." }, 404);
-  if (outcome === "busy") return c.json({ error: "The mesh is still being made. Wait for it to finish, then delete it." }, 409);
+  if (outcome === "busy") return c.json({ error: "The mesh is still being made. Wait for it to finish or cancel it, then delete it." }, 409);
   return c.body(null, 204);
 });
 
@@ -594,8 +630,13 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
     return c.json({ error: `${missing.message} Then generate the mesh.` }, 409);
   }
   const made = await simulationMeshes(c.env.DB, c.var.userId, simulation.id);
-  if ([...made.values()].some((m) => m.status === "meshing")) {
-    return c.json({ error: "A mesh of this simulation is already being made. Wait for it to finish, then try again." }, 409);
+  const making = [...made.values()].find((m) => m.status === "meshing");
+  if (making !== undefined) {
+    const error =
+      (await jobWait(c.env, c.var.userId, making.jobId))?.cancelling === true
+        ? "The mesh you cancelled is still being stopped, which takes a few seconds. Try again then."
+        : "A mesh of this simulation is already being made. Wait for it to finish or cancel it, then try again.";
+    return c.json({ error }, 409);
   }
   const current = made.get(key);
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
@@ -620,7 +661,8 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
     existing !== null &&
     (existing.id === current?.id || (await linkMesh(c.env.DB, c.var.userId, simulation.id, existing.id, key)));
   if (reuse) {
-    return c.json({ mesh: meshView(existing), reused: true } satisfies MeshResponse, 200);
+    const wait = await jobWait(c.env, c.var.userId, existing.status === "meshing" ? existing.jobId : null);
+    return c.json({ mesh: meshView(existing), reused: true, ...(wait && { wait }) } satisfies MeshResponse, 200);
   }
   // A mesh whose range's low end needs more memory than a Light slot holds is not queued (SPEC
   // 10.4, ADR-321 reading 9). A topology that does not read leaves it to the job, which says so.
@@ -641,7 +683,10 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   );
   if (full !== null) return refused(c, full);
   const { mesh } = await createMesh(c.env.DB, c.var.userId, { ...meshRequest, simulationId: simulation.id, hash, key });
-  return c.json({ mesh: meshView(mesh), reused: false } satisfies MeshResponse, 201);
+  // How its job is getting on from the first answer, so the screen never says it is being meshed
+  // while it waits in the queue (M24.36, ADR-404).
+  const wait = await jobWait(c.env, c.var.userId, mesh.jobId);
+  return c.json({ mesh: meshView(mesh), reused: false, ...(wait && { wait }) } satisfies MeshResponse, 201);
 });
 
 simulations.get("/:id/runs", async (c) => {
@@ -673,7 +718,7 @@ async function runnableMesh(
   simulation: Simulation,
 ): Promise<{ mesh: Mesh } | { error: string }> {
   const mesh = await simulationMesh(db, userId, simulation.id, chosenMeshId(simulation.spec));
-  if (mesh === null || mesh.status === "failed") {
+  if (mesh === null || mesh.status === "failed" || mesh.status === "cancelled") {
     return { error: "Generate the mesh in the Mesh settings, then run the simulation." };
   }
   if (mesh.status === "meshing") {
@@ -981,7 +1026,8 @@ export async function reportOptionsView(
   ]);
   const projectSystem = projectUnitSystem(project);
   if (saved === null) {
-    return { options: defaultReportOptions(simulation.name, projectSystem, names), saved: false, updatedAt: null };
+    const title = defaultReportTitle(project?.name ?? "", simulation.name);
+    return { options: defaultReportOptions(title, projectSystem, names), saved: false, updatedAt: null };
   }
   const known = new Set(views.map((v) => v.id));
   const stored = saved.options.unitSystem as string | undefined;

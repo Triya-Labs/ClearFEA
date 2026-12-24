@@ -29,7 +29,7 @@ export function questionOf(asked: Asked, runs: readonly RunView[]): { title: str
     };
   }
   const { named, mesh, settings } = asked;
-  const made = mesh?.status === "failed" ? "failed" : "generated";
+  const made = mesh?.status === "failed" || mesh?.status === "cancelled" ? mesh.status : "generated";
   const solved = mesh === null ? 0 : runs.filter((run) => run.meshId === mesh.id).length;
   return {
     title: settings ? `Delete ${named.name} and its settings?` : `Delete the ${made} mesh of ${named.name}?`,
@@ -46,7 +46,7 @@ export function questionOf(asked: Asked, runs: readonly RunView[]): { title: str
 
 /**
  * What the tree's rows offer on a right click, and the dialog that asks. `onSetup` changes the
- * setup and stores it; `onRun` and `onMesh` delete at the server and give why it refused, or null.
+ * setup and stores it, with an Undo where the user was not asked first; `onRun` and `onMesh` delete at the server and give why it refused, or null.
  */
 export function useTreeDelete({
   spec,
@@ -66,7 +66,7 @@ export function useTreeDelete({
   held: string | null;
   /** On an example, which is not changed: says so in place of deleting. */
   onReadOnly: (() => void) | null;
-  onSetup: (without: (spec: SimulationSpec) => SimulationSpec) => void;
+  onSetup: (without: (spec: SimulationSpec) => SimulationSpec, undoes: boolean) => void;
   onMesh: (meshId: string) => Promise<string | null>;
   onRun: (runId: string) => Promise<string | null>;
 }): {
@@ -86,9 +86,9 @@ export function useTreeDelete({
 
   function remove(deletion: TreeDeletion) {
     if (onReadOnly !== null) return onReadOnly();
-    if (deletion.kind === "setup") return change.current(deletion.without);
+    if (deletion.kind === "setup") return change.current(deletion.without, true);
     // Settings from which nothing was generated go as any item of the setup does.
-    if (deletion.kind === "mesh" && deletion.mesh === null) return change.current(withoutMesh(deletion.named.id));
+    if (deletion.kind === "mesh" && deletion.mesh === null) return change.current(withoutMesh(deletion.named.id), true);
     setProblem(null);
     setAsked(deletion);
   }
@@ -101,7 +101,7 @@ export function useTreeDelete({
     setWorking(false);
     if (refused !== null) return setProblem(refused);
     setAsked(null);
-    if (deletion.kind === "mesh" && deletion.settings) change.current(withoutMesh(deletion.named.id));
+    if (deletion.kind === "mesh" && deletion.settings) change.current(withoutMesh(deletion.named.id), false);
   }
 
   const itemsOf = (id: string): ContextMenuItem[] =>

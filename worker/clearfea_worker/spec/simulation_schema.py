@@ -1591,9 +1591,9 @@ class Software(BaseModel):
     occt: str
 
 
-type MeshStatus = Literal["meshing", "ready", "failed"]
+type MeshStatus = Literal["meshing", "ready", "failed", "cancelled"]
 """
-meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why.
+meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why. cancelled: its owner cancelled it before it was made (M24.36, ADR-404); problem says so, with the time that counts.
 """
 
 
@@ -3121,6 +3121,13 @@ class RunMesh(BaseModel):
     """
     node_count: Annotated[int | None, Field(alias="nodeCount")]
     element_count: Annotated[int | None, Field(alias="elementCount")]
+    element_types: Annotated[
+        list[Literal["C3D4", "C3D10", "C3D20"]] | None,
+        Field(alias="elementTypes", min_length=1),
+    ] = None
+    """
+    The element types the mesh holds, as its quality summary names each body's (MeshBody.element; M22.26). Absent for a mesh whose summary lists no bodies, which is all tetrahedra of its order.
+    """
     verdict: MeshVerdict | None = None
     """
     The verdict of the mesh's quality gate (M20.9a); absent for a mesh made before it.
@@ -3430,7 +3437,7 @@ class MeshView(BaseModel):
 
 class MeshResponse(BaseModel):
     """
-    Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.
+    Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047), GET /api/meshes/{id} and POST /api/meshes/{id}/cancel (M24.36).
     """
 
     model_config = ConfigDict(
@@ -3441,6 +3448,10 @@ class MeshResponse(BaseModel):
     reused: bool | None = None
     """
     Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.
+    """
+    wait: dict[str, Any] | None = None
+    """
+    On both POSTs while the mesh job has not finished (M24.36, ADR-404): a JobWait (jobs.schema.json), checked against that schema by the browser, so that the first answer already says whether the mesh waits, is being made or is being cancelled.
     """
 
 

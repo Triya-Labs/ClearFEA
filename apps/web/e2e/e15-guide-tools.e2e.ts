@@ -470,7 +470,7 @@ test("E-15 tools: a nozzle on a shell: a section, its loads, load cases, runs an
   // The piping load is raised too: the list of runs names it beside the load cases.
   const kN = (value: number) => ({ value, unit: "kN" });
   await putSpec(page, copy, {
-    loads: copy.spec.loads.map((load) => (load.type === "remote" ? { ...load, force: { x: kN(3), y: kN(-4), z: kN(2) } } : load)),
+    loads: copy.spec.loads.map((load) => (load.type === "remote" ? { ...load, force: { x: kN(3), y: kN(-4), z: kN(-2) } } : load)),
     loadCases: [
       { id: "case-1", name: "Pressure", loads: pressure },
       { id: "case-2", name: "Piping", loads: piping },
@@ -613,4 +613,10 @@ test("E-15 tools: an example open to read, a verification case and its copy comp
   await expect(page.getByRole("button", { name: /Copy to my projects/ })).toBeVisible({ timeout: 60_000 });
   await expect(viewer(page).getByRole("region", { name: "Legend", exact: true })).toBeVisible({ timeout: 60_000 });
   await picture(page, "example-open");
+
+  // The symbols of its supports and loads on the model (M22.22), each named with its value.
+  await switcherTab(page, "Model").click();
+  await expect(viewer(page).locator(".viewer-symbol").filter({ hasText: "Internal pressure" })).toContainText("4 MPa");
+  await expect(viewer(page).locator(".viewer-symbol").filter({ hasText: "Fixed end" })).toBeVisible();
+  await picture(page, "load-symbols");
 });

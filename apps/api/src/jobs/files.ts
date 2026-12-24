@@ -33,6 +33,19 @@ export interface JobFile {
 /** The name a prepare job reads its geometry's import topology under (the worker's `IMPORTED_TOPOLOGY`). */
 export const IMPORTED_TOPOLOGY = "import.json";
 
+/**
+ * Whether the files of the import that this import job replaces are still as that import stored
+ * them (M24.36, ADR-404): each was stored before this job was queued. A geometry goes back to an
+ * earlier import only then, so its files and what its record says of them are always of one
+ * import. False for a file's first import, which has nothing to go back to.
+ */
+export async function earlierImportKept(env: Env, job: Job): Promise<boolean> {
+  const written = (await jobFiles(env.DB, job)).filter((file) => file.direction === "upload");
+  const stored = await Promise.all(written.map((file) => env.FILES.head(file.key)));
+  const queued = Date.parse(job.createdAt);
+  return stored.length > 0 && stored.every((object) => object !== null && object.uploaded.getTime() <= queued);
+}
+
 /** A record of the job's space read as if its files were its own, for one the space no longer holds. */
 function own(spaceId: string, id: string) {
   return { id, spaceId, stepKey: null, filesAt: null };

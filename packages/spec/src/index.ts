@@ -187,6 +187,7 @@ export {
   automaticPlots,
   chosenInOrder,
   defaultReportOptions,
+  defaultReportTitle,
   emptyAuthorText,
   emptyRevision,
   FULL_RECORD_SECTIONS,
@@ -210,11 +211,13 @@ export {
   COORDINATE_ITEM_TYPES,
   cross,
   GLOBAL_AXES,
+  itemAxes,
   itemsInSystem,
   PARALLEL,
   systemAxes,
   type Vector3,
 } from "./coordinates";
+export { elementWords, type MeshElementType, meshElementTypes, orderWords, runElementTypes } from "./elements";
 export { frameAxes, localValues, ON_AXIS, type ResultFrame, rotateTensor, rotateVector } from "./localComponents";
 export { checkUnitsTable, isUnitSystem, systemUnit, unitsTable } from "./units";
 export { type Validation, validator } from "./validate";
@@ -277,6 +280,7 @@ export {
   specReferences,
   withFingerprints,
 } from "./fingerprints";
+export { setupVersion, storedSetup } from "./setupVersion";
 export {
   cadName,
   cadSelections,

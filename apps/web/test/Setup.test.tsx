@@ -66,6 +66,8 @@ const scene = vi.hoisted(() => ({
   hidden: [] as number[][],
   // Each setSeeThroughFaces call (M22.8): the faces drawn see-through.
   seeThrough: [] as number[][],
+  // Each setSymbols call (M22.22): the supports and loads drawn, and those brought forward.
+  symbols: [] as { items: string[]; open: string[] | null }[],
   // Each setDisplayStyle call (M22.8): the render mode the rest is drawn in.
   styles: [] as string[],
 }));
@@ -121,6 +123,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     setSwing() {}
     setHiddenFaces(tags: ReadonlySet<number>) {
       scene.hidden.push([...tags].sort((a, b) => a - b));
+    }
+    setSymbols(items: readonly { id: string }[], open: ReadonlySet<string> | null) {
+      scene.symbols.push({ items: items.map((item) => item.id), open: open === null ? null : [...open] });
     }
     setSeeThroughFaces(tags: ReadonlySet<number>) {
       scene.seeThrough.push([...tags].sort((a, b) => a - b));
@@ -402,6 +407,7 @@ beforeEach(() => {
   scene.arrows.length = 0;
   scene.hidden.length = 0;
   scene.seeThrough.length = 0;
+  scene.symbols.length = 0;
   scene.styles.length = 0;
 });
 
@@ -1623,6 +1629,92 @@ describe("mesh", () => {
     expect(fetchMock.mock.calls.some(([path, init]) => path === "/api/simulations/s1/mesh" && init?.method === "POST")).toBe(true);
   });
 
+  it("says that a mesh waits, that it is meshed or that it is being cancelled, one at a time, and cancels it (M24.36)", async () => {
+    const making = mesh({ id: "m2", status: "meshing", nodeCount: null, elementCount: null });
+    const WAITING = { status: "queued", queuePosition: 2, machineStarting: false, retryAfter: 1 };
+    const cancelled = "You cancelled the mesh after 13 s. The time it used counts as solver time used. Generate it again when you need it.";
+    let listed: unknown = { meshId: "mesh-1", mesh: null };
+    const posted: string[] = [];
+    serve(
+      routes([simulation(meshed)], {
+        "GET /api/simulations/s1/meshes": () => ({ status: 200, json: { meshes: [listed] } }),
+        "POST /api/simulations/s1/mesh": () => {
+          listed = { meshId: "mesh-1", mesh: making, wait: WAITING };
+          return { status: 201, json: { mesh: making, wait: WAITING } };
+        },
+        "POST /api/meshes/m2/cancel": () => {
+          posted.push("cancel");
+          const wait = { status: "running", queuePosition: null, machineStarting: false, retryAfter: 1, cancelling: true };
+          listed = { meshId: "mesh-1", mesh: making, wait };
+          return { status: 200, json: { mesh: making, wait } };
+        },
+      }),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
+      // One mesh, no run yet: nothing says that runs use it.
+      expect(settings().queryByText(/used by runs|for runs/i)).toBeNull();
+      expect(settings().queryByRole("button", { name: "Cancel the mesh" })).toBeNull();
+      fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
+
+      // It waits: no word of meshing, on the panel or in the tree.
+      expect(await settings().findByText("Waiting to start, 2nd in the queue.")).toBeTruthy();
+      expect(settings().queryByText(/Meshing|being made/)).toBeNull();
+      const title = () => tree().getByRole("button", { name: "Mesh 1, incomplete" }).getAttribute("title");
+      expect(title()).toBe("The mesh is not started yet. Waiting to start, 2nd in the queue.");
+      const cancel = () => settings().getByRole("button", { name: "Cancel the mesh" });
+      // In the pane's foot, the one part of a long panel that stays in view.
+      expect(cancel().closest(".ui-pane-foot")).not.toBeNull();
+      expect(cancel().getAttribute("title")).toBe("Cancelled before it starts, the mesh counts no solver time.");
+      expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", true);
+
+      // A worker has it.
+      listed = { meshId: "mesh-1", mesh: making, wait: { status: "running", queuePosition: null, machineStarting: false, retryAfter: 1 } };
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(settings().getByText("Meshing with a size of 5 mm…")).toBeTruthy();
+      expect(settings().queryByText(/Waiting/)).toBeNull();
+      expect(title()).toBe("The mesh is being made.");
+      expect(cancel().getAttribute("title")).toBe("Cancelled, the time the mesh has used counts as solver time used.");
+
+      // Cancelled: it is being stopped, then it has ended with what it counted.
+      fireEvent.click(cancel());
+      expect(await settings().findByText("Cancelling: it stops within a few seconds…")).toBeTruthy();
+      expect(settings().queryByText(/Meshing with/)).toBeNull();
+      expect(title()).toBe("The mesh is being cancelled.");
+      expect(cancel()).toHaveProperty("disabled", true);
+      listed = { meshId: "mesh-1", mesh: { ...making, status: "cancelled", problem: cancelled } };
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(settings().getByText(cancelled).closest(".ui-notice")?.getAttribute("data-kind")).toBe("info");
+      expect(title()).toBe("Generate the mesh.");
+      expect(settings().queryByRole("button", { name: "Cancel the mesh" })).toBeNull();
+      expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", false);
+      expect(posted).toEqual(["cancel"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows why a cancel was refused, and says of a mesh with other settings that it can be cancelled (M24.36)", async () => {
+    const making = mesh({ id: "m2", size: { value: 4, unit: "mm" }, status: "meshing", nodeCount: null, elementCount: null });
+    const wait = { status: "running", queuePosition: null, machineStarting: false, retryAfter: 1 };
+    const refused = "The mesh is no longer being made, so there is nothing to cancel.";
+    serve(
+      routes([simulation(meshed)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: making, wait }] } },
+        "POST /api/meshes/m2/cancel": { status: 409, json: { error: refused } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
+    expect(
+      await settings().findByText("The mesh settings changed after this mesh was started. Wait for it to finish or cancel it, then generate the mesh again."),
+    ).toBeTruthy();
+    fireEvent.click(settings().getByRole("button", { name: "Cancel the mesh" }));
+    expect((await settings().findByRole("alert")).textContent).toContain(refused);
+  });
+
   it("adds local sizes on faces, edges and bodies, and sets the element order (M2.8)", async () => {
     const { sent, route } = saves();
     serve(routes([simulation(meshed)], { "PUT /api/simulations/s1/spec": route }));
@@ -1768,11 +1860,11 @@ describe("named meshes (M15.2)", () => {
     );
     // Runs still use the first mesh, which the spec copies as its mesh.
     expect(sent.at(-1)?.mesh).toEqual({ id: "mesh-1", name: "Mesh 1", size: { value: 5, unit: "mm" } });
-    expect(tree().getByRole("button", { name: "Mesh 1 (used by runs), incomplete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Mesh 1 (for runs), incomplete" })).toBeTruthy();
 
     fireEvent.click(settings().getByRole("button", { name: "Use this mesh for runs" }));
     expect(settings().getByText("Runs use this mesh.")).toBeTruthy();
-    expect(tree().getByRole("button", { name: "Fine (used by runs), incomplete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Fine (for runs), incomplete" })).toBeTruthy();
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.mesh).toMatchObject({ id: "mesh-2", name: "Fine", size: { value: 2, unit: "mm" } }));
 
@@ -1812,7 +1904,7 @@ describe("named meshes (M15.2)", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Fine, incomplete" }));
     // The tree item opens before the meshes list has answered; wait for it.
-    expect(await tree().findByRole("button", { name: "Coarse (used by runs), complete" })).toBeTruthy();
+    expect(await tree().findByRole("button", { name: "Coarse (for runs), complete" })).toBeTruthy();
     expect(screen.queryByText(/^Mesh: /)).toBeNull();
     fireEvent.click(settings().getByRole("button", { name: "Generate mesh" }));
     expect(await settings().findByText("9,000")).toBeTruthy();
@@ -1822,7 +1914,7 @@ describe("named meshes (M15.2)", () => {
 
     // The Meshes panel lists both, with the one runs use.
     fireEvent.click(tree().getByRole("button", { name: "Mesh, complete" }));
-    expect(settings().getByText("used by runs; 4,000 elements")).toBeTruthy();
+    expect(settings().getByText("for runs; 4,000 elements")).toBeTruthy();
     expect(settings().getByText("9,000 elements")).toBeTruthy();
   });
 });
@@ -2255,7 +2347,7 @@ describe("run", () => {
   // never. The mesh of these tests has 4,000 elements, so the share is 8 of them. Its one body
   // counts the same warned elements, as the mesh job writes since M20.36 (ADR-266).
   function gated(
-    verdict: "warn" | "fail",
+    verdict: "pass" | "warn" | "fail",
     warned = 10,
     bodies: NonNullable<MeshView["quality"]>["bodies"] = [{ tag: 1, element: "C3D10", elements: 4000, warnedElements: warned }],
   ): MeshView["quality"] {
@@ -2461,6 +2553,24 @@ describe("run", () => {
     expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run");
     fireEvent.click(settings().getByRole("button", { name: "Run" }));
     expect(await screen.findByRole("dialog", { name: "Run with 1 warning" })).toBeTruthy();
+  });
+
+  it("says a swept mesh is of 20-node hexahedra, in its panel and in the record of its run (M22.26)", async () => {
+    const swept = mesh({ quality: gated("pass", 0, [{ tag: 1, element: "C3D20", elements: 4000 }]) });
+    const solved = run({ status: "succeeded", stage: null, finishedAt: "2026-10-15T12:01:00.000Z" });
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: swept }] } },
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [{ ...solved, mesh: { ...solved.mesh, elementTypes: ["C3D20"] } }] } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Mesh 1/ }));
+    expect(await settings().findByText("Second (20-node hexahedra)")).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: /^Run 1, / }));
+    const record = within(await settings().findByLabelText("Run record"));
+    expect(record.getByText("5 mm, quadratic hexahedra (20 nodes); 4,000 elements, 7,108 nodes")).toBeTruthy();
   });
 
   it("never runs on a failed mesh, and names the rows that failed (M20.9a)", async () => {
@@ -3267,6 +3377,30 @@ describe("run", () => {
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
+  });
+
+  it("shows the solver's round-off as 0 in the reactions, their moments and the smallest stress (M22.26)", async () => {
+    const finished = finishedRun();
+    const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+    const first = listed.runs[0] as RunView;
+    const vonMises = first.result?.vonMises as NonNullable<SolveResult["vonMises"]>;
+    first.result = {
+      ...(first.result as SolveResult),
+      vonMises: { ...vonMises, min: { ...vonMises.min, value: 1.701e-3 } },
+      // A reaction of -1.7e-44 N against 400 N is none; one of 0.001 N is a figure of the run.
+      reactions: [{ supportId: "fixed-1", force: [-1.682e-44, 0.001, -400], moment: [2, -3e-9, 0], point: [0, 0.05, 0.01] }],
+    };
+    serve(routes([simulation(supported)], finished));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Run 1, / }));
+    const results = await settings().findByLabelText("Run results");
+    expect(tableRow("Base", results)).toEqual(["0", "0.001", "-400"]);
+    expect(helpText("Reaction, Base", results)).toContain("moment (2000, 0, 0) N·mm");
+    expect(helpText("Out of balance", results)).toContain("smaller than one millionth of the scales below are shown as 0");
+    expect(rowValue("Von Mises stress, min", results)).toBe("0 MPa");
+    // What the run holds there is still said, behind the row's ? mark.
+    expect(helpText("Von Mises stress, min", results)).toContain("The run holds 1.701e-9 MPa there");
+    expect(results.textContent).not.toMatch(/e-44/);
   });
 
   it("shows a run solved since M21.7 its stresses at the integration points, Tresca, equivalent strain and error estimate", async () => {
@@ -5581,7 +5715,16 @@ describe("report options (M7.1)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Report, complete" }));
     const make = (await settings().findByRole("button", { name: "Make the report" })) as HTMLButtonElement;
     await waitFor(() => expect(make.disabled).toBe(false));
+    // The report's state opens the panel and names the run it is made of (M22.26).
+    expect(settings().getAllByRole("heading", { level: 3 })[0]?.textContent).toBe("Word and PDF report");
+    expect(settings().getByText(`Run 1, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
+    expect(settings().getByText("No report made of this run yet.")).toBeTruthy();
+    expect(settings().queryByRole("note", { name: "Setup changed" })).toBeNull();
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
     fireEvent.click(make);
+    // What is happening comes into view as the button is pressed, and the files once they are made.
+    expect(shown).toHaveBeenCalledTimes(1);
     expect(await settings().findByText("The report is waiting for the worker…")).toBeTruthy();
     expect(make.disabled).toBe(true);
     const link = (await settings().findByRole("link", { name: "Download the Word report" }, { timeout: 4000 })) as HTMLAnchorElement;
@@ -5591,7 +5734,60 @@ describe("report options (M7.1)", () => {
     expect(settings().getByText(/\(245 kB\)/)).toBeTruthy();
     expect(settings().getByText(/\(142 kB\)/)).toBeTruthy();
     expect(make.disabled).toBe(false);
+    expect(shown).toHaveBeenCalledTimes(2);
+    expect((shown.mock.contexts[1] as HTMLElement).contains(link)).toBe(true);
     expect(fetchMock.mock.calls.filter(([path]) => String(path).includes("/figures/")).length).toBe(0);
+  });
+
+  /** The Report panel's routes for a simulation with these runs. */
+  const reportRoutes = (runs: RunView[]) => ({
+    "GET /api/simulations/s1/runs": { status: 200, json: { runs } },
+    "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+    "GET /api/simulations/s1/report-options": { status: 200, json: { options: defaults, saved: true, updatedAt: null } },
+    "GET /api/report-branding": { status: 200, json: { branding: { companyName: "", logo: null } } },
+    "GET /api/simulations/s1/views": { status: 200, json: { views: [] } },
+    "GET /api/runs/r1/figures": { status: 200, json: { figures: [] } },
+    "DELETE /api/runs/r1/figures": { status: 200, json: { figures: [] } },
+    "GET /api/runs/r1/report": { status: 200, json: { report: null } },
+  });
+  const solvedRun = (over: Partial<RunView> = {}) =>
+    run({ status: "succeeded", stage: null, finishedAt: "2026-10-17T01:00:00.000Z", ...over });
+
+  it("says when the setup has changed since the run the report is made of (M22.26)", async () => {
+    const thicker = { ...supported, loads: [{ ...supported.loads[0], magnitude: { value: 2, unit: "MPa" } }] } as SimulationSpec;
+    serve(routes([simulation(thicker)], reportRoutes([solvedRun({ number: 4 })])));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    expect(await settings().findByText(`Run 4, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
+    const note = settings().getByRole("note", { name: "Setup changed" });
+    expect(note.textContent).toContain("Setup changed since this run");
+    expect(note.textContent).toContain("run again for the current setup");
+  });
+
+  it("says why there is no report to make of a run without results (M22.26)", async () => {
+    serve(routes([simulation(supported)], reportRoutes([run({ number: 2, status: "failed", stage: null, problem: "It did not solve." }), solvedRun()])));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    expect(
+      await settings().findByText(
+        "Run 2 ended without results, and a report is made of a solved run. Open one from Runs in the tree, or run the simulation again.",
+      ),
+    ).toBeTruthy();
+    expect((settings().getByRole("button", { name: "Make the report" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says beside the report, not in a folded group, that its figures could not be drawn (M22.26)", async () => {
+    serve(routes([simulation(supported)], reportRoutes([solvedRun()])));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    const make = (await settings().findByRole("button", { name: "Make the report" })) as HTMLButtonElement;
+    await waitFor(() => expect(make.disabled).toBe(false));
+    fireEvent.click(make);
+    // This test's viewer draws no figure: the drawing breaks off, and the panel says so and lets go.
+    const problem = await settings().findByText(/figures? (were not|could not be) drawn/i);
+    const group = settings().getByRole("button", { name: "Word and PDF report" }).closest(".ui-group");
+    expect(group?.contains(problem)).toBe(true);
+    await waitFor(() => expect(make.disabled).toBe(false));
   });
 
   it("sends the setup's classification lines with the request, each read on the run (M21.1)", async () => {
@@ -6050,6 +6246,41 @@ describe("workspaces (M19.2a)", () => {
     fireEvent.click(offer.getByRole("button", { name: "Go to Model" }));
     expect(shown()).toBe("Model");
     expect(screen.queryByText("The mesh is ready.")).toBeNull();
+  });
+
+  it("takes the offer of a finished mesh away once another mesh is asked for (M24.36)", async () => {
+    const wait = { status: "queued", queuePosition: 1, machineStarting: false, retryAfter: 5 };
+    const twoMeshes: SimulationSpec = {
+      ...emptySpec,
+      mesh: { id: "mesh-1", name: "Coarse", size: { value: 5, unit: "mm" } },
+      meshes: [
+        { id: "mesh-1", name: "Coarse", size: { value: 5, unit: "mm" } },
+        { id: "mesh-2", name: "Fine", size: { value: 4, unit: "mm" } },
+      ],
+    };
+    serve(
+      routes([simulation(twoMeshes)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: null }, { meshId: "mesh-2", mesh: null }] } },
+        "POST /api/simulations/s1/mesh": (init) =>
+          String(init?.body).includes("mesh-1")
+            ? { status: 201, json: { mesh: mesh() } }
+            : { status: 201, json: { mesh: mesh({ id: "m2", size: { value: 4, unit: "mm" }, status: "meshing", nodeCount: null, elementCount: null }), wait } },
+        "GET /api/meshes/m1/display": { status: 200, bytes: display },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Coarse (for runs), incomplete" }));
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
+    expect(await screen.findByText('The mesh "Coarse" is ready.')).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: "Fine, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Generate mesh" }));
+    expect(await settings().findByText("Waiting to start, 1st in the queue.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/is ready\.$/)).toBeNull());
+    expect(screen.queryByRole("button", { name: "Go to Model" })).toBeNull();
+    // The Meshes panel says of each mesh the same as its own.
+    fireEvent.click(tree().getByRole("button", { name: /^Mesh, / }));
+    expect(settings().getByText("for runs; 4,000 elements")).toBeTruthy();
+    expect(settings().getByText("waiting to start, 1st in the queue")).toBeTruthy();
   });
 
   it("offers Results when a run finishes, and draws its results only there", async () => {
@@ -6810,6 +7041,29 @@ describe("hidden bodies (M19.11d)", () => {
     expect(JSON.stringify(runRequests)).not.toMatch(/hidden|bod/i);
     expect(specSaves).toEqual([]);
     expect(scene.hidden.at(-1)).toEqual([7, 8]);
+  });
+});
+
+describe("the symbols of supports and loads (M22.22)", () => {
+  it("stand on the model in Model and Solve, not in Prepare, and a press on one's label opens it", async () => {
+    const spec: SimulationSpec = {
+      ...supported,
+      supports: [{ id: "fixed-1", type: "fixed", name: "Base", faces: [3] }],
+      loads: [{ id: "pressure-1", type: "pressure", name: "Oil", faces: [7], magnitude: { value: 4, unit: "MPa" } }],
+    };
+    serve(routes([simulation(spec)]));
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    const to = (name: string) => fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: new RegExp(`^${name}`) }));
+    to("Model");
+    await waitFor(() => expect(scene.symbols.at(-1)?.items).toEqual(["fixed-1", "pressure-1"]));
+    act(() => scene.events.at(-1)?.onSymbol?.("pressure-1"));
+    expect(settings().getByRole("heading", { level: 2, name: "Oil" })).toBeTruthy();
+    await waitFor(() => expect(scene.symbols.at(-1)?.open).toEqual(["pressure-1"]));
+    to("Prepare");
+    await waitFor(() => expect(scene.symbols.at(-1)?.items).toEqual([]));
+    to("Solve");
+    await waitFor(() => expect(scene.symbols.at(-1)?.items).toEqual(["fixed-1", "pressure-1"]));
   });
 });
 

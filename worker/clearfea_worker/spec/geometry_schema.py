@@ -499,9 +499,11 @@ class ImportResult(BaseModel):
     display_triangles: Annotated[int, Field(alias="displayTriangles", ge=1)]
 
 
-type GeometryStatus = Literal["importing", "needs_unit", "unconfirmed", "ready", "failed"]
+type GeometryStatus = Literal[
+    "importing", "needs_unit", "unconfirmed", "ready", "failed", "cancelled"
+]
 """
-importing: an import job is queued or running. needs_unit: the file declares no usable unit and the user must choose one. unconfirmed: a unit was detected and awaits the user's confirmation. ready: the unit is confirmed and topology.json is at that scale. failed: the import failed; problem says why.
+importing: an import job is queued or running. needs_unit: the file declares no usable unit and the user must choose one. unconfirmed: a unit was detected and awaits the user's confirmation. ready: the unit is confirmed and topology.json is at that scale. failed: the import failed; problem says why. cancelled: its owner cancelled the import, and no earlier import of the file is kept (M24.36, ADR-404); problem says so.
 """
 
 
@@ -553,7 +555,7 @@ class GeometryView(BaseModel):
 
 class GeometryResponse(BaseModel):
     """
-    Answer to POST /api/geometries (HTTP 201), GET /api/geometries/{id} and POST /api/geometries/{id}/unit.
+    Answer to POST /api/geometries (HTTP 201), GET /api/geometries/{id}, POST /api/geometries/{id}/unit and POST /api/geometries/{id}/cancel (M24.36).
     """
 
     model_config = ConfigDict(
@@ -563,7 +565,7 @@ class GeometryResponse(BaseModel):
     geometry: GeometryView
     wait: dict[str, Any] | None = None
     """
-    On GET while the import job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
+    While the import job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112; on the POSTs since M24.36).
     """
 
 

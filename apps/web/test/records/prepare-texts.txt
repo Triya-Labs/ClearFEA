@@ -27,7 +27,7 @@ Upload a STEP file
 Reads this geometry's file again with the healing options below and keeps the result as a new preparation; the model as imported is kept, and you can go back to it. Preview first to see what the options would change.
 The import used:
 The import used no healing options.
-the healing options…
+the healing options
 The healing options could not be applied.
 # src/geometry/GeometryPanel.tsx
 Choose a unit
@@ -309,7 +309,7 @@ Check that every feature listed is one to remove: a bore, a slot or a pocket tha
 If that was not meant, go back to the preparation before.
 # src/setup/MeshPanel.tsx
 A simulation can keep several meshes, for example a coarse one to check the setup and a fine one for the results. A run uses the mesh marked for runs; pick another in its panel.
-used by runs;
+for runs;
 Second order (10-node tetrahedra)
 First order (4-node tetrahedra)
 Add a local size on faces
@@ -338,8 +338,6 @@ Generate mesh again
 A mesh with these settings is already being made, so this simulation will use it. It is not made or counted twice.
 Reused the mesh made earlier with these settings. Nothing was meshed or counted again.
 Meshing with a size of
-Second (10 nodes)
-First (4 nodes)
 Local mesh size
 Local size on
 This geometry was imported before edges could be picked. Upload the STEP file again to size its edges.

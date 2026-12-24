@@ -16,6 +16,7 @@ import {
   printsItemFigures,
   SUMMARY_SECTIONS,
   defaultReportOptions,
+  defaultReportTitle,
   emptyAuthorText,
   emptyRevision,
   moveSection,
@@ -25,7 +26,7 @@ import {
 } from "../src/reportOptions";
 
 describe("report options", () => {
-  it("start as the Summary, with no views, the simulation's name as the title and the given unit system", () => {
+  it("start as the Summary, with no views, the title given and the given unit system", () => {
     const options = defaultReportOptions("Bracket", "us-in");
     expect(options.sections).toEqual(["keyResults", "model", "reactions", "results", "extremes", "linearisation", "warnings"]);
     expect(presetOf(options.sections)).toBe("summary");
@@ -35,7 +36,19 @@ describe("report options", () => {
     expect(validateReportOptions(options).ok).toBe(true);
   });
 
-  it("keep a long simulation name within the title's limit", () => {
+  it("are titled by the project and the simulation, once each (M22.26, ADR-408)", () => {
+    expect(defaultReportTitle("Bracket", "Static structural")).toBe("Bracket: Static structural");
+    expect(defaultReportTitle(" Nozzle N4 ", "Static, 5 kN")).toBe("Nozzle N4: Static, 5 kN");
+    // One name that holds the other says both.
+    expect(defaultReportTitle("Bracket", "bracket, wind load")).toBe("bracket, wind load");
+    expect(defaultReportTitle("Pump base modal", "Modal")).toBe("Pump base modal");
+    expect(defaultReportTitle("Modal", "Modal")).toBe("Modal");
+    // A project whose name could not be read leaves the simulation's.
+    expect(defaultReportTitle("", "Modal")).toBe("Modal");
+    expect(defaultReportTitle("x".repeat(150), "y".repeat(150))).toHaveLength(200);
+  });
+
+  it("keep a long title within the title's limit", () => {
     expect(validateReportOptions(defaultReportOptions("x".repeat(300), "metric-mm")).ok).toBe(true);
   });
 

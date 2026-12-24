@@ -5,7 +5,8 @@
 
 import { type ClassificationLine, type RunView, validateReportRequest } from "@clearfea/spec";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { governingSet, graphCaption, reportLineOf, reportLineOfSets, reportLines, type SetOutcome } from "../src/report/lines";
+import { governingSet, reportLineOf, reportLineOfSets, type SetOutcome } from "../src/report/lineTables";
+import { graphCaption, reportLines } from "../src/report/lines";
 import { lineOutcome, MODAL_NO_STRESS } from "../src/viewer/classificationLines";
 import { parseVolumeMesh } from "../src/viewer/section";
 import { encodeFields } from "./resultFiles";

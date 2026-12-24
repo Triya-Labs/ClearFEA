@@ -35,7 +35,7 @@ import type {
   StopLimit,
 } from "@clearfea/spec";
 import { slotOfHostSql } from "./hosts";
-import { getJob, type Job, newJob, progressOf } from "./jobs";
+import { cancelJobStatements, cancelOutcome, type CancelOutcome, getJob, type Job, newJob, progressOf } from "./jobs";
 import { RETENTION_DAYS_SQL } from "./settings";
 import { NO_SPACE, scope } from "./policy";
 import { runNumberSql } from "./runNumber";
@@ -180,6 +180,9 @@ interface RunRow {
   mesh_verdict: MeshVerdict | null;
   /** What automatic repair did to the mesh, JSON (M20.9b); null for a mesh made before it. */
   mesh_repair?: string | null;
+  /** The element types of the mesh's bodies, JSON, each once (M22.26); empty for a mesh whose
+   * quality record lists no bodies. */
+  mesh_element_types?: string;
   /** 1 when the run's user acknowledged the mesh's quality warnings (migration 0058). */
   mesh_warnings_acknowledged?: number | null;
   /** The Warnings acknowledged when the run started, JSON (migration 0063). */
@@ -203,6 +206,12 @@ function meshSizing(column: string | null): { sizing?: MeshSizingParams } {
   return set.sizing === undefined ? {} : { sizing: set.sizing };
 }
 
+/** The element types a run's mesh holds, where its quality record names them (M22.26). */
+function elementTypes(column: string | undefined): Pick<RunMesh, "elementTypes"> {
+  const types = JSON.parse(column ?? "[]") as NonNullable<RunMesh["elementTypes"]>;
+  return types.length === 0 ? {} : { elementTypes: types };
+}
+
 function toRun(row: RunRow): Run {
   return {
     id: row.id,
@@ -218,6 +227,7 @@ function toRun(row: RunRow): Run {
       order: row.mesh_order,
       nodeCount: row.mesh_nodes,
       elementCount: row.mesh_elements,
+      ...elementTypes(row.mesh_element_types),
       ...(row.mesh_verdict === null ? {} : { verdict: row.mesh_verdict }),
       ...(row.mesh_repair == null ? {} : { repair: JSON.parse(row.mesh_repair) as MeshRepairRecord }),
       ...(row.mesh_warnings_acknowledged === 1 ? { warningsAcknowledged: true as const } : {}),
@@ -326,6 +336,8 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
                        json_extract(meshes.quality, '$.gate.verdict') AS mesh_verdict,
                        json_extract(meshes.quality, '$.repair') AS mesh_repair,
+                       (SELECT json_group_array(DISTINCT json_extract(b.value, '$.element'))
+                          FROM json_each(meshes.quality, '$.bodies') b) AS mesh_element_types,
                        ${runNumberSql("runs")} AS run_number,
                        ${RETENTION_DAYS_SQL} AS retention_days
                   FROM runs JOIN jobs ON jobs.id = runs.job_id JOIN meshes ON meshes.id = runs.mesh_id
@@ -500,9 +512,6 @@ export async function setRunPinned(db: D1Database, userId: string, runId: string
   return result.meta.changes === 1;
 }
 
-/** What cancelling a run did (M8.2). */
-export type CancelOutcome = "ended" | "asked" | "finished";
-
 /** What the owner is told about a run cancelled before the worker took it. */
 const CANCELLED_QUEUED = "You cancelled the run before the solver started, so no solver time was counted. Run it again for results.";
 
@@ -513,18 +522,13 @@ const CANCELLED_QUEUED = "You cancelled the run before the solver started, so no
  * "finished" when the run had already ended (or is not the user's).
  */
 export async function cancelRun(db: D1Database, userId: string, runId: string): Promise<CancelOutcome> {
-  const job = "(SELECT job_id FROM runs WHERE id = ? AND space_id = ?)";
   const space = scope(userId, "write");
-  const [ended, , asked] = await db.batch([
-    db
-      .prepare(
-        `UPDATE jobs
-            SET status = 'cancelled', stop_requested = 'cancelled', stop_requested_at = ${NOW},
-                finished_at = ${NOW}, billable_ms = 0,
-                billed_seconds = CASE WHEN machine_size IS NULL THEN NULL ELSE 0 END
-          WHERE id = ${job} AND space_id = ? AND status = 'queued'`,
-      )
-      .bind(runId, space, space),
+  const { ended, asked } = cancelJobStatements(db, userId, {
+    sql: "(SELECT job_id FROM runs WHERE id = ? AND space_id = ?)",
+    binds: [runId, space],
+  });
+  const [first, , last] = await db.batch([
+    ended,
     db
       .prepare(
         `UPDATE runs SET status = 'failed', problem = ?, files = '[]', finished_at = ${NOW}
@@ -532,14 +536,7 @@ export async function cancelRun(db: D1Database, userId: string, runId: string): 
             AND EXISTS (SELECT 1 FROM jobs WHERE jobs.id = runs.job_id AND jobs.status = 'cancelled')`,
       )
       .bind(CANCELLED_QUEUED, runId, space),
-    db
-      .prepare(
-        `UPDATE jobs SET stop_requested = 'cancelled', stop_requested_at = ${NOW}
-          WHERE id = ${job} AND space_id = ? AND status IN ('claimed', 'running') AND stop_requested IS NULL`,
-      )
-      .bind(runId, space, space),
+    asked,
   ]);
-  if ((ended?.meta.changes ?? 0) > 0) return "ended";
-  if ((asked?.meta.changes ?? 0) > 0) return "asked";
-  return "finished";
+  return cancelOutcome(first, last);
 }

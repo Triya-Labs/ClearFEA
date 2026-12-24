@@ -964,6 +964,19 @@
   background: var(--ui-card);
 }
 
+/* A line over the buttons, in view with them: a job being waited for, with its Cancel (M24.36). */
+.ui-pane-foot-above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+.ui-pane-foot-above:empty {
+  display: none;
+}
+
 .ui-pane-foot-note {
   display: flex;
   align-items: center;
@@ -1039,6 +1052,39 @@
 .ui-table-unit {
   margin-left: var(--ui-space-2);
   color: var(--ui-text-3);
+}
+
+/* Stacked (M22.26): a row's name over its numbers, which stand in columns of equal width, so that
+   the headings stay over them. */
+.ui-table-stacked,
+.ui-table-stacked :is(thead, tbody) {
+  display: block;
+}
+
+.ui-table-stacked tr {
+  display: grid;
+  grid-template-columns: repeat(var(--ui-table-columns, 3), minmax(0, 1fr));
+  align-items: center;
+}
+
+.ui-table.ui-table-stacked tr > :first-child {
+  grid-column: 1 / -1;
+  height: auto;
+  min-height: 20px;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.ui-table-stacked thead th:first-child:empty {
+  display: none;
+}
+
+.ui-table-stacked tbody tr {
+  border-radius: var(--ui-radius-sm);
+}
+
+.ui-table-stacked tbody tr:hover {
+  background: var(--ui-field);
 }
 
 /* ---- The pop-over ---- */

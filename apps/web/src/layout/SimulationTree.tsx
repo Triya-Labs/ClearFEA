@@ -201,6 +201,8 @@ export const geometryMarks: Record<GeometryStatus, Mark> = {
   unconfirmed: "incomplete",
   ready: "complete",
   failed: "error",
+  // Its owner's own choice, not a fault: the file is there to be uploaded again (M24.36).
+  cancelled: "incomplete",
 };
 
 /**
@@ -209,7 +211,7 @@ export const geometryMarks: Record<GeometryStatus, Mark> = {
  */
 export function geometryStatusOf(geometry: GeometryView, block: string | null = null): ItemStatus {
   if (geometry.status === "ready" && block !== null) return { mark: "error", notes: [block] };
-  return { mark: geometryMarks[geometry.status], notes: geometry.status === "failed" && geometry.problem ? [geometry.problem] : [] };
+  return { mark: geometryMarks[geometry.status], notes: (geometry.status === "failed" || geometry.status === "cancelled") && geometry.problem ? [geometry.problem] : [] };
 }
 
 function Row({
@@ -643,7 +645,7 @@ export function SimulationTree({
       {menu !== null && menuItems.length > 0 && (
         <ContextMenu key={`${menu.id}:${menu.at.x}:${menu.at.y}`} at={menu.at} label={menu.label} items={menuItems} from={menuRow} onClose={closeMenu} />
       )}
-      {setup.kind === "none" && geometry !== null && geometry.status !== "failed" && geometry.status !== "ready" && (
+      {setup.kind === "none" && geometry !== null && geometry.status !== "failed" && geometry.status !== "cancelled" && geometry.status !== "ready" && (
         <p className="pane-empty tree-note">Confirm the geometry's length unit to start the setup.</p>
       )}
       {setup.kind === "loading" && <Loading label="Loading the setup…" lines={4} compact />}
@@ -746,7 +748,7 @@ function OpenSimulation({
           <ul className="tree">
             {meshes.map((mesh) => (
               <li key={mesh.id}>
-                {row(mesh.id, mesh.name, Grid3x3, 1, statuses.get(mesh.id), meshes.length > 1 && mesh.id === chosen ? "used by runs" : undefined)}
+                {row(mesh.id, mesh.name, Grid3x3, 1, statuses.get(mesh.id), meshes.length > 1 && mesh.id === chosen ? "for runs" : undefined)}
                 {controlsOf(mesh).length > 0 && (
                   <ul className="tree">
                     {controlsOf(mesh).map((control) => (

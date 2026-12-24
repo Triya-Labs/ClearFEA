@@ -24,7 +24,8 @@
 // vertices, drawn as dots where the edges end. With box select on (M19.11b, ADR-200) a left drag
 // draws a box instead of orbiting, and the box takes what boxSelect.ts says it takes; a click with
 // Shift adds and with Ctrl removes, and a right click without a drag lists what lies under the
-// pointer, front to back, for select other.
+// pointer, front to back, for select other. The symbols of the setup's supports and loads (M22.22,
+// ADR-401) are a layer of their own, symbolLayer.ts, which is given the camera before each frame.
 
 import {
   AmbientLight,
@@ -94,6 +95,8 @@ import { type LabelBox, placeLabel } from "./labels";
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
+import { SymbolLayer } from "./symbolLayer";
+import type { ItemSymbols } from "./symbols";
 
 /** A sphere or box of influence as the viewer draws it (M20.10f), in metres. */
 export type RegionDrawn =
@@ -279,6 +282,8 @@ export type ModelViewEvents = {
    * section was clicked: the triangle's three vertices there and the click's weights on them.
    */
   onPoint?: (point: PickedPoint) => void;
+  /** The label of a support's or load's symbols was clicked (M22.22): the item's id. */
+  onSymbol?: (id: string) => void;
   /** The browser took the graphics away (false), and the model is not drawn, or gave them back (true), and it is. */
   onGraphics?: (drawing: boolean) => void;
 };
@@ -451,6 +456,9 @@ export class ModelView {
   private splitPlane: Group | null = null;
   /** A sphere or box of influence (M20.10f), drawn over the model. */
   private region: Group | null = null;
+  /** The symbols of the setup's supports and loads (M22.22), and the layer of their labels. */
+  private readonly symbols: SymbolLayer;
+  private readonly symbolLabels: HTMLElement;
   private readonly cameraListeners = new Set<(basis: CameraBasis) => void>();
   private readonly covered: (() => Covered) | undefined;
   private readonly autoFraming = new AutoFraming();
@@ -471,6 +479,10 @@ export class ModelView {
     if (clear) this.renderer.setClearColor(COLOURS.background, 0);
     else this.renderer.setClearColor(new Color(options.background));
     container.appendChild(this.renderer.domElement);
+    this.symbolLabels = document.createElement("div");
+    this.symbolLabels.className = "viewer-symbols";
+    container.appendChild(this.symbolLabels);
+    this.symbols = new SymbolLayer(this.scene, this.symbolLabels, (id) => this.events.onSymbol?.(id));
     this.markerLayer = document.createElement("div");
     this.markerLayer.className = "viewer-markers";
     container.appendChild(this.markerLayer);
@@ -1277,6 +1289,15 @@ export class ModelView {
   }
 
   /**
+   * Draws the symbols of the setup's supports and loads (M22.22, ADR-401), `open` being the items
+   * the tree's open row is about; none for an empty list. setMesh clears them.
+   */
+  setSymbols(items: readonly ItemSymbols[], open: ReadonlySet<string> | null): void {
+    this.symbols.set(items, open);
+    this.requestRender();
+  }
+
+  /**
    * Colours faces by their body's colour (M20.10e, ADR-222): face tag to "#rrggbb"; a face not
    * listed keeps the viewer's grey. Picking and hovering still colour over it. A selected face
    * listed in `selected` is drawn in that colour in place of the selection's blue: the face of a
@@ -1330,6 +1351,7 @@ export class ModelView {
     this.resize.disconnect();
     this.controls.dispose();
     this.clearModel();
+    this.symbols.dispose();
     this.bands?.dispose();
     this.dot?.dispose();
     this.cameraListeners.clear();
@@ -1338,6 +1360,7 @@ export class ModelView {
     this.renderer.domElement.remove();
     this.markerLayer.remove();
     this.boxShown.remove();
+    this.symbolLabels.remove();
   }
 
   /** A wide-line material `width` pixels wide, in the edge colour or the vertices' own. */
@@ -1751,6 +1774,7 @@ export class ModelView {
     this.clearClassificationLines();
     this.clearSplitPlane();
     this.clearRegion();
+    this.symbols.clear();
     this.clearEdges();
     this.clearVertices();
     this.clearSection();
@@ -1797,6 +1821,7 @@ export class ModelView {
 
   /** Draws the scene now and hands the picture to the frame listeners. */
   private render(): void {
+    this.symbols.update(this.camera, this.container.clientWidth, this.container.clientHeight, this.shownNow());
     this.renderer.render(this.scene, this.camera);
     for (const listener of this.frameListeners) listener(this.renderer.domElement);
   }
@@ -1807,11 +1832,17 @@ export class ModelView {
       this.frame = 0;
       this.render();
       this.placeMarkers();
+      this.symbols.placeLabels(this.camera, this.container.clientWidth, this.container.clientHeight, this.shownNow());
       if (this.cameraListeners.size > 0) {
         const basis = this.basis();
         for (const listener of this.cameraListeners) listener(basis);
       }
     });
+  }
+
+  /** What of the model is drawn, for the symbols on it (M22.22). */
+  private shownNow() {
+    return { hiddenFaces: this.hiddenFaces, cutAway: (x: number, y: number, z: number) => this.cutAway(x, y, z) };
   }
 
   /** Moves each marker's element over its vertex as drawn now; hides it behind the camera.

@@ -5,8 +5,16 @@
 // project's unit system. Nothing here is worked out afresh: the counts are those the import and
 // the mesh job reported.
 
-import { analysisKinds, chosenMeshId, type MeshView, namedMeshes, type SimulationSpec, type Topology } from "@clearfea/spec";
-import { ORDERS } from "./RunPanel";
+import {
+  analysisKinds,
+  chosenMeshId,
+  elementWords,
+  meshElementTypes,
+  type MeshView,
+  namedMeshes,
+  type SimulationSpec,
+  type Topology,
+} from "@clearfea/spec";
 import { bodiesLeftOut, meshIsCurrent } from "./spec";
 
 /** One line of Model info: what it counts, its value, and a note under it when one is needed. */
@@ -27,7 +35,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Why the mesh in use has no counts to give, or null when it has them. */
 function meshMissing(spec: SimulationSpec, mesh: MeshView | null): string | null {
-  if (mesh === null) return "No mesh yet: generate the mesh to count its nodes and elements.";
+  if (mesh === null || mesh.status === "cancelled") return "No mesh yet: generate the mesh to count its nodes and elements.";
   if (!meshIsCurrent(spec, mesh)) return "The mesh settings changed after the mesh was made: generate the mesh again to count it.";
   if (mesh.status === "meshing") return "The mesh is being made.";
   if (mesh.status === "failed") return "Meshing failed, so there is no mesh to count.";
@@ -77,7 +85,7 @@ export function modelInfo({
     {
       name: MODEL_INFO_NAMES.elements,
       value: counted ? count(mesh.elementCount ?? 0) : "None",
-      ...(counted ? { note: capital(ORDERS[mesh.order]) } : {}),
+      ...(counted ? { note: capital(elementWords(meshElementTypes(mesh))) } : {}),
     },
     { name: MODEL_INFO_NAMES.analysis, value: analysisKinds[spec.analysis] },
     { name: MODEL_INFO_NAMES.units, value: unitSystem },
