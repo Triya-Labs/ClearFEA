@@ -2221,6 +2221,12 @@ fieldset.field {
   background: #dc2626;
 }
 
+/* A place the geometry check names (M22.38). */
+.viewer-marker-fault::before,
+.viewer-marker-fault span {
+  background: #b45309;
+}
+
 .viewer-marker-min::before,
 .viewer-marker-min span {
   background: #1d4ed8;

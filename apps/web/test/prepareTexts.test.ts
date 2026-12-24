@@ -77,8 +77,9 @@ it("keeps every text the Prepare panels held, word for word", () => {
 
 it("draws no paragraph of its own in a panel of the task", () => {
   // The dock's tabs (the frame's, M25.8), the run's estimate card (the Solver panel's, M25.6) and
-  // the scaled setup's list, which is inside a folded group.
-  const ELSEWHERE: Record<string, number> = { "layout/MeshQualityPanels.tsx": 9, "setup/EstimateCard.tsx": 2, "geometry/PreparationPanels.tsx": 5 };
+  // the scaled setup's list, which is inside a folded group. The question before a simulation on a
+  // part that intersects itself is a dialog, drawn as the one at Run (M22.38).
+  const ELSEWHERE: Record<string, number> = { "geometry/AcceptFinding.tsx": 3, "layout/MeshQualityPanels.tsx": 9, "setup/EstimateCard.tsx": 2, "geometry/PreparationPanels.tsx": 5 };
   for (const name of OWNED) {
     const source = readFileSync(join(SRC, name), "utf8");
     expect(source.match(/<p[\s>]/g)?.length ?? 0, name).toBe(ELSEWHERE[name] ?? 0);

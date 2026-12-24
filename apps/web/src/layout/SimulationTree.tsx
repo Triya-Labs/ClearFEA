@@ -94,6 +94,7 @@ import {
   useState,
 } from "react";
 import { ADVANCED_CHANGED } from "../commands/modes";
+import { ASKS_FIRST } from "../geometry/check";
 import { runName } from "../setup/RunsPanel";
 import { controlsOf, type MeshControl } from "../setup/meshControls";
 import {
@@ -112,6 +113,7 @@ import {
 import type { Setup } from "../setup/useSimulation";
 import { LOAD_ICONS, SUPPORT_ICONS } from "./Ribbon";
 import { ContextMenu, type ContextMenuItem } from "../ui/ContextMenu";
+import { Notice } from "../ui";
 import { Loading } from "../ui/Loading";
 import { gateWords } from "../viewer/meshQuality";
 import { QualityBadge } from "./MeshQualityPanels";
@@ -450,6 +452,7 @@ export function SimulationTree({
   onPickSimulation,
   onStart,
   startBlock = null,
+  startAsks = false,
   starting,
   startProblem,
   units,
@@ -489,6 +492,8 @@ export function SimulationTree({
   onStart: () => void;
   /** Why a simulation cannot be set up on the geometry shown (SPEC 3.2, M20.10a), or null. */
   startBlock?: string | null;
+  /** Whether Start setup asks a person to accept what the geometry check found first (M22.38). */
+  startAsks?: boolean;
   starting: boolean;
   startProblem?: string;
   /** Shown under the tree. */
@@ -740,10 +745,13 @@ export function SimulationTree({
               {startBlock}
             </p>
           ) : (
-            <p className="field-hint">
-              Starts a simulation on {geometry?.name ?? "the geometry"}. The geometry's length unit is locked once the setup
-              starts.
-            </p>
+            <>
+              {startAsks && <Notice kind="warn">{ASKS_FIRST}</Notice>}
+              <p className="field-hint">
+                Starts a simulation on {geometry?.name ?? "the geometry"}. The geometry's length unit is locked once the setup
+                starts.
+              </p>
+            </>
           )}
           {startProblem && (
             <p className="form-problem" role="alert">

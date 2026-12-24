@@ -2,8 +2,8 @@
 // The geometry check, the small features and the healing options as the workbench shows them
 // (M20.10a, SPEC 3.1, 3.2, 4.5). The import writes all three into `topology.json` (M20.2b,
 // ADR-218); this module only reads them: the eight rows of 3.2 with their names, severities and
-// the actions 3.2 offers, the same findings by body, the block on a new simulation, and the small
-// features of 4.5 with what each is.
+// the actions 3.2 offers, the same findings by body, the block on a new simulation or what a person
+// accepts before one (M22.38, ADR-423), and the small features of 4.5 with what each is.
 //
 // Pure: no React, no API. Values stay in SI here; the panels format them in the project's units.
 
@@ -52,6 +52,30 @@ export const CHECK_THRESHOLD: Readonly<Record<CheckKind, CheckQuantity>> = {
   gaps: "length",
   validation_properties: "fraction",
 };
+
+/**
+ * What a finding says of a body that intersects itself. A geometry imported before M22.38 has its
+ * row as an error that blocks, with no word of its own for it, so its findings are read by theirs:
+ * one of a body that fails the validity check, or folds back on itself, starts otherwise.
+ */
+const INTERSECTS_ITSELF = /^Body \d+(?: of the file)? intersects itself\b/;
+
+/**
+ * Whether a row asks a person to accept it before a simulation is set up on the model (SPEC 3.2,
+ * M22.38, ADR-423): bodies that intersect themselves, and no other fault of shape in the row.
+ */
+function asksOf(row: CheckRow): boolean {
+  if (row.items.length === 0) return false;
+  return row.asks ?? (row.check === "invalid_shape" && row.items.every((item) => INTERSECTS_ITSELF.test(item.text)));
+}
+
+/** The report's rows as they are read now: a row that asks is a warning and blocks nothing. */
+function readRows(topology: { check?: Topology["check"] } | null): (CheckRow & { asks: boolean })[] {
+  return (topology?.check?.checks ?? []).map((row) => {
+    const asks = asksOf(row);
+    return asks ? { ...row, asks, severity: "warning", blocks: false } : { ...row, asks };
+  });
+}
 
 /** The healing options, named as the Healing options panel names them (SPEC 3.1). */
 export const HEALING_OPTIONS: readonly { key: keyof HealingOptions; name: string; hint: string }[] = [
@@ -164,17 +188,36 @@ export interface Target {
   bodies: number[];
   faces: number[];
   edges: number[];
+  /** Metres: the place itself, which the viewer turns to and marks (M22.38). */
+  point?: readonly [number, number, number];
 }
 
-export const targetOf = (item: Pick<CheckItem, "bodies" | "faces" | "edges">): Target => ({
+export const targetOf = (item: Pick<CheckItem, "bodies" | "faces" | "edges" | "point">): Target => ({
   bodies: [...item.bodies],
   faces: [...item.faces],
   edges: [...item.edges],
+  ...(item.point === undefined ? {} : { point: item.point }),
 });
+
+/**
+ * What the viewer shows of a check's finding. A fault of a body's shape is at the faces, the edges
+ * or the point it names: its whole body is marked only where it names none of them (M22.38).
+ */
+function shownOf(kind: CheckKind, item: CheckItem): Target {
+  const target = targetOf(item);
+  const placed = target.faces.length + target.edges.length > 0 || target.point !== undefined;
+  return kind === "invalid_shape" && placed ? { ...target, bodies: [] } : target;
+}
 
 /** Whether a target names anything the viewer can show. */
 export const showable = (target: Target): boolean =>
-  target.bodies.length + target.faces.length + target.edges.length > 0;
+  target.bodies.length + target.faces.length + target.edges.length > 0 || target.point !== undefined;
+
+/** Several findings' targets as one, for what shows them together. */
+export function allOf(targets: readonly Target[]): Target {
+  const tags = (of: (target: Target) => number[]) => [...new Set(targets.flatMap(of))].sort((a, b) => a - b);
+  return { bodies: tags((t) => t.bodies), faces: tags((t) => t.faces), edges: tags((t) => t.edges) };
+}
 
 /** The faces the viewer marks for a target: its faces, and every face of its bodies. */
 export function facesOf(target: Target, topology: Pick<Topology, "bodies">): number[] {
@@ -204,6 +247,8 @@ export interface CheckRowView {
   count: number;
   /** Whether the row stops a new simulation. */
   blocks: boolean;
+  /** Whether a new simulation asks a person to accept the row first (M22.38, ADR-423). */
+  asks: boolean;
   threshold: number | null;
   value: number | null;
   quantity: CheckQuantity;
@@ -223,10 +268,10 @@ export interface CheckRowView {
 export function checkRows(topology: Topology, leftOutBy: string | null = null): CheckRowView[] | null {
   if (topology.check === undefined) return null;
   const poles = poleEdges(topology);
-  return topology.check.checks.map((row) => {
+  return readRows(topology).map((row) => {
     const isPole = (item: CheckItem) =>
       row.check === "small_edges" && item.edges.length > 0 && item.edges.every((edge) => poles.has(edge));
-    const shown = row.items.filter((item) => !isPole(item)).map((item) => ({ ...item, target: targetOf(item) }));
+    const shown = row.items.filter((item) => !isPole(item)).map((item) => ({ ...item, target: shownOf(row.check, item) }));
     const settled = row.check === "open_sheet" && leftOutBy !== null && hasLooseFaces(shown);
     const items = settled ? shown.filter((item) => showable(item.target)) : shown;
     const loose = shown.length - items.length;
@@ -237,6 +282,7 @@ export function checkRows(topology: Topology, leftOutBy: string | null = null): 
       status: row.status,
       count: items.length,
       blocks: row.blocks && items.length > 0,
+      asks: row.asks,
       threshold: row.threshold,
       // The model's tolerance, scaled with a model a preparation scales (M22.12, ADR-329): the row
       // stores the file's, read as the import read it.
@@ -293,7 +339,10 @@ export function bodyRows(topology: Topology, rows: readonly CheckRowView[]): Bod
     let worst: Severity | null = null;
     let blocks = false;
     for (const row of rows) {
-      const mine = row.items.filter((item) => bodiesOf(item.target).has(body.tag));
+      // A finding of a body's shape is of that body alone, whatever its faces are shared with.
+      const mine = row.items.filter((item) =>
+        (row.kind === "invalid_shape" && item.bodies.length > 0 ? new Set(item.bodies) : bodiesOf(item.target)).has(body.tag),
+      );
       if (mine.length === 0) continue;
       checks.push(row.kind);
       findings += mine.length;
@@ -304,27 +353,34 @@ export function bodyRows(topology: Topology, rows: readonly CheckRowView[]): Bod
   });
 }
 
+/** The names of the checks that stop a simulation on this model, as a sentence takes them. */
+const blockingNames = (topology: { check?: Topology["check"] } | null): string[] =>
+  readRows(topology)
+    .filter((row) => row.blocks)
+    .map((row) => CHECK_NAMES[row.check].toLowerCase());
+
 /**
  * Why the check of the preparation new simulations are set up on stops a simulation, said inside
  * Check geometry while its rows check another preparation (M20.22), or null.
  */
 export function currentBlock(topology: { check?: Topology["check"] } | null): string | null {
-  if (topology?.check === undefined || !topology.check.blocked) return null;
-  const blocking = topology.check.checks.filter((row) => row.blocks).map((row) => CHECK_NAMES[row.check].toLowerCase());
+  const blocking = blockingNames(topology);
+  if (blocking.length === 0) return null;
   const one = blocking.length === 1;
   return `Its check found ${one ? "an error" : "errors"} (${blocking.join(", ")}), which ${one ? "stops" : "stop"} a simulation.`;
 }
 
 /**
  * Why a new simulation cannot be set up on this model, or null when it can (SPEC 3.2: an error
- * blocks Create simulation until it is fixed). Only an invalid shape and an open sheet block.
+ * blocks Create simulation until it is fixed). Only an invalid shape and an open sheet block; a
+ * body that only intersects itself asks (`simulationAsk`).
  */
 export function simulationBlock(
   topology: { check?: Topology["check"] } | null,
   inCheckPanel = false,
 ): string | null {
-  if (topology?.check === undefined || !topology.check.blocked) return null;
-  const blocking = topology.check.checks.filter((row) => row.blocks).map((row) => CHECK_NAMES[row.check].toLowerCase());
+  const blocking = blockingNames(topology);
+  if (blocking.length === 0) return null;
   const one = blocking.length === 1;
   const found = `The geometry check found ${one ? "an error" : "errors"} (${blocking.join(", ")}), which ${
     one ? "stops" : "stop"
@@ -333,6 +389,27 @@ export function simulationBlock(
     ? `${found} The ${one ? "row" : "rows"} below ${one ? "shows" : "show"} where and what can be done.`
     : `${found} Open Check geometry to see ${one ? "it" : "them"} and what can be done.`;
 }
+
+/** A finding a person reads and accepts before a simulation is set up on the model. */
+export interface AskedFinding {
+  text: string;
+  target: Target;
+}
+
+/**
+ * The findings a person accepts before a new simulation is set up on this model (SPEC 3.2, M22.38,
+ * ADR-423), or null when there is none. Null too while an error blocks: that is dealt with first.
+ */
+export function simulationAsk(topology: { check?: Topology["check"] } | null): AskedFinding[] | null {
+  const rows = readRows(topology);
+  if (rows.some((row) => row.blocks)) return null;
+  const asked = rows.filter((row) => row.asks).flatMap((row) => row.items.map((item) => ({ text: item.text, target: shownOf(row.check, item) })));
+  return asked.length === 0 ? null : asked;
+}
+
+/** What is said where a new simulation can be started on a model whose check asks first. */
+export const ASKS_FIRST =
+  "The geometry check found that the part intersects itself. A simulation can be set up on it once you have read what that can do.";
 
 /** The small features' kinds, as SPEC 4.5 calls them. */
 export const FEATURE_NAMES: Readonly<Record<SmallFeature["kind"], string>> = {

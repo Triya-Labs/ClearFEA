@@ -16,7 +16,7 @@ import { RefusalNote } from "../jobs/RefusalNote";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 import { Button, Group, Notice, ReadRow } from "../ui";
 import { useSizeUnits } from "../units/sizes";
-import { checkRows, showable, simulationBlock, type Target } from "./check";
+import { checkRows, showable, simulationAsk, simulationBlock, type Target } from "./check";
 import { Lines } from "./parts";
 import { preparationName } from "./preparations";
 import {
@@ -528,6 +528,7 @@ export function MadePreparation({
   const rows = topology === null ? null : checkRows(topology);
   const found = rows?.filter((row) => row.count > 0 && row.kind !== "tolerance") ?? [];
   const block = topology === null ? null : simulationBlock(topology);
+  const asks = simulationAsk(topology) !== null;
   return (
     <section className="prepare-contents" aria-label="New preparation">
       <Group
@@ -535,9 +536,10 @@ export function MadePreparation({
         hint="New simulations are set up on the current preparation. Each simulation already set up on this geometry opens its mapping report, which moves it to this preparation when accepted."
       >
         {rows !== null && (
-          <ReadRow name="Its check" state={block !== null ? "error" : undefined}>
+          <ReadRow name="Its check" state={block !== null ? "error" : asks ? "warn" : undefined}>
             {found.length === 0 ? "nothing found." : `${found.map((row) => `${row.name.toLowerCase()} ${row.count}`).join(", ")}.`}
             {block !== null && " An error is still there."}
+            {asks && " A body still intersects itself: a new simulation asks you to accept that first."}
           </ReadRow>
         )}
         {/* Under the name, not beside it: the two names together are wider than the panel (M22.36). */}

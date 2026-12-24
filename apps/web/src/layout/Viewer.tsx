@@ -169,6 +169,7 @@ import {
   type RegionDrawn,
   type ViewerMenu,
 } from "../viewer/ModelView";
+import { placeDirection, placeRadius, type ViewerPlace } from "../viewer/place";
 import { DEFAULT_SAMPLES, PathError, type PathSamples, type Point3, pathPositions, pathValues, pointName, pointPosition, samplePath, valueAt } from "../viewer/path";
 import { lineCsv, pathCsv, xyCsv } from "../viewer/resultExport";
 import {
@@ -2388,6 +2389,7 @@ export function Viewer({
   quality = null,
   lines = null,
   symbols = null,
+  place = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -2467,6 +2469,11 @@ export function Viewer({
    * null where they do not belong: without a setup, or on another preparation than its own.
    */
   symbols?: ViewerSymbols | null;
+  /**
+   * A place a finding of the geometry check names (M22.38): the camera turns to it when it is given,
+   * and a label marks it until it is taken back. A new object asks again.
+   */
+  place?: ViewerPlace | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const legendCard = useRef<HTMLElement>(null);
@@ -3556,6 +3563,14 @@ export function Viewer({
     const { centre, radius } = elementSphere(qualityFiles.mesh, located.element);
     view.current?.lookAt(centre, radius);
   }, [located, qualityFiles]);
+  // A place the geometry check names (M22.38), looked at from where its faces are seen.
+  useEffect(() => {
+    if (place === null || !model || model.results !== null || previewing) return;
+    const edges = model.edges ?? [];
+    view.current?.lookAt(place.at, placeRadius(place, edges, diagonal(model.mesh.positions)), (from) => placeDirection(place, edges, model.mesh, from));
+    view.current?.setMarkers([{ vertex: -1, kind: "fault", text: place.text, position: place.at }]);
+    return () => view.current?.setMarkers([]);
+  }, [place, model, previewing]);
   // Elements isolated (SPEC 4.4): the camera frames them, from where it looks now, since a few
   // elements of a large mesh are otherwise too small to find.
   const isolated = qualityView?.show ?? null;

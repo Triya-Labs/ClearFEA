@@ -10,6 +10,8 @@ import { Button, FloatingCard, Group, Notice, PaneFoot, PropertyRow, RowText, Se
 import "../setup/model.css";
 import type { ApiResult } from "../api/request";
 import { createSimulation, renameSimulation } from "../api/simulations";
+import { AcceptFindingDialog } from "../geometry/AcceptFinding";
+import { type AskedFinding, ASKS_FIRST, type Target } from "../geometry/check";
 import { utc } from "../setup/RunPanel";
 import { EmptyState } from "../ui/EmptyState";
 import { FlaskConical } from "lucide-react";
@@ -40,6 +42,10 @@ function useProblem(onSignedOut: (problem: string) => void) {
 /** Where a new simulation on a geometry is set up, and why it cannot be (null when it can). */
 export interface NewOn {
   block: string | null;
+  /** What its geometry check found that the person accepts first, a body that intersects itself (M22.38). */
+  ask?: readonly AskedFinding[] | null;
+  /** Whether the viewer draws the model that check is of, so that a finding can be shown on it. */
+  shown?: boolean;
   /** The preparation it is set up on, when not the geometry's first. */
   preparationId?: string;
 }
@@ -49,6 +55,7 @@ export function SimulationsPanel({
   geometries,
   shownGeometryId,
   newOn = async () => ({ block: null }),
+  onShowFinding,
   onOpen,
   onCreated,
   onSignedOut,
@@ -63,6 +70,8 @@ export function SimulationsPanel({
    * (SPEC 3.2, M20.10a); `block` is null when it can.
    */
   newOn?: (geometryId: string) => Promise<NewOn>;
+  /** Shows what the check of the model drawn found, from the question before a simulation (M22.38). */
+  onShowFinding?: (target: Target) => void;
   onOpen: (id: string) => void;
   onCreated: (simulation: SimulationView) => void;
   onSignedOut: (problem: string) => void;
@@ -92,9 +101,10 @@ export function SimulationsPanel({
   }, [geometryId]);
   const answered = block !== null && block.id === geometryId ? block : null;
   const blocked = answered?.block ?? null;
+  // The findings the person is asked to accept, while the dialog is open.
+  const [asking, setAsking] = useState<NewOn | null>(null);
 
-  async function create(event: FormEvent) {
-    event.preventDefault();
+  async function create(accepted = false) {
     if (geometryId === "" || name.trim() === "" || blocked !== null) return;
     setBusy(true);
     // Not before the answer, which names the preparation it is set up on.
@@ -102,6 +112,11 @@ export function SimulationsPanel({
     if (on.block !== null) {
       setBusy(false);
       setBlock({ id: geometryId, ...on });
+      return;
+    }
+    if (!accepted && on.ask !== undefined && on.ask !== null) {
+      setBusy(false);
+      setAsking(on);
       return;
     }
     const created = check(await createSimulation(geometryId, name.trim(), on.preparationId));
@@ -152,7 +167,14 @@ export function SimulationsPanel({
         {ready.length === 0 ? (
           <p className="model-summary">Upload a STEP file and confirm its length unit first.</p>
         ) : (
-          <form id={formId} className="model-stack" onSubmit={create}>
+          <form
+            id={formId}
+            className="model-stack"
+            onSubmit={(event: FormEvent) => {
+              event.preventDefault();
+              void create();
+            }}
+          >
             <HeldFields>
               <PropertyRow name="Name" htmlFor={`${formId}-name`}>
                 <input
@@ -172,11 +194,23 @@ export function SimulationsPanel({
                 onChange={setGeometryId}
               />
               {blocked !== null && <Notice kind="error">{blocked}</Notice>}
+              {blocked === null && answered?.ask !== undefined && answered.ask !== null && <Notice kind="warn">{ASKS_FIRST}</Notice>}
             </HeldFields>
           </form>
         )}
       </Group>
       {problem && <Notice kind="error">{problem}</Notice>}
+      {asking !== null && asking.ask !== undefined && asking.ask !== null && (
+        <AcceptFindingDialog
+          findings={asking.ask}
+          onShow={asking.shown === true ? onShowFinding : undefined}
+          onCancel={() => setAsking(null)}
+          onAccept={() => {
+            setAsking(null);
+            void create(true);
+          }}
+        />
+      )}
     </FloatingCard>
   );
 }

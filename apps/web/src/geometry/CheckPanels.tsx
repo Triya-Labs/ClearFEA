@@ -19,6 +19,8 @@ import { Button, FloatingCard, Group, HelpMark, Notice, PaneFoot, ReadRow, TickF
 import { short, type SizeUnits, useSizeUnits } from "../units/sizes";
 import { Lines, roomy } from "./parts";
 import {
+  allOf,
+  ASKS_FIRST,
   type BodyRowView,
   bodyRows,
   CHECK_NAMES,
@@ -35,6 +37,7 @@ import {
   NO_HEALING,
   type Severity,
   showable,
+  simulationAsk,
   simulationBlock,
   smallFeatures,
   surfacesOnly,
@@ -73,10 +76,10 @@ export function GeometryCheckPanel({
   topology: Topology;
   /**
    * The preparation new simulations are set up on, when it is not the model shown here (the
-   * geometry's current one, M20.22), with why its own check stops a simulation and whether it
-   * leaves the file's loose faces out, or null.
+   * geometry's current one, M20.22), with why its own check stops a simulation, whether it asks
+   * before one (M22.38) and whether it leaves the file's loose faces out, or null.
    */
-  current?: { name: string; shown: string; block: string | null; leavesLoose: boolean } | null;
+  current?: { name: string; shown: string; block: string | null; asks?: boolean; leavesLoose: boolean } | null;
   /** What each body is called. */
   labels: ReadonlyMap<number, string>;
   /** Shows a finding's bodies, faces and edges in the viewer. */
@@ -97,11 +100,12 @@ export function GeometryCheckPanel({
     );
   }
   const block = simulationBlock(topology, true);
+  const asks = simulationAsk(topology) !== null;
   const counts = { error: 0, warning: 0, info: 0 };
   for (const row of rows) counts[row.severity] += row.kind === "tolerance" ? 0 : row.count;
   const bodies = bodyRows(topology, rows);
   const leftOut = leftOutNote(rows);
-  const clear = current === null && block === null;
+  const clear = current === null && block === null && !asks;
   return (
     <FloatingCard
       className="prepare-card"
@@ -123,14 +127,17 @@ export function GeometryCheckPanel({
           <Lines>
             {current !== null && (
               <div className="prepare-contents" data-current-check="">
-                <Notice kind={current.block === null ? "info" : "error"} role="status">
-                  {current.block === null
-                    ? `New simulations are set up on ${current.name}, the current preparation, whose check finds no error: a simulation can be set up on it. The rows below check ${current.shown}.`
-                    : `New simulations are set up on ${current.name}, the current preparation. ${current.block} The rows below check ${current.shown}.`}
+                <Notice kind={current.block !== null ? "error" : current.asks === true ? "warn" : "info"} role="status">
+                  {current.block !== null
+                    ? `New simulations are set up on ${current.name}, the current preparation. ${current.block} The rows below check ${current.shown}.`
+                    : current.asks === true
+                      ? `New simulations are set up on ${current.name}, the current preparation. Its check found that a body intersects itself: a new simulation asks you to accept that first. The rows below check ${current.shown}.`
+                      : `New simulations are set up on ${current.name}, the current preparation, whose check finds no error: a simulation can be set up on it. The rows below check ${current.shown}.`}
                 </Notice>
               </div>
             )}
             {current === null && block !== null && <Notice kind="error">{block}</Notice>}
+            {current === null && asks && <Notice kind="warn">{ASKS_FIRST}</Notice>}
           </Lines>
           {clear && (
             <PaneFoot
@@ -232,6 +239,7 @@ function CheckRowLine({
         <th scope="row">
           {row.name}
           {row.blocks && <span className="prepare-list-muted"> blocks a simulation</span>}
+          {row.asks && <span className="prepare-list-muted"> to accept before a simulation</span>}
         </th>
         <td>
           {value ?? findingsText(row)}
@@ -248,21 +256,7 @@ function CheckRowLine({
         <tr className="prepare-detail" data-check-detail={row.kind}>
           <td />
           <td colSpan={advanced ? 3 : 2}>
-            {found && (
-              <ul className="prepare-list prepare-list-plain">
-                {row.items.map((item, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: findings have no id; their order is the report's.
-                  <li key={i}>
-                    <span>{item.text}</span>
-                    {showable(item.target) && (
-                      <Button kind="quiet" onClick={() => onShow(item.target)}>
-                        Show
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {found && <Findings row={row} units={units} onShow={onShow} />}
             {finding && <span>{row.note}</span>}
             {row.actions.length > 0 && (
               <div className="prepare-actions">
@@ -288,6 +282,70 @@ function CheckRowLine({
         </tr>
       )}
     </>
+  );
+}
+
+/** The most findings a row lists by itself; a longer list opens folded (M22.38). */
+const LISTED = 5;
+/** What a folded list still shows of findings that each say something of their own. */
+const FIRST = 3;
+
+/** What a long row of findings that all say the same says once for all of them, or null. */
+function togetherText(row: CheckRowView): string | null {
+  if (row.kind === "small_edges") return `${row.count} edges are shorter than the small-edge length: each forces tiny elements nearby.`;
+  if (row.kind === "small_faces") return `${row.count} faces are smaller than the small-face area, or slivers: each forces tiny elements nearby.`;
+  return null;
+}
+
+/**
+ * A row's findings, each with Show. A long list opens folded (M22.38), so that the checks after it
+ * are in sight: small edges and faces as one line for all of them, which Show marks together, and
+ * other findings by their first few. Unfolded it scrolls in a box of its own, and a small edge or
+ * face is one short line with its size.
+ */
+function Findings({ row, units, onShow }: { row: CheckRowView; units: SizeUnits; onShow: (target: Target) => void }) {
+  const [open, setOpen] = useState(false);
+  const long = row.count > LISTED;
+  const together = long ? togetherText(row) : null;
+  const listed = !long || open ? row.items : together === null ? row.items.slice(0, FIRST) : [];
+  const text = (item: CheckRowView["items"][number]): string => {
+    if (together === null) return item.text;
+    const [name, tag] = item.edges.length > 0 ? ["Edge", item.edges[0]] : ["Face", item.faces[0]];
+    // A sliver's number is a ratio, which its own words give.
+    return row.kind === "small_faces" && item.text.includes("sliver") ? item.text : `${name} ${tag}: ${quantityText(item.value, row.quantity, units)}`;
+  };
+  return (
+    <div className="prepare-findings">
+      {together !== null && (
+        <div className="prepare-finding">
+          <span>{together}</span>
+          <Button kind="quiet" onClick={() => onShow(allOf(row.items.map((item) => item.target)))}>
+            Show all
+          </Button>
+        </div>
+      )}
+      {listed.length > 0 && (
+        <ul className="prepare-list prepare-list-plain" data-long={long && open ? "" : undefined}>
+          {listed.map((item, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: findings have no id; their order is the report's.
+            <li key={i}>
+              <span>{text(item)}</span>
+              {item.target.point !== undefined && <span className="prepare-list-muted">at {units.point(item.target.point)}</span>}
+              {showable(item.target) && (
+                <Button kind="quiet" onClick={() => onShow(item.target)}>
+                  Show
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {long && (
+        <Button kind="quiet" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+          {open ? "Fold the list" : `List all ${row.count}`}
+        </Button>
+      )}
+    </div>
   );
 }
 

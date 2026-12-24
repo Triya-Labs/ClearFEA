@@ -14,7 +14,7 @@ export const FIGURE_HEIGHT = 1000;
 
 const FONT = "Helvetica, Arial, sans-serif";
 const TEXT = "#212529";
-const MARKER_COLOURS = { min: "#1864ab", max: "#c92a2a", probe: "#212529", path: "#d6336c", line: "#7048e8" } as const;
+const MARKER_COLOURS = { min: "#1864ab", max: "#c92a2a", probe: "#212529", path: "#d6336c", line: "#7048e8", fault: "#b45309" } as const;
 const AXIS_COLOURS = ["#c92a2a", "#2b8a3e", "#1864ab"] as const;
 
 /** The ground a report figure is painted on, top to bottom, as the approved drawing's figures
