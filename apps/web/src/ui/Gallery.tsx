@@ -37,6 +37,7 @@ import {
   Tick,
   SliderField,
   TickField,
+  TickList,
   UnitField,
   Tile,
   Tiles,
@@ -195,6 +196,7 @@ function StatesPanel() {
 /** Values that are only read, the three buttons and the tick. */
 function ReadPanel({ onRun }: { onRun: () => void }) {
   const [ticked, setTicked] = useState(true);
+  const [listed, setListed] = useState<ReadonlySet<string>>(new Set(["Gasket"]));
   const [fineness, setFineness] = useState(5);
   const [format, setFormat] = useState("msh");
   const [material, setMaterial] = useState("6061");
@@ -357,6 +359,17 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
         </PropertyRow>
         <PropertyRow name="">
           <Tick disabled>Not offered</Tick>
+        </PropertyRow>
+        <PropertyRow name="List">
+          <TickList
+            label="Bodies"
+            rows={["Flange A", "Flange B", "Gasket", "Bolt 1", "Bolt 2", "Bolt 3", "Bolt 4", "Nut 1", "Nut 2", "Nut 3", "Nut 4"].map((body) => ({
+              key: body,
+              label: body,
+              checked: listed.has(body),
+            }))}
+            onChange={(bodies, checked) => setListed((was) => new Set(checked ? [...was, ...bodies] : [...was].filter((body) => !bodies.includes(body))))}
+          />
         </PropertyRow>
         <PropertyRow name="Menu">
           <RightClicked />

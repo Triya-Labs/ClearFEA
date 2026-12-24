@@ -2,15 +2,16 @@
 // Deleting from the tree (M22.18, ADR-397): what a right click on a row offers (treeMenu.ts), and
 // the question before something that cannot be made again as it was. An item of the setup goes at
 // once, as its panel's Delete takes it out. A generated mesh and a run ask first, in a dialog
-// that says what goes and what stays, and that keeps the server's words when it refuses.
+// that says what goes and what stays, and that keeps the server's words when it refuses. Suppress
+// body (M22.36) asks nothing: it opens its step's panel, which shows the change before it is applied.
 
 import type { MeshView, RunView, SimulationSpec } from "@clearfea/spec";
-import { Trash2 } from "lucide-react";
+import { EyeOff, Trash2 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { runName } from "../setup/RunsPanel";
 import { deleteNamedMesh } from "../setup/spec";
 import { Button, type ContextMenuItem, Dialog, Notice } from "../ui";
-import { type TreeDeletion, treeCommands } from "./treeMenu";
+import { type TreeAction, type TreeDeletion, treeCommands } from "./treeMenu";
 
 type Asked = Exclude<TreeDeletion, { kind: "setup" }>;
 
@@ -58,6 +59,7 @@ export function useTreeDelete({
   onSetup,
   onMesh,
   onRun,
+  onSuppress,
 }: {
   spec: SimulationSpec | null;
   runs: readonly RunView[];
@@ -69,6 +71,8 @@ export function useTreeDelete({
   onSetup: (without: (spec: SimulationSpec) => SimulationSpec, undoes: boolean) => void;
   onMesh: (meshId: string) => Promise<string | null>;
   onRun: (runId: string) => Promise<string | null>;
+  /** Opens the Suppress body step on a body. */
+  onSuppress: (body: number) => void;
 }): {
   itemsOf: (id: string) => ContextMenuItem[];
   /** Deletes, asking first where it cannot be undone. */
@@ -104,14 +108,22 @@ export function useTreeDelete({
     if (deletion.kind === "mesh" && deletion.settings) change.current(withoutMesh(deletion.named.id), false);
   }
 
+  const start = (action: TreeAction) => {
+    if (action.kind !== "suppress") return remove(action);
+    if (onReadOnly !== null) return onReadOnly();
+    onSuppress(action.body);
+  };
   const itemsOf = (id: string): ContextMenuItem[] =>
-    treeCommands(id, { spec, runs, meshes, requesting, held }).map(({ label, reason, deletion }) => ({
-      label,
-      reason,
-      danger: true,
-      icon: <Trash2 size={14} aria-hidden="true" />,
-      onSelect: () => remove(deletion),
-    }));
+    treeCommands(id, { spec, runs, meshes, requesting, held }).map(({ label, reason, action }) => {
+      const suppresses = action.kind === "suppress";
+      return {
+        label,
+        reason,
+        danger: !suppresses,
+        icon: suppresses ? <EyeOff size={14} aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />,
+        onSelect: () => start(action),
+      };
+    });
 
   const question = asked === null ? null : questionOf(asked, runs);
   const close = () => {

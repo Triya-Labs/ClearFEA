@@ -59,16 +59,6 @@ function MaterialSelect({
   );
 }
 
-/** The list and its help link side by side (SPEC 13.7). */
-function MaterialChoice(props: Parameters<typeof MaterialSelect>[0]) {
-  return (
-    <span className="prepare-actions prepare-actions-row">
-      <MaterialSelect {...props} />
-      <HelpMark topic="bodies" label={`Material of ${props.label}`} />
-    </span>
-  );
-}
-
 export function BodiesPanel({
   spec,
   labels,
@@ -111,11 +101,18 @@ export function BodiesPanel({
       <PanelNotes status={status} />
       <Group title="Bodies" count={spec.bodies.length}>
         <div className="prepare-table">
-          <table className="ui-table">
+          {/* Each name has the row's whole width, over its material and its numbers (M22.36): beside
+              them, a long name pushed the mass out of the panel. */}
+          <table className="ui-table ui-table-stacked prepare-bodies">
             <thead>
               <tr>
-                <th scope="col">Body</th>
-                <th scope="col">Material</th>
+                <th scope="col" aria-label="Body" />
+                <th scope="col">
+                  <span className="prepare-actions">
+                    Material
+                    <HelpMark topic="bodies" label="Material" />
+                  </span>
+                </th>
                 <th scope="col" className="ui-table-number">
                   Volume
                 </th>
@@ -139,7 +136,7 @@ export function BodiesPanel({
                       </span>
                     </th>
                     <td>
-                      <MaterialChoice spec={spec} tag={body.tag} label={label} id={`body-material-${body.tag}`} onChange={onChange} />
+                      <MaterialSelect spec={spec} tag={body.tag} label={label} id={`body-material-${body.tag}`} onChange={onChange} />
                     </td>
                     <td className="ui-table-number">{record === undefined ? "" : units.volume(record.volume)}</td>
                     <td className="ui-table-number">{record === undefined ? "" : massText(spec, record, units)}</td>
@@ -192,6 +189,7 @@ export function BodyPanel({
   onChange,
   onOpen,
   onIsolate,
+  onSuppress = null,
 }: {
   spec: SimulationSpec;
   /** The body as topology.json gives it: its part name, faces, volume and centre. */
@@ -204,6 +202,8 @@ export function BodyPanel({
   onOpen: (item: string) => void;
   /** Shows this body alone in the viewer; null when the geometry has one body. */
   onIsolate: (() => void) | null;
+  /** Opens the Suppress body step on this body (M22.36); null when the geometry has one body. */
+  onSuppress?: (() => void) | null;
 }) {
   const units = useSizeUnits();
   const tag = body.tag;
@@ -228,6 +228,7 @@ export function BodyPanel({
           <Button onClick={() => onOpen("bodies")}>All bodies</Button>
           {material !== null && <Button onClick={() => onOpen(material)}>Open the material</Button>}
           {onIsolate !== null && <Button onClick={onIsolate}>Isolate in the viewer</Button>}
+          {onSuppress !== null && <Button onClick={onSuppress}>Suppress body</Button>}
         </PaneFoot>
       }
     >

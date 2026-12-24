@@ -3,6 +3,7 @@
 // it gives as the reason where nothing can be deleted now; the menu at the pointer and at the row
 // for the keyboard; the browser's own menu shut everywhere; and, in the whole app, an item of the
 // setup, a generated mesh, a mesh with its settings and a run deleted, refused and left alone.
+// Suppress body on a body's row (M22.36, ADR-421): offered there, and its step opened on the body.
 import {
   emptySimulationSpec,
   type GeometryView,
@@ -23,7 +24,7 @@ import { type EndedRun, noticesKey, readNotices } from "../src/jobs/runNotices";
 import { turnOffBrowserMenu } from "../src/layout/browserMenu";
 import { SimulationTree } from "../src/layout/SimulationTree";
 import { questionOf } from "../src/layout/TreeDelete";
-import { MESH_IN_HAND, NO_MESH_YET, RUN_IN_HAND, treeCommands } from "../src/layout/treeMenu";
+import { LAST_BODY, MESH_IN_HAND, NO_MESH_YET, RUN_IN_HAND, treeCommands } from "../src/layout/treeMenu";
 import { addControl, type MeshControlAdd } from "../src/setup/meshControls";
 import {
   addCoordinateSystem,
@@ -148,8 +149,8 @@ describe("what a right click offers on a row (M22.18)", () => {
     // Each takes its own item out, and nothing else.
     for (const [name, id] of Object.entries(ids)) {
       const [command] = treeCommands(id, about({ spec }));
-      if (command?.deletion.kind !== "setup") throw new Error(`${name} is not an item of the setup.`);
-      const left = command.deletion.without(spec);
+      if (command?.action.kind !== "setup") throw new Error(`${name} is not an item of the setup.`);
+      const left = command.action.without(spec);
       expect(treeCommands(id, about({ spec: left })), name).toEqual([]);
       for (const [other, otherId] of Object.entries(ids)) {
         if (other !== name) expect(treeCommands(otherId, about({ spec: left })), `${other} after ${name}`).toHaveLength(1);
@@ -157,12 +158,23 @@ describe("what a right click offers on a row (M22.18)", () => {
     }
   });
 
-  it("is nothing on a group, a body, the geometry and a row that is not there", () => {
+  it("is nothing on a group, a suppressed body, the geometry and a row that is not there", () => {
     const { spec } = everything();
-    for (const id of ["analysis", "bodies", "body:1", "coordinates", "selections", "meshes", "materials", "supports", "loads", "loadCases", "control", "outputs", "runs", "report", "geometry", "u-g1", "nothing"]) {
+    for (const id of ["analysis", "bodies", "bodies:list", "bodies:suppressed", "suppressed:x:1", "coordinates", "selections", "meshes", "materials", "supports", "loads", "loadCases", "control", "outputs", "runs", "report", "geometry", "u-g1", "nothing"]) {
       expect(treeCommands(id, about({ spec })), id).toEqual([]);
     }
     expect(treeCommands("material-1", about())).toEqual([]);
+  });
+
+  it("is Suppress body on a body, with the reason on the only one (M22.36)", () => {
+    const one = everything().spec;
+    expect(offered("body:1", { spec: one })).toEqual([["Suppress body", LAST_BODY]]);
+    const two = { ...one, bodies: [...one.bodies, { tag: 2, material: null }] };
+    expect(offered("body:2", { spec: two })).toEqual([["Suppress body", null]]);
+    expect(treeCommands("body:2", about({ spec: two }))[0]?.action).toEqual({ kind: "suppress", body: 2 });
+    expect(offered("body:2", { spec: two, held: "Reading only." })).toEqual([["Suppress body", "Reading only."]]);
+    // A body the setup does not hold, as one suppressed already.
+    expect(offered("body:3", { spec: two })).toEqual([]);
   });
 
   it("is every load case and combination, once there are any", () => {
@@ -444,8 +456,21 @@ const profile = {
 
 type Reply = { status: number; json?: unknown; bytes?: ArrayBuffer };
 
+/** The plate cut into three bodies, for Suppress body, which names each by its fingerprint. */
+const threeBodies = {
+  ...solidTopology,
+  bodies: [1, 2, 3].map((tag) => ({
+    tag,
+    name: ["Plate", "Bolt", "Nut"][tag - 1],
+    faces: tag === 1 ? [3, 7] : [],
+    volume: 0.0001 / tag,
+    fingerprint: { type: "solid", size: 0.0001 / tag, centre: [0.01 * tag, 0, 0], neighbours: [] },
+  })),
+} as unknown as Topology;
+const ofThree: SimulationSpec = { ...plate, bodies: [1, 2, 3].map((tag) => ({ tag, material: "material-1" })) };
+
 /** A server that holds one project and changes it as the API does; `refuse` answers a deletion instead. */
-function serveProject(start: { spec?: SimulationSpec; runs?: RunView[]; user?: object; refuse?: Record<string, Reply> } = {}) {
+function serveProject(start: { spec?: SimulationSpec; topology?: Topology; runs?: RunView[]; user?: object; refuse?: Record<string, Reply> } = {}) {
   const held = {
     spec: start.spec ?? plate,
     runs: start.runs ?? [solved(2), solved(1)],
@@ -487,7 +512,7 @@ function serveProject(start: { spec?: SimulationSpec; runs?: RunView[]; user?: o
       case "GET /api/geometries/u-g1":
         return { status: 200, json: { geometry } };
       case "GET /api/geometries/u-g1/topology":
-        return { status: 200, json: solidTopology };
+        return { status: 200, json: start.topology ?? solidTopology };
       case "GET /api/simulations?projectId=u-p1":
         return { status: 200, json: { simulations: [view()] } };
       case "GET /api/simulations/u-s1":
@@ -554,6 +579,38 @@ describe("deleting from the tree in the workbench (M22.18)", () => {
     await waitFor(() => expect(server.held.spec.materials).toEqual([]));
     expect(server.held.spec.bodies).toMatchObject([{ tag: 1, material: null }]);
     expect(server.writes).toEqual(Array(3).fill("PUT /api/simulations/u-s1/spec"));
+  });
+
+  it("opens Suppress body on the body right-clicked, ticks another beside it, and stores nothing (M22.36)", async () => {
+    const server = serveProject({ spec: ofThree, topology: threeBodies });
+    await openProject();
+    const ticked = () => settings().getAllByRole<HTMLInputElement>("checkbox").filter((box) => box.checked).map((box) => box.closest("label")?.textContent);
+    rightClick("Bolt");
+    fireEvent.click(command("Suppress body"));
+    await settings().findByRole("heading", { name: "Suppress body" });
+    expect(ticked()).toEqual(["Bolt"]);
+    // A second one while the step is open joins it; one asked for again after it was unticked is ticked again.
+    rightClick("Nut");
+    fireEvent.click(command("Suppress body"));
+    expect(ticked()).toEqual(["Bolt", "Nut"]);
+    fireEvent.click(settings().getByRole("checkbox", { name: "Nut" }));
+    expect(ticked()).toEqual(["Bolt"]);
+    rightClick("Nut");
+    fireEvent.click(command("Suppress body"));
+    expect(ticked()).toEqual(["Bolt", "Nut"]);
+    // The body's own panel has the same command, and starts the step afresh.
+    fireEvent.click(row("Plate"));
+    fireEvent.click(settings().getByRole("button", { name: "Suppress body" }));
+    expect(ticked()).toEqual(["Plate"]);
+    expect(server.writes).toEqual([]);
+  });
+
+  it("has no Suppress body in the panel of the only body", async () => {
+    serveProject();
+    await openProject();
+    fireEvent.click(row("Body 1"));
+    expect(settings().getByRole("button", { name: "All bodies" })).toBeTruthy();
+    expect(settings().queryByRole("button", { name: "Suppress body" })).toBeNull();
   });
 
   it("opens the group when the item whose panel is open is deleted, as the panel's own Delete does", async () => {

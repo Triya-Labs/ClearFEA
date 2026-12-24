@@ -2256,6 +2256,7 @@ function Workbench({
         simulationId={open.id}
         simulationName={open.name}
         spec={setup.spec}
+        labels={bodyLabels}
         geometryId={geometry.id}
         summary={reviewSummary}
         fromName={nameOf(reviewSummary.fromPreparationId, "the preparation it is set up on")}
@@ -2356,7 +2357,7 @@ function Workbench({
     if (item === "collapse") return <CollapseEdgesPanel key={presetKey} {...props} preset={preset?.item === "collapse" ? preset.maxLength : null} />;
     // Scale (M20.14), opened from the Geometry panel's units line: the unit the file was read in.
     if (item === "scale") return <ScalePanel key={key} {...props} readIn={geometry?.confirmedUnit ?? null} />;
-    return <SuppressPanel key={key} {...props} />;
+    return <SuppressPanel key={key} {...props} asked={preset?.item === "suppress" && preset.preparation === (base?.id ?? null) ? preset : null} />;
   }
 
   /** A body the open simulation's preparation suppressed (M20.10c): what it was, and bringing it back. */
@@ -2870,6 +2871,7 @@ function Workbench({
           onIsolate={
             setup.kind === "open" && setup.topology.bodies.length > 1 ? () => viewerTools.current?.isolate([body.tag]) : null
           }
+          onSuppress={spec.bodies.length > 1 ? () => suppressBody(body.tag) : null}
         />
       );
     }
@@ -3604,6 +3606,18 @@ function Workbench({
     }
   }, [poppedKey]);
 
+  // Suppress body on a body, from its row's right click or its panel (M22.36): the step opens with
+  // the body ticked, beside those ticked already while the step is open.
+  function suppressBody(body: number) {
+    if (readOnly) return setPrompt("edit");
+    setSelection(new Set());
+    setEdgeSelection(new Set());
+    setBodySelection((was) => new Set(selected === "suppress" ? [...was, body] : [body]));
+    setStepPreset({ item: "suppress", body, preparation: stepBase?.id ?? null });
+    openItem("suppress");
+    setSettingsShown(true);
+  }
+
   // Deleting from the tree (M22.18, ADR-397). What it takes out of the setup is stored at once
   // where no change of the user's was waiting, since no panel's Save may be in sight to store it.
   const treeDelete = useTreeDelete({
@@ -3613,6 +3627,7 @@ function Workbench({
     requesting: meshes.requesting,
     held: heldWhy,
     onReadOnly: readOnly ? () => setPrompt("edit") : null,
+    onSuppress: suppressBody,
     onSetup: (without, undoes) => {
       if (spec === null) return;
       change(without(spec), undoes);
@@ -3984,6 +3999,7 @@ function Workbench({
         reveal={reveal}
       />
       <SimulationTree
+        projectId={projectId}
         projectName={project.state.kind === "open" ? project.state.project.name : null}
         geometries={geometries}
         geometry={geometry}

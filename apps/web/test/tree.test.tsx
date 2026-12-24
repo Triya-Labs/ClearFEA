@@ -2,7 +2,7 @@
 // The tree's order and names (M19.15, ADR-187): an open simulation's nodes in the order and under
 // the names of SPEC 2.1, per analysis type, as the tree draws them.
 import { type AnalysisType, emptySimulationSpec, type SimulationSpec, type SimulationView, type Topology } from "@clearfea/spec";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { placeOf } from "../src/commands/workspaces";
@@ -174,9 +174,7 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
     drawn(spec);
     const geometry = screen.getByRole("button", { name: /^Geometry,/ }).closest("li");
     expect(geometry).not.toBeNull();
-    const labels = within(geometry as HTMLElement)
-      .getAllByRole("button")
-      .map((row) => row.querySelector(".tree-label")?.textContent);
+    const labels = [...(geometry as HTMLElement).querySelectorAll(".tree-row .tree-label")].map((label) => label.textContent);
     expect(labels).toEqual(["Geometry", "Body 1", "Coordinate systems", "Coordinate system 1"]);
     // No longer a node of its own beside Geometry.
     expect(screen.getByRole("button", { name: /^Coordinate systems,/ }).className).toContain("tree-depth-1");
@@ -191,10 +189,9 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
     const spec = addLoad(setup("linear_static"), "force", []).spec;
     drawn(spec);
     const under = (node: string) =>
-      within(screen.getByRole("button", { name: new RegExp(`^${node},`) }).closest("li") as HTMLElement)
-        .getAllByRole("button")
+      [...(screen.getByRole("button", { name: new RegExp(`^${node},`) }).closest("li") as HTMLElement).querySelectorAll(".tree-row .tree-label")]
         .slice(1)
-        .map((row) => row.querySelector(".tree-label")?.textContent);
+        .map((label) => label.textContent);
     expect(under("Supports")).toEqual(["Fixed support 1"]);
     expect(under("Loads")).toEqual(["Pressure 1", "Force 1"]);
     expect(screen.queryByRole("button", { name: /^Boundary conditions/ })).toBeNull();
