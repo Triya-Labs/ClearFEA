@@ -27,7 +27,7 @@ const topology: CheckTopology = {
   faces: [
     { tag: 1, bodies: [1], area: 0.0008, bbox: [0, 0, 0, 0, 0.04, 0.02] },
     { tag: 2, bodies: [1], area: 0.004, bbox: [0, 0, 0.02, 0.1, 0.04, 0.02] },
-    { tag: 3, bodies: [1], area: 0.0008, bbox: [0.1, 0, 0, 0.1, 0.04, 0.02] },
+    { tag: 3, bodies: [1], area: 0.0008, bbox: [0.0999999, 0, 0, 0.1000001, 0.04, 0.02] },
   ],
   size: Math.hypot(0.1, 0.04, 0.02),
 };
@@ -427,11 +427,11 @@ describe("a load where a support holds the part, and a body held on every face (
     expect(found(setup([clamp([1])], [force({ points: [at(100, 0, 20)] })]))).toEqual([]);
   });
 
-  it("leaves out supports that leave a direction free, and what is suppressed", () => {
+  it("leaves out supports that leave a direction of the load free, and what is suppressed", () => {
     const partly: SimulationSpec["supports"][] = [
       [{ id: "s", type: "frictionless", name: "S", faces: [1] }],
       [{ id: "s", type: "elastic", name: "S", faces: [1], stiffness: { value: 1, unit: "N/mm³" } }],
-      [{ id: "s", type: "displacement", name: "S", faces: [1], x: { value: 0, unit: "mm" }, y: "free", z: { value: 0, unit: "mm" } }],
+      [{ id: "s", type: "displacement", name: "S", faces: [1], x: { value: 0, unit: "mm" }, y: { value: 0, unit: "mm" }, z: "free" }],
       [{ id: "s", type: "cylindrical", name: "S", faces: [1], radial: "fixed", tangential: "free", axial: "fixed" }],
       [{ ...clamp([1]), suppressed: true }],
     ];
@@ -439,6 +439,127 @@ describe("a load where a support holds the part, and a body held on every face (
     expect(found(setup([clamp([1])], [{ ...force({ faces: [1] }), suppressed: true }]))).toEqual([]);
     const all: SimulationSpec["supports"] = [{ id: "s", type: "cylindrical", name: "S", faces: [1], radial: "fixed", tangential: "fixed", axial: "fixed" }];
     expect(found(setup(all, [force({ faces: [1] })]))).toHaveLength(1);
+  });
+
+  describe("held only in the direction the load acts in (M22.30, ADR-414)", () => {
+    // The block's faces with their boxes, a little larger than the faces as an import writes them:
+    // 1 and 3 at right angles to x, 2 to y, 4 a bore, 5 inclined.
+    const boxed: CheckTopology = {
+      ...block,
+      faces: [
+        { tag: 1, type: "plane", bodies: [1], area: 8e-4, bbox: [-1e-7, 0, 0, 1e-7, 0.04, 0.02] },
+        { tag: 2, type: "plane", bodies: [1], area: 2e-3, bbox: [0, -1e-7, 0, 0.1, 1e-7, 0.02] },
+        { tag: 3, type: "plane", bodies: [1], area: 8e-4, bbox: [0.0999999, 0, 0, 0.1000001, 0.04, 0.02] },
+        { tag: 4, type: "cylinder", bodies: [1], area: 6e-4, bbox: [0.04, 0.01, 0, 0.06, 0.03, 0.02] },
+        { tag: 5, type: "plane", bodies: [1], area: 8e-4, bbox: [0, 0, 0, 0.0002, 0.04, 0.02] },
+      ],
+    };
+    const zero = { value: 0, unit: "mm" };
+    type Supports = SimulationSpec["supports"];
+    type OneLoad = SimulationSpec["loads"][0];
+    const says = (supports: Supports, load: OneLoad, change: Partial<SimulationSpec> = {}) => heldFaceChecks(setup(supports, [load], change), boxed).map((c) => [c.severity, c.message]);
+    const symmetry = (faces: number[], id = "s"): Supports[0] => ({ id, type: "symmetry", name: id.toUpperCase(), faces });
+    const moved = (faces: number[], change: object, id = "s"): Supports[0] => ({ id, type: "displacement", name: id.toUpperCase(), faces, x: "free", y: "free", z: "free", ...change });
+    const bore = (change: object): Supports[0] => ({ id: "s", type: "cylindrical", name: "S", faces: [4], radial: "fixed", tangential: "free", axial: "free", ...change });
+    const bearing: OneLoad = { id: "b", type: "bearing", name: "Pin", faces: [4], x: newton(500), y: newton(0), z: newton(0) };
+    const along = (x: number, y: number, z: number, change: object = { faces: [1] }) => force({ x: newton(x), y: newton(y), z: newton(z), ...change });
+    const whole = (load: string, supports: string, many = "faces") =>
+      `Load "${load}" acts only where ${supports} the part in the direction of the load: all of it goes into the reactions, and it changes no displacement and no stress. Check which ${many} the load and the support are on, and which directions the support holds.`;
+
+    it("warns of a pressure on a face held along its normal", () => {
+      expect(says([symmetry([1])], pressure([1]))).toEqual([["warning", whole("Pressure 1", 'symmetry "S" holds')]]);
+      expect(says([{ ...symmetry([5]), type: "frictionless" } as Supports[0]], pressure([5]))).toEqual([["warning", whole("Pressure 1", 'frictionless support "S" holds')]]);
+      const hydrostatic: OneLoad = { ...pressure([2]), type: "hydrostatic", fluidDensity: { value: 1000, unit: "kg/m³" }, gravity: { x: zero, y: zero, z: zero }, freeSurface: { x: zero, y: zero, z: zero } } as unknown as OneLoad;
+      expect(says([symmetry([2])], hydrostatic)[0]?.[1]).toBe(whole("Pressure 1", 'symmetry "S" holds'));
+      // Held by a displacement: the face's box says which axis its normal is along, in turned axes too.
+      expect(says([moved([1], { x: zero })], pressure([1]))).toEqual([["warning", whole("Pressure 1", 'prescribed displacement "S" holds')]]);
+      expect(says([moved([1], { y: zero, z: zero })], pressure([1]))).toEqual([]);
+      // Face 5 is inclined by 0.3 degrees, face 4 is curved: neither has a normal along an axis.
+      expect(says([moved([5], { x: zero })], pressure([5]))).toEqual([]);
+      expect(says([moved([4], { x: zero })], pressure([4]))).toEqual([]);
+      // A strip 0.05 mm wide has a normal too, and one that runs across its plane is told as inclined.
+      const strip = (bbox: number[], area: number) => ({ ...boxed, faces: [{ tag: 1, type: "plane", bodies: [1], area, bbox }] });
+      const held = setup([moved([1], { x: zero })], [pressure([1])]);
+      expect(heldFaceChecks(held, strip([-1e-7, 0, 0, 1e-7, 0.04, 0.00005], 2e-6))).toHaveLength(1);
+      expect(heldFaceChecks(held, strip([0, 0, 0, 0.000005, 0.03, 0.03], 2e-6))).toEqual([]);
+    });
+
+    it("notes a pressure of which one face alone is held so", () => {
+      expect(says([symmetry([2])], pressure([1, 2]))).toEqual([
+        ["info", 'Load "Pressure 1": symmetry "S" holds 1 of the 2 faces it acts on in the direction of the load. What acts there goes into the reactions and changes no displacement and no stress.'],
+      ]);
+    });
+
+    it("warns of a bearing load or a pressure on a bore held radially, and not of a force on it", () => {
+      const radially = (load: string) =>
+        `Load "${load}" acts only where cylindrical support "S" holds the part in the radial direction, the only one this load acts in: all of it goes into the reactions, and it has a negligible effect on the displacements and the stresses. Check which faces the load and the support are on, and which directions the support holds.`;
+      expect(says([bore({})], bearing)).toEqual([["warning", radially("Pin")]]);
+      expect(says([bore({})], pressure([4]))).toEqual([["warning", radially("Pressure 1")]]);
+      expect(says([bore({})], along(500, 0, 0, { faces: [4] }))).toEqual([]);
+      expect(says([bore({ radial: "free", axial: "fixed" })], bearing)).toEqual([]);
+    });
+
+    it("warns of a force or a line load along a direction held, and not of one with a part across it", () => {
+      const held = [moved([1], { z: zero })];
+      expect(says(held, along(0, 0, -1000))).toEqual([["warning", whole("Force 1", 'prescribed displacement "S" holds')]]);
+      expect(says(held, along(1, 0, -1000))).toEqual([]);
+      expect(says(held, along(0, 0, 0))).toEqual([]);
+      expect(says([symmetry([1])], along(1000, 0, 0))).toEqual([["warning", whole("Force 1", 'symmetry "S" holds')]]);
+      expect(says([symmetry([1])], along(1000, 0, 20))).toEqual([]);
+      expect(says([symmetry([1])], along(1000, 0, 0, { faces: [1, 3] }))).toEqual([
+        [
+          "warning",
+          'Load "Force 1": symmetry "S" holds 1 of the 2 faces it acts on in the direction of the load. 50 % of the force, the share of that face by area, goes into the reactions and does not load the part. Take that face out of the load, unless this is meant.',
+        ],
+      ]);
+      const line: OneLoad = { id: "l", type: "line", name: "Seam", edges: [11], x: { value: 5, unit: "N/mm" }, y: { value: 0, unit: "N/mm" }, z: { value: 0, unit: "N/mm" } };
+      expect(says([symmetry([1])], line)).toEqual([["warning", whole("Seam", 'symmetry "S" holds', "edges")]]);
+    });
+
+    it("reads the directions of the load and the support each in its own coordinate system", () => {
+      const at = (x: number, y: number, z: number) => ({ x, y, z });
+      const turned = { id: "cs", name: "Turned", type: "cartesian" as const, origin: { x: zero, y: zero, z: zero } };
+      // x' is 30 degrees from x towards y.
+      const coordinateSystems: SimulationSpec["coordinateSystems"] = [{ ...turned, xDirection: at(Math.sqrt(3), 1, 0), xyDirection: at(0, 1, 0) }];
+      const held = [moved([1], { x: zero, coordinateSystem: "cs" })];
+      const warned = [["warning", whole("Force 1", 'prescribed displacement "S" holds')]];
+      expect(says(held, along(866.025, 500, 0), { coordinateSystems })).toEqual(warned);
+      expect(says(held, along(1000, 0, 0, { faces: [1], coordinateSystem: "cs" }), { coordinateSystems })).toEqual(warned);
+      expect(says(held, along(1000, 0, 0), { coordinateSystems })).toEqual([]);
+      expect(says([moved([1], { x: zero })], along(1000, 0, 0, { faces: [1], coordinateSystem: "cs" }), { coordinateSystems })).toEqual([]);
+      // Face 1's normal is in the plane of x' and y', and along neither.
+      expect(says([moved([1], { x: zero, y: zero, coordinateSystem: "cs" })], pressure([1]), { coordinateSystems })).toHaveLength(1);
+      expect(says(held, pressure([1]), { coordinateSystems })).toEqual([]);
+      // A system that is gone, or whose axes are not entered, gives no direction.
+      expect(says(held, along(1000, 0, 0, { faces: [1], coordinateSystem: "cs" }))).toEqual([]);
+    });
+
+    it("adds up what several supports hold at a face, an edge or a vertex", () => {
+      const every = (supports: string, many = "faces") =>
+        `Load "Force 1" acts only where ${supports} the part in every direction: all of it goes into the reactions, and it changes no displacement and no stress. Check which ${many} the load and the support are on.`;
+      const two = [moved([1], { x: zero, y: zero }, "a"), moved([1], { z: zero }, "b")];
+      expect(says(two, along(1, 2, 3))).toEqual([["warning", every('prescribed displacement "A" and prescribed displacement "B" hold')]]);
+      expect(says([symmetry([1]), moved([1], { y: zero, z: zero }, "b")], along(1, 2, 3))).toEqual([["warning", every('symmetry "S" and prescribed displacement "B" hold')]]);
+      // The one that holds the load's direction alone is named alone.
+      expect(says([symmetry([1], "a"), moved([1], { y: zero }, "b")], along(0, 5, 0))).toEqual([["warning", whole("Force 1", 'prescribed displacement "B" holds')]]);
+      expect(says([symmetry([1], "a"), moved([1], { y: zero }, "b")], along(5, 5, 0))).toEqual([["warning", whole("Force 1", 'symmetry "A" and prescribed displacement "B" hold')]]);
+      // Edge 11 is on faces 1 and 2, and its ends are vertices of both.
+      const planes = [symmetry([1], "a"), symmetry([2], "b")];
+      expect(says(planes, along(3, 4, 0, { edges: [11] }))).toEqual([["warning", whole("Force 1", 'symmetry "A" and symmetry "B" hold', "edges")]]);
+      expect(says(planes, along(3, 4, 1, { edges: [11] }))).toEqual([]);
+      const corner = { points: [{ x: zero, y: zero, z: { value: 20, unit: "mm" } }] };
+      expect(says(planes, along(3, 4, 0, corner))).toEqual([["warning", whole("Force 1", 'symmetry "A" and symmetry "B" hold', "vertices")]]);
+      expect(says([...planes, moved([1], { z: zero }, "c")], along(3, 4, 5, corner))[0]?.[1]).toContain("in every direction");
+    });
+
+    it("says nothing of a topology without boxes but of what needs no normal, and no verdict", () => {
+      expect(found(setup([moved([1], { x: zero })], [pressure([1])]))).toEqual([]);
+      expect(found(setup([symmetry([1])], [along(1000, 0, 0)]))).toEqual([]);
+      expect(found(setup([symmetry([1])], [pressure([1])]))).toHaveLength(1);
+      for (const [, text] of [...says([bore({})], bearing), ...says([symmetry([1])], pressure([1, 2]))]) {
+        expect(text).not.toMatch(/\b(pass|passes|passed|fail|fails|failed|compliant|safe|unsafe|ok|good|bad|acceptable)\b/i);
+      }
+    });
   });
 
   it("warns of a body held on every face, by one support or by several between them", () => {
