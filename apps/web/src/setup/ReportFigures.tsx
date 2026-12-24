@@ -35,7 +35,7 @@ import { reportLines } from "../report/lines";
 import { resultUnits } from "./displayUnits";
 import { runName } from "./RunsPanel";
 import { Button, Notice, PropertyRow, ReadRow, RowText } from "../ui";
-import { localTime } from "../units/time";
+import { localTime, localTimeExact } from "../units/time";
 import { Loading } from "../ui/Loading";
 
 type Stored = { kind: "loading" } | { kind: "failed"; problem: string } | { kind: "ok"; figures: ReportFigure[] };
@@ -430,7 +430,8 @@ export function useReportMaking({
       {report.kind === "ok" && latest === null && !asking && <p className="report-note">No report made of this run yet.</p>}
       {latest?.status === "succeeded" && !asking && (
         <div className="report-made" role="status">
-          <p>Made {localTime(latest.finishedAt ?? latest.createdAt)}:</p>
+          {/* To the second: a report made again within the minute shows that its files are new. */}
+          <p>Made {localTimeExact(latest.finishedAt ?? latest.createdAt)}:</p>
           <ul>
             <li>
               <a className="ui-button ui-button-plain" href={reportFilePath(solved.id, latest, "docx")} download>
