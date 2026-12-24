@@ -45,7 +45,7 @@ import {
   withCadSelections,
 } from "@clearfea/spec";
 import { resultSetOf } from "@clearfea/spec";
-import { Copy, Lock, LogIn, X } from "lucide-react";
+import { Copy, Lock, LogIn, Undo2, X } from "lucide-react";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { fetchProfile, saveProfile } from "./api/profile";
@@ -235,6 +235,8 @@ import { selectionToSave } from "./geometry/selections";
 import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
 import { useRun } from "./setup/useRun";
+import { deletedBy } from "./setup/undoDelete";
+import { hasUnsaved, KEPT_TEXT, keptNotice, storeUnsaved } from "./setup/unsaved";
 import { simulationTopology, useSimulation } from "./setup/useSimulation";
 import { useViews } from "./setup/useViews";
 import { FirstRunOverlay } from "./workbench/FirstRunOverlay";
@@ -481,7 +483,12 @@ export function App() {
     setSheet(null);
   };
 
-  const signedOut = useCallback((notice?: string) => setSession({ kind: "signedOut", notice }), []);
+  const signedOut = useCallback((notice?: string) => {
+    // What was being changed stays in the tab, and the sign-in screen says so (M24.37), also once
+    // the answers to other requests under way say again that the sign-in has ended.
+    const told = keptNotice(notice);
+    setSession((was) => (was.kind === "signedOut" && was.notice?.endsWith(KEPT_TEXT) ? was : { kind: "signedOut", notice: told }));
+  }, []);
 
   // The notifications (SPEC 13.8, M22.6b): a run of the signed-in person's that ends is told once,
   // on whatever page of the app is open, and a told run opens in its project's workbench.
@@ -508,6 +515,7 @@ export function App() {
   async function leave() {
     // What this browser keeps of the person's runs for the bell goes with them (M22.6b).
     if (signedInId !== null) forgetNotices(signedInId);
+    await storeUnsaved();
     await signOut();
     closeSheet();
     signedOut();
@@ -1069,15 +1077,19 @@ function Workbench({
     setVertexSelection(new Set());
   }, [geometryId]);
 
-  // Once the lists are loaded, the newest simulation opens with its geometry, or else the newest geometry.
+  // Once the lists are loaded, the newest simulation opens with its geometry, or else the newest
+  // geometry; one this tab keeps unsaved changes of comes first, so that they are put back (M24.37).
   useEffect(() => {
     if (contents.state.kind !== "loaded" || shownGeometryId !== undefined) return;
     const { simulations } = contents.state;
     // A copy just made opens its own simulation (M19.7c); it is the project's only one.
-    const first = simulations.find((s) => s.id === openOn?.simulationId) ?? simulations[0];
+    const first =
+      simulations.find((s) => s.id === openOn?.simulationId) ??
+      simulations.find((s) => user !== null && hasUnsaved(user.id, s)) ??
+      simulations[0];
     setShownGeometryId(first?.geometryId ?? contents.state.geometries[0]?.id ?? null);
     setOpenSimulationId(first?.id ?? null);
-  }, [contents.state, shownGeometryId, openOn?.simulationId]);
+  }, [contents.state, shownGeometryId, openOn?.simulationId, user]);
 
   const showGeometryState = useCallback(
     (next: GeometryView | null) => {
@@ -1121,6 +1133,7 @@ function Workbench({
     openSimulationId,
     signedOut,
     readOnly,
+    user?.id ?? null,
   );
   const { setup } = simulation;
   // The shown geometry's preparations and the open simulation's mapping reports (SPEC 3.8, 13.1;
@@ -1214,6 +1227,19 @@ function Workbench({
   }, [modeProblem, toast]);
 
   const spec = setup.kind === "open" ? setup.spec : null;
+  // The last deletion's Undo (M24.37) stands while the setup is as the deletion left it.
+  const undoable = useRef<{ after: SimulationSpec; close: () => void } | null>(null);
+  useEffect(() => {
+    if (undoable.current === null || undoable.current.after === spec) return;
+    undoable.current.close();
+    undoable.current = null;
+  }, [spec]);
+  useEffect(() => () => undoable.current?.close(), []);
+  // A setup changed in another tab is told in the settings panel, with the way to reload it.
+  const changedElsewhere = simulation.save.kind === "failed" && simulation.save.changed ? simulation.save.problem : undefined;
+  useEffect(() => {
+    if (changedElsewhere !== undefined) setSettingsShown(true);
+  }, [changedElsewhere]);
   // The items whose L2 or L3 settings are not their defaults, badged in Simple mode (SPEC 0.6).
   const advancedNow = useMemo(() => (spec === null ? new Map<string, readonly string[]>() : advancedChanges(spec)), [spec]);
   const meshes = useMesh(setup.kind === "open" ? setup.id : null, signedOut);
@@ -1749,18 +1775,38 @@ function Workbench({
     edit(withPicks(spec, item.id, entity, tags, entity === "vertices" ? pointsOf(new Set(tags)) : []));
   }
 
-  /** Saves an edit; when it removed the open item, its group (or the mesh) opens instead. */
-  function change(next: SimulationSpec) {
+  /** Where the open item is no longer in the setup, opens its group (or the mesh) instead. */
+  function leaveRemoved(before: SimulationSpec, next: SimulationSpec) {
+    const group = groupOf(before, selected);
+    if (group !== null && groupOf(next, selected) === null) openItem(group, next);
+    // A deleted saved selection gives way to the list (M20.10d).
+    if (selectionOf(before, selected) !== undefined && selectionOf(next, selected) === undefined) openItem("selections", next);
+    // A deleted size or method gives way to its mesh, and a deleted mesh, with them, to the list (M22.18).
+    const onMesh = namedMeshOf(before, selected) ?? controlMesh(before, selected);
+    if (onMesh !== undefined && namedMeshOf(next, selected) === undefined && controlOf(next, selected) === undefined) {
+      openItem(namedMeshOf(next, onMesh.id) === undefined ? "meshes" : onMesh.id, next);
+    }
+  }
+
+  /** The setup was changed in another tab (M24.37): opens it as it is stored now, at the same item where it still has it. */
+  async function reloadSetup() {
+    picks.settled();
+    const now = await simulation.reload();
+    setPreparationsRead((n) => n + 1);
+    setReportsRead((n) => n + 1);
+    if (spec !== null && now !== null) leaveRemoved(spec, now);
+    const item = scopedItemOf(now, selected);
+    if (item !== null) showHeld(item);
+  }
+
+  /**
+   * Saves an edit; when it removed the open item, its group (or the mesh) opens instead. One that
+   * deleted something says so with an Undo, except where the user was told that it has none.
+   */
+  function change(next: SimulationSpec, undoes = true) {
     if (spec !== null) {
-      const group = groupOf(spec, selected);
-      if (group !== null && groupOf(next, selected) === null) openItem(group, next);
-      // A deleted saved selection gives way to the list (M20.10d).
-      if (selectionOf(spec, selected) !== undefined && selectionOf(next, selected) === undefined) openItem("selections", next);
-      // A deleted size or method gives way to its mesh, and a deleted mesh, with them, to the list (M22.18).
-      const onMesh = namedMeshOf(spec, selected) ?? controlMesh(spec, selected);
-      if (onMesh !== undefined && namedMeshOf(next, selected) === undefined && controlOf(next, selected) === undefined) {
-        openItem(namedMeshOf(next, onMesh.id) === undefined ? "meshes" : onMesh.id, next);
-      }
+      leaveRemoved(spec, next);
+      if (undoes && !readOnly && heldWhy === null) offerUndo(spec, next);
       const local = localSizeOf(next, selected);
       if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
       // What Pick gave the open item is its own, and an item emptied starts with nothing selected (M22.21).
@@ -1771,6 +1817,26 @@ function Workbench({
       }
     }
     edit(next);
+  }
+
+  /** Says what the edit deleted, with an Undo that puts it back as it was and opens it (M24.37, ADR-407). */
+  function offerUndo(before: SimulationSpec, after: SimulationSpec) {
+    const deleted = deletedBy(before, after);
+    if (deleted === null) return;
+    undoable.current?.close();
+    const close = toast.show(`Deleted ${deleted.name}.`, "done", {
+      label: "Undo",
+      icon: <Undo2 size={14} aria-hidden="true" />,
+      onSelect: () => {
+        edit(before);
+        openItem(deleted.item, before);
+        const item = scopedItemOf(before, deleted.item);
+        if (item !== null) showHeld(item);
+        setSettingsShown(true);
+        void commitSetup();
+      },
+    });
+    undoable.current = { after, close };
   }
 
   /**
@@ -2857,6 +2923,8 @@ function Workbench({
    */
   async function generate(meshId: string) {
     if (await commitSetup()) void meshes.generate(meshId);
+    // Why it was not stored is in the settings pane, which may be hidden.
+    else setSettingsShown(true);
   }
   /**
    * Stores the setup, then asks for a run. The run is watched in Solve; Results is offered when it
@@ -2868,7 +2936,8 @@ function Workbench({
     // the dialog at Run's tick, given in the same press (M25.6), before the state holds it.
     const acknowledged = accepted || checksAcknowledged() ? warningsOf(preRunChecks()).map((c) => c.id) : [];
     const meshAcknowledged = accepted ? meshWaitWords() !== null : warningsAcknowledged;
-    if (!(await commitSetup())) return;
+    // Why it was not stored is in the settings pane, which may be hidden.
+    if (!(await commitSetup())) return setSettingsShown(true);
     const made = await runs.start(undefined, stopMultiplier, meshAcknowledged, acknowledged);
     openItem(made ? "run" : "control", spec, false);
   }
@@ -3473,7 +3542,8 @@ function Workbench({
   // a change of theirs waiting, it waits with it and is stored when they store theirs.
   const stoppedSaved = useRef(new Set<string>());
   const poppedStops = pop.popped.filter((m) => m.target.kind === "job" && m.evidence !== undefined);
-  const nothingUnsaved = simulation.save.kind === "saved";
+  // Nor is one waiting while the last change is being stored: two rows deleted in quick succession.
+  const nothingUnsaved = simulation.save.kind === "saved" || simulation.save.kind === "saving";
   const latestStop = useRef({ poppedStops, stoppedMeshOf, spec, readOnly: locked, edit, nothingUnsaved, commitSetup });
   latestStop.current = { poppedStops, stoppedMeshOf, spec, readOnly: locked, edit, nothingUnsaved, commitSetup };
   const poppedKey = poppedStops.map((m) => m.id).join("|");
@@ -3503,9 +3573,9 @@ function Workbench({
     requesting: meshes.requesting,
     held: heldWhy,
     onReadOnly: readOnly ? () => setPrompt("edit") : null,
-    onSetup: (without) => {
+    onSetup: (without, undoes) => {
       if (spec === null) return;
-      change(without(spec));
+      change(without(spec), undoes);
       if (nothingUnsaved) void commitSetup();
     },
     onMesh: meshes.remove,
@@ -3974,6 +4044,8 @@ function Workbench({
           const item = scopedItemOf(simulation.discard(), selected);
           if (item !== null) showHeld(item);
         }}
+        changed={changedElsewhere}
+        onReload={() => void reloadSetup()}
         strip={keywordStrip()}
         note={
           setup.kind === "open" && !showGeometry && mode === "simple" && advancedNow.has(selected) ? (
