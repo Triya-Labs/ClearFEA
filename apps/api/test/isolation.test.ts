@@ -534,6 +534,7 @@ const ROUTES: Record<string, Route> = {
   "GET /api/geometries/:id": { area: "owned", owned: (i) => ({ path: g(i) }) },
   "GET /api/geometries/:id/topology": { area: "owned", owned: (i) => ({ path: `${g(i)}/topology` }) },
   "GET /api/geometries/:id/display": { area: "owned", owned: (i) => ({ path: `${g(i)}/display` }) },
+  "POST /api/geometries/:id/cancel": { area: "owned", owned: (i) => ({ path: `${g(i)}/cancel` }) },
   "POST /api/geometries/:id/unit": { area: "owned", owned: (i) => ({ path: `${g(i)}/unit`, json: { unit: "in" } }) },
   // A geometry's preparations (M20.3c, ADR-224).
   "GET /api/geometries/:id/preparations": { area: "owned", owned: (i) => ({ path: `${g(i)}/preparations` }) },
@@ -543,6 +544,7 @@ const ROUTES: Record<string, Route> = {
     owned: (i) => ({ path: `${g(i)}/preparations/preview`, json: { recipe: { version: 1, steps: [] } } }),
   },
   "GET /api/geometries/:id/prepare-jobs/:jobId": { area: "owned", owned: (i) => ({ path: `${g(i)}/prepare-jobs/${i.prepareJobId}` }) },
+  "POST /api/geometries/:id/prepare-jobs/:jobId/cancel": { area: "owned", owned: (i) => ({ path: `${g(i)}/prepare-jobs/${i.prepareJobId}/cancel` }) },
   "PUT /api/geometries/:id/preparations/current": {
     area: "owned",
     owned: (i) => ({ path: `${g(i)}/preparations/current`, json: { preparationId: i.preparedId } }),
@@ -622,6 +624,7 @@ const ROUTES: Record<string, Route> = {
   "DELETE /api/materials/:id": { area: "owned", owned: (i) => ({ path: `/api/materials/${i.materialId}` }) },
 
   "GET /api/meshes/:id": { area: "owned", owned: (i) => ({ path: `/api/meshes/${i.meshId}` }) },
+  "POST /api/meshes/:id/cancel": { area: "owned", owned: (i) => ({ path: `/api/meshes/${i.meshId}/cancel` }) },
   "GET /api/meshes/:id/display": { area: "owned", owned: (i) => ({ path: `/api/meshes/${i.meshId}/display` }) },
   "GET /api/meshes/:id/volume": { area: "owned", owned: (i) => ({ path: `/api/meshes/${i.meshId}/volume` }) },
   "GET /api/meshes/:id/quality": { area: "owned", owned: (i) => ({ path: `/api/meshes/${i.meshId}/quality` }) },
@@ -2021,6 +2024,8 @@ const SOURCES = import.meta.glob("../src/**/*.ts", { query: "?raw", import: "def
  * names such a table must ask the policy (`scope`) or be added here, where the maintainer reads it.
  */
 const SERVER_QUERIES: Record<string, string> = {
+  "geometries.ts: cancelledImportStatements":
+    "a cancelled import, by its job's id and in the job's space: written for a worker's answer, and for its owner by cancelImport, which asks the policy",
   "geometries.ts: recordImportOutcome": "the worker's answer for a job it holds: only that job's own geometry, in the job's space",
   "meshes.ts: recordMeshOutcome": "the worker's answer for a job it holds: only that job's own mesh, in the job's space",
   "runs.ts: recordRunOutcome": "the worker's answer for a job it holds: only that job's own run, in the job's space",

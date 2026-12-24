@@ -227,7 +227,7 @@ class ProjectPageGeometry(BaseModel):
     """
     The STEP file's name as uploaded.
     """
-    status: Literal["importing", "needs_unit", "unconfirmed", "ready", "failed"]
+    status: Literal["importing", "needs_unit", "unconfirmed", "ready", "failed", "cancelled"]
     """
     The geometry's state, as GeometryStatus of geometry.schema.json names it.
     """

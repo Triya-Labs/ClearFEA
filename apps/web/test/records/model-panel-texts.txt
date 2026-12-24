@@ -13,7 +13,6 @@
 . Set their axes to global or another system to delete it.
 . Tick each in a load case, or suppress it.
 : straight between rows, and the first or last value beyond them (dashed), as the solver reads the table.
-: waiting for the solver host.
 ; mean coefficients from
 ; values in
 A Cartesian system: x along the x direction, y at right angles to it in the plane of the two directions, z at right angles to both (right-handed). Directions are in global axes and of any length.

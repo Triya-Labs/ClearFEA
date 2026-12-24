@@ -2,16 +2,18 @@
 // Upload a STEP file and confirm its length unit (M1.2). Shows the geometry the workbench tree
 // picks (M15.1), or without a pick the project's most recent geometry (M14.3). A chosen file is
 // first read in the browser (M16.3, ADR-140): a broken or empty one is refused before upload, and
-// a good one shows its picture and facts while the server imports it. A file may also be dropped
-// anywhere on the page, or come from the start page, where dropping it made the project (M22.24,
-// ADR-405); it is then handled as a chosen one is.
+// a good one shows its picture and facts while the server imports it. An import that waits says so,
+// and an import can be cancelled (M24.36, ADR-404). A file may also be dropped anywhere on the page,
+// or come from the start page, where dropping it made the project (M22.24, ADR-405); it is then
+// handled as a chosen one is.
 
 import { type GeometryStatus, type GeometryView, type HealingOptions, type JobWait, unitsTable } from "@clearfea/spec";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { confirmUnit, followGeometry, getGeometry, listGeometries, uploadGeometry } from "../api/geometries";
+import { cancelImport, confirmUnit, followGeometry, getGeometry, listGeometries, uploadGeometry } from "../api/geometries";
 import type { ApiResult } from "../api/request";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { usePolling, waitChanged } from "../jobs/usePolling";
+import { jobPhase, waitingText } from "../jobs/waitWords";
 import { fromSi, toSi } from "../units/convert";
 import { dropProblem, STEP_FILES, takeStep } from "./droppedStep";
 import { checkStep } from "./stepCheck";
@@ -36,7 +38,21 @@ const labels: Record<GeometryStatus, string> = {
   unconfirmed: "Confirm the unit",
   ready: "Ready",
   failed: "Import failed",
+  cancelled: "Import cancelled",
 };
+
+/** What the Status row says: of an import, whether it waits, is read or is being cancelled (M24.36). */
+function statusText(geometry: GeometryView, wait: JobWait | null): string {
+  if (geometry.status !== "importing") return labels[geometry.status];
+  switch (jobPhase(wait)) {
+    case "waiting":
+      return waitingText(wait);
+    case "cancelling":
+      return "Cancelling the import";
+    case "working":
+      return labels.importing;
+  }
+}
 
 /** A length for display: at most four significant figures, no trailing zeros. */
 function format(value: number): string {
@@ -124,6 +140,8 @@ export function GeometryPanel({
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState<JobWait | null>(null);
+  /** The change of unit its user cancelled: a worker hears of it at its next check-in, and a small file is read by then. */
+  const [stopped, setStopped] = useState<{ id: string; unit: string } | null>(null);
   const [checking, setChecking] = useState(false);
   const toast = useToast();
   /** The browser's reading of the file being imported, shown until the import is done. */
@@ -173,7 +191,10 @@ export function GeometryPanel({
       setGeometry(null);
       setWait(null);
       onGeometryChange?.(null);
-    } else show(next);
+    } else {
+      setWait(null);
+      show(next);
+    }
   }, [pickedId, show, onGeometryChange]);
 
   const importing = geometry?.status === "importing";
@@ -240,8 +261,9 @@ export function GeometryPanel({
     if (result.kind === "error") say?.(result.problem);
     setBusy(false);
     if (created) {
-      show(created);
-      onUploaded?.(created);
+      setWait(created.wait);
+      show(created.value);
+      onUploaded?.(created.value);
     }
   }
 
@@ -266,10 +288,27 @@ export function GeometryPanel({
   async function confirm(event: FormEvent) {
     event.preventDefault();
     if (!geometry || unit === "") return;
+    setStopped(null);
     setBusy(true);
     const updated = handle(await confirmUnit(geometry.id, unit));
     setBusy(false);
-    if (updated) show(updated);
+    if (updated) {
+      setWait(updated.wait);
+      show(updated.value);
+    }
+  }
+
+  /** Cancels the import (M24.36): one that waits ends with the answer, one being read is followed until it has stopped. */
+  async function cancel() {
+    if (geometry === null) return;
+    setStopped(geometry.confirmedUnit === null ? null : { id: geometry.id, unit: geometry.confirmedUnit });
+    setBusy(true);
+    const answer = handle(await cancelImport(geometry.id));
+    setBusy(false);
+    if (answer && shownRef.current?.id === answer.value.id) {
+      setWait(answer.wait);
+      show(answer.value);
+    }
   }
 
   // Once a simulation uses the geometry, its faces are fixed and so is its unit (ADR-026).
@@ -284,6 +323,8 @@ export function GeometryPanel({
       unit, upload it again{onScale !== undefined ? ", or scale the model" : ""}.
     </>
   ) : undefined;
+  // The new unit was applied although its change was cancelled: the import had finished first.
+  const appliedAnyway = geometry?.status === "ready" && geometry.id === stopped?.id && geometry.confirmedUnit === stopped.unit;
   const unitsShown = geometry?.status === "ready" && Boolean(geometry.confirmedUnit);
   return (
     <FloatingCard
@@ -328,8 +369,18 @@ export function GeometryPanel({
       {geometry !== null && (
         <Group title="File">
           <ReadRow name="File">{geometry.name}</ReadRow>
-          <ReadRow name="Status" state={geometry.status === "failed" ? "error" : undefined}>
-            {labels[geometry.status]}
+          <ReadRow
+            name="Status"
+            state={geometry.status === "failed" ? "error" : undefined}
+            actions={
+              importing && onReadOnly === undefined ? (
+                <Button onClick={() => void cancel()} {...heldProps(held, busy || wait?.cancelling === true)}>
+                  Cancel the import
+                </Button>
+              ) : undefined
+            }
+          >
+            {statusText(geometry, wait)}
           </ReadRow>
           {geometry.bodyCount !== null && (
             <ReadRow name="Bodies, faces" figures>
@@ -413,6 +464,13 @@ export function GeometryPanel({
         {checking && <Notice kind="info">Reading the file in your browser…</Notice>}
         <MachineStartNote wait={importing ? wait : null} />
         {geometry?.status === "failed" && geometry.problem && <Notice kind="error">{geometry.problem}</Notice>}
+        {geometry?.status === "cancelled" && geometry.problem && <Notice kind="info">{geometry.problem}</Notice>}
+        {appliedAnyway && (
+          <Notice kind="warn">
+            The import finished before it could be cancelled, so the length unit is now <strong>{geometry.confirmedUnit}</strong> and the part
+            is {sizeIn(geometry, geometry.confirmedUnit ?? "")}. Change the unit again if this is not the one it was drawn in.
+          </Notice>
+        )}
         {geometry?.status === "unconfirmed" && geometry.detectedUnit && (
           <Notice kind="warn" role="note">
             The file says its length unit is <strong>{geometry.detectedUnit}</strong>

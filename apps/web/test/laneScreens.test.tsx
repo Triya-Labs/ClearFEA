@@ -235,5 +235,7 @@ describe("the job strip's words for a queued run (M23.2b)", () => {
     expect(jobState(job({ type: "mesh", wait: { status: "queued", queuePosition: 3, machineStarting: false, retryAfter: 10, lane: "light" } }))).toBe("3rd in the queue");
     expect(jobState(job({ wait: { status: "queued", queuePosition: 2, machineStarting: true, retryAfter: 15, lane: "quick" } }))).toBe("waiting for a machine");
     expect(jobState(job({}))).toBe("queued");
+    // Asked to stop, whatever its stage says, until its worker has stopped (M24.36).
+    expect(jobState(job({ type: "mesh", status: "running", stage: "meshing", wait: { status: "running", queuePosition: null, machineStarting: false, retryAfter: 2, cancelling: true } }))).toBe("cancelling");
   });
 });

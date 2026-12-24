@@ -8,6 +8,7 @@
 
 import type { JobWait, LaneLimit, RunLanes, RunView } from "@clearfea/spec";
 import { memory } from "../billing/estimate";
+import { ordinal } from "../jobs/waitWords";
 import { waitWords } from "../layout/LoadIndicator";
 import { ReadRow } from "../ui";
 
@@ -81,12 +82,6 @@ export function LaneRows({ lanes }: { lanes: RunLanes | null }) {
       )}
     </>
   );
-}
-
-/** "1st", "2nd", "3rd", "11th". */
-export function ordinal(n: number): string {
-  const tens = n % 100;
-  return `${n}${tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
 }
 
 /** The lane a run's solve job is in, from its wait while queued, else from its record. */

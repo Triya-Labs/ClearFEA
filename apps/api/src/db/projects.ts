@@ -18,6 +18,7 @@ import type {
   RunCopiedFrom,
   RunStatus,
 } from "@clearfea/spec";
+import { geometryStatusOf, IMPORT_STATUS } from "./geometries";
 import { type JobRow, toJob } from "./jobs";
 import { scope } from "./policy";
 import { reportView } from "./reports";
@@ -543,7 +544,7 @@ const PAGE_RUN_NUMBER = runNumberSql("r");
 const PAGE_LEDGER_SECONDS = `(SELECT MAX(0, COALESCE(SUM(CASE l.kind WHEN 'use' THEN l.seconds ELSE -l.seconds END), 0))
                               FROM ledger_entries l WHERE l.job_id = j.id AND l.kind IN ('use', 'return'))`;
 
-const PAGE_GEOMETRIES = `SELECT id, name, status, size_bytes, body_count, face_count, created_at
+const PAGE_GEOMETRIES = `SELECT id, name, status, size_bytes, body_count, face_count, created_at, ${IMPORT_STATUS} AS import_status
                            FROM geometries WHERE space_id = ?1 AND project_id = ?2 ORDER BY created_at, rowid`;
 
 const PAGE_SIMULATIONS = `SELECT s.id, s.name, s.geometry_id, json_extract(s.spec, '$.analysis') AS analysis, s.created_at, s.updated_at,
@@ -670,11 +671,12 @@ export async function projectPage(db: D1Database, userId: string, project: Proje
     body_count: number | null;
     face_count: number | null;
     created_at: string;
+    import_status: JobStatus | null;
   }>(geometryRows).map(
     (row): ProjectPageGeometry => ({
       id: row.id,
       name: row.name,
-      status: row.status,
+      status: geometryStatusOf(row.status, row.import_status),
       sizeBytes: row.size_bytes,
       bodyCount: row.body_count,
       faceCount: row.face_count,
