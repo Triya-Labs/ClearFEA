@@ -283,7 +283,8 @@ describe("a case's page", () => {
     expect(await main.findByRole("heading", { level: 1, name: "V-01 Thick cylinder, internal pressure" })).toBeTruthy();
     // What the case is, in the words of its card (M25.12), and the browser tab named after it.
     expect(main.getByText(caseSummary("V-01") ?? "")).toBeTruthy();
-    expect(document.title).toBe("V-01 Thick cylinder, internal pressure - ClearFEA");
+    // The tab is named in an effect, which a busy machine runs after the heading is found.
+    await waitFor(() => expect(document.title).toBe("V-01 Thick cylinder, internal pressure - ClearFEA"));
 
     const table = main.getByRole("table", { name: "ClearFEA's result" });
     const rows = within(table)
