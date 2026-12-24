@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { advancedChanges, ModeContext } from "../src/commands/modes";
 import { placeOf } from "../src/commands/workspaces";
 import { SimulationTree } from "../src/layout/SimulationTree";
+import { LoadPanel } from "../src/setup/ItemPanels";
 import { LoadCasesPanel } from "../src/setup/LoadCasesPanel";
 import { resultSetNote, ResultSetField } from "../src/setup/RunPanel";
 import { setSuffix } from "../src/setup/RunExport";
@@ -19,6 +20,8 @@ import {
   addLoadCase,
   addMaterial,
   addPressure,
+  looseLoads,
+  putInLoadCase,
   removeItem,
   setAnalysis,
   setupStatus,
@@ -108,6 +111,22 @@ describe("the setup's load cases", () => {
     expect(withoutLoadCases(spec)).toEqual(setup());
   });
 
+  it("puts loads into a load case beside its own, in the order of the setup's loads (M22.35)", () => {
+    // Added after the load cases: in neither.
+    const spec = addLoad(addLoad(withCases(), "gravity", []).spec, "force", [4]).spec;
+    const [pressure, force, gravity, second] = spec.loads.map((l) => l.id) as [string, string, string, string];
+    expect(looseLoads(spec).map((l) => l.id)).toEqual([gravity, second]);
+    const put = putInLoadCase(spec, "lc-2", [second, gravity]);
+    expect(put.loadCases?.map((c) => c.loads)).toEqual([[pressure], [force, gravity, second]]);
+    expect(looseLoads(put)).toEqual([]);
+    // Nothing else changes, and a load already there is there once.
+    expect({ ...put, loadCases: spec.loadCases }).toEqual(spec);
+    expect(putInLoadCase(spec, "lc-1", [pressure]).loadCases).toEqual(spec.loadCases);
+    // A suppressed load needs no load case, and without load cases none does.
+    expect(looseLoads({ ...spec, loads: spec.loads.map((l) => (l.id === gravity ? { ...l, suppressed: true } : l)) }).map((l) => l.id)).toEqual([second]);
+    expect(looseLoads(setup())).toEqual([]);
+  });
+
   it("shows the node under Loads in a linear static analysis that has load cases, in the Model workspace", () => {
     expect(showsLoadCases(setup())).toBe(false);
     expect(showsLoadCases(withCases())).toBe(true);
@@ -178,6 +197,19 @@ describe("the Load cases and combinations panel", () => {
     expect(screen.getByText(/In no load case/).textContent).toContain("Force 1");
   });
 
+  it("puts every load in no load case into one of them from the line that names them (M22.35)", () => {
+    const start = addLoad(addLoad(withCases(), "gravity", []).spec, "force", [4]).spec;
+    let last = start;
+    render(<Panel start={start} onSpec={(s) => (last = s)} />);
+    expect(screen.getByText(/In no load case/).textContent).toContain("Gravity 1, Force 2");
+    expect(screen.getByRole("button", { name: "Add all 2 to Load case 2" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add all 2 to Load case 1" }));
+    expect(looseLoads(last)).toEqual([]);
+    expect(last.loadCases?.[0]?.loads).toHaveLength(3);
+    expect(screen.queryByText(/In no load case/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add (all|to)/ })).toBeNull();
+  });
+
   it("combines the load cases with the factors typed, and leaves out one whose field is emptied", () => {
     let last = setup();
     const start = { ...withCases(), combinations: [] };
@@ -207,6 +239,57 @@ describe("the Load cases and combinations panel", () => {
     expect(screen.queryByRole("button", { name: "Add load case" })).toBeNull();
     expect((screen.getAllByRole("checkbox")[0] as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText(/an Advanced setting/)).toBeTruthy();
+  });
+});
+
+describe("a load added after the load cases (M22.35)", () => {
+  /** The panel of the setup's last load, holding its setup as the app does. */
+  function Load({ start, onSpec }: { start: SimulationSpec; onSpec?: (spec: SimulationSpec) => void }) {
+    const [spec, setSpec] = useState(start);
+    const load = spec.loads.at(-1);
+    if (load === undefined) return null;
+    return (
+      <LoadPanel
+        spec={spec}
+        load={load}
+        status={setupStatus(spec).get(load.id)}
+        selection={new Set()}
+        onChange={(next) => {
+          setSpec(next);
+          onSpec?.(next);
+        }}
+      />
+    );
+  }
+  const start = addPressure(withCases(), [5]).spec;
+  const error = /is in no load case, so it would have no effect/;
+
+  it("goes into a load case from its own panel, under the error, in either mode", () => {
+    for (const mode of ["simple", "advanced"] as const) {
+      let last = start;
+      render(
+        <ModeContext.Provider value={mode}>
+          <Load start={start} onSpec={(s) => (last = s)} />
+        </ModeContext.Provider>,
+      );
+      expect(screen.getByText(error)).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: /^Add to/ }).map((b) => b.textContent)).toEqual(["Add to Load case 1", "Add to Load case 2"]);
+      fireEvent.click(screen.getByRole("button", { name: "Add to Load case 2" }));
+      expect(last.loadCases?.[1]?.loads).toEqual([start.loads[1]?.id, start.loads[2]?.id]);
+      expect(screen.queryByText(error)).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("offers nothing where there is no such error: no load cases, a suppressed load, another analysis", () => {
+    const suppressed = { ...start, loads: start.loads.map((l) => (l.id === start.loads[2]?.id ? { ...l, suppressed: true } : l)) };
+    for (const spec of [addPressure(setup(), [5]).spec, suppressed, setAnalysis(start, "thermal_stress")]) {
+      render(<Load start={spec} />);
+      expect(screen.queryByText(error)).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+      cleanup();
+    }
   });
 });
 

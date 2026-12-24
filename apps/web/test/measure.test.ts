@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   angleBetween,
+  circleOf,
   closestOf,
   type MeasureModel,
   measureOf,
@@ -206,6 +207,13 @@ describe("the nearest points", () => {
     expect(angleBetween({ kind: "normal", vector: [1, 0, 0] }, { kind: "normal", vector: tilted })).toBeCloseTo(30, 9);
     expect(angleBetween({ kind: "line", vector: [-1, 0, 0] }, { kind: "line", vector: tilted })).toBeCloseTo(30, 9);
     expect(angleBetween({ kind: "line", vector: [1, 0, 0] }, { kind: "normal", vector: tilted })).toBeCloseTo(60, 9);
+  });
+
+  it("gives a circular edge's centre and the direction square to it", () => {
+    const found = circleOf(circle);
+    expect(found?.centre.map((v) => v / MM)).toEqual([expect.closeTo(50, 6), expect.closeTo(30, 6), expect.closeTo(10, 6)]);
+    expect(found?.normal.map(Math.abs)).toEqual([expect.closeTo(0, 9), expect.closeTo(0, 9), expect.closeTo(1, 9)]);
+    expect(found?.radius).toBeCloseTo(0.01, 9);
   });
 
   it("refuses a radius to points off a circle", () => {

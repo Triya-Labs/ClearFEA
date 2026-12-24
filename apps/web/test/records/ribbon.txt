@@ -301,7 +301,7 @@ workspace Model
     group "Body" (named "Body commands")
       command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
       command "Acceleration" | tooltip "Acceleration on every body" | icon lucide-gauge
-      command "Rotational velocity" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
+      command "Rotational velocity" | tooltip "Rotational velocity on every body" | icon lucide-rotate-cw
       command "Thermal condition" | tooltip "Temperature change on every body" | icon lucide-thermometer
     group "Cases" (named "Cases commands")
       command "Load cases and combinations" | tooltip "Group the loads into load cases, each solved on its own in one run, and combine their results with factors" | icon lucide-list-ordered
@@ -512,7 +512,7 @@ workspace Model
     group "Body" (named "Body commands")
       command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
       command "Acceleration" | tooltip "Acceleration on every body" | icon lucide-gauge
-      command "Rotational velocity" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
+      command "Rotational velocity" | tooltip "Rotational velocity on every body" | icon lucide-rotate-cw
       command "Thermal condition" | tooltip "Temperature change on every body" | icon lucide-thermometer
     group "Cases" (named "Cases commands")
       command "Load cases and combinations" | tooltip "Group the loads into load cases, each solved on its own in one run, and combine their results with factors" | icon lucide-list-ordered
@@ -919,7 +919,7 @@ workspace Model
     group "Body" (named "Body commands")
       command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
       command "Acceleration" | tooltip "Acceleration on every body" | icon lucide-gauge
-      command "Rotational velocity" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
+      command "Rotational velocity" | tooltip "Rotational velocity on every body" | icon lucide-rotate-cw
     group "Thermal" (named "Thermal commands")
       command "Temperature" | tooltip "Fixed temperature on the faces selected in the viewer" | icon lucide-thermometer-sun
       command "Convection" | tooltip "Convection on the faces selected in the viewer" | icon lucide-wind
@@ -1134,7 +1134,7 @@ workspace Model
     group "Body" (named "Body commands")
       command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
       command "Acceleration" | tooltip "Acceleration on every body" | icon lucide-gauge
-      command "Rotational velocity" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
+      command "Rotational velocity" | tooltip "Rotational velocity on every body" | icon lucide-rotate-cw
   tab Analysis
     group "Type" (named "Type commands")
       command "Analysis type" | tooltip "Linear static, steady-state thermal, thermal stress or modal" | icon lucide-activity | current
