@@ -90,8 +90,23 @@ import {
 } from "./boxSelect";
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
-import { AutoFraming, type Covered, clearOfCover, keepsFraming, labelAside } from "./framing";
-import { type LabelBox, placeLabel } from "./labels";
+import {
+  AutoFraming,
+  besideCover,
+  type Cover,
+  clearOfCover,
+  coveredSides,
+  type Fit,
+  fitWithin,
+  freeSpace,
+  grownCard,
+  hiddenShare,
+  keepsFraming,
+  labelAside,
+  MOST_HIDDEN,
+  NO_COVER,
+} from "./framing";
+import { type LabelBox, meets, placeLabel } from "./labels";
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
@@ -125,10 +140,10 @@ export type Snapshot = {
 export type ModelViewOptions = {
   pixelRatio?: number;
   background?: string;
-  /** How many pixels cards cover now at the canvas's left and right (while the results legend
-   * is shown, M25.7b: the legend and the tool strip): fit and reset view frame the model in the
-   * width between them. Read at each fit. */
-  covered?: () => Covered;
+  /** What stands over the canvas now: the results legend and the tool strip (M25.7b), and the
+   * cards the tools open (M22.29). Fit and reset view frame the model clear of them, and a
+   * marker's label stands on the side of its dot where none of them hides it. */
+  cover?: () => Cover;
 };
 
 /** Where the camera is and what it looks at, in metres (a saved view's camera, M3.6). */
@@ -226,6 +241,17 @@ function dotTexture(): DataTexture {
 
 /** The direction the camera looks from by default. */
 export const ISOMETRIC: readonly [number, number, number] = [1, 0.8, 1.2];
+
+/** How far a marker's label starts above its dot, in pixels. */
+const LABEL_RISE = 24;
+
+/** How much of the space beside a card the model's box fills, across or up and down. */
+const CLEAR_FILL = 0.9;
+
+/** The eight corners of a box. */
+function cornersOf({ min, max }: Box3): Vector3[] {
+  return [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new Vector3(x, y, z))));
+}
 
 /** The unit direction the camera looks from; looking straight down y, the camera's up (y) would
  * be undefined, so it leans a little. */
@@ -460,8 +486,8 @@ export class ModelView {
   private readonly symbols: SymbolLayer;
   private readonly symbolLabels: HTMLElement;
   private readonly cameraListeners = new Set<(basis: CameraBasis) => void>();
-  private readonly covered: (() => Covered) | undefined;
-  private readonly autoFraming = new AutoFraming();
+  private readonly cover: () => Cover;
+  private readonly autoFraming = new AutoFraming<CameraView>();
 
   /** Throws if the browser cannot create a WebGL context. */
   constructor(
@@ -470,7 +496,7 @@ export class ModelView {
     options: ModelViewOptions = {},
   ) {
     this.interactive = options.background === undefined;
-    this.covered = options.covered;
+    this.cover = options.cover ?? (() => NO_COVER);
     // The interactive viewer draws over the gradient behind its canvas; a figure on its colour,
     // or clear ("transparent") for a report figure painted on its own ground (M25.9 follow-up).
     const clear = this.interactive || options.background === "transparent";
@@ -607,24 +633,137 @@ export class ModelView {
     this.autoFraming.framed();
   }
 
+  /**
+   * Keeps the model within reach when a card opens over it, closes or is stood elsewhere (M22.29,
+   * ADR-413). A model the viewer framed by itself is framed again. In a view the person chose, it
+   * moves only where the cards would hide more than a quarter of what they see of it: into the
+   * free space, looked at from the same side, and drawn smaller only where it would not fit there.
+   * Of a model they zoomed into, what stood in the middle still does. Their own camera comes back
+   * when the cards go, unless they have moved it since. A card that only grew (`grown`), as one
+   * does while points are picked, moves nothing in a view the person chose with it open, nor a
+   * model it still leaves clear.
+   */
+  cardsChanged(grown = false): void {
+    if (grown) {
+      if (!this.autoFraming.mayFrameAgain && this.autoFraming.own === null) return;
+      if (!this.hidden(MOST_HIDDEN.framed)) return;
+    }
+    if (this.autoFraming.mayFrameAgain) {
+      this.refitIfUntouched();
+      return;
+    }
+    const canvas = this.renderer.domElement;
+    if (canvas.clientWidth !== this.container.clientWidth || canvas.clientHeight !== this.container.clientHeight) this.fitCanvas();
+    if (this.autoFraming.own !== null) this.setCamera(this.autoFraming.own);
+    const drawn = this.drawnBox();
+    if (drawn === null || !this.hidden(grown ? MOST_HIDDEN.framed : MOST_HIDDEN.chosen)) return;
+    const { fit, free } = this.room();
+    const own = this.cameraView();
+    const away = this.camera.position.clone().sub(this.controls.target);
+    const direction = away.clone().normalize();
+    const inView = drawn.left >= 0 && drawn.top >= 0 && drawn.right <= this.container.clientWidth && drawn.bottom <= this.container.clientHeight;
+    if (inView) this.frameClear(free, direction, away.length());
+    else {
+      const { aside, lift } = this.standing(free);
+      const shift = this.across(direction, away.length(), aside - fit.aside, lift);
+      const [p, t] = [this.camera.position.clone().add(shift), this.controls.target.clone().add(shift)];
+      this.setCamera({ position: [p.x, p.y, p.z], target: [t.x, t.y, t.z] });
+    }
+    this.autoFraming.movedClear(own);
+  }
+
+  /** Whether the cards open hide more than the share given of what is in view of the model. */
+  private hidden(most: number): boolean {
+    const { space, cards } = this.room();
+    const drawn = cards.length === 0 ? null : this.drawnBox();
+    return drawn !== null && hiddenShare(drawn, space, cards) > most;
+  }
+
+  /** The canvas between the legend and the tool strip with the fit to it, the cards open, and the
+   * part of it they leave free. */
+  private room() {
+    const cover = this.cover();
+    const [width, height] = [this.container.clientWidth, this.container.clientHeight];
+    const sides = coveredSides(cover, width);
+    const half = (this.camera.fov * Math.PI) / 360;
+    const fit: Fit = { ...clearOfCover(half, this.camera.aspect, sides, width), lift: 0 };
+    const space = besideCover(sides, width, height);
+    return { space, fit, cards: cover.cards, free: freeSpace(space, cover.cards.map((card) => grownCard(card, height))) };
+  }
+
+  /** Where the middle of a part of the canvas stands. */
+  private standing(part: LabelBox): Fit {
+    return fitWithin((this.camera.fov * Math.PI) / 360, part, this.container.clientWidth, this.container.clientHeight);
+  }
+
+  /** Frames the model shown in the space the cards leave free, from the direction given: its box as
+   * large as it was drawn from `distance` away, or as fills the space where that is too large. */
+  private frameClear(free: LabelBox, direction: Vector3, distance: number): void {
+    const box = this.shownBox();
+    if (box === null) return;
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    const [width, height] = [free.right - free.left, free.bottom - free.top].map((side) => (half * CLEAR_FILL * side) / this.container.clientHeight);
+    const radius = Math.max(box.getSize(new Vector3()).length() / 2, 1e-6);
+    const fits = this.distanceFor(box, direction, width ?? half, height ?? half);
+    this.place(box.getCenter(new Vector3()), direction, Math.max(distance, fits, radius * 1.05), radius, this.standing(free));
+  }
+
+  /** How far off a box looked at from `direction` is drawn within `across` and `tall`, the tangents
+   * of the half angles it may take to either side and up and down. */
+  private distanceFor(box: Box3, direction: Vector3, across: number, tall: number): number {
+    const centre = box.getCenter(new Vector3());
+    const right = new Vector3().crossVectors(new Vector3(0, 1, 0), direction).normalize();
+    const up = new Vector3().crossVectors(direction, right);
+    let distance = 0;
+    for (const corner of cornersOf(box)) {
+      corner.sub(centre);
+      const toward = corner.dot(direction);
+      distance = Math.max(distance, toward + Math.abs(corner.dot(right)) / across, toward + Math.abs(corner.dot(up)) / tall);
+    }
+    return distance;
+  }
+
+  /** The box round the model, or the faces left shown, as drawn now, in pixels of the canvas. */
+  private drawnBox(): LabelBox | null {
+    const box = this.shownBox();
+    if (box === null) return null;
+    this.camera.updateMatrixWorld();
+    const [width, height] = [this.container.clientWidth, this.container.clientHeight];
+    const drawn = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (const corner of cornersOf(box)) {
+      corner.project(this.camera);
+      // A corner behind the camera: the person is inside the model, which fills the canvas.
+      if (corner.z > 1) return { left: -1, top: -1, right: width + 1, bottom: height + 1 };
+      const [x, y] = [((corner.x + 1) / 2) * width, ((1 - corner.y) / 2) * height];
+      drawn.left = Math.min(drawn.left, x);
+      drawn.right = Math.max(drawn.right, x);
+      drawn.top = Math.min(drawn.top, y);
+      drawn.bottom = Math.max(drawn.bottom, y);
+    }
+    return drawn;
+  }
+
   /** Points the camera at the whole model, or the faces left shown, from an isometric direction
    * or, for a report figure (M7.2), from the direction given and with the margin given (the
    * distance as a multiple of the one at which the model's bounding sphere just fits), the model
    * drawn `aside` of the picture's width to the right of its middle (M25.9). Without an aside,
-   * the cards over the canvas's sides while results show (the legend, the tool strip) are taken
-   * space: the model is framed in the width between them, so none of it lies under a card. */
+   * what stands over the canvas is taken space: the legend and the tool strip while results show,
+   * and the cards open (M22.29). The model is framed clear of them, so none of it lies under one. */
   resetView(from: readonly [number, number, number] = ISOMETRIC, margin = 1.15, aside = 0): void {
     const sphere = this.shownSphere();
     if (!sphere) return;
     const radius = Math.max(sphere.radius, 1e-6);
-    let half = (this.camera.fov * Math.PI) / 360;
-    if (aside === 0) {
-      // The sphere fits the free width as well as the height, and sits in its middle.
-      const covered = this.covered?.() ?? { left: 0, right: 0 };
-      ({ half, aside } = clearOfCover(half, this.camera.aspect, covered, this.container.clientWidth));
-    }
+    const direction = lookingFrom(from);
+    const { fit, free } = this.room();
+    // The sphere fits the free width as well as the height, and sits in its middle.
+    const { half, ...stands } = aside === 0 ? fit : { half: (this.camera.fov * Math.PI) / 360, aside, lift: 0 };
     const distance = (radius / Math.sin(half)) * margin;
-    this.place(sphere.center, lookingFrom(from), distance, radius, aside);
+    this.place(sphere.center, direction, distance, radius, stands);
+    if (aside !== 0 || !this.hidden(MOST_HIDDEN.framed)) return;
+    // Without the cards the model would stand as it was just framed: it comes back to that.
+    const own = this.cameraView();
+    this.frameClear(free, direction, distance);
+    this.autoFraming.movedClear(own);
   }
 
   /** Frames a report figure (M25.9 follow-up): from the direction given, as close as lets the
@@ -642,40 +781,36 @@ export class ModelView {
     if (box === null) return;
     const centre = box.getCenter(new Vector3());
     const direction = lookingFrom(from);
-    const right = new Vector3().crossVectors(new Vector3(0, 1, 0), direction).normalize();
-    const up = new Vector3().crossVectors(direction, right);
     const half = Math.tan((this.camera.fov * Math.PI) / 360);
     // The model's half of the width, on the side the aside leaves it least of.
     const across = half * this.camera.aspect * fill * (1 - 2 * Math.abs(aside));
-    const tall = half * fill;
-    let distance = 0;
-    const corner = new Vector3();
-    for (const x of [box.min.x, box.max.x])
-      for (const y of [box.min.y, box.max.y])
-        for (const z of [box.min.z, box.max.z]) {
-          corner.set(x, y, z).sub(centre);
-          const toward = corner.dot(direction);
-          distance = Math.max(distance, toward + Math.abs(corner.dot(right)) / across, toward + Math.abs(corner.dot(up)) / tall);
-        }
+    const distance = this.distanceFor(box, direction, across, half * fill);
     const radius = Math.max(box.getSize(new Vector3()).length() / 2, 1e-6);
-    this.place(centre, direction, Math.max(distance, radius * 1.05), radius, aside);
+    this.place(centre, direction, Math.max(distance, radius * 1.05), radius, { aside, lift: 0 });
   }
 
-  private place(centre: Vector3, direction: Vector3, distance: number, radius: number, aside: number): void {
+  /** How far the camera moves so that what it looks at from `direction`, `distance` away, is drawn
+   * `aside` of the picture's width further right and `lift` of its height further up. */
+  private across(direction: Vector3, distance: number, aside: number, lift: number): Vector3 {
+    const right = new Vector3().crossVectors(new Vector3(0, 1, 0), direction).normalize();
+    const up = new Vector3().crossVectors(direction, right);
+    const tall = 2 * distance * Math.tan((this.camera.fov * Math.PI) / 360);
+    return right.multiplyScalar(-aside * tall * this.camera.aspect).addScaledVector(up, -lift * tall);
+  }
+
+  private place(centre: Vector3, direction: Vector3, distance: number, radius: number, { aside, lift }: Pick<Fit, "aside" | "lift">): void {
     this.autoFraming.moved();
-    const fov = (this.camera.fov * Math.PI) / 180;
     this.camera.position.copy(centre).addScaledVector(direction, distance);
     this.camera.near = distance / 100;
     this.camera.far = distance * 100;
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(centre);
-    if (aside !== 0) {
+    if (aside !== 0 || lift !== 0) {
       // The model is drawn `aside` of the picture's width to the right of its middle, which
       // leaves the left for a result plot's legend (M25.9): the camera and its target move left.
-      const right = new Vector3().crossVectors(new Vector3(0, 1, 0), direction).normalize();
-      const shift = -aside * 2 * distance * Math.tan(fov / 2) * this.camera.aspect;
-      this.camera.position.addScaledVector(right, shift);
-      this.controls.target.addScaledVector(right, shift);
+      const shift = this.across(direction, distance, aside, lift);
+      this.camera.position.add(shift);
+      this.controls.target.add(shift);
     }
     this.controls.minDistance = radius / 50;
     this.controls.maxDistance = distance * 20;
@@ -685,16 +820,19 @@ export class ModelView {
 
   /**
    * Points the camera at a sphere (centre and radius in metres), keeping the direction it looks
-   * from: the mesh's quality views locate one element this way (SPEC 4.11, M20.9c).
+   * from: the mesh's quality views locate one element this way (SPEC 4.11, M20.9c). It stands in
+   * the middle of the space the cards leave free, not under the card that named it (M22.29).
    */
   lookAt(centre: readonly [number, number, number], radius: number): void {
     const from = this.camera.position.clone().sub(this.controls.target);
     if (from.lengthSq() === 0) from.set(...ISOMETRIC);
     const fov = (this.camera.fov * Math.PI) / 180;
     const distance = (Math.max(radius, 1e-6) / Math.sin(fov / 2)) * 4;
-    const target = new Vector3(...centre);
+    from.normalize();
+    const { aside, lift } = this.standing(this.room().free);
+    const target = new Vector3(...centre).add(this.across(from, distance, aside, lift));
     this.autoFraming.moved();
-    this.camera.position.copy(target).addScaledVector(from.normalize(), distance);
+    this.camera.position.copy(target).addScaledVector(from, distance);
     this.camera.near = Math.min(this.camera.near, distance / 100);
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(target);
@@ -1848,7 +1986,8 @@ export class ModelView {
   /** Moves each marker's element over its vertex as drawn now; hides it behind the camera.
    * A label that would overlap one placed before it moves below or above its dot instead
    * (./labels.ts), so the minimum and maximum stay readable where they lie close together, and one
-   * that would be cut at the right of the picture stands at the left of its dot. */
+   * that would be cut at the right of the picture, or lie under the tool strip or a card there
+   * (M22.29), stands at the left of its dot. */
   private placeMarkers(): void {
     const shown: { element: HTMLElement; at: { x: number; y: number } }[] = [];
     for (const { marker, element } of this.markers) {
@@ -1859,14 +1998,20 @@ export class ModelView {
       element.style.top = `${at.y}px`;
       shown.push({ element, at });
     }
+    if (shown.length === 0) return;
+    const { legend, strip, cards } = this.cover();
+    const over = [legend, strip, ...cards].filter((box) => box !== null);
     const placed: LabelBox[] = [];
     for (const { element, at } of shown.sort((a, b) => a.at.y - b.at.y)) {
       const label = element.firstElementChild;
       if (!(label instanceof HTMLElement)) continue;
       const width = label.offsetWidth;
       const height = label.offsetHeight;
-      const aside = labelAside(at.x, width, this.container.clientWidth);
-      const box = placeLabel(placed, at.x + aside, at.y, width, height, 24, 8, 4);
+      // What the dot itself lies under hides the point, and its label with it.
+      const beside = over.filter((box) => !meets(box, { left: at.x, right: at.x, top: at.y, bottom: at.y }));
+      const row = { top: at.y - LABEL_RISE, bottom: at.y - LABEL_RISE + height };
+      const aside = labelAside(at.x, width, this.container.clientWidth, (left, right) => beside.some((box) => meets(box, { left, right, ...row })));
+      const box = placeLabel(placed, at.x + aside, at.y, width, height, LABEL_RISE, 8, 4);
       label.style.left = `${aside}px`;
       label.style.top = `${box.top - at.y}px`;
       placed.push(box);
