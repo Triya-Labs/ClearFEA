@@ -110,8 +110,10 @@ import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryStatusOf, SimulationTree } from "./layout/SimulationTree";
 import { useTreeDelete } from "./layout/TreeDelete";
 import { SmallScreenPage } from "./layout/SmallScreenPage";
+import { NotFoundPage } from "./layout/NotFoundPage";
 import { useSmallScreen } from "./layout/smallScreen";
 import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
+import { useTabTitle } from "./layout/tabTitle";
 import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerLines, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
@@ -249,6 +251,7 @@ import {
 import { UNIT_SYSTEMS, UnitSystemProvider } from "./units/system";
 import { useProject } from "./units/useProject";
 import { casePath, type Page, pageOf, projectPagePath, projectPath, SIGN_IN_QUERY, WORKBENCH_PATH } from "./pages";
+import { goToSheet, leaveSheet, pathBeneath, type Sheet, sheetOf } from "./sheets";
 import { ProjectPage } from "./project/ProjectPage";
 import { examplePath } from "./visit/address";
 import type { RegionDrawn } from "./viewer/ModelView";
@@ -264,9 +267,10 @@ type SessionState =
   | { kind: "signedOut"; notice?: string; refusal?: string }
   | { kind: "signedIn"; user: SessionUser };
 
-/** The page the address names, as far as this component draws it: a project, else the home. */
+/** The page the address names, as far as this component draws it: a project, else the home; beneath
+ * the Usage, Profile or Admin page, the one it lies over (M22.25). */
 function currentPage(): Page {
-  return pageOf(window.location.pathname);
+  return pageOf(pathBeneath());
 }
 
 const GROUPS: readonly string[] = ["materials", "supports", "loads"] satisfies Group[];
@@ -339,12 +343,10 @@ export function App() {
   const toast = useToast();
   const [session, setSession] = useState<SessionState>({ kind: "checking" });
   const [page, setPage] = useState<Page>(currentPage);
-  // The Usage page (M8.1, M18.4), drawn over the page so the page keeps its state.
-  const [usageOpen, setUsageOpen] = useState(false);
-  // The admin page (M10.3), drawn over the page the same way, for the admin only.
-  const [adminOpen, setAdminOpen] = useState(false);
-  // The profile page (M15.4), drawn over the page the same way.
-  const [profileOpen, setProfileOpen] = useState(false);
+  // The Usage page (M8.1, M18.4), the Profile page (M15.4) or, for the admin only, the Admin page
+  // (M10.3), drawn over the page so the page keeps its state. Each has its own address (M22.25,
+  // ADR-406): Back leaves it for the page, and a reload opens it again.
+  const [sheet, setSheet] = useState<Sheet | null>(() => sheetOf(window.location.pathname));
   // The projects home opens asking for a new project's name after New project (M19.2c).
   const [startNew, setStartNew] = useState(false);
   const [theme, setTheme] = useTheme();
@@ -397,7 +399,7 @@ export function App() {
     };
   }, []);
 
-  const signedOutHome = session.kind === "signedOut" && page.kind === "home";
+  const signedOutHome = session.kind === "signedOut" && page.kind === "home" && sheet === null;
   useEffect(() => {
     if (!signedOutHome || visitors !== null) return;
     let current = true;
@@ -437,30 +439,36 @@ export function App() {
 
   useEffect(() => {
     const back = () => {
-      setPage(currentPage());
+      setSheet(sheetOf(window.location.pathname));
+      const next = currentPage();
+      // Back from the Usage, Profile or Admin page: the page beneath is as it was left.
+      if (JSON.stringify(next) === JSON.stringify(page)) return;
+      setPage(next);
       setOpening(null);
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
-  }, []);
+  }, [page]);
 
   const navigate = useCallback((path: string) => {
     window.history.pushState(null, "", path);
     setPage(currentPage());
     setStartNew(false);
-    setUsageOpen(false);
-    setAdminOpen(false);
-    setProfileOpen(false);
+    setSheet(null);
     setOpening(null);
     setHomeTab(null);
   }, []);
 
-  const signedOut = useCallback((notice?: string) => {
-    setSession({ kind: "signedOut", notice });
-    setUsageOpen(false);
-    setAdminOpen(false);
-    setProfileOpen(false);
-  }, []);
+  const openSheet = (next: Sheet) => {
+    goToSheet(next);
+    setSheet(next);
+  };
+  const closeSheet = () => {
+    leaveSheet();
+    setSheet(null);
+  };
+
+  const signedOut = useCallback((notice?: string) => setSession({ kind: "signedOut", notice }), []);
 
   // The notifications (SPEC 13.8, M22.6b): a run of the signed-in person's that ends is told once,
   // on whatever page of the app is open, and a told run opens in its project's workbench.
@@ -488,16 +496,17 @@ export function App() {
     // What this browser keeps of the person's runs for the bell goes with them (M22.6b).
     if (signedInId !== null) forgetNotices(signedInId);
     await signOut();
+    closeSheet();
     signedOut();
   }
 
   // A visitor reads an example without signing in (SPEC 13.4), and finds them on /app where the
-  // server serves visitors (M19.6b).
-  const visitingHome = page.kind === "home" && session.kind === "signedOut" && !signingIn && visitors === true;
-  const visiting =
-    ((page.kind === "example" || page.kind === "case") && session.kind === "signedOut" && !signingIn) || visitingHome;
+  // server serves visitors (M19.6b). The Usage and Profile pages are a signed-in person's.
+  const visitor = session.kind === "signedOut" && !signingIn && sheet === null;
+  const visitingHome = visitor && page.kind === "home" && visitors === true;
+  const visiting = (visitor && (page.kind === "example" || page.kind === "case")) || visitingHome;
   // Nobody is signed in on /app and whether the server serves visitors is not read yet.
-  const undecided = page.kind === "home" && session.kind === "signedOut" && !signingIn && visitors === null;
+  const undecided = visitor && page.kind === "home" && visitors === null;
   if (undecided) return <div className="signin-page" />;
   if (session.kind !== "signedIn" && !visiting) {
     return (
@@ -512,7 +521,10 @@ export function App() {
             }}
             onBack={
               page.kind === "example" || page.kind === "case" || (page.kind === "home" && visitors === true)
-                ? () => setSigningIn(false)
+                ? () => {
+                    closeSheet();
+                    setSigningIn(false);
+                  }
                 : undefined
             }
             backTo={page.kind === "home" ? "the examples" : page.kind === "case" ? "the verification case" : undefined}
@@ -524,16 +536,10 @@ export function App() {
   }
 
   const user = session.kind === "signedIn" ? session.user : null;
-  const openUsage = () => {
-    setAdminOpen(false);
-    setProfileOpen(false);
-    setUsageOpen(true);
-  };
-  const openProfile = () => {
-    setAdminOpen(false);
-    setUsageOpen(false);
-    setProfileOpen(true);
-  };
+  // The Admin page's address, typed in by someone who is no admin.
+  if (sheet === "admin" && user !== null && !user.admin) return <NotFoundPage />;
+  const openUsage = () => openSheet("usage");
+  const openProfile = () => openSheet("profile");
   // The line under the title bar of an account set to be deleted (SPEC 14.5, M24.14, ADR-302), on
   // every page with a title bar, from the session's user; the Profile page keeps it up to date.
   // Above it, the line of an account whose standing holds it to reading (SPEC 17.15, M22.2,
@@ -581,15 +587,7 @@ export function App() {
       onSignOut={leave}
       onUsage={openUsage}
       onProfile={openProfile}
-      onAdmin={
-        user.admin
-          ? () => {
-              setUsageOpen(false);
-              setProfileOpen(false);
-              setAdminOpen(true);
-            }
-          : undefined
-      }
+      onAdmin={user.admin ? () => openSheet("admin") : undefined}
     />
   );
   // The bell (SPEC 13.1, M22.6b), for a signed-in person, on every page with a title bar: beside the
@@ -648,11 +646,11 @@ export function App() {
     }
     const overlays = (
       <>
-        {usageOpen && <UsagePage onClose={() => setUsageOpen(false)} onSignedOut={signedOut} />}
-        {adminOpen && <AdminPage onClose={() => setAdminOpen(false)} onSignedOut={signedOut} selfId={user?.id ?? null} />}
-        {profileOpen && (
+        {sheet === "usage" && <UsagePage onClose={closeSheet} onSignedOut={signedOut} />}
+        {sheet === "admin" && <AdminPage onClose={closeSheet} onSignedOut={signedOut} selfId={user?.id ?? null} />}
+        {sheet === "profile" && (
           <ProfilePage
-            onClose={() => setProfileOpen(false)}
+            onClose={closeSheet}
             onSignedOut={signedOut}
             onChanged={(profile) => {
               setSession((now) =>
@@ -1386,6 +1384,7 @@ function Workbench({
   const thumbnailDrawn = useRef<string | null>(null);
   const openProject = project.state.kind === "open" ? project.state.project : null;
   const replaceProject = project.replace;
+  useTabTitle(openProject?.name ?? null);
   useEffect(() => {
     if (locked || openProject === null || geometry === null || geometry.status !== "ready") return;
     if (thumbnailDrawn.current === geometry.id) return;

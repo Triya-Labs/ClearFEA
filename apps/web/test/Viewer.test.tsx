@@ -394,6 +394,31 @@ describe("viewer", () => {
     expect(screen.getByText(/could not start WebGL/)).toBeTruthy();
   });
 
+  it("says so when the browser keeps its graphics back, and draws on once it gives them (M22.25)", async () => {
+    serve(shown);
+    render(<Harness view={geometry()} />);
+    await screen.findByText(/Click a face/);
+    vi.useFakeTimers();
+    try {
+      const drawing = (on: boolean) => act(() => scene.instances[0]?.events.onGraphics?.(on));
+      const message = () => screen.queryByText(/The browser reset its graphics/);
+      // Mostly they come back within a second: nothing is said.
+      drawing(false);
+      act(() => vi.advanceTimersByTime(1000));
+      drawing(true);
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(message()).toBeNull();
+      drawing(false);
+      act(() => vi.advanceTimersByTime(3000));
+      expect(message()?.textContent).toContain("Reload the page");
+      drawing(true);
+      expect(message()).toBeNull();
+      expect(scene.instances).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reloads the mesh after a re-import at another unit", async () => {
     const fetchMock = serve(shown);
     const { rerender } = render(<Harness view={geometry()} />);

@@ -32,6 +32,14 @@ describe("pageOf", () => {
     expect(drawnByApp(pageOf("/app/docs"))).toBe(false);
   });
 
+  it("opens the Usage, Profile and Admin pages at addresses of their own (M22.25)", () => {
+    expect(pageOf("/app/usage")).toEqual({ kind: "sheet", sheet: "usage" });
+    expect(pageOf("/app/profile/")).toEqual({ kind: "sheet", sheet: "profile" });
+    expect(pageOf("/app/admin")).toEqual({ kind: "sheet", sheet: "admin" });
+    expect(drawnByApp(pageOf("/app/usage"))).toBe(true);
+    expect(pageOf("/app/usage/today")).toEqual({ kind: "missing" });
+  });
+
   it("opens a share link's run", () => {
     expect(pageOf("/share/abc123")).toEqual({ kind: "shared", token: "abc123" });
   });
