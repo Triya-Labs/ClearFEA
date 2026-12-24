@@ -30,7 +30,7 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { type LabelBox, meets } from "./labels";
+import { type LabelBox, meets, movedClear } from "./labels";
 import { FAMILY_COLOURS, type Glyph, type GlyphShape, type ItemSymbols } from "./symbols";
 
 /** How long each mark is on screen, in CSS pixels. */
@@ -361,16 +361,20 @@ export class SymbolLayer {
   /**
    * Puts each label by the outer end of one of its item's marks, one on the side turned to the
    * viewer where there is one, going on the way the mark leaves the model, and where it covers the
-   * fewest marks. The labels of items still without a value are placed first.
+   * fewest marks. The labels of items still without a value are placed first. None is put under what
+   * stands `over` the canvas, the tools and the cards (M22.37): where every place of an item's is,
+   * its label stands beside that thing, and a mark wholly under it is not named.
    * A label that finds no free place is left out: turning or zooming the model, or opening the
    * item, shows it.
    */
-  placeLabels(camera: PerspectiveCamera, width: number, height: number, shown: Shown): void {
+  placeLabels(camera: PerspectiveCamera, width: number, height: number, shown: Shown, over: readonly LabelBox[] = []): void {
     if (this.labels.length === 0) return;
+    const under = ({ x, y }: { x: number; y: number }) => over.some((box) => x > box.left && x < box.right && y > box.top && y < box.bottom);
     const drawn = this.marks
       .filter((mark) => !SymbolLayer.goneWith(mark.glyph, shown))
       .flatMap((mark) => this.onScreen(mark, camera, width, height) ?? [])
-      .filter(({ outer: { x, y } }) => x >= 0 && x <= width && y >= 0 && y <= height);
+      .filter(({ outer: { x, y } }) => x >= 0 && x <= width && y >= 0 && y <= height)
+      .filter(({ line }) => !line.every(under));
     const points = drawn.flatMap(({ line }) => line);
     const taken: LabelBox[] = [];
     for (const label of this.labels) {
@@ -393,7 +397,7 @@ export class SymbolLayer {
       element.hidden = false;
       label.size ??= { width: element.offsetWidth, height: element.offsetHeight };
       const { width: w, height: h } = label.size;
-      const free = places
+      const beside = places
         .slice(0, 12)
         .flatMap(({ x, y, out }) => {
           const clear = 5 + (w / 2) * Math.abs(out.x) + (h / 2) * Math.abs(out.y);
@@ -408,10 +412,12 @@ export class SymbolLayer {
             const inTop = Math.min(Math.max(top, 4), Math.max(height - h - 4, 4));
             return { left: inLeft, top: inTop, right: inLeft + w, bottom: inTop + h };
           });
-        })
-        .filter((box) => !taken.some((other) => meets(box, other)));
+        });
+      const busy = [...taken, ...over];
+      const free = beside.filter((box) => !busy.some((other) => meets(box, other)));
+      const moved = () => beside.filter((box) => over.some((other) => meets(box, other))).flatMap((box) => movedClear(box, busy, width, height) ?? []);
       let [best, fewest] = [null as LabelBox | null, Infinity];
-      for (const box of free) {
+      for (const box of free.length > 0 ? free : moved()) {
         const covers = points.filter(({ x, y }) => x > box.left && x < box.right && y > box.top && y < box.bottom).length;
         if (covers < fewest) [best, fewest] = [box, covers];
       }

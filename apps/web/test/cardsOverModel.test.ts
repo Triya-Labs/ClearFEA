@@ -53,7 +53,7 @@ let cover: Cover;
 beforeEach(() => {
   drawn.cameras = [];
   frames = [];
-  cover = { legend: LEGEND, strip: STRIP, cards: [] };
+  cover = { legend: LEGEND, strip: STRIP, cards: [], edges: [] };
   vi.stubGlobal("ResizeObserver", class {
     observe() {}
     disconnect() {}
@@ -263,4 +263,67 @@ it("gives the model its place back after clicks on it with a card open, and keep
   const zoomed = view.cameraView();
   close();
   expectView(view, zoomed);
+});
+
+// The label of a marker, and what a click picks, on the same model (M22.37, ADR-422).
+it("writes the largest value's label clear of the view cube", () => {
+  const [wide, high] = [120, 24];
+  const sizes = [vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(wide), vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(high)];
+  try {
+    cover = { ...cover, legend: null };
+    const view = viewer();
+    // The stand-in renderer leaves the camera's matrices to model(), so the markers are placed after it.
+    model();
+    view.setMarkers([{ kind: "max", text: "Max 326.8 MPa", vertex: 0 }]);
+    model();
+    const marker = document.querySelector<HTMLElement>(".viewer-marker-max");
+    const label = marker?.firstElementChild as HTMLElement;
+    const [x, y] = [Number.parseFloat(marker?.style.left ?? ""), Number.parseFloat(marker?.style.top ?? "")];
+    const written = () => {
+      const [left, top] = [x + Number.parseFloat(label.style.left), y + Number.parseFloat(label.style.top)];
+      return box(left, top, left + wide, top + high);
+    };
+    expect(written().left).toBe(x + 9);
+    // The cube, over the right end of where the label is written.
+    const cube = box(x + 60, y - 40, x + 112, y + 12);
+    cover = { ...cover, edges: [cube] };
+    view.redraw();
+    model();
+    expect(written().right).toBe(x - 9);
+    // Something at the other side too: further down, clear of both.
+    cover = { ...cover, edges: [cube, box(x - 100, y - 30, x - 20, y - 2)] };
+    view.redraw();
+    model();
+    expect(cover.edges.some((over) => meets(written(), over))).toBe(false);
+  } finally {
+    for (const size of sizes) size.mockRestore();
+  }
+});
+
+it("tells a click with Shift from one with Ctrl, which toggles as a plain one, and picks nothing with a Mac's right click", () => {
+  const host = document.createElement("div");
+  for (const [side, value] of [["clientWidth", WIDTH], ["clientHeight", HEIGHT]] as const) Object.defineProperty(host, side, { value });
+  document.body.appendChild(host);
+  const picks: (string | undefined)[] = [];
+  let menus = 0;
+  const view = new ModelView(host, { onHover: () => {}, onPick: (_tag, how) => picks.push(how), onMenu: () => menus++ });
+  view.setMesh(plate);
+  const at = model();
+  const [clientX, clientY] = [(at.left + at.right) / 2, (at.top + at.bottom) / 2];
+  pointer();
+  const canvas = host.querySelector("canvas") as HTMLCanvasElement;
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, WIDTH, HEIGHT);
+  const press = (keys: MouseEventInit, menu = false) => {
+    for (const type of ["pointerdown", ...(menu ? ["contextmenu"] : []), "pointerup"])
+      canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true, ...keys }), { pointerId: 1, pointerType: "mouse" }));
+  };
+  press({});
+  press({ shiftKey: true });
+  press({ ctrlKey: true });
+  press({ metaKey: true });
+  expect(picks).toEqual([undefined, "add", undefined, undefined]);
+  press({ ctrlKey: true }, true);
+  expect([picks.length, menus]).toEqual([4, 1]);
+  press({});
+  expect(picks.length).toBe(5);
 });

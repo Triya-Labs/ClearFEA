@@ -5,6 +5,8 @@
 
 import { InstancedMesh, Matrix4, type Scene, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Cover, NO_COVER } from "../src/viewer/framing";
+import { type LabelBox, meets } from "../src/viewer/labels";
 import { ModelView } from "../src/viewer/ModelView";
 import type { Glyph, ItemSymbols } from "../src/viewer/symbols";
 import { boxPatches, meshOfPatches } from "./massModels";
@@ -34,11 +36,14 @@ vi.mock("three", async (original) => {
 
 let frames: FrameRequestCallback[] = [];
 const opened: string[] = [];
+/** What stands over the canvas, as Viewer.tsx tells it. */
+let cover: Cover = NO_COVER;
 
 beforeEach(() => {
   drawn.scenes = [];
   frames = [];
   opened.length = 0;
+  cover = NO_COVER;
   vi.stubGlobal("ResizeObserver", class {
     observe() {}
     disconnect() {}
@@ -66,7 +71,7 @@ function viewer() {
   const host = document.createElement("div");
   Object.defineProperties(host, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
   document.body.appendChild(host);
-  const view = new ModelView(host, { onHover: () => {}, onPick: () => {}, onSymbol: (id) => opened.push(id) });
+  const view = new ModelView(host, { onHover: () => {}, onPick: () => {}, onSymbol: (id) => opened.push(id) }, { cover: () => cover });
   const mesh = meshOfPatches(boxPatches([0, 0, 0], [200, 100, 40], 1));
   view.setMesh(mesh);
   return { view, host, mesh };
@@ -158,5 +163,72 @@ describe("the symbols in the scene", () => {
     view.setSymbols([thing("a"), thing("b", { value: "no value yet", glyphs: [arrow({ shape: "dot", end: undefined })] })], null);
     scene();
     expect(labels(host).map((l) => l.textContent)).toEqual(["Force bno value yet", "Force a3 kN"]);
+  });
+});
+
+// The tools stand over the canvas's right side and hid the names behind them (M22.37).
+describe("a name and what stands over the canvas", () => {
+  const [WIDE, HIGH] = [110, 22];
+  const box = (left: number, top: number, right: number, bottom: number): LabelBox => ({ left, top, right, bottom });
+  /** Where a name is drawn, which jsdom lays out nowhere: its size given, its place from its style. */
+  const drawnAt = (label: HTMLElement | undefined): LabelBox => {
+    const [, x, y] = /translate\((-?\d+)px, (-?\d+)px\)/.exec(label?.style.transform ?? "") ?? [];
+    return box(Number(x), Number(y), Number(x) + WIDE, Number(y) + HIGH);
+  };
+
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(WIDE);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(HIGH);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** One force, its name placed with nothing over it, and the same view with `over` put on the canvas. */
+  function named(over: (free: LabelBox) => LabelBox[]) {
+    const { view, host } = viewer();
+    view.setSymbols([thing("a")], null);
+    scene();
+    const free = drawnAt(labels(host)[0]);
+    cover = { ...NO_COVER, edges: over(free) };
+    view.redraw();
+    scene();
+    return { free, now: labels(host)[0] };
+  }
+
+  it("goes to another side of its arrow where a tool would hide it", () => {
+    const tool = (free: LabelBox) => box(free.left + 40, free.top - 5, free.right + 60, free.bottom + 5);
+    const { free, now } = named((at) => [tool(at)]);
+    expect(now?.hidden).toBe(false);
+    expect(meets(drawnAt(now), tool(free))).toBe(false);
+  });
+
+  it("stands beside a tool that hides every side of its arrow's end", () => {
+    // Over the arrow's tail and all five places of the name, and not over the tip on the model.
+    const tool = (free: LabelBox) => box(free.left - 100, free.top - 40, free.right + 100, free.bottom + 25);
+    const { free, now } = named((at) => [tool(at)]);
+    expect(now?.hidden).toBe(false);
+    const at = drawnAt(now);
+    expect(meets(at, tool(free))).toBe(false);
+    expect([at.left >= 0, at.top >= 0, at.right <= 800, at.bottom <= 600]).toEqual([true, true, true, true]);
+  });
+
+  it("is left out with an arrow that lies wholly under a tool", () => {
+    const { now } = named(() => [box(150, 0, 650, 500)]);
+    expect(now?.hidden).toBe(true);
+  });
+
+  it("is placed again when a card opens over it, though the model stays where it is", () => {
+    const { view, host } = viewer();
+    view.setSymbols([thing("a")], null);
+    scene();
+    const free = drawnAt(labels(host)[0]);
+    const { position, target } = view.cameraView();
+    view.setCamera({ position, target });
+    scene();
+    const card = box(free.left + 40, free.top - 5, free.right + 60, free.bottom + 5);
+    cover = { ...NO_COVER, cards: [card] };
+    view.cardsChanged();
+    scene();
+    expect(view.cameraView()).toEqual({ position, target });
+    expect(meets(drawnAt(labels(host)[0]), card)).toBe(false);
   });
 });

@@ -8730,3 +8730,25 @@ A block with six blind holes (a flat bottom, a drill's tip, the same with its wa
 **Known limits.** What was folded does not follow a person to another browser. Several bodies cannot be chosen in the tree and suppressed together; the step's own list does that. The user guide's pictures show the tree without its arrows until they are next taken.
 
 **Verification.** `apps/web/test/treeFold.test.tsx`, `tree.test.tsx`, `treeDelete.test.tsx`, `prepareSteps.test.tsx`, `preparations.test.tsx`, `bondReview.test.tsx`, `ui.test.tsx`; looked at in Chromium at 1280 by 720, light and dark, with a bolted flange pair of 35 bodies and 82 bonds.
+
+### ADR-422: No label under what stands over the viewer, and Ctrl with a click toggles
+
+2026-12-24 · Written by the session that built M22.37, from a click by click check of the workflow. Web app only: no route, schema, migration, policy, ledger, seam or physics-critical module. Revises ADR-200, item 2, for a click; extends ADR-413, item 5, and ADR-401, item 6. The numbers between 414 and 422 belong to tasks built beside this one.
+
+**Context.** Three things a person met at 1280 by 720. The names of supports and loads stood under the tool strip, since their placing knew of each other and not of what is over the canvas; the label of the largest value, which knows of the strip, the legend and the cards, stood under the view cube, which it was not told of. The selection information listed a cylinder's type and area, and not the radius that Measure gives for the same face. And Ctrl with a click only took a face out of the selection: Ctrl on a second face did nothing, where most CAD programs add it.
+
+**Decision.**
+
+1. *What a label keeps clear of is everything over the canvas.* `Cover` has a fourth part, `edges`: the view cube, the axes, the selection filter, the line of what is hidden and the one along the foot. Labels keep clear of them; the fit of the model does not, since they are small and the model would shrink for nothing. The view cube is measured by its turned faces, which are wider than its box.
+2. *The name of a support or load* stands in the first of its places that is clear of the other names and of what is over the canvas, as it did for the other names alone. Where every place is under something, the name is moved the shortest way that clears it. A mark that lies wholly under something is not named by its place there; another mark of the item is. A name with no free place is left out, as before.
+3. *The label of a value* takes the view cube into the choice of its side, and moves above or below its point where both sides are taken.
+4. *Ctrl, or Command on a Mac, with a click toggles*, as a click without it does: an entity that is not selected is added, one that is selected is taken out. Shift with a click only adds, as before. A plain click stays a toggle.
+5. *A box keeps SPEC 3.3's rule*: Shift adds, Ctrl removes. The specification asks for that of a box select and does not name a click, for which ADR-200 had taken the same rule over. The hint of the Box button is about the box and stands.
+6. *On a Mac, Ctrl with a click is the right click*, which opens the menu of Select other. A press that opened the menu picks nothing.
+7. *The selection information has a radius column* when a face selected has a radius: a cylinder's, a sphere's, a torus's tube, from the kernel, in the unit of the screen. A dash stands for the others.
+
+**Not chosen.** *Ctrl toggling a box as well*: what a box takes is often partly selected already, and a toggle would then take half of it out; and the specification says removes. *Hiding a label that would lie under a tool*: the name is what says which load the arrow is. *Moving the model for the view cube*: it would be drawn smaller in every view. *The radius of an arc edge*: not asked for, and Measure gives it.
+
+**Known limits.** A card dragged over a label covers it until the picture is drawn again, by a turn, a zoom or a click. A label whose own point lies under a tool stays by its point. The line at the top left that names the face under the pointer comes and goes over a label there; moving labels for it would make them jump as the pointer moves.
+
+**Verification.** `apps/web/test/labels.test.ts` (`movedClear`), `symbolLayer.test.ts` ("a name and what stands over the canvas"), `cardsOverModel.test.ts` (a value's label against the view cube; a click with each key, and a Mac's right click), `boxSelect.test.ts`, `Viewer.test.tsx` (the radius; what the viewer tells the model view of). In Chromium at 1280 by 720, on the plate, bracket and nozzle examples in seven views each, before and after: before, eight of the names of supports and loads stood under the tool strip, the filter or the view cube, and none after; the label of the nozzle's largest value beside the view cube is whole; Ctrl with a click added a plane to a cylinder and took it out again, Shift with a click only added. E-01, E-13, E-14 and E-15 pass.
