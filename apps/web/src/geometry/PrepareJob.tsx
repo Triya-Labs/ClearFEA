@@ -235,6 +235,11 @@ export function stepOf(result: PrepareResult): PrepStepOutcome | undefined {
   return result.steps.find((s) => s.status === "failed") ?? result.steps[result.steps.length - 1];
 }
 
+/** Whether a step of the result could not be applied: applying the same recipe would fail again (M24.41). */
+export function stepFailed(result: PrepareResult | null): boolean {
+  return result !== null && stepOf(result)?.status === "failed";
+}
+
 /** A feature a defeature, merge-faces or collapse-edges step found, in words: one, and many. */
 const FEATURE_WORDS: Readonly<Record<PrepFeature["kind"], [string, string]>> = {
   hole: ["hole", "holes"],
@@ -374,6 +379,8 @@ export function StepOutcome({
   const step = stepOf(result);
   const removed = step?.removed;
   const target = removed === undefined ? null : { bodies: removed.bodies, faces: removed.faces, edges: removed.edges };
+  // A step that failed changed nothing: why comes first, and the model is counted once (M24.41).
+  const failed = stepFailed(result);
   const volumes = step?.volumeBefore ?? null;
   const volumeAfter = step?.volumeAfter ?? null;
   // A volume that changes by more than a millionth of it (a side not kept, a body suppressed).
@@ -405,12 +412,25 @@ export function StepOutcome({
   return (
     <section className="prepare-contents" aria-label={preview ? "Preview" : "Applied"}>
       <Group title={preview ? "Preview" : "Applied"}>
-        <ReadRow name="Before" figures>
-          {countsText(step?.before ?? imported)}
-        </ReadRow>
-        <ReadRow name="After" figures>
-          {countsText(result)}
-        </ReadRow>
+        {failed && (
+          <Lines>
+            <Notice kind="error">{step?.message}</Notice>
+          </Lines>
+        )}
+        {failed ? (
+          <ReadRow name="Unchanged" figures>
+            {countsText(result)}
+          </ReadRow>
+        ) : (
+          <>
+            <ReadRow name="Before" figures>
+              {countsText(step?.before ?? imported)}
+            </ReadRow>
+            <ReadRow name="After" figures>
+              {countsText(result)}
+            </ReadRow>
+          </>
+        )}
         {step?.kind === "leave_loose_faces" && step.leftOut !== undefined && (
           <ReadRow name="Loose faces left out">{plural(step.leftOut, "face")} of the file in no solid</ReadRow>
         )}
@@ -439,7 +459,7 @@ export function StepOutcome({
             {step.interfaces}
           </ReadRow>
         )}
-        {step?.removedFeatures !== undefined && step.features !== undefined && step.features.length > 0 && (
+        {!failed && step?.removedFeatures !== undefined && step.features !== undefined && step.features.length > 0 && (
           <ReadRow name={preview ? "Would remove" : "Removed"}>
             {featureCount(step.removedFeatures, step.features[0]?.kind ?? "faces")}
             {(step.keptFeatures ?? 0) > 0 && `; ${step.keptFeatures} kept, each with its reason below`}
@@ -486,14 +506,11 @@ export function StepOutcome({
             {countsText({ bodies: target.bodies.length, faces: target.faces.length, edges: target.edges.length })}
           </ReadRow>
         )}
-        {((step !== undefined && step.status === "failed") || warning !== null) && (
+        {warning !== null && (
           <Lines>
-            {step !== undefined && step.status === "failed" && <Notice kind="error">{step.message}</Notice>}
-            {warning !== null && (
-              <Notice kind="warn" role="note" label="Large change of volume">
-                {warning}
-              </Notice>
-            )}
+            <Notice kind="warn" role="note" label="Large change of volume">
+              {warning}
+            </Notice>
           </Lines>
         )}
       </Group>

@@ -59,8 +59,8 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry.bonds import ON_FACE_FRACTION, bond_tolerance
+from ..geometry.importer import GAP_ROUND_OFF, body_name, topology
 from ..geometry.importer import _bbox as bounding_box
-from ..geometry.importer import body_name, topology
 from ..spec.geometry_schema import UnitReading
 from ..spec.prep_recipe_schema import (
     CollapseEdgesStep,
@@ -112,11 +112,13 @@ FACE_SAMPLES = 7
 
 
 class StepFailed(Exception):
-    """A step that cannot be applied to this model; the message says why, for the user."""
+    """A step that cannot be applied to this model; the message says why, for the user. ``found``:
+    what the step's outcome lists of it, a defeature's features that all stayed (M24.41)."""
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, found: Mapping[str, Any] | None = None) -> None:
         super().__init__(message)
         self.message = message
+        self.found = dict(found or {})
 
 
 class Failure(Exception):
@@ -171,13 +173,22 @@ def found_rows(rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, lis
     }
 
 
-def counts(rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, int]:
-    """Bodies, faces and edges as topology.json counts them: an edge of no length (the apex of a
-    cone) is not one of its edges."""
+def counts(
+    rows: Mapping[str, Sequence[Mapping[str, Any]]], size: float = math.inf
+) -> dict[str, int]:
+    """Bodies, faces and edges as topology.json counts them (`geometry.importer.edges`): an edge
+    of no length is not one of its edges, and in a model of ``size`` neither is an edge with which
+    the STEP reader closed a gap (M20.45, ADR-281). A step's counts give the size, so that they
+    are those of the model the panel shows beside them (M24.41)."""
     return {
         "bodies": len(rows["bodies"]),
         "faces": len(rows["faces"]),
-        "edges": sum(1 for e in rows["edges"] if float(e["length"]) > 0),
+        "edges": sum(
+            1
+            for e in rows["edges"]
+            if float(e["length"]) > 0
+            and not (e["type"] == "Unknown" and float(e["length"]) > GAP_ROUND_OFF * size)
+        ),
     }
 
 
@@ -548,8 +559,27 @@ DEFEATURE_VOLUME_PERCENT = 100.0
 DEFEATURE_BUDGET = 300.0
 #: The engine's kinds of feature, as a feature of the outcome is named.
 FEATURE_KIND = {"holes": "hole", "fillets": "fillet", "chamfers": "chamfer", "faces": "faces"}
-#: How the engine's statuses of a feature that stays read.
-KEPT_WORDS = {"excluded": "a face of it is listed to keep"}
+#: Why a feature stays, in words for the user (M24.41, ADR-420): the engine names its own two
+#: kernels and their steps, which the job's log keeps.
+KEPT_WORDS = {
+    "excluded": "a face of it is listed to keep",
+    "skipped": f"not reached in the {DEFEATURE_BUDGET / 60:g} minutes a step may take",
+    "gone": "one of its faces went with another feature",
+    "volume": "closing the gap would fill or cut more than the feature itself",
+    "limit": "the volume would change by more than the whole model has",
+    "solid": "the body would no longer be one closed solid",
+    "gap": "the neighbouring faces cannot be extended to close the gap",
+}
+#: The failed feature's word of KEPT_WORDS by what the engine's reason holds, the first that fits
+#: (one reason may join both kernels'); any other is a gap the neighbouring faces do not close.
+REASONS = (
+    ("already removed with another feature", "gone"),
+    ("more than this feature accounts for", "volume"),
+    ("volume change would pass its limit", "limit"),
+    ("no longer closed", "solid"),
+    ("validity check", "solid"),
+    ("solids instead of one", "solid"),
+)
 #: A defeature step that makes a body overlap another by more than this share of the smaller
 #: one's volume, beyond what they overlapped before, is refused: a hole filled round a pin, or a
 #: fillet filled against a neighbour, puts two bodies in one place, which the mesh meshes twice
@@ -675,10 +705,87 @@ def _listed(features: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int, 
     return (kept + went)[:MAX_FEATURES], len(went), len(kept)
 
 
-def _feature_words(feature: Mapping[str, Any]) -> str:
-    noun = {"hole": "A hole", "fillet": "A fillet", "chamfer": "A chamfer", "faces": "The faces"}
-    faces = ", ".join(f"face {t}" for t in feature["faces"][:4])
-    return f"{noun.get(feature['kind'], 'A feature')} ({faces}): {feature['reason']}"
+def _kept_words(status: str, reason: str) -> str:
+    """Why a feature of the engine's report stays, for the user."""
+    if status == "failed":
+        status = next((word for part, word in REASONS if part in reason), "gap")
+    return KEPT_WORDS[status]
+
+
+def _unpicked_words(unpicked: int, faces: int) -> str:
+    return f"{unpicked} of its {faces} faces {'was' if unpicked == 1 else 'were'} not picked"
+
+
+def _whole_feature(gmsh: Any, picked: Sequence[int]) -> list[int]:
+    """The faces of the hole, pocket or raised part that the picked faces, which touch each other,
+    are part of: what hangs together with them once one face around them is taken away, where that
+    is at most half of the body's faces (else it is the rest of the body); the smallest, over the
+    faces around. None where no one face surrounds them (a through hole's wall lies between two).
+    """
+    beside: dict[int, set[int]] = {}
+
+    def neighbours(face: int) -> set[int]:
+        if face not in beside:
+            edges = gmsh.model.getAdjacencies(2, face)[1]
+            beside[face] = {int(f) for e in edges for f in gmsh.model.getAdjacencies(1, int(e))[0]}
+        return beside[face]
+
+    bodies = gmsh.model.getAdjacencies(2, picked[0])[0]
+    if len(bodies) != 1:
+        return []  # a face in no solid, or one that two share: no body to be a part of
+    most = len(gmsh.model.getAdjacencies(3, int(bodies[0]))[1]) // 2
+    whole: set[int] = set()
+    for around in sorted({n for f in picked for n in neighbours(f)} - set(picked)):
+        found, todo = set(picked), list(picked)
+        while todo and len(found) <= most:
+            new = neighbours(todo.pop()) - found - {around}
+            found |= new
+            todo += new
+        if len(found) <= most and (not whole or len(found) < len(whole)):
+            whole = found
+    return sorted(whole)
+
+
+def _nothing_removed(feature: str, kept: Sequence[Mapping[str, Any]], unpicked: int) -> str:
+    """What a defeature that removes nothing says: that the model is as it was, why, and what to
+    try (M24.41). ``unpicked``: the faces of the picked features that were not picked."""
+    why = "; ".join(dict.fromkeys(str(f["reason"]) for f in kept))
+    if why == KEPT_WORDS["limit"]:
+        return (
+            f"Nothing was removed, and the model is unchanged: {why}. What was found gives the "
+            "part its shape. If it is to go, change the part in your CAD system and upload the "
+            "file again."
+        )
+    if feature == "faces":
+        if unpicked:
+            return (
+                "The faces picked could not be removed, and the model is unchanged: they are part "
+                f"of a hole, pocket or raised part of which {unpicked} "
+                f"{'face was' if unpicked == 1 else 'faces were'} not picked. Pick all of its "
+                "faces, the walls and the bottom; a box selection takes only the faces in view. "
+                "In the preview, press Group of faces 1 in the list to select all of them, then "
+                "Use the selected faces."
+            )
+        return (
+            f"The faces picked could not be removed, and the model is unchanged: {why}. Pick "
+            "every face of one hole, pocket, raised part or round, and none of the faces around "
+            "it. Where a round or a chamfer runs along its rim, remove that first, in a step of "
+            "its own. If it still stays, remove it in your CAD system and upload the file again."
+        )
+    noun, many, _ = FEATURE_SIZE_WORDS[feature]
+    n = len(kept)
+    if all(f["reason"] == KEPT_WORDS["excluded"] for f in kept):
+        return (
+            f"Nothing would be removed: {f'the {noun}' if n == 1 else f'each of the {n} {many}'} "
+            f"found up to that size has a face listed to keep. Take the face out of Faces to "
+            "keep, or enter a larger size."
+        )
+    return (
+        f"The {noun if n == 1 else f'{n} {many}'} found up to that size could not be removed, and "
+        f"the model is unchanged: {why}. Choose The faces picked and select every face of one "
+        f"{noun}, with any round or chamfer along its rim, or remove it in your CAD system and "
+        "upload the file again."
+    )
 
 
 def _grown_into(before: Any, after: Any) -> tuple[int, int] | None:
@@ -754,7 +861,7 @@ def defeature(
             "status": "removed" if row["status"] == "removed" else "kept",
             "reason": ""
             if row["status"] == "removed"
-            else KEPT_WORDS.get(str(row["status"]), str(row["reason"] or row["status"])),
+            else _kept_words(str(row["status"]), str(row["reason"])),
             # The body it is on (the kernel's bodies are the model's tags, in order) and what
             # removing it changed that body's volume by, as the engine measured it (M20.53).
             "body": int(row["body"]),
@@ -762,27 +869,60 @@ def defeature(
         }
         for row in report["features"]
     ]
+    chosen = {t for f in features for t in f["faces"]}
+    unpicked: set[int] = set()
+    for feature, row in zip(features, report["features"], strict=True):
+        if row["status"] != "failed":
+            continue
+        text = f"Kept {feature['kind']}, faces {feature['faces'][:20]}: {row['reason']}"
+        emit("log", level="info", text=text)
+        if feature["kind"] != "faces":
+            continue
+        # Faces of a feature of which some were not picked: the outcome lists the whole of it, for
+        # the panel to show and the user to pick.
+        whole = _whole_feature(gmsh, feature["faces"])
+        missing = set(whole) - chosen
+        if missing:
+            unpicked |= missing
+            feature["faces"] = whole
+            feature["size"] = math.sqrt(math.fsum(float(by_tag[t]["size"]) for t in whole))
+            feature["reason"] = _unpicked_words(len(missing), len(whole))
     [summary] = report["steps"]
     if step.feature == "faces":
         lost = [
             t for t, ref in zip(faces, summary["refs"], strict=True) if ref["signature"] is None
         ]
         if lost:
-            raise StepFailed(
-                f"Face {lost[0]} could not be found by the engine's defeaturing; choose it again."
-            )
+            raise StepFailed(f"Face {lost[0]} could not be found in the model; select it again.")
     if not features:
         what = FEATURE_SIZE_WORDS.get(step.feature)
         raise StepFailed(
-            f"No {what[0]} of at most the size asked was found"
-            f"{' in the bodies chosen' if bodies else ''}: the engine recognises {what[1]}."
+            f"No {what[0]} of that size or smaller was found"
+            f"{' in the bodies chosen' if bodies else ''}, and the model is unchanged. {what[2]} "
+            f"Enter a larger size, or choose The faces picked and select the {what[0]}'s faces."
             if what is not None
-            else "The faces listed were not found as a feature that can be removed."
+            else "The faces picked could not be found on one body; select them again."
         )
     went = [f for f in features if f["status"] == "removed"]
     if not went:
+        message = _nothing_removed(step.feature, features, len(unpicked))
+        if unpicked:
+            # One row to show and pick them all by, whatever number of features they are.
+            tags = sorted({t for f in features for t in f["faces"]})
+            features = [
+                {
+                    "kind": "faces",
+                    "size": math.sqrt(math.fsum(float(by_tag[t]["size"]) for t in tags)),
+                    "faces": tags,
+                    "edges": [],
+                    "status": "kept",
+                    "reason": _unpicked_words(len(unpicked), len(tags)),
+                }
+            ]
+        listed, removed_n, kept_n = _listed(features)
         raise StepFailed(
-            "Nothing could be removed. " + " ".join(_feature_words(f) for f in features[:3])
+            message,
+            {"features": listed, "removedFeatures": removed_n, "keptFeatures": kept_n},
         )
     if not report["changed"]:
         raise RuntimeError("The engine reports features removed and a model that did not change.")
@@ -845,19 +985,23 @@ def _changes(history: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, li
     }
 
 
-#: What a defeature step finds, in words: the feature named and what the engine recognises as one.
+#: What a defeature step finds, in words: one, many, and what is found as one.
 FEATURE_SIZE_WORDS = {
     "holes": (
         "hole",
-        "a hole as a closed ring of cylinder or cone faces about one axis, with its bottom",
+        "holes",
+        "A hole is found where cylinder or cone faces close a full ring about one axis, through "
+        "the body or with a bottom, flat or drilled; one that another feature cuts into is not.",
     ),
     "fillets": (
         "fillet",
-        "a fillet as a blend of constant radius, tangent to the faces on both sides",
+        "fillets",
+        "A fillet is found where a round of one radius runs tangent to the faces on both sides.",
     ),
     "chamfers": (
         "chamfer",
-        "a chamfer as a narrow flat or conical band leaning between two faces",
+        "chamfers",
+        "A chamfer is found where a narrow flat or conical band leans between two faces.",
     ),
 }
 
@@ -1978,7 +2122,7 @@ def apply(job_dir: Path) -> dict[str, Any]:
             )
             diagonal = _diagonal(gmsh)
             before = found_rows(rows)
-            start = {"before": counts(rows), "volumeBefore": volume(rows)}
+            start = {"before": counts(rows, diagonal), "volumeBefore": volume(rows)}
             if isinstance(step, LeaveLooseFacesStep):
                 # The model already lacks them: the step records the choice and changes nothing.
                 n = left_out(
@@ -1998,7 +2142,7 @@ def apply(job_dir: Path) -> dict[str, Any]:
                     _outcome(
                         step,
                         "applied",
-                        after=counts(rows),
+                        after=counts(rows, diagonal),
                         volumeAfter=volume(rows),
                         leftOut=n,
                         **start,
@@ -2015,7 +2159,9 @@ def apply(job_dir: Path) -> dict[str, Any]:
                     before = scaled_rows(before, factor)
             except StepFailed as error:
                 failed = error
-                outcomes.append(_outcome(step, "failed", message=error.message, **start))
+                outcomes.append(
+                    _outcome(step, "failed", message=error.message, **start, **error.found)
+                )
                 continue
             # The model as the preparation of the steps so far: written and read again.
             rows, names, came_from = _read_again(
@@ -2025,7 +2171,7 @@ def apply(job_dir: Path) -> dict[str, Any]:
                 _outcome(
                     step,
                     "applied",
-                    after=counts(rows),
+                    after=counts(rows, _diagonal(gmsh)),
                     removed=removed(
                         before, found_rows(rows), max(diagonal, _diagonal(gmsh)), came_from
                     ),

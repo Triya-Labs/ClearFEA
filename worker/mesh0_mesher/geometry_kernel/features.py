@@ -302,8 +302,9 @@ def _holes(m: _Model, data: dict[int, dict[str, Any]], limit: float) -> list[dic
         for k in comp:
             key = f"c{data[k]['radius']:.9e}" if m.type[k] == "Cylinder" else f"k{k}"
             if m.type[k] == "Cone":
-                # the pieces of one cone band share their radius range
-                key = f"k{data[k]['rmin']:.9e}/{data[k]['rmax']:.9e}"
+                # the pieces of one cone band share their radius range; the radius at a tip is round-off, another on each piece
+                rmin = data[k]["rmin"] if data[k]["rmin"] > tol else 0.0
+                key = f"k{rmin:.9e}/{data[k]['rmax']:.9e}"
             spans[key] = spans.get(key, 0.0) + data[k]["span"]
         if any(abs(s / (2 * math.pi) - round(s / (2 * math.pi))) > FULL_TURN_TOL or s < 2 * math.pi - FULL_TURN_TOL for s in spans.values()):
             continue
@@ -327,6 +328,8 @@ def _holes(m: _Model, data: dict[int, dict[str, Any]], limit: float) -> list[dic
         ok = True
         for k in group:
             for e in m.face_edges[k]:
+                if m.curve(e) is None:
+                    continue            # a pole (the point a drill tip or a ball end closes in): it bounds nothing
                 o = m.other(e, k)
                 if o is None:
                     if m.edge_sign[(k, e)] != 0 and len(m.edge_faces.get(e, [])) != 2:

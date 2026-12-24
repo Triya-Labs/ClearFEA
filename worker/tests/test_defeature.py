@@ -158,6 +158,40 @@ def stepped(o: Any) -> None:
     o.fuse([(3, 1)], [(3, 2)])
 
 
+#: The height of a drill's tip over its radius: the point of a common drill is 118 degrees wide.
+TIP = 1 / math.tan(math.radians(59))
+
+
+def drilled(o: Any) -> None:
+    # A 60 x 40 x 30 mm block with six blind holes from its top, 12 mm deep to the shoulder
+    # (M24.41): 10 mm with a drill's tip; 6 mm with a tip and a 90 degree countersink of 12 mm; 8 mm
+    # with a ball end; 5 mm with a flat bottom; 10 mm with a tip, in two halves as some CAD systems
+    # write a round wall; and a dimple, an 8 mm ball end 2 mm down.
+    def hole(x: float, y: float, r: float, parts: int = 1) -> list[tuple[int, int]]:
+        turn = 2 * math.pi / parts
+        tools = []
+        for i in range(parts):
+            wall = (3, o.addCylinder(x, y, 18, 0, 0, 13, r, angle=turn))
+            tip = (3, o.addCone(x, y, 18, 0, 0, -r * TIP, r, 0, angle=turn))
+            o.rotate([wall, tip], x, y, 0, 0, 0, 1, i * turn)
+            tools += [wall, tip]
+        return tools
+
+    block = o.addBox(0, 0, 0, 60, 40, 30)
+    tools = hole(12, 12, 5) + hole(30, 12, 3) + hole(48, 28, 5, parts=2)
+    tools += [(3, o.addCone(30, 12, 27, 0, 0, 3, 3, 6))]
+    tools += [(3, o.addCylinder(48, 12, 18, 0, 0, 13, 4)), (3, o.addSphere(48, 12, 18, 4))]
+    tools += [(3, o.addCylinder(12, 28, 18, 0, 0, 13, 2.5))]
+    tools += [(3, o.addCylinder(30, 28, 28, 0, 0, 3, 4)), (3, o.addSphere(30, 28, 28, 4))]
+    o.cut([(3, block)], tools)
+
+
+def engraved(o: Any) -> None:
+    # A 40 x 20 x 10 mm block with a 12 x 8 mm pocket 2 mm deep in its top.
+    block = o.addBox(0, 0, 0, 40, 20, 10)
+    o.cut([(3, block)], [(3, o.addBox(10, 6, 8, 12, 8, 3))])
+
+
 def split_at(body: dict[str, Any], x: float = 20 * MM) -> dict[str, Any]:
     return {
         "id": "split-1",
@@ -185,6 +219,8 @@ def imported(folder: Path) -> dict[str, Any]:
         "pinned": _write(folder / "pinned.step", pinned),
         "stepped": _write(folder / "stepped.step", stepped),
         "flanged": _write(folder / "flanged.step", flanged),
+        "drilled": _write(folder / "drilled.step", drilled),
+        "engraved": _write(folder / "engraved.step", engraved),
     }
     found: dict[str, Any] = {}
     for name, step in files.items():
@@ -207,6 +243,10 @@ def cases(imported: dict[str, Any]) -> dict[str, tuple[str, list[dict[str, Any]]
     as_holed = target(1, holed_body["centre"], holed_body["size"])
     filled = target(1, [20 * MM, 10 * MM, 5 * MM], 40 * 20 * 10 * MM3)
     hole = feature("holes", 5 * MM)
+    sides = [[10, 10, 9], [22, 10, 9], [16, 6, 9], [16, 14, 9]]
+    walls = [face_target(imported["engraved"][1], centre) for centre in sides]
+    floor = face_target(imported["engraved"][1], [16, 10, 8])
+    wall = face_target(imported["drilled"][1], [12, 28, 24])
     return {
         "holes": ("g02", [HOLES], False),
         "preview:holes": ("g02", [HOLES], True),
@@ -226,6 +266,14 @@ def cases(imported: dict[str, Any]) -> dict[str, tuple[str, list[dict[str, Any]]
         "pinned": ("pinned", [feature("holes", 10 * MM)], True),
         "under-limit": ("stepped", [merge(0.125 * MM)], False),
         "flanged": ("flanged", [feature("holes", 25 * MM)], True),
+        "drilled": ("drilled", [feature("holes", 12 * MM)], False),
+        "preview:drilled": ("drilled", [feature("holes", 12 * MM)], True),
+        "pocket": ("engraved", [feature("faces", None, faces=[*walls, floor])], True),
+        "no-floor": ("engraved", [feature("faces", None, faces=walls)], True),
+        "two-walls": ("engraved", [feature("faces", None, faces=walls[:2])], True),
+        "no-bottom": ("drilled", [feature("faces", None, faces=[wall])], True),
+        "all-listed": ("g02", [feature("holes", 2 * MM, faces=[through, blind[0]])], True),
+        "no-hole": ("engraved", [hole], True),
     }
 
 
@@ -345,8 +393,8 @@ def test_nothing_of_the_size_asked_is_a_failed_step_with_the_reason(
 ) -> None:
     none = outcome(prepared, "none-found")
     assert none["status"] == "failed"
-    assert "No fillet of at most the size asked was found" in none["message"]
-    assert "constant radius" in none["message"]
+    assert "No fillet of that size or smaller was found" in none["message"]
+    assert "a round of one radius runs tangent" in none["message"]
 
 
 def test_faces_shared_with_another_body_are_not_defeatured(
@@ -576,3 +624,173 @@ def test_only_a_defeature_measures_its_bodies(prepared: dict[str, dict[str, Any]
     assert second["volumeChange"] == pytest.approx(
         kept["volumeAfter"] - kept["volumeBefore"], rel=1e-9
     )
+
+
+# ---- holes with a drill's tip, and a step that removes nothing (M24.41, ADR-420) -----------------
+
+
+def test_blind_holes_are_found_whatever_their_bottom(prepared: dict[str, dict[str, Any]]) -> None:
+    # The point a drill's tip or a ball end closes in was read as an open edge of the wall, so only
+    # a flat bottom made a blind hole. Each hole's volume in closed form.
+    step = outcome(prepared, "drilled")
+    assert step["status"] == "applied"
+    assert step["removedFeatures"] == 6 and step["keptFeatures"] == 0
+
+    def wall(r: float, depth: float) -> float:
+        return math.pi * r**2 * depth
+
+    def tip(r: float) -> float:
+        return math.pi * r**3 * TIP / 3
+
+    def ball(r: float) -> float:
+        return 2 * math.pi * r**3 / 3
+
+    sunk = math.pi * 3 / 3 * (3**2 + 3 * 6 + 6**2) - wall(3, 3)
+    holes = [
+        (5, 2, wall(2.5, 12)),
+        (8, 2, wall(4, 2) + ball(4)),
+        (8, 2, wall(4, 12) + ball(4)),
+        (10, 2, wall(5, 12) + tip(5)),
+        (10, 4, wall(5, 12) + tip(5)),
+        (12, 3, wall(3, 12) + tip(3) + sunk),
+    ]
+    found = [(f["size"] / MM, len(f["faces"]), f["volumeChange"] / MM3) for f in step["features"]]
+    for got, (size, faces, volume) in zip(sorted(found), sorted(holes), strict=True):
+        assert got == (
+            pytest.approx(size, rel=1e-9),
+            faces,
+            pytest.approx(volume, rel=1e-6),
+        )
+    # The block is whole again: its volume, and six faces.
+    assert step["volumeAfter"] == pytest.approx(60 * 40 * 30 * MM3, rel=1e-9)
+    assert step["after"] == {"bodies": 1, "faces": 6, "edges": 12}
+    assert outcome(prepared, "preview:drilled") == step
+
+
+def test_the_block_without_its_drilled_holes_meshes(
+    prepared: dict[str, dict[str, Any]], tmp_path: Path
+) -> None:
+    output = meshing.mesh_preparation(
+        prepared["drilled"]["model"],
+        Topology.model_validate(prepared["drilled"]["topology"]),
+        tmp_path / "mesh",
+        prepared=True,
+        scaling=1.0,
+        size=10 * MM,
+        unit="mm",
+        order=2,
+        on_event=lambda event: None,
+    )
+    assert output.result.quality.gate.verdict == "pass"
+
+
+#: Words of the engine's own, which no message of a step may hold.
+ENGINE_WORDS = ("opencascade", "gmsh", "engine", "kernel", "occ", "budget")
+
+
+def plain(step: dict[str, Any]) -> str:
+    """The message of a failed step, once it and the reasons of its features are held to plain words
+    and to a model that did not change."""
+    assert step["status"] == "failed"
+    assert step["after"] is None and step["volumeAfter"] is None
+    for text in (step["message"], *(f["reason"] for f in step.get("features", []))):
+        assert not [w for w in ENGINE_WORDS if w in text.lower().split()], text
+    return str(step["message"])
+
+
+def test_a_pocket_goes_with_all_of_its_faces(prepared: dict[str, dict[str, Any]]) -> None:
+    step = outcome(prepared, "pocket")
+    assert step["status"] == "applied" and step["removedFeatures"] == 1
+    assert step["volumeAfter"] - step["volumeBefore"] == pytest.approx(12 * 8 * 2 * MM3, rel=1e-9)
+
+
+def test_faces_picked_without_the_rest_of_their_feature_say_what_is_missing(
+    prepared: dict[str, dict[str, Any]], imported: dict[str, Any]
+) -> None:
+    # A box selection takes only the faces in view, so a pocket's sides, or a hole's bottom, are
+    # easily left out. The step says so and lists the whole feature, to show and to pick.
+    def tags(model: str, centres: list[list[float]]) -> list[int]:
+        return sorted(face_target(imported[model][1], c)["tag"] for c in centres)
+
+    pocket = [[10, 10, 9], [22, 10, 9], [16, 6, 9], [16, 14, 9], [16, 10, 8]]
+    for name, model, centres, missing in (
+        ("no-floor", "engraved", pocket, "1 face was"),
+        ("two-walls", "engraved", pocket, "3 faces were"),
+        ("no-bottom", "drilled", [[12, 28, 24], [12, 28, 18]], "1 face was"),
+    ):
+        step = outcome(prepared, name)
+        message = plain(step)
+        assert "the model is unchanged" in message
+        assert f"of which {missing} not picked. Pick all of its faces" in message
+        # The name the panel gives the one row (apps/web/test/defeatureSteps.test.tsx).
+        assert "press Group of faces 1 in the list" in message
+        [listed] = step["features"]
+        assert listed["kind"] == "faces" and listed["status"] == "kept"
+        assert listed["faces"] == tags(model, centres)
+        n, _, were = missing.split()
+        assert listed["reason"] == f"{n} of its {len(centres)} faces {were} not picked"
+        assert step["removedFeatures"] == 0 and step["keptFeatures"] == 1
+
+
+def test_a_step_that_removes_nothing_says_what_to_try(
+    prepared: dict[str, dict[str, Any]],
+) -> None:
+    assert "Take the face out of Faces to keep" in plain(outcome(prepared, "all-listed"))
+    none = plain(outcome(prepared, "no-hole"))
+    assert none.startswith("No hole of that size or smaller was found, and the model is unchanged.")
+    assert "with a bottom, flat or drilled" in none and "Enter a larger size" in none
+    assert "features" not in outcome(prepared, "no-hole")
+    plain(outcome(prepared, "none-found"))
+
+
+def test_every_reason_the_engine_gives_is_said_in_plain_words() -> None:
+    from clearfea_worker.prep.apply import KEPT_WORDS, _kept_words, _nothing_removed
+
+    both = "OpenCASCADE: {0}; gmsh: {0}"
+    for reason, word in (
+        ("one of its faces was already removed with another feature", "gone"),
+        (
+            both.format("the volume would change by 3, more than this feature accounts for"),
+            "volume",
+        ),
+        (both.format("the step's volume change would pass its limit of 100 %"), "limit"),
+        (both.format("the body is no longer closed"), "solid"),
+        ("the body failed the validity check with this feature removed", "solid"),
+        ("OpenCASCADE: the result is 2 solids instead of one", "solid"),
+        ("OpenCASCADE reported success but left the faces in place", "gap"),
+        ("OpenCASCADE could not rebuild the neighbouring faces", "gap"),
+        ("OpenCASCADE: a reason of its own that no list names", "gap"),
+    ):
+        assert _kept_words("failed", reason) == KEPT_WORDS[word]
+    assert _kept_words("skipped", "not reached within the time budget of 300 s") == (
+        "not reached in the 5 minutes a step may take"
+    )
+    kept = [{"reason": KEPT_WORDS["gap"]}, {"reason": KEPT_WORDS["gap"]}]
+    assert _nothing_removed("holes", kept, 0).startswith(
+        "The 2 holes found up to that size could not be removed, and the model is unchanged: the "
+        "neighbouring faces cannot be extended to close the gap. Choose The faces picked"
+    )
+    # A tube's bore, larger than the tube's own wall: no other choice of faces would fill it.
+    bore = _nothing_removed("holes", [{"reason": KEPT_WORDS["limit"]}], 0)
+    assert "What was found gives the part its shape." in bore and "Choose" not in bore
+    assert "every face of one hole, pocket, raised part or round" in _nothing_removed(
+        "faces", kept[:1], 0
+    )
+
+
+def test_a_step_counts_the_edges_the_model_shows() -> None:
+    # An edge with which the STEP reader closed a gap in a face (M20.45) is not one of the model's
+    # edges, so a step's counts leave it out too: "before" and the model beside it agree.
+    from clearfea_worker.prep.apply import counts
+
+    rows = {
+        "bodies": [{}],
+        "faces": [{}, {}],
+        "edges": [
+            {"type": "Line", "length": 1e-2},
+            {"type": "Unknown", "length": 0.0},
+            {"type": "Unknown", "length": 2e-15},
+            {"type": "Unknown", "length": 3e-5},
+        ],
+    }
+    assert counts(rows, 0.1) == {"bodies": 1, "faces": 2, "edges": 2}
