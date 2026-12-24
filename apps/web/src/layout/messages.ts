@@ -4,8 +4,10 @@
 //
 // - The pre-run checks: what stops the open setup from being run, each with the tree node that
 //   fixes it. One the tree marks as an error is an error; any other is a warning, as the tree's
-//   yellow mark is. A reason that names no node ("wait until all changes are saved") follows
-//   every edit and is left to the simulation control's own list.
+//   yellow mark is. The tree's marks hold the checks of the model too, such as supports that leave
+//   the part free to move (`withStops`, setup/preRunChecks.ts; M22.34). A reason that names no node
+//   ("wait until all changes are saved") follows every edit and is left to the simulation
+//   control's own list.
 // - The project's jobs of the last day, as the job strip lists them: one that failed is an
 //   error, one stopped at its limit a warning, one cancelled an info message.
 //
@@ -18,8 +20,8 @@
 // - What stopped a mesh (SPEC 4.5, M20.9d, ADR-304): a failed mesh job's message carries the
 //   evidence the worker sent with it, and the pre-run message of a mesh whose elements fail the
 //   quality gate carries the evidence of its failed elements (`failures.ts`). The bodies of the
-//   mesh runs use that asked for hexahedra and kept tetrahedra are an info message with theirs. The Dock shows what
-//   it names under the message, with its actions; App.tsx takes them.
+//   mesh runs use that were not swept and kept tetrahedra are an info message with theirs. The Dock
+//   shows what it names under the message, with its actions; App.tsx takes them.
 //
 // Only a job's message is new news: it pops for 5 s (the Dock). A pre-run message follows the
 // user's own edits and is shown in the pane and counted, without popping.

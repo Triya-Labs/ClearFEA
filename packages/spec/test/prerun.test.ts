@@ -1246,8 +1246,8 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265
     expect(WARNED_SHARE_WORDS).toBe("0.2 %");
     expect(meshGateProblem(quality("warn"), 45_000, false)).toBe(
       "The mesh's quality gate warns about 1,200 of its 45,000 elements, 2.7 %, which is more than 0.2 % (Skewness " +
-        "above 0.9: 1,200 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are " +
-        "and mesh again.",
+        "above 0.9: 1,200 elements). Acknowledge the warnings to run on this mesh, or set a smaller local size where these are " +
+        "and mesh again; the rest of the mesh can stay as it is.",
     );
     expect(meshGateProblem(quality("warn"), 45_000, true)).toBeNull();
     expect(meshWarningsNeedAcknowledgement(quality("warn"), 45_000)).toBe(true);
@@ -1272,7 +1272,7 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265
       expect(meshWarningsNeedAcknowledgement(damaged, 45_000_000)).toBe(true);
       expect(meshGateProblem(damaged, 45_000_000, false)).toBe(
         "The mesh's quality gate warns about some of its elements (Skewness above 0.9: 1,200 elements). Acknowledge the " +
-          "warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+          "warnings to run on this mesh, or set a smaller local size where these are and mesh again; the rest of the mesh can stay as it is.",
       );
       expect(meshGateProblem(damaged, 45_000_000, true)).toBeNull();
     }
@@ -1283,7 +1283,7 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265
       expect(meshWarningsNeedAcknowledgement(quality("warn"), elements)).toBe(true);
       expect(meshGateProblem(quality("warn"), elements, false)).toBe(
         "The mesh's quality gate warns about 1,200 of its elements (Skewness above 0.9: 1,200 elements). Acknowledge the " +
-          "warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+          "warnings to run on this mesh, or set a smaller local size where these are and mesh again; the rest of the mesh can stay as it is.",
       );
       expect(meshGateProblem(quality("warn"), elements, true)).toBeNull();
     }
@@ -1325,7 +1325,7 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265
     expect(meshGateProblem(pad, 24_221, false, new Map([[2, "Pad"]]))).toBe(
       "The mesh's quality gate warns about 42 of its 24,221 elements, 0.17 % (Skewness above 0.9: 42 elements). " +
         'Body "Pad" has 42 of its 42 elements outside a warning limit (100 %), more than 5 % of the body. ' +
-        "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+        "Acknowledge the warnings to run on this mesh, or set a smaller local size where these are and mesh again; the rest of the mesh can stay as it is.",
     );
     // Without names, by tag.
     expect(meshGateProblem(pad, 24_221, false)).toContain("Body 2 has 42 of its 42 elements outside a warning limit (100 %)");
@@ -1364,7 +1364,7 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265
       "The mesh's quality gate warns about 285 of its 10,750 elements, 2.7 %, which is more than 0.2 % (Skewness above 0.9: 285 elements). " +
         "Body 3 (200 of its 200 elements, 100 %), body 2 (10 of its 100 elements, 10 %), body 4 (5 of its 50 elements, 10 %) and 1 more body " +
         "each have more than 5 % of their elements outside a warning limit. " +
-        "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+        "Acknowledge the warnings to run on this mesh, or set a smaller local size where these are and mesh again; the rest of the mesh can stay as it is.",
     );
   });
 

@@ -15,6 +15,7 @@ import {
   crossingWarning,
   ELSEWHERE,
   failureActions,
+  fallbackWords,
   JACOBIAN_FAIL,
   listed,
   qualityFailure,
@@ -227,6 +228,21 @@ describe("the bodies that asked for hexahedra and kept tetrahedra (SPEC 4.5's se
     });
     expect(sweepFallback({ bodies: bodies.slice(0, 1) })).toBeNull();
     expect(sweepFallback(undefined)).toBeNull();
+  });
+
+  it("says a body asked for hexahedra only where its own method is Swept, and names Automatic elsewhere (M22.34)", () => {
+    const [two, three] = [
+      { tag: 2, reason: "Its two ends are not alike." },
+      { tag: 3, reason: "It has no two ends." },
+    ];
+    const says = (bodies: { tag: number; reason: string }[], ...swept: number[]) =>
+      fallbackWords(bodies, swept.length === 0 ? undefined : [{ id: "method-1", name: "Swept", tags: swept, method: "swept" }], (tag) => `Body ${tag}`);
+    expect(says([two])).toBe("Automatic meshed Body 2 with tetrahedra: Its two ends are not alike.");
+    expect(says([two], 3)).toBe("Automatic meshed Body 2 with tetrahedra: Its two ends are not alike.");
+    expect(says([two], 2)).toBe("Body 2 asked for hexahedra and was meshed with tetrahedra: Its two ends are not alike.");
+    expect(says([two, three])).toBe("Automatic meshed 2 bodies with tetrahedra. The mesh's Bodies list says why for each.");
+    expect(says([two, three], 2, 3)).toBe("2 bodies asked for hexahedra and were meshed with tetrahedra. The mesh's Bodies list says why for each.");
+    expect(says([two, three], 3)).toBe("2 bodies were meshed with tetrahedra, 1 of which asked for hexahedra. The mesh's Bodies list says why for each.");
   });
 });
 

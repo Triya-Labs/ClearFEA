@@ -44,6 +44,7 @@ import { failureText } from "../src/setup/RunPanel";
 import { RunsPanel } from "../src/setup/RunsPanel";
 import { MODAL_NO_STRESS } from "../src/viewer/classificationLines";
 import type { ModelViewEvents } from "../src/viewer/ModelView";
+import { boredFaces, encodeDisplay } from "./displayFile";
 import { readFixture } from "./fixtures";
 import { encodeFields, twoFacesFields } from "./resultFiles";
 
@@ -2401,7 +2402,7 @@ describe("run", () => {
     fireEvent.click(button);
     await acceptAtRun((dialog) => {
       expect(dialog.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent)).toEqual([
-        "The mesh's quality gate warns about 10 of its 4,000 elements, 0.25 %, which is more than 0.2 % (Skewness above 0.9 (tetrahedra): 10 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+        "The mesh's quality gate warns about 10 of its 4,000 elements, 0.25 %, which is more than 0.2 % (Skewness above 0.9 (tetrahedra): 10 elements). Acknowledge the warnings to run on this mesh, or set a smaller local size where these are and mesh again; the rest of the mesh can stay as it is.",
       ]);
       expect(dialog.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." })).toBeTruthy();
     });
@@ -2476,7 +2477,7 @@ describe("run", () => {
     fireEvent.click(button);
     await acceptAtRun((dialog) =>
       expect(dialog.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent)).toEqual([
-        "The mesh's quality gate warns about 8 of its 4,000 elements, 0.2 % (Skewness above 0.9 (tetrahedra): 8 elements). Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body. Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+        "The mesh's quality gate warns about 8 of its 4,000 elements, 0.2 % (Skewness above 0.9 (tetrahedra): 8 elements). Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body. Acknowledge the warnings to run on this mesh, or set a smaller local size where these are and mesh again; the rest of the mesh can stay as it is.",
       ]),
     );
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
@@ -2949,17 +2950,62 @@ describe("run", () => {
     fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: /^Solve/ }));
     const ribbon = within(screen.getByRole("toolbar", { name: "Ribbon" }));
     // The supports' check reads the display mesh, which arrives after the setup.
-    await waitFor(() => expect(screen.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toBe("Messages: 2 warnings"));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toBe("Messages: 1 error, 1 warning"));
     fireEvent.click(within(ribbon.getByRole("group", { name: "Check commands" })).getByRole("button", { name: "Check model" }));
     const pane = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("tabpanel"));
     expect(pane.getByRole("status").textContent).toBe("Checked before a run: one thing stops it, listed below. Read the Warning too.");
     const rows = within(pane.getByRole("table", { name: "Messages" })).getAllByRole("row").slice(1);
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringMatching(/^WarningsThe supports do not hold the part in place: .*Pre-run checkGo to object$/),
+      expect.stringMatching(/^ErrorsThe supports do not hold the part in place: .*Pre-run checkGo to object$/),
       expect.stringMatching(/^WarningsYoung's modulus of material "Steel" is 200 MPa, outside .*Pre-run checkGo to object$/),
     ]);
+    // An error in the Solver panel, in Messages and on the tree alike (M22.34).
+    expect(tree().getByRole("button", { name: /^Supports/ }).getAttribute("aria-label")).toBe("Supports, has a problem");
     // Nothing was queued and no run was asked for.
     expect(fetchMock.mock.calls.some(([path, init]) => init?.method === "POST" && String(path).includes("/runs"))).toBe(false);
+  });
+
+  it("stops a run on a bearing load its faces cannot carry, on the load, in Messages and at Run, until the force is changed (M22.34)", async () => {
+    const kN = (value: number) => ({ value, unit: "kN" });
+    const pinned = (z: number): SimulationSpec => ({
+      ...supported,
+      loads: [{ id: "pin", type: "bearing", name: "Pin", faces: [7], x: kN(z === 0 ? 2 : 0), y: kN(0), z: kN(z) }],
+    });
+    // A preparation of its own: the check keeps each one's display mesh once read, and the first's is the shared fixture.
+    const files = {
+      "GET /api/geometries/g1/preparations/prep-bored/topology": { status: 200, json: topology },
+      "GET /api/geometries/g1/preparations/prep-bored/display": { status: 200, bytes: encodeDisplay(boredFaces()) },
+      "GET /api/geometries/g1/preparations": { status: 200, json: { preparations: [], currentPreparationId: "prep-bored" } },
+      "GET /api/simulations/s1/mappings": { status: 200, json: { reports: [] } },
+      "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+    };
+    serve(routes([{ ...simulation(pinned(-2)), preparationId: "prep-bored" }], files));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const words = /^Bearing load "Pin" acts along the axis of its faces, \(0, 0, -?1\)\. .* Use a Force on the same faces or on the shoulder that takes it, or enter a force at right angles to the axis\.$/;
+    const before = within(await settings().findByLabelText("Before running"));
+    await waitFor(() => expect(before.getAllByRole("listitem").map((item) => item.textContent)).toEqual([expect.stringMatching(words)]));
+    expect(settings().getByTestId("run-errors").textContent).toBe("1");
+    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+    // Red on the load and on its group, an error in Messages, which opens the load; its panel says why.
+    const row = (name: RegExp) => tree().getByRole("button", { name }).getAttribute("aria-label");
+    expect(row(/^Loads/)).toMatch(/, has a problem$/);
+    const count = within(screen.getByRole("contentinfo", { name: "Status" })).getByRole("button", { name: /^Messages: / });
+    expect(count.getAttribute("aria-label")).toBe("Messages: 1 error");
+    fireEvent.click(count);
+    const message = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" })).getAllByRole("row")[1] as HTMLElement;
+    expect(message.textContent).toMatch(/^ErrorsBearing load "Pin" acts along the axis/);
+    fireEvent.click(within(message).getByRole("button", { name: "Go to object" }));
+    expect(await settings().findByText(words)).toBeTruthy();
+    expect(row(/^Pin/)).toBe("Pin, has a problem");
+    cleanup();
+
+    serve(routes([{ ...simulation(pinned(0)), preparationId: "prep-bored" }], files));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    expect(await settings().findByRole("button", { name: "Run" })).toHaveProperty("disabled", false);
+    expect(settings().queryByLabelText("Before running")).toBeNull();
+    expect(tree().getByRole("button", { name: /^Loads/ }).getAttribute("aria-label")).toBe("Loads, complete");
   });
 
   it("opens the mesh from the Warning (M20.29)", async () => {
