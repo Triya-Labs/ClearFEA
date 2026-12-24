@@ -2,7 +2,7 @@
 // The viewer keeps its camera across a switch of model only while the model keeps its size
 // (M20.14, ADR-306): a preparation scaled from inches to millimetres is framed again.
 import { describe, expect, it } from "vitest";
-import { AutoFraming, clearOfCover, diagonalOf, keepsFraming, MOST_COVERED, REFRAME_FACTOR } from "../src/viewer/framing";
+import { AutoFraming, clearOfCover, diagonalOf, keepsFraming, labelAside, MOST_COVERED, REFRAME_FACTOR } from "../src/viewer/framing";
 
 /** The eight corners of a box from the origin to (x, y, z). */
 function box(x: number, y: number, z: number): Float32Array {
@@ -72,6 +72,17 @@ describe("framing clear of the cards at the sides", () => {
     expect(half).toBe(vertical);
   });
 
+  it("fits the whole width where the cards stand under the model, not at its sides", () => {
+    // A shared run on a phone (M22.23): the legend and the tools are as wide as the canvas.
+    const width = 390;
+    expect(across(width, 440, width, width)).toEqual([expect.closeTo(0, 9), expect.closeTo(width, 9)]);
+    expect(clearOfCover(vertical, width / 440, { left: width, right: width - 0.5 }, width).aside).toBe(0);
+    // On its side the canvas is wider than it is high, and the height is what the model must fit.
+    expect(clearOfCover(vertical, 844 / 260, { left: 844, right: 844 }, 844)).toEqual({ half: vertical, aside: 0 });
+    // One of them at the model's side still takes its own width.
+    expect(clearOfCover(vertical, 1, { left: 1000, right: 60 }, 1000)).toEqual(clearOfCover(vertical, 1, { left: 0, right: 60 }, 1000));
+  });
+
   it("never gives the cards more than their share of the width", () => {
     const { half, aside } = clearOfCover(vertical, 1, { left: 900, right: 300 }, 1000);
     expect(aside).toBeCloseTo((MOST_COVERED * 0.75 - MOST_COVERED * 0.25) / 2, 12);
@@ -94,5 +105,19 @@ describe("framing again when the legend appears", () => {
     framing.framed();
     framing.moved();
     expect(framing.mayFrameAgain).toBe(false);
+  });
+});
+
+describe("the side of its dot a marker's label stands at", () => {
+  it("is the right, and the left where the picture's edge would cut the label", () => {
+    expect(labelAside(100, 90, 390)).toBe(9);
+    // Its last pixel still in the picture, and one past it.
+    expect(labelAside(291, 90, 390)).toBe(9);
+    expect(labelAside(292, 90, 390)).toBe(-99);
+    expect(labelAside(385, 90, 390)).toBe(-99);
+  });
+
+  it("stays the right where the left would cut it too", () => {
+    expect(labelAside(80, 200, 260)).toBe(9);
   });
 });

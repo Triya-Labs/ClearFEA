@@ -89,7 +89,7 @@ import {
 } from "./boxSelect";
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
-import { AutoFraming, type Covered, clearOfCover, keepsFraming } from "./framing";
+import { AutoFraming, type Covered, clearOfCover, keepsFraming, labelAside } from "./framing";
 import { type LabelBox, placeLabel } from "./labels";
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
@@ -580,9 +580,12 @@ export class ModelView {
 
   /** Frames the model again as reset view does, only while the camera stands where the viewer
    * last framed it by itself: the viewer calls it when the results legend first appears, so a
-   * model framed before the legend took its place is framed clear of it (M25.7b follow-up). */
+   * model framed before the legend took its place is framed clear of it (M25.7b follow-up). The
+   * panels opened with the results may have changed the canvas's size since the last frame drawn,
+   * and the browser says so only after this: the fit is to the size it has now (M22.23). */
   refitIfUntouched(): void {
     if (!this.autoFraming.mayFrameAgain) return;
+    this.fitCanvas();
     this.resetView();
     this.autoFraming.framed();
   }
@@ -1797,7 +1800,8 @@ export class ModelView {
 
   /** Moves each marker's element over its vertex as drawn now; hides it behind the camera.
    * A label that would overlap one placed before it moves below or above its dot instead
-   * (./labels.ts), so the minimum and maximum stay readable where they lie close together. */
+   * (./labels.ts), so the minimum and maximum stay readable where they lie close together, and one
+   * that would be cut at the right of the picture stands at the left of its dot. */
   private placeMarkers(): void {
     const shown: { element: HTMLElement; at: { x: number; y: number } }[] = [];
     for (const { marker, element } of this.markers) {
@@ -1814,7 +1818,9 @@ export class ModelView {
       if (!(label instanceof HTMLElement)) continue;
       const width = label.offsetWidth;
       const height = label.offsetHeight;
-      const box = placeLabel(placed, at.x + 9, at.y, width, height, 24, 8, 4);
+      const aside = labelAside(at.x, width, this.container.clientWidth);
+      const box = placeLabel(placed, at.x + aside, at.y, width, height, 24, 8, 4);
+      label.style.left = `${aside}px`;
       label.style.top = `${box.top - at.y}px`;
       placed.push(box);
     }

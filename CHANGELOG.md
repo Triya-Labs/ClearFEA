@@ -56,6 +56,10 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - A queued run that no solver slot of the machines taking work has the memory for says so on the Run panel and in the job strip, with no start time it cannot keep, where before it showed an expected start like any other.
 - The list of runs no longer says "Same setup as Run 1" of a run whose load cases, combinations, output requests, frequency range or element integration were changed: it names each, and every mesh setting that changed.
 - A classification line that ends on a face bonded to another body is read in the wall it runs through. Its last point was read in the body beyond the bond, and the line warned of crossing two bodies.
+- A run opened by a share link reads on a phone and a tablet: the model as wide as the screen, its tools and legend under it on a phone, then the results and the run record. Before, most of the page was beside the screen.
+- The label of a smallest, largest or probed value near the right edge of the model view is no longer cut.
+- In a narrow window a run or an example no longer opens with its model partly behind the settings pane.
+- A tablet held upright shows the start page, a project and the workbench whole, where the right side was cut off.
 - The results legend stays still when the pointer reaches the model, and a click just below it is no longer lost: the line naming the face under the pointer now stands below the legend.
 
 ## 0.10.0 - 2026-12-09

@@ -11,6 +11,7 @@ import { type ReactNode, useState } from "react";
 import { DocsLink } from "../docs/DocsLink";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
+import { useWideFrame } from "../layout/wideFrame";
 import { useAccess, wayIn } from "../session/access";
 import { ExamplesTab, LibraryChoice, type LibraryTab, useLibrary, VerificationTab } from "./Library";
 import "./home.css";
@@ -41,6 +42,7 @@ export function VisitorHome({
   signIn: ReactNode;
   statusBar: ReactNode;
 }) {
+  useWideFrame();
   const [tab, setTab] = useState<LibraryTab>(openOn ?? "examples");
   const [chosen, setChosen] = useState<string | null>(null);
   const library = useLibrary(onSignedOut);
