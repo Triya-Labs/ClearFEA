@@ -11,7 +11,7 @@
 // Each filter carries its keys here, and so does each of the selection's own keys
 // (SELECTION_KEYS), so the keyboard map lists them from one place (M19.12a, ADR-203).
 
-import type { SimulationSpec } from "@clearfea/spec";
+import { forceScope, type SimulationSpec } from "@clearfea/spec";
 import { Box, Dot, type LucideIcon, Slash, Square } from "lucide-react";
 import { controlOf } from "../setup/meshControls";
 import { facesOf, localSizeOf } from "../setup/spec";
@@ -140,8 +140,9 @@ export function filterInForce(chosen: SelectionFilter, apply: readonly Selection
 /**
  * What the tree item open in the settings panel takes from the viewer, or null when it takes
  * nothing in particular, so every filter applies. A local size takes what it sizes; a fixed
- * support or a prescribed displacement takes faces or edges (ADR-105); any other support, a load
- * on faces and the bonds take faces. A local size on bodies takes them in its own list and shows
+ * support or a prescribed displacement takes faces or edges (ADR-105), a line load edges and a
+ * force the faces, edges or vertices it acts on; any other support, a load on faces and the bonds
+ * take faces. A local size on bodies takes them in its own list and shows
  * their faces, so it takes faces.
  */
 export function takesOf(spec: SimulationSpec | null, item: string | null): SelectionFilter[] | null {
@@ -159,6 +160,10 @@ export function takesOf(spec: SimulationSpec | null, item: string | null): Selec
   if (control?.kind === "gap" || control?.kind === "method") return ["faces"];
   const support = spec.supports.find((s) => s.id === item);
   if (support?.type === "fixed" || support?.type === "displacement") return ["faces", "edges"];
+  // A line load takes edges, and a force what it acts on (M21.9, M22.21).
+  const load = spec.loads.find((l) => l.id === item);
+  if (load?.type === "line") return ["edges"];
+  if (load?.type === "force") return [forceScope(load)];
   if (item === "bonds" || facesOf(spec, item) !== null) return ["faces"];
   return null;
 }
