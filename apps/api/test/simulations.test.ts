@@ -2,6 +2,7 @@
 import {
   type SimulationSpec,
   type SimulationView,
+  setupVersion,
   type Topology,
   type TopologyFace,
   validateGeometryResponse,
@@ -13,7 +14,9 @@ import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { userProject } from "../src/db/projects";
+import { getSimulation, saveSpec } from "../src/db/simulations";
 import { repairSpaces } from "../src/db/spaces";
+import { SETUP_CHANGED } from "../src/routes/simulations";
 
 
 /** The first item of a list, which the fixture always has. */
@@ -26,9 +29,9 @@ function first<T>(items: T[]): T {
 function call(
   method: string,
   path: string,
-  options: { json?: unknown; cookie?: string } = {},
+  options: { json?: unknown; cookie?: string; headers?: Record<string, string> } = {},
 ): Promise<Response> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...options.headers };
   if (options.json !== undefined) headers["Content-Type"] = "application/json";
   if (options.cookie) headers.Cookie = options.cookie;
   return exports.default.fetch(`http://localhost${path}`, {
@@ -306,6 +309,128 @@ describe("simulation isolation", () => {
       await (await call("GET", `/api/simulations?geometryId=${first}`, { cookie: alice })).json(),
     );
     expect(one.ok && one.value.simulations.map((s) => s.name)).toEqual(["A"]);
+  });
+});
+
+describe("saving the spec from a version of it (M24.37, ADR-407)", () => {
+  const versionOf = (simulation: SimulationView) => setupVersion(simulation.spec, simulation.preparationId);
+
+  async function save(id: string, spec: unknown, from: string | undefined, cookie = alice): Promise<Response> {
+    return call("PUT", `/api/simulations/${id}/spec`, { json: spec, cookie, headers: from === undefined ? {} : { "If-Match": from } });
+  }
+
+  async function read(id: string): Promise<SimulationView> {
+    const checked = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!checked.ok) throw new Error(checked.errors.join(" "));
+    return checked.value.simulation;
+  }
+
+  async function taken(response: Response): Promise<SimulationView> {
+    expect(response.status, await response.clone().text()).toBe(200);
+    const checked = validateSimulationResponse(await response.json());
+    if (!checked.ok) throw new Error(checked.errors.join(" "));
+    return checked.value.simulation;
+  }
+
+  const sized = (geometryId: string, mm: number): SimulationSpec => {
+    const spec = specFor(geometryId);
+    return { ...spec, mesh: { ...spec.mesh, size: { value: mm, unit: "mm" } } };
+  };
+
+  it("takes a save from the stored version, and refuses one from an older version without changing anything", async () => {
+    const geometryId = await geometryRow(aliceId);
+    const opened = await created({ geometryId, name: "Static 1", spec: specFor(geometryId) });
+    // Two tabs opened it as it is; the first saves.
+    const start = `"${versionOf(opened)}"`;
+    const first = await taken(await save(opened.id, sized(geometryId, 4), start));
+    expect(first.spec.mesh.size).toEqual({ value: 4, unit: "mm" });
+    const before = await env.DB.prepare("SELECT * FROM simulations WHERE id = ?").bind(opened.id).first();
+
+    const refused = await save(opened.id, sized(geometryId, 9), start);
+    expect(refused.status).toBe(412);
+    expect(await errorOf(refused)).toBe(SETUP_CHANGED);
+    expect(SETUP_CHANGED).toContain("Reload the setup");
+    expect(await env.DB.prepare("SELECT * FROM simulations WHERE id = ?").bind(opened.id).first()).toEqual(before);
+
+    // Reloaded, the second tab's change is taken.
+    const again = await taken(await save(opened.id, sized(geometryId, 9), `"${versionOf(await read(opened.id))}"`));
+    expect(again.spec.mesh.size).toEqual({ value: 9, unit: "mm" });
+  });
+
+  it("replaces whatever is stored without the header, or with *, as scripts send it", async () => {
+    const geometryId = await geometryRow(aliceId);
+    const opened = await created({ geometryId, name: "Static 1" });
+    for (const [mm, from] of [[4, undefined], [5, undefined], [6, "*"]] as const) {
+      expect((await taken(await save(opened.id, sized(geometryId, mm), from))).spec.mesh.size?.value).toBe(mm);
+    }
+  });
+
+  it("takes any of the versions named, since a tab may not have heard whether its last save arrived", async () => {
+    const geometryId = await geometryRow(aliceId);
+    const opened = await created({ geometryId, name: "Static 1" });
+    const start = versionOf(opened);
+    // The answer to this one is never read; the tab works out its version by itself.
+    await save(opened.id, sized(geometryId, 4), `"${start}"`);
+    const sent = setupVersion(withFingerprints(sized(geometryId, 4), TOPOLOGY), opened.preparationId);
+    expect(versionOf(await read(opened.id))).toBe(sent);
+    await taken(await save(opened.id, sized(geometryId, 5), `"${start}", "${sent}"`));
+    // The same where it did not arrive.
+    const lost = setupVersion(withFingerprints(sized(geometryId, 7), TOPOLOGY), opened.preparationId);
+    const now = versionOf(await read(opened.id));
+    await taken(await save(opened.id, sized(geometryId, 8), `"${now}", W/"${lost}"`));
+  });
+
+  it("takes a setup that is stored already, whatever version it is said to start from", async () => {
+    const geometryId = await geometryRow(aliceId);
+    const opened = await created({ geometryId, name: "Static 1" });
+    const start = `"${versionOf(opened)}"`;
+    await taken(await save(opened.id, sized(geometryId, 4), start));
+    // Sent again after its answer was lost, by a tab that knows the first version alone.
+    expect((await taken(await save(opened.id, sized(geometryId, 4), start))).spec.mesh.size?.value).toBe(4);
+  });
+
+  it("keeps the version over a rename and a change of the simulation's mode, which are no part of the setup", async () => {
+    const geometryId = await geometryRow(aliceId);
+    const opened = await created({ geometryId, name: "Static 1" });
+    expect((await call("PATCH", `/api/simulations/${opened.id}`, { json: { name: "Pull test" }, cookie: alice })).status).toBe(200);
+    expect((await call("PUT", `/api/simulations/${opened.id}/mode`, { json: { mode: "simple" }, cookie: alice })).status).toBe(200);
+    await taken(await save(opened.id, sized(geometryId, 4), `"${versionOf(opened)}"`));
+  });
+
+  it("says that the setup changed before it judges the setup sent, whose faces may be another preparation's", async () => {
+    const geometryId = await geometryRow(aliceId);
+    const opened = await created({ geometryId, name: "Static 1" });
+    await taken(await save(opened.id, sized(geometryId, 4), undefined));
+    const spec = sized(geometryId, 9);
+    spec.supports[0] = { ...first(spec.supports), faces: [42] };
+    expect((await save(opened.id, spec, `"${versionOf(opened)}"`)).status).toBe(412);
+    expect((await save(opened.id, spec, `"${versionOf(await read(opened.id))}"`)).status).toBe(400);
+  });
+
+  it("takes one of two saves sent at once from the same version, and stores that one whole", async () => {
+    const geometryId = await geometryRow(aliceId);
+    const opened = await created({ geometryId, name: "Static 1" });
+    const start = `"${versionOf(opened)}"`;
+    const answers = await Promise.all([3, 4, 5, 6].map((mm) => save(opened.id, sized(geometryId, mm), start)));
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 412, 412, 412]);
+    const kept = answers.findIndex((a) => a.status === 200);
+    expect((await read(opened.id)).spec.mesh.size?.value).toBe([3, 4, 5, 6][kept]);
+  });
+
+  it("writes only over the setup and the preparation that were read, in the statement itself", async () => {
+    const geometryId = await geometryRow(aliceId);
+    const opened = await created({ geometryId, name: "Static 1" });
+    const old = await getSimulation(env.DB, aliceId, opened.id);
+    if (old === null) throw new Error("The simulation was not read.");
+    const saved = await saveSpec(env.DB, aliceId, opened.id, sized(geometryId, 4), old);
+    expect(saved).toMatchObject({ spec: { mesh: { size: { value: 4 } } } });
+    expect(await saveSpec(env.DB, aliceId, opened.id, sized(geometryId, 9), old)).toBe("changed");
+    if (saved === null || saved === "changed") throw new Error("The setup was not saved.");
+    expect(await saveSpec(env.DB, aliceId, opened.id, sized(geometryId, 9), { ...saved, preparationId: "another" })).toBe("changed");
+    expect((await read(opened.id)).spec.mesh.size?.value).toBe(4);
+    // Another person's save, or one of a simulation that is not there, says neither.
+    expect(await saveSpec(env.DB, bobId, opened.id, sized(geometryId, 9), saved)).toBeNull();
+    expect((await save(opened.id, sized(geometryId, 9), `"${versionOf(opened)}"`, bob)).status).toBe(404);
   });
 });
 

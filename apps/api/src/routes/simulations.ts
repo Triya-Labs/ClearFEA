@@ -63,6 +63,7 @@ import {
   type ViewResponse,
   holdsEdges,
   sameMeshSettings,
+  setupVersion,
   sizingSetMissing,
   frozenBonds,
   type Topology,
@@ -143,6 +144,10 @@ const NOT_FOUND = "There is no simulation with that id in your account.";
 /** A run that names its solver threads, from any account but the verification account (M23.4a, ADR-324). */
 export const THREADS_REFUSED =
   "A run's solver threads are set by the server, not by the run. Leave threads out of the request and run again.";
+
+/** A save from a setup that is no longer the stored one (HTTP 412; M24.37, ADR-407). */
+export const SETUP_CHANGED =
+  "This setup was changed in another tab or window after you opened it here, so your last change was not saved. Reload the setup, then make your change again.";
 
 export function view(simulation: Simulation): SimulationView {
   return {
@@ -345,6 +350,20 @@ simulations.patch("/:id", refusesInTrash("simulation"), async (c) => {
   return c.json({ simulation: view(renamed) } satisfies SimulationResponse);
 });
 
+/** The versions an If-Match header names (RFC 9110, 13.1.1), or null without one, or with "*", which any setup meets. */
+function namedVersions(header: string | undefined): string[] | null {
+  if (header === undefined || header.trim() === "*") return null;
+  return header.split(",").map((tag) => tag.trim().replace(/^(?:W\/)?"(.*)"$/, "$1"));
+}
+
+/**
+ * Replaces the simulation's whole setup. `If-Match` names the versions of it the edit started from
+ * (`setupVersion`; several where the browser has had no answer to an earlier save of its own): with
+ * any other setup stored by now, the save is refused (412) and nothing changes, so that two tabs do
+ * not write over each other (M24.37, ADR-407). A setup stored already is taken again, whatever it
+ * is said to start from. Without the header, as scripts send it, the setup is replaced whatever is
+ * stored.
+ */
 simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   const body = await readBody(c.req.raw, validateSimulationSpec, "SimulationSpec", "simulation.schema.json");
   if ("error" in body) return c.json({ error: body.error }, 400);
@@ -362,6 +381,14 @@ simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   if (geometry === null) throw new Error("A simulation's geometry disappeared.");
   const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
   if ("error" in read) return c.json({ error: read.error }, 500);
+  // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
+  const setup = withFingerprints(spec, read.topology);
+  // Before the setup itself is judged: one from another preparation has tags this one may lack.
+  const from = namedVersions(c.req.header("If-Match"));
+  if (from !== null) {
+    const now = setupVersion(simulation.spec, simulation.preparationId);
+    if (!from.includes(now) && setupVersion(setup, simulation.preparationId) !== now) return c.json({ error: SETUP_CHANGED }, 412);
+  }
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
   // Bonds found by Re-detect (M20.13a): only Re-detect writes them and their tolerance. A saved
@@ -377,9 +404,9 @@ simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
       400,
     );
   }
-  // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
-  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, withFingerprints(spec, read.topology));
+  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, setup, from === null ? undefined : simulation);
   if (saved === null) return c.json({ error: NOT_FOUND }, 404);
+  if (saved === "changed") return c.json({ error: SETUP_CHANGED }, 412);
   return c.json({ simulation: view(saved) } satisfies SimulationResponse);
 });
 
@@ -503,8 +530,9 @@ simulations.put("/:id/bonds/detection", refusesInTrash("simulation"), async (c) 
   const spec = { ...simulation.spec, ...found };
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
-  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, withFingerprints(spec, read.topology));
+  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, withFingerprints(spec, read.topology), simulation);
   if (saved === null) return c.json({ error: NOT_FOUND }, 404);
+  if (saved === "changed") return c.json({ error: "The setup was changed while the bonds were being written into it. Re-detect them again." }, 409);
   return c.json({ simulation: view(saved) } satisfies SimulationResponse);
 });
 

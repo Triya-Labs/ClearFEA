@@ -11,6 +11,10 @@
 // in the page alone: an example's simulation is never written. Since M20.10b a simulation is
 // opened on the topology of the preparation it is set up on, whose tags its setup names, and
 // `moved` opens it again on its new one once its mapping report is accepted (SPEC 3.8 rule 6).
+// Since M24.37 (ADR-407) a save names the versions of the setup its edit started from, and one
+// the server refuses because another tab changed the setup meanwhile keeps the draft from being
+// stored until the setup is reloaded (`reload`); and what is left in the draft when its simulation
+// is left is kept in the tab until the server holds it, and put back when it is opened again.
 
 import {
   checkSimulationSpec,
@@ -18,16 +22,19 @@ import {
   type InterfaceMode,
   type SimulationSpec,
   type SimulationView,
+  setupVersion,
+  storedSetup,
   type Topology,
   validateSimulationSpec,
-  withFingerprints,
 } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchTopology } from "../api/geometries";
 import { fetchPreparationTopology } from "../api/preparations";
 import type { ApiResult } from "../api/request";
 import { createSimulation, getSimulation, saveSimulationMode, saveSimulationSpec } from "../api/simulations";
+import { useToast } from "../ui/Toasts";
 import { sameSetup } from "./panelContract";
+import { forgetUnsaved, keepUnsaved, readUnsaved, setupIsOpen } from "./unsaved";
 
 /** The name of a simulation created by "Start setup"; it can be renamed in the tree (M15.1). */
 export const NEW_SIMULATION_NAME = "Static structural";
@@ -57,7 +64,31 @@ export type SaveState =
   | { kind: "unsaved" }
   | { kind: "saving" }
   | { kind: "invalid"; problems: string[] }
-  | { kind: "failed"; problem: string };
+  /** `changed`: another tab changed the stored setup, so nothing is stored until it is reloaded (M24.37). */
+  | { kind: "failed"; problem: string; changed?: true };
+
+/** What the tab says when it puts back changes the server did not hold (M24.37). */
+export const PUT_BACK = "Your last changes to this setup had not been saved. They are back in it: press Save to keep them, or Discard.";
+/** And when it cannot, because the setup is not the one they were made on. */
+export const NOT_PUT_BACK =
+  "Your last changes to this setup had not been saved, and it was changed since in another tab or window. It is shown as it is saved now: make your changes again.";
+/** What it says of a change that another tab's change kept from being stored as its simulation was left. */
+export const LEFT_CHANGED =
+  "Your last change to the simulation you left was not saved, because its setup was changed in another tab or window. Open it and make the change again.";
+
+/** What it says of a change that was not stored as its simulation was left for another reason, the server's own words given. */
+export const leftUnsaved = (problem: string, kept: boolean): string =>
+  `Your last change to the simulation you left was not saved: ${problem}${kept ? " It is kept in this tab and put back when you open the simulation again." : ""}`;
+
+/** The open simulation as saves see it: which it is, and what is known of its stored setup. */
+interface Held {
+  id: string;
+  preparationId: string | null;
+  /** The versions the stored setup may have for all this tab knows: the last it was told, then each it sent without an answer since. */
+  versions: string[];
+  /** The server's words when it refused a save because the setup had been changed elsewhere, or null. */
+  changed: string | null;
+}
 
 /**
  * The simulation `simulationId` of `geometry`, or none to start on it when `simulationId` is
@@ -68,6 +99,8 @@ export function useSimulation(
   simulationId: string | null,
   onSignedOut: (problem: string) => void,
   readOnly = false,
+  /** Whose changes are kept in the tab while the server does not hold them; null keeps none. */
+  userId: string | null = null,
 ) {
   const [setup, setSetup] = useState<Setup>({ kind: "none" });
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
@@ -87,6 +120,8 @@ export function useSimulation(
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   // The simulation open now, so one just started is not loaded again when the caller opens it.
   const openId = useRef<string | null>(null);
+  const held = useRef<Held | null>(null);
+  const toast = useToast();
 
   const failed = useCallback(
     (result: ApiResult<unknown>): string | null => {
@@ -97,36 +132,111 @@ export function useSimulation(
     [onSignedOut],
   );
 
-  /** Opens a simulation's stored setup as the draft. */
-  const opened = useCallback((view: SimulationView, topologyOf: Topology) => {
-    openId.current = view.id;
-    draft.current = view.spec;
-    stored.current = view.spec;
-    topology.current = topologyOf;
-    setSave({ kind: "saved" });
-    setOverride({ id: view.id, mode: view.mode ?? null });
-    setModeProblem(undefined);
-    setSetup({ kind: "open", id: view.id, spec: view.spec, topology: topologyOf, preparationId: view.preparationId ?? null });
+  /** Where the draft stands against the stored setup. */
+  const draftState = useCallback((): SaveState => {
+    if (draft.current === null || topology.current === null) return { kind: "saved" };
+    const changed = held.current?.changed ?? null;
+    if (changed !== null) return { kind: "failed", problem: changed, changed: true };
+    const problems = problemsOf(draft.current, topology.current);
+    if (problems.length > 0) return { kind: "invalid", problems };
+    return sameSetup(draft.current, stored.current) ? { kind: "saved" } : { kind: "unsaved" };
   }, []);
+
+  /**
+   * Opens a simulation's stored setup as the draft, with the changes this tab kept of it put back
+   * when the stored setup is one they were made on (M24.37).
+   */
+  const opened = useCallback(
+    (view: SimulationView, topologyOf: Topology) => {
+      const now = setupVersion(view.spec, view.preparationId);
+      const kept = readOnly || userId === null ? null : readUnsaved(userId, view.id);
+      if (userId !== null && kept !== null) forgetUnsaved(userId, view.id);
+      const lost = kept !== null && kept.version !== now;
+      const back = lost && kept.from.includes(now) ? kept : null;
+      openId.current = view.id;
+      // The save that was under way as the setup was left may still arrive, so its version is known too.
+      held.current = { id: view.id, preparationId: view.preparationId ?? null, versions: back === null ? [now] : [now, back.version], changed: null };
+      const spec = back?.spec ?? view.spec;
+      draft.current = spec;
+      stored.current = view.spec;
+      topology.current = topologyOf;
+      setSave(draftState());
+      setOverride({ id: view.id, mode: view.mode ?? null });
+      setModeProblem(undefined);
+      setSetup({ kind: "open", id: view.id, spec, topology: topologyOf, preparationId: view.preparationId ?? null });
+      if (lost) toast.show(back === null ? NOT_PUT_BACK : PUT_BACK, "problem");
+    },
+    [readOnly, userId, draftState, toast],
+  );
+
+  /**
+   * Sends a setup to be stored in place of the one its edit started from (M24.37). What it is
+   * stored as holds every assignment's tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
+   */
+  const send = useCallback(
+    async (at: Held, spec: SimulationSpec, on: Topology, keepalive = false): Promise<ApiResult<SimulationView>> => {
+      const setup = storedSetup(spec, on);
+      const version = setupVersion(setup, at.preparationId);
+      const from = at.versions;
+      // Until its answer is read the server may hold it or not, so the next save starts from either.
+      at.versions = [...from.filter((v) => v !== version), version];
+      const result = await saveSimulationSpec(at.id, setup, from, keepalive);
+      if (result.kind === "ok") {
+        const sentAt = at.versions.indexOf(version);
+        const now = setupVersion(result.value.spec, result.value.preparationId);
+        // An answer that a later save's overtook says nothing new.
+        if (sentAt >= 0) at.versions = [now, ...at.versions.slice(sentAt + 1)];
+        if (held.current === at) stored.current = spec;
+        if (userId !== null) forgetUnsaved(userId, at.id, version);
+      } else if (result.kind === "error" && result.changed) at.changed = result.problem;
+      return result;
+    },
+    [userId],
+  );
+
+  /**
+   * Keeps the draft in the tab while the server does not hold it (M24.37), one it would refuse
+   * too; false when there is nothing to keep. Changes made on a setup that another tab has
+   * changed are not kept: they could not be put back.
+   */
+  const keep = useCallback((): boolean => {
+    const at = held.current;
+    const spec = draft.current;
+    const on = topology.current;
+    if (readOnly || userId === null || at === null || spec === null || on === null || at.changed !== null) return false;
+    if (sameSetup(spec, stored.current)) return false;
+    const version = setupVersion(problemsOf(spec, on).length === 0 ? storedSetup(spec, on) : spec, at.preparationId);
+    return keepUnsaved(userId, at.id, { spec, version, from: at.versions });
+  }, [readOnly, userId]);
 
   /**
    * Stores the open simulation's draft without waiting, when another simulation opens or the
    * workbench closes; `keepalive` when the page itself is left. Nothing is sent that the API
-   * would refuse, or that it holds already.
+   * would refuse, or that it holds already. The draft is kept in the tab until the server has said
+   * that it holds it (M24.37).
    */
   const flush = useCallback(
     (keepalive: boolean) => {
-      const id = openId.current;
+      const at = held.current;
       const spec = draft.current;
-      if (readOnly || id === null || spec === null || topology.current === null) return;
-      if (sameSetup(spec, stored.current) || problemsOf(spec, topology.current).length > 0) return;
-      stored.current = spec;
-      // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
-      const sent = withFingerprints(spec, topology.current);
-      if (keepalive) void saveSimulationSpec(id, sent, true);
-      else queue.current = queue.current.then(() => saveSimulationSpec(id, sent));
+      const on = topology.current;
+      if (readOnly || at === null || spec === null || on === null || at.changed !== null) return;
+      if (sameSetup(spec, stored.current)) return;
+      const kept = keep();
+      if (problemsOf(spec, on).length > 0) return;
+      if (keepalive) {
+        void send(at, spec, on, true);
+        return;
+      }
+      queue.current = queue.current.then(async () => {
+        const result = at.changed === null ? await send(at, spec, on) : null;
+        if (at.changed !== null) {
+          if (userId !== null) forgetUnsaved(userId, at.id);
+          toast.show(LEFT_CHANGED, "problem");
+        } else if (result?.kind === "error") toast.show(leftUnsaved(result.problem, kept), "problem");
+      });
     },
-    [readOnly],
+    [readOnly, userId, keep, send, toast],
   );
 
   // Setup needs a geometry whose unit is confirmed; its faces are then fixed.
@@ -135,6 +245,7 @@ export function useSimulation(
     if (id !== null && simulationId !== null && openId.current === simulationId) return;
     flush(false);
     openId.current = null;
+    held.current = null;
     draft.current = null;
     stored.current = null;
     setSave({ kind: "saved" });
@@ -223,14 +334,6 @@ export function useSimulation(
     [id, failed, opened],
   );
 
-  /** Where the draft stands against the stored setup. */
-  const draftState = useCallback((): SaveState => {
-    if (draft.current === null || topology.current === null) return { kind: "saved" };
-    const problems = problemsOf(draft.current, topology.current);
-    if (problems.length > 0) return { kind: "invalid", problems };
-    return sameSetup(draft.current, stored.current) ? { kind: "saved" } : { kind: "unsaved" };
-  }, []);
-
   /** Changes the draft; nothing is stored until `commit` (M19.12b). */
   const edit = useCallback(
     (spec: SimulationSpec) => {
@@ -245,13 +348,16 @@ export function useSimulation(
   /**
    * Stores the draft (Enter, moving to another node, and before a mesh or a run, which read the
    * stored setup). True once the API holds it; false when the draft has a problem, which then
-   * shows, or when the API refused it. An unchanged draft sends nothing.
+   * shows, or when the API refused it. An unchanged draft sends nothing, and neither does one of a
+   * setup known to have been changed in another tab, until it is reloaded (M24.37).
    */
   const commit = useCallback(async (): Promise<boolean> => {
-    const id = openId.current;
+    const at = held.current;
     const spec = draft.current;
-    if (readOnly || id === null || spec === null || topology.current === null) return true;
-    const problems = problemsOf(spec, topology.current);
+    const on = topology.current;
+    if (readOnly || at === null || spec === null || on === null) return true;
+    if (at.changed !== null) return false;
+    const problems = problemsOf(spec, on);
     if (problems.length > 0) {
       setSave({ kind: "invalid", problems });
       return false;
@@ -261,19 +367,36 @@ export function useSimulation(
       return true;
     }
     setSave({ kind: "saving" });
-    const withTags = withFingerprints(spec, topology.current);
-    const sent = queue.current.then(async () => {
-      const result = await saveSimulationSpec(id, withTags);
-      const problem = failed(result);
-      if (problem === null && openId.current === id) stored.current = spec;
-      return problem;
-    });
+    const sent = queue.current.then(async () => at.changed ?? failed(await send(at, spec, on)));
     queue.current = sent;
     const problem = await sent;
-    if (openId.current !== id) return problem === null;
-    setSave(problem === null ? draftState() : { kind: "failed", problem });
+    if (held.current !== at) return problem === null;
+    setSave(problem === null || at.changed !== null ? draftState() : { kind: "failed", problem });
     return problem === null;
-  }, [readOnly, failed, draftState]);
+  }, [readOnly, failed, send, draftState]);
+
+  /**
+   * Opens the simulation again as the API holds it now, without the draft: after another tab
+   * changed it (M24.37). Its meshes and runs are read again with it. Returns the setup, or null
+   * when it could not be read or another simulation was opened meanwhile.
+   */
+  const reload = useCallback(async (): Promise<SimulationSpec | null> => {
+    const at = held.current;
+    if (at === null) return null;
+    held.current = null;
+    draft.current = null;
+    setSave({ kind: "saved" });
+    setSetup({ kind: "loading" });
+    const read = await getSimulation(at.id);
+    if (openId.current !== at.id) return null;
+    const problem = failed(read);
+    if (problem !== null || read.kind !== "ok") {
+      setSetup({ kind: "failed", problem: problem ?? "" });
+      return null;
+    }
+    setDiscards((n) => n + 1);
+    return (await moved(read.value)) ? read.value.spec : null;
+  }, [failed, moved]);
 
   /** Puts the stored setup back in place of the draft (Esc), and draws the panel again. */
   const discard = useCallback(() => {
@@ -285,6 +408,10 @@ export function useSimulation(
     setSave(draftState());
     setDiscards((n) => n + 1);
   }, [draftState]);
+
+  // Signing out stores what is still in the draft first, since the server takes nothing after it;
+  // a sign-in that has ended keeps it in the tab (M24.37).
+  useEffect(() => (readOnly ? undefined : setupIsOpen({ store: commit, keep })), [readOnly, commit, keep]);
 
   /**
    * Sets the open simulation's interface mode, or null to follow the user's (M19.2d). The new
@@ -307,7 +434,7 @@ export function useSimulation(
   );
 
   const mode = setup.kind === "open" && override?.id === setup.id ? override.mode : null;
-  return { setup, save, start, starting, startProblem, edit, commit, discard, discards, mode, setMode, modeProblem, moved };
+  return { setup, save, start, starting, startProblem, edit, commit, discard, reload, discards, mode, setMode, modeProblem, moved };
 }
 
 /** Why a draft cannot be stored: the schema's check, then the API's own (ADR-026). */

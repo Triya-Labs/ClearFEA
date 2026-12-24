@@ -3375,6 +3375,26 @@ details > summary {
   flex: 1;
 }
 
+.toast-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* The words' line, so that a note of one line keeps its height. */
+  margin: -4px 0;
+  padding: 3px var(--space-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.toast-action:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 .toast-close {
   flex: none;
   display: grid;

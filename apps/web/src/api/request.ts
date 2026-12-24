@@ -14,7 +14,8 @@ export type ApiResult<T> =
   | { kind: "ok"; value: T }
   /** `refusal`: a server's own words for a sign-in it just refused, as the API gave them once (M22.1b). */
   | { kind: "signedOut"; problem: string; refusal?: string }
-  | { kind: "error"; problem: string; retryAt?: string };
+  /** `changed`: what the request would have replaced is no longer what it started from (HTTP 412, M24.37). */
+  | { kind: "error"; problem: string; retryAt?: string; changed?: true };
 
 /**
  * A request the API refused or could not answer, as a screen shows it: the API's own words, never
@@ -58,7 +59,7 @@ export function isAccessRedirect(response: Response): boolean {
 function failure(
   response: Response,
   json: unknown,
-): { kind: "signedOut"; problem: string; refusal?: string } | { kind: "error"; problem: string; retryAt?: string } {
+): Exclude<ApiResult<never>, { kind: "ok" }> {
   const error = validateErrorResponse(json);
   const problem = error.ok ? error.value.error : `${unreachable} (HTTP ${response.status})`;
   if (response.status === 401) {
@@ -66,6 +67,7 @@ function failure(
     const refusal = signedOut.ok ? signedOut.value.refusal : undefined;
     return refusal === undefined ? { kind: "signedOut", problem } : { kind: "signedOut", problem, refusal };
   }
+  if (response.status === 412) return { kind: "error", problem, changed: true };
   const retryAt = error.ok ? error.value.retryAt : undefined;
   return retryAt !== undefined && Number.isFinite(Date.parse(retryAt)) ? { kind: "error", problem, retryAt } : { kind: "error", problem };
 }
@@ -75,13 +77,13 @@ export function apiRequest<T>(
   path: string,
   validate: ((value: unknown) => Validation<T>) | null,
   body?: unknown,
-  options?: { keepalive?: boolean },
+  options?: { keepalive?: boolean; headers?: Record<string, string> },
 ): Promise<ApiResult<T>> {
   return send(path, validate, {
     method,
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
     ...options,
+    headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...options?.headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
 

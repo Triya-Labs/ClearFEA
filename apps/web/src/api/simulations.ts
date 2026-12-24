@@ -54,16 +54,20 @@ export async function createSimulation(
 }
 
 /**
- * Replaces the simulation's whole spec. `keepalive` lets the request outlive the page, for the
- * changes still unsaved when the user leaves it (M19.12b).
+ * Replaces the simulation's whole spec. `from` names the versions of the stored setup the edit
+ * started from (`setupVersion`): with any other stored by now nothing is replaced, and the answer
+ * is `changed` (M24.37, ADR-407). `keepalive` lets the request outlive the page, for the changes
+ * still unsaved when the user leaves it (M19.12b).
  */
 export async function saveSimulationSpec(
   id: string,
   spec: SimulationSpec,
+  from: readonly string[],
   keepalive = false,
 ): Promise<ApiResult<SimulationView>> {
   const path = `/api/simulations/${encodeURIComponent(id)}/spec`;
-  const result = await apiRequest("PUT", path, validateSimulationResponse, spec, keepalive ? { keepalive } : undefined);
+  const headers = { "If-Match": from.map((version) => `"${version}"`).join(", ") };
+  const result = await apiRequest("PUT", path, validateSimulationResponse, spec, { headers, ...(keepalive && { keepalive }) });
   return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
 }
 

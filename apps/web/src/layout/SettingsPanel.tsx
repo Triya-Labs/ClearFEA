@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Check, Undo2 } from "lucide-react";
+import { Check, RefreshCw, Undo2 } from "lucide-react";
 import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../ui";
 import { FIX_FIRST_TEXT, fieldsWithProblems, panelKeyAction, UNSAVED_TEXT } from "../setup/panelContract";
@@ -39,13 +39,17 @@ export function useOwnSettings(own: OwnSettings | null): void {
  * 13.7; M19.12b, ADR-204): what is changed stays a draft, shown with Save and Discard, until Enter
  * in a field saves it or Esc anywhere in the panel discards it; the caller stores it when another
  * node opens. Enter while a field shows a problem saves nothing and says so. In Advanced mode it
- * ends with the keyword strip (`strip`, M22.10): the lines of solver input the item wrote.
+ * ends with the keyword strip (`strip`, M22.10): the lines of solver input the item wrote. Where
+ * another tab has changed the setup (`changed`, M24.37), nothing can be saved: the strip says so
+ * and has the one way on, to reload the setup, which Esc takes too.
  */
 export function SettingsPanel({
   note,
   unsaved = false,
   onSave,
   onDiscard,
+  changed,
+  onReload,
   strip,
   children,
 }: {
@@ -57,6 +61,10 @@ export function SettingsPanel({
   onSave?: () => void;
   /** Puts the stored setup back and draws the panel again from it. */
   onDiscard?: () => void;
+  /** The server's words when it refused to save because the setup was changed in another tab. */
+  changed?: string;
+  /** Opens the setup as it is stored now, without the draft. */
+  onReload?: () => void;
   /** The panel's foot in Advanced mode: the solver input's lines of the selected item (M22.10). */
   strip?: ReactNode;
   children?: ReactNode;
@@ -85,7 +93,8 @@ export function SettingsPanel({
   function discard() {
     setRefused(false);
     own?.discard?.();
-    onDiscard?.();
+    if (changed === undefined) onDiscard?.();
+    else onReload?.();
     // The panel is drawn again from the stored setup; the keys stay in it.
     requestAnimationFrame(() => panel.current?.focus());
   }
@@ -112,7 +121,19 @@ export function SettingsPanel({
         {children}
       </OwnSettingsContext.Provider>
       {strip}
-      {(pending || refused) && (
+      {changed !== undefined && (
+        <section className="panel-draft" aria-label="Unsaved changes">
+          <p className="field-problem" role="alert">
+            {changed}
+          </p>
+          <div className="panel-draft-actions">
+            <Button kind="main" icon={<RefreshCw size={14} aria-hidden="true" />} onClick={onReload}>
+              Reload the setup
+            </Button>
+          </div>
+        </section>
+      )}
+      {changed === undefined && (pending || refused) && (
         <section className="panel-draft" aria-label="Unsaved changes">
           <p className={refused ? "field-problem" : "field-hint"} role={refused ? "alert" : "status"}>
             {refused ? FIX_FIRST_TEXT : UNSAVED_TEXT}
