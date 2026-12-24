@@ -376,10 +376,13 @@ describe("the property row and its ? mark", () => {
     const mark = screen.getByRole("button", { name: "Help on X component" });
     expect(mark.getAttribute("aria-expanded")).toBe("false");
     expect(mark.getAttribute("aria-haspopup")).toBe("dialog");
-    // In the Tab order as any button is.
-    expect(mark.tabIndex).toBe(0);
-    mark.focus();
-    fireEvent.click(mark);
+    // Not a stop of Tab, which goes from value to value; F1 in the field opens it (M22.32).
+    expect(mark.tabIndex).toBe(-1);
+    expect(mark.title).toBe("Help on X component (F1 in the field)");
+    const field = screen.getByLabelText("X component");
+    field.focus();
+    // In place of the browser's own help.
+    expect(fireEvent.keyDown(field, { key: "F1" })).toBe(false);
     expect(mark.getAttribute("aria-expanded")).toBe("true");
     const card = screen.getByRole("dialog", { name: "Help on X component" });
     // Not modal: the panel under it stays in use.
@@ -398,9 +401,10 @@ describe("the property row and its ? mark", () => {
     fireEvent.keyDown(link, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mark.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(mark);
-    // The panel saw Enter, which is not its own on a link, and never saw Esc: its draft stays.
-    expect(panelKeys).toEqual(["Enter"]);
+    // The keys are back in the field.
+    expect(document.activeElement).toBe(field);
+    // The panel saw F1, and Enter, which is not its own on a link, and never saw Esc: its draft stays.
+    expect(panelKeys).toEqual(["F1", "Enter"]);
   });
 
   it("closes on a press elsewhere, on a second press of the mark, and when the keys leave it", () => {
@@ -1171,7 +1175,8 @@ describe("where a field of src/ui draws what its twin printed under it", () => {
       expect(within(card).getByText(hint).tagName).toBe("P");
       expect(within(card).getByRole("link").getAttribute("href")).toBe(helpUrl(topic as never));
       fireEvent.keyDown(card, { key: "Escape" });
-      expect(document.activeElement).toBe(mark);
+      // The keys go to the field the text is about, not to the mark, which Tab does not stop at (M22.32).
+      expect(document.activeElement).toBe(screen.getByLabelText(label));
     }
   });
 

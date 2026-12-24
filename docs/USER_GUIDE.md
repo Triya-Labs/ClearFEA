@@ -202,10 +202,12 @@ The panel at the right shows the open item: its name and description, its scope 
 
 A change is shown at once in the tree, the viewer and the messages, and is held as an unsaved change until it is saved:
 
-- **Enter** in a field, or **Save**, saves the panel.
+- **Enter** in a field or after a click in the model, or **Save**, saves the panel.
 - Opening another item or workspace, **Generate** and **Run** save first.
 - **Esc** or **Discard** restores the saved values.
 - A value marked as an error is never saved.
+
+**Tab** in a field goes to the next value, passing over the unit lists and the ? marks, so a force can be typed as `200`, Tab, `0`, Tab, `-500`, Enter. **Alt+Down** in a value goes to its unit list, where the arrow keys choose the unit, and **F1** in a field opens its ? mark. **Shift+Tab** goes back. A click in a number field marks the number, so that what is typed replaces it; a second click places the cursor.
 
 When the sign-in ends before a change is saved, the change is kept in the browser tab. After signing in again in the same tab, open the project: the change is back in the setup as an unsaved change, to save or discard. Closing the tab discards it.
 
@@ -1325,12 +1327,12 @@ Every value has a unit list of its own and keeps the unit it was entered in, so 
 - **Decimals** are written with a point: `1.250` is 1.25, and the field shows it so. A decimal comma is accepted where it can mean nothing else: `12,5` is read as 12.5, and the line below the field shows it. `1,250` is not read, because it can be 1250 or 1.25; type the one that is meant. Leave out marks between thousands: type `1250000`, not `1,250,000`.
 - **Keyboard spellings** are accepted: `mm2` for mm², `kg/m3` for kg/m³, `N.m` or `lbf-in` for N·m and lbf·in, `degC` or `C` for °C, `ue` for µε. Capitals are significant: `mPa` is not `MPa`.
 - A unit of another quantity, such as `mm` in a pressure, is refused with the units that the field accepts.
-- A value that is refused is not saved. If the panel is left with one, a notice gives the text and the value that the field keeps.
+- A value that is refused is not saved. If the panel is left with one, a notice gives the text and the value that the field keeps; it closes when the value is put right.
 - **Units shown**, on results, changes the display without a new run. The report has a unit system of its own.
 
 ## 20. Keyboard shortcuts
 
-**Keyboard map**, in the Help menu and on the Tools tab, lists every key of the workbench. Keys are inactive while a field has the focus or a dialog is open.
+**Keyboard map**, in the Help menu and on the Tools tab, lists every key of the workbench. Except for those of the settings panel, keys are inactive while a field has the focus or a dialog is open.
 
 ![The keyboard map](images/guide/19-keyboard-map.jpg)
 
@@ -1341,6 +1343,7 @@ Every value has a unit list of its own and keeps the unit it was entered in, so 
 | Ctrl+F1, F11, Esc | Fold the ribbon; full-screen viewer; leave full screen or clear the selection |
 | F2, F3 | Rename the open item; find in the tree |
 | Enter, Esc | Save the panel; discard its changes |
+| Tab, Alt+Down, F1 | In a field: the next value; the value's unit list; what the ? mark says |
 | G, X | Generate the mesh; section view |
 | Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P (or 1 to 4) | Body, Face, Edge and Vertex filters |
 | Ctrl+A, B, I | Select all visible; box selection; selection information |

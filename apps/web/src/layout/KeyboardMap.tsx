@@ -56,7 +56,7 @@ export function KeyboardMap({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <p className="keymap-note">
-          Keys do nothing while you type in a field.
+          While you type in a field, only the keys of the settings panel work.
           {mode === "simple" && " Simple mode leaves out the keys of Advanced commands."}
         </p>
         <div className="keymap-sections">

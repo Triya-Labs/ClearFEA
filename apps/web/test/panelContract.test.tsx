@@ -21,7 +21,7 @@ import { App } from "../src/App";
 import { DOCS_PATH } from "../src/docs/address";
 import { bookOf } from "../src/docs/book";
 import { HELP_TOPICS } from "../src/setup/help";
-import { FIX_FIRST_TEXT, panelKeyAction, sameSetup, UNSAVED_TEXT } from "../src/setup/panelContract";
+import { FIX_FIRST_TEXT, panelKeyAction, sameSetup, savesFromOutside, UNSAVED_TEXT } from "../src/setup/panelContract";
 import { ToastProvider } from "../src/ui/Toasts";
 import { readFixture } from "./fixtures";
 
@@ -307,6 +307,29 @@ describe("the panel's keys (pure)", () => {
     expect(panelKeyAction(key("Escape"), element('<div aria-modal="true"><input></div>', "input"))).toBeNull();
     expect(panelKeyAction(key("Escape"), element('<div data-panel-keys="own"><input></div>', "input"))).toBeNull();
     expect(panelKeyAction(key("a"), element("<input>", "input"))).toBeNull();
+  });
+
+  it("saves on Enter from the model, from nothing and from the open item's row, and from nowhere else (M22.32)", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      '<div class="viewer-canvas"><canvas></canvas><button>Fit</button></div>' +
+      '<nav><button class="tree-row" aria-current="true">Top</button><button class="tree-row">Base</button></nav><input>';
+    document.body.append(host);
+    const at = (pick: string) => host.querySelector(pick);
+    try {
+      expect(savesFromOutside(key("Enter"), document.body)).toBe(true);
+      expect(savesFromOutside(key("Enter"), at("canvas"))).toBe(true);
+      expect(savesFromOutside(key("Enter"), at('[aria-current="true"]'))).toBe(true);
+      for (const other of [".tree-row:not([aria-current])", ".viewer-canvas button", "input"]) expect(savesFromOutside(key("Enter"), at(other)), other).toBe(false);
+      expect(savesFromOutside(key("Enter"), null)).toBe(false);
+      expect(savesFromOutside(key("Enter", { ctrlKey: true }), document.body)).toBe(false);
+      // Esc over the model clears the selection; a draft is never lost to it.
+      expect(savesFromOutside(key("Escape"), document.body)).toBe(false);
+      host.insertAdjacentHTML("beforeend", '<div role="dialog" aria-modal="true"></div>');
+      expect(savesFromOutside(key("Enter"), document.body)).toBe(false);
+    } finally {
+      host.remove();
+    }
   });
 
   it("compares setups by their values, whatever the order of their keys", () => {
@@ -631,6 +654,102 @@ describe("a comma typed in a panel, and a value put back (M24.35, ADR-402)", () 
     typeOut("Magnitude", "1,250");
     await open("Supports");
     expect(said()).toHaveLength(1);
+  });
+});
+
+describe("Enter and the notice after the panel is left (M22.32, ADR-416)", () => {
+  const strip = () => settings().queryByRole("region", { name: "Unsaved changes" });
+  const said = () => [...document.querySelectorAll(".toast-problem .toast-text")].map((el) => el.textContent);
+  const workbench = () =>
+    render(
+      <ToastProvider>
+        <App />
+      </ToastProvider>,
+    );
+
+  it("stores the change on Enter while the keys are on nothing, as after a click in the model, once", async () => {
+    const { sent } = server();
+    workbench();
+    await open("Top");
+    // Nothing is unsaved: Enter there is nobody's.
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    type("Magnitude", "3");
+    expect(strip()).toBeTruthy();
+    // A key held down does not save by itself: it was pressed for something else.
+    fireEvent.keyDown(document.body, { key: "Enter", repeat: true });
+    await settle();
+    expect(sent.specs).toEqual([]);
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    await waitFor(() => expect(sent.specs).toHaveLength(1));
+    expect((sent.specs[0] as SimulationSpec).loads[0]).toMatchObject({ magnitude: { value: 3, unit: "MPa" } });
+    await waitFor(() => expect(strip()).toBeNull());
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    await settle();
+    expect(sent.specs).toHaveLength(1);
+  });
+
+  it("stores it from the open item's row of the tree, and not from a button", async () => {
+    const { sent } = server();
+    workbench();
+    await open("Top");
+    type("Magnitude", "4");
+    const nav = within(screen.getByRole("navigation", { name: "Simulation tree" }));
+    const add = settings().getByRole("button", { name: "Discard" });
+    expect(fireEvent.keyDown(add, { key: "Enter" })).toBe(true);
+    await settle();
+    expect(sent.specs).toEqual([]);
+    // Taken from the row, whose own press would open the item that is open already.
+    expect(fireEvent.keyDown(nav.getByRole("button", { name: /^Top,/ }), { key: "Enter" })).toBe(false);
+    await waitFor(() => expect(sent.specs).toHaveLength(1));
+  });
+
+  it("stores nothing from the model while a field is refused, and says so as in the panel", async () => {
+    const { sent } = server();
+    workbench();
+    await open("Top");
+    type("Magnitude", "3");
+    type("Name", "");
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    await settle();
+    expect(sent.specs).toEqual([]);
+    expect(settings().getByText(FIX_FIRST_TEXT)).toBeTruthy();
+  });
+
+  it("takes the notice of a refused value away once that field is put right, and only that one", async () => {
+    server();
+    workbench();
+    await open("Top");
+    fireEvent.focus(field("Magnitude"));
+    type("Magnitude", "1,250");
+    await open("Hole");
+    fireEvent.focus(field("Size"));
+    type("Size", "2,250");
+    await open("Supports");
+    await settle();
+    expect(said()).toHaveLength(2);
+    await open("Top");
+    expect(said()).toHaveLength(2);
+    // Refused again: the notice still holds.
+    fireEvent.focus(field("Magnitude"));
+    type("Magnitude", "1,2500x");
+    expect(said()).toHaveLength(2);
+    type("Magnitude", "1250");
+    expect(said()).toHaveLength(1);
+    expect(said()[0]).toContain("“2,250” in Size was not saved.");
+  });
+
+  it("shows one notice for a field that is left refused twice", async () => {
+    server();
+    workbench();
+    for (const text of ["1,250", "2,500"]) {
+      await open("Top");
+      fireEvent.focus(field("Magnitude"));
+      type("Magnitude", text);
+      await open("Supports");
+      await settle();
+    }
+    expect(said()).toHaveLength(1);
+    expect(said()[0]).toContain("“2,500” in Magnitude was not saved.");
   });
 });
 
