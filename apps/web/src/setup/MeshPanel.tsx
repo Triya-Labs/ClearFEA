@@ -378,7 +378,7 @@ export function MeshPanel({
                   <strong>Warning:</strong> {toleranceWarning}
                 </Notice>
               )}
-              {mesh !== null && mesh.status !== "failed" && (
+              {mesh !== null && mesh.status !== "failed" && (reused || mesh.status !== "meshing") && (
                 <div className="prepare-contents" role="status" aria-label="Latest mesh">
                   {reused && (
                     <Notice kind="info" role="note">
@@ -386,22 +386,6 @@ export function MeshPanel({
                         ? "A mesh with these settings is already being made, so this simulation will use it. It is not made or counted twice."
                         : "Reused the mesh made earlier with these settings. Nothing was meshed or counted again."}
                     </Notice>
-                  )}
-                  {mesh.status === "meshing" && (
-                    <JobNotice
-                      wait={wait}
-                      cancelLabel="Cancel the mesh"
-                      cancelNote={
-                        jobPhase(wait) === "waiting"
-                          ? "Cancelled before it starts, the mesh counts no solver time."
-                          : "Cancelled, the time the mesh has used counts as solver time used."
-                      }
-                      asking={cancelling}
-                      onCancel={onCancel}
-                    >
-                      Meshing with a size of {meshSizeText(mesh)}
-                      {mesh.local.length > 0 ? ` and ${mesh.local.length === 1 ? "a local size" : `${mesh.local.length} local sizes`}` : ""}…
-                    </JobNotice>
                   )}
                   {mesh.status === "cancelled" && mesh.problem !== null && <Notice kind="info">{mesh.problem}</Notice>}
                   {gate !== null && mesh.quality !== null && (
@@ -425,6 +409,24 @@ export function MeshPanel({
               <RefusalNote refusal={requestProblem} />
             </Lines>
           <PaneFoot
+            above={
+              mesh?.status === "meshing" ? (
+                <JobNotice
+                  wait={wait}
+                  cancelLabel="Cancel the mesh"
+                  cancelNote={
+                    jobPhase(wait) === "waiting"
+                      ? "Cancelled before it starts, the mesh counts no solver time."
+                      : "Cancelled, the time the mesh has used counts as solver time used."
+                  }
+                  asking={cancelling}
+                  onCancel={onCancel}
+                >
+                  Meshing with a size of {meshSizeText(mesh)}
+                  {mesh.local.length > 0 ? ` and ${mesh.local.length === 1 ? "a local size" : `${mesh.local.length} local sizes`}` : ""}…
+                </JobNotice>
+              ) : undefined
+            }
             note={
               ready && current ? (
                 <>

@@ -5,7 +5,7 @@
 // away, and once applied the new preparation with its own check and the way back to the one before.
 // A refused Preview or Apply keeps the API's words and the time to try again where it gives one
 // (M22.4), which the panel shows with `RefusalNote`. A job that has not finished can be cancelled
-// (M24.36, ADR-404); `PrepareProgress` draws what a panel says of its job.
+// (M24.36, ADR-404); `PrepareProgress` and `PrepareEnd` draw what a panel says of its job.
 
 import type { JobView, PreparationView, PrepareJobResponse, PrepareResult, PrepFeature, PrepRecipe, PrepStepOutcome, Topology } from "@clearfea/spec";
 import { useEffect, useRef, useState } from "react";
@@ -203,28 +203,26 @@ export function usePrepareJob(
 }
 
 /**
- * What a panel says of its prepare job at its foot: that it waits or what it does, with Cancel
- * (M24.36); once it has ended without a result, why; and why a Preview or an Apply was refused.
+ * What a panel says of its prepare job while it runs, over its buttons: that it waits or what it
+ * does, with Cancel (M24.36). `doing` is "the split" of "Previewing the split…".
  */
-export function PrepareProgress({
-  job,
-  doing,
-  failed,
-}: {
-  job: ReturnType<typeof usePrepareJob>;
-  /** What the job does: "the split" of "Previewing the split…". */
-  doing: string;
-  /** What is said of a job that failed without a reason. */
-  failed: string;
-}) {
+export function PrepareProgress({ job, doing }: { job: ReturnType<typeof usePrepareJob>; doing: string }) {
+  if (!job.running) return null;
+  return (
+    <JobNotice wait={job.answer?.wait ?? null} asking={job.busy} onCancel={() => void job.cancel()}>
+      {job.asked?.preview ? "Previewing" : "Applying"} {doing}…
+    </JobNotice>
+  );
+}
+
+/**
+ * What a panel says of a prepare job that ended without a result, and why a Preview or an Apply
+ * was refused. `failed` is what is said of a job that failed without a reason.
+ */
+export function PrepareEnd({ job, failed }: { job: ReturnType<typeof usePrepareJob>; failed: string }) {
   const words = job.answer?.job.failureMessage ?? null;
   return (
     <>
-      {job.running && (
-        <JobNotice wait={job.answer?.wait ?? null} asking={job.busy} onCancel={() => void job.cancel()}>
-          {job.asked?.preview ? "Previewing" : "Applying"} {doing}…
-        </JobNotice>
-      )}
       {job.failed && <Notice kind="error">{words ?? failed}</Notice>}
       {job.cancelled && words !== null && <Notice kind="info">{words}</Notice>}
       <RefusalNote refusal={job.problem} />

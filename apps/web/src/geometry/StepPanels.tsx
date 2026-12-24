@@ -18,7 +18,7 @@ import { fromSi, toSi } from "../units/convert";
 import { useSizeUnits } from "../units/sizes";
 import { useSystemUnit } from "../units/system";
 import type { Target } from "./check";
-import { type AppliedStep, MadePreparation, PrepareProgress, StepOutcome, usePrepareJob } from "./PrepareJob";
+import { type AppliedStep, MadePreparation, PrepareEnd, PrepareProgress, StepOutcome, usePrepareJob } from "./PrepareJob";
 import {
   AXIS_NORMALS,
   canPrepare,
@@ -186,9 +186,9 @@ function StepCard({
                 Reading the geometry's preparations…
               </Notice>
             )}
-            <PrepareProgress job={job} doing={doing} failed={`${doing[0]?.toUpperCase()}${doing.slice(1)} could not be applied.`} />
+            <PrepareEnd job={job} failed={`${doing[0]?.toUpperCase()}${doing.slice(1)} could not be applied.`} />
           </Lines>
-          <PaneFoot>
+          <PaneFoot above={<PrepareProgress job={job} doing={doing} />}>
             <Button disabled={blocked || busy || running} onClick={() => recipe !== null && void job.ask(recipe, true)}>
               Preview
             </Button>

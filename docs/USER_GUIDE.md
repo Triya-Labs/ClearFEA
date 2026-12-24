@@ -307,6 +307,8 @@ Hidden faces are neither added nor crossed.
 2. Compare the size shown with the part. ClearFEA reads the length unit from the file; if the part was drawn in another unit, select that unit and the file is imported again in it.
 3. Press **Confirm unit**, then **Start setup**.
 
+While the server imports the file, the Geometry panel gives its place in the queue or **Importing**. **Cancel the import** stops it; the file must then be uploaded again to be used. If a change of the length unit is cancelled, the file keeps the unit it was last imported in. An import counts no solver time.
+
 ![The length unit and the size read from the STEP file, before they are confirmed](images/guide/11-confirm-unit.jpg)
 
 > The unit is locked once a simulation uses the geometry. To change it afterwards, import the file again, or apply **Scale** ([Scale](#scale)).
@@ -402,6 +404,8 @@ The steps are in the Geometry tab's Prepare and Heal groups. **Fix interferences
 1. **Preview** computes the step and reports the bodies, faces and edges before and after it, with **Show** for what it changes.
 2. **Apply** makes a new preparation from the one shown in the viewer, and opens the mapping report of the open simulation.
 3. **Go back to** the earlier preparation undoes the step.
+
+**Cancel** stops a preview or a step that is waiting or being computed. The model is then as it was. A preparation counts no solver time.
 
 | Command | Purpose | Mode |
 | --- | --- | --- |
@@ -559,7 +563,9 @@ The mesh is then drawn in the viewer, and its panel gives the element and node c
 
 ![The tutorial's mesh, refined around the hole](images/guide/12-mesh.jpg)
 
-A mesh is reused while its settings and the geometry are unchanged. A right click on its row in the tree deletes the generated mesh: its settings stay, and the runs solved on it keep their results. **Add mesh** makes a second mesh with the same size and order, for example for a convergence study. One mesh is marked "used by runs"; **Use this mesh for runs** in another's panel moves the mark.
+While the mesh is made, its panel states its place in the queue, or the size it is meshed with. **Cancel the mesh** stops it: a mesh that is still waiting counts no solver time, and one that has started counts the time it used. If two simulations wait for the same mesh, it is cancelled for both.
+
+A mesh is reused while its settings and the geometry are unchanged. A right click on its row in the tree deletes the generated mesh: its settings stay, and the runs solved on it keep their results. **Add mesh** makes a second mesh with the same size and order, for example for a convergence study. One mesh is then marked "for runs", the one the next run uses; **Use this mesh for runs** in another's panel moves the mark.
 
 > **Sizes below the model's tolerance.** An element smaller than the tolerance of the file (the **Model tolerance** row of Check geometry) may not mesh the face it lies on. The Mesh panel names each such size above **Generate** with both values, and recommends a larger size or the healing options for small edges and faces. The mesh can still be generated; a run on it requires an acknowledgement.
 
