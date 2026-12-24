@@ -38,6 +38,7 @@ import { slotOfHostSql } from "./hosts";
 import { getJob, type Job, newJob, progressOf } from "./jobs";
 import { RETENTION_DAYS_SQL } from "./settings";
 import { NO_SPACE, scope } from "./policy";
+import { runNumberSql } from "./runNumber";
 
 export interface Run {
   id: string;
@@ -325,9 +326,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
                        json_extract(meshes.quality, '$.gate.verdict') AS mesh_verdict,
                        json_extract(meshes.quality, '$.repair') AS mesh_repair,
-                       (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.space_id = runs.space_id
-                           AND (r2.created_at < runs.created_at OR (r2.created_at = runs.created_at AND r2.rowid <= runs.rowid)))
-                         AS run_number,
+                       ${runNumberSql("runs")} AS run_number,
                        ${RETENTION_DAYS_SQL} AS retention_days
                   FROM runs JOIN jobs ON jobs.id = runs.job_id JOIN meshes ON meshes.id = runs.mesh_id
                   LEFT JOIN ledger_entries ret ON ret.job_id = jobs.id AND ret.kind = 'return'`;

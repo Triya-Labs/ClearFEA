@@ -121,6 +121,7 @@ import {
 import { titleBlockNames } from "../db/profile";
 import { getProject, inTrash } from "../db/projects";
 import { getReportOptions, saveReportOptions } from "../db/report";
+import { deleteGeneratedMesh } from "../db/deletions";
 import { deleteView, listViews, saveView } from "../db/views";
 import type { Env } from "../env";
 import { jobWait } from "../jobs/wait";
@@ -529,6 +530,20 @@ simulations.get("/:id/meshes", async (c) => {
     }),
   );
   return c.json({ meshes } satisfies SimulationMeshesResponse);
+});
+
+/**
+ * Deletes the mesh generated for one named mesh of the simulation (M22.18, ADR-397), by the named
+ * mesh's id; its settings are the setup's and stay. It cannot be undone, but the mesh can be
+ * generated again. A run solved on the mesh keeps it, so its results still open.
+ */
+simulations.delete("/:id/meshes/:meshId", refusesInTrash("simulation"), async (c) => {
+  const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
+  if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
+  const outcome = await deleteGeneratedMesh(c.env.DB, c.env.FILES, c.var.userId, simulation.id, c.req.param("meshId"));
+  if (outcome === "missing") return c.json({ error: "No mesh has been generated here, so there is nothing to delete." }, 404);
+  if (outcome === "busy") return c.json({ error: "The mesh is still being made. Wait for it to finish, then delete it." }, 409);
+  return c.body(null, 204);
 });
 
 /**

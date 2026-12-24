@@ -2,7 +2,7 @@
 // The signed-in user's runs, their solver logs (M1.8, ADR-030), the viewer's result files
 // (M1.9, ADR-031), the solver input and log to view or download (M1.10, ADR-032), the raw
 // solver output with its pin and a rerun that regenerates it (M8.6, ADR-086), and all of a run's
-// solver files in one ZIP (M21.11, ADR-307). Runs are started
+// solver files in one ZIP (M21.11, ADR-307), and a run's deletion (M22.18, ADR-397). Runs are started
 // through POST /api/simulations/:id/runs; a solving run's progress is in its view and
 // POST /api/runs/:id/cancel cancels it (M8.2, ADR-085). Shapes: simulation.schema.json.
 
@@ -45,6 +45,7 @@ import {
   type RunFile,
   setRunPinned,
 } from "../db/runs";
+import { deleteRun } from "../db/deletions";
 import { meshFileKey, runFileKey } from "../db/storedFiles";
 import { jobWait } from "../jobs/wait";
 import { simulationGeometrySha256 } from "../db/geometries";
@@ -147,6 +148,27 @@ runs.post("/:id/cancel", async (c) => {
   const now = await getRun(c.env.DB, c.var.userId, run.id);
   if (now === null) return c.json({ error: NOT_FOUND }, 404);
   return c.json({ run: runView(now) } satisfies RunResponse);
+});
+
+/**
+ * Deletes a run that has ended, with its results, files, reports and shared link (M22.18,
+ * ADR-397). It cannot be undone. The solver time it used stays on the usage ledger, the other runs
+ * keep their numbers, and its mesh stays while a named mesh or another run uses it. A run that is
+ * still solving is cancelled first; one whose report is being made waits for it.
+ */
+runs.delete("/:id", refusesInTrash("run"), async (c) => {
+  const run = await getRun(c.env.DB, c.var.userId, c.req.param("id"));
+  if (run === null) return c.json({ error: NOT_FOUND }, 404);
+  const outcome = await deleteRun(c.env.DB, c.env.FILES, c.var.userId, run);
+  if (outcome === "missing") return c.json({ error: NOT_FOUND }, 404);
+  if (outcome === "busy") {
+    const error =
+      run.status === "solving"
+        ? "The run is still solving. Cancel it and wait until it has stopped, then delete it."
+        : "A report of this run is being made. Wait for it to finish, then delete the run.";
+    return c.json({ error }, 409);
+  }
+  return c.body(null, 204);
 });
 
 /** The solver log written after chunk ?after= (0 for the whole log), for polling while it runs. */
