@@ -1753,7 +1753,7 @@ class _Builder:
                     "Each line is read on every load case and combination of the run. A table "
                     "lists them side by side; the table of components, the ratios, the notes and "
                     "the graph are of the one with the line's largest membrane plus bending "
-                    "stress, named above them."
+                    "stress, which their captions name."
                 )
             )
         elif first is not None:
@@ -1821,20 +1821,26 @@ class _Builder:
             blocks.append(Paragraph(line.problem or "This line was not read on the run.", "note"))
             return blocks
         blocks += self.line_sets(line)
+        # Which load case or combination the tables from here on are of (M22.19, ADR-399).
+        name = None if line.set is None else self.set_names().get(line.set)
+        of = "" if name is None else f", {name}"
         columns = ["", *[self.head(label, "pressure") for label in LINE_COLUMNS]]
         rows = [
             [LINE_ROWS[r.row], *[self.number(v, "pressure") for v in r.values]] for r in line.rows
         ]
         blocks.append(
             Table(
-                f"Linearised stress along “{line.name}”, {method}", columns, rows, [2.4, *[1] * 8]
+                f"Linearised stress along “{line.name}”, {method}{of}",
+                columns,
+                rows,
+                [2.4, *[1] * 8],
             )
         )
         if line.ratios:
             equivalent = LINE_EQUIVALENTS[line.method]
             blocks.append(
                 Table(
-                    f"Ratios to the reference limits entered for “{line.name}”",
+                    f"Ratios to the reference limits entered for “{line.name}”{of}",
                     [
                         "Category",
                         self.head(f"Stress, {equivalent}", "pressure"),
@@ -1861,18 +1867,17 @@ class _Builder:
         blocks += self.figure("line", line.id) if ("line", line.id) in self.figures else []
         return blocks
 
+    def set_names(self) -> dict[int, str]:
+        """The run's load cases and combinations as `result_sets` names them, by their numbers."""
+        sets = self.result.result_sets or []
+        return {s.set: name or "" for s, (name, _) in zip(sets, self.result_sets(), strict=False)}
+
     def line_sets(self, line: ReportLine) -> list[Block]:
         """A line's membrane and membrane plus bending stress on each load case and combination of
-        the run, with the ratios to the limits entered, and which one the tables below it are of
-        (M22.19, ADR-399). The names are the run's own, found by the sets' numbers."""
+        the run, with the ratios to the limits entered (M22.19, ADR-399)."""
         if not line.sets:
             return []
-        names = {
-            s.set: label
-            for s, (label, _) in zip(
-                self.result.result_sets or [], self.result_sets(), strict=False
-            )
-        }
+        names = self.set_names()
         equivalent = LINE_EQUIVALENTS[line.method]
         # A ratio's column is its category's and limit's: the same in every set that was read, as
         # both are the line's own.
@@ -1915,8 +1920,6 @@ class _Builder:
             )
         ]
         blocks += [Paragraph(note, "note") for note in notes]
-        if line.set is not None and line.set in names:
-            blocks.append(Paragraph(f"Below: {names[line.set]}."))
         return blocks
 
     def hourglass(self) -> list[str]:

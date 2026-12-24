@@ -48,7 +48,8 @@ export function paintFigure(
   context.drawImage(snapshot.image, 0, 0);
   const k = overlayScale(canvas.width);
   const placed: LabelBox[] = [];
-  for (const { marker, x, y } of snapshot.markers) placed.push(drawMarker(context, marker.kind, marker.text, x, y, k, placed));
+  // From the top down, so that the labels of points close together stand in the points' order.
+  for (const { marker, x, y } of [...snapshot.markers].sort((a, b) => a.y - b.y)) placed.push(drawMarker(context, marker.kind, marker.text, x, y, k, placed));
   if (legend !== null) drawLegend(context, legend, k);
   drawAxes(context, snapshot.axes, 70 * k, canvas.height - 70 * k, k);
   return canvas;

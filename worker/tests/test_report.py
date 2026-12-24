@@ -1419,11 +1419,19 @@ def test_a_line_on_a_run_of_load_cases_is_printed_on_every_one() -> None:  # M22
     assert 'Load case "Live" | – | – | – | –' in text
     assert 'Load case "Live": The run\'s stresses could not be loaded.' in text
     assert 'Combination "Ultimate" | 22.27 | 44.54 | 33.41 | 0.11' in text
-    # The tables after it are of the combination, named before them.
-    assert text.index("Ratio, PL to 1.5S") < text.index('Below: Combination "Ultimate".')
-    assert text.index('Below: Combination "Ultimate".') < text.index("σx (MPa)")
-    # A line sent without its load cases, by a page opened before the change, keeps its tables.
-    assert text.count("Below: ") == 1 and "Linearised stress" not in text.split("Below: ")[0]
+    # The tables after it are of the combination, which their captions name.
+    captions = [
+        block.caption
+        for section in build({**load_cases_params(), "lines": [line]}).sections
+        for block in section.blocks
+        if isinstance(block, Table) and "“Wall at 15°”" in block.caption
+    ]
+    assert captions == [
+        "Classification line “Wall at 15°”",
+        "“Wall at 15°” on each load case and combination, von Mises stress",
+        'Linearised stress along “Wall at 15°”, ASME VIII-2 Annex 5-A, Combination "Ultimate"',
+        'Ratios to the reference limits entered for “Wall at 15°”, Combination "Ultimate"',
+    ]
     # A request from before says what its lines were read on, as it did.
     before = texts(build({**load_cases_params(), "lines": [a_line()]}))
     assert 'The lines are read on the run\'s first load case, "Dead".' in before

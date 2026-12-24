@@ -1799,13 +1799,17 @@ export class ModelView {
    * A label that would overlap one placed before it moves below or above its dot instead
    * (./labels.ts), so the minimum and maximum stay readable where they lie close together. */
   private placeMarkers(): void {
-    const placed: LabelBox[] = [];
+    const shown: { element: HTMLElement; at: { x: number; y: number } }[] = [];
     for (const { marker, element } of this.markers) {
       const at = this.markerAt(marker);
       element.hidden = at === null;
       if (at === null) continue;
       element.style.left = `${at.x}px`;
       element.style.top = `${at.y}px`;
+      shown.push({ element, at });
+    }
+    const placed: LabelBox[] = [];
+    for (const { element, at } of shown.sort((a, b) => a.at.y - b.at.y)) {
       const label = element.firstElementChild;
       if (!(label instanceof HTMLElement)) continue;
       const width = label.offsetWidth;
