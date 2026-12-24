@@ -189,8 +189,8 @@ function SettingRow({
 
 const SIZE_NOTES: Record<AdminResponse["machines"], string> = {
   cloud:
-    "Each run goes on the smallest size switched on here that fits its estimate; users do not see sizes. Switch a size on only after it is switched on in the AWS stack too (docs/DEPLOYMENT.md section 7.3); until it is benchmarked, a larger size keeps the 16 GB element limits.",
-  vps: "Each run goes on the smallest size switched on here that fits its estimate; users do not see sizes. On a solver host every run goes into a Standard or Quick slot by its lane, and the element limits and estimates were measured in a slot of 6 vCPU and 17 GB.",
+    "Each run goes on the smallest size switched on here that fits its estimate; users do not see sizes. Switch a size on only after it is switched on in the AWS stack too (docs/DEPLOYMENT.md section 7.3); until it is benchmarked, a larger size keeps the 16 GB estimates.",
+  vps: "Each run goes on the smallest size switched on here that fits its estimate; users do not see sizes. On a solver host every run goes into a Standard or Quick slot by its lane, and the estimates were measured in a slot of 6 vCPU and 17 GB.",
   local:
     "Jobs here run on the local worker, which simulates every size, so this list changes nothing on this server. It decides which sizes the live site offers.",
 };

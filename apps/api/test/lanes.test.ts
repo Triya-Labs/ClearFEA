@@ -283,7 +283,11 @@ describe("sorting a run into its lane (SPEC 10.4)", () => {
     expect(response.status).toBe(409);
     const { error } = (await response.json()) as { error: string };
     expect(error).toMatch(/^This run is estimated to need [\d.]+ GiB of memory at its peak, [\d.]+ GiB with the estimate's margin, more than the [\d.]+ GiB a run may use of the largest solver slot of this server/);
-    expect(error).toMatch(/About [\d,]+ 10-node elements fit the standard lane for this analysis with PaStiX; the mesh has 4,000\. Make the mesh coarser, or choose another equation solver\.$/);
+    // In degrees of freedom, with the elements such a model has (M24.34, ADR-398), fewer than the mesh's own.
+    const fit = /A model like this one may have about ([\d,]+) degrees of freedom in the standard lane for this analysis with PaStiX, about ([\d,]+) 10-node elements; it has 21,324, in 4,000\. Make the mesh coarser, or choose another equation solver\.$/.exec(error);
+    expect(fit).not.toBeNull();
+    expect(Number(fit?.[1]?.replace(/,/g, ""))).toBeLessThan(21_324);
+    expect(Number(fit?.[2]?.replace(/,/g, ""))).toBeLessThan(4000);
   });
 
   it("says the lane, each lane's limits and the expected start in the estimate's answer", async () => {
@@ -297,6 +301,9 @@ describe("sorting a run into its lane (SPEC 10.4)", () => {
     const [quick, standard] = answer.lanes?.limits ?? [];
     expect(quick?.elements).toBeGreaterThan(0);
     expect(standard?.elements).toBeGreaterThan(quick?.elements ?? 0);
+    // Degrees of freedom of a model in this mesh's proportions, three a node (M24.34, ADR-398).
+    expect((quick?.dofs ?? 0) / 3 / (quick?.elements ?? 1)).toBeCloseTo(RESULT.nodes / RESULT.elements, 0);
+    expect(standard?.dofs).toBeGreaterThan(quick?.dofs ?? 0);
     // A queued run's estimate is the work ahead of the next one, in the slot both lanes share.
     await runOf(await startRun(id));
     expect((await estimateOf(id)).lanes?.expectedStartSeconds).toBe(Math.ceil(ESTIMATE.seconds));
@@ -388,30 +395,30 @@ describe("a run stopped at its lane's stop time (SPEC 10.7)", () => {
 
   it("counts the time used as before when the user's own lower limit stopped it", async () => {
     const id = await meshed();
-    await setting("lane_quick_stop_seconds", 60);
+    await setting("lane_quick_stop_seconds", 90);
     const run = await runOf(await startRun(id, { stopMultiplier: 0.5 }));
-    expect(run.stopLimit?.seconds).toBe(30);
+    expect(run.stopLimit?.seconds).toBe(60);
     const job = await claim("solve");
     if (job === null) throw new Error("No run to claim.");
-    await claimedAgo(job.id, 31);
+    await claimedAgo(job.id, 61);
     expect(await beat(job.id)).toEqual({ action: "stop" });
-    await complete(job.id, { status: "stopped", metering: { billableMs: 31_000 } });
+    await complete(job.id, { status: "stopped", metering: { billableMs: 61_000 } });
     expect(await env.DB.prepare("SELECT status FROM jobs WHERE id = ?").bind(job.id).first<Row>()).toEqual({ status: "stopped_at_limit" });
-    expect((await solveCharges()).map((e) => e.seconds)).toEqual([31]);
+    expect((await solveCharges()).map((e) => e.seconds)).toEqual([61]);
   });
 });
 
 describe("the lanes' settings and a stop at the lane's own multiple (second read)", () => {
   it("counts nothing for a run whose own multiple is its lane's stop time, since its owner lowered nothing", async () => {
     const id = await meshed();
-    await setting("lane_quick_stop_seconds", 30);
+    await setting("lane_quick_stop_seconds", 60);
     const run = await runOf(await startRun(id));
-    expect(run.stopLimit).toEqual({ multiplier: 3, seconds: 30 });
+    expect(run.stopLimit).toEqual({ multiplier: 3, seconds: 60 });
     const job = await claim("solve");
     if (job === null) throw new Error("No run to claim.");
-    await env.DB.prepare(`UPDATE jobs SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-31 seconds') WHERE id = ?`).bind(job.id).run();
+    await env.DB.prepare(`UPDATE jobs SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-61 seconds') WHERE id = ?`).bind(job.id).run();
     await call("POST", `/internal/jobs/${job.id}/heartbeat`, { json: { workerId: "w1", stage: "solving" }, token: TOKEN });
-    await complete(job.id, { status: "stopped", metering: { billableMs: 31_000 } });
+    await complete(job.id, { status: "stopped", metering: { billableMs: 61_000 } });
     expect(await env.DB.prepare("SELECT status, failure_cause FROM jobs WHERE id = ?").bind(job.id).first<Row>()).toEqual({
       status: "failed",
       failure_cause: "lane_limit",

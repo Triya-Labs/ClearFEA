@@ -34,6 +34,8 @@ Everything merged since 0.10.0. It is released with the launch tag.
 ### Changed
 
 - The estimate before a mesh is made gives the meshing time, and a mesh so fine that even the low end of its range needs more memory than the machine that makes meshes has is refused before it starts, with the count, the memory it needs and what to change. The words under a panel's rows, such as a refused Generate's, no longer lie over its last rows.
+- A run is accepted or refused by the degrees of freedom of its model and what they need with the selected solver and analysis, no longer by its element count. A steady-state thermal model, with one unknown at each node, may have more than twice the elements it could, and a refusal and the lane's ? mark state the size a model like yours may have.
+- No run is stopped by its stop limit sooner than 1 minute after it starts solving, where the shortest limit was 30 seconds.
 - Stored files are limited per person: an upload, a run or a report is refused while what a person stores is at or over the limit, and the start page names the runs whose raw solver output is about to be removed.
 - Each job runs in a container of its own with no network and no credentials, a capped disk and a time limit per job type.
 - The examples' descriptions are written in engineering terms, with the solved values of their runs.
