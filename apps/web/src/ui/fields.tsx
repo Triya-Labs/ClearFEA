@@ -75,6 +75,7 @@ export function QuantityField({
   kind,
   value,
   onChange,
+  onRefused,
   hint,
   positive = false,
   help,
@@ -83,6 +84,12 @@ export function QuantityField({
   kind: QuantityKind;
   value: Quantity | null;
   onChange: (value: Quantity | null) => void;
+  /**
+   * Called for a text the field refuses when it was empty as the edit began, in place of giving
+   * back what it held: an empty field may stand for a value (a component left empty for 0), a
+   * text that cannot be read never does (M22.21).
+   */
+  onRefused?: () => void;
   hint?: ReactNode;
   /** Only values greater than zero are reported. */
   positive?: boolean;
@@ -105,11 +112,16 @@ export function QuantityField({
   const before = useRef(value);
   // Whether a value has been reported since `before` was taken.
   const reported = useRef(false);
+  // Whether the field showed no value when this edit began.
+  const blank = useRef(empty);
   const commit = (nextText: string, nextUnit: string) => {
     const next = checkQuantity(nextText, kind, nextUnit, positive);
     if ("value" in next) {
       onChange(next.value === null ? null : { value: next.value, unit: nextUnit });
       reported.current = true;
+    } else if (onRefused !== undefined && (blank.current || before.current === null)) {
+      onRefused();
+      reported.current = false;
     } else if (reported.current) {
       onChange(before.current);
       reported.current = false;
@@ -117,6 +129,7 @@ export function QuantityField({
   };
   const begin = () => {
     before.current = value;
+    blank.current = empty;
     reported.current = false;
   };
   const showConverted = () => {

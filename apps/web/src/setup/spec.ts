@@ -624,6 +624,8 @@ const loadNoun: Record<LoadType, string> = {
 /** The three components of a load along the axes, each a value or not entered yet. */
 export type Components = Record<(typeof displacementAxes)[number], Quantity | null>;
 
+const NONE_REFUSED: ReadonlySet<keyof Components> = new Set();
+
 /** Whether a component is entered and is not 0. */
 const acts = (q: Quantity | null) => q !== null && q.value !== 0;
 
@@ -632,23 +634,37 @@ const acts = (q: Quantity | null) => q !== null && q.value !== 0;
  * of the three has a value other than 0, every empty one, which is then 0 and is stored so: the
  * solver's input is written from the setup alone. A component emptied while another has a value
  * is 0 too. A 0 typed by itself fills in nothing, since it may be the first of three. `unit` is
- * the unit of a component that never had one.
+ * the unit of a component that never had one. A component of `refused` shows a text that is no
+ * value ("12,5"): it is not empty, so it stays without a value and the load incomplete.
  */
-export function componentChanges(values: Components, axis: keyof Components, value: Quantity | null, unit: string): Partial<Components> {
+export function componentChanges(
+  values: Components,
+  axis: keyof Components,
+  value: Quantity | null,
+  unit: string,
+  refused: ReadonlySet<keyof Components> = NONE_REFUSED,
+): Partial<Components> {
   const next: Components = { x: values.x, y: values.y, z: values.z, [axis]: value };
   const changes: Partial<Components> = { [axis]: value };
   if (!displacementAxes.some((a) => acts(next[a]))) return changes;
-  for (const a of displacementAxes) if (next[a] === null) changes[a] = { value: 0, unit: values[a]?.unit ?? unit };
+  for (const a of displacementAxes) if (next[a] === null && !refused.has(a)) changes[a] = { value: 0, unit: values[a]?.unit ?? unit };
   return changes;
 }
 
 /**
  * The other of a remote load's two vectors once this one has a value (M22.21): a force entered
  * alone has a moment of 0, and a moment a force of 0. Null where the other is entered already.
+ * A component of the other in `refused` stays without a value, as in `componentChanges`.
  */
-export function otherVector(changed: Components, other: Components, unit: string): Components | null {
+export function otherVector(
+  changed: Components,
+  other: Components,
+  unit: string,
+  refused: ReadonlySet<keyof Components> = NONE_REFUSED,
+): Components | null {
   if (!displacementAxes.some((a) => acts(changed[a])) || displacementAxes.some((a) => other[a] !== null)) return null;
-  return { x: { value: 0, unit }, y: { value: 0, unit }, z: { value: 0, unit } };
+  const zero = (axis: keyof Components) => (refused.has(axis) ? null : { value: 0, unit });
+  return { x: zero("x"), y: zero("y"), z: zero("z") };
 }
 
 /** What a vector entered by components still needs, as one note; `what` names it ("the force"). */

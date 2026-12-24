@@ -96,6 +96,12 @@ describe("the empty components of a load (M22.21)", () => {
     expect(componentChanges({ x: newton(0), y: newton(0), z: newton(-5) }, "z", null, "N")).toEqual({ z: null });
   });
 
+  it("are no 0 while they show a text that is no value", () => {
+    expect(componentChanges(empty, "x", newton(100), "N", new Set(["y"]))).toEqual({ x: newton(100), z: newton(0) });
+    const zero = { value: 0, unit: "N·mm" };
+    expect(otherVector({ ...empty, x: newton(100) }, empty, "N·mm", new Set(["x"]))).toEqual({ x: null, y: zero, z: zero });
+  });
+
   it("never replace a value entered", () => {
     expect(componentChanges({ x: newton(1), y: newton(2), z: null }, "z", newton(3), "N")).toEqual({ z: newton(3) });
   });

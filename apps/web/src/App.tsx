@@ -1727,15 +1727,17 @@ function Workbench({
 
   /**
    * A gesture in the viewer changed the selection. The open support or load takes the picks as
-   * they are made while it holds nothing yet (M22.21, ADR-400), except what is being measured.
+   * they are made while it holds nothing yet (M22.21, ADR-400). What is being measured is no pick:
+   * neither the open item takes it nor the next one added, after the Measure panel is closed.
    */
   function pickByHand(entity: PickedEntity, next: Set<number>, gesture: PickGesture = {}) {
     if (entity === "faces") setSelection(next);
     else if (entity === "edges") setEdgeSelection(next);
     else setVertexSelection(next);
+    if (gesture.measuring === true) return;
     const byHand = picks.picked(entity, next, gesture.named);
     const item = scopedItemOf(spec, selected);
-    if (spec === null || item === null || showGeometry || readOnly || heldWhy !== null || gesture.measuring === true) return;
+    if (spec === null || item === null || showGeometry || readOnly || heldWhy !== null) return;
     if (!pickedEntities(item).includes(entity) || !picks.goesInto(item)) return;
     const held = heldBy(item);
     const own = entity === "vertices" ? verticesAt(held.points, setupVertices, systemUnit(unitSystem, "length")) : held[entity];

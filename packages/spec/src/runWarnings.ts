@@ -563,12 +563,14 @@ function heldParts(load: Load, holds: readonly Support[], topology: CheckTopolog
   const edgeFaces = new Map((topology.edges ?? []).map((e) => [e.tag, e.faces ?? []]));
   const onFace = (face: number) => holds.filter((s) => s.faces.includes(face));
   // An edge's nodes are nodes of each face it bounds, and a vertex's node of each edge that ends at it.
-  const onEdge = (edge: number) => holds.filter((s) => supportEdges(s).includes(edge) || (edgeFaces.get(edge) ?? []).some((face) => s.faces.includes(face)));
+  const onEdges = (tags: readonly number[]) => {
+    const faces = tags.flatMap((edge) => edgeFaces.get(edge) ?? []);
+    return holds.filter((s) => tags.some((edge) => supportEdges(s).includes(edge)) || faces.some((face) => s.faces.includes(face)));
+  };
   const edges = load.type === "line" ? load.edges : load.type === "force" ? load.edges : undefined;
-  if (edges !== undefined) return { one: "edge", many: "edges", parts: edges.map((tag) => ({ tag, by: onEdge(tag) })) };
+  if (edges !== undefined) return { one: "edge", many: "edges", parts: edges.map((tag) => ({ tag, by: onEdges([tag]) })) };
   if (load.type === "force" && load.points !== undefined) {
-    const at = load.points.map((point, k) => ({ tag: k, by: holds.filter((s) => vertexEdges([point], topology).some((edge) => onEdge(edge).includes(s))) }));
-    return { one: "vertex", many: "vertices", parts: at };
+    return { one: "vertex", many: "vertices", parts: load.points.map((point, k) => ({ tag: k, by: onEdges(vertexEdges([point], topology)) })) };
   }
   return loadHasFaces(load) ? { one: "face", many: "faces", parts: load.faces.map((tag) => ({ tag, by: onFace(tag) })) } : null;
 }
@@ -777,9 +779,10 @@ function vertexEdges(points: readonly AxisPoint[], topology: Pick<CheckTopology,
       [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0],
       [p[n - 3] ?? 0, p[n - 2] ?? 0, p[n - 1] ?? 0],
     ];
-    if (ends.some((end) => at.some((point) => Math.hypot(end[0] - point[0], end[1] - point[1], end[2] - point[2]) <= tolerance))) {
-      out.push(edge.tag);
-    }
+    // x alone first: most ends are far from the point, and a large part has thousands of edges.
+    const near = (end: [number, number, number], point: [number, number, number]) =>
+      Math.abs(end[0] - point[0]) <= tolerance && Math.hypot(end[0] - point[0], end[1] - point[1], end[2] - point[2]) <= tolerance;
+    if (ends.some((end) => at.some((point) => near(end, point)))) out.push(edge.tag);
   }
   return out;
 }

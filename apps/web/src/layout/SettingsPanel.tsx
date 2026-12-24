@@ -76,8 +76,13 @@ export function SettingsPanel({
   useEffect(() => {
     if (!pending) setRefused(false);
   }, [pending]);
+  // Read as the item opens: the list of a folded group, which its command closes, still has the keys then.
+  const opened = useRef<{ item?: string; fromRibbon: boolean } | null>(null);
+  if (opened.current === null || opened.current.item !== openItem) {
+    opened.current = { item: openItem, fromRibbon: document.activeElement?.closest(RIBBON) != null };
+  }
   useEffect(() => {
-    if (openItem !== undefined && document.activeElement?.closest(RIBBON) != null) panel.current?.focus({ preventScroll: true });
+    if (openItem !== undefined && opened.current?.fromRibbon) panel.current?.focus({ preventScroll: true });
   }, [openItem]);
 
   function save() {

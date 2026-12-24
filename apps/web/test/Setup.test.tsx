@@ -4118,6 +4118,13 @@ describe("what a new support or load takes from the viewer (M22.21, ADR-400)", (
     expect(screen.getByRole("region", { name: "Measure" })).toBeTruthy();
     click(3);
     expect(settings().getByRole("button", { name: "Pick the selected face" })).toBeTruthy();
+    // Nor does the next item, once the Measure panel is closed: its picks were never picks for an item.
+    fireEvent.click(workspaces.getByRole("tab", { name: /^Prepare/ }));
+    command("Geometry", "Measure");
+    expect(screen.queryByRole("region", { name: "Measure" })).toBeNull();
+    fireEvent.click(workspaces.getByRole("tab", { name: /^Model/ }));
+    command("Loads", "Pressure");
+    expect(settings().getByText("Click the faces")).toBeTruthy();
   });
 
   it("moves the keys from the ribbon to the panel, so that Enter saves and adds nothing", async () => {
@@ -4132,6 +4139,46 @@ describe("what a new support or load takes from the viewer (M22.21, ADR-400)", (
     tab.focus();
     fireEvent.click(tab);
     expect(document.activeElement).toBe(tab);
+  });
+
+  it("moves them from the list of a folded group too, and from a ribbon folded to its tabs", async () => {
+    // Fixed, pressed where the list or the tab it stands in closes with the press.
+    const pressed = (from: ParentNode) => {
+      const fixed = Array.from(from.querySelectorAll<HTMLElement>("button")).find((b) => b.textContent === "Fixed");
+      if (fixed === undefined) throw new Error("no Fixed command");
+      fixed.focus();
+      fireEvent.click(fixed);
+    };
+    await model();
+    fireEvent.keyDown(window, { key: "F1", code: "F1", ctrlKey: true });
+    fireEvent.click(ribbon().getByRole("tab", { name: "Supports" }));
+    pressed(screen.getByRole("toolbar", { name: "Ribbon" }));
+    expect(ribbon().queryByRole("button", { name: "Fixed" })).toBeNull();
+    expect(document.activeElement).toBe(pane());
+    cleanup();
+
+    // A window so narrow that the tab's groups are drawn folded.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(120);
+    try {
+      await model();
+      fireEvent.click(ribbon().getByRole("tab", { name: "Supports" }));
+      fireEvent.click(ribbon().getByRole("button", { name: /^Structural/ }));
+      pressed(screen.getByRole("dialog", { name: "Structural commands" }));
+      expect(screen.queryByRole("dialog", { name: "Structural commands" })).toBeNull();
+      expect(row(/^Fixed support 1,/)).toBeTruthy();
+      expect(document.activeElement).toBe(pane());
+    } finally {
+      width.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("asks at Run about a load on the support's own face", async () => {
@@ -4165,6 +4212,58 @@ describe("what a new support or load takes from the viewer (M22.21, ADR-400)", (
     // Emptied again, the only value given, the force asks for it.
     fireEvent.change(settings().getByLabelText("z"), { target: { value: "" } });
     expect(settings().getByText("Enter the z component (0 for none).")).toBeTruthy();
+  });
+
+  it("never takes a text it refuses for an empty component, whichever is typed first", async () => {
+    const sent = await model();
+    click(3);
+    command("Loads", "Force");
+    const type = (axis: string, text: string) => {
+      const field = settings().getByLabelText(axis);
+      fireEvent.focus(field);
+      fireEvent.change(field, { target: { value: text } });
+    };
+    // Key by key: "12" is a value until the comma, which the field refuses.
+    type("x", "100");
+    for (const text of ["1", "12", "12,", "12,5"]) fireEvent.change(settings().getByLabelText("y"), { target: { value: text } });
+    expect(settings().getByLabelText("y").getAttribute("aria-invalid")).toBe("true");
+    expect(row(/^Force 1,/).getAttribute("aria-label")).toContain("incomplete");
+    // Another component entered since leaves it as it is, and so does coming back to the field.
+    type("x", "200");
+    type("y", "12,6");
+    type("z", "abc");
+    expect(settings().getByText("Enter the y and z components (0 for none).")).toBeTruthy();
+    fireEvent.click(row(/^Supports,/));
+    const newton = (value: number) => ({ value, unit: "N" });
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ x: newton(200), y: null, z: null }));
+    // Opened again its fields are empty, and a value in one of them makes the other 0.
+    fireEvent.click(row(/^Force 1,/));
+    type("y", "12.5");
+    expect(row(/^Force 1,/).getAttribute("aria-label")).toContain(", complete");
+    fireEvent.keyDown(settings().getByLabelText("y"), { key: "Enter" });
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ x: newton(200), y: newton(12.5), z: newton(0) }));
+  });
+
+  it("asks for a remote load's moment that was refused, before or after the force", async () => {
+    const sent = await model();
+    click(3);
+    command("Loads", "Remote force and moment");
+    const field = (at: number) => settings().getAllByLabelText(/^[xyz]$/)[at] as HTMLElement;
+    // The first three are the point, then the force, then the moment.
+    fireEvent.change(field(6), { target: { value: "1,250" } });
+    fireEvent.change(field(5), { target: { value: "-50" } });
+    fireEvent.click(row(/^Supports,/));
+    const newton = (value: number) => ({ value, unit: "N" });
+    const zero = { value: 0, unit: "N·mm" };
+    const force = { x: newton(0), y: newton(0), z: newton(-50) };
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ force, moment: { x: null, y: zero, z: zero } }));
+    // A second one, its moment typed after the force had made it 0.
+    command("Loads", "Remote force and moment");
+    fireEvent.change(field(5), { target: { value: "-50" } });
+    fireEvent.change(field(6), { target: { value: "1" } });
+    fireEvent.change(field(6), { target: { value: "1,250" } });
+    fireEvent.click(row(/^Supports,/));
+    await waitFor(() => expect(sent.at(-1)?.loads[1]).toMatchObject({ force, moment: { x: null, y: zero, z: zero } }));
   });
 
   it("gives a remote load entered as a force alone a moment of 0", async () => {

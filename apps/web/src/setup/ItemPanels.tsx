@@ -40,7 +40,7 @@ import {
   supportKinds,
 } from "@clearfea/spec";
 import { Anchor, Check, CircleDot, Layers, Plus, Settings2, Trash2, Zap } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
 import { fromSi, toSi } from "../units/convert";
 import { short } from "../units/sizes";
@@ -1092,6 +1092,9 @@ export function SupportPanel({
   );
 }
 
+/** The components of a vector whose field shows a text it refuses, while the panel is open. */
+type RefusedAxes = { readonly current: Set<keyof Components> };
+
 /**
  * Three components of one quantity kind under a heading that says what they are and in which
  * axes: a force, an acceleration, a point.
@@ -1103,6 +1106,7 @@ function ComponentsField({
   onChange,
   help = "load",
   vector = false,
+  refused: shared,
   resultant = false,
   children,
 }: {
@@ -1117,10 +1121,23 @@ function ComponentsField({
   onChange: (changes: Partial<Components>) => void;
   /** Whether they make a vector, whose empty components count as 0 once another has a value (M22.21); a point's do not. */
   vector?: boolean;
+  /** Where the components of a vector that show a text the field refuses are kept, when another vector's fields ask too. */
+  refused?: RefusedAxes;
   /** Rows after the components, in the same group (the axes they are along). */
   children?: ReactNode;
 }) {
   const unit = useSystemUnit(kind);
+  const own = useRef(new Set<keyof Components>());
+  const refused = shared ?? own;
+  const enter = (axis: keyof Components, value: Quantity | null) => {
+    refused.current.delete(axis);
+    onChange(vector ? componentChanges(values, axis, value, unit, refused.current) : { [axis]: value });
+  };
+  // A text that is no value is not an empty component: it is no 0, whatever the others are.
+  const refuse = (axis: keyof Components) => {
+    refused.current.add(axis);
+    if (values[axis] !== null) onChange({ [axis]: null });
+  };
   return (
     <Fold title={legend}>
       {displacementAxes.map((axis) => (
@@ -1130,7 +1147,8 @@ function ComponentsField({
           label={axis}
           kind={kind}
           value={values[axis]}
-          onChange={(v) => onChange(vector ? componentChanges(values, axis, v, unit) : { [axis]: v })}
+          onChange={(v) => enter(axis, v)}
+          onRefused={vector ? () => refuse(axis) : undefined}
         />
       ))}
       {resultant && <ResultantRow kind={kind} values={values} help={help} />}
@@ -1262,6 +1280,7 @@ function PressureFormulaFields({ load, set }: { load: PressureFormulaLoad; set: 
 function RemoteFields({ load, set, axesField }: { load: RemoteLoad; set: (changes: Partial<RemoteLoad>) => void; axesField: ReactNode }) {
   const axes = load.coordinateSystem ? "the system's axes" : "global axes";
   const [forceUnit, momentUnit] = [useSystemUnit("force"), useSystemUnit("moment")];
+  const [forceRefused, momentRefused] = [useRef(new Set<keyof Components>()), useRef(new Set<keyof Components>())];
   return (
     <>
       <ComponentsField
@@ -1275,10 +1294,11 @@ function RemoteFields({ load, set, axesField }: { load: RemoteLoad; set: (change
         kind="force"
         vector
         resultant
+        refused={forceRefused}
         values={load.force}
         onChange={(changes) => {
           const force = { ...load.force, ...changes };
-          const moment = otherVector(force, load.moment, momentUnit);
+          const moment = otherVector(force, load.moment, momentUnit, momentRefused.current);
           set(moment === null ? { force } : { force, moment });
         }}
       />
@@ -1287,10 +1307,11 @@ function RemoteFields({ load, set, axesField }: { load: RemoteLoad; set: (change
         kind="moment"
         vector
         resultant
+        refused={momentRefused}
         values={load.moment}
         onChange={(changes) => {
           const moment = { ...load.moment, ...changes };
-          const force = otherVector(moment, load.force, forceUnit);
+          const force = otherVector(moment, load.force, forceUnit, forceRefused.current);
           set(force === null ? { moment } : { force, moment });
         }}
       >
