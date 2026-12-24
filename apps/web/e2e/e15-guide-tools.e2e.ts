@@ -537,10 +537,6 @@ test("E-15 tools: a nozzle on a shell: a section, its loads, load cases, runs an
 
 test("E-15 tools: convection on a heat sink, its mesh of hexahedra, and the mode shapes of a cantilever", async ({ page }) => {
   await openCopy(page, "heat-sink");
-  await treeRow(page, "Convection to air").click();
-  await expect(settings(page).getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Convection to air");
-  await picture(page, "thermal-analysis");
-
   // The example's own mesh: one body swept along its fins with 20-node hexahedra.
   await treeRow(page, "Mesh 1").click();
   const mesh = settings(page).getByRole("region", { name: "Mesh", exact: true });
@@ -548,6 +544,10 @@ test("E-15 tools: convection on a heat sink, its mesh of hexahedra, and the mode
   await expect(viewer(page).getByText(/^Mesh: [\d,]+ elements/)).toBeVisible({ timeout: 60_000 });
   await pointerAway(page);
   await picture(page, "swept-mesh");
+
+  await treeRow(page, "Convection to air").click();
+  await expect(settings(page).getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Convection to air");
+  await picture(page, "thermal-analysis");
 
   const modal = (await (await page.request.post("/api/projects/examples/cantilever-frequencies/copy", { data: {} })).json()) as { project: { id: string } };
   await page.goto(`/app/p/${modal.project.id}`);
