@@ -6439,6 +6439,9 @@ describe("project tree (M15.1)", () => {
     const created = second({ id: "s3", name: "Simulation 3", geometryId: "g3", spec: { ...emptySpec, geometryId: "g3" } });
     const fetchMock = serve(
       twoOfEach({
+        // The geometry picked is asked for its check first (M22.38).
+        "GET /api/geometries/g3/preparations": { status: 200, json: { preparations: [], currentPreparationId: null } },
+        "GET /api/geometries/g3/topology": { status: 200, json: topology },
         "POST /api/simulations": { status: 201, json: { simulation: created } },
         "GET /api/simulations/s3": { status: 200, json: { simulation: created } },
         "GET /api/simulations/s3/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: null }] } },
@@ -7888,6 +7891,86 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     fireEvent.click(again.getByRole("button", { name: "Go on with this part" }));
     await waitFor(() => expect(created).toHaveLength(1));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  /** The check of a part that intersects itself at one place, as the import writes it since M22.38. */
+  const intersecting = () => {
+    const text = "Body 1 intersects itself at edge 6, which touches or crosses where it should not.";
+    const items = [{ bodies: [1], faces: [], edges: [6], value: null, point: [0.01, 0.02, 0.005], text }];
+    const checks = checked(false).check.checks.map((r) =>
+      r.check === "invalid_shape" ? { ...row("invalid_shape", [{ bodies: [1], edges: [6], text }]), severity: "warning", blocks: false, asks: true, items } : r,
+    );
+    return { ...checked(false), check: { blocked: false, checks } };
+  };
+
+  it("says in Messages and in the tree that the part intersects itself, over a simulation nobody was asked about (M22.38)", async () => {
+    // As one made through the API, or one that came with a copied project.
+    serve(
+      routes([simulation()], {
+        "GET /api/geometries/g1/topology": { status: 200, json: intersecting() },
+        "GET /api/simulations/s1/mappings": { status: 200, json: { reports: [] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Messages: .*warning/ }));
+    const messages = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" }));
+    const line = messages.getByRole("row", { name: /found that the part intersects itself/ });
+    expect(line.textContent).toMatch(/not joined in the mesh, so displacements and stresses can be wrong/);
+    expect(tree().getByRole("button", { name: /^bracket.step/ }).closest(".tree-row")?.className).toMatch(/warned/);
+  });
+
+  it("marks a place on the geometry it was shown on, and on no other (M22.38)", async () => {
+    const plate = geometry({ id: "g3", name: "plate.step", createdAt: "2026-10-17T12:00:00.000Z" });
+    serve(
+      routes([], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry(), plate] } },
+        "GET /api/geometries/g1/topology": { status: 200, json: intersecting() },
+        "GET /api/geometries/g3/display": { status: 200, bytes: display },
+        "GET /api/geometries/g3/topology": { status: 200, json: checked(false) },
+      }),
+    );
+    render(<App />);
+    await screen.findByRole("button", { name: "Start setup" });
+    fireEvent.click(tree().getByRole("button", { name: /^bracket.step/ }));
+    fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
+    const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
+    fireEvent.click((await panel.findAllByRole("button", { name: "Show" }))[0] as HTMLElement);
+    await waitFor(() => expect(scene.markers.at(-1)).toEqual([["fault", [0.01, 0.02, 0.005]]]));
+    const looks = scene.looks.length;
+    fireEvent.click(tree().getByRole("button", { name: /^plate.step/ }));
+    await waitFor(() => expect(scene.markers.at(-1)).toEqual([]));
+    await screen.findByRole("button", { name: "Start setup" });
+    fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
+    const clean = await screen.findByRole("region", { name: "Check geometry" });
+    await waitFor(() => expect(clean.textContent).not.toMatch(/intersects itself/));
+    expect(scene.markers.at(-1)).toEqual([]);
+    expect(scene.looks).toHaveLength(looks);
+  });
+
+  it("creates no simulation on a geometry whose check could not be read, and says so (M22.38)", async () => {
+    const plate = geometry({ id: "g3", name: "plate.step", createdAt: "2026-10-17T12:00:00.000Z" });
+    const created: unknown[] = [];
+    serve(
+      routes([], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry(), plate] } },
+        "GET /api/geometries/g1/topology": { status: 200, json: checked(false) },
+        "GET /api/geometries/g3/preparations": { status: 200, json: { preparations: [], currentPreparationId: null } },
+        "GET /api/geometries/g3/topology": { status: 503, json: { error: "unavailable" } },
+        "POST /api/simulations": (init) => {
+          created.push(JSON.parse(String(init?.body)));
+          return { status: 201, json: { simulation: { ...simulation(), geometryId: "g3" } } };
+        },
+      }),
+    );
+    render(<App />);
+    await screen.findByRole("button", { name: "Start setup" });
+    fireEvent.click(tree().getByRole("button", { name: /^Simulations/ }));
+    const panel = within(await screen.findByRole("region", { name: "Simulations" }));
+    fireEvent.change(panel.getByRole("combobox"), { target: { value: "g3" } });
+    fireEvent.change(panel.getByRole("textbox"), { target: { value: "Second" } });
+    fireEvent.click(panel.getByRole("button", { name: /Create/ }));
+    expect(await panel.findByText(/check could not be read from the server/)).toBeTruthy();
+    expect(created).toEqual([]);
   });
 
   it("notes faces left out at import in Check geometry and in Messages, and lets a setup start (M20.38)", async () => {

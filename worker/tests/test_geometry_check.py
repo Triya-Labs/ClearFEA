@@ -303,7 +303,8 @@ def test_a_self_intersecting_body_that_folds_back_on_itself_is_an_invalid_shape_
     topology = imported["self-intersecting"]
     invalid = row(topology, "invalid_shape")
     assert (invalid["severity"], invalid["count"], invalid["blocks"]) == ("error", 3, True)
-    item, *folds = invalid["items"]
+    # The folds first: they block, and a long list shows its first few items.
+    *folds, item = invalid["items"]
     assert item["bodies"] == [1]
     assert item["faces"] == [6, 7, 8]
     assert "intersects itself at faces 6, 7 and 8" in item["text"]

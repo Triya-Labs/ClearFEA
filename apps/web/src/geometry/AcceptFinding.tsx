@@ -75,8 +75,10 @@ export function AcceptFindingDialog({
         )}
       </ul>
       <p className="accept-risk">
-        If the mesh is made, look at it there before you use a result: the stresses at such a place and close to it can be wrong. To be rid of
-        the fault, repair the body in your CAD system and upload the file again, or try Heal under Check geometry.
+        If the mesh is made, look at it there before you use a result: the stresses at such a place and close to it can be wrong. Faces or
+        edges that touch there are not joined in the mesh and carry no load across. Where the part should be one piece there, its
+        displacements and stresses can be wrong everywhere, and neither the mesh's quality nor its volume shows it. To be rid of the fault,
+        repair the body in your CAD system and upload the file again, or try Heal under Check geometry.
       </p>
       <Tick checked={read} onChange={(event) => setRead(event.target.checked)}>
         I have read this and want to go on with the part as it is

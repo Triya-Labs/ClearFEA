@@ -636,6 +636,8 @@ export function SimulationTree({
         label: listed.name,
         icon: FileBox,
         status: geometryStatus(listed),
+        // A Warning of its geometry check, which Messages points at Check geometry (M22.38).
+        warned: geometry?.id === listed.id && warned?.has("check"),
         current: selected === "geometry" && geometry?.id === listed.id,
         onSelect: onPickGeometry,
         depth: 1,

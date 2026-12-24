@@ -98,8 +98,11 @@ export function messagesOf({
   checks?: readonly { id: string; text: string; item: string; severity?: "warning" | "info" }[];
   /** Warnings the last run reported about the setup, each with the tree node it concerns (M20.13b). */
   runWarnings?: readonly { id: string; text: string; item: string }[];
-  /** Notes of the geometry check, which stop nothing; each names the panel that says more (M20.38). */
-  geometryNotes?: readonly { id: string; text: string; item: string }[];
+  /**
+   * Notes of the geometry check, which stop nothing; each names the panel that says more (M20.38).
+   * Info unless it says otherwise: a part that intersects itself is a Warning (M22.38).
+   */
+  geometryNotes?: readonly { id: string; text: string; item: string; severity?: "info" | "warning" }[];
   /** Notes about the mesh runs use, which stop nothing, with what they name (SPEC 4.5's second and fourth rows, M20.9d). */
   meshNotes?: readonly MeshNote[];
 }): Message[] {
@@ -165,7 +168,7 @@ export function messagesOf({
   const fromGeometry = geometryNotes.map(
     (n): Message => ({
       id: `geometry:${n.id}`,
-      severity: "info",
+      severity: n.severity ?? "info",
       text: n.text,
       source: GEOMETRY_CHECK,
       target: { kind: "item", item: n.item },

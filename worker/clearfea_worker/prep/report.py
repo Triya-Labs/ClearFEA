@@ -438,7 +438,9 @@ def _invalid_shape(
         )
     # What cannot be a solid's shape, and a fold, which no mesh can fill, block; a body that only
     # intersects itself is the person's to accept (ADR-423).
-    items = []
+    # What blocks is listed first, since a long list shows its first few items.
+    items: list[CheckItem] = []
+    asked: list[CheckItem] = []
     folded = _folded(folds, len(model.bodies))
     blocks = bool(folded)
     for entry in check.get("invalid") or []:
@@ -463,8 +465,9 @@ def _invalid_shape(
             )
             blocks = True
         if entry.get("self_intersecting"):
-            items.extend(_self_intersections(entry, who, model))
+            asked.extend(_self_intersections(entry, who, model))
     items.extend(folded)
+    items.extend(asked)
     skipped = int(check.get("self_intersection_skipped") or 0)
     note = None
     if skipped:

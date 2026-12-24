@@ -411,6 +411,18 @@ export function simulationAsk(topology: { check?: Topology["check"] } | null): A
 export const ASKS_FIRST =
   "The geometry check found that the part intersects itself. A simulation can be set up on it once you have read what that can do.";
 
+/** Why Create simulation stops where the check of the geometry could not be read from the server. */
+export const UNREAD_CHECK =
+  "The geometry's check could not be read from the server, so it is not known whether a simulation can be set up on it. Close this panel and open it again in a moment.";
+
+/**
+ * What Messages says of a model whose check asks, before a simulation is set up on it and while one
+ * is open: a simulation that came with a copied project, or was made through the API, was never
+ * asked about.
+ */
+export const ASKED_NOTE =
+  "The geometry check found that the part intersects itself. Faces or edges that touch at such a place are not joined in the mesh, so displacements and stresses can be wrong. Check geometry shows what was found.";
+
 /** The small features' kinds, as SPEC 4.5 calls them. */
 export const FEATURE_NAMES: Readonly<Record<SmallFeature["kind"], string>> = {
   short_edge: "Short edge",

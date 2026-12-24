@@ -55,7 +55,7 @@ import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
 import { GeometryCheckPanel, HealingOptionsPanel, ReimportPanel, SmallFeaturesPanel } from "./geometry/CheckPanels";
-import { checkRows, copiedBodies, facesOf as targetFaces, issuesOf, leftOutNote, NO_HEALING, currentBlock, simulationAsk, simulationBlock, type Target } from "./geometry/check";
+import { ASKED_NOTE, UNREAD_CHECK, checkRows, copiedBodies, facesOf as targetFaces, issuesOf, leftOutNote, NO_HEALING, currentBlock, simulationAsk, simulationBlock, type Target } from "./geometry/check";
 import { AcceptFindingDialog } from "./geometry/AcceptFinding";
 import { fetchTopology } from "./api/geometries";
 import type { StepPreview } from "./geometry/stepPreview";
@@ -1567,10 +1567,10 @@ function Workbench({
   const newOnTopology = newElsewhere ? (newTopology !== null && newTopology.id === newPreparationId ? newTopology.topology : null) : geometryTopology;
   const newSimulationBlock = simulationBlock(newOnTopology);
   // What its check found that a person accepts before a simulation is set up on it (M22.38), the
-  // question while Start setup asks it, and the place a finding shown is at.
+  // question while Start setup asks it, and the place a finding shown is at, on the model it is of.
   const newSimulationAsk = useMemo(() => simulationAsk(newOnTopology), [newOnTopology]);
   const [askingStart, setAskingStart] = useState(false);
-  const [shownPlace, setShownPlace] = useState<{ item: string; place: ViewerPlace } | null>(null);
+  const [shownPlace, setShownPlace] = useState<{ item: string; on: Topology; place: ViewerPlace } | null>(null);
   // What Check geometry says of the preparation new simulations are set up on, when it shows
   // another model (M20.22): the check of the model as imported stays as it was.
   const newPreparation = preparations.find((p) => p.id === newPreparationId) ?? null;
@@ -2128,13 +2128,14 @@ function Workbench({
 
   /**
    * Shows what a finding of the geometry check names (M20.10a): its faces, its bodies' faces and its
-   * edges, and the place itself where it gives one (M22.38), marked while the panel `item` is open.
+   * edges, and the place itself where it gives one (M22.38), marked while the panel `item` is open
+   * and the workbench is on the same model.
    */
   function showTarget(target: Target, item = selected) {
     if (geometryTopology === null) return;
     pointAtFaces(targetFaces(target, geometryTopology));
     setEdgeSelection(new Set(target.edges));
-    setShownPlace(target.point === undefined ? null : { item, place: { at: target.point, faces: target.faces, edges: target.edges, text: "Intersects itself here" } });
+    setShownPlace(target.point === undefined ? null : { item, on: geometryTopology, place: { at: target.point, faces: target.faces, edges: target.edges, text: "Intersects itself here" } });
   }
 
   /** Shows a finding from the question before a simulation: Check geometry opens beside it (M22.38). */
@@ -2561,7 +2562,9 @@ function Workbench({
     const list = await listPreparations(id);
     const later = list.kind === "ok" ? list.value.preparations.find((p) => p.current && p.number !== 1) : undefined;
     const read = later === undefined ? await fetchTopology(id) : await fetchPreparationTopology(id, later.id);
-    const on: NewOn = read.kind === "ok" ? { block: simulationBlock(read.value), ask: simulationAsk(read.value) } : { block: null };
+    // A check that was not read may hold what stops a setup or asks first, so nothing is created on it.
+    if (list.kind !== "ok" || read.kind !== "ok") return { block: UNREAD_CHECK };
+    const on: NewOn = { block: simulationBlock(read.value), ask: simulationAsk(read.value) };
     return later === undefined ? on : { ...on, preparationId: later.id };
   }
 
@@ -3466,11 +3469,18 @@ function Workbench({
     return notes;
   }
 
-  /** The geometry check's note on faces of the file the model leaves out (M20.38, ADR-268). */
-  function geometryNotes(): { id: string; text: string; item: string }[] {
+  /**
+   * What the geometry check says of the model without stopping a simulation: that it intersects
+   * itself (M22.38, ADR-423), and which faces of the file it leaves out (M20.38, ADR-268).
+   */
+  function geometryNotes(): { id: string; text: string; item: string; severity?: "warning" }[] {
     if (geometryTopology === null || geometryId === undefined) return [];
+    const of = `${geometryId}:${shownPreparationId ?? "first"}`;
     const note = leftOutNote(checkRows(geometryTopology, checkCurrent?.leavesLoose ? checkCurrent.name : null));
-    return note === null ? [] : [{ id: `${geometryId}:${shownPreparationId ?? "first"}:loose`, text: note, item: "check" }];
+    return [
+      ...(simulationAsk(geometryTopology) === null ? [] : [{ id: `${of}:intersects`, text: ASKED_NOTE, item: "check", severity: "warning" as const }]),
+      ...(note === null ? [] : [{ id: `${of}:loose`, text: note, item: "check" }]),
+    ];
   }
 
   // The tree's marks with what else stops a run: Messages, the tree and the open panel agree (M22.34).
@@ -4149,7 +4159,7 @@ function Workbench({
             ? { spec, open: selected, onOpen: select }
             : null
         }
-        place={shownPlace !== null && shownPlace.item === selected ? shownPlace.place : null}
+        place={shownPlace !== null && shownPlace.item === selected && shownPlace.on === geometryTopology ? shownPlace.place : null}
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">

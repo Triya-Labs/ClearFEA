@@ -346,6 +346,9 @@ describe("a body that intersects itself (SPEC 3.2, M22.38, ADR-423)", () => {
     const dialog = screen.getByRole("dialog", { name: "This part intersects itself" });
     expect(dialog.textContent).toMatch(/at your own risk/);
     expect(dialog.textContent).toMatch(/the stresses at such a place and close to it can be wrong/);
+    // What the mesh does there, which neither its quality nor its volume shows.
+    expect(dialog.textContent).toMatch(/edges that touch there are not joined in the mesh and carry no load across/);
+    expect(dialog.textContent).toMatch(/displacements and stresses can be wrong everywhere, and neither the mesh's quality nor its volume shows it/);
     expect(dialog.textContent).toContain("At 10, 20, 30 mm");
     // Four are listed and the others counted; the keys start on the list.
     expect(dialog.textContent).toContain("And 4 more, which Check geometry lists.");
