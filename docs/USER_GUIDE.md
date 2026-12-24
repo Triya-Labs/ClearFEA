@@ -285,7 +285,7 @@ Hidden faces are neither added nor crossed.
 
 **Show all** on the Tools tab shows every hidden body and face. The viewer's **Bodies** list sets each body's colour, **See-through** and **Isolate**. Visibility affects the display only: a hidden or see-through body is still meshed and solved, and hiding never changes a selection or the setup.
 
-![An assembly in the see-through render mode](images/guide/see-through.jpg)
+![A vessel on its saddle in the see-through render mode](images/guide/see-through.jpg)
 
 ### Section view
 
