@@ -14,8 +14,10 @@
 // Examples tab; Start here copies it and the guided overlay leads through the geometry, the
 // material, the support and the load to Run, the user's own first result and the report. The mark
 // is gone afterwards.
-// Before it, three tests of their own: on a device that asks for dark, the landing page and the start
+// Before it, four tests of their own: on a device that asks for dark, the landing page and the start
 // page open light, a theme chosen on either stands on both, and a reload keeps it (M25.11, ADR-392);
+// in a laptop's window of 1280 by 720 a path's points are picked on the model with the Path plot card
+// open, and the card is dragged by its title (M22.29, ADR-413);
 // on a tablet of 820 px the start page and an example are shown whole (M22.23, ADR-403); and on a
 // phone's screen, 390 px wide, a person signs in from an example with nothing of the page
 // beside the screen, and reads the note that stands in the workbench's place (M25.16, ADR-395).
@@ -70,6 +72,68 @@ test.describe("on a device that asks for dark", () => {
     await expect(root).toHaveAttribute("data-theme", "light");
     await page.reload();
     await expect(root).toHaveAttribute("data-theme", "light");
+  });
+});
+
+test.describe("in a laptop's window", () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  test("E-14: a path is picked on the model with its card open, and the card is dragged by its title", async ({ page }) => {
+    await page.goto(`/app/s/${EXAMPLE}`);
+    const viewer = page.getByRole("main", { name: "3D viewer" });
+    await expect(viewer.getByRole("region", { name: "Legend", exact: true })).toContainText("Von Mises stress", { timeout: 60_000 });
+    await (await ribbonCommand(page, "Path plot")).click();
+    const path = viewer.getByRole("region", { name: "Path plot", exact: true });
+    await expect(path.getByRole("button", { name: "Pick" })).toHaveAttribute("aria-pressed", "true");
+
+    // Before M22.29 the legend and the card hid the whole plate. Each place clicked is one the
+    // pointer reaches the canvas at, and that the viewer names a face at.
+    const canvas = page.locator(".viewer-canvas canvas");
+    const area = await canvas.boundingBox();
+    if (area === null) throw new Error("The viewer has no canvas.");
+    const steps = 24;
+    const places = Array.from({ length: steps * steps }, (_, k) => [area.x + (area.width * ((k % steps) + 0.5)) / steps, area.y + (area.height * (Math.floor(k / steps) + 0.5)) / steps] as const);
+    const onModel: (readonly [number, number])[] = [];
+    for (const [x, y] of places) {
+      if (!(await canvas.evaluate((element, at) => document.elementFromPoint(at[0], at[1]) === element, [x, y] as const))) continue;
+      await page.mouse.move(x, y);
+      if (/^Face \d+,/.test((await page.locator(".viewer-hover").textContent()) ?? "")) onModel.push([x, y]);
+    }
+    expect(onModel.length, "places on the plate the pointer reaches").toBeGreaterThan(10);
+    for (const [x, y] of [onModel[0], onModel.at(-1)] as (readonly [number, number])[]) await page.mouse.click(x, y);
+    // From one end of the plate to the other, the path may cross the hole, where it has no value.
+    await expect(path.getByRole("status")).toHaveText(/^101 points over [\d.]+ mm/, { timeout: 60_000 });
+    await expect(page.locator(".viewer-marker-path")).toHaveText(["A", "B"]);
+    await page.screenshot({ path: `${OUT}/e14-laptop-path.png` });
+
+    // The card follows the pointer that holds its title, never past the viewer's edges, and no
+    // text is selected on the way.
+    const boxOf = async (part: Locator) => {
+      const box = await part.boundingBox();
+      if (box === null) throw new Error("Not drawn.");
+      return box;
+    };
+    const [stood, pane] = [await boxOf(path), await boxOf(viewer)];
+    const grip = [stood.x + 60, stood.y + 16] as const;
+    await page.mouse.move(...grip);
+    await page.mouse.down();
+    await page.mouse.move(grip[0] - 90, grip[1] - 40, { steps: 5 });
+    const dragged = await boxOf(path);
+    expect([dragged.x - stood.x, dragged.y - stood.y]).toEqual([expect.closeTo(-90, 0), expect.closeTo(-40, 0)]);
+    await page.mouse.move(5, 5, { steps: 5 });
+    const corner = await boxOf(path);
+    expect([corner.x - pane.x, corner.y - pane.y]).toEqual([expect.closeTo(8, 0), expect.closeTo(8, 0)]);
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
+    await page.screenshot({ path: `${OUT}/e14-laptop-dragged.png` });
+
+    // It opens again where it was left, and a double click on its title puts it back.
+    await path.getByRole("button", { name: "Close the path plot" }).click();
+    await expect(path).toHaveCount(0);
+    await (await ribbonCommand(page, "Path plot")).click();
+    expect((await boxOf(path)).x).toBeCloseTo(corner.x, 0);
+    await path.getByRole("heading", { name: "Path plot" }).dblclick();
+    await expect.poll(async () => (await boxOf(path)).x).toBeCloseTo(stood.x, 0);
   });
 });
 
