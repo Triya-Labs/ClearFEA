@@ -9,8 +9,7 @@ import {
   estimateMesh,
   estimatorTable,
   hexahedralNodeWeightText,
-  limitElements,
-  maxElements,
+  memoryFits,
   meshJobBands,
   type MeshSettings,
   type RunEstimate,
@@ -248,23 +247,21 @@ describe("the card before Generate", () => {
     expect(estimate.bands?.memoryBytes).toEqual({ low: low.memoryBytes, high: high.memoryBytes });
     expect(low.memoryBytes).toBeGreaterThan(estimateMesh(estimate.size.nodes.low, 2, "pastix").memoryBytes);
 
-    // Finer and finer until the low end of the swept mesh, counted by its nodes, is past the
-    // limit while its elements alone are not: refused before Generate, in the run's words.
-    const limit = maxElements("pastix", 2);
+    // Finer and finer until the low end of the swept mesh is more than PaStiX holds on the
+    // estimator's machine, by what its hexahedral nodes need, while as many nodes of tetrahedra
+    // would not be: refused before Generate, in the run's words (M24.34, ADR-398).
+    const { limitMemoryBytes } = estimatorTable;
     let refused: ReturnType<typeof beforeGenerate> = null;
     for (let size = 10; size > 0.3 && refused === null; size *= 0.97) {
       const swept = beforeGenerate({ ...TEN_MM, size: mm(size), method: "automatic" }, TOPOLOGY, "pastix", { analysis: "linear_static" });
-      if (swept !== null && swept.size.elements.low <= limit && swept.problem !== null) refused = swept;
+      if (swept !== null && swept.problem !== null) refused = swept;
     }
-    if (refused === null) throw new Error("no size is refused by its nodes alone");
-    const counted = limitElements("pastix", {
-      order: 2,
-      elements: refused.size.elements.low,
-      nodes: refused.size.nodes.low,
-      hexahedra: { elements: refused.size.hexahedra.elements.low, nodes: refused.size.hexahedra.nodes.low },
-    });
-    expect(counted).toBeGreaterThan(limit);
-    expect(refused.problem).toMatch(/^The mesh would have about [\d,]+ 20-node hexahedra and [\d,]+ 10-node elements\. /);
+    if (refused === null) throw new Error("no size is refused");
+    const { nodes, hexahedra } = refused.size;
+    const fits = (hexahedralNodes: number) => memoryFits(estimateMesh({ nodes: nodes.low, hexahedralNodes }, 2, "pastix").memoryBytes, limitMemoryBytes);
+    expect(fits(hexahedra.nodes.low)).toBe(false);
+    expect(fits(0)).toBe(true);
+    expect(refused.problem).toMatch(/^The model would have about [\d,]+ degrees of freedom \([\d,]+ nodes, 3 each\)\. PaStiX takes up to about [\d,]+ for a model like this one on a 17 GB machine\. /);
     expect(refused.problem).toContain(`about ${hexahedralNodeWeightText("pastix")} times the solver memory of a node of a tetrahedron`);
     expect(refused.bands).toBeNull();
   });
@@ -278,12 +275,12 @@ describe("the card before Generate", () => {
     expect(estimate.dofs).toEqual({ low: roughCount(nodeEnds.low), high: roughCount(nodeEnds.high) });
   });
 
-  it("says when the range is above the solver's element limit, and when no solver band can be given", () => {
+  it("says when the range is above what the solver takes, and when no solver band can be given", () => {
     // At 1 mm the cube and block have about a thousand times the elements of 10 mm.
     const fine = beforeGenerate({ ...TEN_MM, size: mm(1) }, TOPOLOGY, "pastix", { analysis: "linear_static" });
     if (fine === null) throw new Error("no estimate");
-    expect(fine.size.elements.low).toBeGreaterThan(maxElements("pastix", 2));
-    expect(fine.problem).toMatch(/^The mesh would have about [\d,]+ 10-node elements, more than the 148,000 PaStiX can solve/);
+    expect(memoryFits(estimateMesh(fine.size.nodes.low, 2, "pastix").memoryBytes, estimatorTable.limitMemoryBytes)).toBe(false);
+    expect(fine.problem).toMatch(/^The model would have about [\d,]+ degrees of freedom \([\d,]+ nodes, 3 each\)\. PaStiX takes up to about 650,000 for a model like this one on a 17 GB machine\./);
     // A run that would be refused has no memory or time band.
     expect(fine.bands).toBeNull();
     expect(fine.caution).toBeNull();
@@ -311,18 +308,18 @@ describe("the card before Generate", () => {
   });
 
   it("cautions while only the high end is above the limit, until the mesh's own count is known", () => {
-    // Finer and finer until the range straddles PaStiX's second-order limit.
-    const limit = maxElements("pastix", 2);
+    // Finer and finer until the range straddles what PaStiX holds on the estimator's machine.
+    const fits = (nodes: number) => memoryFits(estimateMesh(nodes, 2, "pastix").memoryBytes, estimatorTable.limitMemoryBytes);
     let straddling: ReturnType<typeof beforeGenerate> = null;
     for (let size = 10; size > 0.5 && straddling === null; size *= 0.95) {
       const estimate = beforeGenerate({ ...TEN_MM, size: mm(size) }, TOPOLOGY, "pastix", { analysis: "linear_static" });
-      if (estimate !== null && estimate.size.elements.low <= limit && estimate.size.elements.high > limit) straddling = estimate;
+      if (estimate !== null && fits(estimate.size.nodes.low) && !fits(estimate.size.nodes.high)) straddling = estimate;
     }
     if (straddling === null) throw new Error("no size straddles the limit");
     expect(straddling.problem).toBeNull();
     expect(straddling.bands).not.toBeNull();
     expect(straddling.caution).toBe(
-      "The high end of the range is above the 148,000 elements PaStiX can solve, so the mesh may be refused for this run. A coarser mesh makes that less likely.",
+      "The high end of the range is above the about 650,000 degrees of freedom PaStiX takes for a model like this one on a 17 GB machine, so the mesh may be refused for this run. A coarser mesh makes that less likely.",
     );
     const { unmount } = render(<GenerateEstimate estimate={straddling} />);
     expect(screen.getByRole("note").textContent).toContain("may be refused");

@@ -584,7 +584,7 @@ function alerts(
     list.push({
       kind: "out_of_memory",
       level: "warning",
-      message: `${tries(faults.outOfMemory)} ran out of memory in the last ${limits.windowHours} h, the latest of job ${jobId} at ${at}. Look at its peak memory in Jobs and runs: a lane's memory or a solver's element limit may be set too high for the host.`,
+      message: `${tries(faults.outOfMemory)} ran out of memory in the last ${limits.windowHours} h, the latest of job ${jobId} at ${at}. Look at its peak memory in Jobs and runs: the memory of the host's solver slots may be set too high for the machine.`,
     });
   }
   if (faults.platformFaults >= limits.platformFailures && faults.lastPlatformFault !== null) {

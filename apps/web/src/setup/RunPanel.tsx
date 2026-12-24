@@ -18,12 +18,13 @@
 // the report's note on stresses near bonded faces under its results (ADR-062). From M5.1 a
 // steady-state thermal run shows its highest and lowest temperature instead of displacement,
 // stress and reactions, and offers only the temperature to show on the undeformed model.
-// Since ADR-063 the panel chooses the equation solver (PaStiX by default), shows each solver's
-// element limit on the 17 GB solve lane, warns that the iterative solvers are less exact, and the
+// Since ADR-063 the panel chooses the equation solver (PaStiX by default), shows about how large a
+// model each solver holds (in degrees of freedom since M24.34, ADR-398), warns that the iterative
+// solvers are less exact, and the
 // record says which solver a run used. From M6.1 a modal run lists its natural frequencies, and
 // from M6.2 (ADR-071) they form a table whose rows pick the mode shape drawn, exaggerated or
 // undeformed, and swinging when asked. From M6.3 a modal setup's solver list and estimate use
-// the modal fit: limits for the most modes, the solvers that may solve it, the modes asked for.
+// the modal fit: the solvers that may solve it, the modes asked for.
 // From M8.7 (ADR-083) the owner can make a read-only link to a succeeded run, and revoke it; the
 // shared run's page shows the same results through RunResults. Since M15.3 (ADR-136) a
 // simulation has many runs: the solver, estimate, stop limit and Run button are the
@@ -38,10 +39,13 @@ import {
   analysisKinds,
   atLaneStop,
   atStopCeiling,
+  atStopFloor,
   BODIES_NOT_COUNTED_WORDS,
   combinationWords,
   DEFAULT_STOP_MULTIPLIER,
+  dofsPerNode,
   type ElementOrder,
+  estimatorTable,
   frozenRunSolver,
   heldBodiesSentence,
   ITERATIVE_ACCURACY_NOTE,
@@ -49,9 +53,10 @@ import {
   limitMemoryText,
   MAX_MODES,
   MAX_STOP_MULTIPLIER,
-  maxElements,
+  largestModel,
   hexahedralNodeWeightText,
   MIN_STOP_MULTIPLIER,
+  MIN_STOP_SECONDS,
   meshSizeText,
   type JobWait,
   type FailureEvidence,
@@ -70,6 +75,7 @@ import {
   type RunView,
   SOLVER_LABELS,
   SOLVERS,
+  solidBlock,
   FREQUENCY_RANGE_NOT_COVERED,
   outputsOf,
   resultOfSet,
@@ -365,9 +371,10 @@ const SOLVER_KINDS: Record<Solver, string> = {
 
 /**
  * The equation solver (ADR-063): PaStiX by default, SPOOLES, or one of the iterative solvers,
- * each with the most elements it may solve on the 17 GB solve lane for the mesh's element order;
- * a mesh with hexahedra is counted by its nodes (M20.50, ADR-292). Since M25.6 a row of the panel:
- * the list names each solver and what it is, and the limits are behind the row's ? mark.
+ * each with about how many degrees of freedom of a solid block it holds in this analysis on the
+ * estimator's machine (M24.34, ADR-398): a guide, since a run is judged by its own mesh's. Since
+ * M25.6 a row of the panel: the list names each solver and what it is, and the sizes are behind
+ * the row's ? mark.
  */
 function SolverChoice({
   solver,
@@ -383,9 +390,10 @@ function SolverChoice({
   const count = (n: number) => n.toLocaleString("en-US");
   const words = order === 1 ? "4-node" : "10-node";
   const modal = kind.analysis === "modal";
-  /** A solver's limit for this run, or why it has none (M6.3). */
+  const largest = (s: Solver) => largestModel(solidBlock(s, order, kind), s, kind, { memoryBytes: estimatorTable.limitMemoryBytes });
+  /** About the largest block a solver holds in this run, or why it has none (M6.3). */
   const limit = (s: Solver) =>
-    runSolverProblem(s, kind) === null ? `up to ${count(maxElements(s, order, kind))} elements` : "not for modal analysis";
+    runSolverProblem(s, kind) === null ? `up to about ${count(largest(s).dofs)} degrees of freedom` : "not for modal analysis";
   return (
     <section className="solve-contents" aria-label="Equation solver">
     <SelectField
@@ -404,14 +412,18 @@ function SolverChoice({
             </span>
           ))}
           <span>
-            Element limits are for {words} elements on a {limitMemoryText()} machine
-            {modal && ` in a modal analysis of up to ${MAX_MODES} modes`}, from the solver benchmark of a stocky block; a
-            larger mesh is refused so the run cannot run out of memory.
+            The sizes are for a solid block of {words} elements on a {limitMemoryText()} machine
+            {modal && ` with ${kind.modes ?? MAX_MODES} modes`}
+            {runSolverProblem(solver, kind) === null &&
+              `: with ${SOLVER_LABELS[solver]}, about ${count(largest(solver).elements)} elements`}
+            . A run is accepted by the memory and time its own mesh&apos;s degrees of freedom need with the solver and the
+            analysis, so a thin-walled part may have more. A node has{" "}
+            {dofsPerNode(kind.analysis) === 1 ? "1 degree of freedom, its temperature" : "3 degrees of freedom"}.
             {order === 2 && runSolverProblem(solver, kind) === null && (
               <>
                 {" "}
                 A node of a 20-node hexahedron needs about {hexahedralNodeWeightText(solver, kind)} times the{" "}
-                {SOLVER_LABELS[solver]} memory of a node of a tetrahedron, so a mesh with hexahedra is counted by its nodes.
+                {SOLVER_LABELS[solver]} memory of a node of a tetrahedron, so a mesh with hexahedra may have fewer.
               </>
             )}
           </span>
@@ -478,7 +490,7 @@ export function stopMultiplier(text: string): number | null {
  */
 export function stopLimitHint(seconds: number | null, factor: number | null, laneStop: number | null): string {
   if (factor === null || seconds === null) {
-    return "The run is stopped if it is still solving after this many times the estimated time, and the time it used counts as solver time used.";
+    return `The run is stopped if it is still solving after this many times the estimated time, never sooner than ${limitWords(MIN_STOP_SECONDS)}, and the time it used counts as solver time used.`;
   }
   const own = stopLimitSeconds(seconds, factor);
   const limit = laneStop === null ? own : stopLimitSeconds(seconds, factor, laneStop);
@@ -612,8 +624,8 @@ function Estimate({
 /** A stop limit as minutes and seconds, or hours, minutes and seconds (M8.3). */
 /**
  * What gave a run its stop limit, as said beside it: the 12-hour ceiling, its lane's stop time
- * where the lane brought its own multiple of the estimate down (SPEC 10.6; M23.2a, ADR-368), or
- * that multiple.
+ * where the lane brought its own multiple of the estimate down (SPEC 10.6; M23.2a, ADR-368), the
+ * shortest a run may have (M24.34, ADR-398), or that multiple.
  */
 export function stopLimitReason(run: Pick<RunView, "stopLimit" | "estimate" | "slot">, estimated: string): string {
   if (run.stopLimit === null) return "";
@@ -622,6 +634,7 @@ export function stopLimitReason(run: Pick<RunView, "stopLimit" | "estimate" | "s
   if (lane !== "solve" && run.estimate !== null && atLaneStop(run.stopLimit.seconds, run.estimate.seconds, run.stopLimit.multiplier)) {
     return `the ${lane} lane's stop time`;
   }
+  if (atStopFloor(run.stopLimit.seconds)) return "the shortest a run may have";
   return `${run.stopLimit.multiplier} × ${estimated}`;
 }
 

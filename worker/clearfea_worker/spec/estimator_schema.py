@@ -89,7 +89,7 @@ class PeakMemoryShape(BaseModel):
 
 class MaxElements(BaseModel):
     """
-    Largest element count a run with this solver may have, per element order, on a machine of limitMemoryBytes: the node count whose fitted peak memory times memoryMargin fits in usableMemoryFraction of it, turned into elements with the nodes per element of the measured mesh nearest it, at most the largest mesh measured, rounded down to a thousand.
+    The elements of the largest solid block this solver holds, per element order, on a machine of limitMemoryBytes, which sizes the measurements at the limit (verification/harness/limits.py); a run is judged by the memory its own mesh's degrees of freedom need, not by this count (M24.34, ADR-398): the node count whose fitted peak memory times memoryMargin fits in usableMemoryFraction of it, turned into elements with the nodes per element of the measured mesh nearest it, at most the largest mesh measured, rounded down to a thousand.
     """
 
     model_config = ConfigDict(
@@ -108,7 +108,7 @@ class MaxElements(BaseModel):
 
 class MaxNodes(BaseModel):
     """
-    The node count each element limit stands for, per element order: maxElements times the nodes per element of the measured mesh it was worked out from (M20.50, ADR-292). A mesh with 20-node hexahedra is held to it: its tetrahedra count as maxNodes over maxElements nodes each, and each node of its hexahedral bodies as hexahedralNodes.memory nodes.
+    The node count each element limit stands for, per element order: maxElements times the nodes per element of the measured mesh it was worked out from (M20.50, ADR-292). With maxElements it is the solid block of tetrahedra that a size given without a mesh is for.
     """
 
     model_config = ConfigDict(
@@ -227,7 +227,7 @@ class ModalModel(BaseModel):
     """
     max_elements: Annotated[MaxElements, Field(alias="maxElements")]
     """
-    As for a linear static run, for a modal run that asks for the most modes a setup may have (100), so the limit holds for every modal run.
+    As for a linear static run, for a modal run that asks for the most modes a setup may have (100), so the count holds for every modal run.
     """
     max_nodes: Annotated[MaxNodes, Field(alias="maxNodes")]
     hexahedral_nodes: Annotated[HexahedralNodes, Field(alias="hexahedralNodes")]
@@ -434,7 +434,7 @@ class EstimatorTable(BaseModel):
     """
     limit_memory_bytes: Annotated[int, Field(alias="limitMemoryBytes", ge=1)]
     """
-    Memory of the machine the element limits are for (ADR-063): 16 GiB in Phase 0. A run whose mesh has more elements than its solver's limit is refused.
+    Memory of the machine maxElements is for (ADR-063), and the solver slot's where no host says its own (ADR-368).
     """
     mesh_size: Annotated[MeshSizeModel, Field(alias="meshSize")]
     """

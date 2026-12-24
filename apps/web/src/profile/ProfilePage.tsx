@@ -24,6 +24,7 @@ import { deleteLogo, fetchBranding, logoPath, saveCompanyName, uploadLogo } from
 import type { ApiResult } from "../api/request";
 import { UsageBody } from "../billing/UsagePage";
 import { initials } from "../layout/HeaderMenus";
+import { useTabTitle } from "../layout/tabTitle";
 import { saveBlob } from "../saveBlob";
 import { UNIT_SYSTEMS } from "../units/system";
 import { Button, FileButton, HelpMark, PropertyRow } from "../ui";
@@ -108,6 +109,7 @@ export function ProfilePage({
    */
   onDeletionRead?: (deletion: AccountDeletion | undefined) => void;
 }) {
+  useTabTitle("Profile", "sheet");
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);

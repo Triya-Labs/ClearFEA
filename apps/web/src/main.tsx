@@ -5,7 +5,9 @@ import { capabilities } from "./api/capabilities";
 import { App } from "./App";
 import { LandingPage } from "./landing/LandingPage";
 import { turnOffBrowserMenu } from "./layout/browserMenu";
+import { ErrorScreen } from "./layout/ErrorScreen";
 import { NotFoundPage } from "./layout/NotFoundPage";
+import { pageFile } from "./layout/pageFile";
 import { drawnByApp, pageOf } from "./pages";
 import { SharedRunPage } from "./share/SharedRunPage";
 import "./styles.css";
@@ -13,7 +15,7 @@ import { keepPageOnDrop } from "./ui/FileDrop";
 import { ToastProvider } from "./ui/Toasts";
 
 // The documentation's text and pictures are read by who opens it, and by nobody else (M24.29).
-const DocsPage = lazy(async () => ({ default: (await import("./docs/DocsPage")).DocsPage }));
+const DocsPage = lazy(async () => ({ default: (await pageFile("docs", () => import("./docs/DocsPage"))).DocsPage }));
 
 const root = document.getElementById("root");
 if (!root) {
@@ -33,25 +35,28 @@ void capabilities();
 
 createRoot(root).render(
   <StrictMode>
-    {page.kind === "landing" && <LandingPage />}
-    {/* The projects home, each project's workbench (M14.3) and page (M19.5b), an example read-only (M19.7b) and a verification case's page (M21.6). */}
-    {drawnByApp(page) && (
-      <ToastProvider>
-        <App />
-      </ToastProvider>
-    )}
-    {/* A read-only share link (M8.7) opens the shared run's page instead of the workbench. */}
-    {page.kind === "shared" && (
-      <ToastProvider>
-        <SharedRunPage token={page.token} />
-      </ToastProvider>
-    )}
-    {/* The documentation asks the server for nothing, so it needs no session (M24.29). */}
-    {page.kind === "docs" && (
-      <Suspense fallback={null}>
-        <DocsPage />
-      </Suspense>
-    )}
-    {page.kind === "missing" && <NotFoundPage />}
+    {/* A fault in drawing any page shows the error screen in its place, never an empty page (M22.25). */}
+    <ErrorScreen>
+      {page.kind === "landing" && <LandingPage />}
+      {/* The projects home, each project's workbench (M14.3) and page (M19.5b), an example read-only (M19.7b), a verification case's page (M21.6) and the pages over them (M22.25). */}
+      {drawnByApp(page) && (
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      )}
+      {/* A read-only share link (M8.7) opens the shared run's page instead of the workbench. */}
+      {page.kind === "shared" && (
+        <ToastProvider>
+          <SharedRunPage token={page.token} />
+        </ToastProvider>
+      )}
+      {/* The documentation asks the server for nothing, so it needs no session (M24.29). */}
+      {page.kind === "docs" && (
+        <Suspense fallback={null}>
+          <DocsPage />
+        </Suspense>
+      )}
+      {page.kind === "missing" && <NotFoundPage />}
+    </ErrorScreen>
   </StrictMode>,
 );
