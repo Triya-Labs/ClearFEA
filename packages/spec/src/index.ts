@@ -279,6 +279,7 @@ export {
   specReferences,
   withFingerprints,
 } from "./fingerprints";
+export { setupVersion, storedSetup } from "./setupVersion";
 export {
   cadName,
   cadSelections,

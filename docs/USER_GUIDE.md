@@ -192,6 +192,8 @@ A right click on a row deletes what it stands for; Shift+F10, or the menu key, o
 | A mesh | To delete the generated mesh and keep its settings, or, with two meshes or more, to delete the mesh and its settings |
 | A run | To delete the run ([Runs of a simulation](#runs-of-a-simulation)) |
 
+An item deleted from the setup, here or in its panel, is named in a notice at the lower right with **Undo** beside it. **Undo** restores the item with its scope, its values and everything that referred to it, such as the bodies of a material or the load cases of a load. The notice stands for 20 seconds, longer while the pointer is on it, and closes when the setup is changed again.
+
 A generated mesh and a run ask first, since neither can be brought back. A command that cannot act yet, such as deleting a run that is still solving, is greyed and states why. The browser's own right-click menu does not open in ClearFEA; the model has a menu of its own.
 
 ### Settings panel
@@ -204,6 +206,10 @@ A change is shown at once in the tree, the viewer and the messages, and is held 
 - Opening another item or workspace, **Generate** and **Run** save first.
 - **Esc** or **Discard** restores the saved values.
 - A value marked as an error is never saved.
+
+When the sign-in ends before a change is saved, the change is kept in the browser tab. After signing in again in the same tab, open the project: the change is back in the setup as an unsaved change, to save or discard. Closing the tab discards it.
+
+A simulation can be open in several tabs or windows. When a change is saved in one tab, the next change made in another is not saved, since it would overwrite the first; the settings panel states this and offers **Reload the setup**. Reloading shows the setup as it is saved, without the change that was refused; make that change again.
 
 In Advanced mode the panel ends with **Solver input**, folded by default: the lines of the CalculiX input file that the open support, load, material or load cases wrote, read from the simulation's latest run, with a link to the whole file. For a support these are its node set and its place in the step; for a load, its values as entered and in SI; for a material, its cards; for a load case, its step. When the setup has changed since that run, the group states it. The solver input is generated from the setup and cannot be edited.
 
@@ -1388,6 +1394,7 @@ An administrator can schedule the deletion for a person who can no longer sign i
 | An example states "Sign in to copy and run this model" | Examples are read-only. Sign in, then choose **Copy to my projects**. |
 | The status bar states that a job is in the queue | Other jobs run first. The job starts by itself, also after the page is closed. |
 | "The solver is offline, so no new imports, meshes, runs or reports can start" | The solver has stopped responding, and the server's administrator restarts it. Queued work starts when it returns. |
+| "This setup was changed in another tab or window after you opened it here" | The simulation is open twice. Press **Reload the setup** in the settings panel and make the last change again. |
 | "Google sign-in could not start: the site answered HTTP 403", with the name of a company filter | The company's web filter blocks the site. The server's domain has to be allowed there. |
 
 To report a fault in ClearFEA, use **Feedback** in the Help menu, or contact the operator of the server with the steps taken, the expected result, a screenshot and, for a run, its [share link](#share-link). Do not send geometry that may not be shared.

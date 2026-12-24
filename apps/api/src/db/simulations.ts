@@ -23,6 +23,8 @@ export interface Simulation {
   preparationId: string | null;
   name: string;
   spec: SimulationSpec;
+  /** The spec's text as it is stored, for a save that must not write over another (`saveSpec`). */
+  specText: string;
   /** The interface mode it opens in, overriding its owner's; null follows the owner's (migration 0045, ADR-183). */
   mode: InterfaceMode | null;
   createdAt: string;
@@ -55,6 +57,7 @@ function toSimulation(row: SimulationRow): Simulation {
     preparationId: row.preparation_id ?? null,
     name: row.name,
     spec: JSON.parse(row.spec),
+    specText: row.spec,
     mode: row.interface_mode ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -138,22 +141,37 @@ export async function listSimulations(
   return results.map(toSimulation);
 }
 
-/** Replaces a simulation's spec. Returns the updated simulation, or null if it is not the user's. */
+/**
+ * Replaces a simulation's spec. Returns the updated simulation, or null if it is not the user's.
+ * With `over`, the simulation as the caller read and checked it, only that setup on that
+ * preparation is replaced, in the statement itself: "changed" when another save or an accepted
+ * mapping report came between (M24.37, ADR-407). A rename or a mesh made meanwhile is no change of it.
+ */
 export async function saveSpec(
   db: D1Database,
   userId: string,
   simulationId: string,
   spec: SimulationSpec,
-): Promise<Simulation | null> {
-  const result = await db
+  over?: Pick<Simulation, "specText" | "preparationId">,
+): Promise<Simulation | "changed" | null> {
+  // The row as this statement wrote it: read by a second one, it could hold a later save's setup.
+  const saved = await db
     .prepare(
-      `UPDATE simulations SET spec = ?, analysis_type = ?, spec_version = ?, updated_at = ${NOW}
-        WHERE id = ? AND space_id = ?`,
+      `UPDATE simulations SET spec = ?1, analysis_type = ?2, spec_version = ?3, updated_at = ${NOW}
+        WHERE id = ?4 AND space_id = ?5${over === undefined ? "" : " AND spec = ?6 AND preparation_id IS ?7"}
+        RETURNING *`,
     )
-    .bind(JSON.stringify(spec), spec.analysis, spec.version, simulationId, scope(userId, "write"))
-    .run();
-  if (result.meta.changes !== 1) return null;
-  return getSimulation(db, userId, simulationId);
+    .bind(
+      JSON.stringify(spec),
+      spec.analysis,
+      spec.version,
+      simulationId,
+      scope(userId, "write"),
+      ...(over === undefined ? [] : [over.specText, over.preparationId]),
+    )
+    .first<SimulationRow>();
+  if (saved !== null) return toSimulation(saved);
+  return over === undefined || (await getSimulation(db, userId, simulationId)) === null ? null : "changed";
 }
 
 /**

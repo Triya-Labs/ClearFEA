@@ -4,5 +4,12 @@
 // take longer than Testing Library's default second to show the first rows; findBy* and waitFor
 // wait up to five seconds. They still return as soon as the element appears.
 import { configure } from "@testing-library/react";
+import { afterEach } from "vitest";
 
 configure({ asyncUtilTimeout: 5000 });
+
+// A workbench taken away with changes that are not stored keeps them in the tab (M24.37), and the
+// next test's would put them back. This runs after a file's own afterEach, which takes it away.
+afterEach(() => {
+  if (typeof window !== "undefined") window.sessionStorage.clear();
+});
