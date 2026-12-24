@@ -4230,12 +4230,13 @@ describe("share link (M8.7)", () => {
       if (this.matches(".run-share-fold")) seen.push(this.textContent?.includes("Make a read-only link") === true);
     };
     fireEvent.click(foot);
-    await waitFor(() => expect(seen).toContain(true));
-    const scrolls = seen.length;
+    // Two scrolls, in either order: the fold's on the next frame and the one once the link is read.
+    await waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen.at(-1)).toBe(true);
     fireEvent.click(settings().getByRole("button", { name: "Share", expanded: true }));
     fireEvent.click(settings().getByRole("button", { name: "Share", expanded: false }));
     await within(await settings().findByRole("region", { name: "Share" })).findByRole("button", { name: "Make a read-only link" });
-    expect(seen).toHaveLength(scrolls);
+    expect(seen).toHaveLength(2);
   });
 
   it("is not offered while a run solves", async () => {
