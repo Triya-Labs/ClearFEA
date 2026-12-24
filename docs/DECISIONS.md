@@ -8028,3 +8028,25 @@ The five more are the new tests; none is removed, skipped, moved or loosened.
 **Known limits.** A browser slows the timers of a tab hidden for more than some minutes, to once a minute in Chrome, so a notification can still be that late there. A job far back in the queue that is taken and ends between two checks is seen at the next one, at most its hint later.
 
 **Verification.** `apps/web/test/finishedJobs.test.tsx`: the hooks behind each panel against a job that ends after 5, 13, 33 and 65 s, each shown within 5 s (13 of its 26 tests fail on the back-off as it was), and the requests of one window in a minute; `apps/web/test/usePolling.test.ts`: a job of any length up to 450 s, and the 20-minute solve. In two browser windows on the same jobs of a real server, one of them with the web app of before: a 23 s mesh was shown 4.1 s after its end against 12.9 s, a 59 s run 2.1 s against 7.6 s, and a 13 s import 1.6 s against 1.5 s; the run's window made 38 requests in 53 s against 15.
+
+### ADR-401: Supports and loads are drawn on the model as marks of a constant size on screen, worked out in the browser from the setup
+
+2026-12-24 · Written by the session that built M22.22, asked for by the maintainer that day. Web app, tests and documents only: no route, schema, migration, worker, seam, ledger or physics-critical module. The numbers between ADR-396 and this one are given to tasks running beside it.
+
+**Context.** SPEC 13.2 asks the Model workspace's viewer for "CAD or mesh with load and support glyphs". None was drawn: an open item's faces took the selection's blue, and nothing on the model said which way a load acts, so a sign or a coordinate system entered wrongly was seen only in the results.
+
+**Decision.**
+
+1. *What is drawn is what the solver gets.* The symbols are made from `solvedSetup` and `loadsTaken`: a suppressed item, or a load the analysis does not take, has none. Directions follow the deck generator's own rules: a positive pressure and a hydrostatic one push into the body, a bearing pressure falls with the cosine from the force on the half it pushes on, components are along the item's coordinate system, gravity and an acceleration are drawn as entered. This is a picture of the setup, never a source for it: nothing reads it back.
+2. *Marks keep their size on screen, within the room they have.* A mark is as many pixels long whatever the zoom, but never longer than its neighbours, its bore or the model leave it. Sized in millimetres it would vanish on a large model; sized in pixels alone it would cover a small one.
+3. *Length compares within one load, never between two.* A field that varies (hydrostatic, by formula, bearing) has arrows as long as their share of its largest. A scale across loads would make a 5 N force invisible beside a 100 kN one; the label carries the value.
+4. *A resultant is one arrow on its line of action.* A force on faces is a total, so it has one arrow through the middle of the faces, where that line meets the surface it pushes on, or in the opening of a ring or a bore. Faces that do not meet have one each and the label says "in all".
+5. *The part behind the model shows through faintly*, so that an internal pressure or a fixed underside can be seen without turning the model, and is still told from what is in front.
+6. *Labels carry the name and the value*, are laid out again at every frame so that none covers another, and one that finds no place is left out. A click on one opens its item. They are hidden from a screen reader, for which the tree lists the same items. While an item is open it alone has its label and its colour, and labels take no click, since the panel then takes faces.
+7. *Where:* the Model and Solve workspaces, on the geometry or its mesh, on the simulation's own preparation. Not in Prepare, not over results or the mesh's quality colours, which are read by colour. One switch on the tool strip, on by default, kept by the browser as the theme is, not in the setup or a saved view.
+
+**Not chosen.** *Letters on the model with a list beside it, as some programs do*: the list has to be read against the model; a label at the mark does not. *Drawing the solver input's own nodal forces*: exact, but only after a mesh, and thousands of arrows for one pressure. *Marks of the open item alone*: the check this is for is of the whole setup.
+
+**Known limits.** At most 60 marks for an item and 12 arrows for a force on faces apart: with more faces than that the largest have them, and every face is still tinted. A hydrostatic or formula load small everywhere but in one place shows no arrow where it is under 2 % of its largest. The report's figures draw their own arrows (`report/figures.ts`), which this does not change.
+
+**Verification.** `apps/web/test/symbols.test.ts` (each kind's marks, places and directions, worked by hand), `symbolLayer.test.ts` (the real scene: size on screen, room, hidden faces, labels), `Viewer.test.tsx` and `Setup.test.tsx` ("the symbols of supports and loads"); E-15 reads two labels on the nozzle example. Looked at on the examples and on a setup of every other kind, light and dark.

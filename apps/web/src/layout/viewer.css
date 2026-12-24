@@ -755,3 +755,74 @@
     text-align: center;
   }
 }
+
+/* The names and values of the supports' and loads' symbols (M22.22, ADR-401), at the outer end of
+   one of each item's marks; the layer takes no clicks, a label that opens its item does. */
+.viewer-symbols {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.viewer-symbol {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 340px;
+  padding: 2px 8px 2px 6px;
+  border: 1px solid var(--ui-line);
+  border-left: 3px solid var(--symbol);
+  border-radius: 6px;
+  background: var(--ui-card);
+  box-shadow: 0 1px 3px rgb(16 24 40 / 14%);
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-xs);
+  line-height: var(--ui-line-height);
+  white-space: nowrap;
+}
+
+.viewer-symbol[hidden] {
+  display: none;
+}
+
+.viewer-symbol b,
+.viewer-symbol span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.viewer-symbol b {
+  flex-shrink: 0;
+  max-width: 200px;
+  color: var(--ui-text);
+  font-weight: 600;
+}
+
+.viewer-symbol span {
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-symbol-support {
+  --symbol: #0b9a6d;
+}
+
+.viewer-symbol-load {
+  --symbol: #e03131;
+}
+
+.viewer-symbol-heat {
+  --symbol: #f08c00;
+}
+
+.viewer-symbol-opens {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.viewer-symbol-opens:hover {
+  border-color: var(--symbol);
+}
