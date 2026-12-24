@@ -168,6 +168,14 @@ describe("a shared run's page", () => {
     expect(paths.filter((path) => path !== "/api/health" && path !== "/api/capabilities").every((path) => path.startsWith(`/api/shared/${TOKEN}`))).toBe(true);
   });
 
+  it("says a swept mesh is of 20-node hexahedra (M22.26)", async () => {
+    const swept = { ...shared, run: { ...shared.run, mesh: { ...shared.run.mesh, elementTypes: ["C3D20"] } } };
+    serve({ "GET /api/health": HEALTH, [`GET /api/shared/${TOKEN}`]: { status: 200, json: swept } });
+    render(<SharedRunPage token={TOKEN} />);
+    const record = within(await screen.findByRole("navigation", { name: "Shared run" }));
+    expect(record.getByText(/quadratic hexahedra \(20 nodes\); 4,000 elements/)).toBeTruthy();
+  });
+
   it("says plainly when the link does not work", async () => {
     serve({
       "GET /api/health": HEALTH,

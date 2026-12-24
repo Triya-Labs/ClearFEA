@@ -180,6 +180,9 @@ interface RunRow {
   mesh_verdict: MeshVerdict | null;
   /** What automatic repair did to the mesh, JSON (M20.9b); null for a mesh made before it. */
   mesh_repair?: string | null;
+  /** The element types of the mesh's bodies, JSON, each once (M22.26); empty for a mesh whose
+   * quality record lists no bodies. */
+  mesh_element_types?: string;
   /** 1 when the run's user acknowledged the mesh's quality warnings (migration 0058). */
   mesh_warnings_acknowledged?: number | null;
   /** The Warnings acknowledged when the run started, JSON (migration 0063). */
@@ -203,6 +206,12 @@ function meshSizing(column: string | null): { sizing?: MeshSizingParams } {
   return set.sizing === undefined ? {} : { sizing: set.sizing };
 }
 
+/** The element types a run's mesh holds, where its quality record names them (M22.26). */
+function elementTypes(column: string | undefined): Pick<RunMesh, "elementTypes"> {
+  const types = JSON.parse(column ?? "[]") as NonNullable<RunMesh["elementTypes"]>;
+  return types.length === 0 ? {} : { elementTypes: types };
+}
+
 function toRun(row: RunRow): Run {
   return {
     id: row.id,
@@ -218,6 +227,7 @@ function toRun(row: RunRow): Run {
       order: row.mesh_order,
       nodeCount: row.mesh_nodes,
       elementCount: row.mesh_elements,
+      ...elementTypes(row.mesh_element_types),
       ...(row.mesh_verdict === null ? {} : { verdict: row.mesh_verdict }),
       ...(row.mesh_repair == null ? {} : { repair: JSON.parse(row.mesh_repair) as MeshRepairRecord }),
       ...(row.mesh_warnings_acknowledged === 1 ? { warningsAcknowledged: true as const } : {}),
@@ -326,6 +336,8 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
                        json_extract(meshes.quality, '$.gate.verdict') AS mesh_verdict,
                        json_extract(meshes.quality, '$.repair') AS mesh_repair,
+                       (SELECT json_group_array(DISTINCT json_extract(b.value, '$.element'))
+                          FROM json_each(meshes.quality, '$.bodies') b) AS mesh_element_types,
                        ${runNumberSql("runs")} AS run_number,
                        ${RETENTION_DAYS_SQL} AS retention_days
                   FROM runs JOIN jobs ON jobs.id = runs.job_id JOIN meshes ON meshes.id = runs.mesh_id

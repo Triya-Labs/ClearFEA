@@ -139,21 +139,72 @@ describe("framing a support or load", () => {
 
   it("points a pressure into its face, and out of it when negative", () => {
     const pressure = spec.loads[0] as Load;
-    const [push] = loadArrows(pressure, topology, normals, 2);
+    const [push] = loadArrows(pressure, topology, normals, 2, undefined);
     expect(near(push?.direction)).toEqual([0, 0, -1]);
     expect(near(push?.origin)).toEqual([0.5, 0.5, 1.6]);
     const suction = { ...pressure, magnitude: { value: -1, unit: "MPa" } } as Load;
-    expect(near(loadArrows(suction, topology, normals, 2)[0]?.direction)).toEqual([0, 0, 1]);
+    expect(near(loadArrows(suction, topology, normals, 2, undefined)[0]?.direction)).toEqual([0, 0, 1]);
   });
 
   it("points gravity along its acceleration and a force at its faces' centroid", () => {
-    const [g] = loadArrows(spec.loads[1] as Load, topology, normals, 2);
+    const [g] = loadArrows(spec.loads[1] as Load, topology, normals, 2, undefined);
     expect(near(g?.direction)).toEqual([0, 0, -1]);
     const force = { id: "f", type: "force", name: "F", faces: [2], x: { value: 1, unit: "kN" }, y: null, z: null } as Load;
-    const [arrow] = loadArrows(force, topology, normals, 2);
+    const [arrow] = loadArrows(force, topology, normals, 2, undefined);
     expect(near(arrow?.direction)).toEqual([1, 0, 0]);
     expect(near(arrow?.origin)).toEqual([-0.1, 0.5, 1]);
     expect(arrow?.length).toBeCloseTo(0.6, 12);
+  });
+
+  // The deck turns a load's components from its coordinate system into global axes
+  // (worker/clearfea_worker/deck/coordinates.py): the arrow must point where the solved load does.
+  describe("a load given in a coordinate system (M22.26)", () => {
+    const at = { x: { value: 0, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } };
+    const systems = [
+      // x along global z and y along global x, so z is along global y.
+      { id: "turned", name: "Turned", origin: at, xDirection: { x: 0, y: 0, z: 1 }, xyDirection: { x: 1, y: 0, z: 0 } },
+      // 30 degrees round global z.
+      { id: "tilted", name: "Tilted", origin: at, xDirection: { x: Math.sqrt(3), y: 1, z: 0 }, xyDirection: { x: 0, y: 1, z: 0 } },
+      { id: "flat", name: "No y axis", origin: at, xDirection: { x: 1, y: 0, z: 0 }, xyDirection: { x: 2, y: 0, z: 0 } },
+    ] as unknown as NonNullable<SimulationSpec["coordinateSystems"]>;
+    const quantities = (unit: string, x: number | null, y: number | null, z: number | null) => {
+      const of = (value: number | null) => (value === null ? null : { value, unit });
+      return { x: of(x), y: of(y), z: of(z) };
+    };
+    const edged = { ...topology, edges: [{ tag: 7, length: 1, points: [0, 0, 1, 0.5, 0, 1, 1, 0, 1] }] } as unknown as Topology;
+    const point = { x: { value: 500, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 2000, unit: "mm" } };
+    const kinds: [string, (system: string | null, x: number | null, y: number | null, z: number | null) => unknown][] = [
+      ["force", (coordinateSystem, ...c) => ({ type: "force", faces: [2], ...quantities("kN", ...c), coordinateSystem })],
+      ["force on an edge", (coordinateSystem, ...c) => ({ type: "force", faces: [], edges: [7], ...quantities("kN", ...c), coordinateSystem })],
+      ["bearing load", (coordinateSystem, ...c) => ({ type: "bearing", faces: [2], ...quantities("N", ...c), coordinateSystem })],
+      ["line load", (coordinateSystem, ...c) => ({ type: "line", edges: [7], ...quantities("N/mm", ...c), coordinateSystem })],
+      ["remote load", (coordinateSystem, ...c) => ({ type: "remote", faces: [2], point, force: quantities("N", ...c), moment: quantities("N·m", 0, 0, 0), coordinateSystem })],
+      ["gravity", (coordinateSystem, ...c) => ({ type: "gravity", ...quantities("m/s²", ...c), coordinateSystem })],
+      ["acceleration", (coordinateSystem, ...c) => ({ type: "acceleration", ...quantities("m/s²", ...c), coordinateSystem })],
+    ];
+    const arrows = (load: unknown) => loadArrows({ id: "l", name: "L", ...(load as object) } as unknown as Load, edged, normals, 2, systems);
+
+    it.each(kinds)("points a %s along the system's axes", (_kind, make) => {
+      expect(near(arrows(make("turned", 5, null, null))[0]?.direction)).toEqual([0, 0, 1]);
+      expect(near(arrows(make("turned", null, -5, null))[0]?.direction)).toEqual([-1, 0, 0]);
+      expect(near(arrows(make("turned", 0, 0, 5))[0]?.direction)).toEqual([0, 1, 0]);
+      expect(near(arrows(make("tilted", 1, null, null))[0]?.direction)).toEqual(near([Math.sqrt(3) / 2, 0.5, 0]));
+      // Without a system, or with null for one, the components are along the global axes.
+      expect(near(arrows(make(null, 5, null, null))[0]?.direction)).toEqual([1, 0, 0]);
+    });
+
+    it.each(kinds)("draws no arrow for a %s whose system is gone or gives no axes", (_kind, make) => {
+      expect(arrows(make("deleted", 5, null, null))).toEqual([]);
+      expect(arrows(make("flat", 5, null, null))).toEqual([]);
+    });
+
+    it("keeps the point a force acts at in global coordinates", () => {
+      const remote = arrows(kinds[4]?.[1]("turned", 5, null, null))[0];
+      // The tip, 0.6 along the arrow from its origin, is the reference point.
+      expect(near(remote?.origin)).toEqual([0.5, 0, 1.4]);
+      const onVertex = arrows({ type: "force", faces: [], points: [point], ...quantities("N", 5, null, null), coordinateSystem: "turned" })[0];
+      expect(near(onVertex?.origin)).toEqual([0.5, 0, 1.4]);
+    });
   });
 });
 

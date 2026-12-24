@@ -678,6 +678,42 @@ def test_rounding_noise_in_the_balance_tables_prints_as_zero() -> None:
     assert re.search(r"\de-\d", text.split("Reactions")[1].split("Minimum and maximum")[0]) is None
 
 
+def test_a_smallest_stress_of_round_off_prints_as_zero_and_says_so() -> None:  # M22.26, ADR-408
+    params = static_params()
+    said = "A smallest von Mises stress under one millionth of the largest is round-off"
+    stress = params["run"]["result"]["vonMises"]
+    assert said not in texts(build(params))
+    stress["max"]["value"] = 12e6
+    stress["min"]["value"] = 11.9  # a hair under a millionth of 12 MPa
+    text = texts(build(params))
+    assert "Von Mises stress | 0 MPa | node " in text and said in text
+    stress["min"]["value"] = 12.1
+    text = texts(build(params))
+    assert "Von Mises stress | 0.0000121 MPa | node " in text and said not in text
+    # A stress that is zero is a zero, and nothing is said of it.
+    stress["min"]["value"] = 0.0
+    text = texts(build(params))
+    assert "Von Mises stress | 0 MPa | node " in text and said not in text
+
+
+def test_an_element_size_set_by_fineness_is_said_in_words() -> None:  # M22.26, ADR-408
+    params = static_params()
+    params["run"]["mesh"]["size"] = None
+    params["run"]["mesh"]["sizing"] = {
+        "preset": "mechanical",
+        "fineness": 5,
+        "curvature": True,
+        "proximity": True,
+        "cellsAcross": 3,
+        "algorithm": "hxt",
+    }
+    params["sections"] = ["model", "mesh"]
+    text = texts(build(params))
+    given = "et by fineness 5 of 10 (at most 3.1 % of the model's diagonal)"
+    assert f"global element size s{given}" in text
+    assert f"Global element size | S{given}" in text
+
+
 def test_coordinate_systems_and_the_axes_of_items_given_in_one() -> None:  # M16.1
     params = static_params()
     spec = params["run"]["spec"]

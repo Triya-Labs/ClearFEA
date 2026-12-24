@@ -155,14 +155,28 @@ export function isAutomaticPlot(run: Parameters<typeof automaticPlots>[0], item:
   return item.startsWith(AUTOMATIC_PLOT) && automaticPlots(run).some((p) => p.id === item);
 }
 
+/** The longest title a report takes (TitleBlock.title). */
+const TITLE_MAX = 200;
+
+/**
+ * The title a report has until its author writes one (M22.26): the project's name and the
+ * simulation's, "Bracket: Static structural", since a simulation's name alone is mostly its
+ * analysis type and says nothing of the part. Where one name holds the other, the longer alone.
+ */
+export function defaultReportTitle(projectName: string, simulationName: string): string {
+  const [project, simulation] = [projectName.trim(), simulationName.trim()];
+  const holds = (a: string, b: string) => a.toLowerCase().includes(b.toLowerCase());
+  const title = holds(simulation, project) ? simulation : holds(project, simulation) ? project : `${project}: ${simulation}`;
+  return title.slice(0, TITLE_MAX);
+}
+
 /**
  * The Summary's sections (M25.9, ADR-348 item 7; before, every section in SPEC 12.2's order),
- * no views, no author text, the simulation's name as the
- * title, and the project's unit system, which the report prints every value in (M7.6, ADR-076);
+ * no views, no author text, the title given (defaultReportTitle), and the project's unit system, which the report prints every value in (M7.6, ADR-076);
  * the names the user's profile gives (M15.4, ADR-137) fill the title block's signatures.
  */
 export function defaultReportOptions(
-  simulationName: string,
+  title: string,
   unitSystem: string,
   names: DefaultTitleBlock = { preparedBy: "", checkedBy: "", approvedBy: "" },
 ): ReportOptions {
@@ -170,7 +184,7 @@ export function defaultReportOptions(
     sections: presetSections("summary"),
     views: [],
     titleBlock: {
-      title: simulationName.slice(0, 200),
+      title: title.slice(0, TITLE_MAX),
       documentNumber: "",
       revision: "",
       preparedBy: names.preparedBy,

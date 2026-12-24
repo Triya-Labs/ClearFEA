@@ -10,6 +10,7 @@ import { saveBlob } from "../saveBlob";
 import { Button } from "../ui";
 import { fromSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
+import { rangeScale, withoutRoundOff } from "../viewer/roundOff";
 import {
   type BodyRow,
   bodiesCsv,
@@ -71,7 +72,8 @@ export function SummaryTable({ result, units, fileName }: { result: SolveResult;
         <tbody>
           {rows.map((row: SummaryRow) => {
             const unit = unitOf(row.kind, units);
-            const shown = (v: number) => `${four(fromSi(v, unit, row.kind))}${unit === "1" ? "" : ` ${unit}`}`;
+            const scale = rangeScale({ min: row.min.value, max: row.max.value });
+            const shown = (v: number) => `${four(fromSi(withoutRoundOff(v, scale), unit, row.kind))}${unit === "1" ? "" : ` ${unit}`}`;
             return (
               <tr key={row.quantity}>
                 <th scope="row">{row.label}</th>
@@ -93,7 +95,8 @@ export function SummaryTable({ result, units, fileName }: { result: SolveResult;
       <p className="run-text">
         Values at the mesh's nodes, each at the first node that holds it, the node numbered as in the solver input;
         tensor components in the global axes. Stresses and strains are nodal-averaged, extrapolated from the
-        integration points: the largest von Mises stress at the points is given with the largest above.
+        integration points: the largest von Mises stress at the points is given with the largest above. A value under
+        a millionth of the row's other is round-off and is shown as 0; the CSV holds it as solved.
       </p>
       <div className="run-buttons">
         <Button onClick={() => saveCsv(summaryCsv(rows, units), `${fileName}-summary.csv`)}>Result summary (CSV)</Button>
