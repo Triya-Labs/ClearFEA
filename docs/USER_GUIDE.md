@@ -61,7 +61,7 @@ The start page lists projects, examples and verification cases. The **New** band
 
 ### New project
 
-**Import a STEP file** opens the new-project dialog:
+**Import a STEP file** opens the new-project dialog. Dropping a STEP file anywhere on the start page opens it too, with the project named after the file, which is uploaded as the project opens.
 
 | Field | Function |
 | --- | --- |
@@ -122,7 +122,7 @@ At the first sign-in the start page opens on the Examples tab with the plate mar
 
    ![Step 3: the force on the end face](images/guide/05-tour-load.jpg)
 
-4. **Run.** The Solve workspace opens on the Solver panel with the estimate of time and memory. Press **Run** there; the tour waits for the run to finish. The tutorial's mesh has a few elements beyond a warning limit of the mesh quality, which the panel lists above **Run**. They are fewer than the share that requires an acknowledgement ([Checks before a run](#checks-before-a-run)).
+4. **Run.** The Solve workspace opens on the Solver panel with the estimate of time and memory. The copy already holds the example's own run, so the button there reads **Run again**: press it to solve the plate; the tour waits for the run to finish. The tutorial's mesh has a few elements beyond a warning limit of the mesh quality, which the panel lists above the button. They are fewer than the share that requires an acknowledgement ([Checks before a run](#checks-before-a-run)).
 
    ![Step 4: the Solver panel before the run](images/guide/06-tour-run.jpg)
 
@@ -285,13 +285,43 @@ Hidden faces are neither added nor crossed.
 
 **Show all** on the Tools tab shows every hidden body and face. The viewer's **Bodies** list sets each body's colour, **See-through** and **Isolate**. Visibility affects the display only: a hidden or see-through body is still meshed and solved, and hiding never changes a selection or the setup.
 
-![An assembly in the see-through render mode](images/guide/see-through.jpg)
+![A vessel on its saddle in the see-through render mode](images/guide/see-through.jpg)
 
 ### Section view
 
 **X**, or **Section view**, cuts the model with a plane normal to x, y or z, positioned with a slider. Faces inside the model, such as a bore, can be selected through the cut.
 
 ![A section through a hollow part, its inner faces selectable](images/guide/section-view.jpg)
+
+### Load and support symbols
+
+In the Model and Solve workspaces every support and load is drawn on the model where it acts, on the geometry or on its mesh, with its name and value. Supports are green, loads red and thermal loads orange, and the faces they act on take the same colour. **Loads and supports** on the viewer's tool strip shows or hides them; the browser keeps the choice.
+
+- Click a label to open the item. While an item is open its symbols stand out and the others are greyed.
+- Symbols are drawn in the direction in which the solver applies the item, in its own coordinate system. A symbol behind the model shows through faintly.
+- Suppressed items, and loads that the analysis type does not take, are not drawn. A dot labelled "no value yet" marks an item whose value is still to be entered.
+
+| Symbol | Item |
+| --- | --- |
+| Cone on hatched ground | Fixed support |
+| Cone on a plate, along each direction held | Displacement of 0; the held directions of a cylindrical support |
+| Ball under a plate | Frictionless support |
+| Two short parallel lines | Symmetry |
+| Spring | Elastic support |
+| One large arrow | Force, at the middle of its faces; faces that do not meet have an arrow each |
+| Rows of arrows square to the faces | Pressure, pressure by formula and hydrostatic pressure, into the body or away from it. Where the pressure varies, the length of the arrows follows it. |
+| Arrows on one half of a hole | Bearing load, longest in the direction of the force |
+| Arrows along an edge | Line load, or a force on edges |
+| Arrow and curved arrow at a point, with lines to the faces | Remote force and moment |
+| Arrow with a ball at its tail, beside the model | Gravity and acceleration |
+| Axis with a curved arrow | Rotational velocity |
+| Thermometer | Temperature, or a temperature change of the whole model |
+| Wavy arrows | Heat flux and heat flow, into the body or out of it |
+| Three waves; three rays; hatched cover; star | Convection; radiation; insulated face; heat generation |
+
+> The length of an arrow compares values within one load only. It does not compare one load with another.
+
+![The supports and loads of a nozzle drawn on the model](images/guide/load-symbols.jpg)
 
 ### Named views
 
@@ -301,11 +331,13 @@ Hidden faces are neither added nor crossed.
 
 ### STEP import
 
-**Import STEP** on the Prepare workspace's Geometry tab, or **Upload a STEP file** in the Geometry panel, reads a `.step` or `.stp` file with solid bodies.
+**Import STEP** on the Prepare workspace's Geometry tab, or **Upload a STEP file** in the Geometry panel, reads a `.step` or `.stp` file with solid bodies. A file dropped anywhere on the workbench is read the same way.
 
 1. The browser reads the file first. A file that is not STEP, cannot be read or holds no solid is refused before it is uploaded. A readable file is drawn at once with its bodies, faces, size and volume while the server imports it.
 2. Compare the size shown with the part. ClearFEA reads the length unit from the file; if the part was drawn in another unit, select that unit and the file is imported again in it.
 3. Press **Confirm unit**, then **Start setup**.
+
+While the server imports the file, the Geometry panel gives its place in the queue or **Importing**. **Cancel the import** stops it; the file must then be uploaded again to be used. If a change of the length unit is cancelled, the file keeps the unit it was last imported in, unless the import had finished by then: the panel states the unit that applies. An import counts no solver time.
 
 ![The length unit and the size read from the STEP file, before they are confirmed](images/guide/11-confirm-unit.jpg)
 
@@ -402,6 +434,8 @@ The steps are in the Geometry tab's Prepare and Heal groups. **Fix interferences
 1. **Preview** computes the step and reports the bodies, faces and edges before and after it, with **Show** for what it changes.
 2. **Apply** makes a new preparation from the one shown in the viewer, and opens the mapping report of the open simulation.
 3. **Go back to** the earlier preparation undoes the step.
+
+**Cancel** stops a preview or a step that is waiting or being computed. The model is then as it was. A step that finishes within a few seconds may be applied before it can be stopped; **Go back to** undoes it. A preparation counts no solver time.
 
 | Command | Purpose | Mode |
 | --- | --- | --- |
@@ -559,7 +593,9 @@ The mesh is then drawn in the viewer, and its panel gives the element and node c
 
 ![The tutorial's mesh, refined around the hole](images/guide/12-mesh.jpg)
 
-A mesh is reused while its settings and the geometry are unchanged. A right click on its row in the tree deletes the generated mesh: its settings stay, and the runs solved on it keep their results. **Add mesh** makes a second mesh with the same size and order, for example for a convergence study. One mesh is marked "used by runs"; **Use this mesh for runs** in another's panel moves the mark.
+While the mesh is made, its panel states its place in the queue, or the size it is meshed with. **Cancel the mesh** stops it: a mesh that is still waiting counts no solver time, and one that has started counts the time it used. If two simulations wait for the same mesh, it is cancelled for both.
+
+A mesh is reused while its settings and the geometry are unchanged. A right click on its row in the tree deletes the generated mesh: its settings stay, and the runs solved on it keep their results. **Add mesh** makes a second mesh with the same size and order, for example for a convergence study. One mesh is then marked "for runs", the one the next run uses; **Use this mesh for runs** in another's panel moves the mark.
 
 > **Sizes below the model's tolerance.** An element smaller than the tolerance of the file (the **Model tolerance** row of Check geometry) may not mesh the face it lies on. The Mesh panel names each such size above **Generate** with both values, and recommends a larger size or the healing options for small edges and faces. The mesh can still be generated; a run on it requires an acknowledgement.
 
@@ -594,7 +630,7 @@ With the method **Automatic** every body that can be swept is meshed with 20-nod
 
 **Method per body** (Advanced mode) assigns **Tetrahedra** or **Swept hexahedra** to the selected bodies whatever the method of the mesh.
 
-![A bracket meshed with hexahedra in blocks](images/guide/swept-mesh.jpg)
+![A heat sink meshed with 20-node hexahedra, swept along its fins](images/guide/swept-mesh.jpg)
 
 A sweepable body is meshed with tetrahedra in these cases, each stated in the summary:
 
@@ -713,11 +749,13 @@ A body that no support holds has six rigid-body modes at or near zero frequency.
 
 **Output requests** (Advanced mode) selects the results that a linear static or thermal stress run keeps: **Stress**, **Strain**, **Reactions** and **Error estimate**, all on by default. The displacement is always kept. A result that is left out is not written by the solver, which makes the run's files smaller, and is absent from the results and the report: without the stress there is no equivalent or principal stress and no safety factor; without the reactions there is no load balance. The error estimate requires the stress.
 
+Leave out the stress and the strain where the model makes them singular, since their largest values then grow with every finer mesh and do not converge. The bimetal strip on the Examples tab does so: where the bond between its two materials meets a free edge, the linear elastic stress and strain are unbounded, while the deflection and the reactions converge.
+
 ## 10. Materials
 
 ### Material library
 
-**Library** on the Materials tab opens **From the library or your materials** in the Materials panel, which adds a material from the library or from the account's own materials. The library holds 24 metals from MIL-HDBK-5G and a generic structural steel (A709 Grade 50) from FHWA and NIST documents, with the source shown beside each value.
+**Library** on the Materials tab opens **From the library or your materials** in the Materials panel, which adds a material from the library or from the account's own materials. **Search materials** finds a material by any words of its name, product form or source; select one to read its values, and press **Add this material**. The library holds 24 metals from MIL-HDBK-5G and a generic structural steel (A709 Grade 50) from FHWA and NIST documents, with the source shown beside each value.
 
 > The values are generic, and the yield and tensile strengths are minimums for the product form or grade named in the source. Compare them with the data of the material used.
 
@@ -785,7 +823,7 @@ Stresses within a few millimetres of a bonded face can differ by up to about 13%
 
 ## 12. Supports
 
-Select the entities in the viewer, then choose the support on the Supports tab. Or choose the support first: while it holds nothing, each face or edge clicked in the viewer is added to it, and a second click takes it out.
+Select the entities in the viewer, then choose the support on the Supports tab. Or choose the support first: while it holds nothing, each face or edge clicked in the viewer is added to it, and a second click takes it out. The model shows each support where it acts ([Load and support symbols](#load-and-support-symbols)).
 
 A new support takes only what you selected yourself since the last item was added. Faces that are highlighted because a body or another item is open are not taken. To change the scope later, select other entities and press **Pick** on the scope row; **×** removes them all.
 
@@ -828,7 +866,7 @@ The axis is determined from the nodes of the mesh. A flat or conical face, a str
 
 ## 13. Loads
 
-Select the entities in the viewer, then choose the load on the Loads tab, or choose the load first and click its entities, as for a [support](#12-supports). The tab offers the loads that the analysis type accepts. Each value has a unit of its own ([Units](#19-units)).
+Select the entities in the viewer, then choose the load on the Loads tab, or choose the load first and click its entities, as for a [support](#12-supports). The tab offers the loads that the analysis type accepts. Each value has a unit of its own ([Units](#19-units)). The model shows where each load acts and in which direction ([Load and support symbols](#load-and-support-symbols)).
 
 A load given by components needs at least one of them; a component left empty is 0 once another has a value.
 

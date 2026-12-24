@@ -32,7 +32,7 @@ export interface TreeCommand {
 }
 
 export const NO_MESH_YET = "No mesh has been generated yet.";
-export const MESH_IN_HAND = "The mesh is still being made. Wait for it to finish.";
+export const MESH_IN_HAND = "The mesh is still being made. Cancel it first.";
 export const RUN_IN_HAND = "The run is still solving. Cancel it first.";
 
 /** What the panel of a mesh's size or method calls its Delete. */
@@ -55,7 +55,7 @@ function meshCommands(spec: SimulationSpec, named: NamedMesh, mesh: MeshView | n
   const inHand = requested || mesh?.status === "meshing" ? MESH_IN_HAND : null;
   return [
     {
-      label: mesh?.status === "failed" ? "Delete failed mesh" : "Delete generated mesh",
+      label: mesh?.status === "failed" ? "Delete failed mesh" : mesh?.status === "cancelled" ? "Delete cancelled mesh" : "Delete generated mesh",
       reason: inHand ?? (mesh === null ? NO_MESH_YET : null),
       deletion: { kind: "mesh", named, mesh, settings: false },
     },

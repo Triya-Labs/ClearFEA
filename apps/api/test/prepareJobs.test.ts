@@ -764,13 +764,11 @@ describe("prepare jobs and the preparations history, through the API", () => {
       expect((await ledgerOf(queued.job.id)).results).toEqual([]);
     }
     expect((await history(geometryId)).preparations).toHaveLength(1);
-    // A prepare job an admin stopped is not a run: its owner is told so in words of its own.
+    // A prepare job its owner cancelled is not a run: they are told so in words of its own (M24.36).
     const stopped = answer(await json(await preview(geometryId), 201));
     await env.DB.prepare("UPDATE jobs SET status = 'cancelled', finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?").bind(stopped.job.id).run();
     const told = answer(await json(await call("GET", `/api/geometries/${geometryId}/prepare-jobs/${stopped.job.id}`, { cookie: alice })));
-    expect(told.job.failureMessage).toBe(
-      "Preparing was stopped before it finished, so nothing was made from the recipe. Apply it again; if it is stopped again, report it.",
-    );
+    expect(told.job.failureMessage).toBe("You cancelled it before it finished. Nothing was changed.");
   });
 
   it("makes nothing when the geometry was imported again at another unit after the recipe was queued", async () => {

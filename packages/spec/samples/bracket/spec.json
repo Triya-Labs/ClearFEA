@@ -10,15 +10,25 @@
       "model": "isotropic_elastic",
       "youngsModulus": { "value": 200, "unit": "GPa" },
       "poissonsRatio": 0.3,
-      "density": { "value": 7850, "unit": "kg/m³" }
+      "density": { "value": 7850, "unit": "kg/m³" },
+      "yieldStrength": { "value": 350, "unit": "MPa" }
     }
   ],
   "supports": [
     {
       "id": "bolts",
-      "type": "fixed",
+      "type": "cylindrical",
       "name": "Bolts",
-      "faces": ["hole-1", "hole-2", "hole-3", "hole-4"]
+      "faces": ["hole-1", "hole-2", "hole-3", "hole-4"],
+      "radial": "fixed",
+      "tangential": "free",
+      "axial": "free"
+    },
+    {
+      "id": "clamped",
+      "type": "frictionless",
+      "name": "Underside bolted to a rigid base",
+      "faces": ["underside"]
     }
   ],
   "loads": [
@@ -41,7 +51,14 @@
         "name": "Bolt holes",
         "scope": "faces",
         "tags": ["hole-1", "hole-2", "hole-3", "hole-4"],
-        "size": { "value": 2, "unit": "mm" }
+        "size": { "value": 3, "unit": "mm" }
+      },
+      {
+        "id": "fillet",
+        "name": "Inside fillet",
+        "scope": "faces",
+        "tags": ["fillet"],
+        "size": { "value": 1.25, "unit": "mm" }
       }
     ]
   }

@@ -8,7 +8,8 @@
 // example opens read-only at /app/s/<id>, a case at its page in a new tab (M25.12, ADR-389). Usage sits under the side bar. A new project is made in the
 // new-project dialog (13.8), from a STEP file or as a copy of an example. Every change goes to the
 // API and the home is read again from its one listing. A new user (13.9, M19.14a) finds the page
-// on the Examples tab, with the tutorial marked "start here".
+// on the Examples tab, with the tutorial marked "start here". A STEP file dropped anywhere on the
+// page opens the new-project dialog on it (M22.24, ADR-405).
 
 import type { ExampleCopyResponse, FolderView, HomeResponse, ProjectView, SessionUser } from "@clearfea/spec";
 import { unitsTable } from "@clearfea/spec";
@@ -69,13 +70,16 @@ import {
   trashedProjectCount,
   trashOf,
 } from "./tree";
+import { carryStep, dropProblem } from "../geometry/droppedStep";
 import { useHeld, useHeldKind } from "../session/held";
-import { Button } from "../ui";
+import { Button, FileDrop } from "../ui";
 import { Loading } from "../ui/Loading";
+import { useToast } from "../ui/Toasts";
 import "./home.css";
 import "./screens.css";
 import { ExamplesTab, examplesOf, LibraryChoice, useLibrary, VerificationTab } from "./Library";
 import { type NewProject, NewProjectDialog } from "./NewProjectDialog";
+import { withoutOldGround } from "./pictureGround";
 import { TUTORIAL_ID } from "./pictures";
 import { UsageSummary } from "./UsageSummary";
 
@@ -192,6 +196,9 @@ export function HomePage({
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // The STEP file dropped on the page, which the new-project dialog starts from.
+  const [dropped, setDropped] = useState<File | null>(null);
+  const toast = useToast();
   // The example or verification case chosen on its tab.
   const [chosen, setChosen] = useState<string | null>(null);
   const library = useLibrary(onSignedOut);
@@ -315,7 +322,19 @@ export function HomePage({
       }),
     );
     setBusy(false);
-    if (project) onOpenProject(project.id);
+    if (!project) return;
+    if (dropped !== null) carryStep(project.id, dropped);
+    onOpenProject(project.id);
+  }
+
+  /** A file dropped on the page: the new-project dialog opens on it, or why it cannot be imported is said. */
+  function drop(files: File[]) {
+    const refused = held ?? dropProblem(files);
+    if (refused !== null) return toast.show(refused, "problem");
+    if (busy) return;
+    setDropped(files[0] ?? null);
+    setProblem(undefined);
+    setCreating("project");
   }
 
   async function create(event: FormEvent) {
@@ -361,6 +380,7 @@ export function HomePage({
               : "My projects";
   const whereNew = target === null || home === null ? "My projects" : pathOf(home, target).map((f) => f.name).join(" / ");
   const newProject = () => {
+    setDropped(null);
     setProblem(undefined);
     setCreating("project");
   };
@@ -623,6 +643,7 @@ export function HomePage({
             where={whereNew}
             defaultUnitSystem={defaultUnitSystem}
             examples={library.kind === "ok" ? examplesOf(library) : null}
+            file={dropped}
             busy={busy}
             problem={problem}
             onCreate={(made) => void createNew(made)}
@@ -694,6 +715,12 @@ export function HomePage({
         </aside>
       )}
       {overlays}
+      <FileDrop
+        title="Drop the STEP file to start a project from it"
+        detail="One .step or .stp file"
+        takes={() => document.querySelector(".sheet-page") === null}
+        onFiles={drop}
+      />
       {statusBar}
     </div>
   );
@@ -725,8 +752,23 @@ function cardMeta(home: HomeResponse, item: Item, section: Section): string {
 function Picture({ item }: { item: Item }) {
   const url = item.kind === "project" ? thumbnailUrl(item.project) : null;
   const [failed, setFailed] = useState(false);
+  // A picture stored with a flat light ground, with that ground taken off (M22.24).
+  const [cleared, setCleared] = useState<{ of: string; src: string } | null>(null);
   if (url !== null && !failed) {
-    return <img className="home-card-picture" src={url} alt="" loading="lazy" onError={() => setFailed(true)} />;
+    const clear = cleared?.of === url ? cleared.src : null;
+    return (
+      <img
+        className="home-card-picture"
+        src={clear ?? url}
+        alt=""
+        loading="lazy"
+        onLoad={(event) => {
+          const src = clear === null ? withoutOldGround(event.currentTarget) : null;
+          if (src !== null) setCleared({ of: url, src });
+        }}
+        onError={() => setFailed(true)}
+      />
+    );
   }
   return (
     <span className={`home-card-picture home-card-icon home-card-${item.kind}`} aria-hidden="true">
@@ -750,7 +792,7 @@ function StartNew({ held, onImport, onExample }: { held: string | null; onImport
         <button type="button" className="home-start-card" onClick={onImport} disabled={held !== null} title={held ?? undefined}>
           <Upload size={22} aria-hidden="true" />
           <span className="home-start-name">Import a STEP file</span>
-          <span className="home-start-text">Upload a model and start a project from it.</span>
+          <span className="home-start-text">Upload a model and start a project from it, or drop its file on this page.</span>
         </button>
         <button type="button" className="home-start-card" onClick={onExample} disabled={held !== null} title={held ?? undefined}>
           <LibraryBig size={22} aria-hidden="true" />

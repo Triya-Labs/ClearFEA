@@ -24,6 +24,7 @@ export const GUIDE_PICTURES = [
   "10-selection",
   "see-through",
   "section-view",
+  "load-symbols",
   "11-confirm-unit",
   "bodies",
   "check-geometry",

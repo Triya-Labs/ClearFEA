@@ -13,9 +13,9 @@ export const SELF_HOSTING_URL = `${REPOSITORY_URL}/blob/main/docs/SELF_HOSTING.m
 
 /** The verification summary: the cases of the last phase-end run and the acceptance cases. */
 export const VERIFICATION_SUMMARY = {
-  cases: 27,
-  checks: 314,
-  checksWithin: 314,
+  cases: 59,
+  checks: 720,
+  checksWithin: 720,
   acceptanceCases: 2,
   acceptanceChecks: 34,
   acceptanceChecksWithin: 34,
@@ -41,7 +41,7 @@ export const VERIFICATION_ROWS: readonly VerificationRow[] = [
     label: "Von Mises stress at the bore",
     reference: "32.187 MPa",
     clearfea: "32.06 MPa",
-    error: "-0.39 %",
+    error: "-0.40 %",
   },
   {
     caseName: "V-02 Cantilever, end load",
@@ -72,8 +72,8 @@ export const VERIFICATION_ROWS: readonly VerificationRow[] = [
     check: "Hoop stress at the bore, σθ(a)",
     label: "Hoop stress at the bore",
     reference: "-233.22 MPa",
-    clearfea: "-233.12 MPa",
-    error: "-0.04 %",
+    clearfea: "-233.18 MPa",
+    error: "-0.02 %",
   },
   {
     caseName: "V-20 Cantilever beam frequencies",

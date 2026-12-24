@@ -5,11 +5,11 @@
 // request reused instead of making (M2.10), so the panel can say so. A mesh being made is checked
 // through the shared polling hook (M11.2, ADR-112); one mesh of a simulation is made at a time. A
 // refused request keeps the API's words and the time it gives to try again (M22.4). A generated
-// mesh can be deleted (M22.18, ADR-397).
+// mesh can be deleted (M22.18, ADR-397), and one being made cancelled (M24.36, ADR-404).
 
 import type { JobWait, MeshView } from "@clearfea/spec";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { deleteGeneratedMesh, listSimulationMeshes, type NamedMeshState, requestMesh } from "../api/meshes";
+import { cancelMesh, deleteGeneratedMesh, listSimulationMeshes, type NamedMeshState, requestMesh } from "../api/meshes";
 import { type ApiResult, type Refusal, refusalOf } from "../api/request";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 
@@ -32,6 +32,7 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
   const [requestProblem, setRequestProblem] = useState<{ meshId: string } & Refusal>();
   const [reusedId, setReusedId] = useState<string | null>(null);
   const [wait, setWait] = useState<JobWait | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   /** The simulation open now, for an answer that comes after another was opened. */
   const openId = useRef(simulationId);
   openId.current = simulationId;
@@ -48,6 +49,7 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
   useEffect(() => {
     setRequestProblem(undefined);
     setReusedId(null);
+    setWait(null);
     if (simulationId === null) {
       setState({ kind: "none" });
       return;
@@ -58,7 +60,10 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
       if (!current) return;
       const problem = failed(result);
       if (problem !== null || result.kind !== "ok") setState({ kind: "failed", problem: problem ?? "" });
-      else setState({ kind: "loaded", meshes: byName(result.value) });
+      else {
+        setWait(result.value.find((m) => m.mesh?.status === "meshing")?.wait ?? null);
+        setState({ kind: "loaded", meshes: byName(result.value) });
+      }
     });
     return () => {
       current = false;
@@ -98,6 +103,7 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
       }
       setRequestProblem(undefined);
       setReusedId(result.value.reused ? result.value.mesh.id : null);
+      setWait(result.value.wait);
       setState((was) => {
         const next = new Map(was.kind === "loaded" ? was.meshes : []);
         next.set(meshId, result.value.mesh);
@@ -105,6 +111,28 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
       });
     },
     [simulationId, failed],
+  );
+
+  /**
+   * Cancels the mesh being made for a named mesh (M24.36): one still queued ends with the answer,
+   * one a worker has is followed until its worker has stopped.
+   */
+  const cancel = useCallback(
+    async (meshId: string) => {
+      const making = meshes.get(meshId);
+      if (simulationId === null || making?.status !== "meshing") return;
+      setCancelling(true);
+      const result = await cancelMesh(making.id);
+      setCancelling(false);
+      failed(result);
+      if (openId.current !== simulationId) return;
+      // A mesh that finished meanwhile is refused; the next check shows how it ended.
+      setRequestProblem(result.kind === "ok" ? undefined : { meshId, ...(refusalOf(result) ?? { problem: "" }) });
+      if (result.kind !== "ok") return;
+      setWait(result.value.wait);
+      setState((was) => (was.kind === "loaded" ? { kind: "loaded", meshes: new Map(was.meshes).set(meshId, result.value.value) } : was));
+    },
+    [simulationId, meshes, failed],
   );
 
   /**
@@ -125,11 +153,15 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
     [simulationId, failed],
   );
 
+  const making = useMemo(() => (meshing === undefined ? null : { meshId: meshing[0], wait }), [meshing, wait]);
   return {
     state,
     /** The latest mesh of each named mesh that has one. */
     meshes,
     generate,
+    cancel,
+    /** True while a cancel is being asked for. */
+    cancelling,
     remove,
     /** The named mesh a request is being sent for, or null. */
     requesting,
@@ -137,6 +169,6 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
     /** The id of the mesh the last request reused, made earlier with the same settings. */
     reusedId,
     /** The named mesh being made and how its job is getting on, or null. */
-    wait: meshing === undefined ? null : { meshId: meshing[0], wait },
+    wait: making,
   };
 }

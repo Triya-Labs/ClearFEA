@@ -175,6 +175,12 @@ describe("the switcher's marks (SPEC 13.2 rule 3)", () => {
     expect(workspaceMarks(statuses, spec, null).prepare).toEqual(complete);
   });
 
+  it("gives Solve no mark in a project with no simulation, where there is nothing to solve (M22.24)", () => {
+    const statuses = new Map<string, ItemStatus>([["control", complete]]);
+    expect(workspaceMarks(statuses, null, complete)).toEqual({ prepare: complete, model: null, solve: null, results: null });
+    expect(workspaceMarks(statuses, spec, complete).solve).toEqual(complete);
+  });
+
   it("gives a workspace none of whose nodes is in the tree no mark", () => {
     expect(workspaceMarks(new Map(), null, null)).toEqual({ prepare: null, model: null, solve: null, results: null });
     expect(workspaceMarks(new Map(), null, complete)).toEqual({ prepare: complete, model: null, solve: null, results: null });

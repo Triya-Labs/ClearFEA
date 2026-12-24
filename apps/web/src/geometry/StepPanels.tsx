@@ -11,8 +11,6 @@ import { Combine, Eraser, EyeOff, Layers2, Minimize2, Scaling, SquareSplitHorizo
 import { type PreparationView, type PrepRecipe, type Quantity, type Topology, unitsTable } from "@clearfea/spec";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useMode } from "../commands/modes";
-import { MachineStartNote } from "../jobs/MachineStartNote";
-import { RefusalNote } from "../jobs/RefusalNote";
 import type { HelpTopic } from "../setup/help";
 import { SUPPRESSED_NOTE } from "../setup/spec";
 import { Discarding } from "../ui/refusedOnLeaving";
@@ -21,7 +19,7 @@ import { fromSi, toSi } from "../units/convert";
 import { useSizeUnits } from "../units/sizes";
 import { useSystemUnit } from "../units/system";
 import type { Target } from "./check";
-import { type AppliedStep, MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
+import { type AppliedStep, MadePreparation, PrepareEnd, PrepareProgress, StepOutcome, usePrepareJob } from "./PrepareJob";
 import {
   AXIS_NORMALS,
   canPrepare,
@@ -189,18 +187,9 @@ function StepCard({
                 Reading the geometry's preparations…
               </Notice>
             )}
-            {running && (
-              <Notice kind="info">
-                {asked?.preview ? "Previewing" : "Applying"} {doing}…
-              </Notice>
-            )}
-            <MachineStartNote wait={running ? (job.answer?.wait ?? null) : null} />
-            {job.failed && (
-              <Notice kind="error">{job.answer?.job.failureMessage ?? `${doing[0]?.toUpperCase()}${doing.slice(1)} could not be applied.`}</Notice>
-            )}
-            <RefusalNote refusal={job.problem} />
+            <PrepareEnd job={job} failed={`${doing[0]?.toUpperCase()}${doing.slice(1)} could not be applied.`} />
           </Lines>
-          <PaneFoot>
+          <PaneFoot above={<PrepareProgress job={job} doing={doing} />}>
             <Button disabled={blocked || busy || running} onClick={() => recipe !== null && void job.ask(recipe, true)}>
               Preview
             </Button>

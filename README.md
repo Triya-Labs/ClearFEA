@@ -16,7 +16,7 @@ ClearFEA is an open-source (AGPL v3) FEA workbench on CalculiX, with Code_Aster 
 - Results with a reaction balance check, principal stresses, components in a local or cylindrical system, probes, cut planes, iso-surfaces, animation, saved views and CSV/VTK export
 - A structured report in PDF and Word
 - The exact solver input and log for every run, downloadable, so any run can be reproduced on your own CalculiX install
-- A verification suite of 30 cases run through the whole path from STEP file to result ([docs/VERIFICATION.md](docs/VERIFICATION.md), [docs/VERIFICATION_RESULTS.md](docs/VERIFICATION_RESULTS.md))
+- A verification suite of 59 cases run through the whole path from STEP file to result ([docs/VERIFICATION.md](docs/VERIFICATION.md), [docs/VERIFICATION_RESULTS.md](docs/VERIFICATION_RESULTS.md))
 
 ## What the launch adds
 
