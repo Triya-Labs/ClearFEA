@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Choosing a material from the library or the user's own materials (M2.9, ADR-046). The chosen
+// Choosing a material from the library or the user's own materials (M2.9, ADR-046): a list under a
+// search, with "Add this material" right below it, over the values (M22.24, ADR-405). The chosen
 // material's values are shown in the project's units with the values as given beside them, and
 // its source; a value that varies with temperature is drawn as a graph in its table's units
 // (M21.10, ADR-275); "Add this material" copies it into the simulation.
@@ -9,7 +10,7 @@ import { useState } from "react";
 import { fromSi, toSi } from "../units/convert";
 import { type QuantityKind, useSystemUnit } from "../units/system";
 import { Plus } from "lucide-react";
-import { Button, Group, Notice, PropertyRow, RowText, SelectField } from "../ui";
+import { Button, Group, Notice, PropertyRow, RowText, SearchList, type SearchOption } from "../ui";
 import { Loading } from "../ui/Loading";
 import { PropertyGraph } from "./PropertyGraph";
 import type { MaterialAction, MaterialList } from "./useMaterials";
@@ -118,6 +119,19 @@ function MaterialTable({
   );
 }
 
+/**
+ * A material as the list shows it, found by its name, by its source's first words (the designation
+ * and the document) and by both spellings of aluminium.
+ */
+function listed(material: IsotropicMaterial): SearchOption {
+  const words = (material.source ?? "").slice(0, 200);
+  return {
+    value: material.id,
+    label: material.name,
+    words: /aluminium/i.test(`${material.name} ${words}`) ? `${words} aluminum` : words,
+  };
+}
+
 export function MaterialChooser({
   list,
   onAdd,
@@ -136,7 +150,6 @@ export function MaterialChooser({
   const material = all.find((m) => m.id === chosen) ?? all[0];
   if (material === undefined) return null;
   const custom = list.custom.some((m) => m.id === material.id);
-  const named = (m: IsotropicMaterial) => ({ value: m.id, label: m.name });
   return (
     <Group
       title="From the library or your materials"
@@ -148,20 +161,20 @@ export function MaterialChooser({
       }
     >
       <section className="model-stack" aria-label="Material library">
-        <SelectField
-          label="Material"
+        <SearchList
+          label="Materials"
+          searchLabel="Search materials"
           value={material.id}
-          options={[]}
           groups={[
-            ...(list.custom.length > 0 ? [{ label: "Your materials", options: list.custom.map(named) }] : []),
-            { label: "Library", options: list.library.map(named) },
+            { label: "Your materials", options: list.custom.map(listed) },
+            { label: "Library", options: list.library.map(listed) },
           ]}
+          nothing="No material has all of these words. Search by a name or a designation, such as 6061."
           onChange={(id) => {
             setChosen(id);
             setAction(undefined);
           }}
         />
-        <MaterialValues material={material} />
         <div className="model-actions">
           <Button icon={<Plus size={14} aria-hidden="true" />} onClick={() => onAdd(material)}>
             Add this material
@@ -183,6 +196,7 @@ export function MaterialChooser({
           )}
         </div>
         {action && <Notice kind={action.kind === "ok" ? "info" : "error"}>{action.kind === "ok" ? action.message : action.problem}</Notice>}
+        <MaterialValues material={material} />
       </section>
     </Group>
   );

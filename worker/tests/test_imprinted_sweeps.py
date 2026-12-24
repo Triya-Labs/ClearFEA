@@ -25,11 +25,10 @@ from clearfea_worker.prep import importing, levelled, meshing, preparing, sweepi
 from clearfea_worker.prep.sweeping import Methods
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import block_over_plate_edge, cylinder_on_saddle
+from .step_models import block_over_plate_edge, cylinder_on_saddle, vessel_on_saddle
 
 MM = 1e-3
 ROOT = Path(__file__).resolve().parents[2]
-SADDLE_VESSEL = ROOT / "packages" / "spec" / "samples" / "saddle-vessel" / "saddle-vessel.step"
 CASE_A = ROOT / "verification" / "acceptance" / "A-nozzle-on-shell" / "geometry.py"
 
 
@@ -131,12 +130,12 @@ def test_a_bar_held_over_part_of_its_side_is_swept_through_levels(tmp_path: Path
     assert rows[1].sweep.kind == "one_to_one" and rows[1].sweep.layers >= 3
 
 
-def test_the_saddle_vessel_s_shell_is_swept_through_its_levels(tmp_path: Path) -> None:
-    """The example's shell is a stacked body (its head is a level of its own); the saddle meets
+def test_a_vessel_s_shell_on_a_saddle_is_swept_through_its_levels(tmp_path: Path) -> None:
+    """The vessel's shell is a stacked body (its head is a level of its own); the saddle meets
     it between two of its levels. At 12 mm its section, levelled where the saddle's lines are,
     sweeps; at the default size its quads miss the source bar by a little and it keeps
     tetrahedra, with that reason, as it did before the import cut it."""
-    model = imported(SADDLE_VESSEL, tmp_path / "import")
+    model = imported(vessel_on_saddle(tmp_path / "vessel.step"), tmp_path / "import")
     rows = swept(automatic(model, tmp_path / "mesh", 12))
     assert rows[1].sweep.kind == "stacked"
 

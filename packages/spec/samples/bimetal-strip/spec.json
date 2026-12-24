@@ -11,7 +11,8 @@
       "youngsModulus": { "value": 200, "unit": "GPa" },
       "poissonsRatio": 0.3,
       "density": { "value": 7850, "unit": "kg/m³" },
-      "thermalExpansion": { "value": 12, "unit": "µm/(m·K)" }
+      "thermalExpansion": { "value": 12, "unit": "µm/(m·K)" },
+      "yieldStrength": { "value": 350, "unit": "MPa" }
     },
     {
       "id": "brass",
@@ -20,7 +21,8 @@
       "youngsModulus": { "value": 100, "unit": "GPa" },
       "poissonsRatio": 0.34,
       "density": { "value": 8500, "unit": "kg/m³" },
-      "thermalExpansion": { "value": 19, "unit": "µm/(m·K)" }
+      "thermalExpansion": { "value": 19, "unit": "µm/(m·K)" },
+      "yieldStrength": { "value": 200, "unit": "MPa" }
     }
   ],
   "supports": [{ "id": "root", "type": "fixed", "name": "Fixed end", "faces": ["steel-root", "brass-root"] }],
@@ -32,5 +34,9 @@
       "change": { "value": 80, "unit": "K" }
     }
   ],
-  "mesh": { "size": { "value": 1.5, "unit": "mm" }, "order": 2 }
+  "bonds": [
+    { "faces": [6, 11], "status": "accepted" }
+  ],
+  "mesh": { "size": { "value": 1.5, "unit": "mm" }, "order": 2, "method": "automatic" },
+  "outputRequests": { "stress": false, "strain": false, "errorEstimate": false }
 }

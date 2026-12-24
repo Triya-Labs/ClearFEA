@@ -60,7 +60,7 @@ FAST = {
 }
 #: The models whose import cuts a face (M20.26, ADR-253): bodies that meet over a part of a face.
 #: Every other assembly among the 73 meets over whole faces of both bodies, or not at all.
-IMPRINTED = {"A-nozzle-on-shell", "example bonded-assembly", "example saddle-vessel"}
+IMPRINTED = {"A-nozzle-on-shell", "example bonded-assembly"}
 #: SPEC 3.6: the hand-over tolerance, and ADR-023's re-import tolerance.
 SAME = 1e-9
 #: The unit reading is not compared; only the geometry is.
@@ -248,8 +248,8 @@ def test_only_the_assemblies_that_meet_over_a_part_of_a_face_are_imprinted(
     compared: list[Compared],
 ) -> None:
     """M20.26 (ADR-253): the import cuts a face only where two bodies meet over a part of it. Of
-    the cases and examples that is acceptance case A (a nozzle through a shell and its pad), the
-    bonded assembly (a post on a wider plate) and the saddle vessel (a shell on a saddle). Each
+    the cases and examples that is acceptance case A (a nozzle through a shell and its pad) and
+    the bonded assembly (a post on a wider plate). Each
     gains the shared parts as faces of their own, keeps every body's volume and all of its
     surface, and is bonded between the same bodies, each bond now joining two faces of its own
     area."""

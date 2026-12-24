@@ -14,7 +14,8 @@
       "model": "isotropic_elastic",
       "youngsModulus": { "value": 200, "unit": "GPa" },
       "poissonsRatio": 0.3,
-      "density": { "value": 7850, "unit": "kg/m³" }
+      "density": { "value": 7850, "unit": "kg/m³" },
+      "yieldStrength": { "value": 350, "unit": "MPa" }
     }
   ],
   "supports": [{ "id": "big-end", "type": "fixed", "name": "Fixed end", "faces": ["big-end"] }],
@@ -40,6 +41,10 @@
         "z": { "value": 0, "unit": "N·m" }
       }
     }
+  ],
+  "bonds": [
+    { "faces": [2, 8], "status": "accepted" },
+    { "faces": [9, 11], "status": "accepted" }
   ],
   "mesh": {
     "size": { "value": 5, "unit": "mm" },

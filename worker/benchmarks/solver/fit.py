@@ -297,6 +297,8 @@ def time_rows(data: dict) -> list[dict]:
 #: The real parts of TIME_BENCHMARK (host/<it>/parts.json): the stored runs of the system space
 #: and the examples meshed finer in the same run, each with its peak memory (M23.4a, M23.4b).
 PARTS = "parts.json"
+#: The examples' bodies and mesh settings as that run had them (M22.24, ADR-405).
+SETUPS = "setups.json"
 ROOT = HERE.parents[2]
 #: A ten-node mesh's nodes over its elements (M23.3c, ADR-384) is its shape's one record: a block
 #: has about 1.45, a part whose elements lie near its surface more (2 for a thin wall). The term
@@ -322,10 +324,21 @@ def read_parts() -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def example_setups() -> dict[str, dict]:
+    """What TIME_BENCHMARK keeps of the examples' setups as they stood when it ran (its
+    setups.json: the bodies and the mesh settings), or nothing when it has none."""
+    path = HOST / TIME_BENCHMARK / SETUPS
+    return json.loads(path.read_text())["examples"] if path.exists() else {}
+
+
 def part_spec(row: dict) -> dict | None:
-    """The setup a real part's row was run from: an example's spec.json in packages/spec/samples,
+    """The setup a real part's row was run from: an example's as the benchmark kept it, since the
+    example may have changed after (M22.24, ADR-405), else its spec.json in packages/spec/samples,
     or a verification or acceptance case's in verification/; None when it is not there."""
     if row.get("kind") == "example":
+        kept = example_setups().get(row["part"])
+        if kept is not None:
+            return kept
         path = ROOT / "packages" / "spec" / "samples" / row["part"] / "spec.json"
         return json.loads(path.read_text()) if path.exists() else None
     for folder in ("cases", "acceptance"):
