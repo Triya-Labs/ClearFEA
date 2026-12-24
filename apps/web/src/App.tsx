@@ -81,6 +81,7 @@ import {
   crossingPairs,
   crossingWarning,
   failureActions,
+  fallbackWords,
   type MessageAction,
   qualityFailure,
   reportText,
@@ -122,7 +123,7 @@ import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
 import { bondRows, coarserWarning, followingTwice, lastRunBonds, pinkFace, unmatchedWarning } from "./setup/bonds";
-import { acknowledgementKey, checkModelWords, heldOf, untickedWords, useCheckDisplay, warningsOf } from "./setup/preRunChecks";
+import { acknowledgementKey, checkModelWords, heldOf, untickedWords, useCheckDisplay, warningsOf, withStops } from "./setup/preRunChecks";
 import { MESH_GATE, RunDialog } from "./setup/RunChecks";
 import type { RunWarning } from "./setup/RunChecks";
 import { useRedetect } from "./setup/useRedetect";
@@ -2523,7 +2524,7 @@ function Workbench({
       );
     }
     if (spec === null || selected === "geometry") return null;
-    const status = statuses.get(selected);
+    const status = itemMarks.get(selected);
     if (selected === "meshes") {
       return (
         <MeshesPanel
@@ -2531,7 +2532,7 @@ function Workbench({
             id: m.id,
             name: m.name,
             chosen: m.id === chosenId,
-            status: statuses.get(m.id),
+            status: itemMarks.get(m.id),
             mesh: ownMeshes.get(m.id) ?? null,
             wait: meshWait?.meshId === m.id ? meshWait.wait : null,
           }))}
@@ -3369,8 +3370,8 @@ function Workbench({
   }
 
   /**
-   * Notes about the mesh runs use, with what they name (SPEC 4.5, M20.9d): the bodies that asked
-   * for hexahedra and kept tetrahedra (its second row), an info message with the reason, and the
+   * Notes about the mesh runs use, with what they name (SPEC 4.5, M20.9d): the bodies that were
+   * not swept and kept tetrahedra (its second row), an info message with the reason, and the
    * bodies that cross each other deeper than an interference fit (its fourth row, ADR-304), a
    * warning that each was meshed whole. Only for the mesh a run would be made on now.
    */
@@ -3382,11 +3383,7 @@ function Workbench({
     if (crossing !== null) notes.push({ id: `${mesh.id}:crossing`, severity: "warning", text: crossing.text, item: "mesh", evidence: crossing.evidence });
     const fell = sweepFallback(mesh.quality);
     if (fell !== null) {
-      const [first] = fell.bodies;
-      const text =
-        fell.bodies.length === 1 && first !== undefined
-          ? `${label(first.tag)} asked for hexahedra and was meshed with tetrahedra: ${first.reason}`
-          : `${fell.bodies.length} bodies asked for hexahedra and were meshed with tetrahedra. The mesh's Bodies list says why for each.`;
+      const text = fallbackWords(fell.bodies, setup.spec.mesh.bodyMethods, label);
       notes.push({ id: `${mesh.id}:fallback`, text, item: "mesh", evidence: fell.evidence });
     }
     return notes;
@@ -3399,11 +3396,13 @@ function Workbench({
     return note === null ? [] : [{ id: `${geometryId}:${shownPreparationId ?? "first"}:loose`, text: note, item: "check" }];
   }
 
+  // The tree's marks with what else stops a run: Messages, the tree and the open panel agree (M22.34).
+  const itemMarks = setup.kind === "open" ? withStops(statuses, runBlockers(), setup.spec) : statuses;
   // The Messages pane (SPEC 13.1): what the pre-run checks, the project's jobs and the geometry
   // check report.
   const messages = messagesOf({
     blockers: setup.kind === "open" ? [...runBlockers(), ...runWaits()] : [],
-    statuses,
+    statuses: itemMarks,
     jobs: projectJobs.jobs ?? [],
     objectOf: objectName,
     // The crossing bodies' Warning is the mesh's note, which carries what it names (M20.9d).
@@ -3797,7 +3796,7 @@ function Workbench({
   const blockersNow = setup.kind === "open" ? [...runBlockers(), ...runWaits()] : [];
   const controlStatus: ItemStatus =
     blockersNow.length === 0 ? { mark: "complete", notes: [] } : { mark: "incomplete", notes: blockersNow.map((b) => b.message) };
-  const treeStatuses = new Map(statuses).set("control", controlStatus);
+  const treeStatuses = new Map(itemMarks).set("control", controlStatus);
   // The preparations under the shown geometry once it has more than its first (SPEC 13.1), and the
   // rows with the "outdated" mark (SPEC 13.6): the simulation's Geometry node while a newer
   // preparation's report is open, and a mesh made on another preparation.

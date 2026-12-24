@@ -54,7 +54,7 @@ export const MOTIONS = [
 type Row = { point: Vector3; direction: Vector3 };
 
 /** Each face's points, its triangles' area vectors and each point's normal, read from the display mesh. */
-type FaceSurface = { points: Vector3[]; normals: Vector3[]; area: Vector3; triangles: { a: number; b: number; c: number; n: Vector3 }[] };
+export type FaceSurface = { points: Vector3[]; normals: Vector3[]; area: Vector3; triangles: { a: number; b: number; c: number; n: Vector3 }[] };
 
 function sub(a: Vector3, b: Vector3): Vector3 {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -122,7 +122,7 @@ export function symmetricEigen(matrix: readonly (readonly number[])[]): { values
 }
 
 /** Each face of the display mesh by tag, with the points of its own vertex run. */
-function faceSurfaces(mesh: DisplayMesh): Map<number, () => FaceSurface> {
+export function faceSurfaces(mesh: DisplayMesh): Map<number, () => FaceSurface> {
   const out = new Map<number, () => FaceSurface>();
   for (const face of mesh.faces) {
     let made: FaceSurface | null = null;
@@ -176,10 +176,11 @@ export type FittedCylinder = { point: Vector3; axis: Vector3; radius: number };
  * by damped Gauss-Newton steps from there (_refine). The flat triangles' normals lean off the axis
  * by the square of their size over the radius, too much for the motion check alone; the points
  * lie on the face to single precision, so the refined axis is as near as the generator's. A fit
- * whose points stand off it by more than FIT_OFF of the face's size is no cylinder: the generator
- * refuses that face, and this leaves it to it.
+ * whose points stand off it by more than `within` (FIT_OFF) of the face's size is no cylinder: the
+ * generator refuses that face, and this leaves it to it. A caller that knows from the CAD that the
+ * face is one may take points farther off (`bearingCheck.ts`): the edges of some files are.
  */
-export function fitCylinder(surface: Pick<FaceSurface, "points" | "triangles">): FittedCylinder | null {
+export function fitCylinder(surface: Pick<FaceSurface, "points" | "triangles">, within = FIT_OFF): FittedCylinder | null {
   const m = [
     [0, 0, 0],
     [0, 0, 0],
@@ -218,10 +219,43 @@ export function fitCylinder(surface: Pick<FaceSurface, "points" | "triangles">):
   // A loop, not Math.max(...points): a face of more than about 65,000 points (Safari's limit on
   // a call's arguments, V8's is not much more) would throw.
   const size = scaledPoints.reduce((most, p) => Math.max(most, norm(p)), 0);
-  if (off > FIT_OFF * size) return null;
+  if (off > within * size) return null;
   const big = [0, 1, 2].reduce((b, i) => (Math.abs(fit.axis[i as 0 | 1 | 2]) > Math.abs(fit.axis[b as 0 | 1 | 2]) ? i : b), 0);
   const axis = fit.axis[big as 0 | 1 | 2] < 0 ? scaled(fit.axis, -1) : fit.axis;
   return { point: [0, 1, 2].map((i) => centroid[i as 0 | 1 | 2] + scale * fit.point[i as 0 | 1 | 2]) as unknown as Vector3, axis, radius: scale * fit.radius };
+}
+
+/**
+ * How far (radians) a fitted axis may lean from the true one for the points' own scatter: their
+ * coordinates' single precision, or the fit's root-mean-square distance where that is larger, taken
+ * through the fit's normal equations. A few 1e-6 on a bore; more on a narrow strip or a very short
+ * face, whose points hold the axis less well. Infinity when the points do not hold it at all.
+ */
+export function axisSpread({ points }: Pick<FaceSurface, "points">, { point, axis, radius }: FittedCylinder): number {
+  const e1 = perpendicular(axis);
+  const e2 = cross(axis, e1);
+  const jtj = Array.from({ length: 5 }, () => [0, 0, 0, 0, 0]);
+  let farthest = 0;
+  let off = 0;
+  // About the points' own middle, as the fit is, so that a move of the axis and a turn of it stay apart.
+  const middle = points.reduce((s, p) => s + dot(sub(p, point), axis), 0) / Math.max(points.length, 1);
+  for (const p of points) {
+    farthest = Math.max(farthest, Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]));
+    const d = sub(p, point);
+    const h = dot(d, axis);
+    const q = sub(d, scaled(axis, h));
+    const rho = norm(q);
+    if (rho === 0) continue;
+    off += (rho - radius) ** 2;
+    const [u1, u2] = [dot(q, e1) / rho, dot(q, e2) / rho];
+    // Lengths over the radius, so that a turn and a move weigh alike.
+    const row = [((h - middle) / radius) * u1, ((h - middle) / radius) * u2, u1, u2, 1];
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) (jtj[i] as number[])[j] = (jtj[i]?.[j] ?? 0) + (row[i] ?? 0) * (row[j] ?? 0);
+  }
+  const scatter = Math.max(2 ** -24 * farthest, Math.sqrt(off / Math.max(points.length, 1))) / radius;
+  const turns = [0, 1].map((k) => solveLinear(jtj, [0, 1, 2, 3, 4].map((i) => (i === k ? 1 : 0)))?.[k] ?? Infinity);
+  const spread = Math.max(...turns);
+  return spread > 0 && Number.isFinite(spread) ? 3 * scatter * Math.sqrt(spread) : Infinity;
 }
 
 /** The display mesh's points stand off a face's own cylinder by single precision's rounding; farther than this fraction of the face's size, it is no cylinder. */

@@ -131,8 +131,8 @@ def bearing_nodal_loads(mesh: VolumeMesh, load: BearingLoad, axes: Axes) -> Bear
         raise DeckError(
             f"{what} has a part of {abs(axial):.6g} N along the axis of its faces, "
             f"({a[0]:.6g}, {a[1]:.6g}, {a[2]:.6g}), and a bearing carries no axial force. Enter "
-            "the force at right angles to the axis, and the axial part as a force on a face of "
-            "its own."
+            "the force at right angles to the axis, and the axial part as a Force on the same "
+            "faces or on the shoulder that takes it."
         )
     force = (entered[0] - axial * a[0], entered[1] - axial * a[1], entered[2] - axial * a[2])
     magnitude = norm(force)
@@ -183,6 +183,8 @@ def bearing_nodal_loads(mesh: VolumeMesh, load: BearingLoad, axes: Axes) -> Bear
             f"{what}: its faces do not wrap evenly round the half the force pushes on, so its "
             f"pressure would also push across the force by {sideways:.6g} N, "
             f"{100 * sideways / magnitude:.3g} percent of it. Select every face of the bore or "
-            "shaft (a round face is often two halves), or check the force's direction."
+            "shaft (a round face is often two halves), or check the force's direction. Where a "
+            "notch, a slot or a hole cuts the faces, use a Force on them instead; where nothing "
+            "does, the mesh is too coarse there, so set a smaller Face size on them."
         )
     return Bearing(loads, cylinder, s > 0.0, force, axial, peak, sideways)

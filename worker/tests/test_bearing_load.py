@@ -267,6 +267,14 @@ def test_refuses_a_bearing_load_it_cannot_write(mesh: VolumeMesh, data: dict, me
     assert "cylindrical support" not in str(error.value)
 
 
+def test_a_refusal_says_what_carries_the_force_instead() -> None:
+    # In the words of the check before a run (packages/spec/src/bearingCheck.ts; M22.34).
+    with pytest.raises(DeckError, match="the axial part as a Force on the same faces or on the"):
+        loaded(whole_ring(), bearing([1], (0.0, 0.0, 100.0)))
+    with pytest.raises(DeckError, match="use a Force on them instead; .* a smaller Face size"):
+        loaded(tet_ring((1, 8, 2)), bearing([1], (100.0, 0.0, 0.0)))
+
+
 def test_a_flat_face_is_refused_in_a_bearing_loads_words() -> None:
     with pytest.raises(DeckError) as error:
         loaded(tet_ring((1, 2, 2)), bearing([5], (0.0, 100.0, 0.0)))

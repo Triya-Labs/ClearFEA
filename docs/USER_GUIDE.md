@@ -933,7 +933,16 @@ A force and a moment at a reference point, transferred to the attached faces as 
 
 ### Bearing load
 
-The force of a pin or shaft on a bore, or of a bearing on a shaft: a pressure p0 cos θ on the half of the faces towards which the force acts, largest in its direction and zero at the sides, scaled so that it adds up to the force. The axis is determined from the mesh, and the force must be at right angles to it. Select every face of the bore, since a bore often consists of two half faces; faces that do not cover the loaded half are refused.
+The force of a pin or shaft on a bore, or of a bearing on a shaft: a pressure p0 cos θ on the half of the faces towards which the force acts, largest in its direction and zero at the sides, scaled so that it adds up to the force. The axis is determined from the mesh, and the force must be at right angles to it. Select every face of the bore, since a bore often consists of two half faces.
+
+A load that the faces cannot carry is an Error as soon as it is entered, and its message states what to use instead:
+
+| The load | What to use |
+| --- | --- |
+| Acts along the axis, or has an axial part | A **Force** for the axial part, on the same faces or on the shoulder that takes it |
+| Acts across a notch, a slot or a hole in the seat, so that the pressure would also push sideways | A **Force** on the same faces |
+| Is on one of the two half faces of a bore | The other half added, which the message names |
+| Is on faces of two cylinders | A bearing load for each bore or shaft |
 
 ![A bearing load on the hole of a lifting lug](images/guide/bearing-load.jpg)
 
@@ -998,7 +1007,7 @@ The setup is checked continuously, without using solver time. **Check model** op
 
 | Kind | Examples | Effect |
 | --- | --- | --- |
-| **Error** | A body without a material; a load without faces or without a value; a body free to move; two supports that prescribe different displacements at one point; a mesh beyond a limit that stops a run; a run over the standard lane | The run is refused |
+| **Error** | A body without a material; a load without faces or without a value; a bearing load that its faces cannot carry; a body free to move; two supports that prescribe different displacements at one point; a mesh beyond a limit that stops a run; a run over the standard lane | The run is refused |
 | **Warning** | A value far outside the usual range; a load on faces that a support holds in every direction, or in the direction of the load; a body held on every face; overlapping bodies; a model held only in part in a modal analysis; mesh elements beyond a warning limit above the permitted share | **Run** requires an acknowledgement |
 | **Note** | A support on a bonded face, where the support takes precedence; a pressure partly on held faces | None |
 
