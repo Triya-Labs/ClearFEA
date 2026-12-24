@@ -24,7 +24,12 @@
 // the rows that hold what is typed are marked, and Enter opens the next of them (Shift+Enter the
 // one before); Esc closes the find field.
 // A right click on a row (Shift+F10 or the menu key with the row in hand) opens a menu of what can
-// be deleted there: an item of the setup, a generated mesh, a run (treeMenu.ts, M22.18, ADR-397).
+// be done there: deleting an item of the setup, a generated mesh or a run, suppressing a body
+// (treeMenu.ts, M22.18, ADR-397; M22.36).
+// Every row with rows under it folds, by the arrow in front of it or by the left and right arrow
+// keys, and the browser remembers it project by project (treeFold.ts, M22.36, ADR-421). A long list
+// of bodies stands in a folder of its own that starts folded, so an assembly's Mesh, Supports, Loads
+// and Runs are in view; what is folded away still shows the row that is open and the rows Find finds.
 
 import "./frame.css";
 import {
@@ -45,6 +50,8 @@ import {
   Bookmark,
   Box,
   Boxes,
+  ChevronDown,
+  ChevronRight,
   Columns2,
   Dot,
   FileBox,
@@ -108,6 +115,7 @@ import { ContextMenu, type ContextMenuItem } from "../ui/ContextMenu";
 import { Loading } from "../ui/Loading";
 import { gateWords } from "../viewer/meshQuality";
 import { QualityBadge } from "./MeshQualityPanels";
+import { type Foldable, type Folding, LONG_LIST, shownItems, useFolds } from "./treeFold";
 import { heldProps, useHeld } from "../session/held";
 
 /**
@@ -214,20 +222,7 @@ export function geometryStatusOf(geometry: GeometryView, block: string | null = 
   return { mark: geometryMarks[geometry.status], notes: (geometry.status === "failed" || geometry.status === "cancelled") && geometry.problem ? [geometry.problem] : [] };
 }
 
-function Row({
-  id,
-  label,
-  status,
-  current,
-  onSelect,
-  depth = 0,
-  icon: Icon,
-  badge,
-  advanced,
-  warned = false,
-  outdated,
-  grade,
-}: {
+interface RowProps {
   id: string;
   label: string;
   /** A word shown after the label, such as which mesh runs use. */
@@ -246,11 +241,44 @@ function Row({
   outdated?: string;
   /** A mesh's quality (SPEC 4.4, M20.9c): the green, yellow or red badge of its grade. */
   grade?: MeshQuality | null;
+}
+
+/** A row of the tree with the rows under it. */
+interface TreeItem extends RowProps, Foldable<TreeItem> {
+  /** A folder that only holds rows (M22.36): it opens no panel, so a click on it folds or unfolds it. */
+  folder?: boolean;
+}
+
+function Row({
+  id,
+  label,
+  status,
+  current,
+  onSelect,
+  depth = 0,
+  icon: Icon,
+  badge,
+  advanced,
+  warned = false,
+  outdated,
+  grade,
+  folded,
+  onFold,
+  folder = false,
+}: RowProps & {
+  /** Whether the rows under it are folded away; absent where there is nothing to fold. */
+  folded?: boolean;
+  onFold?: (folded: boolean) => void;
+  folder?: boolean;
 }) {
   const mark = status === null ? null : (status?.mark ?? "incomplete");
   const changed = advanced !== undefined && advanced.length > 0;
-  const found = matchesFind(label, useContext(FindText));
+  // A folder has no panel to open, so Find, which opens what it finds, passes over it.
+  const found = matchesFind(label, useContext(FindText)) && !folder;
   const menu = useContext(RowMenu);
+  // "Hex bolt M10x40 (3)": the number is all that tells an assembly's bolts apart, so the name is
+  // cut before it and not after.
+  const numbered = /^(.*\S)(\s\(\d+\))$/.exec(label);
   const notes = [
     ...(outdated === undefined ? [] : [outdated]),
     // A mark whose note says the same as the outdated mark's says it once.
@@ -262,6 +290,13 @@ function Row({
     ...(outdated === undefined ? [] : [OUTDATED_DESCRIPTION]),
     ...(grade == null ? [] : [gateWords(grade.gate).text]),
   ];
+  // The left arrow folds the row and the right one unfolds it, as in every other tree.
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const wanted = event.key === "ArrowLeft" ? true : event.key === "ArrowRight" ? false : null;
+    if (wanted === null || folded === undefined || folded === wanted || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    onFold?.(wanted);
+  };
   return (
     <button
       type="button"
@@ -271,6 +306,7 @@ function Row({
       data-outdated={outdated === undefined ? undefined : ""}
       data-menu={menu.open === id ? "" : undefined}
       aria-current={current ? "true" : undefined}
+      aria-expanded={folder ? !folded : undefined}
       aria-label={[
         badge === undefined ? label : `${label} (${badge})`,
         ...(mark === null ? [] : [markLabels[mark]]),
@@ -281,10 +317,21 @@ function Row({
       aria-description={descriptions.length === 0 ? undefined : descriptions.join("; ")}
       title={notes.join(" ")}
       onClick={() => onSelect(id)}
+      onKeyDown={onKeyDown}
       onContextMenu={(event) => menu.ask(event, id, label)}
     >
       <Icon className="tree-icon" size={15} strokeWidth={1.8} aria-hidden="true" />
-      <span className="tree-label">{label}</span>
+      {/* A long name is cut at the row's end: the whole of it is in the tip, before the row's notes. */}
+      <span className="tree-label" title={[label, ...notes].join("\n")}>
+        {numbered === null ? (
+          label
+        ) : (
+          <>
+            <span className="tree-label-name">{numbered[1]}</span>
+            <span className="tree-label-number">{numbered[2]}</span>
+          </>
+        )}
+      </span>
       {badge !== undefined && <span className="tree-badge">{badge}</span>}
       {grade != null && <QualityBadge quality={grade} />}
       {changed && <SlidersHorizontal className="tree-advanced" size={12} strokeWidth={2} aria-hidden="true" />}
@@ -294,6 +341,68 @@ function Row({
       {outdated !== undefined && <RefreshCw className="tree-outdated" size={12} strokeWidth={2.2} aria-hidden="true" />}
     </button>
   );
+}
+
+/** The rows of one level, each with the rows under it. */
+function Branch({
+  items,
+  folding,
+  inSight,
+  within = false,
+}: {
+  items: readonly TreeItem[];
+  folding: Folding;
+  /** The rows that stay in view in a folded one: the row that is open, and those Find has found. */
+  inSight: (item: TreeItem) => boolean;
+  /** Whether a row above is folded: only the way to what stays in view is drawn, with nothing to fold. */
+  within?: boolean;
+}) {
+  return (
+    <ul className="tree">
+      {items.map((item) => {
+        const { items: under = [], startsFolded: _, folder, ...row } = item;
+        const folded = under.length === 0 ? undefined : within || folding.isFolded(item);
+        const shown = shownItems(item, folded === true, inSight);
+        // A row folded over another that a warning points at, or that is outdated, carries its mark.
+        const away = folded === true ? under.flatMap(everyRow).filter((r) => !inSight(r)) : [];
+        const onFold = (next: boolean) => folding.fold(item.id, next);
+        const toggles = folded !== undefined && !within;
+        return (
+          <li key={item.id} className={folder ? "tree-folder" : undefined}>
+            {toggles && (
+              <button
+                type="button"
+                className="tree-fold"
+                // The arrow keys fold from the row itself, so Tab passes from row to row as before.
+                tabIndex={-1}
+                aria-expanded={!folded}
+                aria-label={`Items under ${item.label}`}
+                title={folded ? "Unfold (right arrow)" : "Fold (left arrow)"}
+                onClick={() => onFold(!folded)}
+              >
+                {folded ? <ChevronRight size={12} strokeWidth={2.2} aria-hidden="true" /> : <ChevronDown size={12} strokeWidth={2.2} aria-hidden="true" />}
+              </button>
+            )}
+            <Row
+              {...row}
+              folder={folder}
+              folded={toggles ? folded : undefined}
+              onFold={onFold}
+              onSelect={folder ? () => onFold(!folded) : item.onSelect}
+              warned={row.warned || away.some((r) => r.warned)}
+              outdated={row.outdated ?? away.find((r) => r.outdated !== undefined)?.outdated}
+            />
+            {shown.length > 0 && <Branch items={shown} folding={folding} inSight={inSight} within={folded} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A row and every row under it. */
+function everyRow(item: TreeItem): TreeItem[] {
+  return [item, ...(item.items ?? []).flatMap(everyRow)];
 }
 
 /**
@@ -327,6 +436,7 @@ function controlIcon(control: MeshControl): LucideIcon {
 }
 
 export function SimulationTree({
+  projectId = "",
   projectName,
   geometries,
   geometry,
@@ -356,6 +466,8 @@ export function SimulationTree({
   grades,
   menuOf,
 }: {
+  /** The open project, whose folded rows the browser remembers (M22.36). */
+  projectId?: string;
   /** The open project's name, the tree's title; null while it loads. */
   projectName: string | null;
   /** The project's geometries, newest first. */
@@ -412,6 +524,7 @@ export function SimulationTree({
   // An account held to reading (M22.2): what writes here is greyed, with the reason.
   const held = useHeld();
   const open = setup.kind === "open" ? setup : null;
+  const folding = useFolds(projectId);
   const nav = useRef<HTMLElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [finding, setFinding] = useState(false);
@@ -477,24 +590,90 @@ export function SimulationTree({
       closeFind();
     }
   };
-  const row = (id: string, label: string, icon: LucideIcon, depth = 0, status = statuses.get(id), badge?: string) => (
-    <Row
-      id={id}
-      label={label}
-      icon={icon}
-      status={status}
-      current={selected === id}
-      onSelect={onSelect}
-      depth={depth}
-      badge={badge}
-      advanced={advanced?.get(id)}
-      warned={warned?.has(id)}
-      outdated={outdated?.get(id)}
-      grade={grades?.get(id)}
-    />
-  );
+  const row = (id: string, label: string, icon: LucideIcon, depth = 0, status = statuses.get(id), badge?: string): TreeItem => ({
+    id,
+    label,
+    icon,
+    status,
+    current: selected === id,
+    onSelect,
+    depth,
+    badge,
+    advanced: advanced?.get(id),
+    warned: warned?.has(id),
+    outdated: outdated?.get(id),
+    grade: grades?.get(id),
+  });
   const geometryStatus = (listed: GeometryView): ItemStatus =>
     geometry?.id === listed.id ? geometryStatusOf(geometry, startBlock) : geometryStatusOf(listed);
+  const runRows = [...runs].reverse().map(
+    (run): TreeItem => ({
+      id: run.id,
+      label: runName(run),
+      icon: Play,
+      status: runStatus(run),
+      current: selected === "run" && shownRunId === run.id,
+      onSelect: (id) => onPickRun?.(id),
+      depth: 1,
+      warned: warned?.has(run.id),
+    }),
+  );
+  const items: TreeItem[] = [
+    {
+      id: "geometry",
+      label: "Geometries",
+      icon: Shapes,
+      status: null,
+      current: false,
+      onSelect,
+      items: geometries.map((listed) => ({
+        id: listed.id,
+        label: listed.name,
+        icon: FileBox,
+        status: geometryStatus(listed),
+        current: selected === "geometry" && geometry?.id === listed.id,
+        onSelect: onPickGeometry,
+        depth: 1,
+        items:
+          geometry?.id !== listed.id
+            ? []
+            : preparations.map((preparation) => ({
+                id: preparation.item,
+                label: preparation.label,
+                icon: History,
+                status: null,
+                current: selected === preparation.item,
+                onSelect,
+                depth: 2,
+                badge: preparation.current ? "current" : undefined,
+              })),
+      })),
+    },
+    {
+      id: "simulations",
+      label: "Simulations",
+      icon: FlaskConical,
+      status: null,
+      current: selected === "simulations",
+      onSelect,
+      items: simulations.map((simulation) => {
+        const isOpen = open !== null && open.id === simulation.id;
+        return {
+          id: simulation.id,
+          label: simulation.name,
+          icon: FlaskConical,
+          status: isOpen ? simulationStatus(open.spec, statuses) : null,
+          current: selected === "simulation" && openSimulationId === simulation.id,
+          onSelect: onPickSimulation,
+          depth: 1,
+          outdated: isOpen ? outdated?.get("bodies") : undefined,
+          items: isOpen ? openSimulation({ spec: open.spec, statuses, row, bodyLabels, suppressed, runRows }) : [],
+        };
+      }),
+    },
+  ];
+  const wanted = finding ? findText : "";
+  const inSight = (item: TreeItem) => item.current || (matchesFind(item.label, wanted) && !item.folder);
   return (
     <nav ref={nav} className="pane pane-tree" aria-label="Simulation tree">
       <div className="tree-head">
@@ -534,111 +713,8 @@ export function SimulationTree({
         </div>
       )}
       <RowMenu.Provider value={rowMenu}>
-      <FindText.Provider value={finding ? findText : ""}>
-      <ul className="tree">
-        <li>
-          <Row
-            id="geometry"
-            label="Geometries"
-            icon={Shapes}
-            status={null}
-            current={false}
-            onSelect={onSelect}
-          />
-          {geometries.length > 0 && (
-            <ul className="tree">
-              {geometries.map((listed) => (
-                <li key={listed.id}>
-                  <Row
-                    id={listed.id}
-                    label={listed.name}
-                    icon={FileBox}
-                    status={geometryStatus(listed)}
-                    current={selected === "geometry" && geometry?.id === listed.id}
-                    onSelect={onPickGeometry}
-                    depth={1}
-                  />
-                  {geometry?.id === listed.id && preparations.length > 0 && (
-                    <ul className="tree">
-                      {preparations.map((preparation) => (
-                        <li key={preparation.item}>
-                          <Row
-                            id={preparation.item}
-                            label={preparation.label}
-                            icon={History}
-                            status={null}
-                            current={selected === preparation.item}
-                            onSelect={onSelect}
-                            depth={2}
-                            badge={preparation.current ? "current" : undefined}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-        <li>
-          <Row
-            id="simulations"
-            label="Simulations"
-            icon={FlaskConical}
-            status={null}
-            current={selected === "simulations"}
-            onSelect={onSelect}
-          />
-          {simulations.length > 0 && (
-            <ul className="tree">
-              {simulations.map((simulation) => (
-                <li key={simulation.id}>
-                  <Row
-                    id={simulation.id}
-                    label={simulation.name}
-                    icon={FlaskConical}
-                    status={open !== null && open.id === simulation.id ? simulationStatus(open.spec, statuses) : null}
-                    current={selected === "simulation" && openSimulationId === simulation.id}
-                    onSelect={onPickSimulation}
-                    depth={1}
-                    outdated={open !== null && open.id === simulation.id ? outdated?.get("bodies") : undefined}
-                  />
-                  {open !== null && open.id === simulation.id && (
-                    <OpenSimulation
-                      spec={open.spec}
-                      statuses={statuses}
-                      row={row}
-                      bodyLabels={bodyLabels}
-                      suppressed={suppressed}
-                      runRows={
-                        runs.length > 0 && (
-                          <ul className="tree">
-                            {[...runs].reverse().map((run) => (
-                              <li key={run.id}>
-                                <Row
-                                  id={run.id}
-                                  label={runName(run)}
-                                  icon={Play}
-                                  status={runStatus(run)}
-                                  current={selected === "run" && shownRunId === run.id}
-                                  onSelect={(id) => onPickRun?.(id)}
-                                  depth={1}
-                                  warned={warned?.has(run.id)}
-                                />
-                              </li>
-                            ))}
-                          </ul>
-                        )
-                      }
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-      </ul>
+      <FindText.Provider value={wanted}>
+      <Branch items={items} folding={folding} inSight={inSight} />
       </FindText.Provider>
       </RowMenu.Provider>
       {/* A row that is gone, or has nothing left to delete, closes its menu. */}
@@ -682,124 +758,86 @@ export function SimulationTree({
 }
 
 /** The rows of the open simulation, under its own row, in SPEC 2.1's order (M19.15, ADR-187). */
-function OpenSimulation({
+function openSimulation({
   spec,
   statuses,
   row,
   bodyLabels,
-  suppressed = [],
+  suppressed,
   runRows,
 }: {
   spec: SimulationSpec;
   /** The bodies suppressed by the preparation's recipe (M20.10c), which the setup no longer lists. */
-  suppressed?: readonly { item: string; label: string }[];
+  suppressed: readonly { item: string; label: string }[];
   /** The rows of the simulation's runs, under Runs. */
-  runRows?: ReactNode;
+  runRows: readonly TreeItem[];
   statuses: ReadonlyMap<string, ItemStatus>;
-  row: (id: string, label: string, icon: LucideIcon, depth?: number, status?: ItemStatus, badge?: string) => ReactNode;
+  row: (id: string, label: string, icon: LucideIcon, depth?: number, status?: ItemStatus, badge?: string) => TreeItem;
   bodyLabels?: ReadonlyMap<number, string>;
-}) {
+}): TreeItem[] {
   const meshes = namedMeshes(spec);
   const chosen = chosenMeshId(spec);
-  const systems = spec.coordinateSystems ?? [];
   const icon = (group: "supports" | "loads", type: string): LucideIcon =>
     group === "supports"
       ? (SUPPORT_ICONS[type as keyof typeof SUPPORT_ICONS] ?? Anchor)
       : (LOAD_ICONS[type as keyof typeof LOAD_ICONS] ?? Zap);
-  /** The rows under a fixed node, or nothing. */
-  const children = (id: TreeNodeId): ReactNode => {
+  /** The rows under a fixed node, or none. */
+  const under = (id: TreeNodeId): readonly TreeItem[] => {
     switch (id) {
       case "bodies":
-        return (
-          <ul className="tree">
-            {spec.bodies.map((body) => (
-              <li key={body.tag}>{row(bodyItem(body.tag), bodyLabels?.get(body.tag) ?? `Body ${body.tag}`, Box, 1)}</li>
-            ))}
-            {suppressed.map((body) => (
-              <li key={body.item}>{row(body.item, body.label, Box, 1, SUPPRESSED_STATUS)}</li>
-            ))}
-            {/* Coordinate systems sit under Geometry (SPEC 2.1). */}
-            {showsCoordinateSystems(spec) && (
-              <li>
-                {row("coordinates", "Coordinate systems", Axis3d, 1)}
-                {systems.length > 0 && (
-                  <ul className="tree">
-                    {systems.map((c) => (
-                      <li key={c.id}>{row(c.id, c.name, Axis3d, 2)}</li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            )}
-          </ul>
-        );
+        return [
+          ...bodyRows("bodies:list", "Bodies", Boxes, spec.bodies, (body, depth) =>
+            row(bodyItem(body.tag), bodyLabels?.get(body.tag) ?? `Body ${body.tag}`, Box, depth),
+          ),
+          ...bodyRows("bodies:suppressed", "Suppressed", Boxes, suppressed, (body, depth) => row(body.item, body.label, Box, depth, SUPPRESSED_STATUS)),
+          // Coordinate systems sit under Geometry (SPEC 2.1).
+          ...(showsCoordinateSystems(spec)
+            ? [
+                {
+                  ...row("coordinates", "Coordinate systems", Axis3d, 1),
+                  items: (spec.coordinateSystems ?? []).map((c) => row(c.id, c.name, Axis3d, 2)),
+                },
+              ]
+            : []),
+        ];
       case "selections":
-        return (
-          (spec.selections ?? []).length > 0 && (
-            <ul className="tree">
-              {(spec.selections ?? []).map((s) => (
-                <li key={s.id}>{row(s.id, s.name, Bookmark, 1)}</li>
-              ))}
-            </ul>
-          )
-        );
+        return (spec.selections ?? []).map((s) => row(s.id, s.name, Bookmark, 1));
       case "meshes":
-        return (
-          <ul className="tree">
-            {meshes.map((mesh) => (
-              <li key={mesh.id}>
-                {row(mesh.id, mesh.name, Grid3x3, 1, statuses.get(mesh.id), meshes.length > 1 && mesh.id === chosen ? "for runs" : undefined)}
-                {controlsOf(mesh).length > 0 && (
-                  <ul className="tree">
-                    {controlsOf(mesh).map((control) => (
-                      <li key={control.item.id}>{row(control.item.id, control.item.name, controlIcon(control), 2)}</li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ul>
-        );
+        return meshes.map((mesh) => ({
+          ...row(mesh.id, mesh.name, Grid3x3, 1, statuses.get(mesh.id), meshes.length > 1 && mesh.id === chosen ? "for runs" : undefined),
+          items: controlsOf(mesh).map((control) => row(control.item.id, control.item.name, controlIcon(control), 2)),
+        }));
       case "materials":
-        return (
-          spec.materials.length > 0 && (
-            <ul className="tree">
-              {spec.materials.map((m) => (
-                <li key={m.id}>{row(m.id, m.name, Palette, 1)}</li>
-              ))}
-            </ul>
-          )
-        );
+        return spec.materials.map((m) => row(m.id, m.name, Palette, 1));
       case "supports":
-      case "loads": {
-        const items = id === "supports" ? spec.supports : spec.loads;
-        // Load cases and combinations (M21.4) follow the loads they group.
-        const cases = id === "loads" && showsLoadCases(spec);
-        return (
-          (items.length > 0 || cases) && (
-            <ul className="tree">
-              {items.map((item) => (
-                <li key={item.id}>{row(item.id, item.name, icon(id, item.type), 1)}</li>
-              ))}
-              {cases && <li>{row("loadCases", LOAD_CASES_NAME, ListOrdered, 1)}</li>}
-            </ul>
-          )
-        );
-      }
+      case "loads":
+        return [
+          ...(id === "supports" ? spec.supports : spec.loads).map((item) => row(item.id, item.name, icon(id, item.type), 1)),
+          // Load cases and combinations (M21.4) follow the loads they group.
+          ...(id === "loads" && showsLoadCases(spec) ? [row("loadCases", LOAD_CASES_NAME, ListOrdered, 1)] : []),
+        ];
       case "runs":
         return runRows;
       default:
-        return null;
+        return [];
     }
   };
-  return (
-    <ul className="tree">
-      {treeNodes(spec).map(({ id, name }) => (
-        <li key={id}>
-          {row(id, name, id === "loads" && isThermal(spec) ? Thermometer : NODE_ICONS[id])}
-          {children(id)}
-        </li>
-      ))}
-    </ul>
-  );
+  return treeNodes(spec).map(({ id, name }) => ({
+    ...row(id, name, id === "loads" && isThermal(spec) ? Thermometer : NODE_ICONS[id]),
+    items: under(id),
+  }));
+}
+
+/**
+ * The rows of a list of bodies: as they are while there are few, and in a folder of their own that
+ * starts folded once there are more than a glance takes in (M22.36), so that what stands under them
+ * in the tree is in view.
+ */
+function bodyRows<Body>(id: string, name: string, icon: LucideIcon, bodies: readonly Body[], rowOf: (body: Body, depth: number) => TreeItem): TreeItem[] {
+  if (bodies.length <= LONG_LIST) return bodies.map((body) => rowOf(body, 1));
+  const items = bodies.map((body) => rowOf(body, 2));
+  // Suppressed bodies count for nothing in their group (SPEC 13.6): a folder of them has no mark.
+  const counted = items.flatMap(({ status }) => (status == null || status.mark === "suppressed" ? [] : [status]));
+  const status = counted.length === 0 ? null : worst(counted);
+  return [{ id, label: name, icon, badge: String(bodies.length), status, current: false, onSelect: () => {}, depth: 1, folder: true, startsFolded: true, items }];
 }

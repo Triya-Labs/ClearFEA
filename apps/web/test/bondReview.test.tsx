@@ -395,6 +395,13 @@ describe("the review list (SPEC 7.1 UX item 2)", () => {
     expect(bondsOf(removed.onChange)).toEqual([{ faces: [5, 7], status: "accepted" }]);
   });
 
+  it("has Select all and the bulk edit over the list, not under it (M22.36)", () => {
+    panel();
+    const list = screen.getByRole("list", { name: "Bonds found" });
+    const over = screen.getByRole("group", { name: "Bulk edit" });
+    expect(over.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("edits the ticked pairs together, and every one with Select all (bulk edit)", () => {
     const { onChange } = panel();
     const bulk = () => within(screen.getByRole("group", { name: "Bulk edit" }));

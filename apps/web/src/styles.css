@@ -1839,6 +1839,22 @@ fieldset.field {
   white-space: nowrap;
 }
 
+/* A label that ends in a number of its own keeps it where the name is too long (M22.36). */
+.tree-label:has(> .tree-label-number) {
+  display: flex;
+}
+
+.tree-label-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-label-number {
+  flex: none;
+  white-space: pre;
+}
+
 .tree-badge {
   flex: none;
   padding: 0 5px;

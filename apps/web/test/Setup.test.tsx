@@ -4692,6 +4692,11 @@ describe("a pick belongs to the tool it was made for (M22.31, ADR-415)", () => {
     // The body shown there is the step's: a support added next takes none of its faces.
     command("Model", "Supports", "Fixed");
     expect(settings().getByText("Click the faces")).toBeTruthy();
+    // Asked for on a body's own row, the step ticks that body and the viewer draws it selected.
+    fireEvent.contextMenu(row(/^Body 1,/), { clientX: 60, clientY: 200 });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Suppress body/ }));
+    expect(step("Suppress body").getByRole("checkbox", { name: "Body 1" })).toHaveProperty("checked", true);
+    expect(scene.bodySelections.at(-1)).toEqual([1]);
   });
 
   it("gives a method the bodies picked or shown, and a region their centre, never another item's", async () => {

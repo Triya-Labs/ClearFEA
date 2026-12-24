@@ -108,14 +108,6 @@
   cursor: pointer;
 }
 
-/* The ticks of a list of bodies or options, one to a line. */
-.prepare-ticks {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ui-space-1);
-  min-width: 0;
-}
-
 /* The bars of a histogram keep the drawing they had; only their place is set here. */
 .prepare-card .mesh-histogram {
   margin: var(--ui-space-2) 0 0 var(--ui-space-3);
@@ -264,4 +256,42 @@
 
 .prepare-adds .ui-button.ui-button {
   padding-inline: var(--ui-space-2);
+}
+
+/* "Go back to" and a preparation's name, which its owner may have made long: the button takes a
+   second line where the name does not fit one (M22.36). */
+.ui-button.prepare-go-back {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: 26px;
+  padding-top: var(--ui-space-1);
+  padding-bottom: var(--ui-space-1);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The bodies of the setup (M22.36): the material's list has more of the line than the two figures,
+   and a line between the bodies keeps each name with its own. */
+.prepare-table .prepare-bodies tr {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.prepare-table .prepare-bodies tbody tr {
+  padding: var(--ui-space-1) 0 var(--ui-space-2);
+  border-bottom: 1px solid var(--ui-line);
+  border-radius: 0;
+}
+
+.prepare-table .prepare-bodies tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.prepare-table .prepare-bodies tbody td {
+  height: auto;
+}
+
+.prepare-table .prepare-bodies .ui-select {
+  width: 100%;
 }
