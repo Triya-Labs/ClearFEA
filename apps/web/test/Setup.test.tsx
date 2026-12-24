@@ -5154,7 +5154,16 @@ describe("report options (M7.1)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Report, complete" }));
     const make = (await settings().findByRole("button", { name: "Make the report" })) as HTMLButtonElement;
     await waitFor(() => expect(make.disabled).toBe(false));
+    // The report's state opens the panel and names the run it is made of (M22.26).
+    expect(settings().getAllByRole("heading", { level: 3 })[0]?.textContent).toBe("Word and PDF report");
+    expect(settings().getByText("Run 1, solved 2026-10-17 01:00:00 UTC")).toBeTruthy();
+    expect(settings().getByText("No report made of this run yet.")).toBeTruthy();
+    expect(settings().queryByRole("note", { name: "Setup changed" })).toBeNull();
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
     fireEvent.click(make);
+    // What is happening comes into view as the button is pressed, and the files once they are made.
+    expect(shown).toHaveBeenCalledTimes(1);
     expect(await settings().findByText("The report is waiting for the worker…")).toBeTruthy();
     expect(make.disabled).toBe(true);
     const link = (await settings().findByRole("link", { name: "Download the Word report" }, { timeout: 4000 })) as HTMLAnchorElement;
@@ -5164,7 +5173,60 @@ describe("report options (M7.1)", () => {
     expect(settings().getByText(/\(245 kB\)/)).toBeTruthy();
     expect(settings().getByText(/\(142 kB\)/)).toBeTruthy();
     expect(make.disabled).toBe(false);
+    expect(shown).toHaveBeenCalledTimes(2);
+    expect((shown.mock.contexts[1] as HTMLElement).contains(link)).toBe(true);
     expect(fetchMock.mock.calls.filter(([path]) => String(path).includes("/figures/")).length).toBe(0);
+  });
+
+  /** The Report panel's routes for a simulation with these runs. */
+  const reportRoutes = (runs: RunView[]) => ({
+    "GET /api/simulations/s1/runs": { status: 200, json: { runs } },
+    "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+    "GET /api/simulations/s1/report-options": { status: 200, json: { options: defaults, saved: true, updatedAt: null } },
+    "GET /api/report-branding": { status: 200, json: { branding: { companyName: "", logo: null } } },
+    "GET /api/simulations/s1/views": { status: 200, json: { views: [] } },
+    "GET /api/runs/r1/figures": { status: 200, json: { figures: [] } },
+    "DELETE /api/runs/r1/figures": { status: 200, json: { figures: [] } },
+    "GET /api/runs/r1/report": { status: 200, json: { report: null } },
+  });
+  const solvedRun = (over: Partial<RunView> = {}) =>
+    run({ status: "succeeded", stage: null, finishedAt: "2026-10-17T01:00:00.000Z", ...over });
+
+  it("says when the setup has changed since the run the report is made of (M22.26)", async () => {
+    const thicker = { ...supported, loads: [{ ...supported.loads[0], magnitude: { value: 2, unit: "MPa" } }] } as SimulationSpec;
+    serve(routes([simulation(thicker)], reportRoutes([solvedRun({ number: 4 })])));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    expect(await settings().findByText("Run 4, solved 2026-10-17 01:00:00 UTC")).toBeTruthy();
+    const note = settings().getByRole("note", { name: "Setup changed" });
+    expect(note.textContent).toContain("Setup changed since this run");
+    expect(note.textContent).toContain("run again for the current setup");
+  });
+
+  it("says why there is no report to make of a run without results (M22.26)", async () => {
+    serve(routes([simulation(supported)], reportRoutes([run({ number: 2, status: "failed", stage: null, problem: "It did not solve." }), solvedRun()])));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    expect(
+      await settings().findByText(
+        "Run 2 ended without results, and a report is made of a solved run. Open one from Runs in the tree, or run the simulation again.",
+      ),
+    ).toBeTruthy();
+    expect((settings().getByRole("button", { name: "Make the report" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says beside the report, not in a folded group, that its figures could not be drawn (M22.26)", async () => {
+    serve(routes([simulation(supported)], reportRoutes([solvedRun()])));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    const make = (await settings().findByRole("button", { name: "Make the report" })) as HTMLButtonElement;
+    await waitFor(() => expect(make.disabled).toBe(false));
+    fireEvent.click(make);
+    // This test's viewer draws no figure: the drawing breaks off, and the panel says so and lets go.
+    const problem = await settings().findByText(/figures? (were not|could not be) drawn/i);
+    const group = settings().getByRole("button", { name: "Word and PDF report" }).closest(".ui-group");
+    expect(group?.contains(problem)).toBe(true);
+    await waitFor(() => expect(make.disabled).toBe(false));
   });
 
   it("sends the setup's classification lines with the request, each read on the run (M21.1)", async () => {

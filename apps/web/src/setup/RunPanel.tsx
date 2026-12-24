@@ -161,7 +161,8 @@ import "./results.css";
 import { exportNote, RunExport, setSuffix } from "./RunExport";
 import { Publish } from "./Publish";
 import { ShareLink } from "./ShareLink";
-import { type FrozenContext, type ItemStatus, sameSpec } from "./spec";
+import { SetupChanged } from "./SetupChanged";
+import type { FrozenContext, ItemStatus } from "./spec";
 import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
 import { LaneRow, LaneRows, laneThreads, noSlotWords, stepsWords, WaitingRows } from "./lanes";
 import type { BeforeGenerate, EstimateState } from "./useEstimate";
@@ -2166,21 +2167,7 @@ export function RunPanel({
       <Lines>
         <Notes status={status} />
         <RefusalNote refusal={requestProblem} />
-        {!sameSpec(run.spec, currentSpec, frozen) && (
-          <Notice
-            kind="info"
-            role="note"
-            label="Setup changed"
-            action={
-              <HelpMark
-                label="Setup changed"
-                text="The setup has changed since this run. Its record and results are for the setup as it was when it started; run again for the current setup."
-              />
-            }
-          >
-            Setup changed since this run
-          </Notice>
-        )}
+        <SetupChanged run={run} currentSpec={currentSpec} frozen={frozen} />
       </Lines>
       {solving && <RunningJob run={run} wait={wait} requesting={requesting} onCancel={onCancel} />}
       {result && (
