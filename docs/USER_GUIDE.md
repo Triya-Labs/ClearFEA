@@ -526,12 +526,20 @@ Holes, fillets and strip faces that are not relevant to the result still force s
 
 | Remove | Selection |
 | --- | --- |
-| Holes up to a diameter | A ring of cylindrical or conical faces about one axis |
+| Holes up to a diameter | A full ring of cylindrical or conical faces about one axis: a hole through the body, or a blind one with a flat, drilled or ball-ended bottom |
 | Fillets up to a radius | A round of one radius between two faces |
 | Chamfers up to a width | A flat bevel |
 | **The faces picked** | The faces of a feature selected in the viewer, for example the wall and the bottom of a blind hole |
 
-The search covers the ticked bodies, or every body. **Faces to keep** retains any feature that holds one of the listed faces, for example a bolt hole. Each feature is removed on its own, and kept, with the reason, where the body would not remain one closed solid. The preview lists each feature with its size, the share of the body's volume it changes and **Show**, and the volume before and after.
+The search covers the ticked bodies, or every body. **Faces to keep** retains any feature that holds one of the listed faces, for example a bolt hole. Each feature is removed on its own, and kept, with the reason, where the body would not remain one closed solid. The preview lists each feature with its size and the share of the body's volume it changes, and the volume before and after. Press a feature's name to select its faces in the viewer.
+
+A step removes features for up to five minutes and lists the ones it did not reach. On a large part a second run can then remove a few more or fewer, so check the count after **Apply**, and remove the rest in a second step.
+
+A preview that finds nothing to remove says why and what to try, and **Apply** is off until a choice is changed:
+
+- **No hole, fillet or chamfer of that size was found.** Enter a larger size. A hole that another feature cuts into, such as one that ends in a bore, is not found by size: select its faces under **The faces picked**.
+- **Some faces were not picked.** A hole or a pocket is removed only with all of its faces, the walls and the bottom, and a box selection takes only the faces in view. Press the name in the preview's list to select the whole feature, then **Use the selected faces**.
+- **The neighbouring faces cannot be extended to close the gap.** Remove a round or a chamfer along the rim first, in a step of its own, or change the part in the CAD system.
 
 > A change of more than 5% of a body's volume is marked in orange. A bore, slot or pocket that defines the part is found in the same way as a small hole: keep it with **Faces to keep** or a smaller size. The step is not refused, and **Go back** undoes it.
 

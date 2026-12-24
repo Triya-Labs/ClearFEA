@@ -92,6 +92,12 @@
       "digest": "21e520a7e8431cad355093c0f29979f97de2b92bfa8a108afbb7eba29a2444a4",
       "why": "The self-interference check kept only the faces of what it found, and most of what it finds in real parts has none: two edges or two vertices that touch within their own tolerances (eight of the 62 pilot files; on one, three edges of 0.15 to 0.37 mm at one spot of a part of 204 faces). Such a body was reported as intersecting itself with nowhere to look. What is found is now also gathered into places, those that share a face, an edge or a vertex being one, each with its faces, its edges (a vertex by the edges that end there) and a point, in two new keys of a body's entry, self_intersecting_places and self_intersecting_at. The faces, the finding itself, the budget and every other key are unchanged; the places are worked out after every body was checked, so the budget spent on them loses no finding."
     },
+    "geometry_kernel/features.py": {
+      "task": "M24.41",
+      "record": "ADR-420",
+      "digest": "f52e4c703070b9dc3f865b9b06c6bb8e212a80b99dcbde197f5c477295450d49",
+      "why": "The search for holes to remove never found a blind hole with a drill's tip or a ball end, only a flat-bottomed one. A cone closes at its tip, and a ball at its lowest point, in an edge of no length that belongs to that one face, and the check that every open rim of a hole lies inside a neighbouring face read it as a free edge and left the hole out. Such an edge, one without a curve, is now passed over: it bounds nothing. The pieces of a cone written in two halves are told to be one band by their smallest and largest radius, and at a tip the smallest is round-off, a different number on each half, so a hole drilled in halves was not seen to close round its axis; a radius under the module's own tolerance of position (1e-7 of the model's diagonal) now reads as 0. A bottom that closes in a point can be wider than the wall above it, a ball chamber behind a narrow neck, and then the hole's size is the bottom's width, so that a size never takes a chamber wider than it. Nothing else of the recognition changes: every hole found before is found with the same faces, size and volume."
+    },
     "geometry_kernel/handoff.py": {
       "task": "M20.16, M20.32, M20.37, M20.45, M20.57",
       "record": "ADR-229, ADR-259, ADR-267, ADR-281, ADR-316",

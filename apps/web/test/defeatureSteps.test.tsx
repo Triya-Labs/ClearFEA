@@ -327,6 +327,53 @@ describe("the panels (SPEC 3.8 rule 4: preview with what goes, then apply)", () 
     ]);
   });
 
+  // A step that removes nothing: the server's words, the whole feature in the list (M24.41).
+  const MESSAGE = "The faces picked could not be removed, and the model is unchanged: they are part of a hole of which 1 face was not picked.";
+  const refused = () => {
+    const answer = outcome(true, {}, { bodies: 1, faces: 8, edges: 18 });
+    const failed = {
+      id: "defeature-1",
+      kind: "defeature",
+      status: "failed",
+      message: MESSAGE,
+      before: { bodies: 1, faces: 8, edges: 18 },
+      after: null,
+      removed: { bodies: [], faces: [], edges: [] },
+      volumeBefore: 7.87e-6,
+      volumeAfter: null,
+      features: [{ kind: "faces", size: 9 * MM, faces: [7, 8], edges: [], status: "kept", reason: "1 of its 2 faces was not picked" }],
+      removedFeatures: 0,
+      keptFeatures: 1,
+    };
+    return { ...answer, steps: [failed] };
+  };
+  const applyButton = () => screen.getByRole("button", { name: "Apply" }) as HTMLButtonElement;
+
+  it("Defeature that would remove nothing: says why first, that the model is unchanged, and offers no Apply until the choice changes", async () => {
+    stubRoutes(job(true, refused()), null);
+    const props = panelProps({ pickedFaces: [7] });
+    const { rerender } = render(<DefeaturePanel {...props} preset={[7]} />);
+    expect(applyButton().disabled).toBe(false);
+    const previewButton = screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement;
+    fireEvent.click(previewButton);
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    // Why it stays comes first; the model is counted once, with no Before and After that could differ.
+    expect(preview.textContent).toMatch(new RegExp(`^Preview${MESSAGE}Unchanged1 body, 8 faces, 18 edges`));
+    expect(preview.textContent).not.toMatch(/Before|After|Would remove/);
+    expect(applyButton().disabled).toBe(true);
+    expect(previewButton.disabled).toBe(false);
+
+    // The feature's name selects the whole of it (the message names it by this name); taking that
+    // selection changes the choice, and Apply is back.
+    fireEvent.click(within(preview).getByRole("button", { name: "Group of faces 1" }));
+    expect(props.onShow).toHaveBeenCalledWith({ bodies: [], faces: [7, 8], edges: [] });
+    rerender(<DefeaturePanel {...props} pickedFaces={[7, 8]} preset={[7]} />);
+    expect(applyButton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Use the selected faces" }));
+    expect(screen.queryByRole("region", { name: "Preview" })).toBeNull();
+    expect(applyButton().disabled).toBe(false);
+  });
+
   it("Defeature of picked faces: opens with the small-feature list's face, and takes the viewer's selection", () => {
     stubRoutes(null, null);
     render(<DefeaturePanel {...panelProps({ pickedFaces: [7, 8] })} preset={[8]} />);
