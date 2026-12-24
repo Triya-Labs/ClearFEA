@@ -174,7 +174,9 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
   await test.step("the browser resets its graphics: the model is drawn again by itself (M22.25)", async () => {
     await page.mouse.move(0, 0);
     const canvas = page.locator(".viewer-canvas canvas");
-    const drawn = await canvas.screenshot();
+    // The model alone: the shadows of the tools over it are painted again in parts, a shade apart.
+    const picture = () => canvas.screenshot({ style: "body * { visibility: hidden } .viewer-canvas canvas { visibility: visible }" });
+    const drawn = await picture();
     // What a laptop that wakes does to the page, by WebGL's own extension for trying it.
     const graphics = (call: "loseContext" | "restoreContext") =>
       canvas.evaluate((element: HTMLCanvasElement, name) => {
@@ -184,11 +186,11 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
         kept.graphics[name]();
       }, call);
     await graphics("loseContext");
-    await expect.poll(async () => (await canvas.screenshot()).equals(drawn), "the model is gone with the graphics").toBe(false);
+    await expect.poll(async () => (await picture()).equals(drawn), "the model is gone with the graphics").toBe(false);
     await expect(page.getByText("The browser reset its graphics and has not started them again")).toBeVisible();
     await page.screenshot({ path: `${OUT}/e13-graphics-lost.png` });
     await graphics("restoreContext");
-    await expect.poll(async () => (await canvas.screenshot()).equals(drawn), "the same picture, with the pointer left alone").toBe(true);
+    await expect.poll(async () => (await picture()).equals(drawn), "the same picture, with the pointer left alone").toBe(true);
   });
 
   const end = await faceWithBox(page, [0.04, 0, 0], [0.04, 0.02, 0.01]);

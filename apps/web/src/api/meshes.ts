@@ -45,12 +45,23 @@ export async function listSimulationMeshes(simulationId: string): Promise<ApiRes
 /**
  * Meshes the simulation's geometry with the settings of one named mesh of its saved spec (M15.2;
  * without one, the mesh a run uses). reused is true when a mesh with the same settings already
- * existed and became the named mesh's mesh (M2.10).
+ * existed and became the named mesh's mesh (M2.10); wait is how the job of a mesh being made is
+ * getting on (M24.36).
  */
-export async function requestMesh(simulationId: string, meshId?: string): Promise<ApiResult<{ mesh: MeshView; reused: boolean }>> {
+export async function requestMesh(simulationId: string, meshId?: string): Promise<ApiResult<{ mesh: MeshView; reused: boolean; wait: JobWait | null }>> {
   const path = `/api/simulations/${encodeURIComponent(simulationId)}/mesh`;
   const result = await apiRequest("POST", path, validateMeshResponse, meshId === undefined ? undefined : { meshId });
-  return result.kind === "ok" ? { kind: "ok", value: { mesh: result.value.mesh, reused: result.value.reused === true } } : result;
+  if (result.kind !== "ok") return result;
+  return { kind: "ok", value: { mesh: result.value.mesh, reused: result.value.reused === true, wait: readWait(result.value.wait) } };
+}
+
+/**
+ * Cancels a mesh that is being made (M24.36, ADR-404): one still queued ends at once; one a worker
+ * has is asked to stop, and its wait then says so until it has.
+ */
+export async function cancelMesh(id: string): Promise<ApiResult<Followed<MeshView>>> {
+  const result = await apiRequest("POST", `/api/meshes/${encodeURIComponent(id)}/cancel`, validateMeshResponse);
+  return result.kind === "ok" ? { kind: "ok", value: { value: result.value.mesh, wait: readWait(result.value.wait) } } : result;
 }
 
 /** Deletes what was generated for a named mesh; its settings stay in the setup (M22.18, ADR-397). */

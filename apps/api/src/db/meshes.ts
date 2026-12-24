@@ -8,6 +8,7 @@
 
 import {
   type ElementOrder,
+  type JobStatus,
   type LocalSizeParams,
   type MeshQuality,
   type MeshResult,
@@ -16,7 +17,7 @@ import {
   meshSettingsText,
   type Quantity,
 } from "@clearfea/spec";
-import { getJob, type Job, newJob } from "./jobs";
+import { cancelJobStatements, cancelOutcome, type CancelOutcome, getJob, type Job, newJob } from "./jobs";
 import { NO_SPACE, scope } from "./policy";
 
 export interface Mesh {
@@ -70,7 +71,22 @@ interface MeshRow {
   job_id: string | null;
   files_at?: string | null;
   created_at: string;
+  /** Its mesh job's status (`MESH`); null for a mesh whose job is not kept. */
+  job_status: JobStatus | null;
 }
+
+/**
+ * A mesh's columns, with the status of the job that makes it, for a mesh of the space the
+ * statement compares.
+ */
+const MESH = "meshes.*, (SELECT mesh_job.status FROM jobs mesh_job WHERE mesh_job.id = meshes.job_id) AS job_status";
+
+/**
+ * True for a mesh that is ready or on its way: one its owner has cancelled and whose worker has not
+ * stopped yet is neither (M24.36, ADR-404), so it is never given to a simulation that asks for one.
+ */
+const USABLE = `(meshes.status = 'ready' OR (meshes.status = 'meshing'
+  AND NOT EXISTS (SELECT 1 FROM jobs stopping WHERE stopping.id = meshes.job_id AND stopping.stop_requested IS NOT NULL)))`;
 
 function toMesh(row: MeshRow): Mesh {
   return {
@@ -83,7 +99,9 @@ function toMesh(row: MeshRow): Mesh {
     order: row.element_order,
     local: JSON.parse(row.local_sizes),
     set: row.sizing_set === null ? {} : JSON.parse(row.sizing_set),
-    status: row.status,
+    // The table keeps 'failed' for a mesh that was not made; its job says whether its owner
+    // cancelled it (M24.36, ADR-404), as a run's does (ADR-085).
+    status: row.status === "failed" && row.job_status === "cancelled" ? "cancelled" : row.status,
     problem: row.problem,
     nodeCount: row.node_count,
     elementCount: row.element_count,
@@ -166,8 +184,8 @@ export async function meshSettingsHash(request: MeshRequest): Promise<string> {
 
 /**
  * The user's newest mesh made from this preparation with this settings hash that is ready or still
- * being made, or null. A failed mesh is never reused, so asking again retries it; a mesh of another
- * preparation, or of none, is never reused either (M20.4b, ADR-223).
+ * being made, or null. A failed or cancelled mesh is never reused, so asking again retries it; a
+ * mesh of another preparation, or of none, is never reused either (M20.4b, ADR-223).
  */
 export async function findReusableMesh(
   db: D1Database,
@@ -178,7 +196,7 @@ export async function findReusableMesh(
   if (preparationId === null) return null;
   const row = await db
     .prepare(
-      `SELECT * FROM meshes WHERE space_id = ? AND preparation_id = ? AND settings_hash = ? AND status IN ('ready', 'meshing')
+      `SELECT ${MESH} FROM meshes WHERE space_id = ? AND preparation_id = ? AND settings_hash = ? AND ${USABLE}
         ORDER BY status = 'ready' DESC, created_at DESC, id DESC LIMIT 1`,
     )
     .bind(scope(userId, "read"), preparationId, hash)
@@ -205,8 +223,8 @@ function pointNamedMesh(db: D1Database, userId: string, simulationId: string, ke
 /**
  * Makes an existing mesh of the user the mesh of the simulation's named mesh `key` (M15.2),
  * without a new job or any solver time. The mesh must be made from the simulation's preparation,
- * so on its geometry (M20.4b), and not failed; returns false when it is not, or when it was
- * deleted meanwhile (M22.18): the simulation and the named mesh are pointed at it in one batch.
+ * so on its geometry (M20.4b), and not failed or cancelled; returns false when it is not, or when it
+ * was deleted meanwhile (M22.18): the simulation and the named mesh are pointed at it in one batch.
  */
 export async function linkMesh(
   db: D1Database,
@@ -217,7 +235,7 @@ export async function linkMesh(
 ): Promise<boolean> {
   const space = scope(userId, "write");
   const ready = `(geometry_id, preparation_id) = (SELECT geometry_id, preparation_id FROM meshes
-                                                    WHERE id = ? AND space_id = ? AND status IN ('ready', 'meshing'))`;
+                                                    WHERE id = ? AND space_id = ? AND ${USABLE})`;
   const [linked] = await db.batch([
     db
       .prepare(
@@ -290,7 +308,7 @@ export async function createMesh(
 
 export async function getMesh(db: D1Database, userId: string, meshId: string): Promise<Mesh | null> {
   const row = await db
-    .prepare("SELECT * FROM meshes WHERE id = ? AND space_id = ?")
+    .prepare(`SELECT ${MESH} FROM meshes WHERE id = ? AND space_id = ?`)
     .bind(meshId, scope(userId, "read"))
     .first<MeshRow>();
   return row === null ? null : toMesh(row);
@@ -309,7 +327,7 @@ export async function simulationMesh(
   const space = scope(userId, "read");
   const row = await db
     .prepare(
-      `SELECT meshes.* FROM meshes JOIN simulation_meshes sm ON sm.mesh_id = meshes.id
+      `SELECT ${MESH} FROM meshes JOIN simulation_meshes sm ON sm.mesh_id = meshes.id
         WHERE sm.simulation_id = ? AND sm.mesh_key = ? AND sm.space_id = ? AND meshes.space_id = ?`,
     )
     .bind(simulationId, key, space, space)
@@ -322,12 +340,46 @@ export async function simulationMeshes(db: D1Database, userId: string, simulatio
   const space = scope(userId, "read");
   const { results } = await db
     .prepare(
-      `SELECT sm.mesh_key AS mesh_key, meshes.* FROM meshes JOIN simulation_meshes sm ON sm.mesh_id = meshes.id
+      `SELECT sm.mesh_key AS mesh_key, ${MESH} FROM meshes JOIN simulation_meshes sm ON sm.mesh_id = meshes.id
         WHERE sm.simulation_id = ? AND sm.space_id = ? AND meshes.space_id = ?`,
     )
     .bind(simulationId, space, space)
     .all<MeshRow & { mesh_key: string }>();
   return new Map(results.map((row) => [row.mesh_key, toMesh(row)]));
+}
+
+/** What the owner is told about a mesh cancelled before a worker took it. */
+const CANCELLED_QUEUED = "You cancelled the mesh before it was started, so no solver time was counted. Generate it again when you need it.";
+/** The same of one whose worker is reporting it at this instant: its job has ended with the time it used. */
+const CANCELLED_COUNTED = "You cancelled the mesh. The time it used counts as solver time used. Generate it again when you need it.";
+
+/**
+ * Cancels the user's mesh while it is being made (M24.36, ADR-404), in one batch as a run is
+ * (`cancelRun`, db/runs.ts): one whose job is still queued ends at once, counting nothing; one a
+ * worker has is asked to stop, and the time it used counts when the worker reports it. A mesh
+ * several simulations wait for (M2.10) ends for all of them. Returns which happened, or
+ * "finished" when the mesh had already ended (or is not the user's).
+ */
+export async function cancelMesh(db: D1Database, userId: string, meshId: string): Promise<CancelOutcome> {
+  const space = scope(userId, "write");
+  const { ended, asked } = cancelJobStatements(db, userId, {
+    sql: "(SELECT job_id FROM meshes WHERE id = ? AND space_id = ?)",
+    binds: [meshId, space],
+  });
+  const [first, , last] = await db.batch([
+    ended,
+    db
+      .prepare(
+        `UPDATE meshes
+            SET status = 'failed', updated_at = ${NOW},
+                problem = CASE WHEN (SELECT jobs.billed_seconds FROM jobs WHERE jobs.id = meshes.job_id) > 0 THEN ? ELSE ? END
+          WHERE id = ? AND space_id = ? AND status = 'meshing'
+            AND EXISTS (SELECT 1 FROM jobs WHERE jobs.id = meshes.job_id AND jobs.status = 'cancelled')`,
+      )
+      .bind(CANCELLED_COUNTED, CANCELLED_QUEUED, meshId, space),
+    asked,
+  ]);
+  return cancelOutcome(first, last);
 }
 
 export type MeshOutcome =

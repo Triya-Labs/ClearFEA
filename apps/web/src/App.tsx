@@ -1254,6 +1254,7 @@ function Workbench({
     }
     return { ownMeshes: own as ReadonlyMap<string, MeshView>, staleMeshes: stale as ReadonlySet<string> };
   }, [meshes.meshes, simulationPreparationId, firstPreparationId]);
+  const meshWait = meshes.wait;
   // The named mesh runs use (M15.2, ADR-135) and its latest mesh.
   const chosenId = spec === null ? null : chosenMeshId(spec);
   const mesh = chosenId === null ? null : (ownMeshes.get(chosenId) ?? null);
@@ -1556,7 +1557,7 @@ function Workbench({
       const s =
         staleMeshes.has(named.id) && settings.mark === "complete"
           ? { mark: "incomplete" as const, notes: [MESH_OF_ANOTHER_PREPARATION] }
-          : meshStatus(settings, meshView(setup.spec, named), ownMeshes.get(named.id) ?? null);
+          : meshStatus(settings, meshView(setup.spec, named), ownMeshes.get(named.id) ?? null, meshWait?.meshId === named.id ? meshWait.wait : null);
       result.set(named.id, s);
       if (named.id === chosen) {
         result.set("mesh", s);
@@ -1567,7 +1568,7 @@ function Workbench({
     result.set("runs", runStatus(runs.latest));
     result.set("report", reportStatus(run));
     return result;
-  }, [setup, ownMeshes, staleMeshes, runs.latest, run]);
+  }, [setup, ownMeshes, staleMeshes, meshWait, runs.latest, run]);
 
   /**
    * What stops the setup from being run now, in plain language (M1.12, ADR-034): the pre-run
@@ -1588,7 +1589,7 @@ function Workbench({
     if (hasGlobalSize(setup.spec.mesh)) {
       if (chosenId !== null && staleMeshes.has(chosenId)) {
         blockers.push({ message: MESH_OF_ANOTHER_PREPARATION, item: "mesh" });
-      } else if (mesh === null || mesh.status === "failed") {
+      } else if (mesh === null || mesh.status === "failed" || mesh.status === "cancelled") {
         blockers.push({ message: "There is no mesh. Generate it under Mesh.", item: "mesh" });
       } else if (!meshIsCurrent(setup.spec, mesh)) {
         blockers.push({
@@ -2496,6 +2497,7 @@ function Workbench({
             chosen: m.id === chosenId,
             status: statuses.get(m.id),
             mesh: ownMeshes.get(m.id) ?? null,
+            wait: meshWait?.meshId === m.id ? meshWait.wait : null,
           }))}
           onOpen={select}
           onAdd={() => {
@@ -2520,7 +2522,9 @@ function Workbench({
           requesting={meshes.requesting === named.id}
           requestProblem={meshes.requestProblem?.meshId === named.id ? meshes.requestProblem : undefined}
           reused={shown !== null && meshes.reusedId === shown.id}
-          wait={meshes.wait?.meshId === named.id ? meshes.wait.wait : null}
+          wait={meshWait?.meshId === named.id ? meshWait.wait : null}
+          cancelling={meshes.cancelling}
+          onCancel={readOnly ? undefined : () => void meshes.cancel(named.id)}
           named={{
             name: named.name,
             chosen: named.id === chosenId,
@@ -3131,6 +3135,8 @@ function Workbench({
     const was = meshesSeen.current;
     const now = new Map([...madeMeshes].map(([id, made]) => [id, `${made.id}:${made.status}`]));
     meshesSeen.current = now;
+    // A mesh being made is what there is to say: the word that an earlier one is ready goes (M24.36).
+    if ([...madeMeshes.values()].some((made) => made.status === "meshing")) setOffer((o) => (o?.workspace === "model" ? null : o));
     if (was === null || shownWorkspace.current !== "prepare") return;
     for (const [id, made] of madeMeshes) {
       if (made.status === "ready" && was.get(id) !== now.get(id)) {
@@ -4004,6 +4010,14 @@ function Workbench({
             : null
         }
         lines={showsResults ? viewerLines : null}
+        symbols={
+          spec !== null &&
+          geometry?.id === spec.geometryId &&
+          (workspace === "model" || workspace === "solve") &&
+          drawnPreparation === drawnOf(simulationPreparationId)
+            ? { spec, open: selected, onOpen: select }
+            : null
+        }
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">

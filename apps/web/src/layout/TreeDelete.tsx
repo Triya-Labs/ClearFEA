@@ -29,7 +29,7 @@ export function questionOf(asked: Asked, runs: readonly RunView[]): { title: str
     };
   }
   const { named, mesh, settings } = asked;
-  const made = mesh?.status === "failed" ? "failed" : "generated";
+  const made = mesh?.status === "failed" || mesh?.status === "cancelled" ? mesh.status : "generated";
   const solved = mesh === null ? 0 : runs.filter((run) => run.meshId === mesh.id).length;
   return {
     title: settings ? `Delete ${named.name} and its settings?` : `Delete the ${made} mesh of ${named.name}?`,

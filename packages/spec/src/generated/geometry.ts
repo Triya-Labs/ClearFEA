@@ -65,12 +65,12 @@ export type CheckKind =
   | "gaps"
   | "validation_properties";
 /**
- * importing: an import job is queued or running. needs_unit: the file declares no usable unit and the user must choose one. unconfirmed: a unit was detected and awaits the user's confirmation. ready: the unit is confirmed and topology.json is at that scale. failed: the import failed; problem says why.
+ * importing: an import job is queued or running. needs_unit: the file declares no usable unit and the user must choose one. unconfirmed: a unit was detected and awaits the user's confirmation. ready: the unit is confirmed and topology.json is at that scale. failed: the import failed; problem says why. cancelled: its owner cancelled the import, and no earlier import of the file is kept (M24.36, ADR-404); problem says so.
  *
  * This interface was referenced by `Geometry`'s JSON-Schema
  * via the `definition` "GeometryStatus".
  */
-export type GeometryStatus = "importing" | "needs_unit" | "unconfirmed" | "ready" | "failed";
+export type GeometryStatus = "importing" | "needs_unit" | "unconfirmed" | "ready" | "failed" | "cancelled";
 
 /**
  * Uploaded STEP geometry: the topology file the import job writes, the import job's parameters and result, and the wire shapes of /api/geometries (docs/ARCHITECTURE.md sections 3 and 4, ADR-023, ADR-024). Lengths are in metres. Each message is a definition under $defs.
@@ -744,7 +744,7 @@ export interface GeometryView {
   createdAt: string;
 }
 /**
- * Answer to POST /api/geometries (HTTP 201), GET /api/geometries/{id} and POST /api/geometries/{id}/unit.
+ * Answer to POST /api/geometries (HTTP 201), GET /api/geometries/{id}, POST /api/geometries/{id}/unit and POST /api/geometries/{id}/cancel (M24.36).
  *
  * This interface was referenced by `Geometry`'s JSON-Schema
  * via the `definition` "GeometryResponse".
@@ -752,7 +752,7 @@ export interface GeometryView {
 export interface GeometryResponse {
   geometry: GeometryView;
   /**
-   * On GET while the import job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
+   * While the import job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112; on the POSTs since M24.36).
    */
   wait?: {};
 }
@@ -808,7 +808,7 @@ export const validateChangedEntity = validator<ChangedEntity>(schema, "ChangedEn
 export const validateImportImprint = validator<ImportImprint>(schema, "ImportImprint");
 export const validateImportParams = validator<ImportParams>(schema, "ImportParams");
 export const validateImportResult = validator<ImportResult>(schema, "ImportResult");
-export const GeometryStatusValues = ["importing", "needs_unit", "unconfirmed", "ready", "failed"] as const satisfies readonly GeometryStatus[];
+export const GeometryStatusValues = ["importing", "needs_unit", "unconfirmed", "ready", "failed", "cancelled"] as const satisfies readonly GeometryStatus[];
 export const validateGeometryStatus = validator<GeometryStatus>(schema, "GeometryStatus");
 export const validateGeometryView = validator<GeometryView>(schema, "GeometryView");
 export const validateGeometryResponse = validator<GeometryResponse>(schema, "GeometryResponse");

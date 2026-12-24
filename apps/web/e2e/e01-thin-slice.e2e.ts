@@ -229,7 +229,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await treeRow(page, "Mesh").click();
     await settings.getByRole("region", { name: "Mesh", exact: true }).getByRole("button", { name: "Add mesh" }).click();
     await expect(treeRow(page, "Mesh 2")).toBeVisible();
-    await expect(treeRow(page, "Mesh 1 \\(used by runs\\)")).toBeVisible();
+    await expect(treeRow(page, "Mesh 1 \\(for runs\\)")).toBeVisible();
     await saved(page);
     await settings.getByRole("region", { name: "Mesh", exact: true }).getByRole("button", { name: "Delete mesh" }).click();
     await expect(treeRow(page, "Mesh 2")).toHaveCount(0);

@@ -34,7 +34,7 @@ import { endTry, modelSize } from "../db/stats";
 import { heartbeatTimeoutSeconds, laneSettings } from "../db/settings";
 import type { Env } from "../env";
 import { notify, type Seam } from "../seam";
-import { jobFiles } from "./files";
+import { earlierImportKept, jobFiles } from "./files";
 
 /** The worker's cause code for a solver stopped past its machine size's memory (M8.5, ADR-082). */
 export const OUT_OF_MEMORY = "out_of_memory";
@@ -271,9 +271,7 @@ const EXPLAINED_BY_API = [OUT_OF_MEMORY, NO_MACHINE, MACHINE_HOURS_CAP, CANCELLE
  * What the owner is told about a failed job: the worker's message when it is their fault, and
  * the API's own when a run ran out of memory, whoever's fault it is, or the worker was lost.
  */
-function problem(completion: Exclude<Completion, { status: "succeeded" }>, ours: string): string {
-  // Only runs are cancelled (M8.2), but every job type reads the same completion.
-  if (completion.status !== "failed") return stoppedProblem(completion.status, null, null);
+function problem(completion: Extract<Completion, { status: "failed" }>, ours: string): string {
   const explained =
     completion.failureCategory === "user_fault" || EXPLAINED_BY_API.includes(completion.failureCause);
   if (explained && completion.failureMessage) {
@@ -290,8 +288,23 @@ const PREPARE_FAULT =
   "Preparing stopped because of a fault in ClearFEA, not in your recipe ({cause}). Apply the recipe again; if it fails again, report it.";
 const PREPARE_STOPPED =
   "Preparing was stopped before it finished, so nothing was made from the recipe. Apply it again; if it is stopped again, report it.";
+/** A prepare job its owner cancelled (M24.36, ADR-404): a preview or a Re-detect, or an applied recipe. */
+const PREVIEW_CANCELLED = "You cancelled it before it finished. Nothing was changed.";
+const PREPARE_CANCELLED = "You cancelled it before it finished, so nothing was made from the recipe and the model is as it was.";
 const MESH_FAULT =
   "Meshing stopped because of a fault in ClearFEA, not in your setup ({cause}). Generate the mesh again; if it fails again, report it.";
+
+/**
+ * What the owner is told about a mesh that ended without being made: theirs to cancel (M24.36,
+ * ADR-404), with the time that counts, or a failure's words. A mesh at its time limit has failed
+ * with words of its own (`atLimit`).
+ */
+function meshProblem(completion: Exclude<Completion, { status: "succeeded" }>, use: JobUse | null): string {
+  if (completion.status === "failed") return problem(completion, MESH_FAULT);
+  const time = use === null ? "" : ` after ${usedTime(use.billedSeconds)}`;
+  const counted = use?.counted ? " The time it used counts as solver time used." : "";
+  return `You cancelled the mesh${time}.${counted} Generate it again when you need it.`;
+}
 
 /** What the owner is told about a run that stopped because it was asked to (M8.2, M8.3). */
 function stoppedProblem(reason: StopReason, use: JobUse | null, job: Job | null): string {
@@ -309,6 +322,20 @@ function stoppedProblem(reason: StopReason, use: JobUse | null, job: Job | null)
 }
 
 /**
+ * Whether a cancelled import's geometry may go back to its earlier import (`earlierImportKept`).
+ * The job has ended by now, so a store that does not answer must not leave the geometry waiting
+ * for it: it then reads as cancelled.
+ */
+async function earlierKept(env: Env, job: Job): Promise<boolean> {
+  try {
+    return await earlierImportKept(env, job);
+  } catch (error) {
+    console.error("The files of a cancelled import could not be looked at; its geometry is not put back.", error);
+    return false;
+  }
+}
+
+/**
  * Applies an ended job to the record it worked on, then tells the seam's `onJobFinished` hook
  * (M18.2, SPEC 17.14): after the fact, so nothing the hook does or throws changes what was
  * recorded. `seconds` is the solver time the job counts: its measured seconds when they count,
@@ -323,7 +350,9 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
       job,
       completion.status === "succeeded"
         ? { status: "succeeded", result: validatedImportResult(completion.result) }
-        : { status: "failed", problem: problem(completion, IMPORT_FAULT) },
+        : completion.status === "failed"
+          ? { status: "failed", problem: problem(completion, IMPORT_FAULT) }
+          : { status: "cancelled", earlierKept: await earlierKept(env, job) },
     );
   }
   // A prepare job's failure is read from the job itself (prepareProblem); a preview makes nothing.
@@ -336,7 +365,7 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
       job,
       completion.status === "succeeded"
         ? { status: "succeeded", result: validatedMeshResult(completion.result) }
-        : { status: "failed", problem: problem(completion, MESH_FAULT) },
+        : { status: "failed", problem: meshProblem(completion, use) },
     );
   }
   if (job.type === "solve") {
@@ -371,9 +400,10 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
  * job that has not ended so.
  */
 export function prepareProblem(job: Job): string | null {
-  // Only an admin cancels a prepare job (M20.3c); one at its time limit fails with words of its
-  // own (M24.17, atLimit), so no prepare job ends stopped at a limit.
-  if (job.status === "cancelled" || job.status === "stopped_at_limit") return PREPARE_STOPPED;
+  // Its owner cancelled it (M24.36); one an admin ended is a fault in ClearFEA (cancelAsAdmin).
+  if (job.status === "cancelled") return job.params?.preview === false ? PREPARE_CANCELLED : PREVIEW_CANCELLED;
+  // One at its time limit fails with words of its own (M24.17, atLimit), so none ends so.
+  if (job.status === "stopped_at_limit") return PREPARE_STOPPED;
   if (job.status !== "failed" || job.failureCategory === null) return null;
   return problem(
     {
