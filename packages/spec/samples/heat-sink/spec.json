@@ -58,5 +58,5 @@
       "ambientTemperature": { "value": 25, "unit": "°C" }
     }
   ],
-  "mesh": { "size": { "value": 3, "unit": "mm" }, "order": 2 }
+  "mesh": { "size": { "value": 3, "unit": "mm" }, "order": 2, "method": "automatic" }
 }
