@@ -78,7 +78,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - A simulation open in two tabs or windows no longer loses edits silently: a change made on a setup that the other tab has changed since is not saved, and the settings pane says so with a button to reload the setup.
 - A sign-in that ends while a setup is being edited no longer loses the change. It is kept in the browser tab and put back, unsaved, when you sign in again there and open the project.
 - A new support or load takes only the faces, edges or vertices you picked yourself, and starts empty otherwise. Before, it took whatever was highlighted: a support added after opening a body held the whole body, and a load added after a support stood on the support's own face, which gives a wrong result that looks right. An item that is still empty now takes the faces you click.
-- A load that acts only where a support holds every direction, and a body held on every face, are Warnings before a run.
+- A load that acts only where a support holds every direction, and a body held on every face, are Warnings before a run. So is a load that acts only in the direction its faces are held in, such as a pressure on a symmetry face, a bearing load on a hole held radially or a force along a direction a prescribed displacement holds: all of it goes into the reactions.
 - Enter after a ribbon command saves the new item instead of adding a second one.
 - A force, a line load, a bearing load, gravity, an acceleration and a remote load no longer ask for a zero in each empty component: an empty component is 0 once another has a value.
 - A force on edges or vertices takes the edges or vertices selected, where the button before took faces alone.
