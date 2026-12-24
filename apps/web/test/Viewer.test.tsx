@@ -2,7 +2,7 @@
 import { facetNote, momentNote } from "../src/layout/InspectPanels";
 import { rowLines } from "./rows";
 import { type SizeUnits, short } from "../src/units/sizes";
-import { type ClassificationLine, emptySimulationSpec, type GeometryView, type RunView, type ViewLegend } from "@clearfea/spec";
+import { type ClassificationLine, emptySimulationSpec, type GeometryView, type RunView, type SimulationSpec, type ViewLegend } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,10 +16,13 @@ import {
   seeThroughFacesOf,
   toggleFace,
   Viewer,
+  type ViewerSymbols,
   type ViewerCapture,
   type ViewerTools,
 } from "../src/layout/Viewer";
 import { HINTS_KEY } from "../src/layout/hints";
+import { SYMBOLS_KEY } from "../src/layout/symbolsShown";
+import { FAMILY_COLOURS, tinted } from "../src/viewer/symbols";
 import { BRITTLE_WARNING } from "../src/viewer/safety";
 import type { SelectionFilter } from "../src/commands/selection";
 import { NO_VIDEO } from "../src/viewer/capture";
@@ -65,6 +68,8 @@ type Recorded = {
   hiddenFaces: number[][];
   /** Each setSeeThroughFaces call (M22.8). */
   seeThroughFaces: number[][];
+  /** Each setSymbols call (M22.22): the items drawn, and those brought forward. */
+  symbols: { items: string[]; open: string[] | null }[];
   /** Each setCamera call (M3.6). */
   cameras: CameraView[];
   /** Each fitView call, each resetView call's direction and each setDisplayStyle call (M19.11d). */
@@ -97,7 +102,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], seeThroughFaces: [], cameras: [], fits: 0, refits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], classificationLines: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], seeThroughFaces: [], symbols: [], cameras: [], fits: 0, refits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], classificationLines: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -172,6 +177,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     setSwing(swing: Float32Array | null, options?: SwingOptions) {
       this.record.swings.push(swing);
       this.record.swingOptions.push(options);
+    }
+    setSymbols(items: readonly { id: string }[], open: ReadonlySet<string> | null) {
+      this.record.symbols.push({ items: items.map((item) => item.id), open: open === null ? null : [...open] });
     }
     setSeeThroughFaces(tags: ReadonlySet<number>) {
       this.record.seeThroughFaces.push([...tags].sort((a, b) => a - b));
@@ -299,6 +307,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   // The hints seen are the browser's (M25.7b); each test starts in a browser that has seen none.
   window.localStorage.removeItem(HINTS_KEY);
+  window.localStorage.removeItem(SYMBOLS_KEY);
 });
 
 describe("viewer", () => {
@@ -1663,6 +1672,73 @@ describe("hiding bodies (M3.6)", () => {
         { vertex: 0, kind: "min", text: "Min 0 MPa" },
       ]),
     );
+  });
+});
+
+describe("the symbols of supports and loads (M22.22)", () => {
+  const spec: SimulationSpec = {
+    ...emptySimulationSpec("g1", topology),
+    supports: [{ id: "fixed-1", type: "fixed", name: "Base", faces: [3] }],
+    loads: [{ id: "pressure-1", type: "pressure", name: "Oil", faces: [7], magnitude: { value: 4, unit: "MPa" } }],
+  };
+  const start = async (open = "materials", over: Partial<Parameters<typeof Viewer>[0]> = {}) => {
+    serve(shown);
+    const onOpen = vi.fn();
+    const props = { geometry: geometry(), selection: new Set<number>(), onSelectionChange: () => {}, onSignedOut: () => {} };
+    const { rerender } = render(<Viewer {...props} symbols={{ spec, open, onOpen }} {...over} />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    if (view === undefined) throw new Error("No scene.");
+    const show = (symbols: ViewerSymbols | null) => rerender(<Viewer {...props} symbols={symbols} {...over} />);
+    return { view, onOpen, show };
+  };
+  const toggle = () => screen.queryByRole<HTMLInputElement>("checkbox", { name: "Loads and supports" });
+
+  it("draws every support and load after the model, and tints the faces each acts on", async () => {
+    const { view, onOpen } = await start();
+    await waitFor(() => expect(view.symbols.at(-1)).toEqual({ items: ["fixed-1", "pressure-1"], open: null }));
+    const colours = view.faceColours.at(-1);
+    // The viewer's grey 38 % of the way to the supports' green, and to the loads' red.
+    expect(colours?.get(3)).toBe(tinted("#b8c0c8", FAMILY_COLOURS.support, 0.38));
+    expect(colours?.get(7)).toBe(tinted("#b8c0c8", FAMILY_COLOURS.load, 0.38));
+    view.events.onSymbol?.("fixed-1");
+    expect(onOpen).toHaveBeenCalledWith("fixed-1");
+  });
+
+  it("brings the open item forward and tints its faces alone", async () => {
+    const { view, onOpen, show } = await start("pressure-1");
+    await waitFor(() => expect(view.symbols.at(-1)?.open).toEqual(["pressure-1"]));
+    expect([...(view.faceColours.at(-1)?.keys() ?? [])]).toEqual([7]);
+    show({ spec, open: "supports", onOpen });
+    await waitFor(() => expect(view.symbols.at(-1)?.open).toEqual(["fixed-1"]));
+  });
+
+  it("follows the setup as it is edited, and goes where symbols do not belong", async () => {
+    const { view, onOpen, show } = await start();
+    await waitFor(() => expect(view.symbols.at(-1)?.items).toHaveLength(2));
+    show({ spec: { ...spec, loads: [] }, open: "materials", onOpen });
+    await waitFor(() => expect(view.symbols.at(-1)?.items).toEqual(["fixed-1"]));
+    show(null);
+    await waitFor(() => expect(view.symbols.at(-1)?.items).toEqual([]));
+    expect(view.faceColours.at(-1)?.size).toBe(0);
+    expect(toggle()).toBeNull();
+  });
+
+  it("can be turned off, which this browser remembers", async () => {
+    const { view } = await start();
+    await waitFor(() => expect(view.symbols.at(-1)?.items).toHaveLength(2));
+    expect(toggle()?.checked).toBe(true);
+    fireEvent.click(toggle() as HTMLElement);
+    await waitFor(() => expect(view.symbols.at(-1)?.items).toEqual([]));
+    expect(view.faceColours.at(-1)?.size).toBe(0);
+    cleanup();
+    scene.instances.length = 0;
+    const again = await start();
+    expect(toggle()?.checked).toBe(false);
+    expect(again.view.symbols).toEqual([]);
+    fireEvent.click(toggle() as HTMLElement);
+    await waitFor(() => expect(again.view.symbols.at(-1)?.items).toHaveLength(2));
+    expect(window.localStorage.getItem(SYMBOLS_KEY)).toBeNull();
   });
 });
 
