@@ -240,6 +240,19 @@ function thermalLoadProblems(load: Load, add: (item: string, message: string) =>
   }
 }
 
+/**
+ * The components a load along the axes still needs: one message while it has none (M22.21), then
+ * one for each that is missing. The setup holds every component as a value, 0 for none.
+ */
+function componentProblems(load: Extract<Load, { type: "force" | "gravity" | "acceleration" | "bearing" | "line" }>, add: (item: string, message: string) => void) {
+  const missing = displacementAxes.filter((axis) => load[axis] === null);
+  if (missing.length === displacementAxes.length) {
+    add(load.id, `Load "${load.name}" has no value. Enter at least one of its components.`);
+    return;
+  }
+  for (const axis of missing) add(load.id, `Load "${load.name}" has no value for its ${axis} component. Enter one (0 for none).`);
+}
+
 /** The faces a load acts on, missing (M1.12). */
 function loadFaceProblem(load: Load, add: (item: string, message: string) => void) {
   if (load.type === "force" && forceScope(load) !== "faces") return;
@@ -527,13 +540,15 @@ export function preRunProblems(given: SimulationSpec, topology?: TopologyTags): 
     if (load.type === "pressure") {
       if (load.magnitude === null) add(load.id, `Load "${load.name}" has no pressure value. Enter it.`);
     } else if (load.type === "force" || load.type === "gravity" || load.type === "acceleration") {
-      for (const axis of displacementAxes) {
-        if (load[axis] === null) add(load.id, `Load "${load.name}" has no value for its ${axis} component. Enter one (0 for none).`);
-      }
+      componentProblems(load, add);
       if (load.type === "force") forceScopeProblems(load, add);
     } else if (load.type === "remote") {
       if (displacementAxes.some((axis) => load.point[axis] === null)) {
         add(load.id, `Load "${load.name}" has no complete reference point. Enter x, y and z.`);
+      }
+      if (displacementAxes.every((axis) => load.force[axis] === null && load.moment[axis] === null)) {
+        add(load.id, `Load "${load.name}" has no force and no moment. Enter at least one component of either.`);
+        continue;
       }
       if (displacementAxes.some((axis) => load.force[axis] === null)) {
         add(load.id, `Load "${load.name}" has no complete force. Enter x, y and z (0 for none).`);
@@ -558,9 +573,7 @@ export function preRunProblems(given: SimulationSpec, topology?: TopologyTags): 
         if (problem !== null) add(load.id, `The formula of load "${load.name}" cannot be read. ${problem} Correct it.`);
       }
     } else if (load.type === "bearing" || load.type === "line") {
-      for (const axis of displacementAxes) {
-        if (load[axis] === null) add(load.id, `Load "${load.name}" has no value for its ${axis} component. Enter one (0 for none).`);
-      }
+      componentProblems(load, add);
       if (load.type === "line" && load.edges.length === 0) {
         add(load.id, `Load "${load.name}" has no edges. Select the edges it acts on and add them to it.`);
       }

@@ -16,6 +16,9 @@ export type OwnSettings = {
   discard?: () => void;
 };
 
+/** The ribbon, and the list a folded group of it opens. */
+const RIBBON = ".ribbon, .ribbon-flyout";
+
 const OwnSettingsContext = createContext<(own: OwnSettings | null) => void>(() => {});
 
 /** Lets a panel with settings of its own answer Enter and say whether it holds unsaved changes. */
@@ -38,10 +41,13 @@ export function useOwnSettings(own: OwnSettings | null): void {
  * which advanced settings of the item are changed stays here (`note`). It keeps the panel's contract (13.1,
  * 13.7; M19.12b, ADR-204): what is changed stays a draft, shown with Save and Discard, until Enter
  * in a field saves it or Esc anywhere in the panel discards it; the caller stores it when another
- * node opens. Enter while a field shows a problem saves nothing and says so. In Advanced mode it
+ * node opens. Enter while a field shows a problem saves nothing and says so. An item opened from
+ * the ribbon takes the keys with it, so that Enter does not press the command again and add a
+ * second item (M22.21). In Advanced mode it
  * ends with the keyword strip (`strip`, M22.10): the lines of solver input the item wrote.
  */
 export function SettingsPanel({
+  openItem,
   note,
   unsaved = false,
   onSave,
@@ -49,6 +55,8 @@ export function SettingsPanel({
   strip,
   children,
 }: {
+  /** The tree item whose settings are shown. */
+  openItem?: string;
   /** Drawn above the item's settings: the line on advanced settings that are changed. */
   note?: ReactNode;
   /** Whether the setup's draft differs from the stored setup. */
@@ -68,6 +76,14 @@ export function SettingsPanel({
   useEffect(() => {
     if (!pending) setRefused(false);
   }, [pending]);
+  // Read as the item opens: the list of a folded group, which its command closes, still has the keys then.
+  const opened = useRef<{ item?: string; fromRibbon: boolean } | null>(null);
+  if (opened.current === null || opened.current.item !== openItem) {
+    opened.current = { item: openItem, fromRibbon: document.activeElement?.closest(RIBBON) != null };
+  }
+  useEffect(() => {
+    if (openItem !== undefined && opened.current?.fromRibbon) panel.current?.focus({ preventScroll: true });
+  }, [openItem]);
 
   function save() {
     const root = panel.current;
@@ -93,7 +109,7 @@ export function SettingsPanel({
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented) return;
     const target = event.target as Element;
-    const action = panelKeyAction(event, target);
+    const action = panelKeyAction(event, target, panel.current);
     if (action === null) return;
     // Esc with nothing to discard, away from a field, is the workbench's (it clears the selection).
     const typing = target.matches("input, select, textarea");
