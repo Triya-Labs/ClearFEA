@@ -59,6 +59,11 @@ export async function startRun(
   return result.kind === "ok" ? { kind: "ok", value: result.value.run } : result;
 }
 
+/** Deletes a run that has ended, with its results, files and report (M22.18, ADR-397). */
+export function deleteRun(runId: string): Promise<ApiResult<undefined>> {
+  return apiRequest("DELETE", `/api/runs/${encodeURIComponent(runId)}`, null);
+}
+
 /**
  * Memory and time estimated for solving on the current mesh, per machine size, and the stop time
  * of the lane a run of it would go in (SPEC 10.6; M23.2a, ADR-368): null without a lane, or from a

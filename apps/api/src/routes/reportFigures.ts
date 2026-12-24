@@ -135,7 +135,12 @@ reportFigures.put("/:id/figures/:kind/:item", refusesInTrash("run"), async (c) =
     height: info.height,
     sizeBytes: content.byteLength,
   });
-  if (figure === null) return c.json({ error: NOT_FOUND }, 404);
+  if (figure === null) {
+    // The run was deleted while the image came in (M22.18, ADR-397), and its files with it: this one
+    // came after them, and nothing names it.
+    await c.env.FILES.delete(figureKey(run.spaceId, run.id, kind, item));
+    return c.json({ error: NOT_FOUND }, 404);
+  }
   return c.json({ figure } satisfies ReportFigureResponse);
 });
 
