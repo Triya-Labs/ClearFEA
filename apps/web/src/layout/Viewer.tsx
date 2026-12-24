@@ -235,6 +235,7 @@ import { NOT_MOVING, recordGif, recordVideo, STILL_VIDEO_MS, screenshot } from "
 import { type Extreme, type Statistics, statisticsOf } from "../viewer/statistics";
 import { bodyStatistics, type RegionStatistics, surfaceStatistics } from "../viewer/integrals";
 import { type StatisticsLine, statisticsCsv } from "../viewer/resultTables";
+import { rangeScale, withoutRoundOff } from "../viewer/roundOff";
 import { FAMILY_COLOURS, type ItemSymbols, openItems, symbolsOf, tinted } from "../viewer/symbols";
 import {
   BRITTLE_WARNING,
@@ -757,9 +758,15 @@ function shown(contour: Contour, value: number): string {
 /** shown(), for the path plot's panel, under a name the viewer's own `shown` does not hide. */
 const valueIn = (contour: Contour, value: number): string => shown(contour, value);
 
+/** shown(), with round-off as 0 (M22.26): a stress of 1.7e-9 MPa in a part at 180 MPa is none. On
+ * a log scale, which is there to read the small values, as it is. */
+function cleanText(contour: Contour, value: number): string {
+  return shown(contour, contour.logScale ? value : withoutRoundOff(value, rangeScale(contour.drawn)));
+}
+
 /** The value of the contour's quantity at a surface vertex, in its display unit. */
 function valueText(contour: Contour, vertex: number): string {
-  return shown(contour, contour.values[vertex] ?? 0);
+  return cleanText(contour, contour.values[vertex] ?? 0);
 }
 
 /** Where the smallest and largest value drawn are: on the surface (or, with a cut plane, the
@@ -775,7 +782,7 @@ function extremesOf(contour: Contour): { min: Marker; max: Marker } | null {
     const c = onSection?.[which];
     const label = which === "min" ? "Min" : "Max";
     if (c !== undefined && cut !== null && (s === undefined || better(cut.values[c] ?? 0, surface[s] ?? 0))) {
-      return { vertex: c, kind: which, text: `${label} ${shown(contour, cut.values[c] ?? 0)}`, onSection: true };
+      return { vertex: c, kind: which, text: `${label} ${cleanText(contour, cut.values[c] ?? 0)}`, onSection: true };
     }
     if (s === undefined) return null;
     return { vertex: s, kind: which, text: `${label} ${valueText(contour, s)}` };
@@ -869,8 +876,12 @@ export function legendOf(contour: Contour): LegendContent {
   const bands = contour.edges.length - 1;
   const count = contour.colours.length;
   const colourAt = (c: number) => contour.colours[Math.min(Math.max(Math.round(c * (count - 1)), 0), count - 1)] ?? "";
+  // The end of a scale that spans the values drawn may be round-off (M22.26); a fixed range is as set.
+  const ends = { min: contour.edges[0] ?? 0, max: contour.edges[bands] ?? 0 };
+  const scale = contour.logScale || contour.fixed !== null ? undefined : rangeScale(ends);
+  const edge = (k: number) => shortNumber(withoutRoundOff(contour.edges[k] ?? 0, scale));
   const rows = Array.from({ length: bands }, (_, k) => bands - 1 - k).map((k) => {
-    const text = `${shortNumber(contour.edges[k] ?? 0)} to ${shortNumber(contour.edges[k + 1] ?? 0)}`;
+    const text = `${edge(k)} to ${edge(k + 1)}`;
     if (!contour.continuous) return { colour: contour.colours[contour.smallestRed ? bands - 1 - k : k] ?? "", text };
     const gradient = [0, 0.25, 0.5, 0.75, 1].map((f) => {
       const c = (k + f) / bands;
@@ -885,7 +896,7 @@ export function legendOf(contour: Contour): LegendContent {
     const beyond = min < contour.fixed.min || max > contour.fixed.max;
     notes.push(
       beyond
-        ? `Fixed range; values drawn run from ${shown(contour, min)} to ${shown(contour, max)}, those beyond it take the end colours`
+        ? `Fixed range; values drawn run from ${cleanText(contour, min)} to ${cleanText(contour, max)}, those beyond it take the end colours`
         : "Fixed range",
     );
   }
@@ -1102,7 +1113,7 @@ function LegendPanel({
     <FloatingCard title="Legend range" className="viewer-card viewer-legend-panel" onClose={onClose} closeLabel="Close the legend range">
       <label className="viewer-option">
         <input type="radio" name="legend-range" checked={!fixed} onChange={() => onChange({ ...legend, range: null })} />
-        Values drawn ({shown(contour, contour.drawn.min)} to {shown(contour, contour.drawn.max)})
+        Values drawn ({cleanText(contour, contour.drawn.min)} to {cleanText(contour, contour.drawn.max)})
       </label>
       <label className="viewer-option">
         <input type="radio" name="legend-range" checked={fixed} onChange={() => apply(low, high)} />
@@ -1270,11 +1281,11 @@ function StatisticsPanel({
             <dl>
               <dt>Largest</dt>
               <dd>
-                {shown(contour, statistics.max.value)} <span className="viewer-hint">{where(statistics.max)}</span>
+                {cleanText(contour, statistics.max.value)} <span className="viewer-hint">{where(statistics.max)}</span>
               </dd>
               <dt>Smallest</dt>
               <dd>
-                {shown(contour, statistics.min.value)} <span className="viewer-hint">{where(statistics.min)}</span>
+                {cleanText(contour, statistics.min.value)} <span className="viewer-hint">{where(statistics.min)}</span>
               </dd>
               <dt>Mean over the area drawn</dt>
               <dd>{statistics.mean === null ? "None: the area drawn is zero" : shown(contour, statistics.mean)}</dd>
@@ -1294,8 +1305,8 @@ function StatisticsPanel({
                   {statistics.bodies.map((row) => (
                     <tr key={row.body}>
                       <th scope="row">{bodyName(row.body)}</th>
-                      <td>{shown(contour, row.min)}</td>
-                      <td>{shown(contour, row.max)}</td>
+                      <td>{cleanText(contour, row.min)}</td>
+                      <td>{cleanText(contour, row.max)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1312,11 +1323,11 @@ function StatisticsPanel({
             <dl>
               <dt>Largest</dt>
               <dd>
-                {shown(contour, region.max.value)} <span className="viewer-hint">{at(region.max.position)}</span>
+                {cleanText(contour, region.max.value)} <span className="viewer-hint">{at(region.max.position)}</span>
               </dd>
               <dt>Smallest</dt>
               <dd>
-                {shown(contour, region.min.value)} <span className="viewer-hint">{at(region.min.position)}</span>
+                {cleanText(contour, region.min.value)} <span className="viewer-hint">{at(region.min.position)}</span>
               </dd>
               <dt>Mean over the {sizeWord}</dt>
               <dd>{figures.mean === null ? `None: the ${sizeWord} is zero` : withUnit(shortNumber(figures.mean), contour.unit)}</dd>

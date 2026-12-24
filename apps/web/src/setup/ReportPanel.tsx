@@ -5,7 +5,8 @@
 // block, the author's own text (revisions, scope, assumptions, codes, conclusion; M21.12), the
 // unit system it prints in (M7.6, ADR-076), and the user's company name and logo. Options are
 // saved per simulation, the company name and logo once per user. The report's figures are drawn
-// for the latest solved run (M7.2) and the report made from it (M7.3).
+// for the latest solved run (M7.2) and the report made from it (M7.3). Since M22.26 the panel
+// opens on the report itself: the run it is made of, and the files once they are made.
 //
 // A Details grid since M25.9 (ADR-348 item 2): groups of rows from ../ui, a name and a value to
 // a row, the texts that stood under the fields behind their ? marks, and one main button, Make
@@ -21,6 +22,7 @@ import {
   reportPresetLabels,
   type RunView,
   type SavedView,
+  type SimulationSpec,
   type TitleBlock,
 } from "@clearfea/spec";
 import { useEffect, useRef, useState } from "react";
@@ -49,7 +51,8 @@ import {
   SECTIONS_HINT,
   withoutEmptyCodes,
 } from "./ReportText";
-import type { ItemStatus } from "./spec";
+import { SetupChanged } from "./SetupChanged";
+import type { FrozenContext, ItemStatus } from "./spec";
 import { useViews } from "./useViews";
 import "./report.css";
 
@@ -89,14 +92,21 @@ export function ReportPanel({
   simulationId,
   status,
   run,
+  currentSpec,
+  frozen,
   geometryId,
   lines,
   onSignedOut,
 }: {
   simulationId: string;
   status: ItemStatus | undefined;
-  /** The simulation's latest run, whose figures the panel draws once it has succeeded. */
+  /** The simulation's run that is shown, its latest unless another was opened: the report is made
+   * of it once it has succeeded, and names it (M22.26). */
   run: RunView | null;
+  /** The setup as it is now, and what a run of it would freeze its bonds from: whether it has
+   * changed since the run. */
+  currentSpec: SimulationSpec;
+  frozen: FrozenContext;
   geometryId: string | null;
   /** The saved setup's classification lines, which the linearisation section prints. */
   lines?: ReportSetupLines;
@@ -124,8 +134,11 @@ export function ReportPanel({
       ? { unsaved, save: () => saveNow.current(), discard: () => (discarded.current = true) }
       : null,
   );
+  const place = useRef<HTMLDivElement>(null);
   const making = useReportMaking({
     run,
+    place,
+    changed: run === null ? null : <SetupChanged run={run} currentSpec={currentSpec} frozen={frozen} />,
     geometryId,
     options: loaded.kind === "ok" ? loaded.options : null,
     views: views.list.kind === "ok" ? views.list.views : null,
@@ -243,7 +256,7 @@ export function ReportPanel({
           note={
             outcome === null ? (
               changed ? (
-                "Not saved"
+                solved === null ? "Not saved" : "Not saved. The report follows the saved options: save them first."
               ) : null
             ) : (
               <span className={outcome.kind === "ok" ? undefined : "form-problem"} role={outcome.kind === "ok" ? "status" : "alert"}>
@@ -260,6 +273,9 @@ export function ReportPanel({
       }
     >
       <Notes status={status} />
+      <div ref={place} className="report-place">
+        <Group title="Word and PDF report">{making.report}</Group>
+      </div>
       <Group title="Contents">
         <SelectField
           label="Preset"
@@ -391,7 +407,6 @@ export function ReportPanel({
       <Group title="Figures" defaultOpen={false}>
         {making.figures}
       </Group>
-      <Group title="Word and PDF report">{making.report}</Group>
     </FloatingCard>
   );
 }

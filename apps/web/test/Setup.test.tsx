@@ -2347,7 +2347,7 @@ describe("run", () => {
   // never. The mesh of these tests has 4,000 elements, so the share is 8 of them. Its one body
   // counts the same warned elements, as the mesh job writes since M20.36 (ADR-266).
   function gated(
-    verdict: "warn" | "fail",
+    verdict: "pass" | "warn" | "fail",
     warned = 10,
     bodies: NonNullable<MeshView["quality"]>["bodies"] = [{ tag: 1, element: "C3D10", elements: 4000, warnedElements: warned }],
   ): MeshView["quality"] {
@@ -2553,6 +2553,24 @@ describe("run", () => {
     expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run");
     fireEvent.click(settings().getByRole("button", { name: "Run" }));
     expect(await screen.findByRole("dialog", { name: "Run with 1 warning" })).toBeTruthy();
+  });
+
+  it("says a swept mesh is of 20-node hexahedra, in its panel and in the record of its run (M22.26)", async () => {
+    const swept = mesh({ quality: gated("pass", 0, [{ tag: 1, element: "C3D20", elements: 4000 }]) });
+    const solved = run({ status: "succeeded", stage: null, finishedAt: "2026-10-15T12:01:00.000Z" });
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: swept }] } },
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [{ ...solved, mesh: { ...solved.mesh, elementTypes: ["C3D20"] } }] } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Mesh 1/ }));
+    expect(await settings().findByText("Second (20-node hexahedra)")).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: /^Run 1, / }));
+    const record = within(await settings().findByLabelText("Run record"));
+    expect(record.getByText("5 mm, quadratic hexahedra (20 nodes); 4,000 elements, 7,108 nodes")).toBeTruthy();
   });
 
   it("never runs on a failed mesh, and names the rows that failed (M20.9a)", async () => {
@@ -3359,6 +3377,30 @@ describe("run", () => {
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
+  });
+
+  it("shows the solver's round-off as 0 in the reactions, their moments and the smallest stress (M22.26)", async () => {
+    const finished = finishedRun();
+    const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+    const first = listed.runs[0] as RunView;
+    const vonMises = first.result?.vonMises as NonNullable<SolveResult["vonMises"]>;
+    first.result = {
+      ...(first.result as SolveResult),
+      vonMises: { ...vonMises, min: { ...vonMises.min, value: 1.701e-3 } },
+      // A reaction of -1.7e-44 N against 400 N is none; one of 0.001 N is a figure of the run.
+      reactions: [{ supportId: "fixed-1", force: [-1.682e-44, 0.001, -400], moment: [2, -3e-9, 0], point: [0, 0.05, 0.01] }],
+    };
+    serve(routes([simulation(supported)], finished));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Run 1, / }));
+    const results = await settings().findByLabelText("Run results");
+    expect(tableRow("Base", results)).toEqual(["0", "0.001", "-400"]);
+    expect(helpText("Reaction, Base", results)).toContain("moment (2000, 0, 0) N·mm");
+    expect(helpText("Out of balance", results)).toContain("smaller than one millionth of the scales below are shown as 0");
+    expect(rowValue("Von Mises stress, min", results)).toBe("0 MPa");
+    // What the run holds there is still said, behind the row's ? mark.
+    expect(helpText("Von Mises stress, min", results)).toContain("The run holds 1.701e-9 MPa there");
+    expect(results.textContent).not.toMatch(/e-44/);
   });
 
   it("shows a run solved since M21.7 its stresses at the integration points, Tresca, equivalent strain and error estimate", async () => {
@@ -5553,7 +5595,16 @@ describe("report options (M7.1)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Report, complete" }));
     const make = (await settings().findByRole("button", { name: "Make the report" })) as HTMLButtonElement;
     await waitFor(() => expect(make.disabled).toBe(false));
+    // The report's state opens the panel and names the run it is made of (M22.26).
+    expect(settings().getAllByRole("heading", { level: 3 })[0]?.textContent).toBe("Word and PDF report");
+    expect(settings().getByText(`Run 1, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
+    expect(settings().getByText("No report made of this run yet.")).toBeTruthy();
+    expect(settings().queryByRole("note", { name: "Setup changed" })).toBeNull();
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
     fireEvent.click(make);
+    // What is happening comes into view as the button is pressed, and the files once they are made.
+    expect(shown).toHaveBeenCalledTimes(1);
     expect(await settings().findByText("The report is waiting for the worker…")).toBeTruthy();
     expect(make.disabled).toBe(true);
     const link = (await settings().findByRole("link", { name: "Download the Word report" }, { timeout: 4000 })) as HTMLAnchorElement;
@@ -5563,7 +5614,60 @@ describe("report options (M7.1)", () => {
     expect(settings().getByText(/\(245 kB\)/)).toBeTruthy();
     expect(settings().getByText(/\(142 kB\)/)).toBeTruthy();
     expect(make.disabled).toBe(false);
+    expect(shown).toHaveBeenCalledTimes(2);
+    expect((shown.mock.contexts[1] as HTMLElement).contains(link)).toBe(true);
     expect(fetchMock.mock.calls.filter(([path]) => String(path).includes("/figures/")).length).toBe(0);
+  });
+
+  /** The Report panel's routes for a simulation with these runs. */
+  const reportRoutes = (runs: RunView[]) => ({
+    "GET /api/simulations/s1/runs": { status: 200, json: { runs } },
+    "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+    "GET /api/simulations/s1/report-options": { status: 200, json: { options: defaults, saved: true, updatedAt: null } },
+    "GET /api/report-branding": { status: 200, json: { branding: { companyName: "", logo: null } } },
+    "GET /api/simulations/s1/views": { status: 200, json: { views: [] } },
+    "GET /api/runs/r1/figures": { status: 200, json: { figures: [] } },
+    "DELETE /api/runs/r1/figures": { status: 200, json: { figures: [] } },
+    "GET /api/runs/r1/report": { status: 200, json: { report: null } },
+  });
+  const solvedRun = (over: Partial<RunView> = {}) =>
+    run({ status: "succeeded", stage: null, finishedAt: "2026-10-17T01:00:00.000Z", ...over });
+
+  it("says when the setup has changed since the run the report is made of (M22.26)", async () => {
+    const thicker = { ...supported, loads: [{ ...supported.loads[0], magnitude: { value: 2, unit: "MPa" } }] } as SimulationSpec;
+    serve(routes([simulation(thicker)], reportRoutes([solvedRun({ number: 4 })])));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    expect(await settings().findByText(`Run 4, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
+    const note = settings().getByRole("note", { name: "Setup changed" });
+    expect(note.textContent).toContain("Setup changed since this run");
+    expect(note.textContent).toContain("run again for the current setup");
+  });
+
+  it("says why there is no report to make of a run without results (M22.26)", async () => {
+    serve(routes([simulation(supported)], reportRoutes([run({ number: 2, status: "failed", stage: null, problem: "It did not solve." }), solvedRun()])));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    expect(
+      await settings().findByText(
+        "Run 2 ended without results, and a report is made of a solved run. Open one from Runs in the tree, or run the simulation again.",
+      ),
+    ).toBeTruthy();
+    expect((settings().getByRole("button", { name: "Make the report" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says beside the report, not in a folded group, that its figures could not be drawn (M22.26)", async () => {
+    serve(routes([simulation(supported)], reportRoutes([solvedRun()])));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    const make = (await settings().findByRole("button", { name: "Make the report" })) as HTMLButtonElement;
+    await waitFor(() => expect(make.disabled).toBe(false));
+    fireEvent.click(make);
+    // This test's viewer draws no figure: the drawing breaks off, and the panel says so and lets go.
+    const problem = await settings().findByText(/figures? (were not|could not be) drawn/i);
+    const group = settings().getByRole("button", { name: "Word and PDF report" }).closest(".ui-group");
+    expect(group?.contains(problem)).toBe(true);
+    await waitFor(() => expect(make.disabled).toBe(false));
   });
 
   it("sends the setup's classification lines with the request, each read on the run (M21.1)", async () => {
