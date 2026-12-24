@@ -200,6 +200,8 @@ export function PathPanel({
   return (
     <FloatingCard title="Path plot" className="viewer-card viewer-path" onClose={onClose} closeLabel="Close the path plot">
       <div className="viewer-statistics-quantity">{quantity.unit === "1" ? quantity.label : `${quantity.label} (${quantity.unit})`}</div>
+      {/* First, so that it is in view as the points are picked, in a card half the viewer high (M22.29). */}
+      {plot !== null && <PathGraph plot={plot} quantity={quantity} lengthUnit={lengthUnit} />}
       {rows.length > 0 && (
         <table className="viewer-path-points" aria-label="Points of the path">
           <thead>
@@ -298,7 +300,6 @@ export function PathPanel({
       </div>
       {plot !== null && (
         <>
-          <PathGraph plot={plot} quantity={quantity} lengthUnit={lengthUnit} />
           <dl className="viewer-path-values">
             {plot.atPoints.map((v, k) => (
               <div key={pointName(k)}>

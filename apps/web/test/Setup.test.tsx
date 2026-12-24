@@ -137,6 +137,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     resetView() {}
     fitView() {}
     refitIfUntouched() {}
+    cardsChanged() {}
     setDisplayStyle(style: string) {
       scene.styles.push(style);
     }

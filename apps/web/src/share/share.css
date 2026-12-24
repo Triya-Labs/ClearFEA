@@ -149,6 +149,7 @@
     max-width: none;
     max-height: none;
     margin: 0 var(--frame-edge);
+    padding: 0;
     overflow: visible;
   }
 

@@ -376,6 +376,15 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     // The first probe goes first: a click on a node already probed takes its probe away.
     await probes.getByRole("button", { name: "Clear probes" }).click();
     await expect(row).toHaveCount(0);
+    // The clicks that picked faces before the run chose no view, so the model was framed clear of the
+    // legend when it came (M22.29): a drag with the right button moves it under the legend.
+    const canvas = await page.locator(".viewer-canvas canvas").boundingBox();
+    if (!canvas) throw new Error("The viewer has no canvas.");
+    const from = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height * 0.8 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down({ button: "right" });
+    await page.mouse.move(from.x - 160, from.y + 40, { steps: 8 });
+    await page.mouse.up({ button: "right" });
     await page.mouse.move(0, 0);
     const hover = page.locator(".viewer-hover");
     await expect(hover).toBeEmpty();

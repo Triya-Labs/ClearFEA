@@ -2,7 +2,24 @@
 // The viewer keeps its camera across a switch of model only while the model keeps its size
 // (M20.14, ADR-306): a preparation scaled from inches to millimetres is framed again.
 import { describe, expect, it } from "vitest";
-import { AutoFraming, clearOfCover, diagonalOf, keepsFraming, labelAside, MOST_COVERED, REFRAME_FACTOR } from "../src/viewer/framing";
+import {
+  AutoFraming,
+  besideCover,
+  clearOfCover,
+  coveredSides,
+  diagonalOf,
+  fitWithin,
+  freeSpace,
+  grownCard,
+  hiddenShare,
+  keepsFraming,
+  LEAST_ROOM,
+  labelAside,
+  MOST_COVERED,
+  NO_COVER,
+  REFRAME_FACTOR,
+} from "../src/viewer/framing";
+import type { LabelBox } from "../src/viewer/labels";
 
 /** The eight corners of a box from the origin to (x, y, z). */
 function box(x: number, y: number, z: number): Float32Array {
@@ -106,6 +123,90 @@ describe("framing again when the legend appears", () => {
     framing.moved();
     expect(framing.mayFrameAgain).toBe(false);
   });
+
+  it("keeps the person's own camera while a card moved the model, until they move it again", () => {
+    const framing = new AutoFraming<string>();
+    framing.moved();
+    expect(framing.own).toBeNull();
+    framing.movedClear("theirs");
+    expect([framing.own, framing.mayFrameAgain]).toEqual(["theirs", false]);
+    framing.moved();
+    expect(framing.own).toBeNull();
+    framing.movedClear("theirs");
+    framing.framed();
+    expect([framing.own, framing.mayFrameAgain]).toEqual([null, true]);
+  });
+});
+
+// The cards the tools open stand over the model (M22.29): the space they leave free is where it is
+// fitted. The boxes are the ones measured in a 1280 x 720 window, whose viewer is 644 x 530.
+describe("the space the open cards leave the model", () => {
+  const [width, height] = [644, 530];
+  const box = (left: number, top: number, right: number, bottom: number): LabelBox => ({ left, top, right, bottom });
+  const legend = box(12, 16, 217, 314);
+  const strip = box(590, 76, 632, 336);
+  const beside = besideCover(coveredSides({ legend, strip, cards: [] }, width), width, height);
+  const meet = (a: LabelBox, b: LabelBox) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  it("takes the legend's and the strip's width with the gap beside each, and nothing without a legend", () => {
+    expect(coveredSides({ legend, strip, cards: [] }, width)).toEqual({ left: 229, right: 66 });
+    expect(coveredSides({ legend: null, strip, cards: [] }, width)).toEqual({ left: 0, right: 0 });
+    expect(coveredSides(NO_COVER, width)).toEqual({ left: 0, right: 0 });
+    expect(beside).toEqual(box(229, 0, 578, height));
+  });
+
+  it("is all of it without a card, or with one that is not in the way", () => {
+    expect(freeSpace(beside, [])).toEqual(beside);
+    expect(freeSpace(beside, [box(20, 330, 200, 500)])).toEqual(beside);
+  });
+
+  it("is the upper half over a card at the foot, and the side beside a tall one", () => {
+    const foot = box(240, 265, 580, 518);
+    expect(freeSpace(beside, [foot])).toEqual(box(229, 0, 578, 257));
+    const whole = box(0, 0, width, height);
+    expect(freeSpace(whole, [box(260, 84, 580, 444)])).toEqual(box(0, 0, 252, height));
+  });
+
+  it("meets none of several cards", () => {
+    const cards = [box(240, 265, 580, 429), box(332, 437, 580, 518)];
+    const free = freeSpace(beside, cards);
+    for (const card of cards) expect(meet(free, card)).toBe(false);
+    expect(free).toEqual(box(229, 0, 578, 257));
+  });
+
+  it("is everything where the cards leave the model less than a speck's room", () => {
+    const most = box(229 + LEAST_ROOM - 10, 0, 578, height);
+    expect(freeSpace(beside, [most])).toEqual(beside);
+  });
+
+  it("leaves a card that holds little when it opens the room it may grow to", () => {
+    // Measure before a face is picked: 84 pixels high beside the strip.
+    expect(grownCard(box(260, 84, 580, 168), height)).toEqual(box(260, 84, 580, 349));
+    // One at the foot, and one already taller, stay as they are.
+    expect(grownCard(box(240, 383, 580, 518), height)).toEqual(box(240, 383, 580, height));
+    expect(grownCard(box(260, 84, 580, 444), height)).toEqual(box(260, 84, 580, 444));
+  });
+
+  it("says how much of what is in view of the model the cards hide", () => {
+    const model = box(300, 100, 500, 300);
+    expect(hiddenShare(model, beside, [])).toBe(0);
+    expect(hiddenShare(model, beside, [box(400, 0, 600, 530)])).toBeCloseTo(0.5, 12);
+    expect(hiddenShare(model, beside, [box(300, 200, 400, 530), box(400, 200, 500, 530)])).toBeCloseTo(0.5, 12);
+    // Of a model zoomed past the canvas, only what is in view counts.
+    expect(hiddenShare(box(-5000, -5000, 5000, 5000), beside, [box(229, 265, 578, 530)])).toBeCloseTo(0.5, 12);
+    // One out of view is hidden by no card.
+    expect(hiddenShare(box(-300, 0, -100, 100), beside, [box(0, 0, 644, 530)])).toBe(0);
+  });
+
+  it("puts the model in the middle of the space it is fitted into, and inside it", () => {
+    const vertical = (45 * Math.PI) / 360;
+    const free = box(229, 0, 578, 257);
+    const { half, aside, lift } = fitWithin(vertical, free, width, height);
+    const [x, y] = [width / 2 + aside * width, height / 2 - lift * height];
+    const reach = ((Math.tan(half) / Math.tan(vertical)) * height) / 2;
+    expect([x, y]).toEqual([expect.closeTo((229 + 578) / 2, 9), expect.closeTo(257 / 2, 9)]);
+    expect(reach).toBeCloseTo(257 / 2, 9);
+  });
 });
 
 describe("the side of its dot a marker's label stands at", () => {
@@ -119,5 +220,17 @@ describe("the side of its dot a marker's label stands at", () => {
 
   it("stays the right where the left would cut it too", () => {
     expect(labelAside(80, 200, 260)).toBe(9);
+  });
+
+  it("is the left where the tool strip would hide the label (M22.29)", () => {
+    // Max beside the strip of a 644 pixel viewer, which starts at 590.
+    const strip = (left: number, right: number) => right > 590 && left < 632;
+    expect(labelAside(480, 100, 644, strip)).toBe(9);
+    expect(labelAside(520, 100, 644, strip)).toBe(-109);
+  });
+
+  it("follows the picture's edge alone where both sides are hidden", () => {
+    expect(labelAside(300, 100, 644, () => true)).toBe(9);
+    expect(labelAside(600, 100, 644, () => true)).toBe(-109);
   });
 });

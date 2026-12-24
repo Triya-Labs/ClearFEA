@@ -252,6 +252,8 @@ The Help menu opens this documentation (**User guide**), the **Keyboard map**, *
 | Standard views | The view cube, or the number pad: 1 front, 9 back, 7 left, 3 right, 8 top, 2 bottom, 0 isometric |
 | Full screen | F11; Esc returns |
 
+The tools open in cards over the model. Drag a card by its title to place it elsewhere in the viewer; a double click on the title puts it back. The model moves clear of a card that opens. In a view of your own it moves only where the card would hide more than a quarter of it, and your view comes back when the card closes.
+
 Hovering over a face shows its number, type and area.
 
 ### Selection filter

@@ -101,10 +101,12 @@ import {
 import { FloatingCard, HelpMark } from "../ui";
 import { useHints } from "./hints";
 import { useSymbolsShown } from "./symbolsShown";
+import { type CardPlaces, ViewerCards } from "./ViewerCards";
 import "./viewer.css";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MutableRefObject,
+  type ReactNode,
   type RefObject,
   useCallback,
   useDeferredValue,
@@ -138,6 +140,7 @@ import { useViews } from "../setup/useViews";
 import { fromSi, toSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import { type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "../viewer/displayMesh";
+import type { LabelBox } from "../viewer/labels";
 import { bodiesOfSelection, type Hidden, hiddenText, hideBodies, hideFaces, isolateBodies } from "../viewer/hiding";
 import { bodyMass, totalMass } from "../viewer/massProperties";
 import { type Measurement, measureOf } from "../viewer/measure";
@@ -2468,6 +2471,10 @@ export function Viewer({
   const canvasHost = useRef<HTMLDivElement>(null);
   const legendCard = useRef<HTMLElement>(null);
   const toolStrip = useRef<HTMLDivElement>(null);
+  const cardsHost = useRef<HTMLDivElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
+  // Where the person dragged the tools' cards to (M22.29), until the page is loaded again.
+  const [cardPlaces] = useState<CardPlaces>(() => new Map());
   const view = useRef<ModelView | null>(null);
   const [webgl, setWebgl] = useState(true);
   const [graphicsLost, setGraphicsLost] = useState(false);
@@ -2592,18 +2599,18 @@ export function Viewer({
           else waiting = window.setTimeout(() => setGraphicsLost(true), GRAPHICS_WAIT);
         },
       }, {
-        // While the legend is shown, fit and reset view frame the model between it and the tool
-        // strip: each card's far edge from the canvas's side, and the gap at its near side again.
-        covered: () => {
-          const card = legendCard.current;
-          const strip = toolStrip.current;
-          if (card === null) return { left: 0, right: 0 };
+        // What stands over the canvas now: fit and reset view frame the model clear of it (M25.7b,
+        // M22.29).
+        cover: () => {
           const canvas = host.getBoundingClientRect();
-          const legendBox = card.getBoundingClientRect();
-          const stripBox = strip?.getBoundingClientRect();
+          const boxOf = (element: Element): LabelBox => {
+            const { left, top, right, bottom } = element.getBoundingClientRect();
+            return { left: left - canvas.left, top: top - canvas.top, right: right - canvas.left, bottom: bottom - canvas.top };
+          };
           return {
-            left: legendBox.right + (legendBox.left - canvas.left) - canvas.left,
-            right: stripBox === undefined ? 0 : canvas.right - stripBox.left + (canvas.right - stripBox.right),
+            legend: legendCard.current && boxOf(legendCard.current),
+            strip: toolStrip.current && boxOf(toolStrip.current),
+            cards: [...(cardsHost.current?.children ?? [])].map(boxOf),
           };
         },
       });
@@ -4135,6 +4142,12 @@ export function Viewer({
       />
     ) : null;
 
+  const viewerCards = (cards: ReactNode) => (
+    <ViewerCards host={cardsHost} legend={legendCard} footer={footer} places={cardPlaces} onChange={(grown) => view.current?.cardsChanged(grown)}>
+      {cards}
+    </ViewerCards>
+  );
+
   return (
     <main className="pane pane-viewer" aria-label="3D viewer">
       <div className="viewer-canvas" ref={canvasHost} hidden={!shown} style={probing && legend ? { cursor: "crosshair" } : undefined} />
@@ -4146,7 +4159,7 @@ export function Viewer({
           {message}
         </p>
       )}
-      {!shown && safetyProblem !== null && safetyTool !== null && <div className="viewer-panels">{safetyTool}</div>}
+      {!shown && safetyProblem !== null && safetyTool !== null && viewerCards(safetyTool)}
       {shown && (
         <>
           <div className="viewer-chips">
@@ -4316,7 +4329,7 @@ export function Viewer({
               </button>
             )}
           </div>
-          <div className="viewer-panels">
+          {viewerCards(<>
             {panel === "style" && <StylePanel style={style} onChange={setStyle} />}
             {panel === "information" && inForce !== null && model !== null && (
               <SelectionInformation
@@ -4542,7 +4555,7 @@ export function Viewer({
                 onClose={() => quality.onChange(null)}
               />
             )}
-          </div>
+          </>)}
           {menu !== null && inForce !== null && (
             <SelectionMenu
               menu={menu}
@@ -4578,7 +4591,7 @@ export function Viewer({
               onClose={() => setMenu(null)}
             />
           )}
-          <div className="viewer-footer">
+          <div ref={footer} className="viewer-footer">
             {legend && model && (
               <Probes
                 contour={legend}
