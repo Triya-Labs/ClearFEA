@@ -21,6 +21,7 @@ import type {
 import { type JobRow, toJob } from "./jobs";
 import { scope } from "./policy";
 import { reportView } from "./reports";
+import { runNumberSql } from "./runNumber";
 import { runStatusOf } from "./runs";
 
 export interface Project {
@@ -535,9 +536,8 @@ export function projectFolderKey(spaceId: string, projectId: string): string {
 /** The most lines the project page's activity log holds: the newest. */
 export const ACTIVITY_SHOWN = 200;
 
-/** The run's number in its simulation, as runs.ts counts it. */
-const PAGE_RUN_NUMBER = `(SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = r.simulation_id AND r2.space_id = r.space_id
-                           AND (r2.created_at < r.created_at OR (r2.created_at = r.created_at AND r2.rowid <= r.rowid)))`;
+/** The run's number in its simulation. */
+const PAGE_RUN_NUMBER = runNumberSql("r");
 
 /** The seconds the usage ledger counts for a job: its use less its return, as the Usage page counts them. */
 const PAGE_LEDGER_SECONDS = `(SELECT MAX(0, COALESCE(SUM(CASE l.kind WHEN 'use' THEN l.seconds ELSE -l.seconds END), 0))

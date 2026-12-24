@@ -7,8 +7,9 @@
 // workspace's own tabs of 13.2, then Tools. A ready mesh offers Model and a finished run offers
 // Results, and neither moves by itself (rule 4); a run with results belongs to Results (ADR-176). The switcher carries the worst mark of each workspace's nodes
 // (rule 3). Last, command search (SPEC 13.5, M19.10, the browser row "command search"): Ctrl+K
-// finds a support from Results, and choosing it moves to Model's Supports tab and adds it. Both
-// faces look towards the viewer's starting camera, so they can be clicked as is.
+// finds a support from Results, and choosing it moves to Model's Supports tab and adds it. At the
+// end a right click on a row of the tree deletes the load, the run and the generated mesh (M22.18,
+// ADR-397), and the browser's own right-click menu is held shut. Both faces look towards the viewer's starting camera, so they can be clicked as is.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
@@ -312,5 +313,64 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await expect(page.getByRole("region", { name: "Fixed support", exact: true })).toBeVisible();
     await expect(treeRow(page, "Fixed support 2")).toBeVisible();
     await page.screenshot({ path: `${OUT}/e13-command-search-started.png` });
+  });
+
+  await test.step("by a right click in the tree: a load, a run and a generated mesh are deleted (M22.18)", async () => {
+    const menu = page.getByRole("menu");
+    /** The loads of the setup and its runs, as the server holds them. */
+    const stored = async () => {
+      const project = new URL(page.url()).pathname.split("/").pop();
+      const list = await page.request.get(`/api/simulations?projectId=${project}`);
+      expect(list.ok()).toBe(true);
+      const { simulations } = (await list.json()) as { simulations: { id: string; spec: { loads: unknown[] } }[] };
+      const setup = simulations[0];
+      if (setup === undefined) throw new Error("The API lists no simulation.");
+      const { runs } = (await (await page.request.get(`/api/simulations/${setup.id}/runs`)).json()) as { runs: unknown[] };
+      return { loads: setup.spec.loads.length, runs: runs.length };
+    };
+    expect(await stored()).toEqual({ loads: 1, runs: 1 });
+
+    // The browser's own menu opens nowhere: not over the ribbon, and not in a text field.
+    for (const place of [page.getByRole("banner"), page.getByRole("region", { name: "Fixed support", exact: true }).getByLabel("Name", { exact: true })]) {
+      const shut = page.evaluate(() => new Promise((tell) => window.addEventListener("contextmenu", (event) => setTimeout(() => tell(event.defaultPrevented)), { once: true })));
+      await place.click({ button: "right", position: { x: 5, y: 5 } });
+      expect(await shut).toBe(true);
+      await expect(menu).toHaveCount(0);
+    }
+
+    // A load goes at once, as its panel's Delete takes it out.
+    await treeRow(page, "Pressure 1").click({ button: "right" });
+    await expect(menu.getByRole("menuitem")).toHaveText(["Delete pressure"]);
+    await page.screenshot({ path: `${OUT}/e13-tree-menu.png` });
+    await menu.getByRole("menuitem", { name: "Delete pressure" }).click();
+    await expect(treeRow(page, "Pressure 1")).toHaveCount(0);
+    await expect.poll(stored).toEqual({ loads: 0, runs: 1 });
+
+    // A run asks first, and Cancel keeps it.
+    await treeRow(page, "Run 1").click({ button: "right" });
+    await menu.getByRole("menuitem", { name: "Delete run" }).click();
+    const question = page.getByRole("dialog", { name: "Delete Run 1?", exact: true });
+    await expect(question).toContainText("This cannot be undone.");
+    await page.screenshot({ path: `${OUT}/e13-delete-run.png` });
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await expect(treeRow(page, "Run 1")).toBeVisible();
+    // The menu key opens the same menu on the row that has the focus.
+    await treeRow(page, "Run 1").focus();
+    await page.keyboard.press("Shift+F10");
+    await page.keyboard.press("Enter");
+    await question.getByRole("button", { name: "Delete run" }).click();
+    await expect(treeRow(page, "Run 1")).toHaveCount(0);
+    expect(await stored()).toEqual({ loads: 0, runs: 0 });
+
+    // The generated mesh goes and its settings stay.
+    await treeRow(page, "Mesh 1").click({ button: "right" });
+    await menu.getByRole("menuitem", { name: "Delete generated mesh" }).click();
+    await page.getByRole("dialog", { name: "Delete the generated mesh of Mesh 1?", exact: true }).getByRole("button", { name: "Delete mesh" }).click();
+    await treeRow(page, "Mesh 1").click();
+    const mesh = page.getByRole("region", { name: "Mesh", exact: true });
+    await expect(mesh.getByRole("button", { name: "Generate mesh" })).toBeEnabled();
+    await unfold(mesh, "Advanced");
+    await expect(mesh.getByLabel("Global size", { exact: true })).toHaveValue("5");
+    await page.screenshot({ path: `${OUT}/e13-tree-deleted.png` });
   });
 });

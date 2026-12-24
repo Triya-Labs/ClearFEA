@@ -27,6 +27,7 @@ import { jobLimitSql, QUEUE_PAUSED_SQL } from "./settings";
 import { NO_SPACE, SYSTEM_ACCOUNT_ID, scope } from "./policy";
 import { SYSTEM_SPACE_ID } from "./users";
 import { VERIFICATION_USER_ID } from "../session/verification";
+import { runNumberSql } from "./runNumber";
 import { repairSpaces } from "./spaces";
 
 export interface Job {
@@ -290,8 +291,7 @@ export async function projectJobs(db: D1Database, userId: string, projectId: str
         WHERE j.type = 'mesh' AND j.space_id = ?1 AND g.project_id = ?2 AND ${recent}
        UNION ALL
        SELECT j.*, s.geometry_id, NULL, s.id, s.name, r.id,
-              (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = r.simulation_id AND r2.space_id = ?1
-                 AND (r2.created_at < r.created_at OR (r2.created_at = r.created_at AND r2.rowid <= r.rowid)))
+              ${runNumberSql("r")}
          FROM jobs j JOIN runs r ON r.id = j.target_id AND r.space_id = j.space_id
          JOIN simulations s ON s.id = r.simulation_id AND s.space_id = j.space_id
         WHERE j.type IN ('solve', 'report') AND j.space_id = ?1 AND s.project_id = ?2 AND ${recent}

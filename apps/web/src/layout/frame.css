@@ -436,6 +436,11 @@
   background: var(--ui-field);
 }
 
+/* The row whose menu is open (M22.18): it stands out until the menu closes. */
+.shell > .pane-tree .tree-row[data-menu] {
+  background: var(--ui-field-hover);
+}
+
 .shell > .pane-tree .tree-row[aria-current="true"] {
   background: var(--ui-accent-soft);
   color: var(--ui-accent-text);
