@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type ClaimResponse,
+  type EstimateResponse,
   type MeshGateRuleId,
   type MeshResult,
   type JobView,
@@ -1428,6 +1429,37 @@ describe("the solver of a run (ADR-063)", () => {
     const started = await runOf(await startRun(id));
     expect(started.spec.solver).toBe("pastix");
     expect(started.estimate?.solver).toBe("pastix");
+  });
+
+  it("is SPOOLES for a modal setup that names none, named in the run's frozen setup and in its estimate (M22.28)", async () => {
+    const id = await meshed();
+    const stored = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!stored.ok) throw new Error(stored.errors.join(" "));
+    const { solver: _, ...spec } = stored.value.simulation.spec;
+    const density = { value: 7850, unit: "kg/m³" };
+    const modal = { ...spec, analysis: "modal", modes: 6, loads: [], materials: spec.materials.map((m) => ({ ...m, density })) };
+    const saved = await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: modal });
+    expect(saved.status).toBe(200);
+    expect(((await saved.json()) as { simulation: { spec: object } }).simulation.spec).not.toHaveProperty("solver");
+
+    const estimate = async (query = "") => (await (await call("GET", `/api/simulations/${id}/estimate${query}`, { cookie: alice })).json()) as EstimateResponse;
+    expect((await estimate()).estimate).toMatchObject({ solver: "spooles", analysis: "modal", modes: 6 });
+    // Asked for another analysis, as the panel does before the change is stored, it is that one's own.
+    expect((await estimate("?analysis=linear_static")).estimate.solver).toBe("pastix");
+
+    const response = await startRun(id);
+    expect(response.status).toBe(201);
+    const run = await runOf(response);
+    expect(run.spec.solver).toBe("spooles");
+    expect(run.estimate?.solver).toBe("spooles");
+    const job = await claim("solve");
+    expect((job.params as { spec: { solver: string } }).spec.solver).toBe("spooles");
+
+    // Named by the setup, PaStiX is refused for it as before.
+    await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: { ...modal, solver: "pastix" } });
+    const refused = await startRun(id);
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: string }).error).toContain("PaStiX is not used for modal analysis");
   });
 
   /** Runs `test` on a server whose lanes hold any run: a slot of 256 GiB and an hour, so only the solver's own ceiling refuses. */

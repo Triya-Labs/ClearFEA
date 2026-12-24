@@ -87,6 +87,8 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - In a narrow window a run or an example no longer opens with its model partly behind the settings pane.
 - A tablet held upright shows the start page, a project and the workbench whole, where the right side was cut off.
 - The results legend stays still when the pointer reaches the model, and a click just below it is no longer lost: the line naming the face under the pointer now stands below the legend.
+- Choosing a modal analysis selects the SPOOLES solver, the one that solves it, where the first run stopped with an error that asked for it. Changing the analysis type back selects PaStiX again, and a solver you selected yourself stays.
+- A simulation you have not named is called by its analysis type, "Modal" or "Thermal stress" for example, in the model tree, the list of jobs and the report, where it was called "Static structural" whatever it solved.
 
 ## 0.10.0 - 2026-12-09
 
