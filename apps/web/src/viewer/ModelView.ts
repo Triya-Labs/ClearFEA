@@ -420,6 +420,9 @@ export class ModelView {
   private readonly boxShown: HTMLDivElement;
   /** Where the right button went down, to tell a right click from a right drag. */
   private rightAt: { x: number; y: number } | null = null;
+  /** Where the pointer is, and whether the person holds the camera: a drag or a turn of the wheel. */
+  private pointerAt = { x: 0, y: 0 };
+  private steering = false;
   private frame = 0;
   private bands: DataTexture | null = null;
   /** The band colours from the smallest value's to the largest's (M17.1). */
@@ -535,11 +538,18 @@ export class ModelView {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.addEventListener("change", () => {
+      // A drag or a zoom is a view the person chose; a click, with the pixel or two a hand moves
+      // in it, picks something and leaves the view the viewer's (M22.29).
+      if (this.steering && !this.clicking()) this.autoFraming.moved();
       this.turnAboutPivot();
       this.requestRender();
     });
-    // A drag or a zoom is a view the person chose.
-    this.controls.addEventListener("start", () => this.autoFraming.moved());
+    this.controls.addEventListener("start", () => {
+      this.steering = true;
+    });
+    this.controls.addEventListener("end", () => {
+      this.steering = false;
+    });
 
     const canvas = this.renderer.domElement;
     canvas.addEventListener("pointermove", this.pointerMove);
@@ -2219,7 +2229,14 @@ export class ModelView {
     else this.setHovered(event === null ? null : this.faceAt(event));
   }
 
+  /** Whether the button held has moved no farther than a click may. */
+  private clicking(): boolean {
+    const start = this.pressedAt ?? this.rightAt;
+    return start !== null && Math.hypot(this.pointerAt.x - start.x, this.pointerAt.y - start.y) <= CLICK_SLOP_PX;
+  }
+
   private readonly pointerMove = (event: PointerEvent) => {
+    this.pointerAt = { x: event.clientX, y: event.clientY };
     if (this.boxStart !== null && (event.buttons & 1) !== 0) {
       this.drawBox(event);
       return;
@@ -2234,6 +2251,7 @@ export class ModelView {
   };
 
   private readonly pointerDown = (event: PointerEvent) => {
+    this.pointerAt = { x: event.clientX, y: event.clientY };
     this.pressedAt = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
     this.rightAt = event.button === 2 ? { x: event.clientX, y: event.clientY } : null;
     // A finger still orbits: a box is drawn with a mouse or a pen.

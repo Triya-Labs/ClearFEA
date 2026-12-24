@@ -101,6 +101,18 @@ const expectView = (view: ModelView, camera: ReturnType<ModelView["cameraView"]>
   for (const part of ["position", "target"] as const) for (const axis of [0, 1, 2] as const) expect(now[part][axis]).toBeCloseTo(camera[part][axis], 9);
 };
 
+/** The left button of a mouse over the canvas, and its wheel. */
+function pointer() {
+  const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+  canvas.setPointerCapture = () => {};
+  canvas.releasePointerCapture = () => {};
+  return {
+    mouse: (type: string, clientX: number, clientY: number) =>
+      canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, clientY, button: 0, buttons: type === "pointerup" ? 0 : 1, bubbles: true }), { pointerId: 1, pointerType: "mouse" })),
+    wheel: (deltaY: number) => canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true })),
+  };
+}
+
 it("draws a model it framed itself clear of a card that opens, whole, and back when it closes", () => {
   const view = viewer();
   const alone = view.cameraView();
@@ -201,11 +213,7 @@ it("turns the model where it stands beside a card, not about the canvas's middle
   view.cardsChanged();
   const middleOf = ({ left, top, right, bottom }: LabelBox) => [(left + right) / 2, (top + bottom) / 2] as const;
   const [x, y] = middleOf(model());
-  const canvas = document.querySelector("canvas") as HTMLCanvasElement;
-  canvas.setPointerCapture = () => {};
-  canvas.releasePointerCapture = () => {};
-  const mouse = (type: string, clientX: number, clientY: number) =>
-    canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true }), { pointerId: 1, pointerType: "mouse" }));
+  const { mouse } = pointer();
   const from = (v: ReturnType<ModelView["cameraView"]>) => new Vector3(...v.position).sub(new Vector3(...v.target)).normalize();
   const before = from(view.cameraView());
   mouse("pointerdown", 400, 100);
@@ -216,4 +224,43 @@ it("turns the model where it stands beside a card, not about the canvas's middle
   const now = model();
   expect(Math.hypot(middleOf(now)[0] - x, middleOf(now)[1] - y)).toBeLessThan(25);
   expect(hiddenShare(now, box(0, 0, WIDTH, HEIGHT), [FOOT])).toBeLessThan(0.1);
+});
+
+it("gives the model its place back after clicks on it with a card open, and keeps a view turned or zoomed to", () => {
+  const view = viewer();
+  const { mouse, wheel } = pointer();
+  const framed = view.cameraView();
+  const open = () => {
+    cover = { ...cover, cards: [FOOT] };
+    view.cardsChanged();
+  };
+  const close = () => {
+    cover = { ...cover, cards: [] };
+    view.cardsChanged();
+  };
+
+  // A point picked for the card: a click, with the pixel or two a hand moves in it.
+  open();
+  mouse("pointerdown", 400, 100);
+  mouse("pointermove", 402, 101);
+  mouse("pointerup", 402, 101);
+  close();
+  expectView(view, framed);
+
+  // The same in a view the person chose, which the card moved.
+  view.resetView([0.2, 0.3, 1]);
+  wheel(-1);
+  const own = view.cameraView();
+  open();
+  mouse("pointerdown", 400, 100);
+  mouse("pointerup", 400, 100);
+  close();
+  expectView(view, own);
+
+  // Zoomed with the card open: a view of their own, which closing the card leaves alone.
+  open();
+  wheel(-1);
+  const zoomed = view.cameraView();
+  close();
+  expectView(view, zoomed);
 });
