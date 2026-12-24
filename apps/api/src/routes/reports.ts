@@ -12,6 +12,7 @@
 import {
   authorTextOf,
   defaultReportOptions,
+  defaultReportTitle,
   printsItemFigures,
   isUnitSystem,
   LINE_LOCATIONS,
@@ -73,7 +74,7 @@ async function reportParams(db: D1Database, userId: string, run: Run, sent: Repo
   const project = await getProject(db, userId, simulation.projectId);
   if (project === null) return null;
   const projectSystem = projectUnitSystem(project);
-  const options = saved?.options ?? defaultReportOptions(simulation.name, projectSystem, await titleBlockNames(db, userId));
+  const options = saved?.options ?? defaultReportOptions(defaultReportTitle(project.name, simulation.name), projectSystem, await titleBlockNames(db, userId));
   const preparation = await meshPreparation(db, userId, run.spec.geometryId, mesh?.preparationId ?? null);
   const printed = new Set(options.sections);
   const lineIds = new Set((sent ?? []).map((l) => l.id));
@@ -113,7 +114,7 @@ async function reportParams(db: D1Database, userId: string, run: Run, sent: Repo
       unit: geometry.confirmedUnit,
       sha256: geometry.sha256 !== null && /^[0-9a-f]{64}$/.test(geometry.sha256) ? geometry.sha256 : null,
     },
-    run: runView(run) as unknown as Record<string, unknown>,
+    run: printedRun(run),
     meshQuality: (mesh?.quality ?? null) as Record<string, unknown> | null,
     figures: shown.map((f, i) => ({
       file: `figure-${i}.png`,
@@ -128,6 +129,17 @@ async function reportParams(db: D1Database, userId: string, run: Run, sent: Repo
     ...(preparation === null ? {} : { preparation }),
     ...lines,
   };
+}
+
+/**
+ * The run as the report job is given it. The element types its mesh holds (M22.26) stay out: the
+ * report reads them from the mesh's quality record, sent beside it, and a worker image from before
+ * they were in a run's view refuses a job that names them.
+ */
+function printedRun(run: Run): Record<string, unknown> {
+  const { mesh, ...view } = runView(run);
+  const { elementTypes: _types, ...printed } = mesh;
+  return { ...view, mesh: printed };
 }
 
 /**

@@ -10,7 +10,10 @@
 import {
   type AutomaticPlot,
   automaticPlots,
+  type Axes,
   type ClassificationLine,
+  GLOBAL_AXES,
+  itemAxes,
   LINE_LOCATIONS,
   type Load,
   loadKinds,
@@ -20,6 +23,7 @@ import {
   type ReportOptions,
   type RunView,
   type SavedView,
+  type SimulationSpec,
   type Support,
   supportEdges,
   loadEdges,
@@ -200,11 +204,15 @@ const plus = (a: readonly number[], b: readonly number[]): Vector => [
 ];
 const unit = (v: readonly number[]): Vector => scaled(v, 1 / (length(v) || 1));
 
-/** Three quantities of one kind in SI, missing ones as 0; null when one has a unit of another kind. */
-function vectorOf(components: readonly (SpecQuantity | null)[], kind: string): Vector | null {
+/**
+ * Three quantities of one kind in SI along `axes`, as a vector in global axes, missing ones as 0;
+ * null when one has a unit of another kind, or when the item's coordinate system gives no axes.
+ */
+function vectorOf(components: readonly (SpecQuantity | null)[], kind: string, axes: Axes | null = GLOBAL_AXES): Vector | null {
+  if (axes === null) return null;
   try {
     const [x, y, z] = components.map((q) => (q === null ? 0 : toSi(q.value, q.unit, kind)));
-    return [x ?? 0, y ?? 0, z ?? 0];
+    return plus(plus(scaled(axes[0], x ?? 0), scaled(axes[1], y ?? 0)), scaled(axes[2], z ?? 0));
   } catch {
     return null;
   }
@@ -319,16 +327,20 @@ const MAX_FACE_ARROWS = 12;
  * acts, a line load at the middle of its longest edge (M21.3), gravity through the middle of the
  * model, the axis of a centrifugal load, and a pressure, hydrostatic pressure or heat flux pushing
  * into (or, negative, out of) each flat face it is on. Other loads, a pressure by formula among
- * them since its sign may change over the faces, and supports have none. `size` is the model's
- * size, which sets the arrows' length.
+ * them since its sign may change over the faces, and supports have none. A load given in a
+ * coordinate system of the setup points along that system's axes, as the deck applies it
+ * (M22.26); points are in global coordinates either way. `size` is the model's size, which sets
+ * the arrows' length, and `systems` the setup's coordinate systems.
  */
 export function loadArrows(
   load: Load,
   topology: Pick<Topology, "faces" | "bbox"> & { edges?: Topology["edges"] },
   normals: ReadonlyMap<number, Vector>,
   size: number,
+  systems: SimulationSpec["coordinateSystems"],
 ): Arrow[] {
   const long = 0.3 * size;
+  const axes = itemAxes({ coordinateSystems: systems }, load);
   const faces = new Map(topology.faces.map((f) => [f.tag, f]));
   const [x0, y0, z0, x1, y1, z1] = topology.bbox;
   const middle: Vector = [((x0 ?? 0) + (x1 ?? 0)) / 2, ((y0 ?? 0) + (y1 ?? 0)) / 2, ((z0 ?? 0) + (z1 ?? 0)) / 2];
@@ -372,7 +384,7 @@ export function loadArrows(
   switch (load.type) {
     case "force":
     case "bearing": {
-      const force = vectorOf([load.x, load.y, load.z], "force");
+      const force = vectorOf([load.x, load.y, load.z], "force", axes);
       // A force on edges points at the middle of the longest, on vertices at the first (M21.9).
       const first = load.type === "force" ? load.points?.[0] : undefined;
       const at =
@@ -384,7 +396,7 @@ export function loadArrows(
       return force === null || at === null || length(force) === 0 ? [] : [pointingAt(at, force)];
     }
     case "line": {
-      const q = vectorOf([load.x, load.y, load.z], "forcePerLength");
+      const q = vectorOf([load.x, load.y, load.z], "forcePerLength", axes);
       const edges = (topology.edges ?? []).filter((e) => load.edges.includes(e.tag));
       const longest = edges.reduce<(typeof edges)[number] | null>((a, e) => (a === null || e.length > a.length ? e : a), null);
       if (q === null || longest === null || length(q) === 0) return [];
@@ -392,14 +404,14 @@ export function loadArrows(
       return [pointingAt([longest.points[k] ?? 0, longest.points[k + 1] ?? 0, longest.points[k + 2] ?? 0], q)];
     }
     case "remote": {
-      const force = vectorOf([load.force.x, load.force.y, load.force.z], "force");
+      const force = vectorOf([load.force.x, load.force.y, load.force.z], "force", axes);
       const point = vectorOf([load.point.x, load.point.y, load.point.z], "length");
       return force === null || point === null || length(force) === 0 ? [] : [pointingAt(point, force)];
     }
     case "gravity":
     case "acceleration": {
       // An acceleration's arrow is the frame's acceleration, as entered (M21.9).
-      const g = vectorOf([load.x, load.y, load.z], "acceleration");
+      const g = vectorOf([load.x, load.y, load.z], "acceleration", axes);
       return g === null || length(g) === 0 ? [] : [pointingAt(plus(middle, scaled(unit(g), long / 2)), g)];
     }
     case "centrifugal": {
@@ -548,7 +560,7 @@ export async function captureFigures(args: {
           ? await drawView(view, figure.view, { run, units, geometry, results, volume, nodeField }, figure.automatic === true)
           : figure.kind === "line"
             ? await drawLines(view, figure.lines, geometry)
-            : await drawItem(view, figure, geometry);
+            : await drawItem(view, figure, run.spec.coordinateSystems, geometry);
       if (typeof drawn === "string") {
         problems.push(`${figure.caption}: ${drawn}`);
         continue;
@@ -582,6 +594,7 @@ function sizeOf(topology: Pick<Topology, "bbox">): number {
 async function drawItem(
   view: ModelView,
   figure: Extract<PlannedFigure, { kind: "support" | "load" }>,
+  systems: SimulationSpec["coordinateSystems"],
   geometry: () => Loaded<Geometry>,
 ): Promise<{ legend: null } | string> {
   const item = figure.kind === "support" ? figure.support : figure.load;
@@ -600,7 +613,7 @@ async function drawItem(
     view.setEdgeSelection(edges);
   }
   view.frameFigure(facingDirection(faces, model.normals), ITEM_FILL);
-  view.setArrows(load === null ? [] : loadArrows(load, model.topology, model.normals, sizeOf(model.topology)));
+  view.setArrows(load === null ? [] : loadArrows(load, model.topology, model.normals, sizeOf(model.topology), systems));
   return { legend: null };
 }
 

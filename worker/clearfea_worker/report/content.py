@@ -19,6 +19,7 @@ from ..deck.common import DeckError, outputs, solved_setup
 from ..deck.coordinates import system_axes
 from ..deck.elements import line_load_hourglass
 from ..deck.loads.thermal import by_formula
+from ..prep.sizing import fineness_maximum
 from ..results.summary import POINT_DIFFERENCE_LIMIT, SPREAD_LIMIT
 from ..spec.geometry_schema import Topology
 from ..spec.report_schema import (
@@ -693,10 +694,14 @@ class _Builder:
         )
 
     def element_size(self) -> str:
-        """The mesh's global element size, or the fineness that gave it (M20.4c)."""
+        """The mesh's global element size, or the fineness that gave it (M20.4c) with the largest
+        element it gives, as a share of the model's diagonal (M22.26)."""
         mesh = self.run.mesh
         if mesh.size is None and mesh.sizing is not None:
-            return f"From fineness {mesh.sizing.fineness} of 10"
+            fineness = mesh.sizing.fineness
+            share = 100 * fineness_maximum(fineness, 1.0)
+            given = f"at most {share:.1f} % of the model's diagonal"
+            return f"set by fineness {fineness} of 10 ({given})"
         return self.q(mesh.size, "length")
 
     def mesh(self) -> list[Block]:
@@ -717,7 +722,7 @@ class _Builder:
         preparation = self.params.preparation
         if preparation is not None:
             rows.append(["Preparation", _preparation_name(preparation)])
-        rows.append(["Global element size", size])
+        rows.append(["Global element size", size[:1].upper() + size[1:]])
         if sizing is not None:
             # The sizing set (M20.4c): its preset, and the fineness when it gave the size.
             preset = f"{sizing.preset.capitalize()} preset"
@@ -1531,6 +1536,7 @@ class _Builder:
                 ),
             ]
         rows: list[list[str]] = []
+        round_off = False
 
         def add(label: str, kind: str, low: NodeValue | None, high: NodeValue | None) -> None:
             rows.append(
@@ -1546,7 +1552,11 @@ class _Builder:
         if r.displacement is not None:
             add("Displacement magnitude", "length", None, r.displacement.max)
         if r.von_mises is not None:
-            add("Von Mises stress", "pressure", r.von_mises.min, r.von_mises.max)
+            low, high = r.von_mises.min, r.von_mises.max
+            round_off = low.value != 0 and _denoised(low.value, high.value) == 0
+            if round_off:
+                low = low.model_copy(update={"value": 0.0})
+            add("Von Mises stress", "pressure", low, high)
         if r.tresca is not None:
             add("Tresca stress (stress intensity)", "pressure", None, r.tresca.max)
         if r.equivalent_strain is not None:
@@ -1569,6 +1579,16 @@ class _Builder:
                 f"Nodes are numbered from 1 in the run's mesh of {_count(self.result.nodes)} "
                 "nodes. Stresses are CalculiX's values extrapolated to the nodes and averaged "
                 "there."
+            ),
+            *(
+                [
+                    Paragraph(
+                        "A smallest von Mises stress under one millionth of the largest is "
+                        "round-off and is shown as 0."
+                    )
+                ]
+                if round_off
+                else []
             ),
         ]
         if r.equivalent_strain is not None:

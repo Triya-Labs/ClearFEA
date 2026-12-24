@@ -157,7 +157,7 @@ export interface ClaimedJob {
  */
 export interface WorkerSoftware {
   /**
-   * The worker package's version, with the source commit it was built from after a + when known, for example 0.0.0+d9d394b.
+   * The worker package's version, with the source commit it was built from after a + when known, for example 0.11.0+d9d394b.
    */
   clearfea: string;
   /**
