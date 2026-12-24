@@ -374,7 +374,7 @@ A STEP file with several solid bodies is imported as an assembly. **Bodies** on 
 
 | Row | Finding |
 | --- | --- |
-| Invalid shape | Faces or edges that do not form a valid solid, including two faces of a body folded onto each other |
+| Invalid shape | Faces or edges that do not form a valid solid, including two faces of a body folded onto each other; and a body that intersects itself, with the faces and edges at each place and its coordinates |
 | Open sheet or free edges | Faces that belong to no solid |
 | Small edges, Small or sliver faces | Entities much smaller than the model, which force small elements around them |
 | Model tolerance | The largest distance within which the file's faces, edges and vertices are taken to meet |
@@ -383,6 +383,10 @@ A STEP file with several solid bodies is imported as an assembly. **Bodies** on 
 | Validation properties | The volume, surface area and centroid that the file declares, compared with those of the model as read. A difference above 0.5% is listed. |
 
 An error stops a simulation from being set up on the geometry. Every other row can be accepted.
+
+**Show** selects what a finding names. More than five findings of one check are folded: small edges and small faces into one line with **Show all**, other findings after the first three. **List all** unfolds them.
+
+**A part that intersects itself.** Some CAD files hold a body whose faces or edges touch or cross where they should not, often at a corner between edges of a tenth of a millimetre. Many such parts mesh and solve, but the mesh can fail at that place, or take a wrong shape there. Check geometry names each place, and **Show** turns the view to it and marks it. **Start setup** and **Create simulation** then ask: read what was found, tick the box and choose **Go on with this part**. Before a result is used, inspect the mesh at the place, and do not use the stresses at it or close to it. To remove the fault, repair the body in the CAD system and upload the file again; **Heal** corrects some of them.
 
 ![Check geometry on two bodies that overlap](images/guide/check-geometry.jpg)
 

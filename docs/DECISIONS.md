@@ -8655,3 +8655,38 @@ Outside the tests, the axis of each of the 350 cylindrical and conical faces of 
 **Known limits.** What was folded does not follow a person to another browser. Several bodies cannot be chosen in the tree and suppressed together; the step's own list does that. The user guide's pictures show the tree without its arrows until they are next taken.
 
 **Verification.** `apps/web/test/treeFold.test.tsx`, `tree.test.tsx`, `treeDelete.test.tsx`, `prepareSteps.test.tsx`, `preparations.test.tsx`, `bondReview.test.tsx`, `ui.test.tsx`; looked at in Chromium at 1280 by 720, light and dark, with a bolted flange pair of 35 bodies and 82 bonds.
+
+### ADR-423: A body that only intersects itself asks before a simulation in place of stopping it, the check says where, and long lists of findings fold
+
+2026-12-24 · Decided by the maintainer (that a person may go on after a clear warning) and built by the session of M22.38, from faults 5 and 13 of a click by click check of the workflow on real parts. **It changes SPEC 3.2**, whose invalid shape's row blocked on a body that intersects itself. Physics-critical: the engine adapter (`worker/clearfea_worker/prep/report.py`, `finish.py`) and a named fix of the engine (`worker/mesh0_mesher/geometry_kernel/check.py`). No route, migration, policy, ledger or seam; no mesh and no solver input changes. The numbers between 421 and 423 belong to tasks built beside this one.
+
+**Context.** The engine asks OpenCASCADE whether a body touches or crosses itself (`BRepAlgoAPI_Check`), which the validity check alone misses, and a finding blocked a simulation. An outside part, a motor holder of 204 faces, was stopped so with "Body 1 intersects itself". Show selected all 204 faces, healing changed nothing, and the panel had nothing more to offer, although the part meshes (65,873 elements) and solves. OpenCASCADE's own answer names the places. The engine kept only the faces of it, and on most real parts it names edges or corners and no face, so "somewhere on the body" was all that reached the person.
+
+The same panel listed every small edge as a finding of two lines: 194 of them on a bearing housing and 1,348 on an impeller, above the interferences and the gaps, and the list could not be folded.
+
+**What the parts show.** Of 62 outside parts, the check finds ten that intersect themselves:
+
+| Parts | What the check names now |
+| --- | --- |
+| Motor holder, 204 faces | Three edges of 0.37, 0.15 and 0.14 mm at one corner, 0.0035 mm apart, inside their tolerance of 0.008 mm |
+| Six more single parts | One to six places each: edges, a face with an edge, or corners |
+| Three assemblies of some 22,000 to 28,000 faces | Every place on every body, but for one body of one of them, which OpenCASCADE finds not valid and names nothing on |
+
+Of the seven single parts, six mesh, and the two whose mesh is small enough to solve were solved (`verification/corpus/baseline.json`); the seventh, and the corpus's part F01 whose faces truly cross, are refused by the mesher with a reason. The assemblies do not finish their import in ten minutes, before this change and since. Of the generated parts, eleven with a feature of some micrometres are named by the same row. Four of them also fail the validity check and block as before; of the seven that only intersect themselves, six mesh and one is refused as too large a mesh.
+
+**Decision.**
+
+1. *A body that intersects itself and is valid in every other way asks; it does not block.* The invalid shape's row is then a warning with `asks`. A body that fails the kernel's validity check, a fold (ADR-295) and an open sheet block as before, also where the same body or another intersects itself.
+2. *The question comes where a simulation begins*, at Start setup and at Create simulation: what was found and where, with Show; what can go wrong, that meshing may stop there or give the body a wrong shape or volume, and that the stresses there and close to it can be wrong; how to be rid of the fault; one box to tick; and Go on with this part. It is asked every time. The tree says before the press that it will be asked.
+3. *Nothing of the answer is stored.* The finding stays on the geometry, in Check geometry, in Messages and in the dock's Issues, as a Warning. A record on the simulation or the run would need a migration, and the run's own Warnings (ADR-310) are of its setup and its mesh.
+4. *The check says where.* The engine reads the faces, edges and vertices OpenCASCADE names, joins those that meet into one place, and gives each place its faces, its edges and a point (`CheckItem.point`, metres). Each place is a finding of its own. Where nothing is named, the finding says that the check could not say where. The time budget and the limit on faces are as they were.
+5. *Show shows the place, not the body.* It selects the faces and edges named, marks the point with a label, and turns the camera to it, near enough to see it and never nearer than a hundredth of the model's size. The camera keeps its direction where every face at the place is seen from there, and else stands outside them. The mark goes when the panel is left.
+6. *A geometry imported before is read by its words.* Its stored check says error and blocks, and a file is not checked again; the web app reads a finding of the old words, "intersects itself" alone, as one that asks. It names no place then. Uploading the file again gives the places.
+7. *The API refuses nothing*, as before: the block was the browser's (ADR-225), and so is the question.
+8. *A row of more than five findings opens folded.* Small edges and small faces are one line with their number and Show all, since they differ only in tag and size; other findings show their first three. List all unfolds them in a box of its own height that scrolls, small edges as short lines ("Edge 11: 0.2 mm"). What the row offers to do stays in view.
+
+**Not chosen.** *Keeping the block and only showing the place*: the person can seldom repair it here, and most such parts are fit to analyse. *Deciding by the size of the place* (a crossing within the tolerance accepted without a word): a small place still gave the mesher trouble on the generated parts, and the limit would be a number nobody could defend. *A repair*: healing does not reach it, and moving edges of a customer's part without being asked is worse than the fault. *Asking again at Run*: the question at the start has the same words, and the mesh, which could be looked at in between, is where the fault would show.
+
+**Known limits.** The report does not say that a body intersects itself; neither does the run (parked). The mesh job refuses a body whose meshed volume is more than 0.5 % off its geometry's (ADR-269), so a gross error is caught; a local one at the place is not, which the question says. The check still stops at its time budget and names the bodies it did not reach. A second simulation on the same part asks again. Code from before this change cannot read the topology of such a part imported since, as with every added field.
+
+**Verification.** `worker/tests/test_geometry_check.py` (the corpus's F01, a block whose corners touch within their tolerance, several places, a body that also fails the validity check, a check that names nothing), `test_engine_fold_in.py`; `apps/web/test/geometryCheck.test.tsx`, `place.test.ts`, `Setup.test.tsx`; the engine's own tests of the kernel; the eleven generated parts run again: in `verification/families/baseline.json` seven of them lose their block, and no outcome, element count or verdict changes.
