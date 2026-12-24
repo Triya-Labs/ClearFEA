@@ -137,9 +137,7 @@ describe("the setup's load cases", () => {
       />,
     );
     const loads = screen.getByRole("button", { name: /^Loads,/ }).closest("li") as HTMLElement;
-    const labels = within(loads)
-      .getAllByRole("button")
-      .map((row) => row.querySelector(".tree-label")?.textContent);
+    const labels = [...loads.querySelectorAll(".tree-row .tree-label")].map((label) => label.textContent);
     expect(labels).toEqual(["Loads", "Pressure 1", "Force 1", "Load cases and combinations"]);
   });
 });

@@ -748,6 +748,50 @@
   cursor: not-allowed;
 }
 
+/* A list to tick from (M22.36): a long one has All and None over it and scrolls in its own box,
+   eight and a half rows high, so that the cut row says there are more. */
+.ui-tick-list,
+.ui-tick-list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  min-width: 0;
+}
+
+.ui-tick-list-rows {
+  gap: 0;
+}
+
+/* Under a row a long list has the row's whole width, since its names are what is read there. */
+.ui-row > .ui-tick-list,
+.ui-row > .ui-row-under:has(> .ui-tick-list-all) {
+  grid-column: 1 / -1;
+  padding: 0 0 var(--ui-space-2);
+}
+
+.ui-tick-list-box {
+  max-height: calc(8.5 * 26px);
+  overflow-y: auto;
+  padding: 0 var(--ui-space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  scrollbar-width: thin;
+}
+
+.ui-tick-list-box .ui-tick {
+  flex: none;
+}
+
+.ui-tick-list-box .ui-tick > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ui-tick-list-all {
+  display: flex;
+  gap: var(--ui-space-2);
+}
+
 /* ---- The three buttons ---- */
 
 .ui-button {

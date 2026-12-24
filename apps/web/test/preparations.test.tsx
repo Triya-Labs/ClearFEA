@@ -313,6 +313,16 @@ describe("the mapping report (SPEC 3.4 rule 3, 3.8 rule 6)", () => {
     );
   }
 
+  it("names a body as the tree does, its number of before beside it, and by its number where it has no name (M22.36)", async () => {
+    const body = (tag: number, over: Partial<MappingItem> = {}) =>
+      item({ key: `body:${tag}`, kind: "body", itemId: String(tag), name: `Body ${tag}`, entity: "body", tag, tags: [tag], ...over });
+    stubReport(report({ items: [body(1, { status: "unmatched", by: null, tags: [] }), body(2), body(9)] }));
+    dialog({ labels: new Map([[1, "Ball 001"], [2, "Inner ring"]]) });
+    await screen.findByText("Ball 001");
+    const lines = [...document.querySelectorAll("[data-item]")].map((li) => li.querySelector("strong")?.parentElement?.textContent);
+    expect(lines).toEqual(["Ball 001 · was body 1", "Inner ring · was body 2", "Body 9 · was body 9"]);
+  });
+
   it("lists the places and sizes a scale moves, as they were and become, and what it keeps; nothing when the model is not scaled (M20.55)", async () => {
     stubReport();
     const remote = {
