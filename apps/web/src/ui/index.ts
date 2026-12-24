@@ -27,6 +27,8 @@
 //   action inside a row is `quiet`.
 // - A question before the work goes on is a `Dialog`; a note beside a control is a `Popover`; what
 //   a right click offers is a `ContextMenu` (M22.18).
+// - Several things ticked from a list, such as a model's bodies, are a `TickList`: a long one has
+//   All and None and scrolls in its own box (M22.36).
 // - A list too long to open and read is a `SearchList`, always open under its search; files dropped
 //   anywhere on a page are taken by a `FileDrop` (M22.24).
 //
@@ -77,3 +79,4 @@ export {
 export { FileDrop, FileDropNote } from "./FileDrop";
 export { Popover, popoverPlace } from "./Popover";
 export { type SearchGroup, SearchList, type SearchOption, searchFinds } from "./SearchList";
+export { PLAIN_TICKS, TickList, type TickRow } from "./TickList";

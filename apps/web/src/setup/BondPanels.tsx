@@ -3,7 +3,8 @@
 // different bodies that the import, or the setup's Re-detect, found touching, each tied unless the
 // user removes it. One row per pair with its bodies, faces, area, gap or penetration and review
 // mark; each pair accepted, removed (disabled) or restored, one at a time or the ticked ones
-// together; showing a pair selects its two faces in the viewer, the face that follows drawn pink
+// together, whose buttons stand over the list and stay in view while a long one is scrolled
+// (M22.36); showing a pair selects its two faces in the viewer, the face that follows drawn pink
 // beside the blue one. After a run the list says which face followed, how many nodes were tied and
 // warns of unmatched nodes and of a face that followed in two bonds. Re-detect finds the pairs
 // again at a tolerance of the user's (Advanced mode) or at the one they were found at.
@@ -138,6 +139,47 @@ export function BondsPanel({
           <p className="model-summary" role="status" aria-label="Interfaces">
             {bondSummary(rows, tolerance, redetected, units.length)}
           </p>
+          {rows.length > 0 && (
+            <fieldset className="model-bulk" aria-label="Bulk edit">
+              <label className="ui-tick">
+                <input
+                  type="checkbox"
+                  className="ui-tick-box"
+                  checked={chosen.length === rows.length}
+                  ref={(input) => {
+                    if (input !== null) input.indeterminate = chosen.length > 0 && chosen.length < rows.length;
+                  }}
+                  onChange={(event) => setTicked(event.target.checked ? new Set(keys) : new Set())}
+                />
+                <span>Select all</span>
+              </label>
+              <Button kind="quiet" onClick={() => onShow(tied)} disabled={tied.length === 0}>
+                Show every tied bond
+              </Button>
+              {chosen.length > 0 && (
+                <span className="model-actions">
+                  <Button kind="quiet" onClick={() => review(chosen, "accepted")}>
+                    Accept {chosen.length} selected
+                  </Button>
+                  <Button kind="quiet" onClick={() => review(chosen, "removed")}>
+                    Remove {chosen.length} selected
+                  </Button>
+                  {advanced && (
+                    <Button kind="quiet" disabled={chosenTied.length === 0} onClick={() => swap(chosenTied)}>
+                      Swap sides of {chosenTied.length} selected
+                    </Button>
+                  )}
+                </span>
+              )}
+              {chosen.length === 0 && detected.length > 1 && (
+                <span className="model-actions">
+                  <Button kind="quiet" onClick={() => review(detected, "accepted")}>
+                    Accept all {detected.length} detected bonds
+                  </Button>
+                </span>
+              )}
+            </fieldset>
+          )}
           {rows.length > 0 && (
             <ul className="model-bonds" aria-label="Bonds found">
               {rows.map((row) => {
@@ -289,41 +331,6 @@ export function BondsPanel({
               bonds if the bodies should not all be joined there.
             </Notice>
           ))}
-          {rows.length > 0 && (
-            <fieldset className="model-bulk" aria-label="Bulk edit">
-              <label className="ui-tick">
-                <input
-                  type="checkbox"
-                  className="ui-tick-box"
-                  checked={chosen.length === rows.length}
-                  ref={(input) => {
-                    if (input !== null) input.indeterminate = chosen.length > 0 && chosen.length < rows.length;
-                  }}
-                  onChange={(event) => setTicked(event.target.checked ? new Set(keys) : new Set())}
-                />
-                <span>Select all</span>
-              </label>
-              <span className="model-actions">
-                {chosen.length > 0 && (
-                  <>
-                    <Button onClick={() => review(chosen, "accepted")}>Accept {chosen.length} selected</Button>
-                    <Button onClick={() => review(chosen, "removed")}>Remove {chosen.length} selected</Button>
-                    {advanced && (
-                      <Button disabled={chosenTied.length === 0} onClick={() => swap(chosenTied)}>
-                        Swap sides of {chosenTied.length} selected
-                      </Button>
-                    )}
-                  </>
-                )}
-                {chosen.length === 0 && detected.length > 1 && (
-                  <Button onClick={() => review(detected, "accepted")}>Accept all {detected.length} detected bonds</Button>
-                )}
-                <Button onClick={() => onShow(tied)} disabled={tied.length === 0}>
-                  Show every tied bond
-                </Button>
-              </span>
-            </fieldset>
-          )}
         </Group>
       )}
       {redetect !== null && topology.bodies.length > 1 && (
