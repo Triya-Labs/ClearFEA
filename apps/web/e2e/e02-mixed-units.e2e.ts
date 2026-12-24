@@ -178,6 +178,10 @@ test("E-02: values entered in mixed units", async ({ page }) => {
     await treeRow(page, "Loads").click();
     await page.getByRole("button", { name: "Add a force" }).click();
     const force = page.getByRole("region", { name: "Force", exact: true });
+    // The pressure has the face picked before it; the force takes the next click (M22.21).
+    await expect(force.getByText("Click the faces")).toBeVisible();
+    await clickFace(page, top);
+    await expect(force.getByTitle(`Faces ${top}`, { exact: true })).toBeVisible();
     await force.getByLabel("Name", { exact: true }).fill("Top force");
     const components = force.getByRole("group", { name: "Force (global axes)" });
     for (const [axis, value] of [

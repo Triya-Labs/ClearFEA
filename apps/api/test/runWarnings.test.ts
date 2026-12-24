@@ -371,6 +371,28 @@ describe("a size the mesh asks for under the model's tolerance (SPEC 3.2; M22.12
   });
 });
 
+describe("a load on the face its support holds (M22.21, ADR-400)", () => {
+  const newton = (value: number) => ({ value, unit: "N" });
+  const onTheSupport = (spec: SimulationSpec) => {
+    spec.supports = [{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [1] }];
+    spec.loads = [{ id: "force-1", type: "force", name: "Force 1", faces: [1], x: newton(0), y: newton(0), z: newton(-100) }];
+  };
+  const WORDS =
+    'Load "Force 1" acts only where fixed support "Fixed support 1" holds the part in every direction: all of it goes into the reactions, ' +
+    "and it changes no displacement and no stress. Check which faces the load and the support are on.";
+
+  it("holds the run until it is acknowledged, and the run records its words", async () => {
+    const id = await meshed(onTheSupport);
+    const held = await startRun(id);
+    expect(held.status).toBe(409);
+    const { warnings } = (await held.json()) as { warnings: { id: string; message: string }[] };
+    expect(warnings).toEqual([{ id: `supports:held-load:force-1@${wordsFingerprint(WORDS)}`, message: WORDS }]);
+    const started = await startRun(id, { acknowledgeWarnings: [warnings[0]?.id] });
+    expect(started.status, await started.clone().text()).toBe(201);
+    expect((await runOf(started)).acknowledgedWarnings).toEqual([WORDS]);
+  });
+});
+
 describe("a value a scale of the model kept as typed (M20.55, ADR-311 item 6)", () => {
   const PULLED = { x: { value: 0.1, unit: "mm" }, y: "free", z: "free" } as const;
   const keptDisplacement = (spec: SimulationSpec) => {

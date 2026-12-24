@@ -53,6 +53,11 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - A mesh size smaller than the model's tolerance is warned of before Generate.
 - A queued run that no solver slot of the machines taking work has the memory for says so on the Run panel and in the job strip, with no start time it cannot keep, where before it showed an expected start like any other.
 - The list of runs no longer says "Same setup as Run 1" of a run whose load cases, combinations, output requests, frequency range or element integration were changed: it names each, and every mesh setting that changed.
+- A new support or load takes only the faces, edges or vertices you picked yourself, and starts empty otherwise. Before, it took whatever was highlighted: a support added after opening a body held the whole body, and a load added after a support stood on the support's own face, which gives a wrong result that looks right. An item that is still empty now takes the faces you click.
+- A load that acts only where a support holds every direction, and a body held on every face, are Warnings before a run.
+- Enter after a ribbon command saves the new item instead of adding a second one.
+- A force, a line load, a bearing load, gravity, an acceleration and a remote load no longer ask for a zero in each empty component: an empty component is 0 once another has a value.
+- A force on edges or vertices takes the edges or vertices selected, where the button before took faces alone.
 - The results legend stays still when the pointer reaches the model, and a click just below it is no longer lost: the line naming the face under the pointer now stands below the legend.
 
 ## 0.10.0 - 2026-12-09
