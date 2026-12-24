@@ -478,7 +478,7 @@ test("E-15 tools: a nozzle on a shell: a section, its loads, load cases, runs an
   // The piping load is raised too: the list of runs names it beside the load cases.
   const kN = (value: number) => ({ value, unit: "kN" });
   await putSpec(page, copy, {
-    loads: copy.spec.loads.map((load) => (load.type === "remote" ? { ...load, force: { x: kN(3), y: kN(-4), z: kN(2) } } : load)),
+    loads: copy.spec.loads.map((load) => (load.type === "remote" ? { ...load, force: { x: kN(3), y: kN(-4), z: kN(-2) } } : load)),
     loadCases: [
       { id: "case-1", name: "Pressure", loads: pressure },
       { id: "case-2", name: "Piping", loads: piping },

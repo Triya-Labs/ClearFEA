@@ -1121,6 +1121,8 @@ The path lies on the undeformed model. Between nodes the value follows the eleme
 
 ![A stress classification line through the shell at a nozzle](images/guide/linearisation.jpg)
 
+The example [Nozzle on a cylindrical shell](#17-examples) has five lines to start from: through the shell and through the nozzle's wall, each in the circumferential and in the longitudinal plane of the nozzle and 5 mm clear of the junction, tagged PL, Q and F, and one through the shell away from the nozzle, tagged Pm and Q. The two lines in the nozzle take their hoop direction from a coordinate system on the nozzle's axis. A line stands clear of a sharp re-entrant corner because the stress at the corner itself rises with every refinement of the mesh. The example's own report prints the tables of all five.
+
 Each ratio is shown as a number, without a statement about it. Warnings appear for a line that is not normal to the surfaces, ends off a surface, crosses a body boundary or meets large shear. The start should lie on the inner surface, since the tables name the start and the end.
 
 On a run with load cases, the card reads the load case or combination shown in the viewer. A line that ends on a bonded face is read in the wall it runs through, not in the body beyond the bond.

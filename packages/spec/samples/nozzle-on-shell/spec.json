@@ -93,8 +93,8 @@
     {
       "id": "shell-circumferential",
       "name": "Shell, circumferential plane",
-      "start": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 90.8363, "unit": "mm" }, "z": { "value": 41.8182, "unit": "mm" } },
-      "end": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 99.92, "unit": "mm" }, "z": { "value": 46, "unit": "mm" } },
+      "start": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 92.7941, "unit": "mm" }, "z": { "value": 37.2727, "unit": "mm" } },
+      "end": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 102.0735, "unit": "mm" }, "z": { "value": 41, "unit": "mm" } },
       "samples": 47,
       "method": "asme",
       "coordinateSystem": null,
@@ -107,8 +107,8 @@
     {
       "id": "shell-longitudinal",
       "name": "Shell, longitudinal plane",
-      "start": { "x": { "value": 46, "unit": "mm" }, "y": { "value": 100, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
-      "end": { "x": { "value": 46, "unit": "mm" }, "y": { "value": 110, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "start": { "x": { "value": 41, "unit": "mm" }, "y": { "value": 100, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "end": { "x": { "value": 41, "unit": "mm" }, "y": { "value": 110, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
       "samples": 47,
       "method": "asme",
       "coordinateSystem": null,
@@ -121,8 +121,8 @@
     {
       "id": "nozzle-circumferential",
       "name": "Nozzle, circumferential plane",
-      "start": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 114, "unit": "mm" }, "z": { "value": 30, "unit": "mm" } },
-      "end": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 114, "unit": "mm" }, "z": { "value": 36, "unit": "mm" } },
+      "start": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 109, "unit": "mm" }, "z": { "value": 30, "unit": "mm" } },
+      "end": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 109, "unit": "mm" }, "z": { "value": 36, "unit": "mm" } },
       "samples": 47,
       "method": "asme",
       "coordinateSystem": "nozzle-axis",
@@ -135,8 +135,8 @@
     {
       "id": "nozzle-longitudinal",
       "name": "Nozzle, longitudinal plane",
-      "start": { "x": { "value": 30, "unit": "mm" }, "y": { "value": 120, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
-      "end": { "x": { "value": 36, "unit": "mm" }, "y": { "value": 120, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "start": { "x": { "value": 30, "unit": "mm" }, "y": { "value": 115, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "end": { "x": { "value": 36, "unit": "mm" }, "y": { "value": 115, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
       "samples": 47,
       "method": "asme",
       "coordinateSystem": "nozzle-axis",
