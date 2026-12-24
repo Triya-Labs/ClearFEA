@@ -31,11 +31,14 @@ export function Popover({
   anchor,
   label,
   onClose,
+  backTo,
   className,
   children,
 }: {
   /** The control it opens beside, which gets the keys back when it closes. */
   anchor: RefObject<HTMLElement | null>;
+  /** What gets the keys back on Esc where it is not that control: the field whose ? mark it is (M22.32). */
+  backTo?: () => HTMLElement | null;
   /** Its name for a screen reader. */
   label: string;
   onClose: () => void;
@@ -101,7 +104,7 @@ export function Popover({
         event.preventDefault();
         event.stopPropagation();
         onClose();
-        anchor.current?.focus();
+        (backTo?.() ?? anchor.current)?.focus();
       }}
       onBlur={(event) => {
         const next = event.relatedTarget as Node | null;

@@ -2,8 +2,8 @@
 import { Check, RefreshCw, Undo2 } from "lucide-react";
 import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../ui";
-import { Discarding } from "../ui/refusedOnLeaving";
-import { FIX_FIRST_TEXT, fieldsWithProblems, panelKeyAction, UNSAVED_TEXT } from "../setup/panelContract";
+import { Discarding, FieldPlace } from "../ui/refusedOnLeaving";
+import { FIX_FIRST_TEXT, fieldsWithProblems, panelKeyAction, savesFromOutside, UNSAVED_TEXT } from "../setup/panelContract";
 
 /**
  * What a panel whose settings are not the setup's tells the settings panel (M19.12b): the
@@ -44,7 +44,8 @@ export function useOwnSettings(own: OwnSettings | null): void {
  * in a field saves it or Esc anywhere in the panel discards it; the caller stores it when another
  * node opens. Enter while a field shows a problem saves nothing and says so. An item opened from
  * the ribbon takes the keys with it, so that Enter does not press the command again and add a
- * second item (M22.21). In Advanced mode it
+ * second item (M22.21). While something is unsaved Enter saves it after a click in the model too,
+ * which takes the keys from the panel (M22.32, ADR-416). In Advanced mode it
  * ends with the keyword strip (`strip`, M22.10): the lines of solver input the item wrote. Where
  * another tab has changed the setup (`changed`, M24.37), nothing can be saved: the strip says so
  * and has the one way on, to reload the setup, which Esc takes too.
@@ -128,6 +129,21 @@ export function SettingsPanel({
     });
   }
 
+  // Enter where the keys are on the model, or on nothing: the strip says that it saves.
+  const saveNow = useRef(save);
+  saveNow.current = save;
+  const waiting = pending && changed === undefined;
+  useEffect(() => {
+    if (!waiting) return;
+    const onEnter = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || !savesFromOutside(event, event.target as Element | null)) return;
+      event.preventDefault();
+      saveNow.current();
+    };
+    document.addEventListener("keydown", onEnter);
+    return () => document.removeEventListener("keydown", onEnter);
+  }, [waiting]);
+
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented) return;
     const target = event.target as Element;
@@ -147,7 +163,9 @@ export function SettingsPanel({
     <aside ref={panel} className="pane pane-settings" aria-label="Settings" tabIndex={-1} onKeyDown={onKeyDown}>
       <OwnSettingsContext.Provider value={setOwn}>
         {note}
-        <Discarding.Provider value={discarding}>{children}</Discarding.Provider>
+        <Discarding.Provider value={discarding}>
+          <FieldPlace.Provider value={openItem ?? ""}>{children}</FieldPlace.Provider>
+        </Discarding.Provider>
       </OwnSettingsContext.Provider>
       {strip}
       {changed !== undefined && (
