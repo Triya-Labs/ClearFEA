@@ -347,6 +347,7 @@ export {
   type RunCheck,
   runChecks,
   sanityChecks,
+  heldFaceChecks,
   shortNumber,
   thinWallWarning,
   unacknowledged,

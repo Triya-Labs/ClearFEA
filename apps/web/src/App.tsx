@@ -8,7 +8,6 @@ import {
   isThermal,
   namedMeshes,
   savedSelections,
-  supportEdges,
   type ExampleCopyResponse,
   type GeometryView,
   type HealingOptions,
@@ -32,10 +31,12 @@ import {
   solverLimitProblem,
   specSolver,
   type InterfaceMode,
+  type Load,
   type SavedSelection,
   type SessionUser,
   type SimulationSpec,
   type SimulationView,
+  type Support,
   specBonds,
   temperaturesByFormula,
   toleranceWarning,
@@ -128,6 +129,19 @@ import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/Coordinat
 import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, OutputRequestsPanel, SupportPanel, Worksheet } from "./setup/ItemPanels";
 import { worksheetRows } from "./setup/worksheet";
 import { MaterialChooser } from "./setup/MaterialLibrary";
+import { sameSetup } from "./setup/panelContract";
+import {
+  heldBy,
+  holdsNothing,
+  type PickedEntity,
+  type PickGesture,
+  pickedEntities,
+  scopedItemOf,
+  usePicks,
+  vertexPoint,
+  verticesAt,
+  withPicks,
+} from "./setup/picks";
 import { BodyMethodPanel, DivisionsPanel, GapPanel, RegionPanel, SweepableBodiesPanel } from "./setup/MeshControlPanels";
 import { LocalSizePanel, MeshesPanel, MeshPanel } from "./setup/MeshPanel";
 import {
@@ -164,7 +178,6 @@ import {
   chooseMesh,
   densityOf,
   EDGES_NOT_KEPT,
-  facesOf,
   type Group,
   type ItemStatus,
   type LoadType,
@@ -957,6 +970,8 @@ function Workbench({
   // Bodies and vertices picked in the viewer (M19.11a); no panel takes them yet.
   const [bodySelection, setBodySelection] = useState<ReadonlySet<number>>(new Set());
   const [vertexSelection, setVertexSelection] = useState<ReadonlySet<number>>(new Set());
+  // Which of them the user picked by hand, for the next support or load (M22.21, ADR-400).
+  const picks = usePicks({ faces: selection, edges: edgeSelection, vertices: vertexSelection });
   // The selection filter last chosen (M19.11a): the viewer picks with it where it applies. A
   // fixed support or prescribed displacement's Faces or Edges choice is the same choice.
   const [filter, setFilter] = useState<SelectionFilter>("faces");
@@ -1180,6 +1195,7 @@ function Workbench({
   useEffect(() => {
     if (placeBefore.current === place) return;
     placeBefore.current = place;
+    picks.settled();
     void commitSetup();
   });
   // An example's setup is never changed: an edit opens the prompt.
@@ -1708,24 +1724,54 @@ function Workbench({
       const ends = [control.item.source, control.item.target].filter((f): f is number => f != null);
       setSelection(new Set(ends.length > 0 ? ends : bodyFaces(control.item)));
     }
-    // A support on edges shows its edges, and picks edges when it holds no faces (ADR-105).
-    const support = spec.supports.find((s) => s.id === id);
-    if (support !== undefined) {
-      const edges = supportEdges(support);
-      setEdgeSelection(new Set(edges));
-      if (support.type === "fixed" || support.type === "displacement") {
-        setFilter(edges.length > 0 && support.faces.length === 0 ? "edges" : "faces");
-      }
-    }
-    // A line load shows its edges and picks edges (M21.3, ADR-296).
-    const lineLoad = spec.loads.find((l) => l.id === id);
-    if (lineLoad?.type === "line") {
-      setEdgeSelection(new Set(lineLoad.edges));
-      setFilter("edges");
-    }
     else if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
-    const faces = facesOf(spec, id);
-    if (faces !== null) setSelection(new Set(faces));
+    if (local?.scope === "faces") setSelection(new Set(local.tags));
+    const scoped = scopedItemOf(spec, id);
+    if (scoped !== null) showHeld(scoped);
+  }
+
+  /**
+   * Shows what a support or load holds as the viewer's selection, in place of what was selected,
+   * and picks what it holds: a support on edges picks edges when it holds no faces (ADR-105), a
+   * line load edges (M21.3, ADR-296), a force what it acts on. An item that acts on whole bodies
+   * leaves the selection as it is.
+   */
+  function showHeld(item: Support | Load) {
+    const entities = pickedEntities(item);
+    if (entities.length === 0) return;
+    const held = heldBy(item);
+    setSelection(new Set(held.faces));
+    setEdgeSelection(new Set(held.edges));
+    setVertexSelection(new Set(verticesAt(held.points, setupVertices, systemUnit(unitSystem, "length"))));
+    setBodySelection(new Set());
+    const [only] = entities;
+    if (entities.length > 1) {
+      if (held.faces.length > 0) setFilter("faces");
+      else if (held.edges.length > 0) setFilter("edges");
+    } else if (only !== undefined && only !== "faces") setFilter(only);
+  }
+
+  /**
+   * A gesture in the viewer changed the selection. The open support or load takes the picks as
+   * they are made while it holds nothing yet (M22.21, ADR-400). What is being measured is no pick:
+   * neither the open item takes it nor the next one added, after the Measure panel is closed.
+   */
+  function pickByHand(entity: PickedEntity, next: Set<number>, gesture: PickGesture = {}) {
+    if (entity === "faces") setSelection(next);
+    else if (entity === "edges") setEdgeSelection(next);
+    else setVertexSelection(next);
+    if (gesture.measuring === true) return;
+    const byHand = picks.picked(entity, next, gesture.named);
+    const item = scopedItemOf(spec, selected);
+    if (spec === null || item === null || showGeometry || readOnly || heldWhy !== null) return;
+    if (!pickedEntities(item).includes(entity) || !picks.goesInto(item)) return;
+    const held = heldBy(item);
+    const own = entity === "vertices" ? verticesAt(held.points, setupVertices, systemUnit(unitSystem, "length")) : held[entity];
+    const tags = [...next].filter((tag) => byHand.has(tag) || own.includes(tag));
+    if (tags.length === 0 && holdsNothing(item)) return;
+    picks.follow(item);
+    picks.used();
+    edit(withPicks(spec, item.id, entity, tags, entity === "vertices" ? pointsOf(new Set(tags)) : []));
   }
 
   /** Where the open item is no longer in the setup, opens its group (or the mesh) instead. */
@@ -1743,10 +1789,13 @@ function Workbench({
 
   /** The setup was changed in another tab (M24.37): opens it as it is stored now, at the same item where it still has it. */
   async function reloadSetup() {
+    picks.settled();
     const now = await simulation.reload();
     setPreparationsRead((n) => n + 1);
     setReportsRead((n) => n + 1);
     if (spec !== null && now !== null) leaveRemoved(spec, now);
+    const item = scopedItemOf(now, selected);
+    if (item !== null) showHeld(item);
   }
 
   /**
@@ -1759,6 +1808,12 @@ function Workbench({
       if (undoes && !readOnly && heldWhy === null) offerUndo(spec, next);
       const local = localSizeOf(next, selected);
       if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
+      // What Pick gave the open item is its own, and an item emptied starts with nothing selected (M22.21).
+      const [before, after] = [scopedItemOf(spec, selected), scopedItemOf(next, selected)];
+      if (before !== null && after !== null && !sameSetup(heldBy(before), heldBy(after))) {
+        picks.used();
+        if (holdsNothing(after)) showHeld(after);
+      }
     }
     edit(next);
   }
@@ -1774,6 +1829,8 @@ function Workbench({
       onSelect: () => {
         edit(before);
         openItem(deleted.item, before);
+        const item = scopedItemOf(before, deleted.item);
+        if (item !== null) showHeld(item);
         setSettingsShown(true);
         void commitSetup();
       },
@@ -1844,11 +1901,13 @@ function Workbench({
 
   /** Where the vertices selected in the viewer are, in the project's length unit (vertex sizes, M20.10f). */
   function pickedPoints() {
+    return pointsOf(vertexSelection);
+  }
+
+  /** Where these vertices are, in the project's length unit. */
+  function pointsOf(tags: ReadonlySet<number>) {
     const unit = systemUnit(unitSystem, "length");
-    const inUnit = (metres: number) => ({ value: Number(fromSi(metres, unit, "length").toPrecision(6)), unit });
-    return setupVertices
-      .filter((v) => vertexSelection.has(v.tag))
-      .map((v) => ({ x: inUnit(v.position[0]), y: inUnit(v.position[1]), z: inUnit(v.position[2]) }));
+    return setupVertices.filter((v) => tags.has(v.tag)).map((v) => vertexPoint(v.position, unit));
   }
 
   /** The centre of what the viewer has selected, in metres, or null with nothing selected (M20.10f). */
@@ -1925,27 +1984,36 @@ function Workbench({
   }
 
   /**
-   * Adds an item to a group; a new support, pressure or force takes the faces selected in the
-   * viewer, a line load the edges (M21.3), a pressure by formula the project's units.
+   * Adds an item to a group; a new support, pressure or force takes the faces picked in the
+   * viewer, a line load the edges (M21.3), a pressure by formula the project's units. Only what
+   * was picked by hand and no item has taken yet counts: never the faces that opening a body, an
+   * item or a message selected (M22.21, ADR-400). The viewer then shows what the new item holds.
    */
   function add(group: Group, type?: SupportType | LoadType) {
     if (readOnly) return setPrompt("edit");
     if (spec === null) return;
-    const faces = [...selection].sort((a, b) => a - b);
-    const edges = [...edgeSelection].sort((a, b) => a - b);
+    const faces = picks.free("faces");
+    const edges = picks.free("edges");
+    // What a click picks now: the open panel's own kind where it does not take the one chosen.
+    const taken = takesOf(spec, selected);
+    const picking = taken === null || taken.includes(filter) ? filter : taken[0];
     const units = { length: systemUnit(unitSystem, "length"), pressure: systemUnit(unitSystem, "pressure") };
     const added =
       group === "materials"
         ? addMaterial(spec)
         : group === "supports"
-          ? addSupport(spec, (type ?? "fixed") as SupportType, faces)
+          ? addSupport(spec, (type ?? "fixed") as SupportType, faces, edges)
           : addLoad(spec, (type ?? "pressure") as LoadType, faces, edges, units, {
-              picking: filter === "edges" || filter === "vertices" ? filter : "faces",
-              points: pickedPoints(),
+              picking: picking === "edges" || picking === "vertices" ? picking : "faces",
+              points: pointsOf(new Set(picks.free("vertices"))),
             });
     edit(added.spec);
     openItem(added.id, added.spec);
-    if (group === "loads" && type === "line") setFilter("edges");
+    setSettingsShown(true);
+    const item = scopedItemOf(added.spec, added.id);
+    if (item === null) return;
+    showHeld(item);
+    if (pickedEntities(item).length > 0) picks.used();
   }
 
   async function start() {
@@ -3901,16 +3969,16 @@ function Workbench({
         }
         result={showsResults && shownRun !== null ? { run: shownRun, ...shownChoice, units: resultUnits } : null}
         selection={selection}
-        onSelectionChange={setSelection}
+        onSelectionChange={(next, gesture) => pickByHand("faces", next, gesture)}
         takes={takes}
         filter={filter}
         onFilterChange={setFilter}
         edgeSelection={edgeSelection}
-        onEdgeSelectionChange={setEdgeSelection}
+        onEdgeSelectionChange={(next, gesture) => pickByHand("edges", next, gesture)}
         bodySelection={bodySelection}
         onBodySelectionChange={setBodySelection}
         vertexSelection={vertexSelection}
-        onVertexSelectionChange={setVertexSelection}
+        onVertexSelectionChange={(next, gesture) => pickByHand("vertices", next, gesture)}
         simulationId={setup.kind === "open" ? setup.id : null}
         onResultChange={(next) => setResultChoice((was) => ({ ...was, ...next }))}
         onSignedOut={signedOut}
@@ -3946,8 +4014,16 @@ function Workbench({
       )}
       <SettingsPanel
         unsaved={simulation.save.kind === "unsaved" || simulation.save.kind === "invalid" || simulation.save.kind === "failed"}
-        onSave={() => void commitSetup()}
-        onDiscard={simulation.discard}
+        openItem={selected}
+        onSave={() => {
+          picks.settled();
+          void commitSetup();
+        }}
+        onDiscard={() => {
+          picks.settled();
+          const item = scopedItemOf(simulation.discard(), selected);
+          if (item !== null) showHeld(item);
+        }}
         changed={changedElsewhere}
         onReload={() => void reloadSetup()}
         strip={keywordStrip()}

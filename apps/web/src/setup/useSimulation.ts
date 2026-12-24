@@ -398,8 +398,8 @@ export function useSimulation(
     return (await moved(read.value)) ? read.value.spec : null;
   }, [failed, moved]);
 
-  /** Puts the stored setup back in place of the draft (Esc), and draws the panel again. */
-  const discard = useCallback(() => {
+  /** Puts the stored setup back in place of the draft (Esc), draws the panel again and gives that setup. */
+  const discard = useCallback((): SimulationSpec | null => {
     const spec = stored.current;
     if (spec !== null && !sameSetup(draft.current, spec)) {
       draft.current = spec;
@@ -407,6 +407,7 @@ export function useSimulation(
     }
     setSave(draftState());
     setDiscards((n) => n + 1);
+    return spec;
   }, [draftState]);
 
   // Signing out stores what is still in the draft first, since the server takes nothing after it;

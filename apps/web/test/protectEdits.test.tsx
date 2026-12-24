@@ -266,7 +266,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   window.localStorage.clear();
-  window.sessionStorage.clear();
   window.history.replaceState(null, "", "/");
 });
 
@@ -318,6 +317,8 @@ describe("Undo after a deletion (M24.37)", () => {
     expect(undo()).toBeNull();
     await waitFor(() => expect(server.specs.get("u-s1")).toEqual(before));
     expect(magnitude().value).toBe("1");
+    // The viewer shows what it holds again, as when it is opened from the tree.
+    expect(screen.getByTestId("status-selection").textContent).toBe("Selected: 1 face");
   });
 
   it("puts back a material deleted in the tree, with the bodies that used it", async () => {
