@@ -66,6 +66,8 @@ const scene = vi.hoisted(() => ({
   hidden: [] as number[][],
   // Each setSeeThroughFaces call (M22.8): the faces drawn see-through.
   seeThrough: [] as number[][],
+  // Each setSymbols call (M22.22): the supports and loads drawn, and those brought forward.
+  symbols: [] as { items: string[]; open: string[] | null }[],
   // Each setDisplayStyle call (M22.8): the render mode the rest is drawn in.
   styles: [] as string[],
 }));
@@ -121,6 +123,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     setSwing() {}
     setHiddenFaces(tags: ReadonlySet<number>) {
       scene.hidden.push([...tags].sort((a, b) => a - b));
+    }
+    setSymbols(items: readonly { id: string }[], open: ReadonlySet<string> | null) {
+      scene.symbols.push({ items: items.map((item) => item.id), open: open === null ? null : [...open] });
     }
     setSeeThroughFaces(tags: ReadonlySet<number>) {
       scene.seeThrough.push([...tags].sort((a, b) => a - b));
@@ -402,6 +407,7 @@ beforeEach(() => {
   scene.arrows.length = 0;
   scene.hidden.length = 0;
   scene.seeThrough.length = 0;
+  scene.symbols.length = 0;
   scene.styles.length = 0;
 });
 
@@ -6811,6 +6817,29 @@ describe("hidden bodies (M19.11d)", () => {
     expect(JSON.stringify(runRequests)).not.toMatch(/hidden|bod/i);
     expect(specSaves).toEqual([]);
     expect(scene.hidden.at(-1)).toEqual([7, 8]);
+  });
+});
+
+describe("the symbols of supports and loads (M22.22)", () => {
+  it("stand on the model in Model and Solve, not in Prepare, and a press on one's label opens it", async () => {
+    const spec: SimulationSpec = {
+      ...supported,
+      supports: [{ id: "fixed-1", type: "fixed", name: "Base", faces: [3] }],
+      loads: [{ id: "pressure-1", type: "pressure", name: "Oil", faces: [7], magnitude: { value: 4, unit: "MPa" } }],
+    };
+    serve(routes([simulation(spec)]));
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    const to = (name: string) => fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: new RegExp(`^${name}`) }));
+    to("Model");
+    await waitFor(() => expect(scene.symbols.at(-1)?.items).toEqual(["fixed-1", "pressure-1"]));
+    act(() => scene.events.at(-1)?.onSymbol?.("pressure-1"));
+    expect(settings().getByRole("heading", { level: 2, name: "Oil" })).toBeTruthy();
+    await waitFor(() => expect(scene.symbols.at(-1)?.open).toEqual(["pressure-1"]));
+    to("Prepare");
+    await waitFor(() => expect(scene.symbols.at(-1)?.items).toEqual([]));
+    to("Solve");
+    await waitFor(() => expect(scene.symbols.at(-1)?.items).toEqual(["fixed-1", "pressure-1"]));
   });
 });
 

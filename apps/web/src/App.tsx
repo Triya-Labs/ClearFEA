@@ -3940,6 +3940,14 @@ function Workbench({
             : null
         }
         lines={showsResults ? viewerLines : null}
+        symbols={
+          spec !== null &&
+          geometry?.id === spec.geometryId &&
+          (workspace === "model" || workspace === "solve") &&
+          drawnPreparation === drawnOf(simulationPreparationId)
+            ? { spec, open: selected, onOpen: select }
+            : null
+        }
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">
