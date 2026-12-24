@@ -30,7 +30,7 @@ Acceleration of gravity
 Acceleration of the frame
 Accept the bond
 Add a bearing load
-Add a centrifugal load
+Add a rotational velocity
 Add a coordinate system
 Add a cylindrical support
 Add a fixed support
@@ -95,8 +95,8 @@ From the thermal loads: fixed temperatures, heat fluxes, convection, radiation a
 Generic values for linear analysis. The yield and tensile strengths are minimums for the product or grade named in the source; other tempers, thicknesses and grades differ. Check them against your material's own data.
 Given by a formula
 Gravity acts on every body.
-Gravity and a centrifugal load act on every body.
-Gravity and a centrifugal load act on every body; heat generation on the bodies you tick.
+Gravity and a rotational velocity act on every body.
+Gravity and a rotational velocity act on every body; heat generation on the bodies you tick.
 Gravity on the fluid (global axes; z = -1 g for downwards along z)
 Heat crossing the faces, the same per unit area everywhere: positive into the body, negative out of it. Heat fluxes on the same face add up.
 Heat leaving the faces to a surrounding fluid: coefficient × (surface temperature − ambient temperature) per unit area. One convection per face.
@@ -126,7 +126,7 @@ Moment at the point (
 Moves the faces and edges by the given amounts along the x, y and z axes, global or of a coordinate system. 0 holds a direction; a free one is left to the solution. On an edge it holds or moves the line of nodes along it; stresses right next to it are not meaningful.
 Name one below and pick its geometry to start the setup.
 Natural frequencies of the bodies as the supports hold them, lowest first, with no loads. A body no support holds vibrates freely: its six rigid-body modes come out at or near zero.
-Needed for gravity and centrifugal loads, a modal analysis and a body's mass.
+Needed for gravity, an acceleration, a rotational velocity, a modal analysis and a body's mass.
 No combination yet. A new one adds every load case with the factor 1; enter the factors, and leave a field empty to leave that load case out.
 No faces of different bodies touch within the tolerance, so no bonds were found. Bodies that should be joined must touch in the CAD model, or be found again below with a wider tolerance.
 No heat crosses the faces. A face with no thermal condition is insulated already, so the solver gets nothing for it; listing faces here records that they are meant to be, and another thermal condition on one of them is refused.
@@ -158,7 +158,7 @@ Select faces in the viewer first to give a new fixed temperature, heat flux, con
 Select faces in the viewer first to give a new load those faces. The temperatures come from the formula under Analysis settings, so only structural loads apply; they act with the temperatures in the static step.
 Select faces in the viewer first to give a new load those faces. The thermal loads set the temperatures; the structural loads act with them in the static step.
 Select faces in the viewer first to give a new pressure or force those faces. Gravity and a temperature change act on every body.
-Select faces in the viewer first to give a new pressure, force, remote load, hydrostatic pressure, pressure by formula or bearing load those faces, and edges to give a new line load those edges. Gravity, a centrifugal load and a temperature change act on every body.
+Select faces in the viewer first to give a new pressure, force, remote load, hydrostatic pressure, pressure by formula or bearing load those faces, and edges to give a new line load those edges. Gravity, a rotational velocity and a temperature change act on every body.
 Select faces in the viewer first to give the new item those faces.
 Select faces in the viewer first to give the new item those faces. A body no support holds vibrates freely: its six rigid-body modes come out at or near zero.
 Select faces in the viewer, then add a fixed temperature or a convection to them, or a heat flux.

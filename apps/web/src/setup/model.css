@@ -34,6 +34,14 @@
   padding-block: var(--ui-space-3);
 }
 
+/* An item's name beside its kind takes a second line where one would cut it short ("Rotational velocity 1"). */
+.model-panel .ui-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
 .model-panel + .model-panel {
   margin-top: var(--ui-space-4);
 }
@@ -86,6 +94,15 @@
   align-items: center;
   gap: var(--ui-space-2);
   padding: var(--ui-space-2) 0 0 var(--ui-space-3);
+}
+
+/* The load cases a load in none can be put into, under the panel's notes or in a notice, which has a padding of its own. */
+.model-notes + .model-add-to {
+  padding: 0 var(--ui-space-5) var(--ui-space-3);
+}
+
+.ui-notice .model-add-to {
+  padding: 0;
 }
 
 /* A list of things to open, each with a line about it. */
