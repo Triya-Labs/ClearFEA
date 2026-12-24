@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Every shared control, drawn once (M25.2): a load's panel as a panel task will write it, the
 // states a row can be in, the values that are only read, the buttons, the ticks, the pop-over, the
-// menu of a right click and the dialog. No page of the workbench shows it; test/ui.test.tsx draws it, and it is the page
-// the task's screenshots were taken from. Its values are made up and stored nowhere.
+// menu of a right click, the list under a search, the note of a dragged file and the dialog. No page
+// of the workbench shows it; test/ui.test.tsx draws it, and it is the page the task's screenshots
+// were taken from. Its values are made up and stored nowhere.
 
 import type { Quantity, SimulationSpec } from "@clearfea/spec";
 import { ArrowDown, Check, Play, Trash2, TriangleAlert } from "lucide-react";
@@ -17,6 +18,7 @@ import {
   DialogItem,
   FacesField,
   FileButton,
+  FileDropNote,
   FloatingCard,
   Notice,
   CodeLines,
@@ -28,6 +30,7 @@ import {
   QuantityField,
   ReadRow,
   RowText,
+  SearchList,
   SelectField,
   TagsField,
   TextField,
@@ -194,6 +197,7 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
   const [ticked, setTicked] = useState(true);
   const [fineness, setFineness] = useState(5);
   const [format, setFormat] = useState("msh");
+  const [material, setMaterial] = useState("6061");
   return (
     <FloatingCard
       title="Run 2"
@@ -306,6 +310,26 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
           onChange={setFormat}
         />
       </Group>
+      <Group title="A list under a search">
+        <SearchList
+          label="Materials"
+          searchLabel="Search materials"
+          value={material}
+          groups={[
+            { label: "Your materials", options: [{ value: "bracket", label: "Bracket steel" }] },
+            {
+              label: "Library",
+              options: [
+                { value: "6061", label: "Aluminium alloy 6061", words: "aluminum" },
+                { value: "7075", label: "Aluminium alloy 7075", words: "aluminum" },
+                { value: "a286", label: "Iron-nickel alloy A-286" },
+              ],
+            },
+          ]}
+          nothing="No material has all of these words."
+          onChange={setMaterial}
+        />
+      </Group>
       <Group title="Buttons and ticks">
         <PropertyRow name="Main">
           <Button kind="main">Generate mesh</Button>
@@ -402,7 +426,7 @@ function RunDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** Every control once, over the model canvas. `dialog` opens the dialog from the start. */
-export function Gallery({ dialog = false }: { dialog?: boolean }) {
+export function Gallery({ dialog = false, dropping = false }: { dialog?: boolean; dropping?: boolean }) {
   const [asking, setAsking] = useState(dialog);
   return (
     <div className="ui-canvas ui-gallery" style={{ display: "flex", alignItems: "flex-start", gap: 16, padding: 16, minHeight: "100%" }}>
@@ -416,6 +440,7 @@ export function Gallery({ dialog = false }: { dialog?: boolean }) {
         <ReadPanel onRun={() => setAsking(true)} />
       </div>
       {asking && <RunDialog onClose={() => setAsking(false)} />}
+      {dropping && <FileDropNote title="Drop the STEP file to import it" detail="One .step or .stp file" />}
     </div>
   );
 }

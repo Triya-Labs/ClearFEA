@@ -20,11 +20,13 @@ import { chosenTheme, DEFAULT_THEME, storedTheme, THEME_KEY, useTheme } from "..
 import { helpUrl } from "../src/setup/help";
 import { FIX_FIRST_TEXT, UNSAVED_TEXT } from "../src/setup/panelContract";
 import { EmptyState } from "../src/ui/EmptyState";
+import { keepPageOnDrop } from "../src/ui/FileDrop";
 import { Gallery } from "../src/ui/Gallery";
 import * as ui from "../src/ui/index";
 import { Loading } from "../src/ui/Loading";
 import { TOAST_MS, ToastProvider, useToast } from "../src/ui/Toasts";
 import { UnitSystemProvider } from "../src/units/system";
+import { drag, dragOut } from "./drops";
 
 afterEach(() => {
   cleanup();
@@ -1261,6 +1263,125 @@ describe("where a field of src/ui draws what its twin printed under it", () => {
   });
 });
 
+/* ---- The list under a search and the files dropped on the page (M22.24) ---- */
+
+describe("the list under a search", () => {
+  const GROUPS: ui.SearchGroup[] = [
+    { label: "Your materials", options: [{ value: "own", label: "Bracket steel" }] },
+    {
+      label: "Library",
+      options: [
+        { value: "6061", label: "Aluminium alloy 6061", words: "MIL-HDBK-5G sheet aluminum" },
+        { value: "7075", label: "Aluminium alloy 7075", words: "MIL-HDBK-5G plate aluminum" },
+        { value: "a286", label: "Iron-nickel alloy A-286" },
+      ],
+    },
+  ];
+  function Listed({ onChange, start = "own" }: { onChange: (value: string) => void; start?: string }) {
+    const [value, setValue] = useState(start);
+    return (
+      <ui.SearchList
+        label="Materials"
+        searchLabel="Search materials"
+        value={value}
+        groups={GROUPS}
+        nothing="No material has all of these words."
+        onChange={(next) => {
+          onChange(next);
+          setValue(next);
+        }}
+      />
+    );
+  }
+  const search = () => screen.getByRole("combobox", { name: "Search materials" }) as HTMLInputElement;
+  const options = () => screen.queryAllByRole("option").map((o) => o.textContent);
+  const taken = () => screen.getByRole("option", { selected: true });
+
+  it("shows every choice under its heading, and marks the one taken for the screen reader too", () => {
+    render(<Listed onChange={() => {}} />);
+    const list = screen.getByRole("listbox", { name: "Materials" });
+    expect(within(within(list).getByRole("group", { name: "Library" })).getAllByRole("option")).toHaveLength(3);
+    expect(options()).toHaveLength(4);
+    expect(taken().textContent).toBe("Bracket steel");
+    expect(search().getAttribute("aria-activedescendant")).toBe(taken().id);
+    expect(search().getAttribute("aria-controls")).toBe(list.id);
+  });
+
+  it("finds a choice by every word typed, in its name or its further words, and takes the first one found", () => {
+    const changed = vi.fn();
+    render(<Listed onChange={changed} />);
+    fireEvent.change(search(), { target: { value: "Aluminum plate" } });
+    expect(options()).toEqual(["Aluminium alloy 7075"]);
+    expect(screen.queryByRole("group", { name: "Your materials" })).toBeNull();
+    expect(changed.mock.calls).toEqual([["7075"]]);
+    // The choice taken stays while the search still finds it.
+    fireEvent.change(search(), { target: { value: "alloy" } });
+    expect(options()).toHaveLength(3);
+    expect(taken().textContent).toBe("Aluminium alloy 7075");
+    // Nothing found says so and takes nothing.
+    fireEvent.change(search(), { target: { value: "unobtainium" } });
+    expect(options()).toEqual([]);
+    expect(screen.getByRole("status").textContent).toBe("No material has all of these words.");
+    expect(changed.mock.calls).toEqual([["7075"]]);
+  });
+
+  it("moves with the arrow keys, Page Up, Page Down, Home and End from the search, and by a click", () => {
+    const changed = vi.fn();
+    render(<Listed onChange={changed} />);
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    fireEvent.keyDown(search(), { key: "End" });
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    fireEvent.keyDown(search(), { key: "ArrowUp" });
+    fireEvent.keyDown(search(), { key: "Home" });
+    fireEvent.keyDown(search(), { key: "PageDown" });
+    fireEvent.keyDown(search(), { key: "PageUp" });
+    expect(changed.mock.calls.flat()).toEqual(["6061", "a286", "7075", "own", "a286", "own"]);
+    fireEvent.click(screen.getByRole("option", { name: "Aluminium alloy 6061" }));
+    expect(taken().textContent).toBe("Aluminium alloy 6061");
+    // Home and End move in the text while there is one.
+    fireEvent.change(search(), { target: { value: "alloy" } });
+    expect(fireEvent.keyDown(search(), { key: "Home" })).toBe(true);
+    expect(taken().textContent).toBe("Aluminium alloy 6061");
+  });
+});
+
+describe("files dropped on the page", () => {
+  const file = new File(["ISO-10303-21;"], "bracket.step");
+
+  it("says what dropping them does while they are over the page, and hands them on", () => {
+    const got = vi.fn();
+    render(<ui.FileDrop title="Drop the STEP file to import it" detail="One .step or .stp file" onFiles={got} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(drag([file], true)).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("Drop the STEP file to import itOne .step or .stp file");
+    // Leaving the window takes the note away; from one element to the next it stays.
+    dragOut(document.body);
+    expect(screen.queryByRole("status")).not.toBeNull();
+    dragOut(null);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(drag([file])).toBe(true);
+    expect(got.mock.calls).toEqual([[[file]]]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("leaves a dragged text, and files while something else has the page, alone", () => {
+    const got = vi.fn();
+    render(<ui.FileDrop title="Drop" takes={() => false} onFiles={got} />);
+    expect(drag([], false, ["text/plain"])).toBe(false);
+    expect(drag([file])).toBe(false);
+    expect(got).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("never lets a file dropped where nothing takes it replace the page", () => {
+    const stop = keepPageOnDrop(window);
+    expect(drag([file])).toBe(true);
+    expect(drag([], false, ["text/plain"])).toBe(false);
+    stop();
+    expect(drag([file])).toBe(false);
+  });
+});
+
 /* ---- The panel contract through the new fields ---- */
 
 type Draft = { name: string; modes: number | null; size: Quantity | null; formula: string; solver: string; suppressed: boolean };
@@ -1556,7 +1677,7 @@ describe("the gallery", () => {
   it("draws every control of src/ui, each field with one name of its own", () => {
     render(
       <UnitSystemProvider value="metric-mm">
-        <Gallery dialog />
+        <Gallery dialog dropping />
       </UnitSystemProvider>,
     );
     for (const name of ["ui-card", "ui-group", "ui-row", "ui-help", "ui-input", "ui-select", "ui-quantity", "ui-tick", "ui-table", "ui-code", "ui-pane-foot", "ui-dialog"]) {

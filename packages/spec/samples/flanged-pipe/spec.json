@@ -12,7 +12,8 @@
       "poissonsRatio": 0.3,
       "density": { "value": 7850, "unit": "kg/m³" },
       "thermalExpansion": { "value": 12, "unit": "µm/(m·K)" },
-      "thermalConductivity": { "value": 50, "unit": "W/(m·K)" }
+      "thermalConductivity": { "value": 50, "unit": "W/(m·K)" },
+      "yieldStrength": { "value": 350, "unit": "MPa" }
     }
   ],
   "supports": [

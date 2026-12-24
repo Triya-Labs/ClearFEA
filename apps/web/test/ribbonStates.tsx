@@ -57,6 +57,7 @@ export function Shell({ workspace, shown, result }: { workspace: Workspace; show
     analysis: "linear_static",
     multiBody: false,
     hasResults: result !== null,
+    geometryShown: true,
     onOpen: nothing,
     onAddMaterial: nothing,
     onAddSupport: nothing,

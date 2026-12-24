@@ -61,7 +61,7 @@ The start page lists projects, examples and verification cases. The **New** band
 
 ### New project
 
-**Import a STEP file** opens the new-project dialog:
+**Import a STEP file** opens the new-project dialog. Dropping a STEP file anywhere on the start page opens it too, with the project named after the file, which is uploaded as the project opens.
 
 | Field | Function |
 | --- | --- |
@@ -122,7 +122,7 @@ At the first sign-in the start page opens on the Examples tab with the plate mar
 
    ![Step 3: the force on the end face](images/guide/05-tour-load.jpg)
 
-4. **Run.** The Solve workspace opens on the Solver panel with the estimate of time and memory. Press **Run** there; the tour waits for the run to finish. The tutorial's mesh has a few elements beyond a warning limit of the mesh quality, which the panel lists above **Run**. They are fewer than the share that requires an acknowledgement ([Checks before a run](#checks-before-a-run)).
+4. **Run.** The Solve workspace opens on the Solver panel with the estimate of time and memory. The copy already holds the example's own run, so the button there reads **Run again**: press it to solve the plate; the tour waits for the run to finish. The tutorial's mesh has a few elements beyond a warning limit of the mesh quality, which the panel lists above the button. They are fewer than the share that requires an acknowledgement ([Checks before a run](#checks-before-a-run)).
 
    ![Step 4: the Solver panel before the run](images/guide/06-tour-run.jpg)
 
@@ -285,7 +285,7 @@ Hidden faces are neither added nor crossed.
 
 **Show all** on the Tools tab shows every hidden body and face. The viewer's **Bodies** list sets each body's colour, **See-through** and **Isolate**. Visibility affects the display only: a hidden or see-through body is still meshed and solved, and hiding never changes a selection or the setup.
 
-![An assembly in the see-through render mode](images/guide/see-through.jpg)
+![A vessel on its saddle in the see-through render mode](images/guide/see-through.jpg)
 
 ### Section view
 
@@ -301,7 +301,7 @@ Hidden faces are neither added nor crossed.
 
 ### STEP import
 
-**Import STEP** on the Prepare workspace's Geometry tab, or **Upload a STEP file** in the Geometry panel, reads a `.step` or `.stp` file with solid bodies.
+**Import STEP** on the Prepare workspace's Geometry tab, or **Upload a STEP file** in the Geometry panel, reads a `.step` or `.stp` file with solid bodies. A file dropped anywhere on the workbench is read the same way.
 
 1. The browser reads the file first. A file that is not STEP, cannot be read or holds no solid is refused before it is uploaded. A readable file is drawn at once with its bodies, faces, size and volume while the server imports it.
 2. Compare the size shown with the part. ClearFEA reads the length unit from the file; if the part was drawn in another unit, select that unit and the file is imported again in it.
@@ -594,7 +594,7 @@ With the method **Automatic** every body that can be swept is meshed with 20-nod
 
 **Method per body** (Advanced mode) assigns **Tetrahedra** or **Swept hexahedra** to the selected bodies whatever the method of the mesh.
 
-![A bracket meshed with hexahedra in blocks](images/guide/swept-mesh.jpg)
+![A heat sink meshed with 20-node hexahedra, swept along its fins](images/guide/swept-mesh.jpg)
 
 A sweepable body is meshed with tetrahedra in these cases, each stated in the summary:
 
@@ -713,11 +713,13 @@ A body that no support holds has six rigid-body modes at or near zero frequency.
 
 **Output requests** (Advanced mode) selects the results that a linear static or thermal stress run keeps: **Stress**, **Strain**, **Reactions** and **Error estimate**, all on by default. The displacement is always kept. A result that is left out is not written by the solver, which makes the run's files smaller, and is absent from the results and the report: without the stress there is no equivalent or principal stress and no safety factor; without the reactions there is no load balance. The error estimate requires the stress.
 
+Leave out the stress and the strain where the model makes them singular, since their largest values then grow with every finer mesh and do not converge. The bimetal strip on the Examples tab does so: where the bond between its two materials meets a free edge, the linear elastic stress and strain are unbounded, while the deflection and the reactions converge.
+
 ## 10. Materials
 
 ### Material library
 
-**Library** on the Materials tab opens **From the library or your materials** in the Materials panel, which adds a material from the library or from the account's own materials. The library holds 24 metals from MIL-HDBK-5G and a generic structural steel (A709 Grade 50) from FHWA and NIST documents, with the source shown beside each value.
+**Library** on the Materials tab opens **From the library or your materials** in the Materials panel, which adds a material from the library or from the account's own materials. **Search materials** finds a material by any words of its name, product form or source; select one to read its values, and press **Add this material**. The library holds 24 metals from MIL-HDBK-5G and a generic structural steel (A709 Grade 50) from FHWA and NIST documents, with the source shown beside each value.
 
 > The values are generic, and the yield and tensile strengths are minimums for the product form or grade named in the source. Compare them with the data of the material used.
 

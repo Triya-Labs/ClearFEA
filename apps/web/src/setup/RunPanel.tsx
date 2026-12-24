@@ -945,7 +945,7 @@ function StructuralAnswers({ result, units, shown }: { result: SolveResult; unit
             place={`against yield, ${at(result.safetyFactor.min.position, units.length)}`}
             shown={shown === "safetyFactor"}
           />
-        ) : (
+        ) : result.vonMises === undefined ? null : (
           <Tile
             name="Safety factor, min"
             value="None"

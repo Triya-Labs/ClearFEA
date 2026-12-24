@@ -496,7 +496,10 @@ describe("setup tree", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Materials, incomplete" }));
     const library = within(await settings().findByRole("region", { name: "Material library" }));
-    fireEvent.change(library.getByLabelText("Material"), { target: { value: "lib-al-6061" } });
+    // The library's search finds a material by its designation and takes the first it finds (M22.24).
+    expect(library.getAllByRole("option")).toHaveLength(materialLibrary.materials.length);
+    fireEvent.change(library.getByRole("combobox", { name: "Search materials" }), { target: { value: "6061" } });
+    expect(library.getAllByRole("option").map((o) => o.textContent)).toEqual(["Aluminium alloy 6061"]);
     // Shown in the project's units (MPa), with the value as the source prints it.
     const values = within(library.getByLabelText("Values of Aluminium alloy 6061"));
     expect(values.getByText("68260 MPa (given as 9900 ksi)")).toBeTruthy();
@@ -555,7 +558,7 @@ describe("setup tree", () => {
 
     fireEvent.click(tree().getByRole("button", { name: "Materials, complete" }));
     const library = within(settings().getByRole("region", { name: "Material library" }));
-    expect(library.getByLabelText("Material")).toHaveProperty("value", "c1");
+    expect(library.getByRole("option", { selected: true }).textContent).toBe("Bracket steel");
     expect(library.getByRole("group", { name: "Your materials" })).toBeTruthy();
     expect(within(library.getByLabelText("Values of Bracket steel")).getByText("205000 MPa (given as 205 GPa)")).toBeTruthy();
     fireEvent.click(library.getByRole("button", { name: "Delete from your materials" }));
@@ -3438,6 +3441,26 @@ describe("run", () => {
       value: "None",
       hint: "None: it needs a yield strength for every material. Enter them under Materials and run again.",
     });
+  });
+
+  it("shows no safety factor on a run whose setup leaves the stress out (M22.24)", async () => {
+    const finished = finishedRun();
+    const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+    const first = listed.runs[0] as RunView;
+    const { vonMises: _vonMises, safetyFactor: _safetyFactor, ...rest } = first.result as SolveResult;
+    serve(
+      routes([simulation({ ...supported, outputRequests: { stress: false, errorEstimate: false } })], {
+        ...finished,
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [{ ...first, result: rest }] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    const results = await settings().findByLabelText("Run results");
+    expect(tile("Displacement, max", results).value).not.toBe("");
+    // Its materials may well have a yield strength: asking for one would send the user the wrong way.
+    expect(within(results).queryByRole("group", { name: "Safety factor, min" })).toBeNull();
+    expect(within(results).queryByRole("group", { name: "Von Mises stress, max" })).toBeNull();
   });
 
   it("notes that stresses near bonded faces are less accurate on a run that tied bonds (M4.5)", async () => {

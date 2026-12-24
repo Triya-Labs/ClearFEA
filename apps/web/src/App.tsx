@@ -3707,6 +3707,7 @@ function Workbench({
     temperaturesByFormula: spec !== null && temperaturesByFormula(spec),
     multiBody: (spec?.bodies.length ?? 0) > 1,
     hasResults,
+    geometryShown: geometry !== null,
     onOpen: (item) => {
       select(item);
       setSettingsShown(true);
