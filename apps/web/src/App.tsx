@@ -2647,6 +2647,8 @@ function Workbench({
           simulationId={setup.id}
           status={status}
           run={run}
+          currentSpec={spec}
+          frozen={{ topology: setup.topology, preparationId: setup.preparationId ?? null }}
           geometryId={geometry?.id ?? null}
           lines={reportLines}
           onSignedOut={signedOut}

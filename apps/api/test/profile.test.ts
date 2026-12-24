@@ -126,7 +126,7 @@ describe("the profile (M15.4)", () => {
     // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
     await repairSpaces(env.DB);
     const options = await json(await call("GET", `/api/simulations/${simulationId}/report-options`, alice), 200, validateReportOptionsResponse);
-    expect(options.options.titleBlock).toMatchObject({ title: "Static 1", preparedBy: "A. Analyst", checkedBy: "C. Checker", approvedBy: "" });
+    expect(options.options.titleBlock).toMatchObject({ title: "Bracket: Static 1", preparedBy: "A. Analyst", checkedBy: "C. Checker", approvedBy: "" });
     expect((await profileOf(bob)).titleBlock).toEqual({ preparedBy: "", checkedBy: "", approvedBy: "" });
   });
 
