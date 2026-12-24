@@ -60,6 +60,10 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - Enter after a ribbon command saves the new item instead of adding a second one.
 - A force, a line load, a bearing load, gravity, an acceleration and a remote load no longer ask for a zero in each empty component: an empty component is 0 once another has a value.
 - A force on edges or vertices takes the edges or vertices selected, where the button before took faces alone.
+- A run opened by a share link reads on a phone and a tablet: the model as wide as the screen, its tools and legend under it on a phone, then the results and the run record. Before, most of the page was beside the screen.
+- The label of a smallest, largest or probed value near the right edge of the model view is no longer cut.
+- In a narrow window a run or an example no longer opens with its model partly behind the settings pane.
+- A tablet held upright shows the start page, a project and the workbench whole, where the right side was cut off.
 - The results legend stays still when the pointer reaches the model, and a click just below it is no longer lost: the line naming the face under the pointer now stands below the legend.
 
 ## 0.10.0 - 2026-12-09
