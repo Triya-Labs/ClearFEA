@@ -22,6 +22,9 @@ const STATES: Record<RunView["status"], string> = {
   stopped: "stopped at its limit",
 };
 
+/** As many runs as the API lists (`listRuns` of `apps/api/src/db/runs.ts`): a full list may leave earlier ones out. */
+const LISTED_AT_MOST = 20;
+
 /** A run's name in the tree and the list: "Run n". */
 export function runName(run: RunView): string {
   return run.number === undefined ? "Run" : `Run ${run.number}`;
@@ -107,7 +110,7 @@ export function RunsPanel({
           })}
         </ol>
       )}
-      {oldest !== undefined && oldest.number !== undefined && oldest.number > 1 && (
+      {runs.length >= LISTED_AT_MOST && oldest?.number !== undefined && oldest.number > 1 && (
         <p className="runs-note">The {runs.length} latest runs are listed.</p>
       )}
     </FloatingCard>

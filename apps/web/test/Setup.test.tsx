@@ -33,8 +33,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { App } from "../src/App";
 import { ROADMAP_PLANNED_URL } from "../src/landing/content";
+import { resultUnits } from "../src/setup/displayUnits";
 import { forgetKeywordReads } from "../src/setup/KeywordStrip";
 import { failureText } from "../src/setup/RunPanel";
+import { RunsPanel } from "../src/setup/RunsPanel";
 import { MODAL_NO_STRESS } from "../src/viewer/classificationLines";
 import type { ModelViewEvents } from "../src/viewer/ModelView";
 import { readFixture } from "./fixtures";
@@ -2111,6 +2113,20 @@ describe("many runs (M15.3)", () => {
     fireEvent.click(tree().getByRole("button", { name: "Run 1, complete" }));
     expect(await settings().findByRole("heading", { name: "Run 1" })).toBeTruthy();
     expect(await screen.findByLabelText("Legend")).toBeTruthy();
+  });
+
+  it("says that earlier runs are left out of a full list, and not of one whose first run was deleted (M22.18, M22.20)", () => {
+    const listed = (numbers: number[]) => {
+      const runs = numbers.map((number) => run({ id: `r${number}`, number }));
+      const { unmount } = render(<RunsPanel runs={runs} units={resultUnits("metric-mm", {})} preparation={() => undefined} onOpen={() => {}} onControl={() => {}} />);
+      const note = screen.queryByText(/latest runs are listed/)?.textContent ?? null;
+      unmount();
+      return note;
+    };
+    const latest = Array.from({ length: 20 }, (_, k) => 21 - k);
+    expect(listed(latest)).toBe("The 20 latest runs are listed.");
+    expect(listed([3, 2])).toBeNull();
+    expect(listed(latest.map((number) => number - 1))).toBeNull();
   });
 });
 
