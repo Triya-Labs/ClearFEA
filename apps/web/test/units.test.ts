@@ -6,7 +6,7 @@ import { unitsTable } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/unit-conversions.json";
 import { describe, expect, it } from "vitest";
 import { fromSi, toSi, UnitError } from "../src/units/convert";
-import { readQuantity, spelling, unitNamed } from "../src/units/parse";
+import { readNumber, readQuantity, spelling, unitNamed } from "../src/units/parse";
 
 const tolerance = fixture.relativeTolerance;
 
@@ -303,5 +303,117 @@ describe("typed units, against values worked by hand (M19.12c)", () => {
       const spelt = Object.keys(entry.units).map(spelling);
       expect(new Set(spelt).size, kind).toBe(spelt.length);
     }
+  });
+});
+
+/** The problem a text is refused with, or a failure naming what it was read as. */
+function problemOf(reading: ReturnType<typeof readNumber>): string {
+  if (reading.kind !== "problem") throw new Error(`Read as ${JSON.stringify(reading)}`);
+  return reading.problem;
+}
+
+describe("a comma in a number (M24.35, ADR-402)", () => {
+  // Each text beside the value it stands for, written out by hand.
+  const DECIMAL: [string, number, string][] = [
+    ["12,5", 12.5, "12.5"],
+    ["1,25", 1.25, "1.25"],
+    ["-12,5", -12.5, "-12.5"],
+    ["+0,5", 0.5, "+0.5"],
+    ["7,85123", 7.85123, "7.85123"],
+    ["2,1e5", 210000, "2.1e5"],
+    [" 12,5 ", 12.5, "12.5"],
+    // Three digits follow, but no number has its thousands written so.
+    ["0,125", 0.125, "0.125"],
+    ["-0,001", -0.001, "-0.001"],
+    ["1250,125", 1250.125, "1250.125"],
+    [",5", 0.5, "0.5"],
+    [",125", 0.125, "0.125"],
+    // Still being typed.
+    ["12,", 12, "12"],
+  ];
+
+  it.each(DECIMAL)("reads %s, where the comma can only be the decimal mark", (text, value, shows) => {
+    expect(readQuantity(text, "pressure", "MPa")).toEqual({ kind: "value", value, typed: null, text: shows });
+    expect(readNumber(text)).toEqual({ kind: "value", value, typed: null, text: shows });
+  });
+
+  it("reads it before a unit too, and converts the value as one typed with a point", () => {
+    expect(readQuantity("12,5 MPa", "pressure", "MPa")).toEqual({ kind: "value", value: 12.5, typed: "MPa", text: "12.5" });
+    expect(readQuantity("12,5MPa", "pressure", "MPa")).toEqual({ kind: "value", value: 12.5, typed: "MPa", text: "12.5" });
+    expect(readQuantity("0,2 in", "length", "mm")).toEqual({ kind: "value", value: 5.08, typed: "in", text: "5.08" });
+    expect(readQuantity("1,2e-5 1/K", "thermalExpansion", "1/°C")).toEqual({ kind: "value", value: 1.2e-5, typed: "1/K", text: "0.000012" });
+    for (const { kind, unit } of BY_HAND.filter((u) => u.unit !== "1")) {
+      expect(readQuantity(`2,5 ${unit}`, kind, siOf(kind)), `${kind} ${unit}`).toEqual(readQuantity(`2.5 ${unit}`, kind, siOf(kind)));
+    }
+  });
+
+  // One to three digits, a comma, three digits: 1250 or 1.25, a thousand times apart.
+  const TWO_WAYS: [string, string, string, string][] = [
+    ["1,250", "1,250", "1250", "1.250"],
+    ["12,500", "12,500", "12500", "12.500"],
+    ["100,000", "100,000", "100000", "100.000"],
+    ["-1,250", "-1,250", "-1250", "-1.250"],
+    ["1,250 psi", "1,250", "1250", "1.250"],
+    ["1,250e3", "1,250", "1250", "1.250"],
+  ];
+
+  it.each(TWO_WAYS)("refuses %s, which can be read two ways, and says what to type for each", (text, number, thousands, decimals) => {
+    const problem = `${number} can be read two ways. Type ${thousands} if the comma marks thousands, or ${decimals} if it marks decimals.`;
+    expect(problemOf(readQuantity(text, "pressure", "MPa"))).toBe(problem);
+    expect(problemOf(readNumber(text))).toBe(problem);
+    // What it says to type is read as what it says it is.
+    expect(readNumber(thousands)).toMatchObject({ kind: "value", value: 1000 * Number(decimals) });
+  });
+
+  // Marks that can only be between thousands: English, India's lakhs, and points as in German.
+  const MARKED: [string, string][] = [
+    ["1,250,000", "1250000"],
+    ["29,000,000 psi", "29000000"],
+    ["1,250.5", "1250.5"],
+    ["-1,250.50", "-1250.50"],
+    ["12,50,000", "1250000"],
+    ["1,25,000.5", "125000.5"],
+    ["1.250,5", "1250.5"],
+    ["1.250.000", "1250000"],
+    ["1.250.000,75", "1250000.75"],
+  ];
+
+  it.each(MARKED)("refuses %s with the number to type without its marks", (text, plain) => {
+    const problem = `Leave out the marks between thousands: type ${plain}.`;
+    expect(problemOf(readQuantity(text, "pressure", "MPa"))).toBe(problem);
+    expect(problemOf(readNumber(text))).toBe(problem);
+  });
+
+  it("asks for a number, and names no unit, where the marks make none", () => {
+    const quantity = "Enter a number, for example 210 or 2.1e5, or a number with its unit, for example 25 MPa.";
+    for (const text of ["1,2,3", "10,20,30", "1,250,00", "12,5.3", "12.5,3", "1.2.3", "1,,5", "1 250", "1 250,5", "1 250 MPa", "1'250", "2.1e5,5", ",", "-,"]) {
+      expect(problemOf(readNumber(text)), text).toBe("Enter a number, for example 210 or 2.1e5.");
+      if (/^-?\d/.test(text)) expect(problemOf(readQuantity(text, "pressure", "MPa")), text).toBe(quantity);
+    }
+  });
+
+  it("changes nothing for a number without a comma", () => {
+    for (const text of ["1250", "1.250", "-0.5", ".5", "5.", "2.1e5", "1e-3", " 7 "]) {
+      expect(readNumber(text), text).toEqual({ kind: "value", value: Number(text), typed: null, text });
+      expect(readQuantity(text, "length", "mm"), text).toEqual({ kind: "value", value: Number(text), typed: null, text });
+    }
+  });
+
+  it("reads no number that is written with marks between its thousands, in any language, as another number", () => {
+    // Written by the browser's own number formats, not by this project: each is read as itself or refused.
+    const numbers = [0.125, 0.5, 1.25, 12.5, 999, 999.125, 1000, 1000.5, 1250, 1250.125, 12500, 125000, 125000.25, 1e6, 1250000, 12500000.5, 2.9e7, 1.25e9];
+    const misread: string[] = [];
+    for (const locale of ["en-US", "en-IN", "de-DE", "fr-FR", "es-ES", "pt-BR", "pl-PL", "de-CH", "sv-SE", "hi-IN"]) {
+      for (const digits of [0, 1, 2, 3, 4]) {
+        for (const n of numbers) {
+          const written = new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: 4, useGrouping: true }).format(n);
+          const reading = readNumber(written);
+          if (reading.kind === "value" && reading.value !== n) misread.push(written);
+        }
+      }
+    }
+    // A point is always the decimal mark (ADR-402 item 4): 1.250 is one and a quarter, as it always was.
+    expect([...new Set(misread)].filter((text) => !/^\d{1,3}\.\d{3}$/.test(text))).toEqual([]);
+    expect(misread).toContain("1.250");
   });
 });

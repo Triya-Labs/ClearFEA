@@ -13,9 +13,10 @@
 // the short reason of a value that is refused. A physical value's unit is inside its field.
 //
 // What a field reports, and when, is what its twin reported: a number field keeps what is typed
-// and reports a value only when the text is a number; a physical value is read by
-// ../units/parse.ts (physics-critical, unchanged) and nothing here converts. What is reported is
-// the panel's draft until Enter saves it (ADR-204).
+// and reports a value only when the text is a number; both kinds of number are read by
+// ../units/parse.ts (physics-critical) and nothing here converts. What is reported is the panel's
+// draft until Enter saves it (ADR-204). While its text is refused a field gives back the value it
+// held when the edit began, and says so if it goes from the screen like that (M24.35, ADR-402).
 
 import {
   type BodyAssignment,
@@ -30,9 +31,11 @@ import {
 import { MousePointerClick, X } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import type { HelpTopic } from "../setup/help";
-import { readQuantity } from "../units/parse";
+import { useEditedValue } from "../units/edited";
+import { readNumber, readQuantity } from "../units/parse";
 import { type QuantityKind, useSystemUnit } from "../units/system";
 import { Button, PropertyRow, RowText, Tick } from "./controls";
+import { useRefusedOnLeaving } from "./refusedOnLeaving";
 import "./ui.css";
 
 /** The ids a field's description is made of, or undefined when it has none. */
@@ -57,7 +60,7 @@ function checkQuantity(
   if (reading.kind === "empty") return { value: null };
   if (reading.kind === "problem") return { problem: reading.problem };
   if (positive && !(reading.value > 0)) return { problem: "Enter a value greater than 0." };
-  return reading.typed === null ? { value: reading.value } : { value: reading.value, converted: reading.text };
+  return reading.text === text ? { value: reading.value } : { value: reading.value, converted: reading.text };
 }
 
 /**
@@ -120,6 +123,7 @@ export function QuantityField({
     if ("converted" in checked && checked.converted !== undefined) setText(checked.converted);
   };
   const reason = problem ?? converting;
+  useRefusedOnLeaving(label, text, problem, value === null ? "" : String(value.value), value?.unit);
   return (
     <PropertyRow
       name={label}
@@ -176,14 +180,6 @@ export function QuantityField({
 
 /* ---- A number without a unit ---- */
 
-function parse(text: string): number | null | undefined {
-  if (text.trim() === "") return null;
-  const value = Number(text);
-  return Number.isFinite(value) ? value : undefined;
-}
-
-const NOT_A_NUMBER = "Enter a number, for example 210 or 2.1e5.";
-
 /** Values above `above` and below `below`, or up to and including it with `orEqual` (M5.2). */
 type Bounds = { above: number; below: number; orEqual?: boolean };
 
@@ -191,12 +187,17 @@ function inside(value: number, range: Bounds): boolean {
   return value > range.above && (range.orEqual ? value <= range.below : value < range.below);
 }
 
-/** The value a field's text stands for, or the problem with it. Empty text is null. */
-function check(text: string, range?: Bounds, whole = false): { value: number | null } | { problem: string } {
-  const parsed = parse(text);
-  if (parsed === undefined) return { problem: NOT_A_NUMBER };
-  if (whole && parsed !== null && !Number.isInteger(parsed)) return { problem: "Enter a whole number, for example 10." };
-  if (parsed !== null && range && !inside(parsed, range)) {
+/**
+ * The value a field's text stands for, with the text to show where it had a decimal comma, or the
+ * problem with it. Empty text is null. The reading is ../units/parse.ts's.
+ */
+function check(text: string, range?: Bounds, whole = false): { value: number | null; plain?: string } | { problem: string } {
+  const reading = readNumber(text);
+  if (reading.kind === "empty") return { value: null };
+  if (reading.kind === "problem") return { problem: reading.problem };
+  const parsed = reading.value;
+  if (whole && !Number.isInteger(parsed)) return { problem: "Enter a whole number, for example 10." };
+  if (range && !inside(parsed, range)) {
     return {
       problem:
         range.below === Number.POSITIVE_INFINITY
@@ -206,7 +207,7 @@ function check(text: string, range?: Bounds, whole = false): { value: number | n
             : `Enter a value above ${range.above} and below ${range.below}.`,
     };
   }
-  return { value: parsed };
+  return reading.text === text ? { value: parsed } : { value: parsed, plain: reading.text };
 }
 
 function show(value: number | null): string {
@@ -249,7 +250,15 @@ export function NumberField({
   };
   const checked = read(text);
   const problem = "problem" in checked ? checked.problem : undefined;
+  // While a decimal comma waits to be shown as a point, the row says how it is read.
+  const plain = "plain" in checked ? checked.plain : undefined;
+  const reason = problem ?? (plain === undefined ? undefined : `= ${plain}`);
   const id = useId();
+  const edited = useEditedValue(value, onChange);
+  const showPlain = () => {
+    if (plain !== undefined) setText(plain);
+  };
+  useRefusedOnLeaving(label, text, problem, show(value));
   return (
     <PropertyRow
       name={label}
@@ -258,7 +267,7 @@ export function NumberField({
       hint={hint}
       hintId={`${id}-hint`}
       state={problem === undefined ? undefined : "error"}
-      reason={problem}
+      reason={reason}
       reasonId={`${id}-reason`}
     >
       <input
@@ -268,12 +277,21 @@ export function NumberField({
         value={text}
         placeholder={placeholder}
         aria-invalid={problem !== undefined}
-        aria-describedby={described(problem !== undefined && `${id}-reason`, hint !== undefined && `${id}-hint`)}
+        aria-describedby={described(reason !== undefined && `${id}-reason`, hint !== undefined && `${id}-hint`)}
         onChange={(event) => {
           setText(event.target.value);
           const next = read(event.target.value);
-          if ("value" in next) onChange(next.value);
+          if ("value" in next) edited.report(next.value);
+          else edited.giveBack();
         }}
+        onFocus={edited.begin}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || problem !== undefined) return;
+          showPlain();
+          // Enter stores what the field holds, so the next refusal gives back this value.
+          edited.begin();
+        }}
+        onBlur={showPlain}
       />
     </PropertyRow>
   );

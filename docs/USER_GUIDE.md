@@ -1255,9 +1255,11 @@ After signing in, **Copy to my projects** on a case's page makes a project from 
 Every value has a unit list of its own and keeps the unit it was entered in, so a pressure in MPa and a force in lbf can be used side by side. All calculations and stored values are in SI units.
 
 - **Unit system**, in the status bar or under **Units** on the Tools tab, sets the units offered first and used for results: metric (mm), SI (m) or US (in).
-- **Typed units** are converted into the unit of the field: `25 mm`, `3 ksi`, `68 °F`. The line below the field shows the value in SI. Enter saves it.
+- **Typed units** are converted into the unit of the field: `25 mm`, `3 ksi`, `68 °F`. The line below the field shows the converted value. Enter saves it.
+- **Decimals** are written with a point. A decimal comma is accepted where it can mean nothing else: `12,5` is read as 12.5, and the line below the field shows it. `1,250` is not read, because it can be 1250 or 1.25; type the one that is meant. Leave out marks between thousands: type `1250000`, not `1,250,000`.
 - **Keyboard spellings** are accepted: `mm2` for mm², `kg/m3` for kg/m³, `N.m` or `lbf-in` for N·m and lbf·in, `degC` or `C` for °C, `ue` for µε. Capitals are significant: `mPa` is not `MPa`.
 - A unit of another quantity, such as `mm` in a pressure, is refused with the units that the field accepts.
+- A value that is refused is not saved. If the panel is left with one, a notice gives the text and the value that the field keeps.
 - **Units shown**, on results, changes the display without a new run. The report has a unit system of its own.
 
 ## 20. Keyboard shortcuts
