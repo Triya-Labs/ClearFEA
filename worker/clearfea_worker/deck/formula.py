@@ -102,6 +102,9 @@ _COMMAS_BETWEEN = re.compile(
     r"(?:[eE][+-]?[0-9]+)?"
 )
 
+#: A number whose points mark its thousands, 1.250.000: more points than a number has.
+_POINTS_BETWEEN = re.compile(r"[1-9][0-9]{0,2}(?:\.[0-9]{3}){2,}(?:[eE][+-]?[0-9]+)?")
+
 #: The digits after a comma that nothing stands before, as in ,5 for 0.5.
 _DECIMALS = re.compile(r"[0-9]+(?:[eE][+-]?[0-9]+)?")
 
@@ -176,7 +179,8 @@ def _tokens(text: str) -> list[_Token]:
             return out
         match = _TOKEN.match(text, k)
         if match is None:
-            raise FormulaError("syntax", f'Unexpected "{text[k]}" at character {k + 1}.')
+            hint = " Separate two values with a comma and a space." if text[k] == ";" else ""
+            raise FormulaError("syntax", f'Unexpected "{text[k]}" at character {k + 1}.{hint}')
         kind = match.lastgroup or "op"
         out.append(_Token(kind, match.group(kind), k + 1))
         k = match.end()
@@ -252,6 +256,20 @@ class _Parser:
         if run != token.text:
             raise FormulaError("syntax", _comma_problem(run, token.at, self.separates))
 
+    def refuse_points_in(self, token: _Token) -> None:
+        """Refuses 1.250.000, read as the numbers 1.250 and .000 in a row, with what to type."""
+        run = token.text
+        for following in self.tokens[self.k :]:
+            if following.kind != "number" or following.at != token.at + len(run):
+                break
+            run += following.text
+        if _POINTS_BETWEEN.fullmatch(run):
+            raise FormulaError(
+                "syntax",
+                f"Leave out the marks between thousands: type {run.replace('.', '')} for "
+                f'"{run}" at character {token.at}.',
+            )
+
     def within(self, separates: bool) -> Node:
         """The sum inside a pair of parentheses, where a comma separates two values or cannot."""
         outside, self.separates = self.separates, separates
@@ -290,6 +308,7 @@ class _Parser:
         token = self.take()
         if token.kind == "number":
             self.refuse_comma_in(token)
+            self.refuse_points_in(token)
             value = float(token.text)
             if not math.isfinite(value):
                 raise FormulaError(

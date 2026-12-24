@@ -153,6 +153,10 @@ REFUSED: list[tuple[str, str]] = [
             "max(0, ,5*x)",
             "max(0,,x)",
             "x,5",
+            # Points between thousands, and the mark other programs put between two values.
+            "1.250.000*x",
+            "max(0, 1.250.000.000e-3)",
+            "max(0; 1)",
         )
     ),
 ]
@@ -276,6 +280,10 @@ def test_words_for_a_comma() -> None:
         "thousands."
     )
     assert message(",5*x").endswith(', not ",". Type 0.5 if ",5" is a decimal.')
+    assert message("20 + 1.250.000*x") == f'{thousands}1250000 for "1.250.000" at character 6.'
+    assert message("max(0; 1)") == (
+        'Unexpected ";" at character 6. Separate two values with a comma and a space.'
+    )
 
 
 def _with_commas(value: str) -> set[str]:

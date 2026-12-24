@@ -90,6 +90,9 @@ const COULD_BE_ONE =
 const COMMAS_BETWEEN =
   /^(?:[1-9][0-9]{0,2}(?:,[0-9]{3})+|[1-9][0-9]?(?:,[0-9]{2})+,[0-9]{3})(?:\.[0-9]*)?(?:[eE][+-]?[0-9]+)?$/;
 
+/** A number whose points mark its thousands, 1.250.000: more points than a number has. */
+const POINTS_BETWEEN = /^[1-9][0-9]{0,2}(?:\.[0-9]{3}){2,}(?:[eE][+-]?[0-9]+)?$/;
+
 /**
  * What is wrong with `run`, numbers joined by commas without a space whose first two could be one
  * number, and what to type for each thing it can mean. `separates`: whether a comma can separate
@@ -180,7 +183,8 @@ function tokens(text: string): Token[] {
     const match = TOKEN.exec(text);
     if (match === null || match.groups === undefined) {
       const character = String.fromCodePoint(text.codePointAt(k) as number);
-      throw new FormulaError("syntax", `Unexpected "${character}" at character ${k + 1}.`);
+      const hint = character === ";" ? " Separate two values with a comma and a space." : "";
+      throw new FormulaError("syntax", `Unexpected "${character}" at character ${k + 1}.${hint}`);
     }
     const groups = match.groups;
     const kind = groups.number !== undefined ? "number" : groups.name !== undefined ? "name" : "op";
@@ -279,6 +283,22 @@ class Parser {
     throw new FormulaError("syntax", commaProblem(run, token.at, this.separates));
   }
 
+  /** Refuses 1.250.000, read as the numbers 1.250 and .000 in a row, with what to type. */
+  private refusePointsIn(token: Token): void {
+    let run = token.text;
+    for (let k = this.k; ; k += 1) {
+      const next = this.tokens[k];
+      if (next?.kind !== "number" || next.at !== token.at + run.length) break;
+      run += next.text;
+    }
+    if (POINTS_BETWEEN.test(run)) {
+      throw new FormulaError(
+        "syntax",
+        `Leave out the marks between thousands: type ${run.replaceAll(".", "")} for "${run}" at character ${token.at}.`,
+      );
+    }
+  }
+
   private deeper(at: number): void {
     this.depth += 1;
     if (this.depth > FORMULA_MAX_DEPTH) {
@@ -317,6 +337,7 @@ class Parser {
     const token = this.take();
     if (token.kind === "number") {
       this.refuseCommaIn(token);
+      this.refusePointsIn(token);
       const value = Number(token.text);
       if (!Number.isFinite(value)) {
         throw new FormulaError(

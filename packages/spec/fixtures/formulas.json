@@ -749,6 +749,21 @@
    "expression": "x,5",
    "kind": "syntax",
    "message": "Unexpected \",\" at character 2."
+  },
+  {
+   "expression": "1.250.000*x",
+   "kind": "syntax",
+   "message": "Leave out the marks between thousands: type 1250000 for \"1.250.000\" at character 1."
+  },
+  {
+   "expression": "max(0, 1.250.000.000e-3)",
+   "kind": "syntax",
+   "message": "Leave out the marks between thousands: type 1250000000e-3 for \"1.250.000.000e-3\" at character 8."
+  },
+  {
+   "expression": "max(0; 1)",
+   "kind": "syntax",
+   "message": "Unexpected \";\" at character 6. Separate two values with a comma and a space."
   }
  ],
  "notFinite": [
