@@ -570,7 +570,7 @@ export function chosenMeshId(spec: Pick<SimulationSpec, "mesh">): string {
 }
 
 /** JSON text with object keys sorted, so two values compare by content, not key order. */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value !== null && typeof value === "object") {
     const entries = Object.entries(value)

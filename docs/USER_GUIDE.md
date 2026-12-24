@@ -192,6 +192,8 @@ A right click on a row deletes what it stands for; Shift+F10, or the menu key, o
 | A mesh | To delete the generated mesh and keep its settings, or, with two meshes or more, to delete the mesh and its settings |
 | A run | To delete the run ([Runs of a simulation](#runs-of-a-simulation)) |
 
+An item deleted from the setup, here or in its panel, is named in a notice at the lower right with **Undo** beside it. **Undo** restores the item with its scope, its values and everything that referred to it, such as the bodies of a material or the load cases of a load. The notice stands for 20 seconds, longer while the pointer is on it, and closes when the setup is changed again.
+
 A generated mesh and a run ask first, since neither can be brought back. A command that cannot act yet, such as deleting a run that is still solving, is greyed and states why. The browser's own right-click menu does not open in ClearFEA; the model has a menu of its own.
 
 ### Settings panel
@@ -204,6 +206,10 @@ A change is shown at once in the tree, the viewer and the messages, and is held 
 - Opening another item or workspace, **Generate** and **Run** save first.
 - **Esc** or **Discard** restores the saved values.
 - A value marked as an error is never saved.
+
+When the sign-in ends before a change is saved, the change is kept in the browser tab. After signing in again in the same tab, open the project: the change is back in the setup as an unsaved change, to save or discard. Closing the tab discards it.
+
+A simulation can be open in several tabs or windows. When a change is saved in one tab, the next change made in another is not saved, since it would overwrite the first; the settings panel states this and offers **Reload the setup**. Reloading shows the setup as it is saved, without the change that was refused; make that change again.
 
 In Advanced mode the panel ends with **Solver input**, folded by default: the lines of the CalculiX input file that the open support, load, material or load cases wrote, read from the simulation's latest run, with a link to the whole file. For a support these are its node set and its place in the step; for a load, its values as entered and in SI; for a material, its cards; for a load case, its step. When the setup has changed since that run, the group states it. The solver input is generated from the setup and cannot be edited.
 
@@ -1114,7 +1120,7 @@ The Display group sets the **Colours**, the number of **Bands** (3 to 16) and th
 
 ### Reactions
 
-**Reactions** opens the run's panel at the table of support reactions and applied loads, with force components and, behind the **?** mark of a row, the moment. The **load balance** is the difference between the reactions and the applied loads as a percentage of the load. For the tutorial the reaction is 30 kN and the out-of-balance force about 1e-6%. A large value indicates an error in the model.
+**Reactions** opens the run's panel at the table of support reactions and applied loads, with force components and, behind the **?** mark of a row, the moment. The **load balance** is the difference between the reactions and the applied loads as a percentage of the load. For the tutorial the reaction is 30 kN and the out-of-balance force about 1e-6%. A large value indicates an error in the model. A component smaller than one millionth of the size of the loads is round-off and is shown as 0.
 
 ![Reactions, applied loads and the load balance](images/guide/14-reactions.jpg)
 
@@ -1158,6 +1164,8 @@ The path lies on the undeformed model. Between nodes the value follows the eleme
 4. Under **Line**, select the method: **ASME VIII-2 Annex 5-A** (bending of the hoop and meridional stresses, ratios on von Mises) or **EN 13445-3 Annex C** (bending of every component, ratios on Tresca). Select the frame, **Automatic** or a cylindrical coordinate system whose axis defines the hoop direction, and the **Points along the line** (an odd number, 47 by default). **Swap ends** exchanges start and end.
 
 ![A stress classification line through the shell at a nozzle](images/guide/linearisation.jpg)
+
+The example [Nozzle on a cylindrical shell](#17-examples) has five lines to start from: through the shell and through the nozzle's wall, each in the circumferential and in the longitudinal plane of the nozzle and 5 mm clear of the junction, tagged PL, Q and F, and one through the shell away from the nozzle, tagged Pm and Q. The two lines in the nozzle take their hoop direction from a coordinate system on the nozzle's axis. A line stands clear of a sharp re-entrant corner because the stress at the corner itself rises with every refinement of the mesh. The example's own report prints the tables of all five.
 
 Each ratio is shown as a number, without a statement about it. Warnings appear for a line that is not normal to the surfaces, ends off a surface, crosses a body boundary or meets large shear. The start should lie on the inner surface, since the tables name the start and the end.
 
@@ -1205,7 +1213,7 @@ The commands are in the Results tab's **Export** and **View** groups.
 
 ## 16. Report
 
-**Report** in the tree, on the Results workspace's Report tab, holds the options of the report. The report is made from the latest solved run as a Word file and a PDF printed from it.
+**Report** in the tree, on the Results workspace's Report tab, holds the options of the report. The report is made as a Word file and a PDF printed from it, from the run named under **Run** at the top of the panel: the latest, unless another run was opened from the tree. Where the setup has changed since that run, a note says so: the report shows the run, and a new run brings the changes into it.
 
 ### Report sections
 
@@ -1237,7 +1245,7 @@ The footer of every page carries the run's ID and the first 16 characters of its
 
 ### Title block
 
-Title, document number, revision, and the names under prepared, checked and approved. **Revisions** holds up to 30 rows of the revision table; without any, the report prints one from the title block. **Company** holds a name and a logo (PNG or JPEG, up to 1 MB) used in every report of the account. The report has a unit system of its own.
+Title, document number, revision, and the names under prepared, checked and approved. The title is the project's name and the simulation's until another is entered. **Revisions** holds up to 30 rows of the revision table; without any, the report prints one from the title block. **Company** holds a name and a logo (PNG or JPEG, up to 1 MB) used in every report of the account. The report has a unit system of its own.
 
 **Report text** holds the scope and objective (**Insert the prompts** adds an outline), further assumptions, the codes and standards referenced, and the conclusion. Empty texts are left out of the report.
 
@@ -1247,7 +1255,7 @@ Without a selection the report draws the main results of the run: von Mises stre
 
 ### Word and PDF
 
-**Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. The download links appear in the panel when they are ready.
+**Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. The top of the panel shows the step it is at, and then the two download links.
 
 ![The finished report with its download links](images/guide/report-download.jpg)
 
@@ -1386,6 +1394,7 @@ An administrator can schedule the deletion for a person who can no longer sign i
 | An example states "Sign in to copy and run this model" | Examples are read-only. Sign in, then choose **Copy to my projects**. |
 | The status bar states that a job is in the queue | Other jobs run first. The job starts by itself, also after the page is closed. |
 | "The solver is offline, so no new imports, meshes, runs or reports can start" | The solver has stopped responding, and the server's administrator restarts it. Queued work starts when it returns. |
+| "This setup was changed in another tab or window after you opened it here" | The simulation is open twice. Press **Reload the setup** in the settings panel and make the last change again. |
 | "Google sign-in could not start: the site answered HTTP 403", with the name of a company filter | The company's web filter blocks the site. The server's domain has to be allowed there. |
 
 To report a fault in ClearFEA, use **Feedback** in the Help menu, or contact the operator of the server with the steps taken, the expected result, a screenshot and, for a run, its [share link](#share-link). Do not send geometry that may not be shared.

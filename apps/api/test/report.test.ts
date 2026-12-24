@@ -153,7 +153,7 @@ describe("report options", () => {
   it("start from the defaults until saved", async () => {
     const response = await call("GET", optionsPath(), { cookie: alice });
     expect(response.status).toBe(200);
-    expect(await options(response)).toEqual({ options: defaultReportOptions("Bracket", "metric-mm"), saved: false, updatedAt: null });
+    expect(await options(response)).toEqual({ options: defaultReportOptions("My first project: Bracket", "metric-mm"), saved: false, updatedAt: null });
   });
 
   it("are saved with sections and views in the order picked", async () => {

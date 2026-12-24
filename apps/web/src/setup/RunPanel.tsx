@@ -45,6 +45,7 @@ import {
   DEFAULT_STOP_MULTIPLIER,
   dofsPerNode,
   type ElementOrder,
+  elementWords,
   estimatorTable,
   frozenRunSolver,
   heldBodiesSentence,
@@ -73,6 +74,7 @@ import {
   type RunFileName,
   type ResultComponents,
   type RunView,
+  runElementTypes,
   SOLVER_LABELS,
   SOLVERS,
   solidBlock,
@@ -134,6 +136,7 @@ import {
 import { Notes } from "./ItemPanels";
 import { saveBlob } from "../saveBlob";
 import { frequenciesCsv } from "../viewer/resultTables";
+import { withoutRoundOff } from "../viewer/roundOff";
 import type { SafetySettings } from "../viewer/safety";
 import { RawOutput, rawOutputShown } from "./RawOutput";
 import { BodiesTable, SummaryTable } from "./ResultTables";
@@ -161,7 +164,8 @@ import "./results.css";
 import { exportNote, RunExport, setSuffix } from "./RunExport";
 import { Publish } from "./Publish";
 import { ShareLink } from "./ShareLink";
-import { type FrozenContext, type ItemStatus, sameSpec } from "./spec";
+import { SetupChanged } from "./SetupChanged";
+import type { FrozenContext, ItemStatus } from "./spec";
 import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
 import { LaneRow, LaneRows, laneThreads, noSlotWords, stepsWords, WaitingRows } from "./lanes";
 import type { BeforeGenerate, EstimateState } from "./useEstimate";
@@ -892,6 +896,8 @@ export function pointWarningLead(warning: string): string {
  * quantity the run did not solve.
  */
 function StructuralAnswers({ result, units, shown }: { result: SolveResult; units: ResultUnits; shown: Quantity }) {
+  const least = result.vonMises?.min;
+  const leastShown = least === undefined ? 0 : withoutRoundOff(least.value, result.vonMises?.max.value);
   const points = result.integrationPoints;
   const agreement = pointAgreement(result);
   const atPoints =
@@ -967,9 +973,17 @@ function StructuralAnswers({ result, units, shown }: { result: SolveResult; unit
           />
         )}
       </Tiles>
-      {result.vonMises && (
-        <ReadRow name="Von Mises stress, min" figures hint={at(result.vonMises.min.position, units.length)}>
-          {figure(result.vonMises.min.value, units.pressure, "pressure")}
+      {least && (
+        <ReadRow
+          name="Von Mises stress, min"
+          figures
+          hint={
+            leastShown === least.value
+              ? at(least.position, units.length)
+              : `${at(least.position, units.length)}. The run holds ${figure(least.value, units.pressure, "pressure")} there, under a millionth of the largest: round-off, shown as 0.`
+          }
+        >
+          {figure(leastShown, units.pressure, "pressure")}
         </ReadRow>
       )}
       {result.tresca && (
@@ -991,7 +1005,9 @@ function StructuralAnswers({ result, units, shown }: { result: SolveResult; unit
  * the balance of loads against reactions (ADR-051; ADR-348 item 11). A support's moment about its
  * faces' or edges' centre is behind its row's ? mark, and the applied and reaction totals about
  * the origin behind the Out of balance row's, word for word as the panel printed them before
- * M25.7a. Numbers only.
+ * M25.7a. Since M22.26 a row's name stands over its three figures, which leave it no room beside
+ * them, and a component under a millionth of the balance's scale is shown as 0, as the report
+ * prints it (ADR-079). Numbers only.
  */
 function Reactions({ result, spec, units }: { result: SolveResult; spec: SimulationSpec; units: ResultUnits }) {
   const supportName = new Map(spec.supports.map((s) => [s.id, s.name]));
@@ -999,12 +1015,16 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
   const onEdges = new Set(spec.supports.filter((s) => s.faces.length === 0 && supportEdges(s).length > 0).map((s) => s.id));
   const loadName = new Map(spec.loads.map((l) => [l.id, l.name]));
   const balance = result.balance;
+  // Without a balance (a run solved before M3.2) there is no scale, and every figure is as stored.
+  const clean = (values: readonly number[], scale: number | undefined) => values.map((v) => withoutRoundOff(v, scale));
+  const force = (values: readonly number[]) => clean(values, balance?.forceScale);
+  const momentOf = (values: readonly number[]) => clean(values, balance?.momentScale);
   const rows = [
     ...(result.reactions ?? []).map((reaction) => {
       const name = supportName.get(reaction.supportId) ?? reaction.supportId;
       const moment =
         reaction.moment && reaction.point
-          ? `moment ${components(reaction.moment, units.moment, "moment")} about the ${onEdges.has(reaction.supportId) ? "edges'" : "faces'"} centre ${at(reaction.point, units.length)}`
+          ? `moment ${components(momentOf(reaction.moment), units.moment, "moment")} about the ${onEdges.has(reaction.supportId) ? "edges'" : "faces'"} centre ${at(reaction.point, units.length)}`
           : undefined;
       return {
         name,
@@ -1014,12 +1034,12 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
             <HelpMark label={`Reaction, ${name}`} text={moment} />
           </span>
         ),
-        values: columns(reaction.force, units.force, "force"),
+        values: columns(force(reaction.force), units.force, "force"),
       };
     }),
     ...(result.loads ?? []).map((load) => ({
       name: `Applied, ${loadName.get(load.loadId) ?? load.loadId}`,
-      values: columns(load.force, units.force, "force"),
+      values: columns(force(load.force), units.force, "force"),
     })),
   ];
   return (
@@ -1028,6 +1048,7 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
         <ValueTable
           caption="Reactions and loads"
           captionHidden
+          stacked
           columns={[
             { name: "Fx", unit: `(${units.force})` },
             { name: "Fy", unit: `(${units.force})` },
@@ -1055,13 +1076,14 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
               <span className="run-hint-lines">
                 <span>Load balance, about the origin</span>
                 <span>
-                  applied {components(balance.appliedForce, units.force, "force")}, reactions{" "}
-                  {components(balance.reactionForce, units.force, "force")}
+                  applied {components(force(balance.appliedForce), units.force, "force")}, reactions{" "}
+                  {components(force(balance.reactionForce), units.force, "force")}
                 </span>
                 <span>
-                  applied moment {components(balance.appliedMoment, units.moment, "moment")}, reactions{" "}
-                  {components(balance.reactionMoment, units.moment, "moment")}
+                  applied moment {components(momentOf(balance.appliedMoment), units.moment, "moment")}, reactions{" "}
+                  {components(momentOf(balance.reactionMoment), units.moment, "moment")}
                 </span>
+                <span>Force and moment components smaller than one millionth of the scales below are shown as 0.</span>
               </span>
             }
           >
@@ -1312,7 +1334,6 @@ function version(value: string | number | null): string {
   return value === null ? "not recorded" : String(value);
 }
 
-export const ORDERS = { 1: "linear tetrahedra (4 nodes)", 2: "quadratic tetrahedra (10 nodes)" } as const;
 
 /**
  * What a run copied from an example says of it (M19.7c): which example, and that no solver ran
@@ -1543,7 +1564,7 @@ function RunRecord({ run, open }: { run: RunView; open: boolean }) {
         </ReadRow>
       )}
       <ReadRow name="Mesh" figures>
-        {meshSizeText(mesh)}, {ORDERS[mesh.order]}; {count(mesh.elementCount)} elements, {count(mesh.nodeCount)} nodes
+        {meshSizeText(mesh)}, {elementWords(runElementTypes(mesh))}; {count(mesh.elementCount)} elements, {count(mesh.nodeCount)} nodes
       </ReadRow>
       <ReadRow
         name="Solver"
@@ -2166,21 +2187,7 @@ export function RunPanel({
       <Lines>
         <Notes status={status} />
         <RefusalNote refusal={requestProblem} />
-        {!sameSpec(run.spec, currentSpec, frozen) && (
-          <Notice
-            kind="info"
-            role="note"
-            label="Setup changed"
-            action={
-              <HelpMark
-                label="Setup changed"
-                text="The setup has changed since this run. Its record and results are for the setup as it was when it started; run again for the current setup."
-              />
-            }
-          >
-            Setup changed since this run
-          </Notice>
-        )}
+        <SetupChanged run={run} currentSpec={currentSpec} frozen={frozen} />
       </Lines>
       {solving && <RunningJob run={run} wait={wait} requesting={requesting} onCancel={onCancel} />}
       {result && (

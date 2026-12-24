@@ -6,7 +6,7 @@
 // legend's swatches run through them. Display only: the values are the run's own.
 
 import { describe, expect, it } from "vitest";
-import { contourOf, coordinateOf, legendOf, shapeOf } from "../src/layout/Viewer";
+import { contourOf, coordinateOf, legendOf, markersOf, shapeOf } from "../src/layout/Viewer";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
 import {
   bandColours,
@@ -100,5 +100,24 @@ describe("continuous colours", () => {
     const banded = legendOf(contour([0, 10e6, 20e6, 40e6], { bands: 4, colourMap: "viridis", range: null }));
     expect(banded.rows.every((r) => r.gradient === undefined)).toBe(true);
     expect(banded.rows.map((r) => r.colour)).toEqual([...bandColours("viridis", 4)].reverse());
+  });
+});
+
+describe("round-off on the model and its legend (M22.26)", () => {
+  const settings = { bands: 2, colourMap: "rainbow", range: null } as const;
+
+  it("shows a smallest value under a millionth of the largest as 0, and leaves a real one", () => {
+    const drawn = contour([1.701e-3, 100e6, 180e6], settings);
+    expect(markersOf(drawn, [0], true).map((m) => m.text)).toEqual(["Max 180 MPa", "Min 0 MPa", "1: 0 MPa"]);
+    expect(legendOf(drawn).rows.map((r) => r.text)).toEqual(["120 to 180", "60 to 120", "0 to 60"]);
+    const real = contour([1.8e3, 100e6, 180e6], settings);
+    expect(markersOf(real, [], true)[1]?.text).toBe("Min 0.0018 MPa");
+  });
+
+  it("leaves a log scale's values and a fixed range as they are", () => {
+    const log = contour([1.701e-3, 100e6, 180e6], { ...settings, scale: "log" });
+    expect(markersOf(log, [], true)[1]?.text).toBe("Min 1.701e-9 MPa");
+    const fixed = contour([1.701e-3, 100e6, 180e6], { ...settings, range: { min: 1, max: 100e6 } });
+    expect(legendOf(fixed).rows.at(-1)?.text).toMatch(/^0\.000001 to /);
   });
 });

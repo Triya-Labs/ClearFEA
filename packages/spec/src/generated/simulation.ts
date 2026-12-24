@@ -3012,6 +3012,12 @@ export interface RunMesh {
   nodeCount: number | null;
   elementCount: number | null;
   /**
+   * The element types the mesh holds, as its quality summary names each body's (MeshBody.element; M22.26). Absent for a mesh whose summary lists no bodies, which is all tetrahedra of its order.
+   *
+   * @minItems 1
+   */
+  elementTypes?: ["C3D4" | "C3D10" | "C3D20", ...("C3D4" | "C3D10" | "C3D20")[]];
+  /**
    * The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it, and a run waits for its user to acknowledge the warned rows, which the run records, only when more than 0.2 percent of the mesh's elements are warned (M20.35), or more than 5 percent of one body's (M20.36).
    */
   verdict?: "pass" | "warn" | "fail";

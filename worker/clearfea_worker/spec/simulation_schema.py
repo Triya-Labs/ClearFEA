@@ -3121,6 +3121,13 @@ class RunMesh(BaseModel):
     """
     node_count: Annotated[int | None, Field(alias="nodeCount")]
     element_count: Annotated[int | None, Field(alias="elementCount")]
+    element_types: Annotated[
+        list[Literal["C3D4", "C3D10", "C3D20"]] | None,
+        Field(alias="elementTypes", min_length=1),
+    ] = None
+    """
+    The element types the mesh holds, as its quality summary names each body's (MeshBody.element; M22.26). Absent for a mesh whose summary lists no bodies, which is all tetrahedra of its order.
+    """
     verdict: MeshVerdict | None = None
     """
     The verdict of the mesh's quality gate (M20.9a); absent for a mesh made before it.
