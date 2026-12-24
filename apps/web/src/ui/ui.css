@@ -1063,6 +1063,83 @@
   outline: none;
 }
 
+/* ---- The menu of a right click (M22.18) ---- */
+
+.ui-context-menu {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 180px;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: var(--ui-space-2);
+  border: 1px solid var(--ui-card-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-raised);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-line-height);
+}
+
+.ui-context-menu:focus {
+  outline: none;
+}
+
+.ui-context-item.ui-context-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-3);
+  width: 100%;
+  padding: 6px var(--ui-space-3);
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ui-context-item > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ui-context-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ui-context-item.ui-context-item:hover:not([aria-disabled="true"]),
+.ui-context-item.ui-context-item:focus-visible {
+  outline: none;
+  background: var(--ui-field);
+  box-shadow: none;
+}
+
+.ui-context-item.ui-context-item[data-danger]:not([aria-disabled="true"]) {
+  color: var(--ui-error);
+}
+
+.ui-context-item.ui-context-item[data-danger]:hover:not([aria-disabled="true"]),
+.ui-context-item.ui-context-item[data-danger]:focus-visible:not([aria-disabled="true"]) {
+  background: var(--ui-error-soft);
+}
+
+.ui-context-item.ui-context-item[aria-disabled="true"] {
+  color: var(--ui-text-3);
+  cursor: default;
+}
+
+.ui-context-reason {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
 /* ---- The dialog ---- */
 
 .ui-dialog-backdrop {
@@ -1157,6 +1234,15 @@
   justify-content: flex-end;
   gap: var(--ui-space-3);
   padding: 0 var(--ui-space-5) var(--ui-space-5);
+}
+
+/* What a question's answer does, a line each. */
+.ui-dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding-left: var(--ui-space-5);
 }
 
 /* An entry of a dialog's list (a Warning to accept, a file to keep). */

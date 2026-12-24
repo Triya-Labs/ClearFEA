@@ -53,6 +53,11 @@ export async function requestMesh(simulationId: string, meshId?: string): Promis
   return result.kind === "ok" ? { kind: "ok", value: { mesh: result.value.mesh, reused: result.value.reused === true } } : result;
 }
 
+/** Deletes what was generated for a named mesh; its settings stay in the setup (M22.18, ADR-397). */
+export function deleteGeneratedMesh(simulationId: string, meshId: string): Promise<ApiResult<undefined>> {
+  return apiRequest("DELETE", `/api/simulations/${encodeURIComponent(simulationId)}/meshes/${encodeURIComponent(meshId)}`, null);
+}
+
 /** The mesh's surface in the display mesh format (packages/spec/display-mesh.md), unparsed. */
 export function fetchMeshDisplay(meshId: string): Promise<ApiResult<ArrayBuffer>> {
   return apiBinary(`/api/meshes/${encodeURIComponent(meshId)}/display`);

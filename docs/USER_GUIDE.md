@@ -38,7 +38,7 @@ ClearFEA reports numerical results for the model as it is set up and never state
 ### Requirements
 
 - A laptop or desktop with a current version of Chrome, Edge, Firefox or Safari, and a mouse or trackpad. Nothing is installed on it.
-- A window at least 1280 pixels wide for the workbench. Sign-in, the Profile and Usage pages, this documentation and the page of a verification case also read on a phone. In place of the workbench a phone shows a note that it needs a larger screen.
+- A window at least 1280 pixels wide for the workbench. Sign-in, the Profile and Usage pages, this documentation, the page of a verification case and a run opened by a share link also read on a phone. In place of the workbench a phone shows a note that it needs a larger screen. A tablet narrower than 1024 pixels shows the workbench whole at a reduced scale.
 - The part or assembly as a STEP file (`.step` or `.stp`) with solid bodies.
 
 ### Visitor access
@@ -182,6 +182,17 @@ The tree lists the project's geometries and simulations. The open simulation hol
 | Name struck through | The item is suppressed: it is kept in the setup and left out of the solve |
 
 F2 renames the open item and F3 finds tree rows by name.
+
+A right click on a row deletes what it stands for; Shift+F10, or the menu key, opens the same menu on the row that has the focus.
+
+| Row | The menu offers |
+| --- | --- |
+| A material, support, load, saved selection, coordinate system, local size or mesh method | To delete it, as its panel does |
+| **Load cases and combinations** | To delete every load case and combination; the loads stay |
+| A mesh | To delete the generated mesh and keep its settings, or, with two meshes or more, to delete the mesh and its settings |
+| A run | To delete the run ([Runs of a simulation](#runs-of-a-simulation)) |
+
+A generated mesh and a run ask first, since neither can be brought back. A command that cannot act yet, such as deleting a run that is still solving, is greyed and states why. The browser's own right-click menu does not open in ClearFEA; the model has a menu of its own.
 
 ### Settings panel
 
@@ -548,7 +559,7 @@ The mesh is then drawn in the viewer, and its panel gives the element and node c
 
 ![The tutorial's mesh, refined around the hole](images/guide/12-mesh.jpg)
 
-A mesh is reused while its settings and the geometry are unchanged. **Add mesh** makes a second mesh with the same size and order, for example for a convergence study. One mesh is marked "used by runs"; **Use this mesh for runs** in another's panel moves the mark.
+A mesh is reused while its settings and the geometry are unchanged. A right click on its row in the tree deletes the generated mesh: its settings stay, and the runs solved on it keep their results. **Add mesh** makes a second mesh with the same size and order, for example for a convergence study. One mesh is marked "used by runs"; **Use this mesh for runs** in another's panel moves the mark.
 
 > **Sizes below the model's tolerance.** An element smaller than the tolerance of the file (the **Model tolerance** row of Check geometry) may not mesh the face it lies on. The Mesh panel names each such size above **Generate** with both values, and recommends a larger size or the healing options for small edges and faces. The mesh can still be generated; a run on it requires an acknowledgement.
 
@@ -1006,6 +1017,8 @@ Every **Run** makes a new run from the setup and mesh at that moment. Earlier ru
 
 ![The runs of a simulation](images/guide/runs.jpg)
 
+To delete a run, right-click it in the tree. Its results, solver files, report and share link are deleted and cannot be brought back. The other runs keep their numbers, and the solver time the run used stays counted. A run that is still solving is cancelled first.
+
 The panel of a finished run shows the largest von Mises stress and displacement, the smallest safety factor and the error estimate at the peak, each with its position; then the largest Tresca stress and equivalent strain, the reactions and the load balance. Everything else is in groups that unfold.
 
 ### Run record and solver files
@@ -1140,7 +1153,7 @@ The commands are in the Results tab's **Export** and **View** groups.
 
 ### Share link
 
-**Share** at the foot of the run's panel makes a read-only link to the run: the model, the results and the run record can be opened without signing in, and nothing else of the account. The link is shown once. **Revoke the link** ends it, and a new link replaces the old one.
+**Share** at the foot of the run's panel makes a read-only link to the run: the model, the results and the run record can be opened without signing in, and nothing else of the account. The link is shown once. **Revoke the link** ends it, and a new link replaces the old one. The page reads on a phone and a tablet as well: the model is first, with its tools and legend, then the results and the run record.
 
 ![A read-only link to a run](images/guide/17-share.jpg)
 
@@ -1282,7 +1295,7 @@ The **Usage** page, in the user menu or from the title bar, lists each mesh and 
 
 Geometry, setups, solver input, logs, results for the viewer and reports are kept. A run's raw solver output is removed after 14 days unless it is pinned; the start page and the Usage page announce it a few days before, and **Pin** keeps it.
 
-Each account can store 2 GiB by default; a server can set another limit. Content of the trash, and copies of examples and verification cases, do not count, but a run made on a copy does. At the limit, new STEP uploads, report figures, runs and restores from the trash are refused until projects are moved to the trash.
+Each account can store 2 GiB by default; a server can set another limit. Content of the trash, and copies of examples and verification cases, do not count, but a run made on a copy does. At the limit, new STEP uploads, report figures, runs and restores from the trash are refused until projects are moved to the trash or runs are deleted.
 
 ### Queue limits
 

@@ -47,13 +47,16 @@ export type Covered = { left: number; right: number };
  * a canvas `width` pixels wide (M25.7b's legend at the left and the tool strip at the right): the
  * half angle the sphere must fit within, the smaller of the camera's vertical `half` angle and the
  * half angle across the free width at the camera's `aspect`, and `aside`, the share of the width
- * the model's middle moves right so that it sits in the middle of the free width. With nothing
+ * the model's middle moves right so that it sits in the middle of the free width. A card as wide
+ * as the canvas stands over or under the model and not at its side (a shared run on a phone,
+ * M22.23), so it takes no width, and the model is fitted to the whole of it. With nothing
  * covered, the fit is the one of before.
  */
 export function clearOfCover(half: number, aspect: number, covered: Covered, width: number): { half: number; aside: number } {
-  const left = Math.max(covered.left, 0);
-  const right = Math.max(covered.right, 0);
-  if (!(left + right > 0) || !(width > 0)) return { half, aside: 0 };
+  if (!(covered.left > 0 || covered.right > 0) || !(width > 0)) return { half, aside: 0 };
+  const beside = (side: number) => (side > width - 1 ? 0 : Math.max(side, 0));
+  const left = beside(covered.left);
+  const right = beside(covered.right);
   // Cards wider together than their share give back width in proportion.
   const scale = Math.min(1, (MOST_COVERED * width) / (left + right));
   const share = ((left + right) * scale) / width;
@@ -86,4 +89,17 @@ export class AutoFraming {
   get mayFrameAgain(): boolean {
     return this.untouched;
   }
+}
+
+/** The gap between a marker's dot and its label, in CSS pixels. */
+const LABEL_GAP = 9;
+
+/**
+ * Where a marker's label starts from its dot, `x` pixels into a picture `picture` pixels wide: at
+ * the right of the dot, or at its left where a label `label` pixels wide would be cut at the right
+ * and is not at the left (a narrow screen, M22.23).
+ */
+export function labelAside(x: number, label: number, picture: number): number {
+  const left = -LABEL_GAP - label;
+  return x + LABEL_GAP + label > picture && x + left >= 0 ? left : LABEL_GAP;
 }

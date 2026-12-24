@@ -50,6 +50,7 @@ import type { ApiResult } from "../api/request";
 import { DocsLink } from "../docs/DocsLink";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
+import { useWideFrame } from "../layout/wideFrame";
 import {
   contentsOf,
   type Item,
@@ -175,6 +176,7 @@ export function HomePage({
   /** Takes the mark away for good: the user chose not to follow the tour. */
   onSkipTutorial?: () => void;
 }) {
+  useWideFrame();
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [section, setSection] = useState<Section | null>(null);
   // An account held to reading (M22.2, ADR-339): what would change something is greyed with the

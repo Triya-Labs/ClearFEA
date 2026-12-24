@@ -13,7 +13,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@te
 import { Box } from "lucide-react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsPanel } from "../src/layout/SettingsPanel";
 import { chosenTheme, DEFAULT_THEME, storedTheme, THEME_KEY, useTheme } from "../src/layout/theme";
@@ -1424,6 +1424,117 @@ describe("the panel contract and the parts round the new fields (ADR-204)", () =
 
 /* ---- Every control, once ---- */
 
+describe("the menu of a right click (M22.18)", () => {
+  function Row({ onSelect, onClose = () => {} }: { onSelect: (label: string) => void; onClose?: () => void }) {
+    const row = useRef<HTMLButtonElement>(null);
+    const [open, setOpen] = useState(false);
+    const close = useCallback(() => {
+      setOpen(false);
+      onClose();
+    }, [onClose]);
+    return (
+      <>
+        <button ref={row} type="button" onClick={() => setOpen(true)}>
+          Mesh 1
+        </button>
+        {open && (
+          <ui.ContextMenu
+            at={{ x: 40, y: 60 }}
+            label="Mesh 1"
+            from={row}
+            onClose={close}
+            items={[
+              { label: "Rename", onSelect: () => onSelect("Rename") },
+              { label: "Generate", reason: "Still being made.", onSelect: () => onSelect("Generate") },
+              { label: "Delete", danger: true, reason: null, onSelect: () => onSelect("Delete") },
+            ]}
+          />
+        )}
+      </>
+    );
+  }
+  const opened = () => {
+    const row = screen.getByRole("button", { name: "Mesh 1" });
+    row.focus();
+    fireEvent.click(row);
+    return { row, menu: screen.getByRole("menu", { name: "Mesh 1" }) };
+  };
+  const items = () => screen.getAllByRole("menuitem");
+
+  it("opens right of the point and under it, on the other side where there is no room, and inside the window", () => {
+    const window = { width: 1280, height: 720 };
+    const size = { width: 200, height: 100 };
+    expect(ui.contextMenuPlace({ x: 40, y: 60 }, size, window)).toEqual({ left: 40, top: 60 });
+    expect(ui.contextMenuPlace({ x: 1200, y: 700 }, size, window)).toEqual({ left: 1000, top: 600 });
+    // A window hardly larger than the menu: its edge is kept, never a place off the screen.
+    expect(ui.contextMenuPlace({ x: 150, y: 90 }, size, { width: 210, height: 110 })).toEqual({ left: 8, top: 8 });
+  });
+
+  it("takes the keys to its first item, and the arrows, Home and End go round its items", () => {
+    render(<Row onSelect={() => {}} />);
+    const { menu } = opened();
+    expect(document.activeElement).toBe(items()[0]);
+    for (const [key, at] of [["ArrowDown", 1], ["ArrowDown", 2], ["ArrowDown", 0], ["ArrowUp", 2], ["Home", 0], ["End", 2]] as const) {
+      expect(fireEvent.keyDown(document.activeElement ?? menu, { key }), key).toBe(false);
+      expect(document.activeElement, key).toBe(items()[at]);
+    }
+  });
+
+  it("starts an item once and closes, with the keys back on what was clicked", () => {
+    const chosen: string[] = [];
+    render(<Row onSelect={(label) => chosen.push(label)} />);
+    const { row } = opened();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    expect(chosen).toEqual(["Delete"]);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("keeps an item that cannot be used, with its reason, and starts nothing from it", () => {
+    const chosen: string[] = [];
+    render(<Row onSelect={(label) => chosen.push(label)} />);
+    opened();
+    const generate = screen.getByRole("menuitem", { name: "Generate" });
+    expect(generate.getAttribute("aria-disabled")).toBe("true");
+    expect(generate.getAttribute("aria-description")).toBe("Still being made.");
+    expect(generate.textContent).toContain("Still being made.");
+    fireEvent.click(generate);
+    expect(chosen).toEqual([]);
+    expect(screen.getByRole("menu")).toBeTruthy();
+  });
+
+  it("closes on Esc and Tab, a press elsewhere, a scroll and a window made another size, and lets no key through", () => {
+    const under = vi.fn();
+    let closed = 0;
+    const onClose = () => {
+      closed += 1;
+    };
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: stands for the workbench, which listens for its keys.
+      <div onKeyDown={under}>
+        <Row onSelect={() => {}} onClose={onClose} />
+      </div>,
+    );
+    const ways: [string, (menu: HTMLElement) => void][] = [
+      ["Esc", (menu) => fireEvent.keyDown(menu, { key: "Escape" })],
+      ["Tab", (menu) => fireEvent.keyDown(menu, { key: "Tab" })],
+      ["a press elsewhere", () => fireEvent.pointerDown(document.body)],
+      ["a scroll", () => fireEvent.scroll(document.body)],
+      ["another size", () => fireEvent(window, new Event("resize"))],
+    ];
+    ways.forEach(([way, by], index) => {
+      const { menu, row } = opened();
+      fireEvent.pointerDown(items()[0] ?? menu);
+      expect(screen.queryByRole("menu"), `${way}: a press inside`).not.toBeNull();
+      by(menu);
+      expect(screen.queryByRole("menu"), way).toBeNull();
+      expect(closed, way).toBe(index + 1);
+      if (index < 2) expect(document.activeElement, way).toBe(row);
+    });
+    expect(under).not.toHaveBeenCalled();
+  });
+});
+
 describe("the gallery", () => {
   it("draws every control of src/ui, each field with one name of its own", () => {
     render(
@@ -1441,6 +1552,9 @@ describe("the gallery", () => {
       const named = el.labels !== null && el.labels.length > 0 ? el.labels.length : el.getAttribute("aria-label") !== null ? 1 : 0;
       expect(named, el.outerHTML).toBe(1);
     }
+    // The menu of a right click opens where the click was.
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Right click here" }), { clientX: 30, clientY: 40 });
+    expect(document.querySelectorAll(".ui-context-menu .ui-context-item")).toHaveLength(3);
     // Every description a field names is on the page.
     for (const el of document.querySelectorAll("[aria-describedby]")) expect(description(el), el.outerHTML).not.toContain("(no element");
   });

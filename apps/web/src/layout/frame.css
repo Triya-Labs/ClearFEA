@@ -314,12 +314,13 @@
 
 /* A panel that is drawn from the shared controls is a card already (`FloatingCard`): in the
    settings panel it lies flat, edge to edge, and the panel scrolls, with the card's foot kept at
-   the panel's foot. */
-.shell > .pane-settings:has(.ui-card) {
+   the panel's foot. Only a card that is shown counts: the geometry's panel, a card, stays mounted
+   and hidden behind every other panel, and a panel that is no card keeps its margins (M22.20). */
+.shell > .pane-settings:has(.ui-card:not([hidden] *)) {
   padding: 0;
 }
 
-.shell > .pane-settings:has(.ui-card)::after {
+.shell > .pane-settings:has(.ui-card:not([hidden] *))::after {
   content: none;
 }
 
@@ -337,6 +338,11 @@
 
 .shell > .pane-settings .ui-card-body {
   overflow: visible;
+}
+
+/* What an empty panel says stands where its rows would. */
+.shell > .pane-settings .ui-card-body > .empty-state {
+  padding: var(--ui-space-3) var(--ui-space-5);
 }
 
 .shell > .pane-settings .ui-pane-foot {
@@ -370,7 +376,7 @@
   background: var(--ui-card);
 }
 
-.shell > .pane-settings:has(.ui-card) .panel-draft {
+.shell > .pane-settings:has(.ui-card:not([hidden] *)) .panel-draft {
   margin: 0;
 }
 
@@ -389,7 +395,7 @@
   color: var(--ui-text);
 }
 
-.shell > .pane-settings:has(.ui-card) .advanced-note {
+.shell > .pane-settings:has(.ui-card:not([hidden] *)) .advanced-note {
   margin: var(--ui-space-4) var(--ui-space-5) 0;
 }
 
@@ -428,6 +434,11 @@
 
 .shell > .pane-tree .tree-row:hover:not(:disabled) {
   background: var(--ui-field);
+}
+
+/* The row whose menu is open (M22.18): it stands out until the menu closes. */
+.shell > .pane-tree .tree-row[data-menu] {
+  background: var(--ui-field-hover);
 }
 
 .shell > .pane-tree .tree-row[aria-current="true"] {

@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { forceLines, newProject, saveWithEnter, unfold } from "./home";
+import { forceLines, newProject, saveWithEnter, unfold, wordsAtTheEdge } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_ASSEMBLY ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -349,6 +349,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await expect(settings.getByLabel("Run 1 largest values")).toContainText("Largest von Mises stress");
     await expect(treeRow(page, "Run 1")).toBeVisible();
     await expect(treeRow(page, "Run 2")).toBeVisible();
+    expect(await wordsAtTheEdge(page), "the list of runs keeps the card's margins (M22.20)").toEqual([]);
     await page.screenshot({ path: `${OUT}/e03-runs.png` });
 
     // Each finished job of the project is in the strip; the first run's opens that run again.

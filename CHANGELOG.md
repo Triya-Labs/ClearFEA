@@ -12,6 +12,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - **Simple and Advanced modes.** Simple shows the level-1 commands and fields; Advanced shows all. The mode is set per person, and a simulation may override it.
 - **The frame.** A title bar with the app menu, Help and the user menu; a model tree in the order of the work; a settings pane whose values are on one grid and whose explanations are behind the ? marks; a bottom dock with Messages and the solver log; a status bar with the units, the selection and the engine versions. Every page opens in the light theme until you choose the dark one with the button in the title bar; the choice is kept in your browser.
 - **The start page.** Projects, Examples and Verification tabs. Twelve worked examples, each with its solved run, open read-only without signing in, and Copy to my projects copies one with its results. A first run is guided through the tutorial plate to its first result. Each project has a page of its geometries, simulations, runs, reports, shared links and activity.
+- **Delete from the model tree.** Right-click a row of the tree to delete a material, support, load, saved selection, coordinate system, mesh size or method, a generated mesh or a run. A generated mesh and a run ask first. The other runs keep their numbers, and the solver time used stays counted.
 - **Selection and views.** A Body, Face, Edge and Vertex filter; box select; invert and Select other; tangent and same-area expansion, Extend to adjacent, Extend to limits and Flood blends; saved selections; hide, isolate and show all; named views; a transparency per body; measure and mass properties.
 - **Typed units.** A value can be typed with its unit ("25 mm", "3 ksi", "20 °C") and is converted into the field's unit.
 - **Geometry import and its check.** STEP files are read by OpenCASCADE and checked on eight rows (invalid shapes, open sheets, small edges, small and sliver faces, the model tolerance, interferences, gaps between bodies, and the file's own validation properties), each finding selectable in the viewer. Healing options are chosen per upload and recorded with their counts. Bodies that meet exactly over part of a face are imprinted at import. A file that cannot be read whole is refused with the reason, never imported with a body missing.
@@ -40,6 +41,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - The words of the sign-in screen and the visitor prompt follow who may get an account on the server.
 - The front page, the browser tab's title and the user guide describe ClearFEA as a cloud-based finite element analysis workbench.
 - The front page's pictures show today's workbench.
+- The Runs panel keeps its text and values inside its margins, says how each run ended beside its name and has Solver at its foot; the short notes of a read-only example's Prepare panels and of an empty panel no longer touch the edge.
 - Probe is a tool of the viewer, off until chosen.
 - A finished import, preparation, mesh, run or report is shown within about 5 s, where it could take up to 30 s to appear, and the solver log of a run moves on as often. The notice that a run has ended comes sooner too.
 - The run estimate is measured on a solver host with every slot busy: it counts the time a run holds its slot, starting at about 10 s, with the direct solver on two threads. Estimates of large runs come down by half or more, and so does their stop limit; a run of several load cases counts the start once.
@@ -55,6 +57,10 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - A mesh size smaller than the model's tolerance is warned of before Generate.
 - A queued run that no solver slot of the machines taking work has the memory for says so on the Run panel and in the job strip, with no start time it cannot keep, where before it showed an expected start like any other.
 - The list of runs no longer says "Same setup as Run 1" of a run whose load cases, combinations, output requests, frequency range or element integration were changed: it names each, and every mesh setting that changed.
+- A run opened by a share link reads on a phone and a tablet: the model as wide as the screen, its tools and legend under it on a phone, then the results and the run record. Before, most of the page was beside the screen.
+- The label of a smallest, largest or probed value near the right edge of the model view is no longer cut.
+- In a narrow window a run or an example no longer opens with its model partly behind the settings pane.
+- A tablet held upright shows the start page, a project and the workbench whole, where the right side was cut off.
 - The results legend stays still when the pointer reaches the model, and a click just below it is no longer lost: the line naming the face under the pointer now stands below the legend.
 
 ## 0.10.0 - 2026-12-09

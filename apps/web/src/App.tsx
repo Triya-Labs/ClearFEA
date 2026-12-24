@@ -108,6 +108,7 @@ import { type Reveal, Ribbon } from "./layout/Ribbon";
 import { useToast } from "./ui/Toasts";
 import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryStatusOf, SimulationTree } from "./layout/SimulationTree";
+import { useTreeDelete } from "./layout/TreeDelete";
 import { SmallScreenPage } from "./layout/SmallScreenPage";
 import { useSmallScreen } from "./layout/smallScreen";
 import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
@@ -159,7 +160,6 @@ import {
   addSupport,
   bodyOf,
   chooseMesh,
-  deleteNamedMesh,
   densityOf,
   EDGES_NOT_KEPT,
   facesOf,
@@ -233,7 +233,7 @@ import {
   tourRunState,
 } from "./workbench/firstRun";
 import { JobStrip, useProjectJobs } from "./workbench/JobStrip";
-import { type EndedRun, forgetNotices } from "./jobs/runNotices";
+import { type EndedRun, forgetNotices, forgetRun } from "./jobs/runNotices";
 import { runQueued } from "./jobs/runWatch";
 import { type NewOn, SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels";
 import { useProjectContents } from "./workbench/useProjectContents";
@@ -1710,8 +1710,10 @@ function Workbench({
       if (group !== null && groupOf(next, selected) === null) openItem(group, next);
       // A deleted saved selection gives way to the list (M20.10d).
       if (selectionOf(spec, selected) !== undefined && selectionOf(next, selected) === undefined) openItem("selections", next);
-      if (controlOf(spec, selected) !== undefined && controlOf(next, selected) === undefined) {
-        openItem(controlMesh(spec, selected)?.id ?? "mesh", next);
+      // A deleted size or method gives way to its mesh, and a deleted mesh, with them, to the list (M22.18).
+      const onMesh = namedMeshOf(spec, selected) ?? controlMesh(spec, selected);
+      if (onMesh !== undefined && namedMeshOf(next, selected) === undefined && controlOf(next, selected) === undefined) {
+        openItem(namedMeshOf(next, onMesh.id) === undefined ? "meshes" : onMesh.id, next);
       }
       const local = localSizeOf(next, selected);
       if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
@@ -2397,10 +2399,7 @@ function Workbench({
             deletable: many,
             onRename: (name) => edit(renameNamedMesh(spec, named.id, name)),
             onChoose: () => edit(chooseMesh(spec, named.id)),
-            onDelete: () => {
-              edit(deleteNamedMesh(spec, named.id));
-              openItem("meshes");
-            },
+            onDelete: () => treeDelete.remove({ kind: "mesh", named, mesh: meshes.meshes.get(named.id) ?? null, settings: true }),
           }}
           onChange={(next) => edit(updateNamedMesh(spec, named.id, next.mesh))}
           onGenerate={() => (readOnly ? setPrompt("generate") : void generate(named.id))}
@@ -3425,6 +3424,32 @@ function Workbench({
     }
   }, [poppedKey]);
 
+  // Deleting from the tree (M22.18, ADR-397). What it takes out of the setup is stored at once
+  // where no change of the user's was waiting, since no panel's Save may be in sight to store it.
+  const treeDelete = useTreeDelete({
+    spec,
+    runs: runs.runs,
+    meshes: meshes.meshes,
+    requesting: meshes.requesting,
+    held: heldWhy,
+    onReadOnly: readOnly ? () => setPrompt("edit") : null,
+    onSetup: (without) => {
+      if (spec === null) return;
+      change(without(spec));
+      if (nothingUnsaved) void commitSetup();
+    },
+    onMesh: meshes.remove,
+    onRun: async (id) => {
+      const refused = await runs.remove(id);
+      if (refused !== null) return refused;
+      if (user !== null) forgetRun(user.id, id);
+      setOffer((was) => (was?.runId === id ? null : was));
+      // The panel of a deleted run gives way to the list of the others.
+      if (selected === "run" && run?.id === id) openItem("runs");
+      return null;
+    },
+  });
+
   // The preparation whose tags what the viewer draws carries (SPEC 3.8; M20.10b): the new one
   // while its mapping report is read, a preparation opened from the tree, a run's mesh's for its
   // results, a mesh's own, else the simulation's. Its first preparation is the geometry's own files.
@@ -3804,6 +3829,7 @@ function Workbench({
         suppressed={suppressed.map((b) => ({ item: b.item, label: suppressedLabels.get(b.item) ?? `Body ${b.tag}` }))}
         outdated={outdatedRows}
         grades={meshGrades}
+        menuOf={treeDelete.itemsOf}
       />
       <Viewer
         geometry={geometry}
@@ -4009,6 +4035,7 @@ function Workbench({
           onAccept={() => acceptAndRun(runAsk.stopMultiplier)}
         />
       )}
+      {treeDelete.dialog}
       {prompt !== null && visitor !== undefined && (
         <SignInPrompt
           action={prompt}
