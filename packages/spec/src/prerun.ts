@@ -502,7 +502,7 @@ export function preRunProblems(given: SimulationSpec, topology?: TopologyTags): 
       add(material.id, `Material "${material.name}" has no Poisson's ratio. Enter it.${onlyTable("poissonsRatio")}`);
     }
     if (bodyLoad && (material.density ?? null) === null) {
-      add(material.id, `Material "${material.name}" has no density, which gravity, acceleration and centrifugal loads need. Enter it.`);
+      add(material.id, `Material "${material.name}" has no density, which gravity, an acceleration and a rotational velocity need. Enter it.`);
     }
     if (thermalStress && !hasProperty(spec, material, "thermalExpansion")) {
       add(material.id, `Material "${material.name}" has no thermal expansion, which a thermal stress analysis needs. Enter it.`);

@@ -346,7 +346,7 @@ export const loadKinds = {
   line: "Line load",
   gravity: "Gravity",
   acceleration: "Acceleration",
-  centrifugal: "Centrifugal load",
+  centrifugal: "Rotational velocity",
   temperature: "Temperature change",
   fixed_temperature: "Fixed temperature",
   heat_flux: "Heat flux",
@@ -1170,7 +1170,7 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
       // CalculiX takes one centrifugal load per body (ADR-040).
       centrifugal += 1;
       if (centrifugal === 2) {
-        add(load.id, `Load "${load.name}" is a second centrifugal load. A setup can have one; delete the other.`);
+        add(load.id, `Load "${load.name}" is a second rotational velocity. A setup can have one; delete the other.`);
       }
     }
   }
