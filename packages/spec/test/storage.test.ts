@@ -79,12 +79,12 @@ describe("the notice before raw output goes", () => {
   });
 
   it("says how many runs, the first day and how to keep them; nothing when none goes", () => {
-    expect(keptUntilDay("2026-12-19T00:00:00.000Z")).toBe("2026-12-19 UTC");
-    expect(rawOutputNoticeWords([run("a", "2026-12-19T00:00:00.000Z")])).toBe(
-      "The raw solver output (.frd, .dat) of 1 run is removed after 2026-12-19 UTC, unless you pin the run. Everything else of a run is kept.",
+    expect(keptUntilDay("2026-12-19T12:00:00.000Z")).toBe("Dec 19, 2026");
+    expect(rawOutputNoticeWords([run("a", "2026-12-19T12:00:00.000Z")])).toBe(
+      "The raw solver output (.frd, .dat) of 1 run is removed after Dec 19, 2026, unless you pin the run. Everything else of a run is kept.",
     );
-    expect(rawOutputNoticeWords([run("a", "2026-12-19T00:00:00.000Z"), run("b", "2026-12-20T00:00:00.000Z")])).toBe(
-      "The raw solver output (.frd, .dat) of 2 runs is removed soon, the first after 2026-12-19 UTC, unless you pin them. Everything else of a run is kept.",
+    expect(rawOutputNoticeWords([run("a", "2026-12-19T12:00:00.000Z"), run("b", "2026-12-20T12:00:00.000Z")])).toBe(
+      "The raw solver output (.frd, .dat) of 2 runs is removed soon, the first after Dec 19, 2026, unless you pin them. Everything else of a run is kept.",
     );
     expect(rawOutputNoticeWords([])).toBeNull();
   });

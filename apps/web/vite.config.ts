@@ -23,6 +23,8 @@ export default defineConfig({
     setupFiles: ["test/setup.ts"],
     // Above the five-second waits of test/setup.ts, so a wait that fails says what it missed.
     testTimeout: 20_000,
+    // The pages show times in the reader's zone (`src/units/time.ts`), so a test names the zone.
+    env: { TZ: "UTC" },
     // The browser end-to-end tests in e2e/ run under Playwright (`make e2e`), not Vitest.
     exclude: ["**/node_modules/**", "e2e/**"],
   },

@@ -352,7 +352,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const max = page.locator(".viewer-marker-max");
     const min = page.locator(".viewer-marker-min");
     await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/);
-    await expect(min).toHaveText(/^Min [\d.e+-]+ MPa$/);
+    // "Surface min" where a node inside the block has a smaller stress than its surface (M22.33).
+    await expect(min).toHaveText(/^(Min|Surface min) [\d.e+-]+ MPa$/);
     // Probe is a tool, off when a run is opened (M25.1, ADR-348 item 3): nothing asks for a
     // click until it is pressed.
     const probes = page.getByRole("region", { name: "Probes", exact: true });
@@ -413,7 +414,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(cut).toContainText(/Cuts [\d,]+ elements\./, { timeout: 60_000 });
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend.getByRole("listitem")).toHaveCount(9);
-    await expect(page.locator(".viewer-marker-max")).toHaveText(/^Max [\d.e+-]+ MPa$/);
+    await expect(page.locator(".viewer-marker-max")).toHaveText(/^(Max|Drawn max) [\d.e+-]+ MPa$/);
     await page.screenshot({ path: `${OUT}/e01-cut.png` });
     await cut.getByLabel("y", { exact: true }).check();
     await expect(cut).toContainText("y = 10 mm");
@@ -492,8 +493,9 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     const max = page.locator(".viewer-marker-max");
     await expect(legend).toContainText("Von Mises stress (MPa)");
-    await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/);
-    const largest = Number(/Max ([\d.e+-]+) MPa/.exec((await max.textContent()) ?? "")?.[1]);
+    // The saved view brought its cut plane back, which leaves out the block's largest stress (M22.33).
+    await expect(max).toHaveText(/^Drawn max [\d.e+-]+ MPa$/);
+    const largest = Number(/max ([\d.e+-]+) MPa/i.exec((await max.textContent()) ?? "")?.[1]);
     await ribbon.getByLabel("Colours").selectOption("viridis");
     await ribbon.getByLabel("Bands").selectOption("6");
     await expect(legend.getByRole("listitem")).toHaveCount(6);
@@ -686,14 +688,14 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     const max = page.locator(".viewer-marker-max");
     await quantity.selectOption("vonMises");
-    await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/);
-    const inMpa = Number(/Max ([\d.e+-]+) MPa/.exec((await max.textContent()) ?? "")?.[1]);
+    await expect(max).toHaveText(/^(Max|Drawn max) [\d.e+-]+ MPa$/);
+    const inMpa = Number(/max ([\d.e+-]+) MPa/i.exec((await max.textContent()) ?? "")?.[1]);
     // The units shown are a fold of the run's panel (M25.7a).
     await unfoldGroup(settings, "Units shown");
     await settings.getByRole("combobox", { name: "Stress", exact: true }).selectOption("ksi");
     await expect(legend).toContainText("Von Mises stress (ksi)");
-    await expect(max).toHaveText(/^Max [\d.e+-]+ ksi$/);
-    const inKsi = Number(/Max ([\d.e+-]+) ksi/.exec((await max.textContent()) ?? "")?.[1]);
+    await expect(max).toHaveText(/^(Max|Drawn max) [\d.e+-]+ ksi$/);
+    const inKsi = Number(/max ([\d.e+-]+) ksi/i.exec((await max.textContent()) ?? "")?.[1]);
     const same = (inKsi * factor("pressure", "ksi")) / (inMpa * factor("pressure", "MPa"));
     expect(Math.abs(same - 1)).toBeLessThan(2e-3);
     const results = settings.getByLabel("Run results");

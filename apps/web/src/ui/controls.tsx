@@ -10,17 +10,21 @@ import {
   type ChangeEvent,
   type CSSProperties,
   type InputHTMLAttributes,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   type Ref,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
 import { type HelpTopic, helpUrl } from "../setup/help";
+import { TAB_PAST, tabOn } from "./fieldKeys";
 import { Popover } from "./Popover";
+import { FieldPlace } from "./refusedOnLeaving";
 import "./ui.css";
 
 /** Class names joined, the missing ones left out. */
@@ -232,6 +236,7 @@ export function Group({
   };
   const body = useRef<HTMLDivElement>(null);
   const bodyId = useId();
+  const place = useContext(FieldPlace);
   // Runs after every drawing of the group: a problem inside a folded group unfolds it.
   useEffect(() => {
     if (!open && body.current?.querySelector('[aria-invalid="true"]') != null) setOpen(true);
@@ -240,7 +245,15 @@ export function Group({
     <section className="ui-group" data-open={open}>
       <div className="ui-group-bar">
         <h3 className="ui-group-head">
-          <button type="button" className="ui-group-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
+          <button
+            type="button"
+            className="ui-group-toggle"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            // Tab in a field goes over the heading of an open group to its first field (M22.32).
+            {...(open ? { [TAB_PAST]: "" } : {})}
+            onClick={() => setOpen(!open)}
+          >
             <ChevronDown className="ui-group-chevron" size={14} aria-hidden="true" />
             {title}
             {count !== undefined && <span className="ui-group-count ui-figures">{count}</span>}
@@ -255,7 +268,7 @@ export function Group({
       </div>
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame; the body is named so that a reader, and a test, finds a group by its title. */}
       <div ref={body} id={bodyId} className="ui-group-body" role="group" aria-label={title} hidden={!open}>
-        {children}
+        <FieldPlace.Provider value={`${place}/${title}`}>{children}</FieldPlace.Provider>
       </div>
     </section>
   );
@@ -269,12 +282,17 @@ export function Group({
  * about it (ADR-204). Enter or Space opens it from the keyboard and Esc closes it; while it is
  * closed a screen reader still reads the text as the field's description (`describedBy`).
  * Nothing is drawn for a field with neither a text nor a topic.
+ *
+ * The mark of a row with a field (`field`) is not a stop of Tab, which goes from value to value:
+ * F1 in the field opens it (`PropertyRow`), and Esc gives the keys back to the field (M22.32,
+ * ADR-416). While the field takes no keys, being disabled, the mark is a stop as any button is.
  */
 export function HelpMark({
   label,
   text,
   topic,
   textId,
+  field,
 }: {
   /** The field's name. */
   label: string;
@@ -284,10 +302,19 @@ export function HelpMark({
   topic?: HelpTopic;
   /** The id of the text as a screen reader finds it, for the field's `aria-describedby`. */
   textId?: string;
+  /** The id of the field of the mark's row, whose F1 opens it. */
+  field?: string;
 }) {
   const [open, setOpen] = useState(false);
   const mark = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
+  const fieldOf = () => (field === undefined ? null : document.getElementById(field));
+  // Runs after every drawing of the row: whether its field can be typed in now.
+  const [byKey, setByKey] = useState(field !== undefined);
+  useEffect(() => {
+    const own = fieldOf();
+    setByKey(own !== null && !own.matches(":disabled"));
+  });
   if (text === undefined && topic === undefined) return null;
   return (
     <>
@@ -297,7 +324,9 @@ export function HelpMark({
         className="ui-help"
         aria-expanded={open}
         aria-haspopup="dialog"
-        title={`Help on ${label}`}
+        title={byKey ? `Help on ${label} (F1 in the field)` : `Help on ${label}`}
+        tabIndex={byKey ? -1 : undefined}
+        {...{ [TAB_PAST]: "" }}
         onClick={() => setOpen(!open)}
       >
         <CircleHelp size={14} aria-hidden="true" />
@@ -310,7 +339,7 @@ export function HelpMark({
         </span>
       )}
       {open && (
-        <Popover anchor={mark} label={`Help on ${label}`} onClose={close}>
+        <Popover anchor={mark} label={`Help on ${label}`} onClose={close} backTo={byKey ? fieldOf : undefined}>
           {text !== undefined && (
             <p id={textId} className="ui-help-text" data-help-text="">
               {text}
@@ -341,6 +370,9 @@ export type RowState = "error" | "warn";
  *
  * `htmlFor` names the field the row's name labels. A row without it is a group named by its name
  * (a value that is only read, or several controls).
+ *
+ * The keys of a row (M22.32, ADR-416): F1 opens its ? mark, and Tab in its field goes to the next
+ * field (./fieldKeys.ts).
  */
 export function PropertyRow({
   name,
@@ -377,8 +409,19 @@ export function PropertyRow({
   const grouped = htmlFor === undefined;
   // A row without a field of its own is a group named by its name.
   const group = !grouped ? {} : label === undefined ? { role: "group", "aria-labelledby": nameId } : { role: "group", "aria-label": label };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "F1" && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+      const mark = event.currentTarget.querySelector<HTMLButtonElement>(":scope > .ui-row-help > .ui-help");
+      if (mark === null) return;
+      // In place of the browser's own help. The mark's pop-over, drawn elsewhere on the page, is open already.
+      event.preventDefault();
+      if (event.currentTarget.contains(event.target as Node)) mark.click();
+    }
+    tabOn(event);
+  };
   return (
-    <div className="ui-row" data-state={state} {...group}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only hears the keys pressed in the row's own controls
+    <div className="ui-row" data-state={state} {...group} onKeyDown={onKeyDown}>
       {grouped ? (
         <span id={nameId} className="ui-row-name" title={name}>
           {name}
@@ -389,7 +432,7 @@ export function PropertyRow({
         </label>
       )}
       <span className="ui-row-help">
-        <HelpMark label={label ?? name} text={hint} topic={help} textId={hintId} />
+        <HelpMark label={label ?? name} text={hint} topic={help} textId={hintId} field={htmlFor} />
       </span>
       <div className="ui-row-value">{children}</div>
       {reason !== undefined && reason !== null && reason !== false && (

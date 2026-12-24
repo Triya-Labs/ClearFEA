@@ -12,6 +12,9 @@ import "./ui.css";
 const FOCUSABLE =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
 
+/** What Tab stops at in the dialog, in order; a value's unit list and ? mark have keys of their own (M22.32). */
+const stopsOf = (dialog: HTMLElement) => [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.tabIndex >= 0);
+
 export function Dialog({
   title,
   icon,
@@ -51,7 +54,7 @@ export function Dialog({
     const before = document.activeElement as HTMLElement | null;
     const own = box.current;
     if (own !== null) {
-      (own.querySelector<HTMLElement>("[data-autofocus]") ?? own.querySelector<HTMLElement>(FOCUSABLE) ?? own).focus();
+      (own.querySelector<HTMLElement>("[data-autofocus]") ?? stopsOf(own)[0] ?? own.querySelector<HTMLElement>(FOCUSABLE) ?? own).focus();
     }
     return () => before?.focus?.();
   }, []);
@@ -82,7 +85,7 @@ export function Dialog({
           }
           if (event.key !== "Tab") return;
           // Tab goes round the dialog's own controls.
-          const all = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
+          const all = stopsOf(event.currentTarget);
           const first = all[0];
           const last = all[all.length - 1];
           if (first === undefined || last === undefined) {

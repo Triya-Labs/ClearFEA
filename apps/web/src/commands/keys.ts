@@ -95,14 +95,34 @@ export const SHELL_KEYS: readonly KeyEntry[] = [
 
 /**
  * The keys of the settings panel (SPEC 13.1, 13.10; M19.12b, ADR-204), which the panel handles
- * itself: Enter in a field stores its changes. Esc there discards them (the shell's Esc entry).
+ * itself: Enter in a field, or after a click in the model, stores its changes, and Esc in the panel
+ * discards them (the shell's Esc entry). Tab goes from value to value, so a value's unit list and
+ * its ? mark have keys of their own (M22.32, ADR-416; ../ui/fieldKeys.ts).
  */
 export const PANEL_KEYS: readonly KeyEntry[] = [
   {
     id: "panel.save",
     name: "Save the panel's changes",
-    tooltip: "In a field of the settings panel, store what you changed; opening another item stores it too",
+    tooltip: "In a field of the settings panel, or after a click in the model, store what you changed; opening another item stores it too",
     keys: ["Enter"],
+  },
+  {
+    id: "panel.next",
+    name: "Next value",
+    tooltip: "In a field, go to the next one: from the x of a force to its y, and on to its z. Shift+Tab goes back",
+    keys: ["Tab"],
+  },
+  {
+    id: "panel.unit",
+    name: "Unit of the value",
+    tooltip: "In a value with a unit, go to its unit list; the arrow keys choose, and Shift+Tab goes back to the value",
+    keys: ["Alt+Down"],
+  },
+  {
+    id: "panel.help",
+    name: "Help on the field",
+    tooltip: "In a field, open what its ? mark says, with the link to the documentation; Esc closes it",
+    keys: ["F1"],
   },
 ];
 

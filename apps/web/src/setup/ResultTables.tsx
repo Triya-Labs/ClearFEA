@@ -10,12 +10,14 @@ import { saveBlob } from "../saveBlob";
 import { Button } from "../ui";
 import { fromSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
-import { rangeScale, withoutRoundOff } from "../viewer/roundOff";
+import { SAFETY_FACTOR_CAP } from "../viewer/resultFields";
+import { placeWithoutRoundOff, rangeScale, withoutRoundOff } from "../viewer/roundOff";
 import {
   type BodyRow,
   bodiesCsv,
   bodyRows,
   centreShown,
+  placeScale,
   modelTotal,
   type SummaryRow,
   summaryCsv,
@@ -35,10 +37,10 @@ function saveCsv(text: string, name: string): void {
   saveBlob(new Blob([text], { type: "text/csv;charset=utf-8" }), name);
 }
 
-function Place({ end, length }: { end: TableEnd; length: string }) {
+function Place({ end, length, size }: { end: TableEnd; length: string; size: number }) {
   return (
     <span className="run-place">
-      node {end.node} at ({end.position.map((p) => four(fromSi(p, length, "length"))).join(", ")}) {length}
+      node {end.node} at ({placeWithoutRoundOff(end.position, size).map((p) => four(fromSi(p, length, "length"))).join(", ")}) {length}
     </span>
   );
 }
@@ -54,6 +56,7 @@ export function SummaryTable({ result, units, fileName }: { result: SolveResult;
   if (rows === null) {
     return <p className="run-text">This run was solved before the summary table was kept. Run it again to see it.</p>;
   }
+  const size = placeScale(result);
   return (
     <>
       <table className="ui-table run-table">
@@ -73,19 +76,19 @@ export function SummaryTable({ result, units, fileName }: { result: SolveResult;
           {rows.map((row: SummaryRow) => {
             const unit = unitOf(row.kind, units);
             const scale = rangeScale({ min: row.min.value, max: row.max.value });
-            const shown = (v: number) => `${four(fromSi(withoutRoundOff(v, scale), unit, row.kind))}${unit === "1" ? "" : ` ${unit}`}`;
+            const shown = (v: number) => row.quantity === "safetyFactor" && v >= SAFETY_FACTOR_CAP ? `${SAFETY_FACTOR_CAP} or more` : `${four(fromSi(withoutRoundOff(v, scale), unit, row.kind))}${unit === "1" ? "" : ` ${unit}`}`;
             return (
               <tr key={row.quantity}>
                 <th scope="row">{row.label}</th>
                 <td className="ui-table-number">
                   {shown(row.min.value)}
                   <br />
-                  <Place end={row.min} length={units.length} />
+                  <Place end={row.min} length={units.length} size={size} />
                 </td>
                 <td className="ui-table-number">
                   {shown(row.max.value)}
                   <br />
-                  <Place end={row.max} length={units.length} />
+                  <Place end={row.max} length={units.length} size={size} />
                 </td>
               </tr>
             );

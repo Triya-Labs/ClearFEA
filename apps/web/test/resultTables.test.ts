@@ -10,6 +10,7 @@ import {
   centreShown,
   frequenciesCsv,
   modelTotal,
+  placeScale,
   statisticsCsv,
   summaryCsv,
   summaryRows,
@@ -85,6 +86,17 @@ describe("the bodies' table", () => {
     expect(centreShown([9.986e-19, 0.0075, -1.572e-18], 2.16e-4)).toEqual([0, 0.0075, 0]);
     // A micrometre off the plane of a 60 mm body is kept.
     expect(centreShown([1e-6, -1e-6, 0], 2.16e-4)).toEqual([1e-6, -1e-6, 0]);
+    // Under a millionth of the body's size, 60 nanometres here, is 0 like any other round-off (M22.33).
+    expect(centreShown([5e-8, -5e-8, 0.03], 2.16e-4)).toEqual([0, 0, 0.03]);
+  });
+
+  it("takes the size of a run's model, for its places' round-off, from the farthest place it names (M22.33)", () => {
+    const software = { calculix: "2.21" };
+    expect(placeScale({ nodes: 4, displacement: { max: at(1e-4, 2, [-0.12, 0.02, 0]) }, software } as unknown as SolveResult)).toBe(0.12);
+    // One body, all of whose named places are at the origin: its own size.
+    const bodies = [{ body: 1, volume: 8e-6, mass: 0.0628, centre: [0, 0, 0] }];
+    expect(placeScale({ nodes: 4, displacement: { max: at(1e-4, 2, [0, 0, 0]) }, bodies, software } as unknown as SolveResult)).toBeCloseTo(0.02, 12);
+    expect(placeScale({ nodes: 4, software })).toBe(0);
   });
 
   it("gives a volume in the cube of the length unit", () => {

@@ -247,7 +247,7 @@ export function MassPanel({
               <ReadRow name="Mass" figures muted={total.mass === null}>
                 {total.mass === null ? "Needs a density for every body" : units.mass(total.mass)}
               </ReadRow>
-              <Row label={total.centreOf === "mass" ? "Centre of mass" : "Centre of volume"} value={units.point(total.centre)} />
+              <Row label={total.centreOf === "mass" ? "Centre of mass" : "Centre of volume"} value={units.point(total.centre, Math.cbrt(total.volume))} />
               {total.box !== null && <Row label="Box" value={units.box(total.box)} />}
               {total.inertia !== null && <InertiaRows inertia={total.inertia} units={units} />}
             </>
@@ -257,7 +257,7 @@ export function MassPanel({
               <ReadRow name="Mass" figures muted={one.mass === null}>
                 {one.mass === null ? "Needs a density" : units.mass(one.mass)}
               </ReadRow>
-              <Row label="Centre of mass" value={units.point(one.centre)} />
+              <Row label="Centre of mass" value={units.point(one.centre, Math.cbrt(one.volume))} />
               {one.box !== null && <Row label="Box" value={units.box(one.box)} />}
               {one.inertia !== null && <InertiaRows inertia={one.inertia} units={units} />}
             </>

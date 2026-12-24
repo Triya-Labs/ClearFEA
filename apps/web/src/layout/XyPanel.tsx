@@ -20,13 +20,22 @@ import {
   type XySource,
   type XyStatistic,
 } from "../viewer/xyPlot";
+import { placeWithoutRoundOff, withoutRoundOff } from "../viewer/roundOff";
 
 /**
  * A curve as the panel draws it: its key (which stays while other curves come and go), name, unit
  * and value at each point of the axis in that unit (null for none there, undefined while it is
  * read). The panel numbers the curves by their place on the plot, from 1.
  */
-export type XyLine = { key: number; label: string; unit: string; values: readonly (number | null | undefined)[] };
+export type XyLine = {
+  key: number;
+  label: string;
+  unit: string;
+  /** As worked out, which the CSV holds; the panel draws and lists round-off as 0. */
+  values: readonly (number | null | undefined)[];
+  /** The size a value is round-off beside (curveScale). */
+  scale: number;
+};
 
 /** A probe the run shows: its node on the surface and where it is, in metres. */
 export type XyProbe = { vertex: number; position: readonly [number, number, number] };
@@ -211,7 +220,7 @@ function choiceOf(key: string): Choice {
 
 export function XyPanel({
   axis,
-  lines,
+  lines: worked,
   valueUnit,
   frequencyUnit,
   lengthUnit,
@@ -253,8 +262,10 @@ export function XyPanel({
   const [chosen, setChosen] = useState<Choice>(null);
   const [statistic, setStatistic] = useState<XyStatistic>("max");
   const [part, setPart] = useState<XyReactionPart>("fx");
+  const lines = worked.map((line) => ({ ...line, values: line.values.map((v) => (typeof v === "number" ? withoutRoundOff(v, line.scale) : v)) }));
   const length = (c: number) => short(fromSi(c, lengthUnit, "length"));
-  const probeText = (k: number, probe: XyProbe) => `Probe ${k + 1} at (${probe.position.map(length).join(", ")}) ${lengthUnit}`;
+  const probeText = (k: number, probe: XyProbe) =>
+    `Probe ${k + 1} at (${placeWithoutRoundOff(probe.position, Math.max(...probe.position.map(Math.abs))).map(length).join(", ")}) ${lengthUnit}`;
   // What a curve is added from: the choice made while the run still offers it, else the first it offers.
   const offered = (choice: Choice) =>
     choice !== null &&

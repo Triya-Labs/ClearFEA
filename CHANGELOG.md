@@ -66,6 +66,11 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - The run estimate is measured on a solver host with every slot busy: it counts the time a run holds its slot, starting at about 10 s, with the direct solver on two threads. Estimates of large runs come down by half or more, and so does their stop limit; a run of several load cases counts the start once.
 - The memory estimate of a steady-state thermal run is about a sixth of a structural run's on the same mesh, as it solves one temperature a node, and a part whose elements lie near its surface (a thin wall, a slender part) is estimated lower than a solid block of the same nodes. Real parts that a solver host would have turned away for memory they did not need now run; no part is estimated lower against what it measured than the block the estimate was fitted on.
 - The memory estimate of a part made of several bodies, bonded or sharing faces, of a thermal stress run and of a run of several load cases is higher: a stack of thin bonded plates was estimated at about three quarters of the memory it needed, and at less with several load cases. A large run of these kinds that was accepted before may now be refused for memory on a small solver slot. A slender part of one body is estimated a little lower.
+- **A free part's vibration results lead with its first real mode.** A modal run of a part without supports opens on the first mode that deforms it, mode 7 as a rule, and its report's key results and plots start there. The six rigid-body modes before it stay in the tables, marked as such.
+- A safety factor at the limit of 15 reads "15 or more" on the model, in the legend and in the report, where the report printed 15.
+- Where the smallest or largest value is inside the part, the label on the model says that it marks the surface's, and the legend gives both.
+- Times on the run's panel, in the list of runs, on a shared run and on the Usage and Profile pages are in your own time zone.
+- **One button makes the report.** A run's panel has Open the report. In the Report panel, Save and make the report stands at the top while a change is not saved. Share brings its button into view.
 - **Tool cards make room for the model.** On a laptop's window the cards of Path plot, Linearize, Statistics and the other tools stand at the foot of the viewer, and the model moves clear of an open card, so its points can be picked. Drag a card by its title to place it elsewhere; a double click on the title puts it back. The labels of the largest and smallest values no longer run under the view tools.
 - Ctrl with a click adds an entity that is not selected and takes away one that is, as in most CAD programs. Before, it only took away. Shift with a click still only adds, and a box drawn with Ctrl still takes away.
 - The selection information gives the radius of a cylinder, a sphere or a torus beside its area.
@@ -73,6 +78,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 ### Fixed
 
 - The report's picture of a load given in a local coordinate system draws its arrow along that system. The arrow pointed along the global axes; the solution was right. Make a report again to get the right picture.
+- Coordinates, centres of gravity and reactions that are only round-off, such as -4.4e-14 mm, are shown as 0 beside the results, in XY plots and in the report.
 - The table of reactions and loads is readable in the settings pane, and values that are only round-off are shown as 0 in the results, on a shared run and in the report's smallest values.
 - A mesh of 20-node hexahedra is named so on the Mesh panel, in the run's record, on a shared run and in Model info, where it was called 10-node tetrahedra.
 - The report says a size set by fineness in words, with the largest element it gives.
@@ -94,6 +100,10 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - The estimate of a run follows load cases added to the setup, or taken out of it, at once.
 - A load that acts only where a support holds every direction, and a body held on every face, are Warnings before a run. So is a load that acts only in the direction its faces are held in, such as a pressure on a symmetry face, a bearing load on a hole held radially or a force along a direction a prescribed displacement holds: all of it goes into the reactions.
 - Enter after a ribbon command saves the new item instead of adding a second one.
+- Tab in a settings panel goes from value to value, so a force typed as 200, Tab, 0, Tab, -500, Enter is stored so. Before, Tab went to the unit list and the ? mark, and the second and third value were lost without a word. In a value, Alt+Down goes to its unit list and F1 opens its ? mark.
+- Enter saves a panel's changes after a click in the model too, as the panel says.
+- A click in a number field marks the number, so that what is typed replaces it.
+- The notice that a value was not saved goes once the value is put right.
 - A force, a line load, a bearing load, gravity, an acceleration and a remote load no longer ask for a zero in each empty component: an empty component is 0 once another has a value.
 - A force on edges or vertices takes the edges or vertices selected, where the button before took faces alone.
 - A classification line that ends on a face bonded to another body is read in the wall it runs through. Its last point was read in the body beyond the bond, and the line warned of crossing two bodies.

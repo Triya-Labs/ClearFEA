@@ -14,6 +14,12 @@ export function withoutRoundOff(value: number, scale: number | undefined): numbe
   return scale !== undefined && Math.abs(value) < ROUND_OFF_SHARE * scale ? 0 : value;
 }
 
+/** A place to show, in metres: a coordinate under ROUND_OFF_SHARE of the model's size is one that
+ * should be 0 and that the mesher or the solver's sums left at 4e-14 mm (M22.33, ADR-417). */
+export function placeWithoutRoundOff(place: readonly number[], size: number | undefined): number[] {
+  return place.map((c) => withoutRoundOff(c, size));
+}
+
 /** The scale of a quantity that runs from one value to another: the larger size of the two. */
 export function rangeScale({ min, max }: { min: number; max: number }): number {
   return Math.max(Math.abs(min), Math.abs(max));

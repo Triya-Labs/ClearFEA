@@ -11,6 +11,7 @@ import { type ExpansionTable, type PropertyTable, type PropertyTableRow, unitsTa
 import { Plus, Trash2, X } from "lucide-react";
 import { type ClipboardEvent, useId, useState } from "react";
 import { Button, Dialog, Notice, PropertyRow, QuantityField, RowText } from "../ui";
+import { TAB_PAST, tabOn, useMarkedOnClick } from "../ui/fieldKeys";
 import { useRefusedOnLeaving } from "../ui/refusedOnLeaving";
 import { useEditedValue } from "../units/edited";
 import { readNumber } from "../units/parse";
@@ -37,6 +38,7 @@ function Cell({
   const problem = reading.kind === "problem" ? reading.problem : undefined;
   const reasonId = useId();
   const edited = useEditedValue(value, onChange);
+  const marked = useMarkedOnClick();
   useRefusedOnLeaving(label, text, problem, value === null ? "" : String(value));
   return (
     <>
@@ -56,7 +58,12 @@ function Cell({
           if (next.kind === "problem") edited.giveBack();
           else edited.report(next.kind === "empty" ? null : next.value);
         }}
-        onFocus={edited.begin}
+        {...marked.mouse}
+        onFocus={() => {
+          edited.begin();
+          marked.entered();
+        }}
+        onKeyDown={tabOn}
         onBlur={() => {
           if (reading.kind === "value") setText(reading.text);
         }}
@@ -259,6 +266,8 @@ export function PropertyTableField<T extends PropertyTable | ExpansionTable>({
                         <Button
                           kind="quiet"
                           aria-label={`Remove row ${k + 1}`}
+                          // Tab in a row's last cell goes to the next row; in the last row it stops here (M22.32).
+                          {...(k < table.rows.length - 1 ? { [TAB_PAST]: "" } : {})}
                           onClick={() => {
                             setPasted(null);
                             set({ rows: table.rows.filter((_, j) => j !== k) });
