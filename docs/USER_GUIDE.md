@@ -307,7 +307,7 @@ Hidden faces are neither added nor crossed.
 2. Compare the size shown with the part. ClearFEA reads the length unit from the file; if the part was drawn in another unit, select that unit and the file is imported again in it.
 3. Press **Confirm unit**, then **Start setup**.
 
-While the server imports the file, the Geometry panel gives its place in the queue or **Importing**. **Cancel the import** stops it; the file must then be uploaded again to be used. If a change of the length unit is cancelled, the file keeps the unit it was last imported in. An import counts no solver time.
+While the server imports the file, the Geometry panel gives its place in the queue or **Importing**. **Cancel the import** stops it; the file must then be uploaded again to be used. If a change of the length unit is cancelled, the file keeps the unit it was last imported in, unless the import had finished by then: the panel states the unit that applies. An import counts no solver time.
 
 ![The length unit and the size read from the STEP file, before they are confirmed](images/guide/11-confirm-unit.jpg)
 
@@ -405,7 +405,7 @@ The steps are in the Geometry tab's Prepare and Heal groups. **Fix interferences
 2. **Apply** makes a new preparation from the one shown in the viewer, and opens the mapping report of the open simulation.
 3. **Go back to** the earlier preparation undoes the step.
 
-**Cancel** stops a preview or a step that is waiting or being computed. The model is then as it was. A preparation counts no solver time.
+**Cancel** stops a preview or a step that is waiting or being computed. The model is then as it was. A step that finishes within a few seconds may be applied before it can be stopped; **Go back to** undoes it. A preparation counts no solver time.
 
 | Command | Purpose | Mode |
 | --- | --- | --- |

@@ -350,6 +350,8 @@ export async function simulationMeshes(db: D1Database, userId: string, simulatio
 
 /** What the owner is told about a mesh cancelled before a worker took it. */
 const CANCELLED_QUEUED = "You cancelled the mesh before it was started, so no solver time was counted. Generate it again when you need it.";
+/** The same of one whose worker is reporting it at this instant: its job has ended with the time it used. */
+const CANCELLED_COUNTED = "You cancelled the mesh. The time it used counts as solver time used. Generate it again when you need it.";
 
 /**
  * Cancels the user's mesh while it is being made (M24.36, ADR-404), in one batch as a run is
@@ -368,11 +370,13 @@ export async function cancelMesh(db: D1Database, userId: string, meshId: string)
     ended,
     db
       .prepare(
-        `UPDATE meshes SET status = 'failed', problem = ?, updated_at = ${NOW}
+        `UPDATE meshes
+            SET status = 'failed', updated_at = ${NOW},
+                problem = CASE WHEN (SELECT jobs.billed_seconds FROM jobs WHERE jobs.id = meshes.job_id) > 0 THEN ? ELSE ? END
           WHERE id = ? AND space_id = ? AND status = 'meshing'
             AND EXISTS (SELECT 1 FROM jobs WHERE jobs.id = meshes.job_id AND jobs.status = 'cancelled')`,
       )
-      .bind(CANCELLED_QUEUED, meshId, space),
+      .bind(CANCELLED_COUNTED, CANCELLED_QUEUED, meshId, space),
     asked,
   ]);
   return cancelOutcome(first, last);

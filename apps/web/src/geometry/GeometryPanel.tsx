@@ -133,6 +133,8 @@ export function GeometryPanel({
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState<JobWait | null>(null);
+  /** The change of unit its user cancelled: a worker hears of it at its next check-in, and a small file is read by then. */
+  const [stopped, setStopped] = useState<{ id: string; unit: string } | null>(null);
   const [checking, setChecking] = useState(false);
   /** The browser's reading of the file being imported, shown until the import is done. */
   const [preview, setPreview] = useState<StepPreview | null>(null);
@@ -252,6 +254,7 @@ export function GeometryPanel({
   async function confirm(event: FormEvent) {
     event.preventDefault();
     if (!geometry || unit === "") return;
+    setStopped(null);
     setBusy(true);
     const updated = handle(await confirmUnit(geometry.id, unit));
     setBusy(false);
@@ -264,6 +267,7 @@ export function GeometryPanel({
   /** Cancels the import (M24.36): one that waits ends with the answer, one being read is followed until it has stopped. */
   async function cancel() {
     if (geometry === null) return;
+    setStopped(geometry.confirmedUnit === null ? null : { id: geometry.id, unit: geometry.confirmedUnit });
     setBusy(true);
     const answer = handle(await cancelImport(geometry.id));
     setBusy(false);
@@ -285,6 +289,8 @@ export function GeometryPanel({
       unit, upload it again{onScale !== undefined ? ", or scale the model" : ""}.
     </>
   ) : undefined;
+  // The new unit was applied although its change was cancelled: the import had finished first.
+  const appliedAnyway = geometry?.status === "ready" && geometry.id === stopped?.id && geometry.confirmedUnit === stopped.unit;
   const unitsShown = geometry?.status === "ready" && Boolean(geometry.confirmedUnit);
   return (
     <FloatingCard
@@ -418,6 +424,12 @@ export function GeometryPanel({
         <MachineStartNote wait={importing ? wait : null} />
         {geometry?.status === "failed" && geometry.problem && <Notice kind="error">{geometry.problem}</Notice>}
         {geometry?.status === "cancelled" && geometry.problem && <Notice kind="info">{geometry.problem}</Notice>}
+        {appliedAnyway && (
+          <Notice kind="warn">
+            The import finished before it could be cancelled, so the length unit is now <strong>{geometry.confirmedUnit}</strong> and the part
+            is {sizeIn(geometry, geometry.confirmedUnit ?? "")}. Change the unit again if this is not the one it was drawn in.
+          </Notice>
+        )}
         {geometry?.status === "unconfirmed" && geometry.detectedUnit && (
           <Notice kind="warn" role="note">
             The file says its length unit is <strong>{geometry.detectedUnit}</strong>

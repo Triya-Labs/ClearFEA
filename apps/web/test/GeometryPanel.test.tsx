@@ -146,6 +146,42 @@ describe("geometry panel", () => {
     }
   });
 
+  it("says so when a change of unit that was cancelled was applied, the import having finished first (M24.36)", async () => {
+    const wait = { status: "running", queuePosition: null, machineStarting: false, retryAfter: 1 };
+    const changing = geometry({ status: "importing", detectedUnit: "mm", confirmedUnit: "in" });
+    let ended: unknown = { geometry: geometry({ status: "ready", detectedUnit: "mm", confirmedUnit: "in" }) };
+    let now: unknown = { geometry: changing, wait };
+    serve({
+      "GET /api/geometries": { status: 200, body: { geometries: [changing] } },
+      "GET /api/geometries/g1": () => ({ status: 200, body: now }),
+      "POST /api/geometries/g1/cancel": () => ({ status: 200, body: { geometry: changing, wait: { ...wait, cancelling: true } } }),
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const words = "The import finished before it could be cancelled, so the length unit is now in and the part is 3.937 × 1.969 × 0.7874 in.";
+    try {
+      const { unmount } = render(<GeometryPanel onSignedOut={() => {}} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Cancel the import" }));
+      expect(await screen.findByText("Cancelling the import")).toBeTruthy();
+      now = ended;
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByText("Ready")).toBeTruthy();
+      expect(document.body.textContent).toContain(words);
+      unmount();
+      // Cancelled in time, the file is in the unit it had, and there is nothing to say.
+      ended = { geometry: geometry({ status: "ready", detectedUnit: "mm", confirmedUnit: "mm" }) };
+      now = { geometry: changing, wait };
+      render(<GeometryPanel onSignedOut={() => {}} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Cancel the import" }));
+      expect(await screen.findByText("Cancelling the import")).toBeTruthy();
+      now = ended;
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByText("Ready")).toBeTruthy();
+      expect(document.body.textContent).not.toContain("before it could be cancelled");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says a solver machine is starting while the import waits for one, from the import's own poll", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const importing = geometry({ status: "importing" });

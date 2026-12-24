@@ -4,7 +4,8 @@
 // finishes, and once it has succeeded the pairs it found are written into the setup, which opens
 // again as the API holds it. A Re-detect is written only while the simulation is still on the
 // preparation it was asked on: the browser holds the API's own check (counts and recipe) to the
-// preparation's id as well. A Re-detect that has not finished can be cancelled (M24.36, ADR-404).
+// preparation's id as well. A Re-detect that has not finished can be cancelled (M24.36, ADR-404):
+// its bonds are then not written, also when its job finishes before its worker hears of the cancel.
 
 import type { Bond, JobView, PrepareJobResponse, Quantity, SimulationView } from "@clearfea/spec";
 import { useEffect, useRef, useState } from "react";
@@ -50,6 +51,8 @@ export function useRedetect({
   const [problem, setProblem] = useState<string>();
   const [outcome, setOutcome] = useState<string>();
   const [busy, setBusy] = useState(false);
+  /** The job its user cancelled: a worker hears of it at its next check-in, and a short job is done by then. */
+  const [stopped, setStopped] = useState<string | null>(null);
   // The job whose bonds were written, or are being written: each is written once.
   const written = useRef<string | null>(null);
 
@@ -75,11 +78,11 @@ export function useRedetect({
     return { changed, retryAfter: followed.wait?.retryAfter };
   });
 
-  // Once the job has succeeded, its bonds are written into the setup, once.
+  // Once the job has succeeded, its bonds are written into the setup, once, unless it was cancelled.
   const latest = useRef({ preparationId, simulationId, store, onApplied });
   latest.current = { preparationId, simulationId, store, onApplied };
   useEffect(() => {
-    if (asked === null || status !== "succeeded" || written.current === asked.jobId) return;
+    if (asked === null || status !== "succeeded" || written.current === asked.jobId || stopped === asked.jobId) return;
     written.current = asked.jobId;
     const now = latest.current;
     if (now.simulationId !== asked.simulationId || now.preparationId !== asked.preparationId) {
@@ -104,7 +107,7 @@ export function useRedetect({
       const after = view.spec.bonds ?? [];
       setOutcome(`Re-detect within ${asked.words} found ${redetectText(after.length, redetectChanges(asked.before, after))}`);
     })();
-  }, [asked, status]);
+  }, [asked, status, stopped]);
 
   /** Stores the setup and queues the Re-detect job for `tolerance` (`words`: how it reads). */
   async function ask(tolerance: Quantity, words: string, before: readonly Bond[]) {
@@ -126,6 +129,7 @@ export function useRedetect({
   /** Cancels the Re-detect (M24.36): one that waits ends with the answer, one a worker has is followed until it has stopped. */
   async function cancel() {
     if (asked === null || !running) return;
+    setStopped(asked.jobId);
     setBusy(true);
     setProblem(undefined);
     const answered = check(await cancelPrepareJob(geometryId, asked.jobId));
@@ -133,7 +137,7 @@ export function useRedetect({
     if (answered !== null) setAnswer((was) => (was?.job.id === answered.job.id ? answered : was));
   }
 
-  const cancelled = status === "cancelled";
+  const cancelled = status === "cancelled" || (status === "succeeded" && stopped === asked?.jobId);
   const failed = status !== undefined && FINISHED.includes(status) && status !== "succeeded" && !cancelled;
   return {
     ask,
@@ -143,11 +147,13 @@ export function useRedetect({
     busy: busy || running,
     running,
     answer,
-    problem:
-      problem ??
-      (failed
-        ? `Re-detect did not finish${answer?.job.failureMessage ? `: ${answer.job.failureMessage}` : "."} The bonds are as they were.`
-        : undefined),
+    // Once cancelled, a cancel that was refused since the job had just finished is no problem.
+    problem: cancelled
+      ? undefined
+      : (problem ??
+        (failed
+          ? `Re-detect did not finish${answer?.job.failureMessage ? `: ${answer.job.failureMessage}` : "."} The bonds are as they were.`
+          : undefined)),
     outcome,
     /** Its user cancelled it, so nothing was written (M24.36). */
     cancelled,

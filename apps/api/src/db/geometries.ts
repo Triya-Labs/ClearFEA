@@ -343,13 +343,19 @@ function cancelledImportStatements(
          AND earlier.type = 'import' AND earlier.status = 'succeeded'
        ORDER BY earlier.created_at DESC, earlier.id DESC LIMIT 1)`;
   const unit = earlier("json_extract(earlier.params, '$.confirmedUnit')");
+  // Two changes of unit sent at one instant queue two imports, of which only the later is the
+  // geometry's: while the other can still write its files, no earlier import's are sure to stay.
+  const alone = `NOT EXISTS (SELECT 1 FROM jobs other
+       WHERE other.target_id = geometries.id AND other.space_id = geometries.space_id
+         AND other.type = 'import' AND other.status IN ('queued', 'claimed', 'running'))`;
   const back = db
     .prepare(
       `UPDATE geometries
           SET status = CASE WHEN ${unit} IS NOT NULL THEN 'ready' WHEN detected_unit IS NULL THEN 'needs_unit' ELSE 'unconfirmed' END,
               confirmed_unit = ${unit}, import_job_id = ${earlier("earlier.id")}, updated_at = ${NOW}
         ${own}
-          AND (scaling = 1 OR (scaling IS NOT NULL AND ${earlier("earlier.id")} IS NOT NULL))`,
+          AND (scaling = 1 OR (scaling IS NOT NULL AND ${earlier("earlier.id")} IS NOT NULL))
+          AND ${alone}`,
     )
     .bind(job.targetId, job.spaceId, job.id);
   return [

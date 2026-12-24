@@ -322,6 +322,20 @@ function stoppedProblem(reason: StopReason, use: JobUse | null, job: Job | null)
 }
 
 /**
+ * Whether a cancelled import's geometry may go back to its earlier import (`earlierImportKept`).
+ * The job has ended by now, so a store that does not answer must not leave the geometry waiting
+ * for it: it then reads as cancelled.
+ */
+async function earlierKept(env: Env, job: Job): Promise<boolean> {
+  try {
+    return await earlierImportKept(env, job);
+  } catch (error) {
+    console.error("The files of a cancelled import could not be looked at; its geometry is not put back.", error);
+    return false;
+  }
+}
+
+/**
  * Applies an ended job to the record it worked on, then tells the seam's `onJobFinished` hook
  * (M18.2, SPEC 17.14): after the fact, so nothing the hook does or throws changes what was
  * recorded. `seconds` is the solver time the job counts: its measured seconds when they count,
@@ -338,7 +352,7 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
         ? { status: "succeeded", result: validatedImportResult(completion.result) }
         : completion.status === "failed"
           ? { status: "failed", problem: problem(completion, IMPORT_FAULT) }
-          : { status: "cancelled", earlierKept: await earlierImportKept(env, job) },
+          : { status: "cancelled", earlierKept: await earlierKept(env, job) },
     );
   }
   // A prepare job's failure is read from the job itself (prepareProblem); a preview makes nothing.

@@ -22,7 +22,11 @@ import {
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { confirmUnit, getGeometry } from "../src/db/geometries";
+import { completeJob } from "../src/db/jobs";
+import { recordOutcome } from "../src/jobs/outcome";
+import { OPEN } from "./seam";
 
 const TOKEN = "test-worker-token";
 const STEP = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
@@ -254,6 +258,22 @@ describe("cancelling a mesh", () => {
     expect(await ledger()).toEqual([{ kind: "use", seconds: 13 }]);
   });
 
+  it("says that the time counts when a second cancel comes while the worker reports the first", async () => {
+    const simulationId = await simulationOn(await ready());
+    const { mesh } = await meshAnswer(await requestMesh(simulationId), 201);
+    const { id } = await claimed("mesh");
+    await json(await cancelMesh(mesh.id));
+    // The worker's report between its two writes: the job has ended, and its mesh does not say so yet.
+    const use = { counted: true, billableMs: 12_300, billedSeconds: 13 };
+    const ended = await completeJob(env.DB, "w1", id, { status: "cancelled" }, 12_300, use, null);
+    if (ended === null) throw new Error("The job was not completed.");
+    const words = "You cancelled the mesh. The time it used counts as solver time used. Generate it again when you need it.";
+    expect((await meshAnswer(await cancelMesh(mesh.id))).mesh).toMatchObject({ status: "cancelled", problem: words });
+    await recordOutcome(env, ended, { status: "cancelled" }, use, OPEN);
+    expect(await readMesh(mesh.id)).toMatchObject({ status: "cancelled", problem: words });
+    expect(await ledger()).toEqual([{ kind: "use", seconds: 13 }]);
+  });
+
   it("keeps a mesh that was finished before the worker saw the cancel", async () => {
     const simulationId = await simulationOn(await ready());
     const { mesh } = await meshAnswer(await requestMesh(simulationId), 201);
@@ -385,6 +405,31 @@ describe("cancelling an import", () => {
     expect(await preparationsOf(geometry.id)).toEqual([]);
   });
 
+  it("does not go back to an earlier import while another import of the file may still write its files", async () => {
+    const { geometry } = await upload();
+    await finishImport();
+    // Two changes of unit at one instant: both read the geometry before either was stored.
+    const read = await getGeometry(env.DB, await ownerOf(geometry.id), geometry.id);
+    if (read === null) throw new Error("The geometry is missing.");
+    for (const unit of ["in", "m"]) expect((await confirmUnit(env.DB, read.ownerId, read, unit)).kind).toBe("reimporting");
+    await json(await cancelImport(geometry.id));
+    await finishImport(importResult(25.4));
+    expect((await readGeometry(geometry.id)).geometry).toMatchObject({ status: "cancelled", problem: CANCELLED });
+  });
+
+  it("does not leave the file waiting when the store cannot be asked for its earlier files", async () => {
+    const { geometry } = await upload();
+    const { id } = await claimed("import");
+    await json(await cancelImport(geometry.id));
+    const ended = await completeJob(env.DB, "w1", id, { status: "cancelled" }, 900, null, null);
+    if (ended === null) throw new Error("The job was not completed.");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const files = { head: () => Promise.reject(new Error("The store does not answer.")) } as unknown as R2Bucket;
+    await recordOutcome({ ...env, FILES: files }, ended, { status: "cancelled" }, null, OPEN);
+    logged.mockRestore();
+    expect((await readGeometry(geometry.id)).geometry).toMatchObject({ status: "cancelled", problem: CANCELLED });
+  });
+
   it("answers another person's file as a missing one", async () => {
     const { geometry } = await upload();
     expect(await errorOf(await cancelImport(geometry.id, bob), 404)).toBe("There is no geometry with that id in your account.");
@@ -392,6 +437,8 @@ describe("cancelling an import", () => {
   });
 });
 
+const ownerOf = async (geometryId: string) =>
+  (await env.DB.prepare("SELECT owner_id FROM geometries WHERE id = ?").bind(geometryId).first<{ owner_id: string }>())?.owner_id ?? "";
 const projectOf = async (geometryId: string) =>
   (await env.DB.prepare("SELECT project_id FROM geometries WHERE id = ?").bind(geometryId).first<{ project_id: string }>())?.project_id ?? "";
 const preparationsOf = async (geometryId: string) =>

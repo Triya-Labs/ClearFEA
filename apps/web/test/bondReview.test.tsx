@@ -750,6 +750,30 @@ describe("Re-detect's job (useRedetect)", () => {
     expect(calls.some((c) => c.startsWith("PUT"))).toBe(false);
   });
 
+  it("does not write the bonds of a Re-detect that was cancelled and finished before its worker heard of it (M24.36)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const stopping = { ...job("running"), wait: { status: "running", queuePosition: null, machineStarting: false, retryAfter: 2, cancelling: true } };
+    const { calls } = serve({
+      "POST /api/simulations/s1/bonds/detect": { status: 201, json: job("queued") },
+      "POST /api/geometries/g1/prepare-jobs/j9/cancel": { status: 200, json: stopping },
+      "GET /api/geometries/g1/prepare-jobs/j9": { status: 200, json: job("succeeded") },
+      "PUT /api/simulations/s1/bonds/detection": { status: 200, json: { simulation: found } },
+    });
+    const store = vi.fn(async () => true);
+    const onApplied = vi.fn(async () => true);
+    const { result } = renderHook(() =>
+      useRedetect({ simulationId: "s1", geometryId: "g1", preparationId: "p1", onSignedOut: vi.fn(), store, onApplied }),
+    );
+    await act(() => result.current.ask({ value: 0.5, unit: "mm" }, "0.5 mm", []));
+    await act(() => result.current.cancel());
+    expect(result.current).toMatchObject({ running: true, cancelled: false });
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    await waitFor(() => expect(result.current).toMatchObject({ running: false, busy: false, cancelled: true }));
+    expect(calls.some((c) => c.startsWith("PUT"))).toBe(false);
+    expect(onApplied).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ problem: undefined, outcome: undefined });
+  });
+
   it("says so when the job fails, when the API refuses, and when the setup cannot be stored", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     serve({
