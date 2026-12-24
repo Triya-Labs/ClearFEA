@@ -104,6 +104,7 @@ import { developerView } from "../layout/developer";
 import { LoadLine } from "../layout/LoadIndicator";
 import type { Deformation } from "../layout/Viewer";
 import { fromSi } from "../units/convert";
+import { NOT_A_NUMBER, readNumber } from "../units/parse";
 import { useUnitSystem } from "../units/system";
 import {
   type DisplayKind,
@@ -475,11 +476,23 @@ function runSolver(run: Pick<RunView, "spec" | "result">): Solver {
   return frozenRunSolver(run.spec, run.result);
 }
 
+/**
+ * What is typed for the stop limit: the multiplier, with the text to show where it had a decimal
+ * comma, or why it is not one (M8.3; a comma by `readNumber`'s rule, M24.38, ADR-411).
+ */
+export function readStopMultiplier(text: string): { factor: number; plain?: string } | { problem: string } {
+  const reading = readNumber(text);
+  if (reading.kind === "problem" && reading.problem !== NOT_A_NUMBER) return { problem: reading.problem };
+  if (reading.kind !== "value" || reading.value < MIN_STOP_MULTIPLIER || reading.value > MAX_STOP_MULTIPLIER) {
+    return { problem: `Enter a multiplier from ${MIN_STOP_MULTIPLIER} to ${MAX_STOP_MULTIPLIER}.` };
+  }
+  return reading.text === text ? { factor: reading.value } : { factor: reading.value, plain: reading.text };
+}
+
 /** The multiplier typed for the stop limit, or null when it is not a number in range (M8.3). */
 export function stopMultiplier(text: string): number | null {
-  const value = Number(text);
-  if (text.trim() === "" || !Number.isFinite(value)) return null;
-  return value >= MIN_STOP_MULTIPLIER && value <= MAX_STOP_MULTIPLIER ? value : null;
+  const read = readStopMultiplier(text);
+  return "factor" in read ? read.factor : null;
 }
 
 /**
@@ -523,8 +536,15 @@ function StopLimit({
   onChange: (multiplier: string) => void;
 }) {
   const id = useId();
-  const factor = stopMultiplier(multiplier);
-  const problem = factor === null ? `Enter a multiplier from ${MIN_STOP_MULTIPLIER} to ${MAX_STOP_MULTIPLIER}.` : undefined;
+  const read = readStopMultiplier(multiplier);
+  const factor = "factor" in read ? read.factor : null;
+  const problem = "problem" in read ? read.problem : undefined;
+  // While a decimal comma waits to be shown as a point, the row says how it is read.
+  const plain = "plain" in read ? read.plain : undefined;
+  const reason = problem ?? (plain === undefined ? undefined : `= ${plain}`);
+  const showPlain = () => {
+    if (plain !== undefined) onChange(plain);
+  };
   const hint = <span data-testid="stop-limit-hint">{stopLimitHint(seconds, factor, laneStop)}</span>;
   return (
     <PropertyRow
@@ -534,21 +554,24 @@ function StopLimit({
       hint={hint}
       hintId={`${id}-hint`}
       state={problem === undefined ? undefined : "error"}
-      reason={problem}
+      reason={reason}
       reasonId={`${id}-reason`}
     >
       <div className="ui-quantity" data-invalid={problem !== undefined}>
+        {/* Not the browser's number box: set to English it drops a comma as it is typed, so 1,5 was 15. */}
         <input
           id={id}
           className="ui-quantity-value ui-figures"
-          type="number"
-          min={MIN_STOP_MULTIPLIER}
-          max={MAX_STOP_MULTIPLIER}
-          step={0.25}
+          inputMode="decimal"
+          autoComplete="off"
           value={multiplier}
           aria-invalid={problem !== undefined}
-          aria-describedby={problem === undefined ? `${id}-hint` : `${id}-reason ${id}-hint`}
+          aria-describedby={reason === undefined ? `${id}-hint` : `${id}-reason ${id}-hint`}
           onChange={(event) => onChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") showPlain();
+          }}
+          onBlur={showPlain}
         />
         <span className="solve-suffix" aria-hidden="true">
           × estimate

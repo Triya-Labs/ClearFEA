@@ -2280,7 +2280,7 @@ describe("run", () => {
     expect(estimate.getByTestId("estimate-solver-time").textContent).toBe("about 3 s");
     expect(settings().queryByRole("combobox", { name: "Machine size" })).toBeNull();
     // The default stop limit: three times the estimate, but never under a minute (M8.3, M24.34).
-    expect((settings().getByRole("spinbutton", { name: "Stop limit" }) as HTMLInputElement).value).toBe("3");
+    expect((settings().getByRole("textbox", { name: "Stop limit" }) as HTMLInputElement).value).toBe("3");
     expect(settings().getByTestId("stop-limit-hint").textContent).toBe(
       "The run is stopped if it is still solving after 1:00, and the time it used counts as solver time used.",
     );
@@ -2999,7 +2999,7 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     await settings().findByRole("region", { name: "Estimate" });
-    const limit = settings().getByRole("spinbutton", { name: "Stop limit" });
+    const limit = settings().getByRole("textbox", { name: "Stop limit" });
     const hint = settings().getByTestId("stop-limit-hint");
     expect(hint.textContent).toBe("The run is stopped if it is still solving after 5:36, and the time it used counts as solver time used.");
     const button = settings().getByRole("button", { name: "Run" });
@@ -3013,6 +3013,40 @@ describe("run", () => {
     expect(settings().queryByText("Enter a multiplier from 0.25 to 20.")).toBeNull();
     expect(hint.textContent).toBe("The run is stopped if it is still solving after 2:48, and the time it used counts as solver time used.");
     expect(button).toHaveProperty("disabled", false);
+    fireEvent.click(button);
+    expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+    const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 1.5 });
+  });
+
+  it("reads a decimal comma in the stop limit, and refuses one that could mark thousands (M24.38)", async () => {
+    const slow: RunEstimate = { ...ESTIMATE, seconds: 112 };
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": { status: 200, json: { estimate: slow } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await settings().findByRole("region", { name: "Estimate" });
+    const limit = settings().getByRole("textbox", { name: "Stop limit" }) as HTMLInputElement;
+    // Not the browser's number box, which drops a comma in English and makes 1,5 into 15.
+    expect(limit.type).toBe("text");
+    const button = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.change(limit, { target: { value: "1,250" } });
+    expect(
+      settings().getByText("1,250 can be read two ways. Type 1250 if the comma marks thousands, or 1.250 if it marks decimals."),
+    ).toBeTruthy();
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.change(limit, { target: { value: "1,5" } });
+    expect(settings().getByText("= 1.5")).toBeTruthy();
+    expect(settings().getByTestId("stops-after").textContent).toBe("2 min 48 s");
+    fireEvent.blur(limit);
+    expect(limit.value).toBe("1.5");
     fireEvent.click(button);
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
@@ -3044,7 +3078,7 @@ describe("run", () => {
     expect(settings().getByTestId("stop-limit-hint").textContent).toBe(
       "The run is stopped if it is still solving after 2:00, the stop time of its lane; the time it used then does not count.",
     );
-    const limit = settings().getByRole("spinbutton", { name: "Stop limit" });
+    const limit = settings().getByRole("textbox", { name: "Stop limit" });
     fireEvent.change(limit, { target: { value: "2" } });
     expect(estimate.getByTestId("stops-after").textContent).toBe("1 min 40 s");
     await waitFor(() => expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", false));
