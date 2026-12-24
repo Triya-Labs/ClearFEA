@@ -6,6 +6,7 @@ import {
   type DisplayMesh,
   type ErrorResponse,
   DisplayMeshError,
+  bearingChecks,
   heldCheck,
   parseDisplayMesh,
   runChecks,
@@ -852,8 +853,13 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   // motions, refuses the run here as the deck generator would refuse its job.
   // A steady thermal analysis holds no motions: its display mesh is not read.
   const motions = problems.length === 0 && simulation.spec.analysis !== "steady_thermal";
-  const held = motions ? heldCheck(simulation.spec, read.topology, await displayOf(c.env, geometry, preparation)) : null;
+  const bearings = simulation.spec.loads.some((load) => load.type === "bearing");
+  const display = motions || bearings ? await displayOf(c.env, geometry, preparation) : null;
+  const held = motions ? heldCheck(simulation.spec, read.topology, display) : null;
   for (const m of held?.messages ?? []) if (m.severity === "error") problems.push({ item: m.item, message: m.message });
+  // A bearing load its faces cannot carry (M22.34, ADR-418) is refused in the same way, whatever
+  // else the setup still needs: each is read by itself.
+  for (const m of bearingChecks(simulation.spec, read.topology, display)) problems.push({ item: m.item, message: m.message });
   if (problems.length > 0) {
     const list = problems.map((p) => p.message).join(" ");
     return c.json({ error: `The setup is not ready to run. ${list}` }, 409);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The checks before a run at the API (M21.8, ADR-310): a setup whose supports leave a part free to
-// move, or ask one point for two motions, is refused before any job is queued; every Warning before
+// move, or ask one point for two motions, is refused before any job is queued, and so is a bearing
+// load its faces cannot carry (M22.34, ADR-418); every Warning before
 // a run (the sanity ranges, the mesh's, the supports' modal Warnings) holds the run until its id is
 // acknowledged, and the run records the words of those it had, which a re-run carries. Migration
 // 0063, the column that records them, is tried on a database filled as the workbench leaves one.
@@ -68,8 +69,10 @@ beforeEach(async () => {
 // A block 100 x 40 x 20 mm, its six faces tagged x low, x high, y low, y high, z low, z high.
 const BOX: Vector3 = [0.1, 0.04, 0.02];
 
+type Drawn = { points: Vector3[]; triangles: Vector3[] };
+
 /** A flat face over a grid: corner o, sides u and v, n x n cells, two triangles each. */
-function grid(o: Vector3, u: Vector3, v: Vector3, n = 4): { points: Vector3[]; triangles: Vector3[] } {
+function grid(o: Vector3, u: Vector3, v: Vector3, n = 4): Drawn {
   const points: Vector3[] = [];
   for (let j = 0; j <= n; j++) {
     for (let i = 0; i <= n; i++) points.push([0, 1, 2].map((k) => (o[k] ?? 0) + ((u[k] ?? 0) * i) / n + ((v[k] ?? 0) * j) / n) as Vector3);
@@ -94,21 +97,37 @@ const FACES = [
   grid([0, 0, C], [A, 0, 0], [0, B, 0]),
 ];
 
-/** The block's display.bin, as the worker writes one (packages/spec/display-mesh.md). */
-function blockDisplay(): ArrayBuffer {
-  const vertices = FACES.reduce((n, f) => n + f.points.length, 0);
-  const triangles = FACES.reduce((n, f) => n + f.triangles.length, 0);
-  const buffer = new ArrayBuffer(20 + vertices * 12 + triangles * 12 + FACES.length * 20);
+/** A bore of 8 mm radius through the block along z, its triangles turned into the hole, without the cells from `cut` on. */
+function bore(cut = 24): Drawn {
+  const [n, r] = [24, 0.008];
+  const points = [0, C].flatMap((z) =>
+    Array.from({ length: n }, (_, k): Vector3 => [A / 2 + r * Math.cos((2 * Math.PI * k) / n), B / 2 + r * Math.sin((2 * Math.PI * k) / n), z]),
+  );
+  const triangles = Array.from({ length: cut }, (_, k): Vector3[] => {
+    const next = (k + 1) % n;
+    return [
+      [k, n + next, next],
+      [k, n + k, n + next],
+    ];
+  }).flat();
+  return { points, triangles };
+}
+
+/** The display.bin of the faces, tagged from 1, as the worker writes one (packages/spec/display-mesh.md). */
+function displayFile(faces: readonly Drawn[] = FACES): ArrayBuffer {
+  const vertices = faces.reduce((n, f) => n + f.points.length, 0);
+  const triangles = faces.reduce((n, f) => n + f.triangles.length, 0);
+  const buffer = new ArrayBuffer(20 + vertices * 12 + triangles * 12 + faces.length * 20);
   const view = new DataView(buffer);
   new Uint8Array(buffer, 0, 4).set([..."CFDM"].map((c) => c.charCodeAt(0)));
   view.setUint32(4, 1, true);
   view.setUint32(8, vertices, true);
   view.setUint32(12, triangles, true);
-  view.setUint32(16, FACES.length, true);
+  view.setUint32(16, faces.length, true);
   let [vertex, triangle] = [0, 0];
   const indicesAt = 20 + vertices * 12;
   const facesAt = indicesAt + triangles * 12;
-  FACES.forEach((face, k) => {
+  faces.forEach((face, k) => {
     for (const [i, p] of face.points.entries()) {
       for (const [d, x] of p.entries()) view.setFloat32(20 + ((vertex + i) * 3 + d) * 4, x, true);
     }
@@ -155,8 +174,8 @@ const RESULT: MeshResult = {
   software: { gmsh: "4.15.2", occt: "7.8.1" },
 };
 
-/** Alice's ready geometry of the block, its display.bin stored or not. */
-async function geometry(display: boolean, topology: Topology = BLOCK): Promise<string> {
+/** Alice's ready geometry of the block, its display.bin (null: none stored). */
+async function geometry(display: ArrayBuffer | null, topology: Topology = BLOCK): Promise<string> {
   const made = await userProject(env.DB, aliceId);
   if (made === null) throw new Error("The user's project was not made.");
   const id = crypto.randomUUID();
@@ -171,14 +190,14 @@ async function geometry(display: boolean, topology: Topology = BLOCK): Promise<s
   const folder = `owners/${aliceId}/geometries/${id}`;
   await env.FILES.put(`${folder}/topology.json`, JSON.stringify(topology));
   await env.FILES.put(`${folder}/model.step`, "ISO-10303-21;");
-  if (display) await env.FILES.put(`${folder}/display.bin`, blockDisplay());
+  if (display !== null) await env.FILES.put(`${folder}/display.bin`, display);
   return id;
 }
 
 /** Alice's meshed simulation of the block: the fixture's steel, held on face 1, 10 bar on faces 2 and 3, changed by `change`. */
 async function meshed(
   change: (spec: SimulationSpec) => void = () => {},
-  display = true,
+  display: ArrayBuffer | null = displayFile(),
   result: MeshResult = RESULT,
   topology: Topology = BLOCK,
 ): Promise<string> {
@@ -295,7 +314,7 @@ describe("a Warning before a run (M21.8, ADR-310)", () => {
       quality: { ...RESULT.quality, bodies: [{ tag: 1, element: "C3D10", elements: 4000, proximity: { code: "proximity_off", text: "Proximity capture off." } }] },
     };
     const warned = async () => {
-      const id = await meshed(() => {}, true, thin);
+      const id = await meshed(() => {}, displayFile(), thin);
       const held = await startRun(id);
       expect(held.status).toBe(409);
       const { warnings } = (await held.json()) as { warnings: { id: string; message: string }[] };
@@ -352,7 +371,7 @@ describe("a size the mesh asks for under the model's tolerance (SPEC 3.2; M22.12
     "Fix small edges and Fix small faces (Check geometry, Re-import with options).";
 
   it("holds the run on the mesh made until it is acknowledged by the mesh's id, and the run records its words", async () => {
-    const id = await meshed(fillets, true, RESULT, stored(5e-4));
+    const id = await meshed(fillets, displayFile(), RESULT, stored(5e-4));
     const held = await startRun(id);
     expect(held.status).toBe(409);
     const { warnings } = (await held.json()) as { warnings: { id: string; message: string }[] };
@@ -364,7 +383,7 @@ describe("a size the mesh asks for under the model's tolerance (SPEC 3.2; M22.12
   });
 
   it("asks nothing where the model's tolerance is below every size the mesh asks for", async () => {
-    const id = await meshed(fillets, true, RESULT, stored(1e-10));
+    const id = await meshed(fillets, displayFile(), RESULT, stored(1e-10));
     const started = await startRun(id);
     expect(started.status, await started.clone().text()).toBe(201);
     expect((await runOf(started)).acknowledgedWarnings).toBeUndefined();
@@ -483,8 +502,66 @@ describe("the supports' check before a run (M21.8, ADR-310)", () => {
   });
 
   it("leaves the check to the deck generator where the faces cannot be read", async () => {
-    const id = await meshed(frictionless, false);
+    const id = await meshed(frictionless, null);
     const started = await startRun(id);
+    expect(started.status, await started.clone().text()).toBe(201);
+  });
+});
+
+describe("a bearing load's faces before a run (M22.34, ADR-418)", () => {
+  const holed = (hole: Drawn): Topology => {
+    const [face] = BLOCK.faces;
+    if (face === undefined) throw new Error("The block has faces.");
+    return {
+      ...BLOCK,
+      bodies: [{ tag: 1, volume: A * B * C, faces: [1, 2, 3, 4, 5, 6, 7] }],
+      faces: [...BLOCK.faces, { ...face, tag: 7, type: "cylinder", gmshType: "Cylinder", area: hole.triangles.length * 2e-5 }],
+    };
+  };
+  const pinned =
+    (x: number, z: number, more: (spec: SimulationSpec) => void = () => {}) =>
+    (spec: SimulationSpec) => {
+      const kN = (value: number) => ({ value, unit: "kN" });
+      spec.loads = [{ id: "pin", type: "bearing", name: "Pin", faces: [7], x: kN(x), y: kN(0), z: kN(z) }];
+      more(spec);
+    };
+  const drilled = (change: (spec: SimulationSpec) => void, hole = bore()) => meshed(change, displayFile([...FACES, hole]), RESULT, holed(hole));
+
+  it("refuses a force along the bore's axis and one on a bore cut on the loaded side, by the load's name, and queues nothing", async () => {
+    const along = await startRun(await drilled(pinned(0, 2)));
+    expect(along.status).toBe(409);
+    expect(((await along.json()) as { error: string }).error).toMatch(
+      /^The setup is not ready to run\. Bearing load "Pin" acts along the axis of its faces, \(0, 0, -?1\)\. .* Use a Force on the same faces /,
+    );
+    const cut = await startRun(await drilled(pinned(2, 0), bore(20)));
+    expect(cut.status).toBe(409);
+    expect(((await cut.json()) as { error: string }).error).toMatch(/^The setup is not ready to run\. Bearing load "Pin" would also push sideways, by [\d.]+ kN \(/);
+    expect(await solveJobs()).toBe(0);
+  });
+
+  it("says it beside what the setup still needs", async () => {
+    const id = await drilled(
+      pinned(0, 2, (spec) => {
+        spec.supports = [];
+      }),
+    );
+    const { error } = (await (await startRun(id)).json()) as { error: string };
+    expect(error).toContain('Bearing load "Pin" acts along the axis');
+    expect(error).toMatch(/support/);
+  });
+
+  it("runs a force at right angles to the axis, and one on a cut the force does not reach", async () => {
+    for (const [x, hole] of [
+      [2, bore()],
+      [-2, bore(20)],
+    ] as const) {
+      const started = await startRun(await drilled(pinned(x, 0), hole));
+      expect(started.status, await started.clone().text()).toBe(201);
+    }
+  });
+
+  it("leaves the check to the deck generator where the faces cannot be read", async () => {
+    const started = await startRun(await meshed(pinned(0, 2), null, RESULT, holed(bore())));
     expect(started.status, await started.clone().text()).toBe(201);
   });
 });

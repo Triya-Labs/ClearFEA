@@ -16,6 +16,7 @@ import {
   type FailureAction,
   type FailureEvidence,
   type MeshQuality,
+  type MeshSettings,
   nextSelectionId,
   type SavedSelection,
   type SelectionEntity,
@@ -278,8 +279,9 @@ export function qualityFailure(
 }
 
 /**
- * The bodies that asked for hexahedra and kept tetrahedra, with the reason the mesh records (SPEC
- * 4.5's second row; M20.8a): no job failed, the mesh holds them as tetrahedra. Its actions: mesh
+ * The bodies that could have had hexahedra and kept tetrahedra, by Automatic's choice or against
+ * their own Swept method (`fallbackWords`), with the reason the mesh records (SPEC 4.5's second
+ * row; M20.8a): no job failed, the mesh holds them as tetrahedra. Its actions: mesh
  * them with tetrahedra (Automatic's default, which also ends the asking), split them, or pick
  * another source face. Null when every body got what it asked for.
  */
@@ -350,4 +352,28 @@ export function withStoppedSelection(
   for (let n = 2; names.has(name); n++) name = `${STOPPED_NAME} ${n}`;
   const selection: SavedSelection = { id: nextSelectionId(spec), name, entity: entities.entity, tags, origin: "manual" };
   return { spec: { ...spec, selections: [...all, selection] }, id: selection.id, added: true };
+}
+
+/**
+ * What Messages says of those bodies (M22.34). Only a body whose own method is Swept asked for
+ * hexahedra; on any other the mesh's Automatic method looked for a sweep and chose tetrahedra, which
+ * is no fallback from anything the user asked for. A body two methods name takes the later one
+ * (BodyMethod).
+ */
+export function fallbackWords(
+  bodies: readonly { tag: number; reason: string }[],
+  bodyMethods: MeshSettings["bodyMethods"],
+  bodyLabel: (tag: number) => string,
+): string {
+  const asked = bodies.filter(({ tag }) => bodyMethods?.filter((m) => m.tags.includes(tag)).at(-1)?.method === "swept");
+  const [first] = bodies;
+  if (bodies.length === 1 && first !== undefined) {
+    return asked.length === 1
+      ? `${bodyLabel(first.tag)} asked for hexahedra and was meshed with tetrahedra: ${first.reason}`
+      : `Automatic meshed ${bodyLabel(first.tag)} with tetrahedra: ${first.reason}`;
+  }
+  const says = "The mesh's Bodies list says why for each.";
+  if (asked.length === 0) return `Automatic meshed ${bodies.length} bodies with tetrahedra. ${says}`;
+  if (asked.length === bodies.length) return `${bodies.length} bodies asked for hexahedra and were meshed with tetrahedra. ${says}`;
+  return `${bodies.length} bodies were meshed with tetrahedra, ${asked.length} of which asked for hexahedra. ${says}`;
 }
