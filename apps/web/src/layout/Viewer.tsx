@@ -2701,10 +2701,11 @@ export function Viewer({
   const [symbolsShown, showSymbols] = useSymbolsShown();
   const takesSymbols = symbols !== null && model !== null && model.results === null && quality === null;
   const symbolSpec = takesSymbols && symbolsShown ? symbols.spec : null;
-  const drawnSymbols = useMemo(
-    () => (model === null || symbolSpec === null ? NO_SYMBOLS : symbolsOf(symbolSpec, model, model.mesh)),
-    [model, symbolSpec],
-  );
+  const drawnSymbols = useMemo(() => {
+    const items = model === null || symbolSpec === null ? NO_SYMBOLS : symbolsOf(symbolSpec, model, model.mesh);
+    // One empty list, so that a setup without a support or load draws nothing again.
+    return items.length === 0 ? NO_SYMBOLS : items;
+  }, [model, symbolSpec]);
   const openRow = symbols?.open ?? "";
   const openSymbols = useMemo(() => {
     const open = symbolSpec === null ? null : openItems(symbolSpec, openRow);
