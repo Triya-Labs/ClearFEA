@@ -1628,7 +1628,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-12-24
 
-- M24.34, a run judged by its degrees of freedom, and the 1 minute floor of its stop limit (ADR-398; added to M24 in this pull request from testers' feedback). Solved past the old element limit in the worker image: a structural block of 157,547 10-node elements (97 s, 12.1 GiB, estimated 100 s and 11.9) and steady-state thermal ones of 336,068 and 588,970 (71 s and 153 s). @@CHECKS@@
+- M24.34, a run judged by its degrees of freedom, and the 1 minute floor of its stop limit (ADR-398; added to M24 in this pull request from testers' feedback). Solved past the old element limit in the worker image: a structural block of 157,547 10-node elements (97 s, 12.1 GiB, estimated 100 s and 11.9) and steady-state thermal ones of 336,068 and 588,970 (71 s and 153 s). `make test` green (spec 537, api 1116, web 2475 and 4 skipped, worker 3056 and 11 skipped, verification 534); `make verify` 720 of 720 checks, 59 cases (coarse); E-06 on the 1 minute limit.
 
 ### 2026-12-22
 
