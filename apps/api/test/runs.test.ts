@@ -2585,8 +2585,8 @@ describe("the mesh's quality gate (M20.9a, ADR-232; M20.35, ADR-265; M20.36, ADR
     expect(held.status).toBe(409);
     expect(((await held.json()) as { error: string }).error).toBe(
       "The mesh's quality gate warns about 10 of its 4,000 elements, 0.25 %, which is more than 0.2 % (Skewness above 0.9 " +
-        "(tetrahedra): 10 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and " +
-        "mesh again.",
+        "(tetrahedra): 10 elements). Acknowledge the warnings to run on this mesh, or set a smaller local size where these are and " +
+        "mesh again; the rest of the mesh can stay as it is.",
     );
     expect(await jobCount()).toBe(0);
     const started = await startRun(id, alice, { acknowledgeMeshWarnings: true });
@@ -2661,7 +2661,7 @@ describe("the mesh's quality gate (M20.9a, ADR-232; M20.35, ADR-265; M20.36, ADR
     expect(((await held.json()) as { error: string }).error).toBe(
       "The mesh's quality gate warns about 8 of its 4,000 elements, 0.2 % (Skewness above 0.9 (tetrahedra): 8 elements). " +
         "Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body. " +
-        "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+        "Acknowledge the warnings to run on this mesh, or set a smaller local size where these are and mesh again; the rest of the mesh can stay as it is.",
     );
     expect(await jobCount()).toBe(0);
     const started = await startRun(id, alice, { acknowledgeMeshWarnings: true });

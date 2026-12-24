@@ -846,7 +846,8 @@ export function meshGateProblem(
       `The mesh's quality gate warns about ${whole} (${rows}). ${why.map((w) => `${w} `).join("")}` +
       (uncountedOnly
         ? "Acknowledge the warnings to run on this mesh, or generate the mesh again."
-        : "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.")
+        : // Not "refine the mesh": it may have been made coarser so that it can be solved (M22.34).
+          "Acknowledge the warnings to run on this mesh, or set a smaller local size where these are and mesh again; the rest of the mesh can stay as it is.")
     );
   }
   return null;

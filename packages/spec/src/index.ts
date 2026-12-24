@@ -324,6 +324,7 @@ export {
   parseFormula,
   readFormula,
 } from "./formula";
+export { AXIAL_HELD, bearingChecks, SIDEWAYS_HELD } from "./bearingCheck";
 export { ALL_SIDES, type DisplayFace, type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "./displayMesh";
 export {
   bodyGroups,

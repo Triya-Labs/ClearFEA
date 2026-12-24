@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The checks before a run in the browser (SPEC 1.4, 8.3, 10.5; M21.8, ADR-310), the same as the
 // API's: what the supports hold, read on the display mesh of the preparation the setup is on
-// (packages/spec/src/heldMotions.ts), and the Warnings and notes of runChecks
+// (packages/spec/src/heldMotions.ts), whether the faces of a bearing load can carry it
+// (packages/spec/src/bearingCheck.ts; M22.34), and the Warnings and notes of runChecks
 // (packages/spec/src/runWarnings.ts). The API refuses or holds the same run, so these only say so
 // before Run is pressed.
 import {
+  bearingChecks,
+  chosenMeshId,
   type DisplayMesh,
   DisplayMeshError,
   type HeldCheck,
@@ -18,6 +21,8 @@ import {
 import { useEffect, useState } from "react";
 import { fetchDisplayMesh } from "../api/geometries";
 import { fetchPreparationDisplay } from "../api/preparations";
+import type { RunBlocker } from "./RunPanel";
+import type { ItemStatus } from "./spec";
 
 /** Each preparation's display mesh once read, by geometry and preparation: a preparation never changes. */
 const displays = new Map<string, Promise<DisplayMesh | null>>();
@@ -73,11 +78,42 @@ export function useCheckDisplay(geometryId: string | null, preparationId: string
 
 /**
  * What the supports hold (SPEC 8.3, 10.5 rows 5 and 6), on a setup the pre-run list finds
- * complete, as the API checks it; null otherwise.
+ * complete, and the bearing loads their faces cannot carry (M22.34, ADR-418), each as soon as it is
+ * entered, as the API checks them; null when there is nothing to say yet.
  */
 export function heldOf(spec: SimulationSpec, topology: Topology, display: DisplayMesh | null): HeldCheck | null {
-  if (preRunProblems(spec, topology).length > 0) return null;
-  return heldCheck(spec, topology, display);
+  const bearings = bearingChecks(spec, topology, display);
+  const held = preRunProblems(spec, topology).length > 0 ? null : heldCheck(spec, topology, display);
+  if (bearings.length === 0) return held;
+  return { messages: [...(held?.messages ?? []), ...bearings], rigidModes: held?.rigidModes ?? null };
+}
+
+/**
+ * The tree's marks with what else stops a run (M22.34, ADR-418). The setup's own marks
+ * (setupStatus) know what is missing and what is wrong in the values; a check of the model, such as
+ * supports that leave the part free to move, a bearing load its faces cannot carry or a mesh too
+ * large to solve, stops the run on an item they find complete. Such an item is in error: its row
+ * and its group's carry the red mark with the check's words, which its panel shows, and Messages
+ * lists it as the Solver panel does, under Errors. An item with an input still missing keeps its
+ * yellow mark (SPEC 13.6).
+ */
+export function withStops(statuses: ReadonlyMap<string, ItemStatus>, blockers: readonly RunBlocker[], spec: SimulationSpec): Map<string, ItemStatus> {
+  const marks = new Map(statuses);
+  const chosen = chosenMeshId(spec);
+  const rowsOf = (item: string): string[] => {
+    if (item === "mesh") return ["mesh", ...(chosen === null ? [] : [chosen]), "meshes"];
+    if (spec.supports.some((s) => s.id === item)) return [item, "supports"];
+    if (spec.loads.some((l) => l.id === item)) return [item, "loads"];
+    return [item];
+  };
+  for (const { item, message } of blockers) {
+    if (item === null || statuses.get(item)?.mark !== "complete") continue;
+    for (const row of rowsOf(item)) {
+      const now = marks.get(row);
+      marks.set(row, { mark: "error", notes: [...(now?.mark === "error" ? now.notes : []), message] });
+    }
+  }
+  return marks;
 }
 
 /** The Warnings of the checks, which a run waits for until they are acknowledged. */
