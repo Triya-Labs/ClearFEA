@@ -1384,6 +1384,84 @@ def test_a_run_of_load_cases_lists_them_and_prints_each_ones_results() -> None: 
     assert "Reactions: " not in plain
 
 
+def a_set(number: int, membrane: float, ratio: float) -> dict[str, Any]:  # M22.19, ADR-399
+    """A line's row for one load case or combination: twice the membrane at the start with
+    bending, one and a half times it at the end."""
+    return {
+        "set": number,
+        "membrane": membrane * MPA,
+        "membraneBendingStart": 2 * membrane * MPA,
+        "membraneBendingEnd": 1.5 * membrane * MPA,
+        "ratios": [
+            {
+                "category": "PL",
+                "limit": "1.5S",
+                "value": membrane * MPA,
+                "limitValue": 207 * MPA,
+                "ratio": ratio,
+            }
+        ],
+        "problem": None,
+    }
+
+
+def test_a_line_on_a_run_of_load_cases_is_printed_on_every_one() -> None:  # M22.19, ADR-399
+    unread = {"set": 2, "problem": "The run's stresses could not be loaded."}
+    line = a_line(set=3, sets=[a_set(1, 10, 0.048), unread, a_set(3, 22.27, 0.108)])
+    text = texts(build({**load_cases_params(), "lines": [line, a_line(id="line-2", name="B")]}))
+    assert "Each line is read on every load case and combination of the run." in text
+    assert "The lines are read on the run's first load case" not in text
+    assert (
+        "Load case or combination | Membrane (MPa) | Membrane + bending, start (MPa)"
+        " | Membrane + bending, end (MPa) | Ratio, PL to 1.5S" in text
+    )
+    assert 'Load case "Dead" | 10 | 20 | 15 | 0.05' in text
+    assert 'Load case "Live" | – | – | – | –' in text
+    assert 'Load case "Live": The run\'s stresses could not be loaded.' in text
+    assert 'Combination "Ultimate" | 22.27 | 44.54 | 33.41 | 0.11' in text
+    # The tables after it are of the combination, which their captions name.
+    captions = [
+        block.caption
+        for section in build({**load_cases_params(), "lines": [line]}).sections
+        for block in section.blocks
+        if isinstance(block, Table) and "“Wall at 15°”" in block.caption
+    ]
+    assert captions == [
+        "Classification line “Wall at 15°”",
+        "“Wall at 15°” on each load case and combination, von Mises stress",
+        'Linearised stress along “Wall at 15°”, ASME VIII-2 Annex 5-A, Combination "Ultimate"',
+        'Ratios to the reference limits entered for “Wall at 15°”, Combination "Ultimate"',
+    ]
+    # A request from before says what its lines were read on, as it did.
+    before = texts(build({**load_cases_params(), "lines": [a_line()]}))
+    assert 'The lines are read on the run\'s first load case, "Dead".' in before
+    assert "Each line is read on every load case" not in before
+    assert "Load case or combination |" not in texts(build(static_params(lines=[a_line()])))
+
+
+def test_the_figure_of_where_the_lines_are_stands_before_the_first_line() -> None:  # M22.19
+    params = static_params(lines=[a_line()])
+    where = {
+        "file": "figure-3.png",
+        "kind": "line",
+        "item": "auto-locations",
+        "caption": "The classification line on the model",
+        "width": 800,
+        "height": 500,
+    }
+    # Without it (an older page drew none) the section is as it was: no word of a missing figure.
+    without = next(s for s in build(params).sections if s.title == "Linearisation tables")
+    assert not any(isinstance(b, Figure) for b in without.blocks)
+    params["figures"].append(where)
+    section = next(s for s in build(params).sections if s.title == "Linearisation tables")
+    kinds = [type(b).__name__ for b in section.blocks]
+    assert kinds.index("Figure") < kinds.index("Heading")
+    figure = section.blocks[kinds.index("Figure")]
+    assert isinstance(figure, Figure) and figure.caption == "The classification line on the model"
+    source = (REPO / "packages" / "spec" / "src" / "reportOptions.ts").read_text()
+    assert f'LINE_LOCATIONS = "{where["item"]}"' in source
+
+
 def test_the_combination_words_are_the_browsers() -> None:  # M21.4
     source = (REPO / "packages" / "spec" / "src" / "loadCases.ts").read_text()
     assert '"−" : " − "' in source and '" + "' in source and "× ${name}" in source

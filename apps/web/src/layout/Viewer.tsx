@@ -178,10 +178,10 @@ import {
   xyAxisOf,
 } from "../viewer/xyPlot";
 import { extentOf, type LineOutcome, lineOutcome, MODAL_NO_STRESS, NO_STRESS, pointOf, throughWall } from "../viewer/classificationLines";
-import { type LineColumn, sampleLine } from "../viewer/linearisation";
+import { equivalentOf, type LineColumn, sampleLine } from "../viewer/linearisation";
 import { saveBlob } from "../saveBlob";
 import { captureName } from "./ResultRibbon";
-import { endAt, type LineEnd, LinearisePanel, newLine } from "./LinearisePanel";
+import { endAt, type LineEnd, LinearisePanel, newLine, type WallMaterial } from "./LinearisePanel";
 import { type PathPlot, PathPanel, type PathRow, pathPoints, rowOf, samplesOf } from "./PathPanel";
 import { type XyLine, XyPanel } from "./XyPanel";
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
@@ -2448,7 +2448,8 @@ export function Viewer({
   /** Linearize (M21.1): the line shown, which of its ends a click places, and the graph's column. */
   const [lineChosen, setLineChosen] = useState<string | null>(null);
   const [linePicking, setLinePicking] = useState<LineEnd | null>(null);
-  const [lineColumn, setLineColumn] = useState<LineColumn>("vonMises");
+  /** Null until one is chosen: the equivalent stress the line's method reads its ratios in. */
+  const [lineColumn, setLineColumn] = useState<LineColumn | null>(null);
   /** Why Through the wall drew nothing, until the line changes. */
   const [lineNote, setLineNote] = useState<string | null>(null);
   const [extremes, setExtremes] = useState(true);
@@ -2996,6 +2997,7 @@ export function Viewer({
     const displacement = scale === 0 ? null : (nodeDisplacement?.values ?? null);
     if (scale !== 0 && displacement === null) return null;
     const drawn: number[] = [];
+    const names: Marker[] = [];
     let chosenAt: number | null = null;
     for (const line of allLines) {
       const start = pointOf(line.start);
@@ -3008,10 +3010,20 @@ export function Viewer({
         if (!(error instanceof PathError)) throw error;
         ends = Float32Array.from([...start, 0, 0, 0, ...end]);
       }
-      if (line.id === chosenLine?.id) chosenAt = drawn.length / 6;
-      drawn.push(ends[0] ?? 0, ends[1] ?? 0, ends[2] ?? 0, ends[6] ?? 0, ends[7] ?? 0, ends[8] ?? 0);
+      const [from, to] = [0, 6].map((k) => [ends[k] ?? 0, ends[k + 1] ?? 0, ends[k + 2] ?? 0] as const) as [Point3, Point3];
+      // Each line's name where it ends, on the outer surface; the chosen one's start is named too.
+      if (line.id === chosenLine?.id) {
+        chosenAt = drawn.length / 6;
+        names.unshift(
+          { vertex: -1, kind: "line", text: `${line.name}, end`, position: to },
+          { vertex: -1, kind: "line", text: "Start", position: from },
+        );
+      } else {
+        names.push({ vertex: -1, kind: "line", text: line.name, position: to });
+      }
+      drawn.push(...from, ...to);
     }
-    return drawn.length === 0 ? null : { lines: Float32Array.from(drawn), chosen: chosenAt };
+    return drawn.length === 0 ? null : { lines: Float32Array.from(drawn), chosen: chosenAt, names };
   }, [lineOpen, volume?.mesh, contour, nodeDisplacement, allLines, chosenLine?.id]);
   const changeLine = (line: ClassificationLine) => lines?.onChange(allLines.map((l) => (l.id === line.id ? line : l)));
   const addLine = () => {
@@ -3029,10 +3041,14 @@ export function Viewer({
     lines.onStore();
     setLinePicking(null);
   };
+  /** The chosen line through the wall from `from`, or why there is none; null while the mesh is read. */
+  const wallFrom = (from: Point3): { start: Point3; end: Point3 } | string | null =>
+    !volume?.mesh || !model || volumeExtent === null ? null : throughWall(model.mesh, volume.mesh, from, volumeExtent.size);
   const lineThroughWall = () => {
     const start = chosenLine === null ? null : pointOf(chosenLine.start);
-    if (chosenLine === null || start === null || !volume?.mesh || !model || volumeExtent === null) return;
-    const found = throughWall(model.mesh, volume.mesh, start, volumeExtent.size);
+    const found = start === null ? null : wallFrom(start);
+    if (chosenLine === null || found === null) return;
+    setLinePicking(null);
     if (typeof found === "string") {
       setLineNote(found);
       return;
@@ -3040,8 +3056,19 @@ export function Viewer({
     setLineNote(null);
     changeLine({ ...chosenLine, start: endAt(found.start, lineLengthUnit), end: endAt(found.end, lineLengthUnit) });
     lines?.onStore();
-    setLinePicking(null);
   };
+  // The materials of the wall the line runs through that have a yield strength (SPEC 6.2), from the
+  // setup the run was solved with, offered for Sy; and the load case or combination shown.
+  const wallMaterials = useMemo<WallMaterial[]>(() => {
+    if (runSpec === undefined || lineReading === null || typeof lineReading === "string") return [];
+    const found = new Map<string, WallMaterial>();
+    for (const tag of lineReading.linearisation.bodies) {
+      const material = runSpec.materials.find((m) => m.id === runSpec.bodies.find((b) => b.tag === tag)?.material);
+      if (material?.yieldStrength != null) found.set(material.id, { name: material.name, yieldStrength: material.yieldStrength });
+    }
+    return [...found.values()];
+  }, [runSpec, lineReading]);
+  const setShown = runResult?.resultSets?.find((r) => r.set === set);
   const saveLine = () => {
     if (chosenLine === null || lineReading === null || typeof lineReading === "string") return;
     const csv = lineCsv(chosenLine.name, lineReading.linearisation, lineLengthUnit, stressUnit);
@@ -3068,10 +3095,19 @@ export function Viewer({
       point.corners.reduce((sum, v, i) => sum + (point.weights[i] ?? 0) * (from[3 * v + c] ?? 0), 0),
     ) as [number, number, number];
     if (lineOpen && linePicking !== null && chosenLine !== null) {
-      changeLine({ ...chosenLine, [linePicking]: endAt(at, lineLengthUnit) });
-      lines?.onStore();
       setLineNote(null);
-      setLinePicking(linePicking === "start" ? "end" : null);
+      // A line without an end that starts on the model's surface runs through the wall from the
+      // one click (M22.19): that is what a classification line is. Where the surface's normal
+      // finds no wall, or the click is on a cut plane's section, the end is picked next.
+      const through = linePicking === "start" && point.on === "surface" && pointOf(chosenLine.end) === null ? wallFrom(at) : null;
+      if (through !== null && typeof through !== "string") {
+        changeLine({ ...chosenLine, start: endAt(through.start, lineLengthUnit), end: endAt(through.end, lineLengthUnit) });
+        setLinePicking(null);
+      } else {
+        changeLine({ ...chosenLine, [linePicking]: endAt(at, lineLengthUnit) });
+        setLinePicking(linePicking === "start" ? "end" : null);
+      }
+      lines?.onStore();
       return;
     }
     setPathRows((was) => [...was, rowOf(at, pathLengthUnit)]);
@@ -3377,8 +3413,8 @@ export function Viewer({
       pathOpen && pathShape !== null
         ? pathShape.points.map((position, k) => ({ vertex: -1, kind: "path", text: pointName(k), position }))
         : [];
-    view.current?.setMarkers([...markersOf(contour, probes, extremes), ...pathMarkers]);
-  }, [model, contour, probes, extremes, pathOpen, pathShape]);
+    view.current?.setMarkers([...markersOf(contour, probes, extremes), ...pathMarkers, ...(lineShapes?.names ?? [])]);
+  }, [model, contour, probes, extremes, pathOpen, pathShape, lineShapes]);
 
   // A cut plane through the geometry or mesh (UI redesign): no values, just the cap that fills
   // the opening, placed across the display mesh's box. After setMesh, which clears it.
@@ -3777,6 +3813,8 @@ export function Viewer({
       if (inField(event.target)) return;
       // Escape turns the Probe tool off (M25.1); the probes placed stay.
       if (shellKeyOf(event)?.id === "shell.escape" && probeTool.current.probing) probeTool.current.setProbing(false);
+      // And picking a classification line's end (M22.19).
+      if (shellKeyOf(event)?.id === "shell.escape") setLinePicking(null);
       if (shellKeyOf(event)?.id === "shell.escape" && now.inForce !== null && now.selections[now.inForce].tags.size > 0) clear();
       // The viewer's own keys (SPEC 3.5, 13.10): fit, the views, hide, isolate and show, and the
       // render mode, in place of the browser's own use of the function keys.
@@ -4360,6 +4398,7 @@ export function Viewer({
                 onStore={() => lines?.onStore()}
                 readOnly={lines === null || lines.readOnly}
                 systems={lineSystems}
+                materials={wallMaterials}
                 lengthUnit={lineLengthUnit}
                 stressUnit={stressUnit}
                 picking={linePicking}
@@ -4370,7 +4409,8 @@ export function Viewer({
                 onThroughWall={lineThroughWall}
                 outcome={lineReading !== null && typeof lineReading !== "string" ? lineReading : null}
                 status={lineNote ?? lineStatus}
-                column={lineColumn}
+                resultSet={setShown === undefined ? null : `${setShown.kind === "loadCase" ? "load case" : "combination"} ${setShown.name}`}
+                column={lineColumn ?? equivalentOf(chosenLine?.method ?? "asme")}
                 onColumn={setLineColumn}
                 onSave={saveLine}
                 onClose={() => closePanel("linearise")}

@@ -187,6 +187,7 @@ export {
   emptyRevision,
   FULL_RECORD_SECTIONS,
   isAutomaticPlot,
+  LINE_LOCATIONS,
   moveSection,
   presetOf,
   presetSections,

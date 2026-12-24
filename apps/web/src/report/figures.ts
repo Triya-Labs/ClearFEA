@@ -3,13 +3,15 @@
 // run's frozen setup, drawn on the geometry with its faces picked out and an arrow for a load
 // with a direction, and one per saved view the report options pick, drawn as it was saved (a
 // result plot with its legend and min/max markers, or the geometry) or, where the options pick
-// none, one per main quantity of the run (M25.9, ADR-348 item 7, ADR-356). They are drawn by a
-// ModelView on a canvas off screen, the same renderer the user looks at, and stored on the run
+// none, one per main quantity of the run (M25.9, ADR-348 item 7, ADR-356), and one of the setup's
+// classification lines where they are (M22.19, ADR-399, SPEC 12.5). They are drawn by a ModelView on a canvas off screen, the same renderer the user looks at, and stored on the run
 // for the report job (M7.3).
 
 import {
   type AutomaticPlot,
   automaticPlots,
+  type ClassificationLine,
+  LINE_LOCATIONS,
   type Load,
   loadKinds,
   printsItemFigures,
@@ -47,6 +49,7 @@ import {
 import { toSi } from "../units/convert";
 import { type DisplayMesh, parseDisplayMesh } from "../viewer/displayMesh";
 import { FIGURE_HEIGHT, FIGURE_WIDTH, REPORT_GROUND, paintFigure, pngOf } from "../viewer/figure";
+import { pointOf } from "../viewer/classificationLines";
 import { type Arrow, ISOMETRIC, ModelView } from "../viewer/ModelView";
 import {
   isModalRun,
@@ -68,7 +71,11 @@ import { bodyLimits, isStoredSafety, nodeSafety, safetySettings, surfaceSafety }
 export type PlannedFigure =
   | { kind: "support"; item: string; caption: string; support: Support }
   | { kind: "load"; item: string; caption: string; load: Load }
+  | { kind: "line"; item: typeof LINE_LOCATIONS; caption: string; lines: LineDrawn[] }
   | { kind: "view"; item: string; caption: string; view: SavedView; automatic?: true };
+
+/** A classification line as the figure of all of them draws it: its name and its ends in metres. */
+export type LineDrawn = { name: string; start: Readonly<Vector>; end: Readonly<Vector> };
 
 const quoted = (name: string) => `"${name}"`;
 
@@ -128,16 +135,28 @@ export function automaticView(plot: AutomaticPlot): SavedView {
   };
 }
 
+/** The setup's classification lines that have both ends, as their figure draws them. */
+export function linesDrawn(lines: readonly ClassificationLine[]): LineDrawn[] {
+  return lines.flatMap((line) => {
+    const start = pointOf(line.start);
+    const end = pointOf(line.end);
+    return start === null || end === null ? [] : [{ name: line.name, start, end }];
+  });
+}
+
 /**
  * The figures a report of the run needs, in the order it prints them: with Loads and supports on,
  * or the model in brief, each support then each load of the run's setup; with Result plots on,
  * each view the options pick, in the order picked (a view deleted since is left out), or, where
- * they pick none, the run's automatic plots (M25.9).
+ * they pick none, the run's automatic plots (M25.9); with the linearisation tables on, the
+ * setup's classification lines `lines` on the model (M22.19), but for a modal run, which has no
+ * stress to linearise.
  */
 export function planFigures(
   run: Pick<RunView, "spec" | "result">,
   options: Pick<ReportOptions, "sections" | "views">,
   views: readonly SavedView[],
+  lines: readonly ClassificationLine[] = [],
 ): PlannedFigure[] {
   const planned: PlannedFigure[] = [];
   if (printsItemFigures(options.sections)) {
@@ -161,6 +180,11 @@ export function planFigures(
         planned.push({ kind: "view", item: plot.id, caption: viewCaption(view, run), view, automatic: true });
       }
     }
+  }
+  const drawn = options.sections.includes("linearisation") && run.spec.analysis !== "modal" ? linesDrawn(lines) : [];
+  if (drawn.length > 0) {
+    const caption = drawn.length === 1 ? "The classification line on the model" : "The classification lines on the model";
+    planned.push({ kind: "line", item: LINE_LOCATIONS, caption, lines: drawn });
   }
   return planned;
 }
@@ -227,9 +251,13 @@ export function facingDirection(faces: readonly number[], normals: ReadonlyMap<n
     sum = plus(sum, n);
     area += length(n);
   }
+  if (area === 0 || length(sum) < 0.3 * area) return unit(ISOMETRIC);
+  return tiltedFrom(unit(sum));
+}
+
+/** FACING_TILT off the unit vector `normal`, towards the isometric direction. */
+function tiltedFrom(normal: Vector): Vector {
   const iso = unit(ISOMETRIC);
-  if (area === 0 || length(sum) < 0.3 * area) return iso;
-  const normal = unit(sum);
   // The isometric direction's part square to the normal; any square direction when they line up.
   let across = plus(iso, scaled(normal, -dot(iso, normal)));
   if (length(across) < 1e-6) across = Math.abs(normal[1]) < 0.9 ? [-normal[2], 0, normal[0]] : [1, 0, 0];
@@ -246,6 +274,34 @@ const AUTOMATIC_ASIDE = 0.12;
 /** How much of the picture a support's or load's model fills: less than a plot, so the arrows of
  * a load that stand off its faces stay in the picture. */
 const ITEM_FILL = 0.72;
+
+/**
+ * Where the camera looks from to show classification lines, and the box round them it frames
+ * (M22.19): from the side they end on, the walls' outer surfaces, or the isometric direction where
+ * they end on opposite sides; and as much of the model round them as says where they are, a third
+ * of its size (`size`) each way at the least.
+ */
+export function linesView(lines: readonly LineDrawn[], size: number): { from: Vector; box: { min: Vector; max: Vector } } {
+  let sum: Vector = [0, 0, 0];
+  const min: Vector = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+  const max: Vector = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (const { start, end } of lines) {
+    sum = plus(sum, unit(plus(end, scaled(start, -1))));
+    for (const p of [start, end]) {
+      for (const c of [0, 1, 2] as const) {
+        min[c] = Math.min(min[c], p[c]);
+        max[c] = Math.max(max[c], p[c]);
+      }
+    }
+  }
+  for (const c of [0, 1, 2] as const) {
+    const short = Math.max(0, size / 3 - (max[c] - min[c])) / 2;
+    min[c] -= short;
+    max[c] += short;
+  }
+  const from = length(sum) < 0.3 * lines.length ? unit(ISOMETRIC) : tiltedFrom(unit(sum));
+  return { from, box: { min, max } };
+}
 
 /** The faces a support or load is drawn on: its own, or those of its bodies (heat generation).
  * Loads on every body (gravity, centrifugal, a temperature change) pick out no faces. */
@@ -490,7 +546,9 @@ export async function captureFigures(args: {
       const drawn =
         figure.kind === "view"
           ? await drawView(view, figure.view, { run, units, geometry, results, volume, nodeField }, figure.automatic === true)
-          : await drawItem(view, figure, geometry);
+          : figure.kind === "line"
+            ? await drawLines(view, figure.lines, geometry)
+            : await drawItem(view, figure, geometry);
       if (typeof drawn === "string") {
         problems.push(`${figure.caption}: ${drawn}`);
         continue;
@@ -543,6 +601,20 @@ async function drawItem(
   }
   view.frameFigure(facingDirection(faces, model.normals), ITEM_FILL);
   view.setArrows(load === null ? [] : loadArrows(load, model.topology, model.normals, sizeOf(model.topology)));
+  return { legend: null };
+}
+
+/** Draws the classification lines on the undeformed geometry, each under its name where it ends. */
+async function drawLines(view: ModelView, lines: readonly LineDrawn[], geometry: () => Loaded<Geometry>): Promise<{ legend: null } | string> {
+  const model = await geometry();
+  if (typeof model === "string") return model;
+  view.setHiddenFaces(new Set());
+  view.setSelection(new Set());
+  view.setMesh(model.mesh, "outlines", false);
+  view.setClassificationLines(Float32Array.from(lines.flatMap(({ start, end }) => [...start, ...end])), null);
+  view.setMarkers(lines.map(({ name, end }) => ({ vertex: -1, kind: "line", text: name, position: end })));
+  const { from, box } = linesView(lines, sizeOf(model.topology));
+  view.frameFigure(from, ITEM_FILL, 0, box);
   return { legend: null };
 }
 

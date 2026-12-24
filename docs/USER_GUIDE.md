@@ -1114,16 +1114,18 @@ The path lies on the undeformed model. Between nodes the value follows the eleme
 
 **Linearize** (Advanced mode) separates the stress through a wall into membrane, bending and peak stress along a stress classification line.
 
-1. **New line**: pick the start on the inner surface and the end on the outer surface, type both, or press **Through the wall** to follow the normal to the opposite surface.
-2. Select the method: **ASME VIII-2 Annex 5-A** (bending of the hoop and meridional stresses, ratios on von Mises) or **EN 13445-3 Annex C** (bending of every component, ratios on Tresca).
-3. Select the frame, **Automatic** or a cylindrical coordinate system whose axis defines the hoop direction, and the **Points along the line** (an odd number, 47 by default).
-4. Read the membrane, membrane plus bending and peak stresses, with their von Mises and Tresca values at both ends, and the graph through the wall. **Save CSV** saves them.
+1. **New line**, then click the wall's inner surface. The line runs from there along the surface's normal to the opposite surface, and its result is shown. For a line between two chosen points, use **Pick the start** and **Pick the end** instead, or type both ends under **Line**.
+2. Read the result, at the top of the card: the membrane stress and the membrane plus bending, peak and total stresses at both ends, in the equivalent stress the method uses, with the graph through the wall. **Stress shown** selects another component, **Show components** lists all eight columns, and **Save CSV** saves them with the stress at each point.
+3. Under **Categories and limits**, tag the stresses Pm or PL, Pb or Q, and F, and enter the allowable stress S and the yield strength Sy (ASME) or f (EN). Where the wall's material has a yield strength, a button enters it as Sy; enter another value where the wall's temperature calls for one. The ? mark explains the categories and the limits.
+4. Under **Line**, select the method: **ASME VIII-2 Annex 5-A** (bending of the hoop and meridional stresses, ratios on von Mises) or **EN 13445-3 Annex C** (bending of every component, ratios on Tresca). Select the frame, **Automatic** or a cylindrical coordinate system whose axis defines the hoop direction, and the **Points along the line** (an odd number, 47 by default). **Swap ends** exchanges start and end.
 
 ![A stress classification line through the shell at a nozzle](images/guide/linearisation.jpg)
 
-The stresses can be tagged Pm or PL, Pb or Q, and F, and compared with entered limits (S and Sy for ASME, f for EN; **What the categories and limits mean** explains each). The panel shows each ratio as a number and makes no statement about it. Warnings appear for a line that is not normal to the surfaces, ends off a surface, crosses a body boundary or meets large shear.
+Each ratio is shown as a number, without a statement about it. Warnings appear for a line that is not normal to the surfaces, ends off a surface, crosses a body boundary or meets large shear. The start should lie on the inner surface, since the tables name the start and the end.
 
-Lines are stored with the setup, apply to every run of it and are printed in the report. They are available for static and thermal stress runs.
+On a run with load cases, the card reads the load case or combination shown in the viewer. A line that ends on a bonded face is read in the wall it runs through, not in the body beyond the bond.
+
+Lines are stored with the setup and apply to every run of it. The report prints each line's tables and a figure of the lines on the model; on a run with load cases it lists every load case and combination, with the full table of the one that has the largest membrane plus bending stress. Lines are available for static and thermal stress runs.
 
 ### XY plot
 

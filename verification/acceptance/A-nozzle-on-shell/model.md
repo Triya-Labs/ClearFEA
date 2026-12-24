@@ -58,7 +58,9 @@ held end, which stands for the rest of the vessel.
   that reads the outside hoop stress at 57.6 MPa (2.4 percent low), the radial stress at
   +0.6 MPa instead of 0 and the axial stress at 29.5 MPa (exact), so von Mises 1.8 percent
   low. The acceptance checks want a finer local size on the shell near the check locations
-  and at the nozzle, which also keeps the run under the element limit.
+  and at the nozzle, which also keeps the run under the element limit. (Corrected 2026-12-24,
+  M22.19: about 1.5 percent of it is there on every mesh, because the piping load pushes the shell
+  out of round, and is not the one element; `hand_checks.md`, 3.)
 - **Held side.** Between x ≈ −305 and −460 mm the shell adds the beam bending and shear of the
   nozzle loads carried to the held end, which follow from statics.
 - **Local stresses** at the nozzle and pad edges are for the WRC-style comparison (M9.5); the
