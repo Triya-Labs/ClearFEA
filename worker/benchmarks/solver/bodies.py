@@ -4,7 +4,9 @@
 A row of the host's ``parts.json`` has the mesh's counts but not each body's, which the memory
 estimate reads. This script makes the same meshes again through the platform, solving nothing, and
 writes each one's largest body to ``bodies.json`` beside this script, for ``fit.py`` and
-``check.py``; it stops on a mesh whose nodes and elements are not the host row's.
+``check.py``; it stops on a mesh whose nodes and elements are not the host row's. An example that has changed
+since the host's run is meshed as it is today, so its rows are made again from the commit before
+the change; the bodies and mesh settings the run had are in its ``setups.json`` (M22.24, ADR-405).
 
 Script only, not part of the worker package or its tests. It needs an API with a worker, as ``make
 dev`` runs them::
