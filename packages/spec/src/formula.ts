@@ -14,10 +14,13 @@
  *     power    := primary (("^" | "**") unary)?
  *     primary  := number | "x" | "y" | "z" | "pi" | function "(" sum ("," sum)* ")" | "(" sum ")"
  *
- * So -x^2 is -(x^2), 2^3^2 is 2^(3^2) and 2^-1 is a half. Names are read in either case. Angles
- * are in radians. Every value the formula takes on the way, not only its result, must be a finite
- * number, with the operation that gave it named otherwise, so that the worker and this agree on
- * every point (here 1/(1/0) would be 0 without it).
+ * So -x^2 is -(x^2), 2^3^2 is 2^(3^2) and 2^-1 is a half. Names are read in either case. The point
+ * is the only decimal mark and the comma only separates a function's values, so a comma between
+ * two digits that could be a mark inside one number (1,5 or 1,250) is refused with what to type
+ * for each reading (`commaProblem`; M24.38, ADR-411). Angles are in radians. Every value the
+ * formula takes on the way, not only its result, must be a finite number, with the operation that
+ * gave it named otherwise, so that the worker and this agree on every point (here 1/(1/0) would be
+ * 0 without it).
  */
 
 /** The longest formula, in characters (the schema's maxLength too). */
@@ -74,6 +77,57 @@ const SPACE = " \t\n\r";
 /** A token at a position, ASCII digits and letters only. */
 const TOKEN =
   /(?<number>(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)|(?<name>[A-Za-z_][A-Za-z0-9_]*)|(?<op>\*\*|[-+*/^(),])/y;
+
+/**
+ * Two numbers with a comma and nothing else between them that could be one number: 1,5 and 1,250;
+ * 1,250.5 with its thousands marked by a comma; 1.250,5 with them marked by a point. Any other
+ * pair (0,1.5 or 1.5,2 or 1e3,5) is no number in any country, so its comma separates two values.
+ */
+const COULD_BE_ONE =
+  /^(?:[0-9]+,[0-9]+|[1-9][0-9]{0,2},[0-9]{3}\.[0-9]*|[1-9][0-9]{0,2}\.[0-9]{3},[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
+
+/** A number whose commas mark its thousands: 1,250 and 1,250,000.5, or India's 12,50,000. */
+const COMMAS_BETWEEN =
+  /^(?:[1-9][0-9]{0,2}(?:,[0-9]{3})+|[1-9][0-9]?(?:,[0-9]{2})+,[0-9]{3})(?:\.[0-9]*)?(?:[eE][+-]?[0-9]+)?$/;
+
+/**
+ * What is wrong with `run`, numbers joined by commas without a space whose first two could be one
+ * number, and what to type for each thing it can mean. `separates`: whether a comma can separate
+ * two values where it stands, which it can only in the parentheses of min, max and atan2.
+ */
+function commaProblem(run: string, at: number, separates: boolean): string {
+  const here = `"${run}" at character ${at}`;
+  const oneComma = run.indexOf(",") === run.lastIndexOf(",");
+  if (separates && !oneComma) {
+    return (
+      `${here} can be read more than one way. Write decimals with a point, nothing between ` +
+      "thousands, and a space after each comma that separates two values."
+    );
+  }
+  const thousands = COMMAS_BETWEEN.test(run) ? run.replaceAll(",", "") : null;
+  // The point marks the decimals of 1,250.5 but the thousands of 1.250,5.
+  const decimals =
+    oneComma && (thousands === null || !run.includes("."))
+      ? run.replace(".", "").replace(",", ".")
+      : null;
+  if (separates) {
+    const apart = `or ${run.replace(",", ", ")} with a space if it separates two values.`;
+    if (thousands !== null && decimals !== null) {
+      return `${here} can be read three ways. Type ${thousands} if the comma marks thousands, ${decimals} if it marks decimals, ${apart}`;
+    }
+    const [number, marks] =
+      thousands === null ? [decimals, "decimals"] : [thousands, "thousands"];
+    return `${here} can be read two ways. Type ${number} if the comma marks ${marks}, ${apart}`;
+  }
+  if (thousands !== null && decimals !== null) {
+    return `${here} can be read two ways. Type ${thousands} if the comma marks thousands, or ${decimals} if it marks decimals.`;
+  }
+  if (decimals !== null) return `Write decimals with a point: type ${decimals} for ${here}.`;
+  if (thousands !== null) {
+    return `Leave out the marks between thousands: type ${thousands} for ${here}.`;
+  }
+  return `${here} is not a number. Write decimals with a point, and nothing between thousands.`;
+}
 
 export type FormulaErrorKind =
   | "empty"
@@ -147,6 +201,8 @@ class Parser {
   private readonly tokens: Token[];
   private k = 0;
   private depth = 0;
+  /** Whether a comma here separates two values: in the parentheses of min, max and atan2. */
+  private separates = false;
 
   constructor(text: string) {
     this.tokens = tokens(text);
@@ -204,6 +260,25 @@ class Parser {
     return node;
   }
 
+  /**
+   * Refuses the number `token`, just taken, when a comma joins it to the next one and the two could
+   * be one number (M24.38, ADR-411): max(0, 1,5*x) is neither the largest of 0, 1 and 5x nor that
+   * of 0 and 1.5x until it says which.
+   */
+  private refuseCommaIn(token: Token): void {
+    let run = token.text;
+    for (let k = this.k; ; k += 2) {
+      const comma = this.tokens[k];
+      const next = this.tokens[k + 1];
+      if (comma?.text !== "," || comma.at !== token.at + run.length) break;
+      if (next?.kind !== "number" || next.at !== comma.at + 1) break;
+      run += `,${next.text}`;
+      if (k === this.k && !COULD_BE_ONE.test(run)) return;
+    }
+    if (run === token.text) return;
+    throw new FormulaError("syntax", commaProblem(run, token.at, this.separates));
+  }
+
   private deeper(at: number): void {
     this.depth += 1;
     if (this.depth > FORMULA_MAX_DEPTH) {
@@ -241,6 +316,7 @@ class Parser {
   private primary(): FormulaNode {
     const token = this.take();
     if (token.kind === "number") {
+      this.refuseCommaIn(token);
       const value = Number(token.text);
       if (!Number.isFinite(value)) {
         throw new FormulaError(
@@ -252,7 +328,7 @@ class Parser {
     }
     if (token.kind === "name") return this.named(token);
     if (token.text === "(") {
-      const node = this.sum();
+      const node = this.within(false);
       if (this.peek() !== ")") {
         throw new FormulaError("syntax", `A ")" is missing for the "(" at character ${token.at}.`);
       }
@@ -265,10 +341,24 @@ class Parser {
         'The formula ends where a number, x, y, z or "(" is expected.',
       );
     }
+    const next = this.token;
+    const decimal =
+      token.text === "," && next.at === token.at + 1 && /^[0-9]+([eE][+-]?[0-9]+)?$/.test(next.text)
+        ? ` Type 0.${next.text} if ",${next.text}" is a decimal.`
+        : "";
     throw new FormulaError(
       "syntax",
-      `Expected a number, x, y, z or "(" at character ${token.at}, not "${token.text}".`,
+      `Expected a number, x, y, z or "(" at character ${token.at}, not "${token.text}".${decimal}`,
     );
+  }
+
+  /** The sum inside a pair of parentheses, where a comma separates two values or cannot. */
+  private within(separates: boolean): FormulaNode {
+    const outside = this.separates;
+    this.separates = separates;
+    const node = this.sum();
+    this.separates = outside;
+    return node;
   }
 
   private named(token: Token): FormulaNode {
@@ -306,11 +396,12 @@ class Parser {
     const opening = this.take();
     this.deeper(opening.at);
     const args: FormulaNode[] = [];
+    const several = limits[1] !== 1;
     try {
-      args.push(this.sum());
+      args.push(this.within(several));
       while (this.peek() === ",") {
         this.take();
-        args.push(this.sum());
+        args.push(this.within(several));
       }
     } finally {
       this.depth -= 1;

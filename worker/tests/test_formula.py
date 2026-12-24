@@ -10,6 +10,7 @@ the test fails when the file is not what these cases give.
 import json
 import math
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,20 @@ VALUES: list[tuple[str, tuple[float, float, float], float]] = [
     # min and max give +0 for a zero, so that atan2 reads it the same in both implementations.
     ("atan2(min(0, -x), -1)", (0, 0, 0), math.pi),
     ("atan2(max(-x, 0), -1)", (0, 0, 0), math.pi),
+    # A comma separates two values: with a space, beside a name or a parenthesis, and between two
+    # numbers that together are no number in any country (M24.38, ADR-411).
+    ("max(0, 1.5*x)", (2, 0, 0), 3.0),
+    ("max(0,1.5*x)", (2, 0, 0), 3.0),
+    ("max(0, 1, 5*x)", (2, 0, 0), 10.0),
+    ("max(0 ,1)", (0, 0, 0), 1.0),
+    ("max(1.5,2)", (0, 0, 0), 2.0),
+    ("max(0.125,0.25,.5)", (0, 0, 0), 0.5),
+    ("min(1e3,5)", (0, 0, 0), 5.0),
+    ("max(10,1.5*x,2)", (2, 0, 0), 10.0),
+    ("max(0,125.5)", (0, 0, 0), 125.5),
+    ("max(x,5,y)", (2, 7, 0), 7.0),
+    ("max((x),5)", (2, 0, 0), 5.0),
+    ("atan2(1, 1)", (0, 0, 0), math.pi / 4),
 ]
 
 #: Formulas that cannot be read, with the kind of refusal each gets.
@@ -103,6 +118,43 @@ REFUSED: list[tuple[str, str]] = [
     ("(" * 60 + "x" + ")" * 60, "too_deep"),
     ("-" * 60 + "x", "too_deep"),
     ("2^" * 60 + "2", "too_deep"),
+    # A comma between two digits that could be a mark inside one number (M24.38, ADR-411).
+    *(
+        (text, "syntax")
+        for text in (
+            "max(0, 1,5*x)",
+            "max(0,1-x)",
+            "max(0,1,5*x)",
+            "min(2,5, x)",
+            "max(x, 2^1,5)",
+            "max(0, 1,5e-3*x)",
+            "max(0, 1,250*x)",
+            "max(0, 1,250e3)",
+            "max(0, 0,125*x)",
+            "max(0, 1250,5*x)",
+            "max(0, 1,250.5*x)",
+            "max(0, 1.250,5*x)",
+            "max(0, 1,250,000*x)",
+            "max(1.5,2,5)",
+            "atan2(1,5, x)",
+            "atan2(y, 1,5)",
+            "max(0, sqrt(1,5))",
+            "max(0, (1,5)*x)",
+            "max(sqrt(4), 1,5)",
+            "sqrt(1,5*x)",
+            "20 + 1,5*z",
+            "(1,250 + x)",
+            "1,250.5*x",
+            "1.250,5*x",
+            "1,250,000*x",
+            "12,50,000.5e2*x",
+            "1,5,2*x",
+            ",5*x",
+            "max(0, ,5*x)",
+            "max(0,,x)",
+            "x,5",
+        )
+    ),
 ]
 
 #: Formulas that can be read but give no finite number at a point, and the operation named.
@@ -174,6 +226,96 @@ def test_words_of_the_refusals() -> None:
     long = "x" * (MAX_LENGTH + 1)
     assert message(long) == f"The formula is {MAX_LENGTH + 1} characters long; the most is 500."
     assert f"more than {MAX_DEPTH} levels" in message("(" * 60 + "x" + ")" * 60)
+
+
+def test_words_for_a_comma() -> None:
+    """What to type for each thing the comma can mean, and only for those (M24.38, ADR-411)."""
+
+    def message(text: str) -> str:
+        with pytest.raises(FormulaError) as error:
+            parse(text)
+        return str(error.value)
+
+    # In min, max and atan2 a comma may also separate two values.
+    assert message("max(0, 1,5*x)") == (
+        '"1,5" at character 8 can be read two ways. Type 1.5 if the comma marks decimals, or '
+        "1, 5 with a space if it separates two values."
+    )
+    assert message("max(0, 1,250e3*x)") == (
+        '"1,250e3" at character 8 can be read three ways. Type 1250e3 if the comma marks '
+        "thousands, 1.250e3 if it marks decimals, or 1, 250e3 with a space if it separates two "
+        "values."
+    )
+    assert message("max(0, 1,250.5*x)") == (
+        '"1,250.5" at character 8 can be read two ways. Type 1250.5 if the comma marks thousands, '
+        "or 1, 250.5 with a space if it separates two values."
+    )
+    assert message("max(0, 1.250,5*x)") == (
+        '"1.250,5" at character 8 can be read two ways. Type 1250.5 if the comma marks decimals, '
+        "or 1.250, 5 with a space if it separates two values."
+    )
+    assert message("max(0,1,5*x)") == (
+        '"0,1,5" at character 5 can be read more than one way. Write decimals with a point, '
+        "nothing between thousands, and a space after each comma that separates two values."
+    )
+    # Anywhere else it cannot, plain parentheses and a function of one value inside max included.
+    point = "Write decimals with a point: type 1.5 for "
+    assert message("20 + 1,5*z") == f'{point}"1,5" at character 6.'
+    assert message("sqrt(1,5*x)") == f'{point}"1,5" at character 6.'
+    assert message("max(0, sqrt(1,5))") == f'{point}"1,5" at character 13.'
+    assert message("max(0, (1,5)*x)") == f'{point}"1,5" at character 9.'
+    assert message("1,250*x") == (
+        '"1,250" at character 1 can be read two ways. Type 1250 if the comma marks thousands, or '
+        "1.250 if it marks decimals."
+    )
+    thousands = "Leave out the marks between thousands: type "
+    assert message("1,250,000*x") == f'{thousands}1250000 for "1,250,000" at character 1.'
+    assert message("1,250.5*x") == f'{thousands}1250.5 for "1,250.5" at character 1.'
+    assert message("1,5,2*x") == (
+        '"1,5,2" at character 1 is not a number. Write decimals with a point, and nothing between '
+        "thousands."
+    )
+    assert message(",5*x").endswith(', not ",". Type 0.5 if ",5" is a decimal.')
+
+
+def _with_commas(value: str) -> set[str]:
+    """A number written the ways of other countries that put a comma in it."""
+    whole, _, decimals = value.partition(".")
+    threes = f"{int(whole):,}"
+    indian = re.sub(r"(?<=\d)(?=(\d\d)+$)", ",", whole[:-3]) + "," + whole[-3:]
+    ways = {f"{threes}{'.' if decimals else ''}{decimals}"}
+    if len(whole) > 3:
+        ways.add(f"{indian}{'.' if decimals else ''}{decimals}")
+    if decimals:
+        ways |= {f"{whole},{decimals}", f"{threes.replace(',', '.')},{decimals}"}
+    return {way for way in ways if "," in way}
+
+
+NUMBERS = ["0.5", "0.125", "1.5", "12.25", "125.125", "1250", "1250.5", "12500", "1250.125"]
+NUMBERS += ["100000", "1250000", "1250000.75", "12500000.5"]
+
+
+@pytest.mark.parametrize("around", ["{}", "sqrt({})", "max(0, {})", "max({}, 0)", "max(0,{})"])
+@pytest.mark.parametrize("value", NUMBERS)
+def test_a_number_with_a_comma_in_it_is_never_read_as_another(value: str, around: str) -> None:
+    """However a country writes a number, the formula is refused, and among the readings the
+    refusal names, typed as it says, is the number meant."""
+    meant = math.sqrt(float(value)) if "sqrt" in around else float(value)
+    for way in _with_commas(value):
+        text = around.format(way)
+        with pytest.raises(FormulaError) as error:
+            parse(text)
+        words = str(error.value)
+        if way.count(".") > 1 or (around.startswith("max") and text.count(",") > 2):
+            continue  # refused at its second point, or in words for any number of commas
+        if around == "max(0,{})":
+            continue  # named with the 0 before it
+        run = re.search(r'"([^"]+)"', words)
+        assert run is not None
+        told = re.findall(r"(?:[Tt]ype|thousands,|thousands, or) (\S+) (?:if|for)", words)
+        assert told, words
+        readings = [read(text.replace(run[1], typed))(0.0, 0.0, 0.0) for typed in told]
+        assert meant in readings, (text, words)
 
 
 def test_the_longest_and_deepest_formulas_read() -> None:

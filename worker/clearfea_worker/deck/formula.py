@@ -15,10 +15,13 @@ is parsed here into a tree of the operations below and nothing else.
     primary  := number | "x" | "y" | "z" | "pi" | function "(" sum ("," sum)* ")" | "(" sum ")"
 
 So -x^2 is -(x^2), 2^3^2 is 2^(3^2) and 2^-1 is a half, as in written mathematics (and Python).
-Names are read in either case. Angles are in radians. Every value the formula takes on the way,
-not only its result, must be a finite number: a square root of a negative number, a logarithm of
-zero, a division by zero or an overflow anywhere is an error, with the operation that gave it,
-so that the two implementations agree on every point (a JavaScript 1/(1/0) would be 0).
+Names are read in either case. The point is the only decimal mark and the comma only separates a
+function's values, so a comma between two digits that could be a mark inside one number (1,5 or
+1,250) is refused with what to type for each reading (``_comma_problem``; M24.38, ADR-411).
+Angles are in radians. Every value the formula takes on the way, not only its result, must be a
+finite number: a square root of a negative number, a logarithm of zero, a division by zero or an
+overflow anywhere is an error, with the operation that gave it, so that the two implementations
+agree on every point (a JavaScript 1/(1/0) would be 0).
 """
 
 import math
@@ -85,6 +88,64 @@ _TOKEN = re.compile(
 )
 
 
+#: Two numbers with a comma and nothing else between them that could be one number: 1,5 and 1,250;
+#: 1,250.5 with its thousands marked by a comma; 1.250,5 with them marked by a point. Any other
+#: pair (0,1.5 or 1.5,2 or 1e3,5) is no number in any country, so its comma separates two values.
+_COULD_BE_ONE = re.compile(
+    r"(?:[0-9]+,[0-9]+|[1-9][0-9]{0,2},[0-9]{3}\.[0-9]*|[1-9][0-9]{0,2}\.[0-9]{3},[0-9]+)"
+    r"(?:[eE][+-]?[0-9]+)?"
+)
+
+#: A number whose commas mark its thousands: 1,250 and 1,250,000.5, or India's 12,50,000.
+_COMMAS_BETWEEN = re.compile(
+    r"(?:[1-9][0-9]{0,2}(?:,[0-9]{3})+|[1-9][0-9]?(?:,[0-9]{2})+,[0-9]{3})(?:\.[0-9]*)?"
+    r"(?:[eE][+-]?[0-9]+)?"
+)
+
+#: The digits after a comma that nothing stands before, as in ,5 for 0.5.
+_DECIMALS = re.compile(r"[0-9]+(?:[eE][+-]?[0-9]+)?")
+
+
+def _comma_problem(run: str, at: int, separates: bool) -> str:
+    """What is wrong with ``run``, numbers joined by commas without a space whose first two could
+    be one number, and what to type for each thing it can mean. ``separates``: whether a comma
+    can separate two values where it stands, which it can only in the parentheses of min, max and
+    atan2."""
+    here = f'"{run}" at character {at}'
+    one_comma = run.count(",") == 1
+    if separates and not one_comma:
+        return (
+            f"{here} can be read more than one way. Write decimals with a point, nothing between "
+            "thousands, and a space after each comma that separates two values."
+        )
+    thousands = run.replace(",", "") if _COMMAS_BETWEEN.fullmatch(run) else None
+    # The point marks the decimals of 1,250.5 but the thousands of 1.250,5.
+    decimals = (
+        run.replace(".", "").replace(",", ".")
+        if one_comma and (thousands is None or "." not in run)
+        else None
+    )
+    if separates:
+        apart = f"or {run.replace(',', ', ')} with a space if it separates two values."
+        if thousands is not None and decimals is not None:
+            return (
+                f"{here} can be read three ways. Type {thousands} if the comma marks thousands, "
+                f"{decimals} if it marks decimals, {apart}"
+            )
+        number, marks = (decimals, "decimals") if thousands is None else (thousands, "thousands")
+        return f"{here} can be read two ways. Type {number} if the comma marks {marks}, {apart}"
+    if thousands is not None and decimals is not None:
+        return (
+            f"{here} can be read two ways. Type {thousands} if the comma marks thousands, or "
+            f"{decimals} if it marks decimals."
+        )
+    if decimals is not None:
+        return f"Write decimals with a point: type {decimals} for {here}."
+    if thousands is not None:
+        return f"Leave out the marks between thousands: type {thousands} for {here}."
+    return f"{here} is not a number. Write decimals with a point, and nothing between thousands."
+
+
 class FormulaError(ValueError):
     """A formula that cannot be read, or a value it does not give.
 
@@ -131,6 +192,8 @@ class _Parser:
         self.tokens = _tokens(text)
         self.k = 0
         self.depth = 0
+        #: Whether a comma here separates two values: in the parentheses of min, max and atan2.
+        self.separates = False
 
     @property
     def token(self) -> _Token:
@@ -172,6 +235,30 @@ class _Parser:
             node = ("binary", op, node, self.unary())
         return node
 
+    def refuse_comma_in(self, token: _Token) -> None:
+        """Refuses the number ``token``, just taken, when a comma joins it to the next one and the
+        two could be one number (M24.38, ADR-411): max(0, 1,5*x) is neither the largest of 0, 1
+        and 5x nor that of 0 and 1.5x until it says which."""
+        run = token.text
+        for k in range(self.k, len(self.tokens) - 1, 2):
+            comma, following = self.tokens[k], self.tokens[k + 1]
+            if comma.text != "," or comma.at != token.at + len(run):
+                break
+            if following.kind != "number" or following.at != comma.at + 1:
+                break
+            run += "," + following.text
+            if k == self.k and not _COULD_BE_ONE.fullmatch(run):
+                return
+        if run != token.text:
+            raise FormulaError("syntax", _comma_problem(run, token.at, self.separates))
+
+    def within(self, separates: bool) -> Node:
+        """The sum inside a pair of parentheses, where a comma separates two values or cannot."""
+        outside, self.separates = self.separates, separates
+        node = self.sum()
+        self.separates = outside
+        return node
+
     def deeper(self, at: int) -> None:
         self.depth += 1
         if self.depth > MAX_DEPTH:
@@ -202,6 +289,7 @@ class _Parser:
     def primary(self) -> Node:
         token = self.take()
         if token.kind == "number":
+            self.refuse_comma_in(token)
             value = float(token.text)
             if not math.isfinite(value):
                 raise FormulaError(
@@ -211,7 +299,7 @@ class _Parser:
         if token.kind == "name":
             return self.named(token)
         if token.text == "(":
-            node = self.sum()
+            node = self.within(False)
             if self.token.text != ")":
                 raise FormulaError(
                     "syntax", f'A ")" is missing for the "(" at character {token.at}.'
@@ -222,9 +310,18 @@ class _Parser:
             raise FormulaError(
                 "syntax", 'The formula ends where a number, x, y, z or "(" is expected.'
             )
+        following = self.token
+        decimal = (
+            f' Type 0.{following.text} if ",{following.text}" is a decimal.'
+            if token.text == ","
+            and following.at == token.at + 1
+            and _DECIMALS.fullmatch(following.text)
+            else ""
+        )
         raise FormulaError(
             "syntax",
-            f'Expected a number, x, y, z or "(" at character {token.at}, not "{token.text}".',
+            f'Expected a number, x, y, z or "(" at character {token.at}, not "{token.text}".'
+            f"{decimal}",
         )
 
     def named(self, token: _Token) -> Node:
@@ -256,11 +353,12 @@ class _Parser:
             )
         opening = self.take()
         self.deeper(opening.at)
+        several = FUNCTIONS[name][1] != 1
         try:
-            arguments = [self.sum()]
+            arguments = [self.within(several)]
             while self.token.text == ",":
                 self.take()
-                arguments.append(self.sum())
+                arguments.append(self.within(several))
         finally:
             self.depth -= 1
         if self.token.text != ")":
