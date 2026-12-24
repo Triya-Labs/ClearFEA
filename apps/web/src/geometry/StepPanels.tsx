@@ -19,7 +19,7 @@ import { fromSi, toSi } from "../units/convert";
 import { useSizeUnits } from "../units/sizes";
 import { useSystemUnit } from "../units/system";
 import type { Target } from "./check";
-import { type AppliedStep, MadePreparation, PrepareEnd, PrepareProgress, StepOutcome, usePrepareJob } from "./PrepareJob";
+import { type AppliedStep, MadePreparation, PrepareEnd, PrepareProgress, StepOutcome, stepFailed, usePrepareJob } from "./PrepareJob";
 import {
   AXIS_NORMALS,
   canPrepare,
@@ -164,6 +164,8 @@ function StepCard({
     if (job.asked?.preview) forget();
   }, [recipeKey]);
   const blocked = recipe === null || base === null;
+  // A preview whose step cannot be applied takes Apply away until a choice is changed (M24.41).
+  const refused = stepFailed(result);
   return (
     <FloatingCard
       className="prepare-card"
@@ -193,7 +195,7 @@ function StepCard({
             <Button disabled={blocked || busy || running} onClick={() => recipe !== null && void job.ask(recipe, true)}>
               Preview
             </Button>
-            <Button kind="main" disabled={blocked || busy || running} onClick={() => recipe !== null && void job.ask(recipe, false)}>
+            <Button kind="main" disabled={blocked || busy || running || refused} onClick={() => recipe !== null && void job.ask(recipe, false)}>
               Apply
             </Button>
           </PaneFoot>
