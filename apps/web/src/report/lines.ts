@@ -2,8 +2,11 @@
 // The report's linearisation tables (SPEC 11.4, 12.2 section 17; M21.1, ADR-286). The worker has
 // no reader of the run's stress tensor along a line, so the browser reads each classification line
 // of the simulation's setup on the run when the report is asked for, exactly as the Linearize
-// panel does (`lineOutcome`), and sends the numbers with the request (ReportRequest); the graph of
-// each line's equivalent stress is drawn here and stored as a figure of kind "line".
+// panel does (`lineReader`), and sends the numbers with the request (ReportRequest); the graph of
+// each line's equivalent stress is drawn here and stored as a figure of kind "line". On a run of
+// load cases every line is read on each load case and combination (M22.19, ADR-399): the report
+// prints them side by side, and the full table and the graph of the one with the largest membrane
+// plus bending stress.
 
 import {
   type ClassificationLine,
@@ -12,6 +15,7 @@ import {
   type ReportFigure,
   type ReportLine,
   type ReportLineRow,
+  type ReportLineSet,
   type ReportVector,
   type RunView,
 } from "@clearfea/spec";
@@ -23,7 +27,7 @@ import type { ApiResult } from "../api/request";
 import { fetchRunMesh, fetchRunNodeField, fetchRunSurface } from "../api/runs";
 import { tick } from "../setup/PropertyGraph";
 import { fromSi } from "../units/convert";
-import { classificationOf, type LineOutcome, lineOutcome, MODAL_NO_STRESS, NO_STRESS, pointOf } from "../viewer/classificationLines";
+import { classificationOf, extentOf, type LineOutcome, lineReader, MODAL_NO_STRESS, NO_STRESS, pointOf } from "../viewer/classificationLines";
 import { parseDisplayMesh } from "../viewer/displayMesh";
 import { pngOf } from "../viewer/figure";
 import { equivalentOf, LINE_COLUMN_LABELS, LINE_ROWS, type Linearisation, lineCurves } from "../viewer/linearisation";
@@ -40,6 +44,86 @@ const clip = (text: string, length: number) => (text.length <= length ? text : `
 const plain = (value: number) => (Number.isFinite(value) ? value + 0 : 0);
 
 const vector = (v: readonly number[]): ReportVector => [plain(v[0] ?? 0), plain(v[1] ?? 0), plain(v[2] ?? 0)];
+
+/** The ratios as the report prints them; at most two (lineRatios), a tuple in the generated types. */
+const ratiosOf = (outcome: LineOutcome) =>
+  outcome.ratios.map((r) => ({
+    category: r.category,
+    limit: r.limit,
+    value: plain(r.value),
+    limitValue: r.limitValue,
+    ratio: plain(r.ratio),
+  })) as NonNullable<ReportLine["ratios"]>;
+
+/** A line read on one load case or combination of a run (M22.19, ADR-399). */
+export type SetOutcome = { set: number; kind: "loadCase" | "combination"; name: string; outcome: LineOutcome | string };
+
+/** A load case or combination in words: load case "Wind". */
+const setName = (s: Pick<SetOutcome, "kind" | "name">) => `${s.kind === "loadCase" ? "load case" : "combination"} "${s.name}"`;
+
+/** The larger of the membrane plus bending stresses at a line's ends, in the stress its method's limits read. */
+function membraneBendingOf(outcome: LineOutcome): number {
+  const { rows, method } = outcome.linearisation;
+  const equivalent = equivalentOf(method);
+  return Math.max(rows.membraneBendingStart[equivalent], rows.membraneBendingEnd[equivalent]);
+}
+
+/** The load case or combination a line's full table is of: the one with its largest membrane plus
+ * bending stress, the first of equals; undefined where the line was read on none. */
+export function governingSet(sets: readonly SetOutcome[]): (SetOutcome & { outcome: LineOutcome }) | undefined {
+  let best: (SetOutcome & { outcome: LineOutcome }) | undefined;
+  for (const s of sets) {
+    const { outcome } = s;
+    if (typeof outcome === "string") continue;
+    if (best === undefined || membraneBendingOf(outcome) > membraneBendingOf(best.outcome)) best = { ...s, outcome };
+  }
+  return best;
+}
+
+/** One row of the table of a line's load cases and combinations. */
+function reportSetOf({ set, outcome }: SetOutcome): ReportLineSet {
+  if (typeof outcome === "string") return { set, problem: clip(outcome, TEXT_LENGTH) };
+  const { rows, method } = outcome.linearisation;
+  const equivalent = equivalentOf(method);
+  return {
+    set,
+    membrane: plain(rows.membrane[equivalent]),
+    membraneBendingStart: plain(rows.membraneBendingStart[equivalent]),
+    membraneBendingEnd: plain(rows.membraneBendingEnd[equivalent]),
+    ratios: ratiosOf(outcome),
+    problem: null,
+  };
+}
+
+/**
+ * A line of a run of load cases as the report prints it (M22.19, ADR-399): read on every load case
+ * and combination, its full table of the one with the largest membrane plus bending stress, and
+ * after that one's warnings any of a kind only another raised, under that one's name.
+ */
+export function reportLineOfSets(line: ClassificationLine, systems: readonly CoordinateSystem[], sets: readonly SetOutcome[]): ReportLine {
+  const governing = governingSet(sets);
+  if (governing === undefined) {
+    const first = sets[0]?.outcome;
+    return reportLineOf(line, systems, typeof first === "string" ? first : NO_STRESS);
+  }
+  const printed = reportLineOf(line, systems, governing.outcome);
+  const warnings = [...(printed.warnings ?? [])] as string[];
+  const raised = new Set(governing.outcome.warnings.map((w) => w.code));
+  for (const s of sets) {
+    if (typeof s.outcome === "string" || s.set === governing.set) continue;
+    for (const w of s.outcome.warnings) {
+      if (raised.has(w.code)) continue;
+      raised.add(w.code);
+      warnings.push(clip(`On ${setName(s)}: ${w.text}`, TEXT_LENGTH));
+    }
+  }
+  return {
+    ...printed,
+    warnings: warnings.slice(0, MAX_WARNINGS) as ReportLine["warnings"],
+    set: governing.set,
+    sets: sets.map(reportSetOf),
+  };
+}
 
 /**
  * A classification line as the report prints it: the setup's definition (ends in metres,
@@ -83,13 +167,7 @@ export function reportLineOf(
     axes: [vector(lin.frame.axes[0]), vector(lin.frame.axes[1]), vector(lin.frame.axes[2])],
     thickness: lin.thickness,
     rows,
-    ratios: outcome.ratios.map((r) => ({
-      category: r.category,
-      limit: r.limit,
-      value: plain(r.value),
-      limitValue: r.limitValue,
-      ratio: plain(r.ratio),
-    })) as ReportLine["ratios"],
+    ratios: ratiosOf(outcome),
     warnings: outcome.warnings.slice(0, MAX_WARNINGS).map((w) => clip(w.text, TEXT_LENGTH)) as ReportLine["warnings"],
   };
 }
@@ -110,9 +188,14 @@ const MUTED = "#868e96";
 const BENDING = "#7048e8";
 const GRID = "#ced4da";
 
-/** The figure's caption: what the graph shows. */
-export function graphCaption(line: Pick<ClassificationLine, "name" | "method">): string {
-  return `Linearised ${LINE_COLUMN_LABELS[equivalentOf(line.method)]} along "${line.name}": total, membrane plus bending, and membrane`;
+/** The longest caption a figure is stored with. */
+const CAPTION_LENGTH = 200;
+
+/** The figure's caption: what the graph shows, and of which load case or combination. */
+export function graphCaption(line: Pick<ClassificationLine, "name" | "method">, of?: Pick<SetOutcome, "kind" | "name">): string {
+  const on = of === undefined ? "" : `, ${setName(of)}`;
+  const caption = `Linearised ${LINE_COLUMN_LABELS[equivalentOf(line.method)]} along "${line.name}"${on}: total, membrane plus bending, and membrane`;
+  return clip(caption, CAPTION_LENGTH);
 }
 
 /**
@@ -229,38 +312,24 @@ export type LinesOutcome =
   | { kind: "ok"; lines: ReportLine[]; figures: ReportFigure[]; problems: string[] }
   | { kind: "signedOut"; problem: string };
 
-/** What the lines are read on: the run's volume mesh, stress and surface, and the bodies' names. */
-type Inputs = {
-  outcome: (line: ClassificationLine) => LineOutcome | string;
-};
+/** A line made ready to be read on a stress field of the run, or why it cannot be read on any. */
+type Reader = ReturnType<typeof lineReader>;
+
+/** What the lines are read on: the run's volume mesh and surface, with the bodies' names. */
+type Inputs = { reader: (line: ClassificationLine) => Reader };
 
 async function inputs(run: RunView, geometryId: string, systems: readonly CoordinateSystem[]): Promise<Inputs | { signedOut: string }> {
-  if (isModalRun(run)) return { outcome: () => MODAL_NO_STRESS };
-  const [mesh, field, surface, made] = await Promise.all([
-    fetchRunMesh(run.id),
-    fetchRunNodeField(run.id, "stress"),
-    fetchRunSurface(run.id),
-    meshPreparation(run.meshId),
-  ]);
-  for (const reply of [mesh, field, surface, made] as ApiResult<unknown>[]) {
+  const [mesh, surface, made] = await Promise.all([fetchRunMesh(run.id), fetchRunSurface(run.id), meshPreparation(run.meshId)]);
+  for (const reply of [mesh, surface, made] as ApiResult<unknown>[]) {
     if (reply.kind === "signedOut") return { signedOut: reply.problem };
   }
-  const failed = [mesh, field].find((reply) => reply.kind === "error");
-  if (failed !== undefined && failed.kind === "error") {
-    const problem = failed === field ? `${NO_STRESS} (${failed.problem})` : `The run's mesh could not be loaded: ${failed.problem}`;
-    return { outcome: () => problem };
-  }
-  if (mesh.kind !== "ok" || field.kind !== "ok") return { outcome: () => NO_STRESS };
+  if (mesh.kind !== "ok") return { reader: () => `The run's mesh could not be loaded: ${mesh.problem}` };
   let volume: ReturnType<typeof parseVolumeMesh>;
-  let stress: ArrayLike<number>;
   try {
     volume = parseVolumeMesh(mesh.value);
-    const values = parseResultFields(field.value).fields.get("stress");
-    if (values === undefined || values.components !== 6) return { outcome: () => NO_STRESS };
-    stress = values.values;
   } catch (error) {
-    const problem = `The run's mesh or stresses could not be read: ${error instanceof Error ? error.message : String(error)}`;
-    return { outcome: () => problem };
+    const problem = `The run's mesh could not be read: ${error instanceof Error ? error.message : String(error)}`;
+    return { reader: () => problem };
   }
   let shown: ReturnType<typeof parseDisplayMesh> | null = null;
   try {
@@ -276,14 +345,29 @@ async function inputs(run: RunView, geometryId: string, systems: readonly Coordi
     if (topology.kind === "ok") names = bodyLabels(topology.value);
   }
   const bodyName = (tag: number) => names.get(tag) ?? `Body ${tag}`;
-  return { outcome: (line) => lineOutcome(line, systems, volume, stress, shown, bodyName) };
+  const extent = extentOf(volume);
+  return { reader: (line) => lineReader(line, systems, volume, shown, bodyName, extent) };
+}
+
+/** The run's nodal stress tensor, or of one of its result sets; why there is none, in words. */
+async function stressOf(run: RunView, set?: number): Promise<ArrayLike<number> | { problem: string } | { signedOut: string }> {
+  const field = await (set === undefined ? fetchRunNodeField(run.id, "stress") : fetchRunNodeField(run.id, "stress", set));
+  if (field.kind === "signedOut") return { signedOut: field.problem };
+  if (field.kind === "error") return { problem: `${NO_STRESS} (${field.problem})` };
+  try {
+    const values = parseResultFields(field.value).fields.get("stress");
+    return values === undefined || values.components !== 6 ? { problem: NO_STRESS } : values.values;
+  } catch (error) {
+    return { problem: `The run's stresses could not be read: ${error instanceof Error ? error.message : String(error)}` };
+  }
 }
 
 /**
- * Reads each line on the succeeded run for the report and stores the graph of each line that was
- * read as a figure (kind "line", positions from `position` on), with its units for the graph.
- * A line that cannot be read is sent with its problem, which the report prints; a graph that
- * cannot be drawn or stored is left out and its problem returned.
+ * Reads each line on the succeeded run for the report, on every load case and combination of a run
+ * of load cases, and stores the graph of each line that was read as a figure (kind "line",
+ * positions from `position` on), with its units for the graph. A line that cannot be read is sent
+ * with its problem, which the report prints; a graph that cannot be drawn or stored is left out
+ * and its problem returned.
  */
 export async function reportLines(args: {
   run: RunView;
@@ -295,21 +379,47 @@ export async function reportLines(args: {
 }): Promise<LinesOutcome> {
   const { run, geometryId, lines, systems, units, position } = args;
   if (lines.length === 0) return { kind: "ok", lines: [], figures: [], problems: [] };
-  const read = await inputs(run, geometryId, systems);
-  if ("signedOut" in read) return { kind: "signedOut", problem: read.signedOut };
+  const sets = run.result?.resultSets ?? [];
+  let readers: Reader[];
+  if (isModalRun(run)) readers = lines.map(() => MODAL_NO_STRESS);
+  else {
+    const read = await inputs(run, geometryId, systems);
+    if ("signedOut" in read) return { kind: "signedOut", problem: read.signedOut };
+    readers = lines.map(read.reader);
+  }
+  /** Every line on one stress field; a field is loaded only where a line can be read on it. */
+  const readAll = async (set?: number): Promise<(LineOutcome | string)[] | { signedOut: string }> => {
+    if (readers.every((reader) => typeof reader === "string")) return readers as string[];
+    const stress = await stressOf(run, set);
+    if ("signedOut" in stress) return stress;
+    return readers.map((reader) => (typeof reader === "string" ? reader : "problem" in stress ? stress.problem : reader(stress)));
+  };
+  // Each line's reading on the run, or on each of its result sets, one set's file after another.
+  const single: (LineOutcome | string)[] = [];
+  const bySet: SetOutcome[][] = lines.map(() => []);
+  for (const entry of sets.length === 0 ? [undefined] : sets) {
+    const outcomes = await readAll(entry?.set);
+    if ("signedOut" in outcomes) return { kind: "signedOut", problem: outcomes.signedOut };
+    if (entry === undefined) single.push(...outcomes);
+    else {
+      const { set, kind, name } = entry;
+      for (const [k, outcome] of outcomes.entries()) bySet[k]?.push({ set, kind, name, outcome });
+    }
+  }
   const sent: ReportLine[] = [];
   const figures: ReportFigure[] = [];
   const problems: string[] = [];
   for (const [k, line] of lines.entries()) {
-    const outcome = read.outcome(line);
-    sent.push(reportLineOf(line, systems, outcome));
-    if (typeof outcome === "string") continue;
+    const governing = governingSet(bySet[k] ?? []);
+    const outcome = sets.length === 0 ? (single[k] ?? NO_STRESS) : governing?.outcome;
+    sent.push(sets.length === 0 ? reportLineOf(line, systems, single[k] ?? NO_STRESS) : reportLineOfSets(line, systems, bySet[k] ?? []));
+    if (outcome === undefined || typeof outcome === "string") continue;
     const canvas = drawLineGraph(outcome.linearisation, units);
     if (canvas === null) {
       problems.push(`${line.name}: this browser gives no canvas to draw the graph on, so the report prints the table alone.`);
       continue;
     }
-    const caption = graphCaption(line);
+    const caption = graphCaption(line, governing);
     const saved = await saveFigure(run.id, "line", line.id, caption, position + k, await pngOf(canvas));
     if (saved.kind === "signedOut") return saved;
     if (saved.kind === "error") problems.push(`${line.name}: the graph was not stored: ${saved.problem}`);

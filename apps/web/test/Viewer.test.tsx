@@ -1228,8 +1228,8 @@ describe("Linearize (M21.1)", () => {
    * holds it: membrane 100 MPa, bending ±100 MPa, peak none. The trapezoid rule SPEC 11.4 gives
    * (half-weight ends) reads a linear field's bending 2/(n − 1)² high: 100.09 MPa at 47 points.
    */
-  function serveStressCube() {
-    const cube = boxMesh(2);
+  function serveStressCube(twoBodies = false) {
+    const cube = boxMesh(2, 2, twoBodies);
     const view0 = new DataView(cube);
     const nodes = view0.getUint32(12, true);
     const x = (n: number) => view0.getFloat64(32 + n * 24, true);
@@ -1264,7 +1264,17 @@ describe("Linearize (M21.1)", () => {
     z: { value: z, unit: "mm" },
   });
 
-  function LineHarness({ initial, readOnly = false, stored }: { initial: ClassificationLine[]; readOnly?: boolean; stored?: () => void }) {
+  function LineHarness({
+    initial,
+    readOnly = false,
+    stored,
+    run = succeeded,
+  }: {
+    initial: ClassificationLine[];
+    readOnly?: boolean;
+    stored?: () => void;
+    run?: RunView;
+  }) {
     const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
     const [open, setOpen] = useState<ReadonlySet<ResultPanel>>(new Set(["linearise"]));
     const [lines, setLines] = useState<ClassificationLine[]>(initial);
@@ -1273,7 +1283,7 @@ describe("Linearize (M21.1)", () => {
         <span data-testid="lines">{JSON.stringify(lines)}</span>
         <Viewer
           geometry={geometry()}
-          result={{ run: succeeded, quantity: "vonMises", deformation: "auto", units: UNITS, mode: 1, animate: false }}
+          result={{ run, quantity: "vonMises", deformation: "auto", units: UNITS, mode: 1, animate: false }}
           selection={selection}
           onSelectionChange={setSelection}
           resultPanels={open}
@@ -1322,21 +1332,29 @@ describe("Linearize (M21.1)", () => {
     render(<LineHarness initial={[line]} />);
     const panel = await screen.findByLabelText("Linearize");
     await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("47 points over 1000 mm."));
-    // σx, σy, σz, τxy, τyz, τzx, von Mises, Tresca, in MPa.
+    // The stress shown at the start, the middle and the end, von Mises first for this method.
+    expect(within(panel).getByRole("table", { name: "Linearised stress of Across: von Mises, MPa" })).toBeTruthy();
+    expect(row(panel, "Membrane")).toEqual(["", "100", ""]);
+    expect(row(panel, "Bending")).toEqual(["100.1", "", "100.1"]);
+    expect(row(panel, "Membrane + bending")).toEqual(["0.09452", "", "200.1"]);
+    expect(row(panel, "Peak")).toEqual(["0.09452", "", "0.09452"]);
+    expect(row(panel, "Total")).toEqual(["0", "100", "200"]);
+    // Every row's σx, σy, σz, τxy, τyz, τzx, von Mises, Tresca, in MPa.
+    fireEvent.click(within(panel).getByRole("button", { name: "Show components" }));
     expect(row(panel, "Membrane")).toEqual(["0", "0", "100", "0", "0", "0", "100", "100"]);
     expect(row(panel, "Bending, end")).toEqual(["0", "0", "100.1", "0", "0", "0", "100.1", "100.1"]);
     expect(row(panel, "Membrane + bending, start")).toEqual(["0", "0", "-0.09452", "0", "0", "0", "0.09452", "0.09452"]);
     expect(row(panel, "Membrane + bending, end")).toEqual(["0", "0", "200.1", "0", "0", "0", "200.1", "200.1"]);
     expect(row(panel, "Peak, end")).toEqual(["0", "0", "-0.09452", "0", "0", "0", "0.09452", "0.09452"]);
     expect(row(panel, "Total, middle")).toEqual(["0", "0", "100", "0", "0", "0", "100", "100"]);
-    // The frame, printed with the table: x along the line, z (meridional) global y.
+    // The line's frame: x along the line, z (meridional) global y.
+    expect((within(panel).getByLabelText("Frame") as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("Automatic");
     const frame = within(panel).getByLabelText("The line's frame").textContent;
-    expect(frame).toContain("FrameAutomatic");
     expect(frame).toContain("x, through(1, 0, 0)");
     expect(frame).toContain("y, hoop(0, 0, -1)");
     expect(frame).toContain("z, meridional(0, 1, 0)");
     // PL against 1.5S and PL + Pb + Q against SPS = 3S (no Sy entered), as ratios.
-    const ratios = within(panel).getByLabelText("Ratios to the reference limits entered");
+    const ratios = within(panel).getByRole("table", { name: "Ratios to the reference limits entered" });
     expect([...ratios.querySelectorAll("tbody tr")].map((r) => r.textContent)).toEqual([
       "PL1001.5S = 1500.67",
       "PL + Pb + Q200.1SPS = 3S = 3000.67",
@@ -1348,7 +1366,7 @@ describe("Linearize (M21.1)", () => {
     await vi.waitFor(() => expect(view?.classificationLines.at(-1)?.chosen).toBe(0));
     expect([...(view?.classificationLines.at(-1)?.lines ?? [])]).toEqual([0, 0.5, 0.5, 1, 0.5, 0.5]);
     // The graph of the column chosen, and the CSV.
-    fireEvent.change(within(panel).getByLabelText("Column the graph shows"), { target: { value: "zz" } });
+    fireEvent.change(within(panel).getByLabelText("Stress shown"), { target: { value: "zz" } });
     expect(within(panel).getByRole("img").getAttribute("aria-label")).toBe(
       "Graph of σz along the line: total, membrane plus bending and membrane over 1000 mm.",
     );
@@ -1364,9 +1382,12 @@ describe("Linearize (M21.1)", () => {
     render(<LineHarness initial={[{ ...line, method: "en", coordinateSystem: null }]} />);
     const panel = await screen.findByLabelText("Linearize");
     await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("47 points over 1000 mm."));
+    // The stress shown first is the one the method's ratios read.
+    expect(within(panel).getByRole("table", { name: "Linearised stress of Across: Tresca, MPa" })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Show components" }));
     expect(row(panel, "Membrane + bending, end")).toEqual(["0", "0", "200.1", "0", "0", "0", "200.1", "200.1"]);
     // EN: PL against 1.5f and PL + Pb + Q against 3f, read in Tresca.
-    const ratios = within(panel).getByLabelText("Ratios to the reference limits entered");
+    const ratios = within(panel).getByRole("table", { name: "Ratios to the reference limits entered" });
     expect([...ratios.querySelectorAll("tbody tr")].map((r) => r.textContent)).toEqual(["PL1001.5f = 1500.67", "PL + Pb + Q200.13f = 3000.67"]);
     fireEvent.change(within(panel).getByLabelText("Points along the line"), { target: { value: "48" } });
     expect(panel.textContent).toContain("Take an odd number of points along the line");
@@ -1375,29 +1396,106 @@ describe("Linearize (M21.1)", () => {
     await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("5 points over 1000 mm."));
   });
 
-  it("adds a line and places its ends where the model is clicked", async () => {
+  it("adds a line and runs it through the wall from one click, the card out of the way meanwhile", async () => {
     serveStressCube();
     const stored = vi.fn();
     render(<LineHarness initial={[]} stored={stored} />);
-    const panel = await screen.findByLabelText("Linearize");
-    expect(panel.textContent).toContain("A classification line runs straight through a wall");
-    fireEvent.click(within(panel).getByRole("button", { name: /New line/ }));
+    const panel = () => screen.findByLabelText("Linearize");
+    expect((await panel()).textContent).toContain("A classification line runs straight through a wall");
+    fireEvent.click(within(await panel()).getByRole("button", { name: /New line/ }));
     const view = scene.instances[0];
     await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(true));
-    expect(within(panel).getByRole("button", { name: "Pick the start" }).getAttribute("aria-pressed")).toBe("true");
-    // Vertex 4 of the surface is at (100, 0, 0) mm and vertex 2 at (0, 50, 20) mm.
+    // While the start is picked the card says what to click and holds nothing else.
+    expect(within(await panel()).getByRole("status").textContent).toContain("Click the wall where Line 1 is to be");
+    expect(within(await panel()).getByRole("button", { name: "Pick the start" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(await panel()).queryByRole("group", { name: "Result" })).toBeNull();
+    // Vertex 4 of the surface is at (100, 0, 0) mm, where the plate is 20 mm thick along z.
     act(() => view?.events.onPoint?.({ on: "surface", corners: [4, 2, 0], weights: [1, 0, 0] }));
-    expect(within(panel).getByRole("button", { name: "Pick the end" }).getAttribute("aria-pressed")).toBe("true");
+    await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(false));
+    const lines = () => JSON.parse(screen.getByTestId("lines").textContent ?? "[]") as ClassificationLine[];
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0]?.name).toBe("Line 1");
+    expect(lines()[0]?.start).toEqual(at(100, 0, 0));
+    expect(lines()[0]?.end).toEqual(at(100, 0, 20));
+    expect(stored).toHaveBeenCalled();
+    await vi.waitFor(async () => expect(within(await panel()).getByRole("status").textContent).toBe("47 points over 20 mm."));
+    // The line's name on the model, at its end, and its start.
+    await vi.waitFor(() =>
+      expect(view?.markers.at(-1)?.filter((m) => m.kind === "line").map((m) => m.text)).toEqual(["Line 1, end", "Start"]),
+    );
+    // A start clicked on the outer surface: the ends are swapped.
+    fireEvent.click(within(await panel()).getByRole("button", { name: "Line" }));
+    fireEvent.click(within(await panel()).getByRole("button", { name: "Swap ends" }));
+    expect([lines()[0]?.start, lines()[0]?.end]).toEqual([at(100, 0, 20), at(100, 0, 0)]);
+    fireEvent.click(within(await panel()).getByRole("button", { name: "Remove Line 1" }));
+    expect(lines()).toEqual([]);
+  });
+
+  it("places each end of a line that has both where the model is clicked, until Escape", async () => {
+    serveStressCube();
+    render(<LineHarness initial={[{ ...line, start: at(100, 0, 0), end: at(100, 0, 20) }]} />);
+    const panel = await screen.findByLabelText("Linearize");
+    fireEvent.click(within(panel).getByRole("button", { name: "Pick the start", hidden: true }));
+    const view = scene.instances[0];
+    await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(true));
+    const pressed = async (name: string) =>
+      within(await screen.findByLabelText("Linearize")).getByRole("button", { name }).getAttribute("aria-pressed");
+    // Its end is the user's own: the click moves the start alone, and the end is asked for next.
+    act(() => view?.events.onPoint?.({ on: "surface", corners: [4, 2, 0], weights: [0.5, 0.5, 0] }));
+    expect(await pressed("Pick the end")).toBe("true");
+    const lines = () => JSON.parse(screen.getByTestId("lines").textContent ?? "[]") as ClassificationLine[];
+    expect([lines()[0]?.start, lines()[0]?.end]).toEqual([at(50, 25, 10), at(100, 0, 20)]);
     act(() => view?.events.onPoint?.({ on: "surface", corners: [4, 2, 0], weights: [0, 1, 0] }));
     await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(false));
-    const lines = JSON.parse(screen.getByTestId("lines").textContent ?? "[]") as ClassificationLine[];
-    expect(lines).toHaveLength(1);
-    expect(lines[0]?.name).toBe("Line 1");
-    expect(lines[0]?.start).toEqual(at(100, 0, 0));
-    expect(lines[0]?.end).toEqual(at(0, 50, 20));
-    expect(stored).toHaveBeenCalled();
-    fireEvent.click(within(panel).getByRole("button", { name: "Remove Line 1" }));
-    expect(JSON.parse(screen.getByTestId("lines").textContent ?? "[]")).toEqual([]);
+    expect(lines()[0]?.end).toEqual(at(0, 50, 20));
+    // Escape stops picking and changes nothing.
+    fireEvent.click(within(await screen.findByLabelText("Linearize")).getByRole("button", { name: "Pick the end", hidden: true }));
+    await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(true));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(false));
+    expect(lines()[0]?.end).toEqual(at(0, 50, 20));
+  });
+
+  it("offers the yield strength of the wall's own material for Sy, and enters it only when asked", async () => {
+    serveStressCube(true);
+    const steel = { id: "steel", name: "Steel", yieldStrength: { value: 250, unit: "MPa" } };
+    const brass = { id: "brass", name: "Brass", yieldStrength: { value: 90, unit: "MPa" } };
+    const body = succeeded.spec.bodies[0];
+    const spec = {
+      ...succeeded.spec,
+      materials: [steel, brass],
+      bodies: [
+        { ...body, tag: 1, material: "steel" },
+        { ...body, tag: 2, material: "brass" },
+      ],
+    } as RunView["spec"];
+    // The line runs through the lower body, which is of steel; the brass is not in its wall.
+    const lower = { ...line, start: at(0, 500, 250), end: at(1000, 500, 250) };
+    render(<LineHarness initial={[lower]} run={{ ...succeeded, spec }} />);
+    const panel = await screen.findByLabelText("Linearize");
+    const use = await within(panel).findByRole("button", { name: "Use 250 MPa of Steel" });
+    expect(within(panel).queryByRole("button", { name: /Brass/ })).toBeNull();
+    const lines = () => JSON.parse(screen.getByTestId("lines").textContent ?? "[]") as ClassificationLine[];
+    expect(lines()[0]?.yieldStrength).toBeNull();
+    expect(panel.textContent).toContain("SPS = 3S = 300");
+    fireEvent.click(use);
+    expect(lines()[0]?.yieldStrength).toEqual({ value: 250, unit: "MPa" });
+    expect((within(panel).getByLabelText("Yield strength Sy") as HTMLInputElement).value).toBe("250");
+    // 2Sy = 500 MPa is over 3S = 300 MPa.
+    await vi.waitFor(() => expect(panel.textContent).toContain("SPS = max(3S, 2Sy) = 500"));
+    expect(within(panel).queryByRole("button", { name: /^Use 250/ })).toBeNull();
+  });
+
+  it("names the load case the line is read on", async () => {
+    serveStressCube();
+    const reaction = { nodes: 7, reactions: [], software: { calculix: "2.21" } };
+    const run = {
+      ...succeeded,
+      result: { ...reaction, resultSets: [{ set: 1, kind: "loadCase", id: "wind", name: "Wind", result: reaction }] },
+    } as unknown as RunView;
+    render(<LineHarness initial={[line]} run={run} />);
+    const panel = await screen.findByLabelText("Linearize");
+    await vi.waitFor(() => expect(panel.textContent).toContain("Read on load case Wind."));
   });
 
   it("shows each line's own ends when another line is chosen, a 0 after an empty cell too", async () => {
@@ -1416,7 +1514,7 @@ describe("Linearize (M21.1)", () => {
     serveStressCube();
     render(<LineHarness initial={[line]} readOnly />);
     const panel = await screen.findByLabelText("Linearize");
-    await vi.waitFor(() => expect(row(panel, "Membrane")[2]).toBe("100"));
+    await vi.waitFor(() => expect(row(panel, "Membrane")[1]).toBe("100"));
     expect(within(panel).queryByRole("button", { name: /New line/ })).toBeNull();
     expect((within(panel).getByLabelText("x of the start") as HTMLInputElement).disabled).toBe(true);
   });
