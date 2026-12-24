@@ -60,6 +60,7 @@ import type {
   ResultComponents,
   ResultFrame,
   RunView,
+  SimulationSpec,
   SavedView,
   SolveResult,
   Topology,
@@ -73,6 +74,7 @@ import type {
 import { resultSetId, resultSetOf } from "@clearfea/spec";
 import { bodyLabels as labelBodies } from "@clearfea/spec";
 import {
+  ArrowDownToDot,
   ArrowDownUp,
   ArrowRightLeft,
   Blend,
@@ -98,6 +100,7 @@ import {
 } from "lucide-react";
 import { FloatingCard, HelpMark } from "../ui";
 import { useHints } from "./hints";
+import { useSymbolsShown } from "./symbolsShown";
 import "./viewer.css";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -233,6 +236,7 @@ import { type Extreme, type Statistics, statisticsOf } from "../viewer/statistic
 import { bodyStatistics, type RegionStatistics, surfaceStatistics } from "../viewer/integrals";
 import { type StatisticsLine, statisticsCsv } from "../viewer/resultTables";
 import { rangeScale, withoutRoundOff } from "../viewer/roundOff";
+import { FAMILY_COLOURS, type ItemSymbols, openItems, symbolsOf, tinted } from "../viewer/symbols";
 import {
   BRITTLE_WARNING,
   bodyLimits,
@@ -374,6 +378,9 @@ type Load =
 const NO_EDGES: ReadonlySet<number> = new Set();
 const NO_COLOURS: ReadonlyMap<number, string> = new Map();
 const NO_LABELS: ReadonlyMap<number, string> = new Map();
+const NO_SYMBOLS: readonly ItemSymbols[] = [];
+/** How far the faces a support or load acts on take its colour (M22.22). */
+const SYMBOL_TINT = 0.38;
 /** The viewer's own grey for a body the setup gives no colour (ModelView's face colour). */
 const BODY_GREY = "#b8c0c8";
 /** How long the viewer says why a key to hide changed nothing. */
@@ -1048,6 +1055,15 @@ export type ViewerBodies = {
  * tool (M25.1, ADR-348 item 3), which opens nothing: while it is in the set a click on the model
  * places a probe, and the ribbon's button is pressed. */
 export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path" | "xy" | "linearise" | "safety" | "probe";
+
+/** What the viewer draws the supports' and loads' symbols from (M22.22, ADR-401). */
+export type ViewerSymbols = {
+  spec: SimulationSpec;
+  /** The tree's open row: a support or load there is the one the symbols bring forward. */
+  open: string;
+  /** Opens a support or load, from its label. */
+  onOpen: (id: string) => void;
+};
 
 /**
  * The setup's classification lines (SPEC 11.4; M21.1, ADR-286), read on the run shown by the
@@ -2368,6 +2384,7 @@ export function Viewer({
   region = null,
   quality = null,
   lines = null,
+  symbols = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -2442,6 +2459,11 @@ export function Viewer({
   quality?: ViewerQuality | null;
   /** The setup's classification lines for the Linearize panel (M21.1); null without a setup. */
   lines?: ViewerLines | null;
+  /**
+   * The setup whose supports and loads are drawn as symbols on the geometry or its mesh (M22.22);
+   * null where they do not belong: without a setup, or on another preparation than its own.
+   */
+  symbols?: ViewerSymbols | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const legendCard = useRef<HTMLElement>(null);
@@ -2528,6 +2550,8 @@ export function Viewer({
   const probeTool = useRef({ probing, setProbing });
   probeTool.current = { probing, setProbing };
   latest.current = { ...latest.current, selections, previewing, probing };
+  const openSymbol = useRef<(id: string) => void>(() => undefined);
+  openSymbol.current = symbols?.onOpen ?? (() => undefined);
 
   useEffect(() => {
     const host = canvasHost.current;
@@ -2561,6 +2585,7 @@ export function Viewer({
           setProbes((was) => (was.includes(vertex) ? was.filter((v) => v !== vertex) : [...was, vertex]));
         },
         onPoint: (point) => pointPicked.current(point),
+        onSymbol: (item) => openSymbol.current(item),
         onGraphics: (drawing) => {
           window.clearTimeout(waiting);
           if (drawing) setGraphicsLost(false);
@@ -2686,6 +2711,18 @@ export function Viewer({
   const labels = bodies?.labels ?? model?.bodyLabels ?? NO_LABELS;
   // Each face takes its body's colour from the setup (M20.10e); a face of two bodies, the first's.
   const colours = bodies?.colours ?? NO_COLOURS;
+  // The symbols of the setup's supports and loads (M22.22), on the geometry or its mesh: never over
+  // results or the mesh's quality colours, which are read by their own colours.
+  const [symbolsShown, showSymbols] = useSymbolsShown();
+  const takesSymbols = symbols !== null && model !== null && model.results === null && quality === null;
+  const symbolSpec = takesSymbols && symbolsShown ? symbols.spec : null;
+  const drawnSymbols = useMemo(() => {
+    const items = model === null || symbolSpec === null ? NO_SYMBOLS : symbolsOf(symbolSpec, model, model.mesh);
+    // One empty list, so that a setup without a support or load draws nothing again.
+    return items.length === 0 ? NO_SYMBOLS : items;
+  }, [model, symbolSpec]);
+  const openRow = symbols?.open ?? "";
+  const openSymbols = useMemo(() => (symbolSpec === null ? null : openItems(symbolSpec, openRow)), [symbolSpec, openRow]);
   useEffect(() => {
     if (model === null) return;
     const byFace = new Map<number, string>();
@@ -2693,8 +2730,13 @@ export function Viewer({
       const colour = colours.get(face.bodies[0] ?? -1);
       if (colour !== undefined) byFace.set(face.tag, colour);
     }
+    // The faces an item acts on take its colour, those of the open one alone while one is open.
+    const forward = drawnSymbols.filter((item) => openSymbols?.has(item.id) === true);
+    for (const item of forward.length > 0 ? forward : drawnSymbols) {
+      for (const tag of item.faces) byFace.set(tag, tinted(byFace.get(tag) ?? BODY_GREY, FAMILY_COLOURS[item.family], SYMBOL_TINT));
+    }
     view.current?.setFaceColours(byFace, selectedColours);
-  }, [model, colours, selectedColours]);
+  }, [model, colours, selectedColours, drawnSymbols, openSymbols]);
   // Hidden bodies the model has; a saved view may name bodies of nothing else.
   const hiddenFaces = useMemo(() => {
     if (model === null) return new Set<number>();
@@ -3353,6 +3395,15 @@ export function Viewer({
     regionDrawn.current = regionKey !== null;
     view.current?.setRegion(regionKey === null ? null : (JSON.parse(regionKey) as RegionDrawn));
   }, [model, regionKey]);
+
+  // The symbols (M22.22), after setMesh, which clears them. Asked only once some have been drawn.
+  const symbolsDrawn = useRef(false);
+  useEffect(() => {
+    if (!model) return;
+    if (drawnSymbols.length === 0 && !symbolsDrawn.current) return;
+    symbolsDrawn.current = drawnSymbols.length > 0;
+    view.current?.setSymbols(drawnSymbols, openSymbols);
+  }, [model, drawnSymbols, openSymbols]);
 
   // After setMesh, which clears them: the colours, the cut plane and the markers. A new shape
   // always brings a new contour, so these follow every setMesh.
@@ -4187,6 +4238,18 @@ export function Viewer({
               <Paintbrush size={18} aria-hidden="true" />
               <span className="tool-label">Style</span>
             </button>
+            {takesSymbols && (
+              <label className="tool tool-toggle" title="Loads and supports: mark where each acts on the model, and which way">
+                <input
+                  type="checkbox"
+                  className="tool-check"
+                  checked={symbolsShown}
+                  onChange={(event) => showSymbols(event.target.checked)}
+                />
+                <ArrowDownToDot size={18} aria-hidden="true" />
+                <span className="tool-label">Loads and supports</span>
+              </label>
+            )}
             {legend && <span className="tool-gap" aria-hidden="true" />}
             {/* The Probe tool (ADR-349): the ribbon's button and this one work the same state.
                 With the tools drawn as icons the strip has room for it at 1280 by 720 (M25.7b). */}

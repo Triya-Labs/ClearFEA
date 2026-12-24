@@ -613,4 +613,10 @@ test("E-15 tools: an example open to read, a verification case and its copy comp
   await expect(page.getByRole("button", { name: /Copy to my projects/ })).toBeVisible({ timeout: 60_000 });
   await expect(viewer(page).getByRole("region", { name: "Legend", exact: true })).toBeVisible({ timeout: 60_000 });
   await picture(page, "example-open");
+
+  // The symbols of its supports and loads on the model (M22.22), each named with its value.
+  await switcherTab(page, "Model").click();
+  await expect(viewer(page).locator(".viewer-symbol").filter({ hasText: "Internal pressure" })).toContainText("4 MPa");
+  await expect(viewer(page).locator(".viewer-symbol").filter({ hasText: "Fixed end" })).toBeVisible();
+  await picture(page, "load-symbols");
 });
