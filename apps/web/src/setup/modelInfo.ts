@@ -5,8 +5,16 @@
 // project's unit system. Nothing here is worked out afresh: the counts are those the import and
 // the mesh job reported.
 
-import { analysisKinds, chosenMeshId, type MeshView, namedMeshes, type SimulationSpec, type Topology } from "@clearfea/spec";
-import { ORDERS } from "./RunPanel";
+import {
+  analysisKinds,
+  chosenMeshId,
+  elementWords,
+  meshElementTypes,
+  type MeshView,
+  namedMeshes,
+  type SimulationSpec,
+  type Topology,
+} from "@clearfea/spec";
 import { bodiesLeftOut, meshIsCurrent } from "./spec";
 
 /** One line of Model info: what it counts, its value, and a note under it when one is needed. */
@@ -77,7 +85,7 @@ export function modelInfo({
     {
       name: MODEL_INFO_NAMES.elements,
       value: counted ? count(mesh.elementCount ?? 0) : "None",
-      ...(counted ? { note: capital(ORDERS[mesh.order]) } : {}),
+      ...(counted ? { note: capital(elementWords(meshElementTypes(mesh))) } : {}),
     },
     { name: MODEL_INFO_NAMES.analysis, value: analysisKinds[spec.analysis] },
     { name: MODEL_INFO_NAMES.units, value: unitSystem },

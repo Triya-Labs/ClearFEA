@@ -16,6 +16,7 @@ import {
   fitCylinder,
   type FittedCylinder,
   GLOBAL_AXES,
+  itemAxes,
   type Load,
   loadEdges,
   loadsTaken,
@@ -25,7 +26,6 @@ import {
   solvedSetup,
   type Support,
   supportEdges,
-  systemAxes,
   takesSupports,
   temperaturesByFormula,
   type Topology,
@@ -414,16 +414,6 @@ function vectorOf(three: Three, kind: string, axes: Axes = GLOBAL_AXES): Vector 
   const [x, y, z] = [siOf(three.x, kind), siOf(three.y, kind), siOf(three.z, kind)];
   if (x === null || y === null || z === null) return null;
   return plus(plus(scaled(axes[0], x), axes[1], y), axes[2], z);
-}
-
-/** The axes an item's components are along, or null while its coordinate system gives none. */
-export function itemAxes(spec: Pick<SimulationSpec, "coordinateSystems">, item: Support | Load): Axes | null {
-  const id = "coordinateSystem" in item ? item.coordinateSystem : null;
-  if (id === null || id === undefined) return GLOBAL_AXES;
-  const system = spec.coordinateSystems?.find((s) => s.id === id);
-  if (system === undefined) return null;
-  const axes = systemAxes(system);
-  return typeof axes === "string" ? null : axes;
 }
 
 const MISSING = "no value yet";

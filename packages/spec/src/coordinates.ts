@@ -4,7 +4,7 @@
 // for the setup's checks and the viewer. x points along xDirection, y is the part of xyDirection
 // at right angles to x, and z is x × y.
 
-import type { AxisDirection, CoordinateSystem, SimulationSpec } from "./generated/simulation";
+import type { AxisDirection, CoordinateSystem, Load, SimulationSpec, Support } from "./generated/simulation";
 
 export type Vector3 = readonly [number, number, number];
 
@@ -56,6 +56,20 @@ export function systemAxes(system: CoordinateSystem): Axes | "missing" | string 
   }
   const y: Vector3 = [rest[0] / length, rest[1] / length, rest[2] / length];
   return [x, y, cross(x, y)];
+}
+
+/**
+ * The axes a support's or load's components are along, in global axes: its coordinate system's, or
+ * the global ones where it names none. Null while the system it names is gone or gives no axes, so
+ * that nothing is drawn along a direction the deck would not use (M22.26).
+ */
+export function itemAxes(spec: Pick<SimulationSpec, "coordinateSystems">, item: Support | Load): Axes | null {
+  const id = "coordinateSystem" in item ? item.coordinateSystem : null;
+  if (id === null || id === undefined) return GLOBAL_AXES;
+  const system = spec.coordinateSystems?.find((s) => s.id === id);
+  if (system === undefined) return null;
+  const axes = systemAxes(system);
+  return typeof axes === "string" ? null : axes;
 }
 
 /** The supports and loads whose components are given in the system with this id, and the
