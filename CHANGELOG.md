@@ -56,6 +56,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - The list of runs no longer says "Same setup as Run 1" of a run whose load cases, combinations, output requests, frequency range or element integration were changed: it names each, and every mesh setting that changed.
 - A run opened by a share link reads on a phone and a tablet: the model as wide as the screen, its tools and legend under it on a phone, then the results and the run record. Before, most of the page was beside the screen.
 - The label of a smallest, largest or probed value near the right edge of the model view is no longer cut.
+- In a narrow window a run or an example no longer opens with its model partly behind the settings pane.
 - A tablet held upright shows the start page, a project and the workbench whole, where the right side was cut off.
 - The results legend stays still when the pointer reaches the model, and a click just below it is no longer lost: the line naming the face under the pointer now stands below the legend.
 

@@ -12,7 +12,7 @@ import { FRAME_WIDTH, frameViewport, useWideFrame } from "../src/layout/wideFram
 
 /** The viewport every page starts with. */
 const OWN = /<meta name="viewport" content="([^"]+)"/.exec(readFileSync(join(__dirname, "../index.html"), "utf8"))?.[1] ?? "";
-const WIDE = `width=${FRAME_WIDTH}`;
+const wide = (held: number) => `width=${FRAME_WIDTH}, initial-scale=${held / FRAME_WIDTH}`;
 
 function WidePage() {
   useWideFrame();
@@ -46,12 +46,12 @@ describe("the width a tablet lays the workbench's pages out at", () => {
 
   it("is asked for where the screen, as it is held, is narrower than the frame", () => {
     for (const [width, height] of [[820, 1180], [744, 1133], [600, 960], [674, 841]] as const) {
-      expect(frameViewport({ width, height }, false), `${width} by ${height}`).toBe(WIDE);
+      expect(frameViewport({ width, height }, false), `${width} by ${height}`).toBe(wide(width));
     }
     // On its side, whichever way round the browser gives the two sides.
     expect(frameViewport({ width: 820, height: 1180 }, true)).toBeNull();
     expect(frameViewport({ width: 1180, height: 820 }, true)).toBeNull();
-    expect(frameViewport({ width: 600, height: 960 }, true)).toBe(WIDE);
+    expect(frameViewport({ width: 600, height: 960 }, true)).toBe(wide(960));
   });
 
   it("is not asked for on a phone, a wide tablet, a laptop, or where the browser gives no size", () => {
@@ -64,13 +64,13 @@ describe("the width a tablet lays the workbench's pages out at", () => {
     expect(OWN).toContain("width=device-width");
     onScreen(820, 1180, "portrait-primary");
     const { unmount } = render(<WidePage />);
-    expect(viewport().content).toBe(WIDE);
+    expect(viewport().content).toBe(wide(820));
     onScreen(820, 1180, "landscape-primary");
     act(() => void window.dispatchEvent(new Event("resize")));
     expect(viewport().content).toBe(OWN);
     onScreen(820, 1180, "portrait-primary");
     act(() => void window.dispatchEvent(new Event("resize")));
-    expect(viewport().content).toBe(WIDE);
+    expect(viewport().content).toBe(wide(820));
     unmount();
     expect(viewport().content).toBe(OWN);
   });

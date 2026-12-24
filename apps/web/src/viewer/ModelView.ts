@@ -578,9 +578,12 @@ export class ModelView {
 
   /** Frames the model again as reset view does, only while the camera stands where the viewer
    * last framed it by itself: the viewer calls it when the results legend first appears, so a
-   * model framed before the legend took its place is framed clear of it (M25.7b follow-up). */
+   * model framed before the legend took its place is framed clear of it (M25.7b follow-up). The
+   * panels opened with the results may have changed the canvas's size since the last frame drawn,
+   * and the browser says so only after this: the fit is to the size it has now (M22.23). */
   refitIfUntouched(): void {
     if (!this.autoFraming.mayFrameAgain) return;
+    this.fitCanvas();
     this.resetView();
     this.autoFraming.framed();
   }

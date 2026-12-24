@@ -14,13 +14,15 @@ export const FRAME_WIDTH = 1024;
 
 /**
  * What the page's viewport is set to on a screen of this size, as it is held now, or null where the
- * page keeps its own: the frame fits the screen's width, or the screen is a phone's.
+ * page keeps its own: the frame fits the screen's width, or the screen is a phone's. The scale is
+ * named: without it a browser that has drawn the page once keeps the scale it is at.
  */
 export function frameViewport(screen: Pick<Screen, "width" | "height">, landscape: boolean): string | null {
   // Some browsers give a tablet's sides as it is held, others always as it stands upright.
   const [short, long] = [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)];
   if (short < PHONE_SCREEN) return null;
-  return (landscape ? long : short) < FRAME_WIDTH ? `width=${FRAME_WIDTH}` : null;
+  const held = landscape ? long : short;
+  return held < FRAME_WIDTH ? `width=${FRAME_WIDTH}, initial-scale=${held / FRAME_WIDTH}` : null;
 }
 
 /** Whether the screen is held on its side, by the browser's word or else by the window's shape. */
