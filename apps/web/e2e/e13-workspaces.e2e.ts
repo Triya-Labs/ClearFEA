@@ -339,11 +339,11 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     }
 
     // A load goes at once, as its panel's Delete takes it out.
-    await treeRow(page, "Pressure").click({ button: "right" });
+    await treeRow(page, "Pressure 1").click({ button: "right" });
     await expect(menu.getByRole("menuitem")).toHaveText(["Delete pressure"]);
     await page.screenshot({ path: `${OUT}/e13-tree-menu.png` });
     await menu.getByRole("menuitem", { name: "Delete pressure" }).click();
-    await expect(treeRow(page, "Pressure")).toHaveCount(0);
+    await expect(treeRow(page, "Pressure 1")).toHaveCount(0);
     await expect.poll(stored).toEqual({ loads: 0, runs: 1 });
 
     // A run asks first, and Cancel keeps it.

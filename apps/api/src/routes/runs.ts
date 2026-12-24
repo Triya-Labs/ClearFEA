@@ -159,7 +159,11 @@ runs.post("/:id/cancel", async (c) => {
 runs.delete("/:id", refusesInTrash("run"), async (c) => {
   const run = await getRun(c.env.DB, c.var.userId, c.req.param("id"));
   if (run === null) return c.json({ error: NOT_FOUND }, 404);
-  const outcome = await deleteRun(c.env.DB, c.env.FILES, c.var.userId, run);
+  const deletion = deleteRun(c.env.DB, c.env.FILES, c.var.userId, run);
+  // Seen through when the page that asked is closed before the answer: the rows go first, and
+  // nothing comes back for the files.
+  seamOf(c).waitUntil?.(deletion.catch(() => undefined));
+  const outcome = await deletion;
   if (outcome === "missing") return c.json({ error: NOT_FOUND }, 404);
   if (outcome === "busy") {
     const error =

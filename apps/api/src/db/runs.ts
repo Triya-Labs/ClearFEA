@@ -385,10 +385,12 @@ export async function createRun(
       .bind(request.stopLimit.multiplier, request.stopLimit.seconds, job.id, space),
     db
       .prepare(
-        // The mesh's versions come from its own job's MeshResult.
+        // The mesh's versions come from its own job's MeshResult. A run solved again that was deleted
+        // meanwhile is not named, as when it is deleted afterwards (M22.18, ADR-397).
         `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, job_id, estimate, rerun_of,
                            mesh_warnings_acknowledged, warnings_acknowledged, software)
-         SELECT ?, ?, ?, ?, meshes.id, ?, ?, ?, ?, ?, ?,
+         SELECT ?, ?, ?, ?, meshes.id, ?, ?, ?,
+                (SELECT again.id FROM runs again WHERE again.id = ? AND again.space_id = ?), ?, ?,
                 json_object('gmsh', json_extract(jobs.result, '$.software.gmsh'),
                             'occt', json_extract(jobs.result, '$.software.occt'))
            FROM meshes LEFT JOIN jobs ON jobs.id = meshes.job_id
@@ -404,6 +406,7 @@ export async function createRun(
         job.id,
         JSON.stringify(request.estimate),
         request.rerunOf ?? null,
+        space,
         request.warningsAcknowledged === true ? 1 : null,
         (request.acknowledgedWarnings ?? []).length === 0 ? null : JSON.stringify(request.acknowledgedWarnings),
         request.meshId,

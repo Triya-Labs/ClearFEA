@@ -24,8 +24,10 @@ import { projectJobs, queueCounts } from "../src/db/jobs";
 import { linkMesh } from "../src/db/meshes";
 import { exportRecords } from "../src/db/profile";
 import { userProject } from "../src/db/projects";
-import { getRun, listRuns } from "../src/db/runs";
+import { queueReport } from "../src/db/reports";
+import { createRun, getRun, listRuns } from "../src/db/runs";
 import { archiveLayout } from "../src/export/archive";
+import { app } from "../src/index";
 import { seedUsers } from "./spacesSeed";
 
 type Row = Record<string, unknown>;
@@ -338,6 +340,81 @@ describe("a run, deleted", () => {
     expect(await deleteRun(env.DB, broken, aliceId, row)).toBe("deleted");
     expect(log).toHaveBeenCalled();
     expect(await listRuns(env.DB, aliceId, simulationId)).toEqual([]);
+  });
+});
+
+describe("a request that a run's deletion overtakes", () => {
+  /** The file store, with `before` run once, just before the first file is written to it. */
+  function storeAfter(before: () => Promise<void>): R2Bucket {
+    let first = true;
+    return new Proxy(env.FILES, {
+      get(store, name) {
+        const own = Reflect.get(store, name) as unknown;
+        if (typeof own !== "function") return own;
+        return async (...given: unknown[]) => {
+          if (name === "put" && first) {
+            first = false;
+            await before();
+          }
+          return (own as (...values: unknown[]) => unknown).apply(store, given);
+        };
+      },
+    });
+  }
+
+  it("queues no report of a run that is gone, and one that was queued first keeps the run", async () => {
+    const id = await run();
+    const params = {} as Parameters<typeof queueReport>[3];
+    const job = await queueReport(env.DB, aliceId, id, params);
+    expect(job).toMatchObject({ type: "report", targetId: id, status: "queued" });
+    expect((await call("DELETE", `/api/runs/${id}`, alice)).status).toBe(409);
+    await env.DB.prepare("UPDATE jobs SET status = 'succeeded' WHERE id = ?").bind(job?.id).run();
+    expect((await call("DELETE", `/api/runs/${id}`, alice)).status).toBe(204);
+    const jobs = await count("jobs");
+    expect(await queueReport(env.DB, aliceId, id, params)).toBeNull();
+    expect(await count("jobs")).toBe(jobs);
+  });
+
+  it("keeps no figure that came in after the run's files were removed", async () => {
+    const id = await run();
+    const png = new Uint8Array(64);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 8, 0, 0, 0, 8, 8, 6]);
+    const FILES = storeAfter(async () => {
+      expect((await call("DELETE", `/api/runs/${id}`, alice)).status).toBe(204);
+    });
+    const response = await app.request(
+      `http://localhost/api/runs/${id}/figures/support/${fixture.supports[0]?.id}?caption=x&position=0`,
+      { method: "PUT", headers: { Cookie: alice, "Content-Type": "application/octet-stream" }, body: png },
+      { ...env, FILES },
+    );
+    expect(response.status).toBe(404);
+    expect(await count("report_figures")).toBe(0);
+    expect(await files(runFolder(id))).toEqual([]);
+  });
+
+  it("solves a run's setup again without naming the run, once that is gone", async () => {
+    const [kept, gone] = [await run(), await run()];
+    expect((await call("DELETE", `/api/runs/${gone}`, alice)).status).toBe(204);
+    const again = async (rerunOf: string) => {
+      const machine = { size: "medium" } as Parameters<typeof createRun>[2]["machine"];
+      const estimate = { seconds: 1 } as Parameters<typeof createRun>[2]["estimate"];
+      const spec = { ...fixture, geometryId } as unknown as SimulationSpec;
+      const made = await createRun(env.DB, aliceId, { simulationId, meshId, spec, machine, estimate, stopLimit: { multiplier: 3, seconds: 60 }, rerunOf });
+      return made?.run.rerunOf;
+    };
+    expect([await again(gone), await again(kept)]).toEqual([null, kept]);
+  });
+
+  it("is itself seen through when the page that asked is closed before the answer", async () => {
+    const id = await run();
+    for (const path of [`/api/runs/${id}`, `/api/simulations/${simulationId}/meshes/mesh-1`]) {
+      const handedOn: Promise<unknown>[] = [];
+      const context = { waitUntil: (work: Promise<unknown>) => handedOn.push(work), passThroughOnException: () => {}, props: {} };
+      const request = new Request(`http://localhost${path}`, { method: "DELETE", headers: { Cookie: alice } });
+      expect((await app.fetch(request, env, context as unknown as ExecutionContext)).status).toBe(204);
+      expect(handedOn).toHaveLength(1);
+      expect(await handedOn[0]).toBe("deleted");
+    }
   });
 });
 

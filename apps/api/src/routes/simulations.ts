@@ -540,7 +540,10 @@ simulations.get("/:id/meshes", async (c) => {
 simulations.delete("/:id/meshes/:meshId", refusesInTrash("simulation"), async (c) => {
   const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
-  const outcome = await deleteGeneratedMesh(c.env.DB, c.env.FILES, c.var.userId, simulation.id, c.req.param("meshId"));
+  const deletion = deleteGeneratedMesh(c.env.DB, c.env.FILES, c.var.userId, simulation.id, c.req.param("meshId"));
+  // Seen through when the page that asked is closed before the answer, as a run's deletion is.
+  seamOf(c).waitUntil?.(deletion.catch(() => undefined));
+  const outcome = await deletion;
   if (outcome === "missing") return c.json({ error: "No mesh has been generated here, so there is nothing to delete." }, 404);
   if (outcome === "busy") return c.json({ error: "The mesh is still being made. Wait for it to finish, then delete it." }, 409);
   return c.body(null, 204);
