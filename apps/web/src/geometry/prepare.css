@@ -108,14 +108,6 @@
   cursor: pointer;
 }
 
-/* The ticks of a list of bodies or options, one to a line. */
-.prepare-ticks {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ui-space-1);
-  min-width: 0;
-}
-
 /* The bars of a histogram keep the drawing they had; only their place is set here. */
 .prepare-card .mesh-histogram {
   margin: var(--ui-space-2) 0 0 var(--ui-space-3);
