@@ -1167,7 +1167,7 @@ The commands are in the Results tab's **Export** and **View** groups.
 
 ## 16. Report
 
-**Report** in the tree, on the Results workspace's Report tab, holds the options of the report. The report is made as a Word file and a PDF printed from it, from the latest solved run, which **Run** at the top of the panel names. Where the setup has changed since that run, a note says so: the report shows the run, and a new run brings the changes into it.
+**Report** in the tree, on the Results workspace's Report tab, holds the options of the report. The report is made as a Word file and a PDF printed from it, from the run named under **Run** at the top of the panel: the latest, unless another run was opened from the tree. Where the setup has changed since that run, a note says so: the report shows the run, and a new run brings the changes into it.
 
 ### Report sections
 
