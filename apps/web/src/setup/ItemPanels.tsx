@@ -40,7 +40,7 @@ import {
   supportKinds,
 } from "@clearfea/spec";
 import { Anchor, Check, CircleDot, Layers, Plus, Settings2, Trash2, Zap } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
 import { fromSi, toSi } from "../units/convert";
 import { short } from "../units/sizes";
@@ -72,9 +72,13 @@ import { EmptyState } from "../ui/EmptyState";
 import type { HelpTopic } from "./help";
 import { VerticesField } from "./MeshPanel";
 import { notRising } from "./pasteRows";
+import { holdsNothing } from "./picks";
 import { PropertyTableField } from "./PropertyTableField";
 import "./model.css";
 import {
+  type Components,
+  componentChanges,
+  otherVector,
   assignMaterial,
   editMaterial,
   type Group,
@@ -1022,6 +1026,7 @@ export function SupportPanel({
           onChange={(faces) => set({ faces })}
           name={edgesRow ? undefined : "Geometry"}
           scoping={scoping("faces")}
+          live={holdsNothing(support) && !pickEdges}
         />
         {edgesRow &&
           (edgesAvailable ? (
@@ -1032,6 +1037,7 @@ export function SupportPanel({
               onChange={(edges) => set({ edges } as Partial<Support>)}
               noun={{ label: "Edges", one: "edge", many: "edges" }}
               scoping={scoping("edges")}
+              live={holdsNothing(support) && pickEdges}
             />
             )
           ) : (
@@ -1086,6 +1092,9 @@ export function SupportPanel({
   );
 }
 
+/** The components of a vector whose field shows a text it refuses, while the panel is open. */
+type RefusedAxes = { readonly current: Set<keyof Components> };
+
 /**
  * Three components of one quantity kind under a heading that says what they are and in which
  * axes: a force, an acceleration, a point.
@@ -1096,6 +1105,8 @@ function ComponentsField({
   values,
   onChange,
   help = "load",
+  vector = false,
+  refused: shared,
   resultant = false,
   children,
 }: {
@@ -1105,15 +1116,40 @@ function ComponentsField({
   resultant?: boolean;
   legend: string;
   kind: QuantityKind;
-  values: { x: Quantity | null; y: Quantity | null; z: Quantity | null };
-  onChange: (axis: "x" | "y" | "z", value: Quantity | null) => void;
+  values: Components;
+  /** The components changed: the one entered and, of a `vector`, those left empty. */
+  onChange: (changes: Partial<Components>) => void;
+  /** Whether they make a vector, whose empty components count as 0 once another has a value (M22.21); a point's do not. */
+  vector?: boolean;
+  /** Where the components of a vector that show a text the field refuses are kept, when another vector's fields ask too. */
+  refused?: RefusedAxes;
   /** Rows after the components, in the same group (the axes they are along). */
   children?: ReactNode;
 }) {
+  const unit = useSystemUnit(kind);
+  const own = useRef(new Set<keyof Components>());
+  const refused = shared ?? own;
+  const enter = (axis: keyof Components, value: Quantity | null) => {
+    refused.current.delete(axis);
+    onChange(vector ? componentChanges(values, axis, value, unit, refused.current) : { [axis]: value });
+  };
+  // A text that is no value is not an empty component: it is no 0, whatever the others are.
+  const refuse = (axis: keyof Components) => {
+    refused.current.add(axis);
+    if (values[axis] !== null) onChange({ [axis]: null });
+  };
   return (
     <Fold title={legend}>
       {displacementAxes.map((axis) => (
-        <QuantityField key={axis} help={help} label={axis} kind={kind} value={values[axis]} onChange={(v) => onChange(axis, v)} />
+        <QuantityField
+          key={axis}
+          help={help}
+          label={axis}
+          kind={kind}
+          value={values[axis]}
+          onChange={(v) => enter(axis, v)}
+          onRefused={vector ? () => refuse(axis) : undefined}
+        />
       ))}
       {resultant && <ResultantRow kind={kind} values={values} help={help} />}
       {children}
@@ -1140,7 +1176,7 @@ function ResultantRow({
   const unit = given[0]?.unit;
   let text: string;
   if (given.length < 3 || unit === undefined) {
-    text = "Needs x, y and z";
+    text = "Needs x, y or z";
   } else {
     const si = Math.hypot(...given.map((c) => toSi(c.value, c.unit, kind)));
     text = `${short(fromSi(si, unit, kind))} ${unit}`;
@@ -1161,9 +1197,9 @@ function ResultantRow({
 const loadHints: Record<LoadType, string> = {
   pressure: "Uniform and normal to each face. Positive pushes on the face towards the body; negative pulls (suction).",
   force:
-    "A total force along the axes, global or of a coordinate system. On faces it is spread in proportion to their area (a uniform traction), on edges in proportion to their length, and on vertices shared equally between them. On an edge or a vertex the force is on a line or a point, so the stresses right there are not meaningful; read them a little away. Enter 0 for a component it does not have.",
+    "A total force along the axes, global or of a coordinate system. On faces it is spread in proportion to their area (a uniform traction), on edges in proportion to their length, and on vertices shared equally between them. On an edge or a vertex the force is on a line or a point, so the stresses right there are not meaningful; read them a little away. A component left empty is 0 once another has a value.",
   remote:
-    "A force and a moment acting at a reference point, carried to the faces they are attached to. The faces stay free to deform, and the force also turns them about the point when it is off their centre. Enter 0 for a component it does not have.",
+    "A force and a moment acting at a reference point, carried to the faces they are attached to. The faces stay free to deform, and the force also turns them about the point when it is off their centre. A component left empty is 0 once another has a value.",
   hydrostatic:
     "The pressure of a still fluid on the faces: fluid density × gravity × depth below the free surface, and nothing above it. The fluid is outside the body and pushes on the faces towards it. Gravity here acts on the fluid only; add gravity under Loads for the part's own weight.",
   pressure_formula:
@@ -1171,7 +1207,7 @@ const loadHints: Record<LoadType, string> = {
   bearing:
     "A force carried by cylindrical faces as a pin or shaft carries it: a pressure p0 cos θ normal to the faces on the half the force pushes on and none on the other half, adding up to the force. On a hole it pushes outwards, on a shaft inwards. The axis is found from the mesh, and the force must be at right angles to it. Select every face of the hole or shaft: a round face is often two halves.",
   line:
-    "A force per unit length along edges, the same at every point, along the axes, global or of a coordinate system: the total is the force per length × the edges' length. The stresses right at the edges are not meaningful, since the force is on a line; read them a little away. Enter 0 for a component it does not have.",
+    "A force per unit length along edges, the same at every point, along the axes, global or of a coordinate system: the total is the force per length × the edges' length. The stresses right at the edges are not meaningful, since the force is on a line; read them a little away. A component left empty is 0 once another has a value.",
   gravity:
     "The acceleration of gravity along the axes, global or of a coordinate system, acting on every body through its density; the weight points along it. For gravity downwards along z, enter z = -1 g.",
   acceleration:
@@ -1243,27 +1279,41 @@ function PressureFormulaFields({ load, set }: { load: PressureFormulaLoad; set: 
 
 function RemoteFields({ load, set, axesField }: { load: RemoteLoad; set: (changes: Partial<RemoteLoad>) => void; axesField: ReactNode }) {
   const axes = load.coordinateSystem ? "the system's axes" : "global axes";
+  const [forceUnit, momentUnit] = [useSystemUnit("force"), useSystemUnit("moment")];
+  const [forceRefused, momentRefused] = [useRef(new Set<keyof Components>()), useRef(new Set<keyof Components>())];
   return (
     <>
       <ComponentsField
         legend="Reference point (global coordinates)"
         kind="length"
         values={load.point}
-        onChange={(axis, value) => set({ point: { ...load.point, [axis]: value } })}
+        onChange={(changes) => set({ point: { ...load.point, ...changes } })}
       />
       <ComponentsField
         legend={`Force at the point (${axes})`}
         kind="force"
+        vector
         resultant
+        refused={forceRefused}
         values={load.force}
-        onChange={(axis, value) => set({ force: { ...load.force, [axis]: value } })}
+        onChange={(changes) => {
+          const force = { ...load.force, ...changes };
+          const moment = otherVector(force, load.moment, momentUnit, momentRefused.current);
+          set(moment === null ? { force } : { force, moment });
+        }}
       />
       <ComponentsField
         legend={`Moment at the point (${axes}, right-hand rule)`}
         kind="moment"
+        vector
         resultant
+        refused={momentRefused}
         values={load.moment}
-        onChange={(axis, value) => set({ moment: { ...load.moment, [axis]: value } })}
+        onChange={(changes) => {
+          const moment = { ...load.moment, ...changes };
+          const force = otherVector(moment, load.force, forceUnit, forceRefused.current);
+          set(force === null ? { moment } : { force, moment });
+        }}
       >
         {axesField}
       </ComponentsField>
@@ -1292,14 +1342,15 @@ function HydrostaticFields({
       <ComponentsField
         legend="Gravity on the fluid (global axes; z = -1 g for downwards along z)"
         kind="acceleration"
+        vector
         values={load.gravity}
-        onChange={(axis, value) => set({ gravity: { ...load.gravity, [axis]: value } })}
+        onChange={(changes) => set({ gravity: { ...load.gravity, ...changes } })}
       />
       <ComponentsField
         legend="A point on the free surface (global coordinates)"
         kind="length"
         values={load.freeSurface}
-        onChange={(axis, value) => set({ freeSurface: { ...load.freeSurface, [axis]: value } })}
+        onChange={(changes) => set({ freeSurface: { ...load.freeSurface, ...changes } })}
       />
     </>
   );
@@ -1327,7 +1378,7 @@ function CentrifugalFields({
         legend="A point on the axis (global coordinates)"
         kind="length"
         values={load.axisPoint}
-        onChange={(axis, value) => set({ axisPoint: { ...load.axisPoint, [axis]: value } })}
+        onChange={(changes) => set({ axisPoint: { ...load.axisPoint, ...changes } })}
       />
       <Fold title="Axis direction (global axes)">
         {displacementAxes.map((axis) => (
@@ -1442,13 +1493,14 @@ export function LoadPanel({
       <AxesField spec={spec} value={load.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Load>)} />
     ) : null;
   // What the load acts on: faces, edges, vertices or bodies. A load on every body has no scope.
+  const live = holdsNothing(load);
   const scope: ReactNode[] = [];
   if (load.type === "force") {
     scope.push(<ForceScopeField key="acts" load={load} edgesAvailable={edgesAvailable} onChange={onChange} spec={spec} onPickChange={onPickChange} />);
   }
   if (loadHasFaces(load) && (load.type !== "force" || forceScope(load) === "faces")) {
     scope.push(
-      <FacesField key="faces" name="Geometry" faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />,
+      <FacesField key="faces" name="Geometry" faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} live={live} />,
     );
   }
   if (load.type === "force" && forceScope(load) === "edges") {
@@ -1461,12 +1513,13 @@ export function LoadPanel({
         noun={{ label: "Edges", one: "edge", many: "edges" }}
         name="Geometry"
         scoping={scoping("edges")}
+        live={live}
       />,
     );
   }
   if (load.type === "force" && forceScope(load) === "vertices") {
     scope.push(
-      <VerticesField key="vertices" help="load" points={load.points ?? []} picked={pickedPoints} onChange={(points) => set({ points } as Partial<Load>)} />,
+      <VerticesField key="vertices" help="load" live={live} points={load.points ?? []} picked={pickedPoints} onChange={(points) => set({ points } as Partial<Load>)} />,
     );
   }
   if (load.type === "line") {
@@ -1480,6 +1533,7 @@ export function LoadPanel({
           noun={{ label: "Edges", one: "edge", many: "edges" }}
           name="Geometry"
           scoping={scoping("edges")}
+          live={live}
         />
       ) : (
         <PropertyRow
@@ -1523,9 +1577,10 @@ export function LoadPanel({
         <ComponentsField
           legend={`${COMPONENT_LEGENDS[load.type]} (${load.coordinateSystem ? "the system's axes" : "global axes"})`}
           kind={load.type === "gravity" || load.type === "acceleration" ? "acceleration" : load.type === "line" ? "forcePerLength" : "force"}
+          vector
           resultant
           values={load as ForceLoad | GravityLoad | AccelerationLoad | BearingLoad | LineLoad}
-          onChange={(axis, value) => set({ [axis]: value } as Partial<Load>)}
+          onChange={(changes) => set(changes as Partial<Load>)}
         >
           {axesField}
         </ComponentsField>

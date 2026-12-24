@@ -785,7 +785,9 @@ Stresses within a few millimetres of a bonded face can differ by up to about 13%
 
 ## 12. Supports
 
-Select the entities in the viewer, then choose the support on the Supports tab. To change the scope later, select other entities and press **Pick** on the scope row; **×** removes them all.
+Select the entities in the viewer, then choose the support on the Supports tab. Or choose the support first: while it holds nothing, each face or edge clicked in the viewer is added to it, and a second click takes it out.
+
+A new support takes only what you selected yourself since the last item was added. Faces that are highlighted because a body or another item is open are not taken. To change the scope later, select other entities and press **Pick** on the scope row; **×** removes them all.
 
 | Support | Holds | Scope | Mode |
 | --- | --- | --- | --- |
@@ -826,7 +828,9 @@ The axis is determined from the nodes of the mesh. A flat or conical face, a str
 
 ## 13. Loads
 
-Select the entities in the viewer, then choose the load on the Loads tab. The tab offers the loads that the analysis type accepts. Each value has a unit of its own ([Units](#19-units)).
+Select the entities in the viewer, then choose the load on the Loads tab, or choose the load first and click its entities, as for a [support](#12-supports). The tab offers the loads that the analysis type accepts. Each value has a unit of its own ([Units](#19-units)).
+
+A load given by components needs at least one of them; a component left empty is 0 once another has a value.
 
 | Load | Acts on | Quantity | Mode |
 | --- | --- | --- | --- |
@@ -939,11 +943,13 @@ The setup is checked continuously, without using solver time. **Check model** op
 
 | Kind | Examples | Effect |
 | --- | --- | --- |
-| **Error** | A body without a material; a load without faces; a body free to move; two supports that prescribe different displacements at one point; a mesh beyond a limit that stops a run; a run over the standard lane | The run is refused |
-| **Warning** | A value far outside the usual range; overlapping bodies; a model held only in part in a modal analysis; mesh elements beyond a warning limit above the permitted share | **Run** requires an acknowledgement |
-| **Note** | A support on a bonded face, where the support takes precedence | None |
+| **Error** | A body without a material; a load without faces or without a value; a body free to move; two supports that prescribe different displacements at one point; a mesh beyond a limit that stops a run; a run over the standard lane | The run is refused |
+| **Warning** | A value far outside the usual range; a load on faces that a support holds in every direction; a body held on every face; overlapping bodies; a model held only in part in a modal analysis; mesh elements beyond a warning limit above the permitted share | **Run** requires an acknowledgement |
+| **Note** | A support on a bonded face, where the support takes precedence; a pressure partly on held faces | None |
 
 In a static or thermal stress analysis the panel states which rigid-body motions the supports leave free, or which supports conflict, and what to add or change.
+
+A load on faces that a fixed support holds goes into the reactions alone: it changes no displacement and no stress. Where a force is only partly on held faces, the Warning states the share by area that goes straight into the support.
 
 Warnings for values name the unit that would bring the number into the usual range, for example "If you meant 7.85 g/cm³, change its unit." The ranges are:
 
