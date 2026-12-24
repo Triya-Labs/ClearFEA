@@ -993,7 +993,7 @@ The setup is checked continuously, without using solver time. **Check model** op
 
 In a static or thermal stress analysis the panel states which rigid-body motions the supports leave free, or which supports conflict, and what to add or change.
 
-A load on faces that a fixed support holds goes into the reactions alone: it changes no displacement and no stress. The same is true of a load that acts only in the direction its faces are held in: a pressure on a symmetry face or on a face with a frictionless support, a bearing load on a hole that a cylindrical support holds radially, or a force along a direction that a prescribed displacement holds. Where a force is only partly on held faces, the Warning states the share by area that goes straight into the support.
+A load on faces that a fixed support holds goes into the reactions alone: it changes no displacement and no stress. The same is true of a load that acts only in the direction its faces are held in: a pressure on a symmetry face or on a face with a frictionless support, a bearing load on a hole that a cylindrical support holds radially or a prescribed displacement holds across its axis, or a force along a direction that a prescribed displacement holds. Where a force is only partly on held faces, the Warning states the share by area that goes straight into the support.
 
 Warnings for values name the unit that would bring the number into the usual range, for example "If you meant 7.85 g/cm³, change its unit." The ranges are:
 

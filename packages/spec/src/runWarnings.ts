@@ -15,7 +15,7 @@
 // never an Error, and says which unit would bring the number inside the range where one does, the
 // pitfall it guards against (a density typed in kg/m³ that was meant in t/mm³).
 
-import { GLOBAL_AXES, itemAxes, type Vector3 } from "./coordinates";
+import { cross, GLOBAL_AXES, itemAxes, type Vector3 } from "./coordinates";
 import type { AxisPoint, IsotropicMaterial, Load, MeshQuality, Quantity, SimulationSpec, Support } from "./generated/simulation";
 import { MAX_MODES } from "./estimator";
 import type { HeldCheck } from "./heldMotions";
@@ -579,21 +579,58 @@ function span(directions: readonly Vector3[]): Vector3[] {
 /** Whether a support that holds these directions takes the whole of a load along ``d``. */
 const spans = (directions: readonly Vector3[], d: Vector3) => directions.length > 0 && span([...directions, d]).length === span(directions).length;
 
-/** What the boxes of topology.json add to a face's own: OpenCASCADE's 1e-7 m on each side. */
-const BOX_MARGIN = 2e-7;
+/** What a face's edges tell of its surface, since topology.json gives no normals: the normal of a flat face, the axis of a cylinder. */
+type Shape = { normal: Vector3 | null; axis: Vector3 | null };
+const UNKNOWN: Shape = { normal: null, axis: null };
+
+/** Two directions at right angles to ``axis`` and to each other: a pressure on a cylinder acts along both. */
+function across(axis: Vector3): readonly [Vector3, Vector3] {
+  const least = axis.reduce((low, c, k) => (Math.abs(c) < Math.abs(axis[low] ?? 0) ? k : low), 0);
+  const a = unit(cross(axis, GLOBAL_AXES[least] ?? GLOBAL_AXES[0])) ?? GLOBAL_AXES[0];
+  return [a, cross(axis, a)];
+}
 
 /**
- * The normal of a flat face at right angles to a global axis, else null: topology.json gives no
- * normals, but the box of such a face has no thickness along that axis. The box of a face tilted
- * from it by an angle t is at least w sin t thick, where w, the face's smallest width, is at least
- * its area over the box's diagonal: so the thickness bounds the tilt, whatever the face's outline.
+ * The normal of a flat face is the one of the plane through three points of its edges as far apart
+ * as they come, inclined faces included; the axis of a cylindrical face is along any straight edge
+ * of it, since a straight line on a cylinder is parallel to its axis (a whole bore has its seam).
+ * The points have seven digits, so a narrow face far from the origin may miss a direction it has
+ * by more than SAME_DIRECTION, which gives no Warning.
  */
-function flatNormal(face: CheckTopology["faces"][number] | undefined): Vector3 | null {
-  const box = face?.bbox;
-  if (face?.type !== "plane" || !face.area || box?.length !== 6) return null;
-  const sides = [0, 1, 2].map((k) => (box[k + 3] ?? Number.NaN) - (box[k] ?? Number.NaN));
-  const thin = (face.area / Math.hypot(...sides)) * SAME_DIRECTION;
-  return GLOBAL_AXES[sides.findIndex((side) => side - BOX_MARGIN <= thin)] ?? null;
+function shapeOf(type: string | undefined, edges: readonly (readonly number[])[]): Shape {
+  const minus = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const farthest = (all: readonly Vector3[]) => all.reduce<Vector3>((far, v) => (dot(v, v) > dot(far, far) ? v : far), [0, 0, 0]);
+  const points = (edge: readonly number[]) => Array.from({ length: Math.floor(edge.length / 3) }, (_, k): Vector3 => [edge[3 * k] ?? 0, edge[3 * k + 1] ?? 0, edge[3 * k + 2] ?? 0]);
+  if (type === "plane") {
+    const [first, ...rest] = edges.flatMap(points);
+    if (first === undefined) return UNKNOWN;
+    const from = rest.map((p) => minus(p, first));
+    const long = farthest(from);
+    return { normal: unit(farthest(from.map((v) => cross(v, long)))), axis: null };
+  }
+  if (type !== "cylinder") return UNKNOWN;
+  // An edge of two points is a straight line (geometry/importer.py, `edges`).
+  const lines = edges.map(points).flatMap(([a, b, more]) => (a !== undefined && b !== undefined && more === undefined ? [minus(b, a)] : []));
+  return { normal: null, axis: unit(farthest(lines)) };
+}
+
+/** The shapes of the topology's faces, each worked out once, when asked for. */
+function shapes(topology: CheckTopology): (face: number) => Shape {
+  const types = new Map(topology.faces.map((f) => [f.tag, f.type]));
+  const edges = new Map<number, (readonly number[])[]>();
+  for (const edge of topology.edges ?? []) {
+    for (const face of edge.faces ?? []) {
+      const own = edges.get(face);
+      if (own === undefined) edges.set(face, [edge.points ?? []]);
+      else own.push(edge.points ?? []);
+    }
+  }
+  const known = new Map<number, Shape>();
+  return (face) => {
+    const shape = known.get(face) ?? shapeOf(types.get(face), edges.get(face) ?? []);
+    known.set(face, shape);
+    return shape;
+  };
 }
 
 /** The direction a force or a line load acts in, or null: not entered, 0, or a load that has no single one. */
@@ -610,39 +647,58 @@ function loadDirection(spec: SimulationSpec, load: Load): Vector3 | null {
 /** A support where a load acts, and its faces there: the loaded face, or those the loaded edge or vertex lies on. */
 type Hold = { support: Support; faces: number[] };
 
-/** The directions a support holds that are the same all over what it is on: a cylindrical support's turn with its face. */
-function heldDirections(spec: SimulationSpec, { support, faces }: Hold, normals: (face: number) => Vector3 | null): readonly Vector3[] {
+/** The directions a support holds that are the same all over what it is on: a cylindrical support's radial one turns with its face. */
+function heldDirections(spec: SimulationSpec, { support, faces }: Hold, shape: (face: number) => Shape): readonly Vector3[] {
   if (support.type === "displacement") {
     const axes = itemAxes(spec, support);
     return axes === null ? [] : axes.filter((_, k) => support[(["x", "y", "z"] as const)[k] ?? "x"] !== "free");
   }
-  return support.type === "frictionless" || support.type === "symmetry" ? faces.map(normals).filter((n) => n !== null) : [];
+  if (support.type === "frictionless" || support.type === "symmetry") return faces.map((face) => shape(face).normal).filter((n) => n !== null);
+  if (support.type !== "cylindrical") return [];
+  // Radial and tangential together hold every direction across the axis.
+  const round = support.radial === "fixed" && support.tangential === "fixed";
+  return faces.flatMap((face) => {
+    const { axis } = shape(face);
+    return axis === null ? [] : [...(round ? across(axis) : []), ...(support.axial === "fixed" ? [axis] : [])];
+  });
+}
+
+/** The directions a load has a part in, on the face ``loaded`` where it is on faces; null where they are not known. */
+function actingAlong(spec: SimulationSpec, load: Load, shape: (face: number) => Shape, loaded: number | undefined): readonly Vector3[] | null {
+  if (!NORMAL.has(load.type)) {
+    const direction = loadDirection(spec, load);
+    return direction === null ? null : [direction];
+  }
+  const { normal, axis } = loaded === undefined ? UNKNOWN : shape(loaded);
+  return normal !== null ? [normal] : axis !== null ? across(axis) : null;
 }
 
 /**
  * The supports that take all of a load on one face, edge or vertex, and the directions they do it
  * in: every one, that of the load, or the radial one of a cylindrical face. No support where a part
- * of the load is left to the part.
+ * of the load is left to the part. ``trace``: on the facets of a curved face the load is not quite
+ * along the directions held, so a trace of it is left (ADR-414).
  */
-type Taken = { by: readonly Support[]; held: "every" | "load" | "radial" };
+type Taken = { by: readonly Support[]; held: "every" | "load" | "radial"; trace?: boolean };
 
-function takenBy(spec: SimulationSpec, load: Load, on: readonly Hold[], normals: (face: number) => Vector3 | null, loaded?: number): Taken {
+function takenBy(spec: SimulationSpec, load: Load, on: readonly Hold[], shape: (face: number) => Shape, loaded?: number): Taken {
   const all = on.filter((h) => holdsAll(h.support));
   if (all.length > 0) return { by: all.map((h) => h.support), held: "every" };
-  const directions = on.map((h) => ({ support: h.support, held: heldDirections(spec, h, normals) })).filter((h) => h.held.length > 0);
+  const directions = on.map((h) => ({ support: h.support, held: heldDirections(spec, h, shape) })).filter((h) => h.held.length > 0);
   // Supports that leave a direction free each may hold every one between them.
   if (span(directions.flatMap((h) => h.held)).length === 3) return { by: directions.map((h) => h.support), held: "every" };
   if (NORMAL.has(load.type)) {
     const flat = on.filter((h) => h.support.type === "frictionless" || h.support.type === "symmetry");
     if (flat.length > 0) return { by: flat.map((h) => h.support), held: "load" };
     const radial = on.filter((h) => h.support.type === "cylindrical" && h.support.radial === "fixed");
-    if (radial.length > 0) return { by: radial.map((h) => h.support), held: "radial" };
+    if (radial.length > 0) return { by: radial.map((h) => h.support), held: "radial", trace: true };
   }
-  const along = NORMAL.has(load.type) ? (loaded === undefined ? null : normals(loaded)) : loadDirection(spec, load);
+  const along = actingAlong(spec, load, shape, loaded);
   if (along === null) return { by: [], held: "load" };
-  const alone = directions.filter((h) => spans(h.held, along));
-  const between = spans(directions.flatMap((h) => h.held), along) ? directions : [];
-  return { by: (alone.length > 0 ? alone : between).map((h) => h.support), held: "load" };
+  const takes = (held: readonly Vector3[]) => along.every((d) => spans(held, d));
+  const alone = directions.filter((h) => takes(h.held));
+  const between = takes(directions.flatMap((h) => h.held)) ? directions : [];
+  return { by: (alone.length > 0 ? alone : between).map((h) => h.support), held: "load", trace: along.length > 1 };
 }
 
 /** 'fixed support "A"', 'fixed support "A" and prescribed displacement "B"', and past three names 'and 2 more supports'. */
@@ -657,8 +713,7 @@ type LoadParts = { one: string; many: string; parts: ({ tag: number } & Taken)[]
 
 /** Reads what the setup's supports take of a load, or null for a load on no face, edge or vertex. */
 function heldPartsOf(solved: SimulationSpec, topology: CheckTopology): (load: Load) => LoadParts | null {
-  const faces = new Map(topology.faces.map((f) => [f.tag, f]));
-  const normals = (face: number) => flatNormal(faces.get(face));
+  const shape = shapes(topology);
   const edgeFaces = new Map((topology.edges ?? []).map((e) => [e.tag, e.faces ?? []]));
   const supports = solved.supports.map((support) => ({ support, faces: new Set(support.faces), edges: new Set(supportEdges(support)) }));
   const onFace = (tag: number): Hold[] => supports.flatMap((s) => (s.faces.has(tag) ? [{ support: s.support, faces: [tag] }] : []));
@@ -672,11 +727,11 @@ function heldPartsOf(solved: SimulationSpec, topology: CheckTopology): (load: Lo
   };
   return (load) => {
     const edges = load.type === "line" || load.type === "force" ? load.edges : undefined;
-    if (edges !== undefined) return { one: "edge", many: "edges", parts: edges.map((tag) => ({ tag, ...takenBy(solved, load, onEdges([tag]), normals) })) };
+    if (edges !== undefined) return { one: "edge", many: "edges", parts: edges.map((tag) => ({ tag, ...takenBy(solved, load, onEdges([tag]), shape) })) };
     if (load.type === "force" && load.points !== undefined) {
-      return { one: "vertex", many: "vertices", parts: load.points.map((point, k) => ({ tag: k, ...takenBy(solved, load, onEdges(vertexEdges([point], topology)), normals) })) };
+      return { one: "vertex", many: "vertices", parts: load.points.map((point, k) => ({ tag: k, ...takenBy(solved, load, onEdges(vertexEdges([point], topology)), shape) })) };
     }
-    return loadHasFaces(load) ? { one: "face", many: "faces", parts: load.faces.map((tag) => ({ tag, ...takenBy(solved, load, onFace(tag), normals, tag) })) } : null;
+    return loadHasFaces(load) ? { one: "face", many: "faces", parts: load.faces.map((tag) => ({ tag, ...takenBy(solved, load, onFace(tag), shape, tag) })) } : null;
   };
 }
 
@@ -696,8 +751,7 @@ function heldLoadChecks(solved: SimulationSpec, topology: CheckTopology): RunChe
     const every = held.every((p) => p.held === "every");
     const radial = held.every((p) => p.held === "radial");
     const where = every ? "in every direction" : radial ? "in the radial direction, the only one this load acts in" : "in the direction of the load";
-    // On the facets of a curved face the load is not quite radial, so a trace of it is left (ADR-414).
-    const effect = held.some((p) => p.held === "radial") ? "has a negligible effect on the displacements and the stresses" : "changes no displacement and no stress";
+    const effect = held.some((p) => p.trace === true) ? "has a negligible effect on the displacements and the stresses" : "changes no displacement and no stress";
     const add = (severity: RunCheck["severity"], message: string) => out.push({ item: load.id, id: `supports:held-load:${load.id}`, severity, message });
     if (held.length === on.parts.length) {
       add(
@@ -716,6 +770,15 @@ function heldLoadChecks(solved: SimulationSpec, topology: CheckTopology): RunChe
     const area = (parts: typeof held) => parts.reduce((sum, p) => sum + (areas.get(p.tag) ?? Number.NaN), 0);
     const share = load.type === "force" && on.one === "face" ? area(held) / area(on.parts) : Number.NaN;
     const what = Number.isFinite(share) ? `${shortNumber(share * 100)} % of the force, the share of ${held.length === 1 ? "that face" : "those faces"} by area,` : "The share of the load there";
+    if (load.type === "bearing") {
+      // It presses on half of a bore or shaft only: none of it, where its force points away from the faces held.
+      add(
+        "warning",
+        `Load "${load.name}": ${hold} ${some} ${where}. What the force presses on ${held.length === 1 ? "that face" : "those faces"} goes into the reactions and does not load the part. ` +
+          "A bearing load presses only on the side its force points to: check whether that is the side held.",
+      );
+      continue;
+    }
     add(
       "warning",
       `Load "${load.name}": ${hold} ${some} ${where}. ${what} goes into the reactions and does not load the part. Take ${held.length === 1 ? `that ${on.one}` : `those ${on.many}`} out of the load, unless this is meant.`,
