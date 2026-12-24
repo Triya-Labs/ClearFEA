@@ -61,6 +61,8 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - The memory estimate of a steady-state thermal run is about a sixth of a structural run's on the same mesh, as it solves one temperature a node, and a part whose elements lie near its surface (a thin wall, a slender part) is estimated lower than a solid block of the same nodes. Real parts that a solver host would have turned away for memory they did not need now run; no part is estimated lower against what it measured than the block the estimate was fitted on.
 - The memory estimate of a part made of several bodies, bonded or sharing faces, of a thermal stress run and of a run of several load cases is higher: a stack of thin bonded plates was estimated at about three quarters of the memory it needed, and at less with several load cases. A large run of these kinds that was accepted before may now be refused for memory on a small solver slot. A slender part of one body is estimated a little lower.
 - **Tool cards make room for the model.** On a laptop's window the cards of Path plot, Linearize, Statistics and the other tools stand at the foot of the viewer, and the model moves clear of an open card, so its points can be picked. Drag a card by its title to place it elsewhere; a double click on the title puts it back. The labels of the largest and smallest values no longer run under the view tools.
+- Ctrl with a click adds an entity that is not selected and takes away one that is, as in most CAD programs. Before, it only took away. Shift with a click still only adds, and a box drawn with Ctrl still takes away.
+- The selection information gives the radius of a cylinder, a sphere or a torus beside its area.
 
 ### Fixed
 
@@ -86,6 +88,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - A classification line that ends on a face bonded to another body is read in the wall it runs through. Its last point was read in the body beyond the bond, and the line warned of crossing two bodies.
 - A run opened by a share link reads on a phone and a tablet: the model as wide as the screen, its tools and legend under it on a phone, then the results and the run record. Before, most of the page was beside the screen.
 - The label of a smallest, largest or probed value near the right edge of the model view is no longer cut.
+- The names of supports and loads no longer stand under the view tools, the legend or an open card, nor the label of the largest value under the view cube.
 - In a narrow window a run or an example no longer opens with its model partly behind the settings pane.
 - A tablet held upright shows the start page, a project and the workbench whole, where the right side was cut off.
 - The results legend stays still when the pointer reaches the model, and a click just below it is no longer lost: the line naming the face under the pointer now stands below the legend.

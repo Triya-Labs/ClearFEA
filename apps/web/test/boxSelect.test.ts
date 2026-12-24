@@ -12,6 +12,7 @@ import {
   boxVertices,
   changed,
   changeOf,
+  clickAdds,
   edgesUnder,
   facesInBox,
   facesUnder,
@@ -113,6 +114,14 @@ describe("which way a box is drawn", () => {
     expect(changeOf({ shiftKey: true, ctrlKey: false, metaKey: false })).toBe("add");
     expect(changeOf({ shiftKey: false, ctrlKey: true, metaKey: false })).toBe("remove");
     expect(changeOf({ shiftKey: false, ctrlKey: false, metaKey: true })).toBe("remove");
+  });
+
+  it("a click with Shift only adds; with Ctrl or Command it toggles, as a plain one does (M22.37)", () => {
+    expect(clickAdds({ shiftKey: true, ctrlKey: false, metaKey: false })).toBe(true);
+    expect(clickAdds({ shiftKey: false, ctrlKey: false, metaKey: false })).toBe(false);
+    expect(clickAdds({ shiftKey: false, ctrlKey: true, metaKey: false })).toBe(false);
+    expect(clickAdds({ shiftKey: false, ctrlKey: false, metaKey: true })).toBe(false);
+    expect(clickAdds({ shiftKey: true, ctrlKey: true, metaKey: false })).toBe(false);
   });
 });
 

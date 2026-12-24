@@ -54,16 +54,23 @@ export type Cover = {
   strip: LabelBox | null;
   /** The cards the tools open, wherever they stand or were dragged to. */
   cards: readonly LabelBox[];
+  /** The small things at its edges, which no fit makes room for but no label is written under
+   * (M22.37): the view cube, the selection filter, the axes, the line along the foot. */
+  edges: readonly LabelBox[];
 };
 
 /** With nothing over the canvas. */
-export const NO_COVER: Cover = { legend: null, strip: null, cards: [] };
+export const NO_COVER: Cover = { legend: null, strip: null, cards: [], edges: [] };
+
+/** Everything that stands over the canvas, for a label to keep clear of (M22.37). */
+export const everythingOver = ({ legend, strip, cards, edges }: Cover): LabelBox[] =>
+  [legend, strip, ...cards, ...edges].filter((box) => box !== null);
 
 /**
  * What the legend and the tool strip take of a canvas `width` pixels wide: each one's far edge
  * from the canvas's side, and the gap at its near side again. Nothing without a legend.
  */
-export function coveredSides({ legend, strip }: Cover, width: number): Covered {
+export function coveredSides({ legend, strip }: Pick<Cover, "legend" | "strip">, width: number): Covered {
   if (legend === null) return { left: 0, right: 0 };
   return { left: legend.right + legend.left, right: strip === null ? 0 : 2 * width - strip.left - strip.right };
 }
