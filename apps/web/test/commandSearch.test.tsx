@@ -25,6 +25,7 @@ function workbench(over: Partial<WorkbenchContext> = {}): WorkbenchContext {
     analysis: "linear_static",
     multiBody: false,
     hasResults: false,
+    geometryShown: true,
     onOpen: vi.fn(),
     onAddMaterial: vi.fn(),
     onAddSupport: vi.fn(),
@@ -167,6 +168,18 @@ describe("choosing a command", () => {
     expect(generate).toMatchObject({ workspace: "prepare", tab: "Mesh", reason: null });
     generate.start?.();
     expect(context.generate.run).toHaveBeenCalledOnce();
+  });
+
+  it("says that Measure and Mass properties need a geometry while the project shows none (M22.24)", () => {
+    const measure = vi.fn();
+    const tools = { current: { measure } } as unknown as WorkbenchContext["tools"];
+    for (const id of ["geometry.measure", "geometry.mass"]) {
+      const choice = choiceOf(command(id), "prepare", workbench({ geometryShown: false, tools }), null);
+      expect(choice, id).toMatchObject({ workspace: "prepare", tab: "Geometry", reason: "Upload a STEP file first." });
+      expect(choice.start, id).toBeNull();
+    }
+    choiceOf(command("geometry.measure"), "prepare", workbench({ tools }), null).start?.();
+    expect(measure).toHaveBeenCalledOnce();
   });
 
   it("starts a command of the Tools tab in the workspace shown, since every workspace has it", () => {

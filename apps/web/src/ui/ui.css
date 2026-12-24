@@ -1076,6 +1076,124 @@
   outline: none;
 }
 
+/* ---- A long list under its search (M22.24) ---- */
+
+.ui-search-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.ui-search {
+  position: relative;
+}
+
+.ui-search > svg {
+  position: absolute;
+  top: 50%;
+  left: var(--ui-space-3);
+  color: var(--ui-text-3);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.ui-input.ui-input.ui-search-input {
+  padding-left: 28px;
+}
+
+.ui-search-options {
+  /* Six rows and a heading, and half a row, so that a longer list is seen to go on. */
+  max-height: 208px;
+  overflow-y: auto;
+  padding: var(--ui-space-2);
+  border-radius: var(--ui-radius);
+  background: var(--ui-field);
+}
+
+.ui-search-group,
+.ui-search-none {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--ui-text-3);
+  font-size: var(--ui-text-sm);
+}
+
+.ui-search-option {
+  overflow: hidden;
+  padding: 5px var(--ui-space-3);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ui-search-option:hover {
+  background: var(--ui-field-hover);
+}
+
+.ui-search-option:focus {
+  outline: none;
+}
+
+.ui-search-option[aria-selected="true"] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+/* ---- Files dragged over the page (M22.24) ---- */
+
+/* Over everything, a dialog too: the page takes the drop wherever it is let go. The pointer goes
+   through it, so what lies under still says what the pointer is on. */
+.ui-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: var(--ui-space-6);
+  background: var(--ui-backdrop);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-line-height);
+  pointer-events: none;
+}
+
+.ui-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-3);
+  max-width: 420px;
+  padding: var(--ui-space-6);
+  border: 2px dashed var(--ui-accent);
+  border-radius: 18px;
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-raised);
+  text-align: center;
+}
+
+.ui-drop-card > svg {
+  color: var(--ui-accent);
+}
+
+.ui-drop-title,
+.ui-drop-detail {
+  margin: 0;
+}
+
+.ui-drop-title {
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-strong);
+}
+
+.ui-drop-detail {
+  color: var(--ui-text-2);
+}
+
 /* ---- The menu of a right click (M22.18) ---- */
 
 .ui-context-menu {

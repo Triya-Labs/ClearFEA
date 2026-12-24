@@ -2,7 +2,7 @@
   "version": 1,
   "analysis": "linear_static",
   "geometryId": null,
-  "bodies": [{ "tag": 1, "material": "steel" }, { "tag": 2, "material": "steel" }],
+  "bodies": [{ "tag": 1, "material": "steel" }],
   "materials": [
     {
       "id": "steel",
@@ -10,7 +10,8 @@
       "model": "isotropic_elastic",
       "youngsModulus": { "value": 200, "unit": "GPa" },
       "poissonsRatio": 0.3,
-      "density": { "value": 7850, "unit": "kg/m³" }
+      "density": { "value": 7850, "unit": "kg/m³" },
+      "yieldStrength": { "value": 350, "unit": "MPa" }
     }
   ],
   "supports": [
@@ -24,7 +25,7 @@
       "id": "symmetry",
       "type": "frictionless",
       "name": "Symmetry plane z = 0",
-      "faces": ["cut-lower", "cut-upper", "saddle-cut"]
+      "faces": ["cut"]
     },
     { "id": "saddle-base", "type": "fixed", "name": "Saddle's base", "faces": ["saddle-base"] }
   ],
@@ -55,5 +56,24 @@
       "z": { "value": 0, "unit": "m/s²" }
     }
   ],
-  "mesh": { "size": { "value": 12, "unit": "mm" }, "order": 2 }
+  "mesh": {
+    "size": { "value": 11.5, "unit": "mm" },
+    "order": 2,
+    "local": [
+      {
+        "id": "fillet",
+        "name": "Fillet round the saddle",
+        "scope": "faces",
+        "tags": ["fillet-front", "fillet-back"],
+        "size": { "value": 5, "unit": "mm" }
+      },
+      {
+        "id": "horn",
+        "name": "Saddle horn",
+        "scope": "faces",
+        "tags": ["horn-front", "horn", "horn-back"],
+        "size": { "value": 1.5, "unit": "mm" }
+      }
+    ]
+  }
 }

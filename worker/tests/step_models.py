@@ -231,6 +231,21 @@ def _write(path: Path, build: str) -> Path:
             block = occ.addBox(40, -30, -width, 20, top + 30, 2 * width)
             seat = occ.addCylinder(40, 0, 0, 20, 0, 0, 20)
             occ.cut([(3, block)], [(3, seat)])
+        elif build == "vessel_on_saddle":
+            # A quarter of a horizontal vessel along x, 200 mm inside radius and 8 mm wall, with a
+            # flat head 16 mm thick from x = 400 mm, on a saddle 60 mm wide that meets the shell's
+            # underside over 60 degrees of the quarter: two bodies with a sharp edge between them
+            # (the saddle vessel example's model until M22.24, when it became one with a fillet).
+            outer = occ.addCylinder(0, 0, 0, 416, 0, 0, 208, angle=math.pi)
+            inner = occ.addCylinder(0, 0, 0, 400, 0, 0, 200, angle=math.pi)
+            for tag in (outer, inner):
+                occ.rotate([(3, tag)], 0, 0, 0, 1, 0, 0, -math.pi / 2)
+            occ.cut([(3, outer)], [(3, inner)])
+            edge = math.radians(60)
+            width, top = 208 * math.sin(edge), -208 * math.cos(edge)
+            block = occ.addBox(240, -260, 0, 60, top + 260, width)
+            seat = occ.addCylinder(240, 0, 0, 60, 0, 0, 208)
+            occ.cut([(3, block)], [(3, seat)])
         else:
             raise ValueError(build)
         occ.synchronize()
@@ -375,3 +390,7 @@ def block_over_plate_edge(path: Path) -> Path:
 
 def cylinder_on_saddle(path: Path) -> Path:
     return _write(path, "cylinder_on_saddle")
+
+
+def vessel_on_saddle(path: Path) -> Path:
+    return _write(path, "vessel_on_saddle")

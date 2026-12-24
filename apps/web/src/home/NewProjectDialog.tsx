@@ -4,10 +4,12 @@
 // there is no visibility switch (14.3). Start from an example (M19.6b, ADR-195) copies one of the
 // server's examples with its setup, mesh and stored run (M19.7c); the copy keeps the example's own
 // units and starts without a description, so those two fields rest while it is chosen. While the
-// server holds no examples the choice is shown and cannot be taken.
+// server holds no examples the choice is shown and cannot be taken. A STEP file dropped on the start
+// page opens the dialog with the file named under its starting point and in the title (M22.24).
 
 import { type Example, unitsTable } from "@clearfea/spec";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { titleOf } from "../geometry/droppedStep";
 import { Button, Dialog } from "../ui";
 
 export type StartingPoint = "step" | "example";
@@ -34,6 +36,7 @@ export function NewProjectDialog({
   where,
   defaultUnitSystem,
   examples = null,
+  file = null,
   busy,
   problem,
   onCreate,
@@ -45,12 +48,14 @@ export function NewProjectDialog({
   defaultUnitSystem: string | null;
   /** The server's examples that can be copied; null while they are read or when they cannot be. */
   examples?: readonly Example[] | null;
+  /** The STEP file dropped on the page, which the project is made from. */
+  file?: File | null;
   busy: boolean;
   problem?: string;
   onCreate: (project: NewProject) => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState(TITLE);
+  const [name, setName] = useState((file === null ? "" : titleOf(file)) || TITLE);
   // Whether the user typed a title: until then, choosing an example names the project after it.
   const [named, setNamed] = useState(false);
   const [description, setDescription] = useState("");
@@ -73,6 +78,15 @@ export function NewProjectDialog({
   useEffect(() => {
     nameField.current?.select();
   }, []);
+
+  // A file dropped while the dialog is open is the one to start from; an untyped title follows it.
+  const shownFile = useRef(file);
+  useEffect(() => {
+    if (file === null || file === shownFile.current) return;
+    shownFile.current = file;
+    setStartingPoint("step");
+    if (!named) setName(titleOf(file) || TITLE);
+  }, [file, named]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -159,7 +173,9 @@ export function NewProjectDialog({
               />
               <span>
                 <span className="ui-choice-name">Import a STEP file</span>
-                <span className="ui-choice-detail">The project opens on its geometry, ready for the file.</span>
+                <span className="ui-choice-detail">
+                  {file === null ? "The project opens on its geometry, ready for the file." : `${file.name} is uploaded as the project opens.`}
+                </span>
               </span>
             </label>
             <label className="ui-choice home-dialog-choice" aria-disabled={canCopy ? undefined : "true"}>

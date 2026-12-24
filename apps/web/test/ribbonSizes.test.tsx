@@ -342,6 +342,7 @@ const BASE = {
   analysis: "linear_static",
   multiBody: false,
   hasResults: true,
+  geometryShown: true,
   onOpen: nothing,
   onAddMaterial: nothing,
   onAddSupport: nothing,

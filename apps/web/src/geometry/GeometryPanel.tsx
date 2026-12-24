@@ -3,7 +3,9 @@
 // picks (M15.1), or without a pick the project's most recent geometry (M14.3). A chosen file is
 // first read in the browser (M16.3, ADR-140): a broken or empty one is refused before upload, and
 // a good one shows its picture and facts while the server imports it. An import that waits says so,
-// and an import can be cancelled (M24.36, ADR-404).
+// and an import can be cancelled (M24.36, ADR-404). A file may also be dropped anywhere on the page,
+// or come from the start page, where dropping it made the project (M22.24, ADR-405); it is then
+// handled as a chosen one is.
 
 import { type GeometryStatus, type GeometryView, type HealingOptions, type JobWait, unitsTable } from "@clearfea/spec";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +15,7 @@ import { MachineStartNote } from "../jobs/MachineStartNote";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 import { jobPhase, waitingText } from "../jobs/waitWords";
 import { fromSi, toSi } from "../units/convert";
+import { dropProblem, STEP_FILES, takeStep } from "./droppedStep";
 import { checkStep } from "./stepCheck";
 import type { StepPreview } from "./stepPreview";
 import { EmptyState } from "../ui/EmptyState";
@@ -20,10 +23,14 @@ import { Box } from "lucide-react";
 import { useMode } from "../commands/modes";
 import { healingText, NO_HEALING } from "./check";
 import { heldProps, useHeld } from "../session/held";
-import { Button, FileButton, FloatingCard, Group, Notice, PaneFoot, ReadRow, SelectField } from "../ui";
+import { Button, FileButton, FileDrop, FloatingCard, Group, Notice, PaneFoot, ReadRow, SelectField } from "../ui";
+import { useToast } from "../ui/Toasts";
 import { Lines } from "./parts";
 
 const LENGTH_UNITS = Object.keys(unitsTable.kinds.length?.units ?? {});
+
+/** What is drawn over the workbench and has no place for a model: a dialog, or the Usage, Profile or Admin page. */
+const COVERED = '[aria-modal="true"], .sheet-page';
 
 const labels: Record<GeometryStatus, string> = {
   importing: "Importing",
@@ -136,6 +143,7 @@ export function GeometryPanel({
   /** The change of unit its user cancelled: a worker hears of it at its next check-in, and a small file is read by then. */
   const [stopped, setStopped] = useState<{ id: string; unit: string } | null>(null);
   const [checking, setChecking] = useState(false);
+  const toast = useToast();
   /** The browser's reading of the file being imported, shown until the import is done. */
   const [preview, setPreview] = useState<StepPreview | null>(null);
 
@@ -225,24 +233,32 @@ export function GeometryPanel({
     };
   }, [refresh, handle, show]);
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
+  function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
+    if (file) void upload(file);
+  }
+
+  /** Uploads a file; `say` is also given why it was refused, for a panel that may be hidden. */
+  async function upload(file: File, say?: (problem: string) => void) {
     setBusy(true);
     setChecking(true);
     setPreview(null);
     const checked = await checkStep(file);
     setChecking(false);
     if (checked.kind === "refused") {
-      setProblem(`${file.name}: ${checked.problem}`);
+      const refused = `${file.name}: ${checked.problem}`;
+      setProblem(refused);
+      say?.(refused);
       setBusy(false);
       return;
     }
     // A browser that cannot read the file leaves the verdict to the server's import.
     if (checked.kind === "preview") setPreview(checked.preview);
-    const created = handle(await uploadGeometry(file, projectId, healing));
+    const result = await uploadGeometry(file, projectId, healing);
+    const created = handle(result);
     if (!created) setPreview(null);
+    if (result.kind === "error") say?.(result.problem);
     setBusy(false);
     if (created) {
       setWait(created.wait);
@@ -250,6 +266,24 @@ export function GeometryPanel({
       onUploaded?.(created.value);
     }
   }
+
+  /** Takes a file dropped anywhere on the page. This panel may be hidden, so a toast says what comes of it. */
+  function drop(files: readonly File[]) {
+    if (onReadOnly !== undefined) return onReadOnly();
+    const refused = held ?? dropProblem(files) ?? (busy ? "A file is being uploaded. Drop the next one when it has finished." : null);
+    const [file] = files;
+    if (refused !== null || file === undefined) return toast.show(refused ?? "", "problem");
+    toast.show(`${file.name} received. It is being checked and uploaded.`);
+    void upload(file, (problem) => toast.show(problem, "problem"));
+  }
+
+  // The file whose drop on the start page made this project is uploaded as the project opens.
+  const uploadRef = useRef(upload);
+  uploadRef.current = upload;
+  useEffect(() => {
+    const file = takeStep(projectId);
+    if (file !== null) void uploadRef.current(file);
+  }, [projectId]);
 
   async function confirm(event: FormEvent) {
     event.preventDefault();
@@ -303,8 +337,8 @@ export function GeometryPanel({
         <PaneFoot>
           <FileButton
             kind={geometry === null ? "main" : "plain"}
-            accept=".step,.stp"
-            onFiles={upload}
+            accept={STEP_FILES}
+            onFiles={choose}
             {...heldProps(held, busy)}
             onClick={
               onReadOnly === undefined
@@ -320,8 +354,15 @@ export function GeometryPanel({
         </PaneFoot>
       }
     >
+      <FileDrop
+        title={geometry === null ? "Drop the STEP file to import it" : "Drop the STEP file to add its geometry to this project"}
+        detail="One .step or .stp file"
+        takes={() => document.querySelector(COVERED) === null}
+        onFiles={drop}
+      />
       {geometry === null && (
         <EmptyState icon={Box} title="Upload a STEP file to start." compact>
+          Choose it below, or drop it anywhere on this page.{" "}
           Solid bodies only; the file is checked in your browser before it is sent.
         </EmptyState>
       )}
