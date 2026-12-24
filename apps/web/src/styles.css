@@ -1701,6 +1701,14 @@ fieldset.field {
   border-color: var(--accent-hover);
 }
 
+/* While a step waits for the run, Next is a grey button and not the accent's under grey words. */
+.first-run-next:disabled {
+  background: var(--ui-field);
+  border-color: var(--ui-line);
+  color: var(--ui-text-3);
+  font-weight: 600;
+}
+
 /* The next workspace, offered over the viewer when a step finishes (SPEC 13.2 rule 4). */
 .workspace-offer {
   grid-area: viewer;

@@ -392,7 +392,7 @@ describe("the tour's steps", () => {
   it("holds the Run step until a run is started, and the result's until it has finished", () => {
     const steps: FirstRunStep[] = ["geometry", "material", "setup", "report"];
     for (const step of steps) expect(stepCard(step, "none").waiting, step).toBeNull();
-    expect(stepCard("run", "none").waiting).toBe("Press Run on the right to go on.");
+    expect(stepCard("run", "none").waiting).toBe("Press Run again on the right to go on.");
     expect(stepCard("run", "solving").waiting).toBeNull();
     expect(stepCard("result", "solving").waiting).toBe("The result opens when the run has finished.");
     expect(stepCard("result", "succeeded").waiting).toBeNull();
@@ -446,7 +446,7 @@ describe("the tour's card", () => {
     rerender(<FirstRunOverlay step="run" card={stepCard("run", "none")} onStep={onStep} onClose={onClose} />);
     expect(overlay().getByText("Your first run · step 4 of 6")).toBeTruthy();
     expect((overlay().getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(overlay().getByRole("status").textContent).toBe("Press Run on the right to go on.");
+    expect(overlay().getByRole("status").textContent).toBe("Press Run again on the right to go on.");
     fireEvent.click(overlay().getByRole("button", { name: "Back" }));
     expect(onStep).toHaveBeenLastCalledWith("setup");
 
@@ -592,7 +592,7 @@ describe("the guided overlay", () => {
     expect(settings().getByDisplayValue("Pull")).toBeTruthy();
 
     fireEvent.click(overlay().getByRole("button", { name: "Next" }));
-    expect(overlay().getByRole("heading", { name: "Press Run" })).toBeTruthy();
+    expect(overlay().getByRole("heading", { name: "Press Run again" })).toBeTruthy();
     await waitFor(() => expect(workspace("Solve").getAttribute("aria-selected")).toBe("true"));
     expect(screen.getByRole("region", { name: "Solver" })).toBeTruthy();
     expect((overlay().getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
@@ -627,9 +627,9 @@ describe("the guided overlay", () => {
 
     // Back from the result stays on the Run step for the run already made; Next returns.
     fireEvent.click(overlay().getByRole("button", { name: "Back" }));
-    expect(overlay().getByRole("heading", { name: "Press Run" })).toBeTruthy();
+    expect(overlay().getByRole("heading", { name: "Press Run again" })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(overlay().getByRole("heading", { name: "Press Run" })).toBeTruthy();
+    expect(overlay().getByRole("heading", { name: "Press Run again" })).toBeTruthy();
     fireEvent.click(overlay().getByRole("button", { name: "Next" }));
     expect(overlay().getByRole("heading", { name: "Read the result" })).toBeTruthy();
 

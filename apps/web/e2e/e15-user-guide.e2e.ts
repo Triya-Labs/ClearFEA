@@ -64,7 +64,7 @@ test("E-15: the user guide's walk, from a visitor's start page through the tutor
     await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Pull");
     await picture(page, "05-tour-load");
     await next.click();
-    await expect(overlay.getByRole("heading", { name: "Press Run" })).toBeVisible();
+    await expect(overlay.getByRole("heading", { name: "Press Run again" })).toBeVisible();
     await expect(switcherTab(page, "Solve")).toHaveAttribute("aria-selected", "true");
     await expect(next).toBeDisabled();
     await picture(page, "06-tour-run");

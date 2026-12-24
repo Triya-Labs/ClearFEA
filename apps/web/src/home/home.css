@@ -99,6 +99,9 @@
   padding: var(--ui-space-2) var(--ui-space-6) var(--ui-space-6);
 }
 
+/* The title, the search, how the projects are drawn, and the New buttons, on one line where there
+   is room for it (M22.24): the search gives way first, then the words "Sort by". Without the room,
+   the title and the New buttons have the first line and the rest has the second. */
 .home-toolbar {
   display: flex;
   align-items: center;
@@ -107,7 +110,7 @@
 }
 
 .home-heading {
-  flex: 1 1 200px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -140,6 +143,8 @@
 
 /* The search: a shared field with its picture inside it. */
 .home-search {
+  flex: 0 1 264px;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--ui-space-3);
@@ -154,7 +159,9 @@
 
 .home-search input.home-search-input,
 .home-search input {
-  width: 220px;
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
   padding: 0;
   border: none;
   outline: none;
@@ -217,6 +224,68 @@
 .home-new {
   display: flex;
   gap: var(--ui-space-3);
+}
+
+/* A long folder path takes a second line of its own rather than push the buttons to one. */
+@container home-panel (width >= 760px) {
+  .home-toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .home-sort,
+  .home-layout,
+  .home-new {
+    flex: none;
+  }
+}
+
+@container home-panel (width < 1000px) {
+  .home-toolbar > .home-heading {
+    flex-grow: 0;
+  }
+
+  .home-search {
+    flex: 1 1 150px;
+  }
+
+  .home-sort > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container home-panel (width < 760px) {
+  .home-toolbar:has(.home-new) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "heading new new"
+      "search sort layout";
+  }
+
+  .home-toolbar > .home-heading {
+    grid-area: heading;
+  }
+
+  .home-toolbar > .home-new {
+    grid-area: new;
+  }
+
+  .home-toolbar > .home-search {
+    grid-area: search;
+  }
+
+  .home-toolbar > .home-sort {
+    grid-area: sort;
+  }
+
+  .home-toolbar > .home-layout {
+    grid-area: layout;
+  }
 }
 
 .home-actions {
@@ -627,6 +696,7 @@
 }
 
 .home-tab-panel {
+  container: home-panel / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--ui-space-5);
