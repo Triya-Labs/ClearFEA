@@ -348,7 +348,7 @@ export function setupStatus(
       }
       if (!hasProperty(spec, m, "youngsModulus")) missing.push("Enter Young's modulus.");
       if (!hasProperty(spec, m, "poissonsRatio")) missing.push("Enter Poisson's ratio.");
-      if (bodyLoad && (m.density ?? null) === null) missing.push("Enter the density; gravity and centrifugal loads need it.");
+      if (bodyLoad && (m.density ?? null) === null) missing.push("Enter the density; gravity, an acceleration and a rotational velocity need it.");
       if (thermalStress && !hasProperty(spec, m, "thermalExpansion")) {
         missing.push("Enter the thermal expansion; a thermal stress analysis needs it.");
       } else if (temperatureChange && (m.thermalExpansion ?? null) === null) {
@@ -626,7 +626,7 @@ const loadNoun: Record<LoadType, string> = {
   line: "line load",
   gravity: "gravity",
   acceleration: "acceleration",
-  centrifugal: "centrifugal load",
+  centrifugal: "rotational velocity",
   temperature: "temperature change",
   fixed_temperature: "fixed temperature",
   heat_flux: "heat flux",
@@ -1182,6 +1182,24 @@ export function addLoadCase(spec: SimulationSpec): { spec: SimulationSpec; id: s
     loads: cases.length === 0 ? spec.loads.map((l) => l.id) : [],
   };
   return { id: added.id, spec: { ...spec, loadCases: [...cases, added] } };
+}
+
+/** The loads no load case holds, which a run of load cases refuses: none without load cases, and never a suppressed one. */
+export function looseLoads(spec: SimulationSpec): Load[] {
+  const cases = spec.loadCases ?? [];
+  if (cases.length === 0) return [];
+  const held = new Set(cases.flatMap((c) => c.loads));
+  return spec.loads.filter((l) => l.suppressed !== true && !held.has(l.id));
+}
+
+/** Puts loads into a load case beside those it holds, in the order of the setup's loads, as the deck writes them (M22.35). */
+export function putInLoadCase(spec: SimulationSpec, loadCase: string, loads: readonly string[]): SimulationSpec {
+  return {
+    ...spec,
+    loadCases: (spec.loadCases ?? []).map((c) =>
+      c.id === loadCase ? { ...c, loads: spec.loads.map((l) => l.id).filter((id) => c.loads.includes(id) || loads.includes(id)) } : c,
+    ),
+  };
 }
 
 /** Adds a combination of every load case with the factor 1, their plain sum (M21.4). */

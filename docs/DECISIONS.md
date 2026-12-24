@@ -8554,6 +8554,44 @@ On a phone the cards stand under the model (ADR-403) and nothing here applies.
 
 **Verification.** `apps/web/test/fieldKeys.test.tsx`, `panelContract.test.tsx` ("Enter and the notice after the panel is left"), `ui.test.tsx`, `keyboardMap.test.tsx`; E-20, which fails on the code before at its first load.
 
+### ADR-419: A point and an axis are read from the picked faces, and written into the fields
+
+2026-12-24 · Written by the session that built M22.35, from three findings of a click by click check of an engineer's work on real parts. Web app, the words of `packages/spec` and two strings of the report: no route, schema, migration, policy, ledger, seam, solver input or physics-critical module. The numbers it writes are inputs of the solver, so they are checked against hand values below. The numbers between 414 and 419 belong to tasks built beside this one.
+
+**Context.** The reference point of a remote force and the axis of a rotational velocity could only be typed. On a real part neither number is on the screen: a person measured the faces and copied six numbers. SPEC 9.1 asks for the centroid as the point's default. A load added once there are load cases was an error, "is in no load case", with nothing beside it to press. And the ribbon's Rotational velocity was a "Centrifugal load" in the panel, the tree, the messages and the report.
+
+**Decision.**
+
+1. *A row "From faces" above the coordinates* (`setup/TakeFromFaces.tsx`), whose button names what it takes: "Centre of face 4", "Axis of face 8". It works on the faces clicked since the panel opened, or since the last button took some; for a remote load without such clicks, on the load's own faces. For an axis without such clicks, the faces selected some other way (a saved selection) are offered when they have one, and nothing is said of them when they have none: they may be the faces of the item open before. Faces taken so are not the next support's or load's (ADR-400).
+2. *The numbers are written into the fields and stay the person's.* They are saved as typed numbers are, in the units the fields show, and do not follow the faces when the geometry changes; the row's help says so. The setup's schema has no new field. The button is grey once the fields hold its values.
+3. *The centre of faces* is their centroid weighted by area; of cylindrical and conical faces about one axis it is the point of that axis at the middle of their length. A bore with a keyway, or half a bore, has its centroid beside its axis, and a remote load on a bore is meant on the axis.
+4. *An axis is read from what the import stored* (`viewer/faceAxis.ts`, pure). A cylinder's is fitted through the points of its display mesh, as the check of what the supports hold does (`fitCylinder`), and held to the radius the geometry kernel measured; a cone's, and that of a cylinder too narrow to fit, comes from its circular edges and is held to its display mesh. Several faces give an axis only when they share it, so that a bore cut in two halves works. Those points are good to seven digits, and less on a short arc, so each result carries how far off it can be and is written as the simplest number within that: 73 mm and not 73.0000002, and the direction (0, 1, 0).
+5. *What cannot be read is said, never guessed*: "Face 6 is neither cylindrical nor conical.", "The faces do not share one axis: select faces about the same axis.", "The axis of face 3 cannot be read from the geometry: type it."
+6. *"Add to Load case 1"* stands under the error on the load's own panel, one button for each load case, and in the notice of the load cases panel, there for all the loads in none. It changes the draft like any edit, so Enter saves and Esc discards. A new load is not put in a load case by itself: which one is the person's choice.
+7. *The name is Rotational velocity* wherever a person reads it: the panel, the tree, new items, messages, the landing page and the report. The type in a stored setup stays `centrifugal`, and items already named keep their names. The comments of the solver input keep "Centrifugal load", since CalculiX's own word there is CENTRIF, and changing them would change every such deck for no result.
+
+**Not chosen.** *A reference that follows the geometry* (the point stored as "centre of face 4"): the setup's schema, the re-mapping and the deck generator would change with it. *Taking the centroid by itself when a remote load gets its faces*: a point the person did not set would be in the run. *The axis from the import*, as a field of `topology.json`: exact, but nothing for the geometries stored before it.
+
+**Known limits.** A cylinder or cone that the CAD system wrote as a free-form surface is "neither cylindrical nor conical". A torus, a sphere and a picked circular edge give no axis. An axis taken from a face of a body that later moves must be taken again.
+
+**Verification.** `packages/spec/fixtures/shaft-and-pulley.json` is ClearFEA's own import of a model drawn in `worker/tests/test_shaft_and_pulley.py`: a shaft of 24 mm from (25, -40, 10) mm along (0.6, 0, 0.8), 80 mm long with a chamfered end, and a pulley about the line through (200, 0, 60) mm along y, 20 mm wide, whose 16 mm bore has a keyway. By hand, the shaft's end is at (25 + 0.6 × 80, -40, 10 + 0.8 × 80) and the bore's middle at (200, -40, 60).
+
+| Taken | By hand | In the panel | In the solver input |
+| --- | --- | --- | --- |
+| Centre of the shaft's end face | (73, -40, 74) mm | (73, -40, 74) mm | (0.073, -0.04, 0.074) m |
+| Axis of the pulley's bore, a point | (200, -40, 60) mm | (200, -40, 60) mm | 0.2, -0.04, 0.06 m |
+| Axis of the pulley's bore, direction | (0, 1, 0) | (0, 1, 0) | 0, 1, 0 |
+
+The centroid of the bore's face is 0.885 mm beside its axis, because of the keyway. The setup was clicked together and solved (6 mm, 10-node tetrahedra), the shaft's far end and the pulley's rim fixed:
+
+| Reaction | By hand | Solved |
+| --- | --- | --- |
+| Moment about the global y axis of 1,000 N along -z at the shaft's end: 1,000 N × 0.073 m | -73.000 N·m | -73.000 N·m |
+| Force along x at 3,000 rpm about the bore's axis: the shaft's 0.28298 kg, its centre 151.09 mm from the axis along x | 4,219.92 N | 4,219.64 N |
+| Force along z of the same, with the pulley's keyway and gravity of 1 m/s² along -z | 508.60 N | 508.57 N |
+
+Outside the tests, the axis of each of the 350 cylindrical and conical faces of 63 example and corpus models was compared with the geometry kernel's own: 348 agree, the largest offset 2 × 10⁻⁷ of the model's largest coordinate, and the other two, a strip of 0° and a fillet of 0.011 mm radius, are refused in words. The slowest took 52 ms. `apps/web/test/faceAxis.test.ts`, `takeFromFaces.test.tsx`, `loadCases.test.tsx` and `Setup.test.tsx` hold the rest.
+
 ### ADR-421: The model tree folds, a long list of bodies by itself, and long lists of tick boxes have All and None
 
 2026-12-24 · Built by the session of M22.36, from a click by click check of the workflow with an assembly of 35 bodies. Web app only: no route, schema, migration, policy, ledger, seam or physics-critical module. The numbers between 414 and 421 belong to tasks built beside this one.

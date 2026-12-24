@@ -10,9 +10,10 @@ import { combinationWords, type LoadCase, type LoadCombination, MAX_COMBINATIONS
 import { levelShown, useMode } from "../commands/modes";
 import { Plus, Trash2 } from "lucide-react";
 import { Button, FloatingCard, Group, Notice, NumberField, PaneFoot, PropertyRow, RowText, TextField, Tick } from "../ui";
+import { AddToLoadCase } from "./AddToLoadCase";
 import { Notes } from "./ItemPanels";
 import "./model.css";
-import { addCombination, addLoadCase, type ItemStatus, LOAD_CASES_NAME, removeItem, withoutLoadCases } from "./spec";
+import { addCombination, addLoadCase, type ItemStatus, LOAD_CASES_NAME, looseLoads, removeItem, withoutLoadCases } from "./spec";
 
 /** A factor's bounds, as the schema has them (LoadCombinationTerm.factor). */
 const FACTOR_LIMIT = 1000;
@@ -53,8 +54,7 @@ export function LoadCasesPanel({
     setCombination(combination.id, { terms });
   };
   // The loads no load case holds: a run refuses them (each is named on its own row too).
-  const named = new Set(cases.flatMap((c) => c.loads));
-  const loose = cases.length === 0 ? [] : spec.loads.filter((l) => l.suppressed !== true && !named.has(l.id));
+  const loose = looseLoads(spec);
   return (
     <FloatingCard
       title={LOAD_CASES_NAME}
@@ -148,7 +148,7 @@ export function LoadCasesPanel({
           </fieldset>
         ))}
         {loose.length > 0 && (
-          <Notice kind="warn" role="note">
+          <Notice kind="warn" role="note" actionBelow action={editable && solves && <AddToLoadCase spec={spec} onChange={onChange} />}>
             In no load case, so not solved:{" "}
             {loose.map((load, k) => (
               <span key={load.id}>

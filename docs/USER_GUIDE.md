@@ -929,6 +929,8 @@ The pressure of a fluid at rest: density × gravity × depth below the free surf
 
 A force and a moment at a reference point, transferred to the attached faces as a statically equivalent distribution. The faces remain free to deform. A force whose line of action does not pass through the centre of the faces also turns them about it.
 
+**From faces** enters the reference point: the centre of the faces selected in the viewer, or of the load's own faces when none is selected. For flat faces, and for faces that share no axis, the centre is their centroid. For cylindrical or conical faces about one axis it is the point on the axis at mid-length, also where the bore has a keyway or only half of it is selected. The coordinates can be edited afterwards and do not follow the faces if the geometry changes.
+
 ![A piping force and moment at a reference point of a nozzle](images/guide/remote-load.jpg)
 
 ### Bearing load
@@ -947,7 +949,7 @@ These act on every body through its density.
 
 - **Gravity**: the acceleration of gravity. For gravity downwards along z, enter z = −1 g.
 - **Acceleration**: the acceleration of the frame that the bodies are in, such as a braking vehicle. The inertia acts against it: +1 g upwards loads the bodies as gravity of 1 g downwards does. It adds to a gravity load.
-- **Rotational velocity**: the centrifugal load of a steady rotation about an axis, given by a point, a direction and the angular velocity.
+- **Rotational velocity**: the centrifugal load of a steady rotation about an axis, given by a point, a direction and the angular velocity. To enter the axis from the geometry, select a cylindrical or conical face about it, such as a shaft or a bore, and press **Axis of face …** under **From faces**. Several faces must share one axis.
 
 ### Thermal condition
 
@@ -969,7 +971,7 @@ A uniform temperature change of every body in a linear static analysis, measured
 
 In a linear static analysis in Advanced mode, **Load cases and combinations** groups the loads into load cases and combines their results.
 
-1. **Add load case**: the first holds every load. Tick the loads that each further case holds; a load can be in several. Every load must be in a load case or suppressed.
+1. **Add load case**: the first holds every load. Tick the loads that each further case holds; a load can be in several. Every load must be in a load case or suppressed: a load added later is in none, and its panel and this one offer **Add to** each load case.
 2. **Add combination**: enter a factor for each load case, such as **Ultimate = 1.35 × Dead + 1.5 × Live**. An empty factor leaves the case out.
 3. Run once. Each load case is solved as a static step of its own on the same supports and mesh, with the results of a run of its loads alone.
 4. In the results, **Result set** selects the load case or combination shown. The summary, reactions, exports and saved views follow it, and the report lists each.
